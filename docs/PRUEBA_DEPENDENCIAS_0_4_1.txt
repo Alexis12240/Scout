@@ -1,0 +1,7 @@
+OK torch: 2.14.1+cpu
+OK torchvision: 0.29.1+cpu
+OK sentence_transformers: 6.1.0
+OK transformers: 5.19.0
+OK PIL: 12.3.0
+OK procesador EmbeddingGemma 2
+Dependencias listas. Esta comprobacion no descarga ni carga pesos del modelo.

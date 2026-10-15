@@ -1,0 +1,11 @@
+Backend: google/embeddinggemma-2@914f7f89142e33e77833254d9c9b90c3cef7303b; 256 dimensiones
+Etapa: Preparando dependencias del modelo
+Etapa: Descargando / verificando caché y cargando EmbeddingGemma 2
+Etapa: Modelo cargado; procesando texto localmente
+Documentos codificados en 13.25 s
+Consulta codificada en 135 ms
+Similitud documento 0: 0.71261
+Similitud documento 1: 0.54205
+Similitud documento 2: 0.51202
+PASS eventos de progreso sin corromper el protocolo JSON.
+PASS integración real C# → Python → EmbeddingGemma 2 → SQLite → búsqueda.
