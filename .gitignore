@@ -2,3 +2,5 @@
 **/obj/
 app/
 .vs/
+__pycache__/
+*.pyc
