@@ -24,12 +24,13 @@ public partial class ActionPanel : UserControl
     {
         actions=entries;panelTitle=title;InitializeComponent();Heading.Text=title;Search.Text="";
         owner=(MainWindow)Window.GetWindow(target);priorFocus=Keyboard.FocusedElement;open=true;
-        owner.AttachActionPanel(this,below);
-        MaxHeight=Math.Max(200,owner.Height-82);Choices.MaxHeight=Math.Max(100,MaxHeight-100);
+        Refresh();owner.AttachActionPanel(this,below);
         owner.PreviewMouseDown+=OutsideClick;
+        owner.Deactivated+=OwnerDeactivated;
         Dispatcher.BeginInvoke(new Action(()=>{if(open){Search.Focus();Keyboard.Focus(Search);}}),System.Windows.Threading.DispatcherPriority.Input);
-        Refresh();ScoutMotion.Reveal(this);
+        ScoutMotion.Reveal(this);
     }
+    internal void LimitHeight(double height){MaxHeight=height;Choices.MaxHeight=Math.Max(1,height-100);}
     void OutsideClick(object sender,MouseButtonEventArgs e)
     {
         if(!IsMouseOver&&e.OriginalSource is DependencyObject node)
@@ -39,7 +40,8 @@ public partial class ActionPanel : UserControl
             Close();
         }
     }
-    internal void Close(){if(!open)return;open=false;owner.PreviewMouseDown-=OutsideClick;owner.DetachActionPanel(this);if(priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
+    void OwnerDeactivated(object? sender,EventArgs e)=>Close();
+    internal void Close(){if(!open)return;open=false;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
     void Refresh()
     {
         if(Choices is null)return;
@@ -47,6 +49,12 @@ public partial class ActionPanel : UserControl
         var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
         var view=new ListCollectionView(matches);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Choices.ItemsSource=view;if(matches.Count>0)Choices.SelectedIndex=0;
         Heading.Text=matches.Count==0?"No hay acciones que coincidan":panelTitle;
+        if(open)
+        {
+            owner.ResizeActionPanel(this);
+            // Group templates may invalidate measure during their first layout pass.
+            Dispatcher.BeginInvoke(new Action(()=>{if(open)owner.ResizeActionPanel(this);}),System.Windows.Threading.DispatcherPriority.Loaded);
+        }
     }
     static int ActionScore(PanelAction action,string query)
     {

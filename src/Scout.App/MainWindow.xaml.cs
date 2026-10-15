@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     bool applyingFileChanges;
     CancellationTokenSource? searchCancellation;
     readonly SemaphoreSlim fileSearchGate=new(1);
-    double searchFirstMs,searchCompleteMs;
+    double? searchFirstMs,searchCompleteMs;
     long searchInputTimestamp;
     string searchTimingScope="Consulta interna";
     string indexPhase="Índice guardado disponible";
@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         ResultItem.OverridePath=path=>settings.IconOverrides.GetValueOrDefault(path);
         ResultItem.Running=path=>runningApps.ContainsKey(ShortcutMetadata.CachedTarget(path));
         using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
-        tray=new(){Text="Scout · "+Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey),Icon=trayIcon,Visible=true};
+        tray=new(){Text="Scout · "+PrimaryShortcut,Icon=trayIcon,Visible=true};
         tray.MouseUp+=(_,e)=>{if(e.Button==System.Windows.Forms.MouseButtons.Right)Dispatcher.BeginInvoke(new Action(ShowTrayMenu));};
         ApplyAppearance();
         runningTimer.Tick+=async(_,_)=>await RefreshRunning();
@@ -120,7 +120,7 @@ public partial class MainWindow : Window
     {
         var font=settings.Typeface=="Inter" ? new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"),"./Assets/Fonts/#Inter") : new System.Windows.Media.FontFamily(settings.Typeface);
         Application.Current.Resources["UiFont"]=font;FontFamily=font;
-        if(tray is not null)tray.Text="Scout · "+Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
+        if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
     }
     void Preferences()
     {
@@ -179,7 +179,7 @@ public partial class MainWindow : Window
         var requested=System.Threading.Interlocked.Exchange(ref searchInputTimestamp,0L);
         var debounceMs=requested>0?System.Diagnostics.Stopwatch.GetElapsedTime(requested).TotalMilliseconds:0;
         searchTimingScope=requested>0?"Desde solicitud UI, incluye debounce":"Consulta interna, sin debounce";
-        var watch=System.Diagnostics.Stopwatch.StartNew();searchFirstMs=searchCompleteMs=0;
+        var watch=System.Diagnostics.Stopwatch.StartNew();searchFirstMs=searchCompleteMs=null;
         var revision=++searchRevision;var query=QueryBox.Text.Trim();var selectedMode=mode;
         if(query.StartsWith("web:",StringComparison.OrdinalIgnoreCase)){selectedMode="Internet";query=query[4..].Trim();}
         bool settingsQuery=SettingsCatalog.IsCategoryQuery(query);
@@ -242,7 +242,7 @@ public partial class MainWindow : Window
                     var names=await Task.Run(()=>store.SearchNames(query,root,token),token);
                     if(revision!=searchRevision||token.IsCancellationRequested)return;
                     hits.AddRange(names.Take(selectedMode=="Todo"?16:80).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},FileResultRules.NameGroup(h,query))));
-                    if(names.Count>0){PublishResults(hits,selectedMode,query);if(searchFirstMs==0)searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;}
+                    if(names.Count>0){PublishResults(hits,selectedMode,query);searchFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;}
                     List<Hit> files;
                     await fileSearchGate.WaitAsync(token);
                     try{files=await Task.Run(()=>store.Search(query,root,token),token);}
@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         }
         if(revision!=searchRevision || exiting||token.IsCancellationRequested)return;
         PublishResults(hits,selectedMode,query);
-        searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;if(searchFirstMs==0)searchFirstMs=searchCompleteMs;
+        searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
     }
     void PublishResults(List<ResultItem> hits,string selectedMode,string query)
     {
@@ -297,7 +297,7 @@ public partial class MainWindow : Window
     void UpdateStatus()
     {
         if(Status is null)return;UpdateProgressChip();
-        Status.Text=(semanticBusy||queryBusy) ? SemanticSummary() : webVisible ? "Internet integrado" : indexingBusy ? indexPhase : paused ? "Indexación pausada" : !indexReady ? indexPhase : $"{indexCount:N0} archivos · {(hotkeyAvailable ? Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey) : "Atajo ocupado: usa la bandeja")}";
+        Status.Text=(semanticBusy||queryBusy) ? SemanticSummary() : webVisible ? "Internet integrado" : indexingBusy ? indexPhase : paused ? "Indexación pausada" : !indexReady ? indexPhase : $"{indexCount:N0} archivos · {(windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : "Atajo ocupado: usa la bandeja")}";
     }
     void Notify(string message)
     {Toast.Text=message;Toast.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}

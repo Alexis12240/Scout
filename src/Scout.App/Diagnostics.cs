@@ -6,6 +6,13 @@ using System.Threading.Tasks;
 namespace Scout;
 public partial class MainWindow
 {
+    static string SearchDuration(double? milliseconds)=>milliseconds.HasValue?milliseconds.Value.ToString("F1")+" ms":"pendiente / no medida";
+    string ShortcutReport()
+    {
+        var fallback=Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
+        var state=hotkeyAvailable?"activo":"no disponible";
+        return windowsKey is not null?$"Principal: Windows (activo)\nAlternativo: {fallback} ({state})":$"Principal: {fallback} ({state})\nWindows sola: desactivada / no disponible";
+    }
     void ShowDiagnostics()
     {
         var panel=new DockPanel{Margin=new Thickness(10)};
@@ -17,7 +24,7 @@ public partial class MainWindow
         var pause=Add("Pausar",()=>{if(semanticBusy)ToggleSemanticPause();});var stop=Add("Detener tarea",()=>semanticCancellation?.Cancel());var cancel=Add("Cancelar consulta",()=>queryCancellation?.Cancel());
         var retry=Add("Indexar / reanudar",async()=>await IndexSemantic());
         string gpu="Tarjetas: consultando…",local="Índice local: consultando…",stored="Índice semántico: consultando…";bool gpuRead=false,closed=false;
-        string tree="Árbol de procesos: sin muestra";int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;
+        string tree="Árbol de procesos: sin muestra",treeMemory="Pendiente de muestreo";int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;
         async void Sample()
         {
             if(sampling||closed||DateTime.UtcNow-sampleTime<TimeSpan.FromSeconds(5))return;sampling=true;var pid=semanticWorker?.ProcessId;
@@ -27,12 +34,18 @@ public partial class MainWindow
                 if(!await EnsureIndexReady())return;
                 var names=await Task.Run(store.State);local=$"Índice local: {names.Names:N0} nombres · {names.ContentReady:N0} archivos comprobados para contenido · {names.Pending:N0} pendientes de extraer/comprobar";
                 var state=await Task.Run(()=>Vectors.State());stored=$"Índice guardado: {state.Documents:N0} documentos · {state.Chunks:N0} fragmentos completos · {state.Pending:N0} fragmentos reanudables";
-                tree=pid.HasValue?await Task.Run(()=>ProcessDiagnostics.OwnTree(pid.Value)):"Worker descargado: no hay proceso de modelo activo";treePid=pid;sampleTime=DateTime.UtcNow;
+                if(pid.HasValue)
+                {
+                    var sample=await Task.Run(()=>ProcessDiagnostics.OwnTree(pid.Value));tree=sample.Details;
+                    treeMemory=sample.MemoryBytes.HasValue?$"{sample.MemoryBytes.Value/1048576.0:F0} MB ({(sample.Complete?"muestra puntual":"muestra parcial")}, {DateTime.Now:T})":"No disponible";
+                }
+                else{tree="Worker descargado: no hay proceso de modelo activo";treeMemory="Sin proceso activo";}
+                treePid=pid;sampleTime=DateTime.UtcNow;
             }
             catch(Exception ex){stored="No se pudo leer el estado persistente: "+ex.Message;}
             finally{sampling=false;}
         }
-        string Report()=>"Scout 0.11.1\n"+StartupReport()+"\n"+local+"\n"+stored+"\nEntradas en índice local: "+indexCount+"\nEstado de archivos: "+indexPhase+"\nÚltima búsqueda hasta asignar lista ("+searchTimingScope+"): primeros resultados "+searchFirstMs.ToString("F1")+" ms · completa "+searchCompleteMs.ToString("F1")+" ms"+"\nAtajo: "+Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey)+"\nAplicaciones detectadas: "+apps.Count+"\nÚltima revisión de apps: "+lastAppScan.ToLocalTime().ToString("T")+"\nError de apps: "+appDiscoveryError+"\nCristal: "+backdropStatus+"\nIdentidad de Windows: "+shellIdentityStatus+"\n\n"+SemanticDetails()+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:"Actualizando muestra de procesos…");
+        string Report()=>"Scout 0.11.1 · candidata local 1\n"+StartupReport()+"\n"+local+"\n"+stored+"\nEntradas en índice local: "+indexCount+"\nEstado de archivos: "+indexPhase+"\nÚltima búsqueda hasta asignar lista ("+searchTimingScope+"): primeros resultados "+SearchDuration(searchFirstMs)+" · completa "+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+"\nAplicaciones detectadas: "+apps.Count+"\nÚltima revisión de apps: "+lastAppScan.ToLocalTime().ToString("T")+"\nError de apps: "+appDiscoveryError+"\nCristal: "+backdropStatus+"\nIdentidad de Windows: "+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:"Actualizando muestra…")+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:"Actualizando muestra de procesos…");
         Add("Copiar diagnóstico",()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         void Refresh()

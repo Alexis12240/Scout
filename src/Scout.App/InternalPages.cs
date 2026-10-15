@@ -17,15 +17,30 @@ internal class InternalPageWindow : Window
 public partial class MainWindow
 {
     bool actionPanelOpen,actionPanelWasCompact;
+    Rect actionPanelBounds;
     internal void AttachActionPanel(ActionPanel panel,bool top)
     {
+        actionPanelBounds=new Rect(Left,Top,Width,Height);
         actionPanelWasCompact=compact;actionPanelOpen=true;UpdateLauncherLayout();
         if(actionPanelWasCompact){PausePreviewUpdates();HidePreviewCard();}
-        ActionHost.Children.Clear();ActionHost.VerticalAlignment=top?VerticalAlignment.Top:VerticalAlignment.Bottom;ActionHost.Children.Add(panel);
+        ActionHost.Children.Clear();ActionHost.VerticalAlignment=top||actionPanelWasCompact?VerticalAlignment.Top:VerticalAlignment.Bottom;ActionHost.Children.Add(panel);
+        // Fill the compact bar's body instead of leaving a blank column to the left.
+        if(actionPanelWasCompact)panel.Width=Math.Max(1,ActualWidth-18);
+        var available=actionPanelWasCompact?Math.Min(360,CurrentWorkArea().Height-80):ActualHeight-82;
+        panel.LimitHeight(Math.Max(100,available));
+        ResizeActionPanel(panel);
+    }
+    internal void ResizeActionPanel(ActionPanel panel)
+    {
+        if(!actionPanelOpen||!actionPanelWasCompact||!ActionHost.Children.Contains(panel))return;
+        panel.InvalidateMeasure();panel.Measure(new Size(panel.Width,panel.MaxHeight));
+        Height=62+panel.DesiredSize.Height+16;ClampWindow();
     }
     internal void DetachActionPanel(ActionPanel panel)
     {
-        ActionHost.Children.Remove(panel);actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();
+        ActionHost.Children.Remove(panel);
+        if(actionPanelWasCompact){Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
+        actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();
     }
     void PageBack_Click(object sender,RoutedEventArgs e)=>BackInternalPage();
     bool internalPageOpen;

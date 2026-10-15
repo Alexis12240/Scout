@@ -7,11 +7,13 @@ namespace Scout;
 public partial class MainWindow
 {
     WindowsKey? windowsKey;
+    string PrimaryShortcut=>windowsKey is not null?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
     void ApplyWindowsKey()
     {
-        windowsKey?.Dispose();windowsKey=null;if(!settings.UseWindowsKey)return;
-        try{windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible&&IsActive)Hide();else ShowScout();})));}
+        windowsKey?.Dispose();windowsKey=null;
+        try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible&&IsActive)Hide();else ShowScout();})));}
         catch(Exception ex){settings.UseWindowsKey=false;Notify(ex.Message);}
+        finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }
     void ApplyStartup()
     {
@@ -25,7 +27,7 @@ public partial class MainWindow
     }
     void SaveBounds()
     {
-        if(WindowState!=WindowState.Normal)return;settings.WindowLeft=Left;settings.WindowTop=Top;settings.WindowWidth=Width;settings.WindowHeight=compact?expandedHeight:Height;
+        if(WindowState!=WindowState.Normal||actionPanelOpen&&actionPanelWasCompact)return;settings.WindowLeft=Left;settings.WindowTop=Top;settings.WindowWidth=Width;settings.WindowHeight=compact?expandedHeight:Height;
         try{settings.Save();}catch{}
     }
     void MoveToPreferredMonitor()

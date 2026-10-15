@@ -9,7 +9,10 @@ public partial class MainWindow
     void UpdateLauncherLayout()
     {
         if(!IsLoaded)return;
-        bool collapse=settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode=="Todo"&&!webVisible&&!previewOpen&&!internalPageOpen&&!actionPanelOpen&&Toast.Visibility!=Visibility.Visible;
+        // Opening a menu from the compact bar keeps its compact layout state.
+        // The menu sizes only the temporary body; expandedHeight belongs to results.
+        bool compactMenu=actionPanelOpen&&actionPanelWasCompact;
+        bool collapse=compactMenu||settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode=="Todo"&&!webVisible&&!previewOpen&&!internalPageOpen&&Toast.Visibility!=Visibility.Visible;
         if(collapse!=compact)
         {
             if(collapse)
@@ -23,7 +26,7 @@ public partial class MainWindow
             }
             ClampWindow();
         }
-        BodyRow.Height=compact?new GridLength(0):new GridLength(1,GridUnitType.Star);
+        BodyRow.Height=compact&&!compactMenu?new GridLength(0):new GridLength(1,GridUnitType.Star);
         FooterRow.Height=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?new GridLength(0):new GridLength(38);
         LauncherPanel.Visibility=compact||webVisible||internalPageOpen||previewOpen||(actionPanelOpen&&actionPanelWasCompact)?Visibility.Collapsed:Visibility.Visible;
         Footer.Visibility=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?Visibility.Collapsed:Visibility.Visible;
