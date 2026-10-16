@@ -23,7 +23,6 @@
    </Grid></DataTemplate></ListBox.ItemTemplate>
   </ListBox>
   <StackPanel x:Name="EmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"><TextBlock Text="No encontramos coincidencias" FontSize="16" HorizontalAlignment="Center"/><TextBlock Text="Prueba otro término o busca en Internet." Foreground="#9CA0A6" Margin="0,8"/></StackPanel>
-  <TextBlock x:Name="Toast" Grid.Row="2" Margin="16,5" Foreground="#8BDFC2" TextWrapping="Wrap" Visibility="Collapsed"/>
  </Grid>
  <Grid Grid.Row="1" Grid.Column="1" x:Name="PreviewHost" Visibility="Collapsed" Margin="0,0,6,0"/>
  <Grid Grid.Row="1" Grid.ColumnSpan="2" x:Name="BrowserPanel" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -41,4 +40,5 @@
   <Button x:Name="OpenButton" Grid.Column="2" Content="Abrir  ↵" Click="Open_Click" Padding="8,4"/>
   <Button x:Name="ActionsButton" Grid.Column="3" Click="Actions_Click" Padding="8,4"><StackPanel Orientation="Horizontal"><TextBlock Text="Acciones" VerticalAlignment="Center" Margin="0,0,8,0"/><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3" Padding="3,1"><TextBlock Text="Ctrl K" FontSize="10" Foreground="#A7ADBA"/></Border></StackPanel></Button>
  </Grid></Border>
+ <Border x:Name="ToastHost" Grid.Row="1" Grid.ColumnSpan="2" Panel.ZIndex="20" HorizontalAlignment="Right" VerticalAlignment="Bottom" MaxWidth="440" Margin="16,12" Padding="12,9" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Background="#F0292A30" Visibility="Collapsed" IsHitTestVisible="False"><DockPanel><TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="13" Margin="0,1,9,0"/><TextBlock x:Name="Toast" FontSize="12" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/></DockPanel></Border>
 </Grid></Border></Window>

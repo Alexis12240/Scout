@@ -9,13 +9,13 @@ using System.Windows.Shapes;
 namespace Scout;
 public partial class MainWindow
 {
-    Window? trayMenu;
+    TrayPopup? trayMenu;
     void ShowTrayMenu()
     {
         if(exiting)return;
-        trayMenu?.Close();
+        trayMenu?.Dismiss();
         // A composed HWND supports DWM acrylic; WPF's layered Popup does not.
-        var popup=new Window{Title="Scout · Bandeja",Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        var popup=new TrayPopup{Title="Scout · Bandeja",Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent};
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
         popup.Content=new Border{Padding=new Thickness(5),BorderThickness=new Thickness(1),BorderBrush=(Brush)Application.Current.FindResource("BorderBrush"),CornerRadius=new CornerRadius(8),Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled}};
@@ -29,7 +29,7 @@ public partial class MainWindow
             var panel=new DockPanel();
             var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,Stroke=Brushes.LightGray,StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)};
             panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center});
-            var item=new MenuItem{Header=panel};item.Click+=(_,_)=>{popup.Close();action();};menu.Items.Add(item);
+            var item=new MenuItem{Header=panel};item.Click+=(_,_)=>{popup.Dismiss();action();};menu.Items.Add(item);
         }
         void OpenDialog(Action action){ShowScout();action();}
         Add("Abrir Scout","LauncherIcon",ShowScout);
@@ -52,8 +52,8 @@ public partial class MainWindow
         Add("Acerca de Scout","InfoIcon",()=>OpenDialog(ShowScoutInformation));
         Add("Salir de Scout","ExitIcon",ExitScout);
         popup.Closed+=(_,_)=>{if(ReferenceEquals(trayMenu,popup))trayMenu=null;};
-        popup.Deactivated+=(_,_)=>popup.Close();
-        popup.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){popup.Close();e.Handled=true;}};
+        popup.Deactivated+=(_,_)=>popup.Dismiss();
+        popup.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){popup.Dismiss();e.Handled=true;}};
         var handle=new System.Windows.Interop.WindowInteropHelper(popup).EnsureHandle();
         var source=System.Windows.Interop.HwndSource.FromHwnd(handle);
         var screen=System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);

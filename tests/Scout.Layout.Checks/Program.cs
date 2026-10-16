@@ -70,6 +70,13 @@ internal static class Program
         var next=rows.Reverse().Select(r=>r with{}).ToArray();Scout.Core.ResultReconciler.Apply(rows,next,r=>r.Key,(a,b)=>a==b);list.UpdateLayout();
         if(resets!=0||!ReferenceEquals(list.SelectedItem,selected))throw new Exception("Reordered grouped results reset the view or lose selection.");
         Console.WriteLine("PASS WPF grouped results: repeated snapshots and reordered rows preserve view and selected object without Reset.");
+        var ordered=new ListCollectionView(rows);ordered.GroupDescriptions.Add(new PropertyGroupDescription("Group"){CustomSort=new Scout.ResultGroupComparer()});
+        // Groups arriving later must outrank existing file groups on the live view.
+        rows.Add(new ResultRow("edge","Aplicaciones","Microsoft Edge"));
+        rows.Add(new ResultRow("appearance","Scout","Apariencia de Scout"));
+        var groups=ordered.Groups!.Cast<CollectionViewGroup>().Select(g=>g.Name.ToString()).ToArray();
+        if(groups[0]!="Scout"||groups[1]!="Aplicaciones")throw new Exception("Late commands/apps appear below existing file groups.");
+        Console.WriteLine("PASS live group order: Scout and applications added after files appear ahead of them.");
     }
     public record ResultRow(string Key,string Group,string Text);
     static void CheckHalo()

@@ -2,6 +2,9 @@ using System.Reflection;
 using System.Windows.Threading;
 internal static class Program
 {
+ [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]struct Rect{public int Left,Top,Right,Bottom;}
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetClientRect(IntPtr hwnd,out Rect rect);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr hwnd,out Rect rect);
  [STAThread]static void Main()
  {
   // No synthetic keyboard/mouse input. Check the actual native hook lifecycle
@@ -28,5 +31,14 @@ internal static class Program
    Console.WriteLine("PASS native backdrop enable/disable/re-enable: "+status);
   }
   finally{window.Close();}
+  var popup=new Scout.TrayPopup{WindowStyle=System.Windows.WindowStyle.None,Width=250,Height=400,ResizeMode=System.Windows.ResizeMode.NoResize};
+  var popupHandle=new System.Windows.Interop.WindowInteropHelper(popup).EnsureHandle();
+  if(!Scout.WindowMaterial.Apply(popup,true,30,out var popupStatus))throw new Exception(popupStatus);
+  if(!GetClientRect(popupHandle,out var client)||!GetWindowRect(popupHandle,out var bounds)||client.Bottom-client.Top!=bounds.Bottom-bounds.Top)throw new Exception("Tray has a reserved non-client caption strip.");
+  Console.WriteLine("PASS tray full client area: acrylic has no reserved native caption strip.");
+  int closing=0;popup.Closing+=(_,_)=>{closing++;popup.Dismiss();};
+  popup.Dismiss();popup.Dismiss();
+  if(closing!=1)throw new Exception("Tray popup reentered closing.");
+  Console.WriteLine("PASS tray close reentrancy: dismissal during Closing and after Closed is safe.");
  }
 }

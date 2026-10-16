@@ -24,6 +24,10 @@ try
     ResultReconciler.Apply(stableRows,Array.Empty<Hit>(),h=>h.Path,(a,b)=>a==b);
     Assert(stableRows.Count==0&&!rowChanges.Contains(System.Collections.Specialized.NotifyCollectionChangedAction.Reset),"Empty results remove rows without a Reset");
     Assert(ScoutActions.All.All(c=>c.Category=="Scout"),"Scout actions remain distinct from Windows settings");
+    foreach(var (query,id) in new[]{("configura","scout-preferences"),("quiero ver los ajustes","scout-preferences"),("como cambio la apariencia de scout","scout-appearance"),("cambiar color","scout-appearance"),("donde puedo cambiar la tipografia","scout-appearance")})
+        Assert(ScoutActions.Intent(query)==id&&ScoutActions.Score(ScoutActions.All.Single(c=>c.Id==id),query)>2000,"Natural Scout settings intent: "+query);
+    foreach(var query in new[]{"configurar sonido","apariencia de windows","configurar autocad","color.txt","no cambiar color"})
+        Assert(ScoutActions.Intent(query) is null,"Unrelated settings intent is not claimed: "+query);
     foreach(var (query,id) in new[]{("maximo","scout-mode-maximum"),("diagnostico","scout-status"),("favoritos","scout-favorites"),("apariencia","scout-appearance"),("pausar semantica","scout-semantic-pause")})
         Assert(ScoutActions.All.Any(c=>c.Id==id&&Ranking.Score(c.Title,query,0,c.Aliases)>int.MinValue),"Scout action discoverable: "+query);
     Assert(!ScoutActions.Available("scout-semantic-pause",false,false)&&ScoutActions.Available("scout-semantic-pause",true,false)&&!ScoutActions.Available("scout-semantic-pause",true,true),"Semantic pause is offered only for a running task");

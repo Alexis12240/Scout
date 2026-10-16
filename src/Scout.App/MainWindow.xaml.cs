@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         runningTimer.Tick+=async(_,_)=>await RefreshRunning();
         tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowScout);
         searchTimer.Tick+=async(_,_)=>{searchTimer.Stop();await RefreshResults();};
-        toastTimer.Tick+=(_,_)=>{toastTimer.Stop();Toast.Visibility=Visibility.Collapsed;UpdateLauncherLayout();};
+        toastTimer.Tick+=(_,_)=>{toastTimer.Stop();ToastHost.Visibility=Visibility.Collapsed;UpdateLauncherLayout();};
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         updateTimer.Tick+=async(_,_)=>
         {
@@ -109,7 +109,7 @@ public partial class MainWindow : Window
         SaveBounds();StopAppDiscovery();windowsKey?.Dispose();preview?.Dispose();preview=null;exiting=true;queryCancellation?.Cancel();semanticCancellation?.Cancel();semanticWorker?.Dispose();runningTimer.Stop();indexing?.Cancel();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();searchCancellation?.Cancel();toastTimer.Stop();
         foreach(var watcher in watchers)watcher.Dispose();
         if(source is not null){foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);Native.UnregisterHotKey(source.Handle,1);source.RemoveHook(Hook);}
-        trayMenu?.Close();scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();browser?.Dispose();Application.Current.Shutdown();
+        trayMenu?.Dismiss();scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();browser?.Dispose();Application.Current.Shutdown();
     }
     void Header_Drag(object sender,MouseButtonEventArgs e)
     {
@@ -241,7 +241,7 @@ public partial class MainWindow : Window
             }
             if(selectedMode is "Todo" or "Sistema")
             {
-                var commands=CommandCatalog.All.Where(c=>ScoutActions.Available(c.Id,semanticBusy,semanticPaused)).Select(ScoutCommandState).Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category=="Scout").Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id)).Select(c=>(Command:c,Score:Ranking.Score(c.Title,query,Uses("cmd:"+c.Id),c.Aliases)))
+                var commands=CommandCatalog.All.Where(c=>ScoutActions.Available(c.Id,semanticBusy,semanticPaused)).Select(ScoutCommandState).Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category=="Scout").Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id)).Select(c=>(Command:c,Score:ScoutActions.Score(c,query,Uses("cmd:"+c.Id))))
                     .Where(x=>x.Score!=int.MinValue).OrderByDescending(x=>x.Score).ThenBy(x=>x.Command.Title);
                 IEnumerable<CommandSpec> selected=commands.Select(x=>x.Command);
                 if(selectedMode=="Todo" && query.Length==0)
@@ -299,22 +299,25 @@ public partial class MainWindow : Window
         bool queryChanged=queryKey!=lastQueryKey;
         var previousSelection=Results.SelectedItem;
         var prior=!queryChanged ? previousSelection as ResultItem : null;lastQueryKey=queryKey;
-        if(queryChanged)scroller?.Stop();
-        hits=hits.DistinctBy(h=>h.Hit.Path,StringComparer.OrdinalIgnoreCase).ToList();
+        if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
+        bool question=Queries.IsQuestion(query)&&ScoutActions.Intent(query) is null;
+        var groupOrder=new ResultGroupComparer(question);
+        hits=hits.OrderBy(h=>h.Group,System.Collections.Generic.Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b))).DistinctBy(h=>h.Hit.Path,StringComparer.OrdinalIgnoreCase).ToList();
         if(selectedMode=="Todo"&&query.Length>0)
         {
             // A web action is available on the first UI publish, before disk work.
             // Questions put it first; ordinary launcher searches keep local hits first.
             var url=Queries.Google(query);hits.RemoveAll(h=>h.Hit.Kind=="Web"&&h.Hit.Path==url);
             var web=new ResultItem(new("Buscar «"+query+"» en Google",url,"Internet","","Web"),"Internet");
-            if(Queries.IsQuestion(query))hits.Insert(0,web);else hits.Add(web);
+            if(question)hits.Insert(0,web);else hits.Add(web);
         }
 
         var viewer=SmoothScroll.Find<ScrollViewer>(Results);var offset=viewer?.VerticalOffset??0;
         reconcilingResults=true;bool changed;
         try
         {
-            if(visibleResultsView is null){visibleResultsView=new ListCollectionView(visibleResults);visibleResultsView.GroupDescriptions.Add(new PropertyGroupDescription("Group"));}
+            if(visibleResultsView is null){visibleResultsView=new ListCollectionView(visibleResults);visibleResultsView.GroupDescriptions.Add(new PropertyGroupDescription("Group"){CustomSort=groupOrder});}
+            if(queryChanged)((PropertyGroupDescription)visibleResultsView.GroupDescriptions[0]).CustomSort=groupOrder;
             if(!ReferenceEquals(Results.ItemsSource,visibleResultsView))Results.ItemsSource=visibleResultsView;
             changed=ResultReconciler.Apply(visibleResults,hits,h=>h.Hit.Path,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command);
             var selected=visibleResults.FirstOrDefault(h=>h.Hit.Path.Equals(prior?.Hit.Path,StringComparison.OrdinalIgnoreCase));
@@ -322,6 +325,11 @@ public partial class MainWindow : Window
         }
         finally{reconcilingResults=false;}
         resultPublications++;if(changed)resultChanges++;
+        if(queryChanged)
+        {
+            var publishedRevision=searchRevision;
+            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&lastQueryKey==queryKey)SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}),DispatcherPriority.Loaded);
+        }
         if(!ReferenceEquals(previousSelection,Results.SelectedItem)||queryChanged)UpdateResultSelection();
         else RefreshSelectionPreview();
         if(changed&&!queryChanged&&viewer is not null)
@@ -347,7 +355,7 @@ public partial class MainWindow : Window
         Status.Text=(semanticBusy||queryBusy) ? SemanticSummary() : webVisible ? "Internet integrado" : indexingBusy ? indexPhase : paused ? "Indexación pausada" : !indexReady ? indexPhase : $"{indexCount:N0} archivos · {(windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : "Atajo ocupado: usa la bandeja")}";
     }
     void Notify(string message)
-    {Toast.Text=message;Toast.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
+    {Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
     async Task RefreshIndexedResults()
     {
         bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!semanticResultsVisible&&!searchTimer.IsEnabled&&(mode is "Todo" or "Archivos");
