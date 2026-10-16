@@ -20,14 +20,16 @@ internal sealed class SemanticWorker : IDisposable
     internal bool RequestActive {get;private set;}
     internal int Threads {get;set;}=2;
     internal string DevicePolicy {get;set;}="Auto";
+    internal bool MaximumPerformance {get;set;}
     internal string Telemetry {get;private set;}="Sin muestra";
     internal string DeviceDescription {get;private set;}="Sin comprobar";
     internal string LastDiagnostic {get;private set;}="";
     internal double LastLoadMilliseconds {get;private set;}
     internal double LastEncodeMilliseconds {get;private set;}
     internal int LastBatchSize {get;private set;}
+    internal bool LastWasCalibration {get;private set;}
     Process? process;
-    internal sealed record Reply(bool Ok,string? Error,string? Model,string? Revision,int Dimension,string? Profile,float[][]? Vectors,string? Device,string? Gpu_Name,string? Device_Note,string? Id,double Gpu_Allocated_Mb,double Gpu_Reserved_Mb,double Gpu_Peak_Mb,double Load_Ms=0,double Encode_Ms=0,int Batch_Size=0);
+    internal sealed record Reply(bool Ok,string? Error,string? Model,string? Revision,int Dimension,string? Profile,float[][]? Vectors,string? Device,string? Gpu_Name,string? Device_Note,string? Id,double Gpu_Allocated_Mb,double Gpu_Reserved_Mb,double Gpu_Peak_Mb,double Load_Ms=0,double Encode_Ms=0,int Batch_Size=0,string? Tuning=null,bool Tuning_Performed=false);
     internal SemanticWorker(string python){this.python=python;}
     void Start()
     {
@@ -36,6 +38,7 @@ internal sealed class SemanticWorker : IDisposable
         var script=Path.Combine(AppContext.BaseDirectory,"semantic","embedding_worker.py");
         var info=new ProcessStartInfo(python){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         info.ArgumentList.Add("-u");info.ArgumentList.Add(script);info.Environment["SCOUT_DEVICE"]=DevicePolicy.ToLowerInvariant();info.Environment["SCOUT_OWNER_PID"]=Environment.ProcessId.ToString();info.Environment["SCOUT_THREADS"]=Threads.ToString();info.Environment["PYTHONUTF8"]="1";info.Environment["HF_HUB_DISABLE_TELEMETRY"]="1";info.Environment["TOKENIZERS_PARALLELISM"]="false";
+        info.Environment["SCOUT_PERFORMANCE"]=MaximumPerformance?"maximum":"standard";
         process=Process.Start(info)??throw new InvalidOperationException("No se pudo iniciar el proceso de embeddings.");
         process.ErrorDataReceived+=(_,e)=>{if(!string.IsNullOrWhiteSpace(e.Data))LastDiagnostic=e.Data.Length>300?e.Data[^300..]:e.Data;};process.BeginErrorReadLine();
     }
@@ -55,7 +58,9 @@ internal sealed class SemanticWorker : IDisposable
             if(reply.Model!=Model||reply.Revision!=Revision||reply.Dimension!=Dimension)throw new InvalidOperationException("El backend no coincide con el modelo/revisión/dimensión del índice.");
             DeviceDescription=(reply.Device??"desconocido")+" · "+(reply.Gpu_Name??reply.Device_Note??"");
             Telemetry=reply.Device=="cuda"?$"PyTorch GPU: {reply.Gpu_Allocated_Mb:F0} MB asignados · {reply.Gpu_Reserved_Mb:F0} MB reservados · pico {reply.Gpu_Peak_Mb:F0} MB. Presupuesto del asignador: 80% de VRAM; no incluye otros procesos.":"CPU · sin asignaciones CUDA de este worker";
+            if(MaximumPerformance)Telemetry+="\n"+(reply.Device=="cuda"?reply.Tuning??"Pendiente de calibración":"Máximo rendimiento en CPU: lote limitado a cuatro textos; sin calibración CUDA.");
             LastLoadMilliseconds=reply.Load_Ms;LastEncodeMilliseconds=reply.Encode_Ms;LastBatchSize=reply.Batch_Size;
+            LastWasCalibration=reply.Tuning_Performed;
             return reply;
         }
         catch(OperationCanceledException){Stop();throw;}

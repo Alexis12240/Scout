@@ -12,6 +12,39 @@ _model = None
 _device = None
 _device_note = ""
 _cuda_batch_limit = 4
+_tuning = "Sin calibración"
+_calibrated = False
+
+
+def calibrate_maximum(model, texts):
+    """Compare the same eight documents; retain the fastest successful result."""
+    global _cuda_batch_limit, _calibrated, _tuning
+    if (_calibrated or _device != "cuda" or len(texts) != 8
+            or os.environ.get("SCOUT_PERFORMANCE") != "maximum"):
+        return None
+    import torch
+    print(json.dumps({"event":"Calibrando Máximo rendimiento · comparando lotes 4 y 8"}), flush=True)
+    # Warm up without attributing model/kernel initialization to a candidate.
+    encode_batch(model, texts[:1])
+    samples = []
+    for requested in (4, 8):
+        _cuda_batch_limit = requested
+        torch.cuda.synchronize()
+        start = time.perf_counter()
+        vectors, actual = encode_batch(model, texts)
+        torch.cuda.synchronize()
+        elapsed = time.perf_counter() - start
+        samples.append((elapsed, actual, vectors))
+        # A failed allocation already found a safer bound. Do not retry larger.
+        if actual < requested:
+            break
+    best = min(samples, key=lambda sample: sample[0])
+    _cuda_batch_limit = best[1]
+    _calibrated = True
+    timings = "; ".join(f"lote {size}: {8/elapsed:.2f} fragmentos/s" for elapsed, size, _ in samples)
+    _tuning = f"Calibración de sesión: {timings}. Elegido: {best[1]}; muestra de ocho textos, no garantía para otros documentos."
+    print(json.dumps({"event":_tuning}), flush=True)
+    return best[2], best[1]
 
 def encode_batch(model, texts):
     """Keep FP32/profile unchanged; shrink only on allocation pressure."""
@@ -55,7 +88,8 @@ def info():
             "device": device, "gpu_name": torch.cuda.get_device_name(0) if device == "cuda" else None, "device_note": _device_note,
             "gpu_allocated_mb": torch.cuda.memory_allocated()/1048576 if device == "cuda" else 0,
             "gpu_reserved_mb": torch.cuda.memory_reserved()/1048576 if device == "cuda" else 0,
-            "gpu_peak_mb": torch.cuda.max_memory_reserved()/1048576 if device == "cuda" else 0}
+            "gpu_peak_mb": torch.cuda.max_memory_reserved()/1048576 if device == "cuda" else 0,
+            "tuning": _tuning}
 
 def load_model():
     global _model, _device, _device_note
@@ -115,8 +149,11 @@ def dispatch(request):
     model = load_model()
     load_ms = (time.perf_counter() - start) * 1000
     start = time.perf_counter()
+    tuning_performed = False
     try:
-        vectors, batch_size = encode_batch(model, texts)
+        calibrated = calibrate_maximum(model, texts) if kind == "document" else None
+        tuning_performed = calibrated is not None
+        vectors, batch_size = calibrated if calibrated is not None else encode_batch(model, texts)
     except RuntimeError as exc:
         if _device != "cuda" or os.environ.get("SCOUT_DEVICE", "auto").lower() != "auto":
             raise
@@ -131,7 +168,8 @@ def dispatch(request):
     if any(len(v) != LOCK["dimension"] or not all(math.isfinite(x) for x in v) for v in vectors):
         raise ValueError("El modelo produjo vectores inválidos")
     return {**info(), "vectors": vectors, "load_ms": load_ms,
-            "encode_ms": (time.perf_counter() - start) * 1000, "batch_size": batch_size}
+            "encode_ms": (time.perf_counter() - start) * 1000, "batch_size": batch_size,
+            "tuning_performed": tuning_performed}
 
 def watch_owner():
     """Exit only this worker if the explicitly identified Scout owner disappears."""

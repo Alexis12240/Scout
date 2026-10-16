@@ -63,7 +63,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var device=Choice(semanticPage,"Dispositivo",new[]{"Auto","CPU","CUDA"},settings.SemanticDevice);
         var scope=Choice(semanticPage,"Archivos del siguiente plan",new[]{"Todo","Documentos"},settings.SemanticScope);
         Note(semanticPage,"Documentos omite código y datos del nuevo plan. Detén la tarea antes de cambiar el alcance; los fragmentos válidos ya guardados se reutilizan.");
-        var power=Choice(semanticPage,"Procesamiento",new[]{"Economico","Equilibrado"},settings.SemanticMode);
+        var power=Choice(semanticPage,"Procesamiento",new[]{"Economico","Equilibrado","Máximo rendimiento"},settings.SemanticMode);
+        Note(semanticPage,"Máximo rendimiento compara lotes 4 y 8 en el primer grupo de ocho fragmentos de una sesión CUDA y conserva el más rápido. Puede tardar más durante esa prueba inicial. Reduce el lote ante falta de VRAM; no cambia el modelo ni la precisión. El cambio de modo se aplica al volver a cargar el motor.");
         Note(semanticPage,"NVIDIA adapta el lote de textos a la memoria disponible y reduce el lote si falta VRAM. El modelo se libera al terminar la indexación y tras inactividad en consultas. No se cambian modelo ni precisión del índice.");
         var identity=Page("Identidad");Note(identity,"Destello con ojos · dibujo vectorial transparente en el buscador e iconos Windows de varios tamaños.");
         var shape=Choice(identity,"Símbolo",new[]{"Scout","Duo","Orbita","Nodo","Radar","Destello"},settings.BrandShape);

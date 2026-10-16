@@ -14,8 +14,11 @@ spec.loader.exec_module(worker)
 class DeviceSelection(unittest.TestCase):
     def tearDown(self):
         os.environ.pop("SCOUT_DEVICE", None)
+        os.environ.pop("SCOUT_PERFORMANCE", None)
         worker._device = None
         worker._cuda_batch_limit = 4
+        worker._calibrated = False
+        worker._tuning = "Sin calibración"
 
     def select(self, requested, available):
         worker._device = None
@@ -106,6 +109,52 @@ class DeviceSelection(unittest.TestCase):
         with patch.object(worker, "load_model", return_value=model), patch.dict("sys.modules", {"torch":SimpleNamespace(inference_mode=nullcontext)}):
             with self.assertRaisesRegex(RuntimeError, "synthetic CUDA failure"):
                 worker.dispatch({"op":"embed", "texts":["sample"]})
+
+    def test_maximum_compares_same_texts_and_retains_faster_batch(self):
+        os.environ["SCOUT_PERFORMANCE"]="maximum"
+        worker._device="cuda"
+        calls=[]
+        def encode(texts, **kwargs):
+            calls.append((tuple(texts),kwargs["batch_size"]))
+            return SimpleNamespace(tolist=lambda:[[1.]*worker.LOCK["dimension"]]*len(texts))
+        torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None))
+        texts=[str(i) for i in range(8)]
+        with patch.dict("sys.modules",{"torch":torch}), patch.object(worker.time,"perf_counter",side_effect=[0,4,5,7]):
+            result=worker.calibrate_maximum(SimpleNamespace(encode=encode),texts)
+        self.assertEqual(calls,[(tuple(texts[:1]),1),(tuple(texts),4),(tuple(texts),8)])
+        self.assertEqual(result[1],8)
+        self.assertEqual(worker._cuda_batch_limit,8)
+        self.assertEqual(worker.PROFILE, f"{worker.LOCK['model']}@{worker.LOCK['revision']}|text-f32|{worker.LOCK['dimension']}|3000-350|v1")
+        self.assertIsNone(worker.calibrate_maximum(None,texts))
+
+    def test_maximum_can_keep_four_when_eight_is_slower(self):
+        os.environ["SCOUT_PERFORMANCE"]="maximum";worker._device="cuda"
+        model=SimpleNamespace(encode=lambda texts,**kw:SimpleNamespace(tolist=lambda:[[1.]*256]*len(texts)))
+        torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None))
+        with patch.dict("sys.modules",{"torch":torch}),patch.object(worker.time,"perf_counter",side_effect=[0,2,3,7]):
+            result=worker.calibrate_maximum(model,["sample"]*8)
+        self.assertEqual(result[1],4)
+        self.assertEqual(worker._cuda_batch_limit,4)
+
+    def test_maximum_stops_growing_after_memory_pressure(self):
+        os.environ["SCOUT_PERFORMANCE"]="maximum";worker._device="cuda";attempts=[]
+        def encode(texts,**kw):
+            attempts.append(kw["batch_size"])
+            if kw["batch_size"]>2:raise RuntimeError("CUDA out of memory")
+            return SimpleNamespace(tolist=lambda:[[1.]*256]*len(texts))
+        torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None,empty_cache=lambda:None))
+        with patch.dict("sys.modules",{"torch":torch}):
+            result=worker.calibrate_maximum(SimpleNamespace(encode=encode),["sample"]*8)
+        self.assertEqual(attempts,[1,4,2])
+        self.assertEqual(result[1],2)
+        self.assertEqual(worker._cuda_batch_limit,2)
+
+    def test_maximum_skips_cpu_small_requests_and_standard_mode(self):
+        os.environ["SCOUT_PERFORMANCE"]="maximum"
+        worker._device="cpu";self.assertIsNone(worker.calibrate_maximum(None,["a"]*8))
+        worker._device="cuda";self.assertIsNone(worker.calibrate_maximum(None,["a"]*4))
+        os.environ["SCOUT_PERFORMANCE"]="standard"
+        self.assertIsNone(worker.calibrate_maximum(None,["a"]*8))
 
 if __name__ == "__main__":
     unittest.main()

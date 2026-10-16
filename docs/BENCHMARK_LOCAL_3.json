@@ -1,0 +1,23 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "profile": "google/embeddinggemma-2@914f7f89142e33e77833254d9c9b90c3cef7303b|text-f32|256|3000-350|v1",
+  "texts": 8,
+  "characters": [
+    2842,
+    2909,
+    2976,
+    3030,
+    3030,
+    3030,
+    3030,
+    3030
+  ],
+  "standard_fragments_per_second": 13.758103307810481,
+  "maximum_fragments_per_second": 13.940160120153854,
+  "maximum_microbatch": 8,
+  "calibration_seconds": 1.2874740000042948,
+  "tuning": "Calibración de sesión: lote 4: 13.62 fragmentos/s; lote 8: 13.75 fragmentos/s. Elegido: 8; muestra de ocho textos, no garantía para otros documentos.",
+  "peak_reserved_mb": 2226.0,
+  "minimum_cosine_vs_standard": 0.9999999999994329,
+  "scope": "Synthetic text only; one warm request per mode. Not an end-to-end indexing benchmark."
+}

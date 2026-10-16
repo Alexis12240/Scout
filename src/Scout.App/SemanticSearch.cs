@@ -28,7 +28,7 @@ public partial class MainWindow
     {
         get
         {
-            if(semanticWorker is null){semanticWorker=new SemanticWorker(Path.Combine(ScoutSettings.DataDirectory,"semantic-runtime",".venv","Scripts","python.exe")){DevicePolicy=settings.SemanticDevice,Threads=settings.SemanticMode=="Equilibrado"?4:2};semanticWorker.Progress=phase=>{semanticStatus=phase;lastSemanticActivity=DateTime.UtcNow;UpdateStatus();};}
+            if(semanticWorker is null){semanticWorker=new SemanticWorker(Path.Combine(ScoutSettings.DataDirectory,"semantic-runtime",".venv","Scripts","python.exe")){DevicePolicy=settings.SemanticDevice,Threads=settings.SemanticMode=="Economico"?2:4,MaximumPerformance=settings.SemanticMode=="Máximo rendimiento"};semanticWorker.Progress=phase=>{semanticStatus=phase;lastSemanticActivity=DateTime.UtcNow;UpdateStatus();};}
             return semanticWorker;
         }
     }
@@ -81,20 +81,20 @@ public partial class MainWindow
                         await Task.Run(()=>Vectors.SavePending(doc,profile,reusedOffset,reused,SemanticWorker.Dimension),token);semanticSaveMs+=saveWatch.Elapsed.TotalMilliseconds;
                         vectors.AddRange(reused);fragmentReused+=reused.Count;fragmentDone+=reused.Count;offset+=reused.Count;lastSemanticActivity=semanticLastUse=DateTime.UtcNow;continue;
                     }
-                    int size=settings.SemanticMode=="Equilibrado"?8:1;
+                    int size=settings.SemanticMode=="Economico"?1:8;
                     int take=Math.Min(size,Math.Min(chunks.Count,budget)-offset);for(int j=1;j<take;j++)if(cached.ContainsKey(offset+j)||reusable.ContainsKey(chunks[offset+j])){take=j;break;}
                     semanticStatus=$"Procesando · {doc.Title} · fragmento {offset+1}/{chunks.Count}";UpdateStatus();
                     var texts=chunks.Skip(offset).Take(take).Select(c=>"title: "+doc.Title+" | text: "+c).ToArray();var watch=Stopwatch.StartNew();
                     var batch=await Worker.Embed(texts,"document",token);watch.Stop();semanticLoadMs+=Worker.LastLoadMilliseconds;semanticEncodeMs+=Worker.LastEncodeMilliseconds;semanticLastMicrobatch=Worker.LastBatchSize;
                     // First batch can include model download/loading, so it is excluded from ETA.
-                    if(measuredBatches++>0){double rate=watch.Elapsed.TotalSeconds/take;secondsPerFragment=secondsPerFragment==0?rate:secondsPerFragment*.75+rate*.25;}
+                    if(measuredBatches++>0&&!Worker.LastWasCalibration){double rate=watch.Elapsed.TotalSeconds/take;secondsPerFragment=secondsPerFragment==0?rate:secondsPerFragment*.75+rate*.25;}
                     // A file can change while the model is busy; never checkpoint new text
                     // under the old snapshot signature or replace a newer index entry.
                     if(!await Task.Run(()=>store.IsCurrent(doc),token)){changed=true;break;}
                     int start=offset;var saveWatchBatch=Stopwatch.StartNew();await Task.Run(()=>Vectors.SavePending(doc,profile,start,batch,SemanticWorker.Dimension),token);semanticSaveMs+=saveWatchBatch.Elapsed.TotalMilliseconds;
                     for(int j=0;j<take;j++)reusable.TryAdd(chunks[offset+j],batch[j]);
                     vectors.AddRange(batch);offset+=take;fragmentDone+=take;lastSemanticActivity=semanticLastUse=DateTime.UtcNow;UpdateStatus();
-                    if(settings.SemanticMode!="Equilibrado")await Task.Delay(100,token);
+                    if(settings.SemanticMode=="Economico")await Task.Delay(100,token);
                 }
                 if(changed||!await Task.Run(()=>store.IsCurrent(doc),token)){semanticStatus="Archivo modificado durante la tarea · pendiente en la siguiente pasada: "+doc.Title;semanticDeferred++;semanticDone++;UpdateStatus();continue;}
                 if(offset<chunks.Count)

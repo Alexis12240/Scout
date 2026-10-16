@@ -151,10 +151,11 @@ public partial class MainWindow : Window
         }
         else hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);
         settings.Typeface=dialog.Typeface;settings.SmoothScrolling=dialog.Smooth;
+        bool performanceChanged=settings.SemanticMode!=dialog.SemanticMode;
         settings.UseWindowsKey=dialog.UseWindowsKey;settings.StartWithWindows=dialog.Startup;settings.SemanticMode=dialog.SemanticMode;settings.MonitorMode=dialog.MonitorMode;ApplyWindowsKey();
         try{ApplyStartup();}catch(Exception ex){Notify("No se pudo configurar el inicio automático: "+ex.Message);}
-        if(settings.SemanticDevice!=dialog.Device&& (semanticBusy||queryBusy)){Notify("El dispositivo se aplicará al terminar la tarea y volver a cargar el modelo.");}
-        else if(settings.SemanticDevice!=dialog.Device){semanticWorker?.Dispose();semanticWorker=null;}
+        if((settings.SemanticDevice!=dialog.Device||performanceChanged)&& (semanticBusy||queryBusy)){Notify("El dispositivo y el modo se aplicarán al terminar la tarea y volver a cargar el modelo.");}
+        else if(settings.SemanticDevice!=dialog.Device||performanceChanged){semanticWorker?.Dispose();semanticWorker=null;}
         settings.SemanticScope=dialog.Scope;settings.SemanticDevice=dialog.Device;settings.AutomaticFavorites=dialog.AutoFavorites;settings.CompactLauncher=dialog.Compact;settings.BackdropTint=dialog.Tint;settings.UseBackdrop=dialog.Backdrop;settings.IconPack=dialog.IconPack;settings.BrandShape=dialog.BrandShape;settings.BrandColor=dialog.BrandColor;settings.SemanticEnabled=dialog.Semantic;
         if(!settings.SemanticEnabled){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy){semanticWorker?.Dispose();semanticWorker=null;}}
         ApplyAppearance();ApplyBackdrop();UpdateLauncherLayout();
