@@ -51,3 +51,7 @@ Candidata 4 abierta tras respaldo verificado. Quedan por aceptar en la ventana l
 Alexis define Scout como una combinación de Raycast, Spotlight y DigUp: experiencia compacta, acciones por teclado, animaciones también al salir y visualizaciones internas. Registrar como dirección de producto para las siguientes decisiones.
 
 Menús y páginas necesitan unificación visual. El menú de acciones muestra ChatGPT con consulta vacía (posible contexto de selección oculta); la confirmación de salida sigue sólida y distinta; la ventana y bandeja cambian a coral mientras la barra de tareas conserva azul. Transparencia e identidad global continúan sin aceptar. Detalle y ocho capturas en REVISION_VISUAL_2026-10-15.md y feedback-2026-10-15/. En este turno solo se documenta el feedback.
+
+## Candidata local 5
+
+Se implementan la reconciliación incremental de resultados y la publicación completa/coalescida de actualizaciones del índice, con selección y ficha estables. Halo elegido alrededor de la mascota, sin impedir arrastre; punto/barra anterior retirado. Se retiran personalización de iconos de apps y símbolos prediseñados, conservando el color de la mascota. Acciones generales ya no presentan la selección oculta en compacto. Ver VALIDACION_LOCAL_5.md para pruebas y límites; aceptación del parpadeo en pantalla pendiente.

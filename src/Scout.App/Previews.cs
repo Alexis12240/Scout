@@ -19,6 +19,12 @@ public partial class MainWindow
     string? thumbnailPath;long thumbnailStamp;BitmapSource? thumbnailCache;
     readonly DispatcherTimer previewSelectionTimer=new(){Interval=TimeSpan.FromMilliseconds(100)};
     bool previewTimerReady;
+    string? selectionCardSignature;
+    string SelectionCardSignature(ResultItem item)
+    {
+        var signature=PreviewSignature(item);
+        try{var file=new FileInfo(item.Hit.Path);return signature+"\n"+file.LastWriteTimeUtc.Ticks+"/"+file.Length;}catch{return signature;}
+    }
     string PreviewSignature(ResultItem item)=>item.Hit.Path+"\n"+QueryBox.Text+"\n"+item.Hit.Preview;
     async Task ShowPreview()
     {
@@ -39,6 +45,7 @@ public partial class MainWindow
     {
         if(previewOpen||webVisible||internalPageOpen)return;
         if(Results.SelectedItem is not ResultItem { Hit.Kind: "Archivo" }){preview?.Dispose();preview=null;previewPath=previewSignature=null;HidePreviewCard();return;}
+        if(Results.SelectedItem is ResultItem selected&&PreviewHost.Visibility==Visibility.Visible&&selectionCardSignature==SelectionCardSignature(selected))return;
         if(!previewTimerReady)
         {
             previewTimerReady=true;
@@ -54,13 +61,14 @@ public partial class MainWindow
     internal void PausePreviewUpdates(){previewSelectionTimer.Stop();previewCardCancellation?.Cancel();preview?.PausePlayback();}
     internal void HidePreviewCard()
     {
-        previewSelectionTimer.Stop();previewCardCancellation?.Cancel();PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);
+        previewSelectionTimer.Stop();previewCardCancellation?.Cancel();selectionCardSignature=null;PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);
     }
     async Task ShowSelectionCard()
     {
         previewCardCancellation?.Cancel();previewCardCancellation?.Dispose();var tokenSource=previewCardCancellation=new CancellationTokenSource();var token=tokenSource.Token;
         if(Results.SelectedItem is not ResultItem item||item.Hit.Kind!="Archivo"||compact||webVisible||internalPageOpen){HidePreviewCard();return;}
         if(previewSignature!=PreviewSignature(item)){preview?.Dispose();preview=null;previewPath=null;previewSignature=null;}
+        previewCardBuilds++;selectionCardSignature=SelectionCardSignature(item);
         Grid.SetColumn(PreviewHost,1);Grid.SetColumnSpan(PreviewHost,1);PreviewColumn.Width=new GridLength(.82,GridUnitType.Star);PreviewHost.Children.Clear();PreviewHost.Visibility=Visibility.Visible;
         var panel=new StackPanel{Margin=new Thickness(16,18,12,12)};
         var image=new Image{Height=item.Hit.Kind=="Archivo"?138:72,Stretch=Stretch.Uniform,Margin=new Thickness(0,0,0,14),HorizontalAlignment=HorizontalAlignment.Stretch};

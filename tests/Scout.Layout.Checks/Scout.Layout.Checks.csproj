@@ -6,4 +6,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup><Compile Include="../../src/Scout.App/ActivityHalo.cs" Link="ActivityHalo.cs"/><Compile Include="../../src/Scout.Core/ResultReconciler.cs" Link="ResultReconciler.cs"/></ItemGroup>
 </Project>

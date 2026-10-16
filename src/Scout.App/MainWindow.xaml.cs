@@ -29,6 +29,11 @@ public partial class MainWindow : Window
     bool applyingFileChanges;
     CancellationTokenSource? searchCancellation;
     readonly SemaphoreSlim fileSearchGate=new(1);
+    readonly System.Collections.ObjectModel.ObservableCollection<ResultItem> visibleResults=new();
+    ListCollectionView? visibleResultsView;
+    bool reconcilingResults,backgroundResultsRunning,backgroundResultsPending;
+    int foregroundSearches;
+    long resultPublications,resultChanges,previewCardBuilds,backdropApplications;
     double? searchFirstMs,searchCompleteMs;
     long searchInputTimestamp;
     string searchTimingScope="Consulta interna";
@@ -57,7 +62,7 @@ public partial class MainWindow : Window
         previous=Native.Capture();
         settings=ScoutSettings.Load();
         InitializeComponent();ApplyTypeface();
-        ResultItem.OverridePath=path=>settings.IconOverrides.GetValueOrDefault(path);
+        ResultItem.OverridePath=null;
         ResultItem.Running=path=>runningApps.ContainsKey(ShortcutMetadata.CachedTarget(path));
         using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
         tray=new(){Text="Scout · "+PrimaryShortcut,Icon=trayIcon,Visible=true};
@@ -182,9 +187,12 @@ public partial class MainWindow : Window
         FilterBar.Visibility=mode is "Archivos" or "Semántica" ? Visibility.Visible : Visibility.Collapsed;
         if(webVisible)ReturnToLauncher();UpdateLauncherLayout();searchRevision++;await RefreshResults();QueryBox.Focus();
     }
-    async Task RefreshResults()
+    async Task RefreshResults(bool background=false)
     {
         if(internalPageOpen)return;
+        if(!background)foregroundSearches++;
+        try
+        {
         semanticResultsVisible=false;
         searchCancellation?.Cancel();searchCancellation?.Dispose();searchCancellation=new();var token=searchCancellation.Token;
         var requested=System.Threading.Interlocked.Exchange(ref searchInputTimestamp,0L);
@@ -247,13 +255,13 @@ public partial class MainWindow : Window
                 try
                 {
                     // Apps and commands are usable before a disk/content query completes.
-                    PublishResults(hits,selectedMode,query);searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;
+                    if(!background){PublishResults(hits,selectedMode,query);searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;}
                     if(!await EnsureIndexReady())return;
                     if(revision!=searchRevision||token.IsCancellationRequested)return;
                     var names=await Task.Run(()=>store.SearchNames(query,root,token),token);
                     if(revision!=searchRevision||token.IsCancellationRequested)return;
                     hits.AddRange(names.Take(selectedMode=="Todo"?16:80).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},FileResultRules.NameGroup(h,query))));
-                    if(names.Count>0){PublishResults(hits,selectedMode,query);searchFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;}
+                    if(!background&&names.Count>0){PublishResults(hits,selectedMode,query);searchFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;}
                     List<Hit> files;
                     await fileSearchGate.WaitAsync(token);
                     try{files=await Task.Run(()=>store.Search(query,root,token),token);}
@@ -275,12 +283,23 @@ public partial class MainWindow : Window
         if(revision!=searchRevision || exiting||token.IsCancellationRequested)return;
         PublishResults(hits,selectedMode,query);
         searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
+        }
+        finally
+        {
+            if(!background)
+            {
+                foregroundSearches--;
+                if(foregroundSearches==0&&backgroundResultsPending)_ = RefreshIndexedResults();
+            }
+        }
     }
     void PublishResults(List<ResultItem> hits,string selectedMode,string query)
     {
         var queryKey=selectedMode+"|"+RootFilter.SelectedIndex+"|"+query;
-        var prior=queryKey==lastQueryKey ? Results.SelectedItem as ResultItem : null;lastQueryKey=queryKey;
-        scroller?.Stop();
+        bool queryChanged=queryKey!=lastQueryKey;
+        var previousSelection=Results.SelectedItem;
+        var prior=!queryChanged ? previousSelection as ResultItem : null;lastQueryKey=queryKey;
+        if(queryChanged)scroller?.Stop();
         hits=hits.DistinctBy(h=>h.Hit.Path,StringComparer.OrdinalIgnoreCase).ToList();
         if(selectedMode=="Todo"&&query.Length>0)
         {
@@ -291,12 +310,29 @@ public partial class MainWindow : Window
             if(Queries.IsQuestion(query))hits.Insert(0,web);else hits.Add(web);
         }
 
-        var view=new ListCollectionView(hits);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
-        Results.ItemsSource=view;
-        if(hits.Count>0){var index=hits.FindIndex(h=>h.Hit.Path==prior?.Hit.Path);Results.SelectedIndex=index>=0 ? index : 0;}
+        var viewer=SmoothScroll.Find<ScrollViewer>(Results);var offset=viewer?.VerticalOffset??0;
+        reconcilingResults=true;bool changed;
+        try
+        {
+            if(visibleResultsView is null){visibleResultsView=new ListCollectionView(visibleResults);visibleResultsView.GroupDescriptions.Add(new PropertyGroupDescription("Group"));}
+            if(!ReferenceEquals(Results.ItemsSource,visibleResultsView))Results.ItemsSource=visibleResultsView;
+            changed=ResultReconciler.Apply(visibleResults,hits,h=>h.Hit.Path,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command);
+            var selected=visibleResults.FirstOrDefault(h=>h.Hit.Path.Equals(prior?.Hit.Path,StringComparison.OrdinalIgnoreCase));
+            Results.SelectedItem=selected??visibleResults.FirstOrDefault();
+        }
+        finally{reconcilingResults=false;}
+        resultPublications++;if(changed)resultChanges++;
+        if(!ReferenceEquals(previousSelection,Results.SelectedItem)||queryChanged)UpdateResultSelection();
+        else RefreshSelectionPreview();
+        if(changed&&!queryChanged&&viewer is not null)
+        {
+            var publishedRevision=searchRevision;
+            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&lastQueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
+        }
         EmptyState.Visibility=hits.Count==0 ? Visibility.Visible : Visibility.Collapsed;UpdateStatus();
     }
-    void Result_Changed(object sender,SelectionChangedEventArgs e)
+    void Result_Changed(object sender,SelectionChangedEventArgs e){if(!reconcilingResults)UpdateResultSelection();}
+    void UpdateResultSelection()
     {
         if(OpenButton is null)return;
         var item=Results.SelectedItem as ResultItem;
@@ -312,7 +348,15 @@ public partial class MainWindow : Window
     }
     void Notify(string message)
     {Toast.Text=message;Toast.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
-    Task RefreshIndexedResults()=>!queryBusy&&!semanticResultsVisible&&mode is "Todo" or "Archivos"?RefreshResults():Task.CompletedTask;
+    async Task RefreshIndexedResults()
+    {
+        bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!semanticResultsVisible&&!searchTimer.IsEnabled&&(mode is "Todo" or "Archivos");
+        if(exiting||!IsVisible||compact||actionPanelOpen||internalPageOpen||webVisible||previewOpen||queryBusy||semanticResultsVisible||mode is not ("Todo" or "Archivos")){backgroundResultsPending=false;return;}
+        backgroundResultsPending=true;if(backgroundResultsRunning||!CanRefresh())return;
+        backgroundResultsRunning=true;
+        try{while(backgroundResultsPending&&CanRefresh()){backgroundResultsPending=false;await RefreshResults(background:true);}}
+        finally{backgroundResultsRunning=false;}
+    }
     async Task IndexNow()
     {
         // Filename/content maintenance is independent from model work and queries.
@@ -423,7 +467,7 @@ public partial class MainWindow : Window
         if(actionPanel?.IsOpen==true){actionPanel.Close();return;}
         var entries=new List<PanelAction>();
         void Add(string title,string group,string icon,Action run,string shortcut="")=>entries.Add(new(title,group,icon,run,shortcut));
-        if(!settingsOnly && !webVisible && Results.SelectedItem is ResultItem result)
+        if(!settingsOnly && !compact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem result)
         {
             Add(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase))?"Editar favorito…":"Fijar en favoritos…","Personalizar","PaintIcon",async()=>await PinSelected(result));
             if(result.Group=="Favoritos automáticos")Add("Ocultar sugerencia automática","Personalizar","CloseIcon",async()=>{settings.HiddenSuggestions.Add(result.Hit.Path);settings.Save();await RefreshResults();});
@@ -435,8 +479,8 @@ public partial class MainWindow : Window
                 Add("Mostrar ubicación","Resultado","FolderIcon",()=>{try{Launcher.Reveal(result.Hit.Path);}catch(Exception ex){Notify(ex.Message);}});
                 Add("Ver información","Resultado","InfoIcon",()=>ShowResultDetails(result));
                 Add("Copiar ruta","Resultado","CopyIcon",()=>{try{Clipboard.SetText(result.Hit.Path);Notify("Ruta copiada.");}catch(Exception ex){Notify(ex.Message);}});
-                Add("Elegir icono…","Personalizar","PaintIcon",async()=>await ChooseIcon(result));
-                if(settings.IconOverrides.ContainsKey(result.Hit.Path))Add("Restaurar icono","Personalizar","ReloadIcon",async()=>{settings.IconOverrides.Remove(result.Hit.Path);settings.Save();await RefreshResults();});
+
+
             }
         }
         {
@@ -459,7 +503,7 @@ public partial class MainWindow : Window
             Add("Acerca de Scout","Aplicación","InfoIcon",ShowScoutInformation);
             Add("Salir de Scout","Aplicación","ExitIcon",ExitScout);
         }
-        actionPanel=new ActionPanel(settingsOnly||compact ? SettingsButton : ActionsButton,settingsOnly ? "Scout · Opciones" : Results.SelectedItem is ResultItem selected ? selected.Title : "Scout · Acciones",entries,settingsOnly);
+        actionPanel=new ActionPanel(settingsOnly||compact ? SettingsButton : ActionsButton,settingsOnly ? "Scout · Opciones" : !compact&&Results.SelectedItem is ResultItem selected ? selected.Title : "Scout · Acciones",entries,settingsOnly);
     }
     async void Window_KeyDown(object sender,KeyEventArgs e)
     {
@@ -483,7 +527,7 @@ public partial class MainWindow : Window
         if(!webVisible)return;
         webVisible=false;BrowserPanel.Visibility=Visibility.Collapsed;LauncherPanel.Visibility=Visibility.Visible;
         OpenButton.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Visible;Title="Scout";
-        
+
         UpdateLauncherLayout();ClampWindow();QueryBox.Focus();UpdateStatus();
     }
     Rect CurrentWorkArea()

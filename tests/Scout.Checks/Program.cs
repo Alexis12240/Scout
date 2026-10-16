@@ -14,6 +14,15 @@ var checks=0;
 void Assert(bool ok,string message) { if(!ok)throw new Exception(message); checks++; Console.WriteLine("PASS "+message); }
 try
 {
+    var initialRows=new[]{new Hit("A","C:/a.txt","P","original","Archivo"),new Hit("B","C:/b.txt","P","original","Archivo")};
+    var stableRows=new System.Collections.ObjectModel.ObservableCollection<Hit>(initialRows);
+    var rowChanges=new List<System.Collections.Specialized.NotifyCollectionChangedAction>();stableRows.CollectionChanged+=(_,e)=>rowChanges.Add(e.Action);
+    Assert(!ResultReconciler.Apply(stableRows,initialRows.Select(h=>h with{}).ToArray(),h=>h.Path,(a,b)=>a==b)&&rowChanges.Count==0&&ReferenceEquals(stableRows[0],initialRows[0]),"Unchanged results preserve objects and emit no collection changes");
+    Assert(ResultReconciler.Apply(stableRows,new[]{initialRows[1],new Hit("C","C:/c.txt","P","","Archivo"),initialRows[0]},h=>h.Path,(a,b)=>a==b)&&ReferenceEquals(stableRows[0],initialRows[1])&&ReferenceEquals(stableRows[2],initialRows[0]),"Reordering and insertion retain existing result objects");
+    var edited=initialRows[0] with{Preview="changed"};ResultReconciler.Apply(stableRows,new[]{edited},h=>h.Path,(a,b)=>a==b);
+    Assert(stableRows.Count==1&&ReferenceEquals(stableRows[0],edited)&&!rowChanges.Contains(System.Collections.Specialized.NotifyCollectionChangedAction.Reset),"Changed evidence replaces only its row and removes obsolete results without Reset");
+    ResultReconciler.Apply(stableRows,Array.Empty<Hit>(),h=>h.Path,(a,b)=>a==b);
+    Assert(stableRows.Count==0&&!rowChanges.Contains(System.Collections.Specialized.NotifyCollectionChangedAction.Reset),"Empty results remove rows without a Reset");
     Assert(ScoutActions.All.All(c=>c.Category=="Scout"),"Scout actions remain distinct from Windows settings");
     foreach(var (query,id) in new[]{("maximo","scout-mode-maximum"),("diagnostico","scout-status"),("favoritos","scout-favorites"),("apariencia","scout-appearance"),("pausar semantica","scout-semantic-pause")})
         Assert(ScoutActions.All.Any(c=>c.Id==id&&Ranking.Score(c.Title,query,0,c.Aliases)>int.MinValue),"Scout action discoverable: "+query);

@@ -42,7 +42,7 @@ public partial class MainWindow
             if(changed)
             {
                 ShortcutMetadata.Clear();
-                if(!webVisible&&preview is null&&!semanticResultsVisible&&!queryBusy&&mode is "Todo" or "Apps" or "Favoritos")await RefreshResults();
+                if(!webVisible&&preview is null&&!semanticResultsVisible&&!queryBusy&&foregroundSearches==0&&!searchTimer.IsEnabled&&(mode is "Todo" or "Apps" or "Favoritos"))await RefreshResults(background:true);
                 // Resolve COM metadata away from typing/rendering; the UI reads cached targets only.
                 _ = WarmAppMetadata(found);
                 await RefreshRunning();

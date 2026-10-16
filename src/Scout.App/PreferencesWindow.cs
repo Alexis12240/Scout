@@ -67,15 +67,15 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Note(semanticPage,"Máximo rendimiento compara lotes 4 y 8 en el primer grupo de ocho fragmentos de una sesión CUDA y conserva el más rápido. Puede tardar más durante esa prueba inicial. Reduce el lote ante falta de VRAM; no cambia el modelo ni la precisión. El cambio de modo se aplica al volver a cargar el motor.");
         Note(semanticPage,"NVIDIA adapta el lote de textos a la memoria disponible y reduce el lote si falta VRAM. El modelo se libera al terminar la indexación y tras inactividad en consultas. No se cambian modelo ni precisión del índice.");
         var identity=Page("Identidad");Note(identity,"Destello con ojos · dibujo vectorial transparente en el buscador e iconos Windows de varios tamaños.");
-        var shape=Choice(identity,"Símbolo",new[]{"Scout","Duo","Orbita","Nodo","Radar","Destello"},settings.BrandShape);
+        Note(identity,"Mascota de Scout · las variantes de símbolo se retomarán más adelante.");
         var color=Choice(identity,"Color",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},settings.BrandColor);
         var preview=new Image{Width=96,Height=96,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,16)};identity.Children.Add(preview);
-        void Preview(){preview.Source=shape.SelectedItem as string=="Scout"?BrandArt.Vector(color.SelectedItem as string??"ShellCyan"):new System.Windows.Media.Imaging.BitmapImage(new Uri($"pack://application:,,,/Assets/Brand/{shape.SelectedItem}-{color.SelectedItem}.png"));}
-        shape.SelectionChanged+=(_,_)=>Preview();color.SelectionChanged+=(_,_)=>Preview();Preview();
+        void Preview(){preview.Source=BrandArt.Vector(color.SelectedItem as string??"ShellCyan");}
+        color.SelectionChanged+=(_,_)=>Preview();Preview();
         Note(identity,"El cambio se aplica a ventanas y bandeja, y actualiza los accesos de Scout. El acceso anclado también se revisa si apunta a esta instalación.");
         var cancel=new Button{Content="Cancelar",MinWidth=96};cancel.Click+=(_,_)=>Complete(false);footer.Children.Add(cancel);
         var save=new Button{Content="Guardar cambios",MinWidth=142,Background=new SolidColorBrush(Color.FromRgb(43,87,140)),IsDefault=true};footer.Children.Add(save);
         foreach(TabItem tab in tabs.Items)if((string?)tab.Header==initialSection)tabs.SelectedItem=tab;
-        save.Click+=(_,_)=>{Scope=scope.SelectedItem as string??"Todo";Device=device.SelectedItem as string??"Auto";AutoFavorites=automatic.IsChecked==true;Compact=compact.IsChecked==true;Tint=(int)tint.Value;UseWindowsKey=winKey.IsChecked==true;Startup=startup.IsChecked==true;MonitorMode=monitor.SelectedItem as string??"Cursor";SemanticMode=power.SelectedItem as string??"Economico";Backdrop=backdrop.IsChecked==true;IconPack=pack.SelectedItem as string??"Lucide";BrandShape=shape.SelectedItem as string??"Scout";BrandColor=color.SelectedItem as string??"ShellCyan";Semantic=semantic.IsChecked==true;Typeface=fonts.SelectedItem as string??"Inter";Smooth=smooth.IsChecked==true;Complete(true);};
+        save.Click+=(_,_)=>{Scope=scope.SelectedItem as string??"Todo";Device=device.SelectedItem as string??"Auto";AutoFavorites=automatic.IsChecked==true;Compact=compact.IsChecked==true;Tint=(int)tint.Value;UseWindowsKey=winKey.IsChecked==true;Startup=startup.IsChecked==true;MonitorMode=monitor.SelectedItem as string??"Cursor";SemanticMode=power.SelectedItem as string??"Economico";Backdrop=backdrop.IsChecked==true;IconPack=pack.SelectedItem as string??"Lucide";BrandShape="Scout";BrandColor=color.SelectedItem as string??"ShellCyan";Semantic=semantic.IsChecked==true;Typeface=fonts.SelectedItem as string??"Inter";Smooth=smooth.IsChecked==true;Complete(true);};
     }
 }

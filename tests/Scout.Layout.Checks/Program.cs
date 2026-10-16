@@ -53,7 +53,38 @@ internal static class Program
         Console.WriteLine("Offscreen render: "+output);
         CheckDragTargets(root,w,x);
         CheckStatusView(root,w,x);
+        CheckHalo();
+        CheckStableResults();
         application.Shutdown();
+    }
+    static void CheckStableResults()
+    {
+        var rows=new System.Collections.ObjectModel.ObservableCollection<ResultRow>(Enumerable.Range(0,12).Select(i=>new ResultRow(i.ToString(),"Archivos",i.ToString())));
+        var view=new ListCollectionView(rows);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
+        var list=new ListBox{ItemsSource=view,Width=500,Height=240};
+        list.Measure(new Size(500,240));list.Arrange(new Rect(0,0,500,240));list.UpdateLayout();
+        var selected=rows[5];list.SelectedItem=selected;int changes=0,resets=0;
+        list.SelectionChanged+=(_,_)=>changes++;((System.Collections.Specialized.INotifyCollectionChanged)view).CollectionChanged+=(_,e)=>{if(e.Action==System.Collections.Specialized.NotifyCollectionChangedAction.Reset)resets++;};
+        Scout.Core.ResultReconciler.Apply(rows,rows.Select(r=>r with{}).ToArray(),r=>r.Key,(a,b)=>a==b);
+        if(changes!=0||resets!=0||!ReferenceEquals(list.SelectedItem,selected))throw new Exception("Unchanged grouped results disturb WPF selection.");
+        var next=rows.Reverse().Select(r=>r with{}).ToArray();Scout.Core.ResultReconciler.Apply(rows,next,r=>r.Key,(a,b)=>a==b);list.UpdateLayout();
+        if(resets!=0||!ReferenceEquals(list.SelectedItem,selected))throw new Exception("Reordered grouped results reset the view or lose selection.");
+        Console.WriteLine("PASS WPF grouped results: repeated snapshots and reordered rows preserve view and selected object without Reset.");
+    }
+    public record ResultRow(string Key,string Group,string Text);
+    static void CheckHalo()
+    {
+        var halo=new Scout.ActivityHalo{Width=38,Height=38,IsActive=true,Progress=.38};
+        halo.Measure(new Size(38,38));halo.Arrange(new Rect(0,0,38,38));
+        int Painted()
+        {
+            var bitmap=new RenderTargetBitmap(38,38,96,96,PixelFormats.Pbgra32);bitmap.Render(halo);
+            var pixels=new byte[38*38*4];bitmap.CopyPixels(pixels,38*4,0);return Enumerable.Range(0,38*38).Count(i=>pixels[i*4+3]>0);
+        }
+        if(halo.IsHitTestVisible||Painted()==0)throw new Exception("Halo missing or blocking drag input.");
+        halo.IsActive=false;halo.UpdateLayout();if(Painted()!=0)throw new Exception("Halo remains visible while idle.");
+        halo.IsActive=true;halo.IsPaused=true;halo.Progress=double.NaN;halo.UpdateLayout();if(Painted()==0)throw new Exception("Paused halo has invalid geometry.");
+        Console.WriteLine("PASS halo: active and paused arc render; idle is empty; drag input is unaffected.");
     }
     static void CheckStatusView(string root,XNamespace w,XNamespace x)
     {
@@ -83,6 +114,7 @@ internal static class Program
             mascot.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("IsHitTestVisible",false)));
         foreach(var source in header.Descendants().Where(e=>e.Name.LocalName=="Image").Attributes("Source").ToList())source.Remove();
         foreach(var attr in header.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
+        foreach(var halo in header.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo"))halo.Name=XName.Get("ActivityHalo","clr-namespace:Scout;assembly=Scout.Layout.Checks");
         var grid=(Grid)XamlReader.Parse(header.ToString());grid.Margin=new Thickness(0);
         var handle=(Grid)grid.FindName("WindowDragHandle");
         foreach(bool compact in new[]{true,false})

@@ -19,6 +19,7 @@ public partial class MainWindow
     void ApplyBackdrop()
     {
         if(source is null || Surface is null)return;
+        backdropApplications++;
         bool supported=OperatingSystem.IsWindowsVersionAtLeast(10,0,22621);
         bool transparency=true;try{using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");transparency=key?.GetValue("EnableTransparency") is not int value||value!=0;}catch{}
         int kind=settings.UseBackdrop&&!SystemParameters.HighContrast&&supported&&transparency ? 3 : 1;

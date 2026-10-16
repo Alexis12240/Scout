@@ -35,18 +35,16 @@ public partial class MainWindow
         ModeColumn.Width=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?new GridLength(0):new GridLength(110);
         UpdateProgressChip();
     }
-    void Progress_Click(object sender,RoutedEventArgs e)=>ShowDiagnostics();
     void UpdateProgressChip()
     {
-        if(ProgressChip is null)return;
-        bool active=!internalPageOpen&&(semanticBusy||queryBusy||indexingBusy);
-        ProgressChip.Visibility=!internalPageOpen?Visibility.Visible:Visibility.Collapsed;
-        MiniProgress.Visibility=active?Visibility.Visible:Visibility.Collapsed;
-        string label=!active?(semanticError.Length>0?"Scout · revisar último error":"Scout · estado y diagnóstico"):queryBusy?"Consultando…":indexingBusy?"Actualizando índice…":semanticPaused?"Semántica pausada":(semanticStatus.StartsWith("Descargando")||semanticStatus.StartsWith("Preparando dependencias"))?"Cargando modelo…":fragmentTotal>0&&fragmentDone>0?$"Semántica · {Math.Min(100,100.0*fragmentDone/fragmentTotal):F2}%":"Preparando semántica…";
-        ProgressLabel.Text=!active?(semanticError.Length>0?"!":"✓"):semanticPaused?"Ⅱ":"•";
-        System.Windows.Automation.AutomationProperties.SetName(ProgressChip,label+" · abrir estado de Scout");
-        MiniProgress.IsIndeterminate=(queryBusy||indexingBusy||fragmentTotal==0||fragmentDone==0)&&!semanticPaused;
-        MiniProgress.Value=fragmentTotal>0?Math.Clamp(100.0*fragmentDone/fragmentTotal,0,100):0;
-        ProgressChip.ToolTip=!active?label:label+"\n"+((semanticBusy||queryBusy)?"Semántica: "+semanticDone.ToString("N0")+"/"+semanticTotal.ToString("N0")+" archivos. Pulsa para ver progreso, dispositivo y tiempo estimado.":"Actualizando el índice de archivos. Abre el diagnóstico para ver detalles.");
+        if(IndexHalo is null)return;
+        bool active=semanticBusy||queryBusy||indexingBusy;
+        bool pausedOnly=semanticBusy&&semanticPaused&&!queryBusy&&!indexingBusy;
+        IndexHalo.IsActive=active;IndexHalo.IsPaused=pausedOnly;
+        IndexHalo.Progress=semanticBusy&&!queryBusy&&!indexingBusy&&fragmentTotal>0?Math.Clamp((double)fragmentDone/fragmentTotal,0,1):-1;
+        string state=queryBusy?"Consultando":indexingBusy?"Actualizando archivos":pausedOnly?"Semántica pausada":semanticBusy?"Procesando semántica":"Scout";
+        string label=state+" · Arrastra para mover. Escribe estado para ver el progreso.";
+        if(!Equals(WindowDragHandle.ToolTip,label))WindowDragHandle.ToolTip=label;
+        System.Windows.Automation.AutomationProperties.SetName(WindowDragHandle,label);
     }
 }
