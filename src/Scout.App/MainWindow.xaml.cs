@@ -109,7 +109,7 @@ public partial class MainWindow : Window
         SaveBounds();StopAppDiscovery();windowsKey?.Dispose();preview?.Dispose();preview=null;exiting=true;queryCancellation?.Cancel();semanticCancellation?.Cancel();semanticWorker?.Dispose();runningTimer.Stop();indexing?.Cancel();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();searchCancellation?.Cancel();toastTimer.Stop();
         foreach(var watcher in watchers)watcher.Dispose();
         if(source is not null){foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);Native.UnregisterHotKey(source.Handle,1);source.RemoveHook(Hook);}
-        if(trayMenu is not null)trayMenu.IsOpen=false;scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();browser?.Dispose();Application.Current.Shutdown();
+        trayMenu?.Close();scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();browser?.Dispose();Application.Current.Shutdown();
     }
     void Header_Drag(object sender,MouseButtonEventArgs e)
     {

@@ -11,7 +11,7 @@ public partial class MainWindow
     {
         var fallback=Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
         var state=hotkeyAvailable?"activo":"no disponible";
-        return windowsKey is not null?$"Principal: Windows (activo)\nAlternativo: {fallback} ({state})":$"Principal: {fallback} ({state})\nWindows sola: desactivada / no disponible";
+        return windowsKey?.IsRunning==true?$"Principal: Windows (hilo dedicado activo)\nAlternativo: {fallback} ({state})":$"Principal: {fallback} ({state})\nWindows sola: desactivada / no disponible";
     }
     void ShowDiagnostics()
     {
@@ -42,7 +42,7 @@ public partial class MainWindow
             catch(Exception ex){stored="No se pudo leer el estado persistente: "+ex.Message;}
             finally{sampling=false;}
         }
-        string Report()=>"Scout 0.11.1 · candidata local 5\n"+StartupReport()+"\n"+local+"\n"+stored+"\nEntradas en índice local: "+indexCount+"\nEstado de archivos: "+indexPhase+"\nÚltima búsqueda hasta asignar lista ("+searchTimingScope+"): primeros resultados "+SearchDuration(searchFirstMs)+" · completa "+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+"\nAplicaciones detectadas: "+apps.Count+"\nÚltima revisión de apps: "+lastAppScan.ToLocalTime().ToString("T")+"\nError de apps: "+appDiscoveryError+"\nUI: "+resultPublications+" publicaciones · "+resultChanges+" con cambios · "+previewCardBuilds+" fichas construidas · "+backdropApplications+" aplicaciones del fondo"+"\nCristal: "+backdropStatus+"\nIdentidad de Windows: "+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:"Actualizando muestra…")+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:"Actualizando muestra de procesos…");
+        string Report()=>"Scout 0.11.1 · candidata local 6\n"+StartupReport()+"\n"+local+"\n"+stored+"\nEntradas en índice local: "+indexCount+"\nEstado de archivos: "+indexPhase+"\nÚltima búsqueda hasta asignar lista ("+searchTimingScope+"): primeros resultados "+SearchDuration(searchFirstMs)+" · completa "+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+"\nAplicaciones detectadas: "+apps.Count+"\nÚltima revisión de apps: "+lastAppScan.ToLocalTime().ToString("T")+"\nError de apps: "+appDiscoveryError+"\nUI: "+resultPublications+" publicaciones · "+resultChanges+" con cambios · "+previewCardBuilds+" fichas construidas · "+backdropApplications+" aplicaciones del fondo"+"\nCristal: "+backdropStatus+"\nIdentidad de Windows: "+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:"Actualizando muestra…")+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:"Actualizando muestra de procesos…");
         Add("Copiar diagnóstico",()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         void Refresh()

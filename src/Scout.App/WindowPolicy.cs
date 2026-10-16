@@ -7,12 +7,12 @@ namespace Scout;
 public partial class MainWindow
 {
     WindowsKey? windowsKey;
-    string PrimaryShortcut=>windowsKey is not null?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
+    string PrimaryShortcut=>windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
     void ApplyWindowsKey()
     {
         windowsKey?.Dispose();windowsKey=null;
         try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible&&IsActive)Hide();else ShowScout();})));}
-        catch(Exception ex){settings.UseWindowsKey=false;Notify(ex.Message);}
+        catch(Exception ex){Notify(ex.Message);}
         finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }
     void ApplyStartup()

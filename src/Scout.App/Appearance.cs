@@ -29,6 +29,8 @@ public partial class MainWindow
         using var stream=Application.GetResourceStream(new Uri(asset+".ico"))!.Stream;
         var replacement=new System.Drawing.Icon(stream);tray.Icon=replacement;var old=trayIcon;trayIcon=replacement;old.Dispose();
         UpdateShellIdentity(asset);
+        // WPF finishes assigning its native icons after SourceInitialized.
+        Dispatcher.BeginInvoke(new Action(()=>{if(!exiting)UpdateShellIdentity(asset);}),System.Windows.Threading.DispatcherPriority.Loaded);
     }
     async Task RefreshRunning()
     {

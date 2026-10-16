@@ -14,5 +14,10 @@ internal static class DialogTheme
         var handle=new WindowInteropHelper(window).Handle;if(handle==IntPtr.Zero)return;
         int dark=1;DwmSetWindowAttribute(handle,20,ref dark,4);
         if(OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)){int caption=0x262120;DwmSetWindowAttribute(handle,35,ref caption,4);}
+        if(Application.Current.MainWindow is MainWindow scout)
+        {
+            bool enabled=WindowMaterial.Apply(window,scout.UseGlass,scout.GlassTint,out _);
+            window.Background=WindowMaterial.Tint(enabled,scout.GlassTint);
+        }
     }
 }

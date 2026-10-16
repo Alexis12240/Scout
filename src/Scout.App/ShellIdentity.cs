@@ -52,7 +52,8 @@ public partial class MainWindow
             }
             var oldSmall=shellSmall;var oldLarge=shellLarge;shellSmall=small;shellLarge=large;oldSmall?.Dispose();oldLarge?.Dispose();
             var iid=typeof(IPropertyStore).GUID;Marshal.ThrowExceptionForHR(SHGetPropertyStoreForWindow(source.Handle,ref iid,out var props));
-            try{SetProperty(props,5,AppIdentity);SetProperty(props,2,"\""+Environment.ProcessPath+"\"");SetProperty(props,4,"Scout");SetProperty(props,3,iconPath+",0");props.Commit();}finally{Marshal.ReleaseComObject(props);}
+            // Shell reads relaunch metadata when the explicit identity is assigned.
+            try{SetProperty(props,2,"\""+Environment.ProcessPath+"\"");SetProperty(props,4,"Scout");SetProperty(props,3,iconPath+",0");SetProperty(props,5,AppIdentity);Marshal.ThrowExceptionForHR(props.Commit());}finally{Marshal.ReleaseComObject(props);}
             QueueShortcutRefresh(iconPath);
 
         }
@@ -78,11 +79,19 @@ public partial class MainWindow
             foreach(var shortcut in Directory.EnumerateFiles(root,"*.lnk"))
             {
                 string target=ShortcutMetadata.Read(shortcut).Target;
-                if(!target.Equals(Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))continue;
+                var installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe");
+                if(!target.Equals(Environment.ProcessPath,StringComparison.OrdinalIgnoreCase)&&!target.Equals(installed,StringComparison.OrdinalIgnoreCase))continue;
                 object? shell=null,link=null;
                 try
                 {
-                    shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!);link=((dynamic)shell!).CreateShortcut(shortcut);((dynamic)link).IconLocation=iconPath+",0";((dynamic)link).Save();
+                    shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!);link=((dynamic)shell!).CreateShortcut(shortcut);
+                    if(!string.Equals((string)((dynamic)link).IconLocation,iconPath+",0",StringComparison.OrdinalIgnoreCase))
+                    {
+                        var backupDirectory=Path.Combine(ScoutSettings.DataDirectory,"brand","shortcut-backups");Directory.CreateDirectory(backupDirectory);
+                        var key=Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(shortcut)))[..16];
+                        var backup=Path.Combine(backupDirectory,key+".lnk");if(!File.Exists(backup))File.Copy(shortcut,backup);
+                        ((dynamic)link).IconLocation=iconPath+",0";((dynamic)link).Save();
+                    }
                     if(SHGetPropertyStoreFromParsingName(shortcut,IntPtr.Zero,2,ref iid,out var linkProps)==0){try{SetProperty(linkProps,5,AppIdentity);linkProps.Commit();}finally{Marshal.ReleaseComObject(linkProps);}}
                     SHChangeNotify(0x2000,0x1005,shortcut,IntPtr.Zero);changed++;
                 }
