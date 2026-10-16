@@ -45,3 +45,9 @@ Acciones generales incorporadas a los resultados del buscador, indicador compact
 llama.cpp/Q8 preparado con artefactos oficiales fijados y comparación real aislada: 22,27 frente a 10,68 fragmentos/s en ocho textos sintéticos; 3/4 consultas correctas en ambos motores. No prueba equivalencia ni compatibilidad de vectores; la selección de llama.cpp para datos reales sigue pendiente de ampliar validación. No se migraron índices. Ver VALIDACION_LOCAL_4.md y COMPARACION_MOTORES_LOCAL_4.json.
 
 Candidata 4 abierta tras respaldo verificado. Quedan por aceptar en la ventana las acciones, el estado y el cristal al iniciar/cambiar foco/confirmar Salir. Las tareas de favoritos, PDF, almacenamiento interno y evaluación representativa del backend conservan el estado pendiente anterior.
+
+## Feedback visual posterior: anotar sin implementar
+
+Alexis define Scout como una combinación de Raycast, Spotlight y DigUp: experiencia compacta, acciones por teclado, animaciones también al salir y visualizaciones internas. Registrar como dirección de producto para las siguientes decisiones.
+
+Menús y páginas necesitan unificación visual. El menú de acciones muestra ChatGPT con consulta vacía (posible contexto de selección oculta); la confirmación de salida sigue sólida y distinta; la ventana y bandeja cambian a coral mientras la barra de tareas conserva azul. Transparencia e identidad global continúan sin aceptar. Detalle y ocho capturas en REVISION_VISUAL_2026-10-15.md y feedback-2026-10-15/. En este turno solo se documenta el feedback.
