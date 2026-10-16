@@ -33,3 +33,12 @@ Las vistas previas y visualizaciones deben resolverse dentro de Scout, evitando 
 - Mantener vistas internas y los avances funcionales existentes durante la unificación visual.
 
 Copias de las ocho capturas: feedback-2026-10-15/. Son evidencia de los estados aportados por Alexis, no una grabación del comportamiento ni una validación completa de accesibilidad.
+
+## Aclaraciones posteriores de Alexis
+
+- La coherencia de identidad es una regla general para todos los colores, formas y variantes elegibles de Scout. Coral es solamente el ejemplo observado, no el alcance de la corrección.
+- La nueva captura del selector confirma el título «Elegir icono de ChatGPT». Es la personalización del resultado seleccionado; Alexis cuestiona que esta acción aparezca como función habitual. Propuesta pendiente de elección: retirar personalización de iconos de apps del menú principal de acciones; mantener identidad de Scout en Ajustes → Identidad. Si se conserva personalización de favoritos, ubicarla explícitamente dentro de su editor y no confundirla con la identidad del producto.
+- El indicador actual de indexación (punto sobre línea y variante de pausa con dos barras) no convence visualmente al usuario; no aceptarlo como diseño final por ser compacto.
+- Se muestran alternativas de exploración en conversación: línea en el borde inferior, halo alrededor de la mascota, y texto breve junto a Opciones. Son propuestas para comparar estado activo, pausa y reposo, no cambios en Scout. Una vez elegido el diseño, definir su animación y acceso al estado sin interferir con el arrastre de la ventana.
+- Alexis propone abrir HTML directamente dentro del visor. El código actual trata .html como texto fuente y Enter abre externamente los archivos que no son PDF. Propuesta: abrir .html/.htm como página renderizada en el visor interno, conservar Volver/consulta/selección y ofrecer «Ver código» y «Abrir externamente» como acciones secundarias. No implementado en este turno. Distinguir la vista de documentos locales de la navegación web y delimitar el acceso a recursos antes de habilitar contenido activo.
+- Nuevas capturas 09 a 11 conservadas en feedback-2026-10-15/.
