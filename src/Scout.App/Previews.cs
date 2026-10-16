@@ -32,7 +32,7 @@ public partial class MainWindow
         if(Results.SelectedItem is not ResultItem item||item.Hit.Kind is not ("Archivo" or "App" or "Carpeta")){Notify("Selecciona una aplicación o un archivo para ver sus detalles.");return;}
         if(item.Hit.Kind!="Archivo"){ShowResultDetails(item);return;}
         string requested=PreviewSignature(item);
-        if(!await EnsureIndexReady()||!IsVisible||Results.SelectedItem is not ResultItem current||PreviewSignature(current)!=requested)return;
+        if((!LocalHtmlDocument.Supports(item.Hit.Path)&&!await EnsureIndexReady())||!IsVisible||Results.SelectedItem is not ResultItem current||PreviewSignature(current)!=requested)return;
         previewCardCancellation?.Cancel();previewOpen=true;OpenPreviewPanel();
         var signature=PreviewSignature(item);
         if(preview is not null&&previewSignature==signature)
@@ -125,7 +125,7 @@ public partial class MainWindow
     }
     void ClosePreview()
     {
-        previewSelectionTimer.Stop();previewCardCancellation?.Cancel();previewOpen=false;preview?.PausePlayback();PreviewHost.Children.Clear();PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);Grid.SetColumn(PreviewHost,1);Grid.SetColumnSpan(PreviewHost,1);
+        previewSelectionTimer.Stop();previewCardCancellation?.Cancel();previewOpen=false;if(preview?.IsHtml==true){preview.Dispose();preview=null;previewPath=previewSignature=null;}else preview?.PausePlayback();PreviewHost.Children.Clear();PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);Grid.SetColumn(PreviewHost,1);Grid.SetColumnSpan(PreviewHost,1);
         if(!webVisible)LauncherPanel.Visibility=Visibility.Visible;UpdateLauncherLayout();QueryBox.Focus();if(IsVisible&&!webVisible&&!internalPageOpen)RefreshSelectionPreview();
     }
 }

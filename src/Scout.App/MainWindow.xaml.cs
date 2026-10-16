@@ -459,7 +459,7 @@ public partial class MainWindow : Window
                 if(message is not null){Remember(item);Notify(message);}
                 return;
             }
-            if(item.Hit.Kind=="Archivo"&&Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)){await ShowPreview();Remember(item);return;}
+            if(item.Hit.Kind=="Archivo"&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);return;}
             if(item.Hit.Kind!="App" || !runningApps.TryGetValue(ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);Hide();
         }
         catch(Exception ex){Notify(ex.Message);}
@@ -518,6 +518,7 @@ public partial class MainWindow : Window
         if(actionPanel?.IsOpen==true)return;
         if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
         if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
+        if(previewOpen)return;
         if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;await ShowPreview();return;}
         if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions(false);return;}
         if(webVisible)

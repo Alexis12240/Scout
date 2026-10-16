@@ -7,13 +7,16 @@ public static class ScoutActions
     public static string? Intent(string query)
     {
         var words=System.Text.RegularExpressions.Regex.Matches(Ranking.Normalize(query),@"[\p{L}\p{N}]+").Select(m=>m.Value).ToArray();
-        var fillers=new HashSet<string>("quiero quisiera necesito ver abrir abre mostrar muestra cambiar cambia cambio modificar modifica editar personalizar personaliza como donde puedo puede podemos me la las el los de del al a un una mis mi su sus para por favor scout".Split(' '));
+        // Keep unknown subjects and negation: they must not become a request to
+        // configure Scout simply because a familiar word appears in the sentence.
+        var fillers=new HashSet<string>("quiero quisiera necesito ver abrir abre mostrar muestra cambiar cambia cambio modificar modifica editar personalizar personaliza poner pon usar como donde puedo puede podemos se hace hago acceder entrar llevar llevame ir me la las el los de del al a un una mis mi su sus para por favor scout".Split(' '));
         var meaningful=words.Where(w=>!fillers.Contains(w)).ToArray();
         if(meaningful.Length==0)return null;
         bool Match(string word,string[] roots)=>word.Length>=4&&roots.Any(root=>word.StartsWith(root,StringComparison.Ordinal));
         string[] appearance={"aparien","aspect","interfaz","transpar","cristal","color","tema","tipograf","fuent","diseno","fondo"};
         string[] preferences={"config","ajust","opcio","preferenc"};
-        if(meaningful.All(w=>Match(w,appearance)||Match(w,preferences))&&meaningful.Any(w=>Match(w,appearance)))return "scout-appearance";
+        var appearanceValues=new HashSet<string>(new[]{"oscuro","oscura","claro","clara","letra","letras","tamano","opacidad","animacion","animaciones"});
+        if(meaningful.All(w=>Match(w,appearance)||Match(w,preferences)||appearanceValues.Contains(w))&&meaningful.Any(w=>Match(w,appearance)||appearanceValues.Contains(w)))return "scout-appearance";
         if(meaningful.All(w=>Match(w,preferences)))return "scout-preferences";
         return null;
     }

@@ -1,0 +1,87 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Scout.Core;
+namespace Scout;
+internal sealed class HtmlPreview : UserControl,IDisposable
+{
+    internal event Action? CloseRequested;
+    internal readonly WebView2 Browser=new();
+    readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0)};
+    readonly TextBox source=new(){IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
+    readonly Button back=new(){Content="Anterior",IsEnabled=false};
+    readonly Button forward=new(){Content="Siguiente",IsEnabled=false};
+    readonly Button sourceToggle=new(){Content="Ver código"};
+    LocalHtmlDocument? document;bool disposed,showingSource,mutedBeforePause,paused;
+    readonly CancellationTokenSource lifetime=new();
+    internal HtmlPreview()
+    {
+        var panel=new Grid();panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new());panel.RowDefinitions.Add(new(){Height=GridLength.Auto});Content=panel;
+        var tools=new WrapPanel{Margin=new Thickness(0,0,0,8)};panel.Children.Add(tools);
+        tools.Children.Add(back);tools.Children.Add(forward);
+        var home=new Button{Content="Documento"};var reload=new Button{Content="Recargar"};
+        tools.Children.Add(home);tools.Children.Add(reload);tools.Children.Add(sourceToggle);
+        var body=new Grid();Grid.SetRow(body,1);panel.Children.Add(body);body.Children.Add(Browser);body.Children.Add(source);
+        Grid.SetRow(status,2);panel.Children.Add(status);status.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        back.Click+=(_,_)=>{if(Browser.CanGoBack)Browser.GoBack();};forward.Click+=(_,_)=>{if(Browser.CanGoForward)Browser.GoForward();};
+        home.Click+=(_,_)=>{if(document is not null&&Browser.CoreWebView2 is not null){ShowPage();Browser.CoreWebView2.Navigate(document.Address.AbsoluteUri);}};
+        reload.Click+=(_,_)=>{if(Browser.CoreWebView2 is not null)Browser.Reload();};
+        sourceToggle.Click+=async(_,_)=>await ToggleSource();
+        Browser.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;CloseRequested?.Invoke();}};
+    }
+    internal async Task LoadAsync(string path,string? profileDirectory=null)
+    {
+        if(disposed)return;
+        document=LocalHtmlDocument.Open(path);status.Text="Cargando documento HTML…";
+        CoreWebView2Environment environment;
+        try{environment=await CoreWebView2Environment.CreateAsync(null,profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"HtmlPreviewProfile")).WaitAsync(lifetime.Token);}
+        catch(OperationCanceledException) when(disposed){return;}
+        if(disposed)return;
+        try{await Browser.EnsureCoreWebView2Async(environment).WaitAsync(lifetime.Token);}
+        catch(OperationCanceledException) when(disposed){return;}
+        if(disposed)return;
+        var core=Browser.CoreWebView2;
+        core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
+        core.Settings.AreDefaultScriptDialogsEnabled=false;core.Settings.AreDevToolsEnabled=false;
+        core.Settings.IsStatusBarEnabled=false;
+        core.SetVirtualHostNameToFolderMapping(document.Host,document.Folder,CoreWebView2HostResourceAccessKind.DenyCors);
+        core.NavigationStarting+=(_,e)=>{if(!LocalHtmlDocument.IsWebAddress(e.Uri)&&e.Uri!="about:blank"){e.Cancel=true;status.Text="Este enlace requiere otra aplicación.";}};
+        core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated&&LocalHtmlDocument.IsWebAddress(e.Uri))core.Navigate(e.Uri);};
+        core.LaunchingExternalUriScheme+=(_,e)=>e.Cancel=true;
+        core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+        core.DownloadStarting+=(_,e)=>{e.Cancel=true;e.Handled=true;status.Text="La vista previa no guarda descargas.";};
+        core.HistoryChanged+=(_,_)=>{back.IsEnabled=Browser.CanGoBack;forward.IsEnabled=Browser.CanGoForward;};
+        core.NavigationCompleted+=(_,e)=>{sourceToggle.IsEnabled=document.LocalPath(core.Source) is not null;status.Text=e.IsSuccess?"HTML · "+(document.LocalPath(core.Source)??core.Source):"No se pudo cargar la página: "+e.WebErrorStatus;};
+        core.ProcessFailed+=(_,_)=>status.Text="El visor se interrumpió. Vuelve a los resultados y abre el documento de nuevo.";
+        core.Navigate(document.Address.AbsoluteUri);
+    }
+    void ShowPage(){showingSource=false;source.Visibility=Visibility.Collapsed;Browser.Visibility=Visibility.Visible;sourceToggle.Content="Ver código";}
+    async Task ToggleSource()
+    {
+        if(document is null||disposed)return;
+        if(showingSource){ShowPage();return;}
+        try
+        {
+            var path=document.LocalPath(Browser.CoreWebView2?.Source??document.Address.AbsoluteUri);if(path is null)return;
+            var text=await Task.Run(()=>{using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(file);var chars=new char[60001];int count=reader.ReadBlock(chars,0,chars.Length);return new string(chars,0,Math.Min(count,60000))+(count>60000?"\n[Vista de código limitada]":"");});
+            if(disposed)return;source.Text=text;showingSource=true;Browser.Visibility=Visibility.Collapsed;source.Visibility=Visibility.Visible;sourceToggle.Content="Ver página";
+        }
+        catch(Exception ex){if(!disposed)status.Text="No se pudo leer el código: "+ex.Message;}
+    }
+    internal void Pause()
+    {
+        if(disposed||paused||Browser.CoreWebView2 is null)return;
+        paused=true;mutedBeforePause=Browser.CoreWebView2.IsMuted;Browser.CoreWebView2.IsMuted=true;Browser.Visibility=Visibility.Collapsed;
+        _ = SuspendAsync(Browser.CoreWebView2);
+    }
+    async Task SuspendAsync(CoreWebView2 core){try{await core.TrySuspendAsync();if(!disposed&&!paused)core.Resume();}catch(System.Runtime.InteropServices.COMException){}catch(ObjectDisposedException){}catch(InvalidOperationException){}}
+    internal void Resume(){if(!disposed&&Browser.CoreWebView2 is not null){Browser.CoreWebView2.Resume();if(paused)Browser.CoreWebView2.IsMuted=mutedBeforePause;paused=false;if(!showingSource)Browser.Visibility=Visibility.Visible;}}
+    public void Dispose(){if(disposed)return;disposed=true;lifetime.Cancel();Browser.Dispose();lifetime.Dispose();}
+}

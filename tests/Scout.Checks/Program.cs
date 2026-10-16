@@ -28,6 +28,10 @@ try
         Assert(ScoutActions.Intent(query)==id&&ScoutActions.Score(ScoutActions.All.Single(c=>c.Id==id),query)>2000,"Natural Scout settings intent: "+query);
     foreach(var query in new[]{"configurar sonido","apariencia de windows","configurar autocad","color.txt","no cambiar color"})
         Assert(ScoutActions.Intent(query) is null,"Unrelated settings intent is not claimed: "+query);
+    foreach(var (query,id) in new[]{("llevame a los ajustes de Scout","scout-preferences"),("donde se cambia la configuracion","scout-preferences"),("quiero poner el tema oscuro","scout-appearance"),("cambiar el tamaño de letra","scout-appearance"),("como puedo modificar la opacidad","scout-appearance"),("ver las animaciones de Scout","scout-appearance")})
+        Assert(ScoutActions.Intent(query)==id,"Scoped conversational Scout preferences: "+query);
+    foreach(var query in new[]{"cambiar tema de Edge","poner Windows en modo oscuro","no quiero cambiar la apariencia","como configurar sonido","quiero abrir configuracion.py","tamaño de pantalla","configurar red","cambiar color del texto en Word","donde estan mis archivos","fuente de alimentacion"})
+        Assert(ScoutActions.Intent(query) is null,"Other subjects and negation preserve ordinary search: "+query);
     foreach(var (query,id) in new[]{("maximo","scout-mode-maximum"),("diagnostico","scout-status"),("favoritos","scout-favorites"),("apariencia","scout-appearance"),("pausar semantica","scout-semantic-pause")})
         Assert(ScoutActions.All.Any(c=>c.Id==id&&Ranking.Score(c.Title,query,0,c.Aliases)>int.MinValue),"Scout action discoverable: "+query);
     Assert(!ScoutActions.Available("scout-semantic-pause",false,false)&&ScoutActions.Available("scout-semantic-pause",true,false)&&!ScoutActions.Available("scout-semantic-pause",true,true),"Semantic pause is offered only for a running task");
@@ -53,6 +57,13 @@ try
     Assert(ApplicationSearch.Score("Google Chrome","chorme")>int.MinValue&&ApplicationSearch.Score("Google Chrome","chome")>int.MinValue,"App matching accepts one transposition or omitted character");
     Assert(ApplicationSearch.Score("Google Chrome","chxxme")==int.MinValue,"App typo matching rejects multiple arbitrary substitutions");
     Assert(ApplicationSearch.Score("Bloc de notas","notepad")>int.MinValue,"Localized app name has a familiar English alias");
+    foreach(var query in new[]{"Edge","abre Edge","quiero abrir Edge","por favor abre Edge","open Edge"})
+        Assert(ApplicationSearch.Score("Microsoft Edge",query)>1000,"Explicit launch request finds Edge: "+query);
+    Assert(ApplicationSearch.Score("Visual Studio Code","quisiera abrir vs code")>1000&&ApplicationSearch.Score("Visual Studio 2022","quisiera abrir vs code")==int.MinValue,"Launch phrases preserve product alias boundaries");
+    foreach(var query in new[]{"no abras Edge","como funciona Edge","quiero cerrar Edge","abrir archivo Edge.html"})
+        Assert(ApplicationSearch.Score("Microsoft Edge",query)==int.MinValue,"Non-launch phrase does not become an app request: "+query);
+    var edgeMatches=new[]{"Microsoft Edge Documentation","Microsoft Edge","Microsoft Edge Uninstall"}.OrderByDescending(title=>ApplicationSearch.Score(title,"edge",title=="Microsoft Edge"?0:20)).ToArray();
+    Assert(edgeMatches[0]=="Microsoft Edge","Main Edge application outranks frequently used documentation and uninstall helpers");
     Assert(SettingsCatalog.IsCategoryQuery("WINDOWS SETTINGS"),"English Windows settings category intent");
     Assert(SettingsCatalog.IsCategoryQuery("  configuración de Windows  "),"Spanish settings category intent with accents");
     Assert(!SettingsCatalog.IsCategoryQuery("windows settings.md"),"Specific file query stays in file search");

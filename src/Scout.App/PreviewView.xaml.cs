@@ -13,8 +13,10 @@ public partial class PreviewView : UserControl,IDisposable
     internal event Action? CloseRequested;
     internal event Action? MaximizeRequested;
     bool resumeVideo,suspended;
-    internal void PausePlayback(){suspended=true;pdfRenderTimer.Stop();pdfSizeTimer.Stop();if(Video.Source is not null){resumeVideo=playing;Video.Pause();timer.Stop();}}
-    internal void ResumePlayback(){suspended=false;if(pdf is not null){pdfSizeTimer.Start();SchedulePdfRender();}if(Video.Source is not null){if(resumeVideo)Video.Play();timer.Start();}}
+    HtmlPreview? html;
+    internal bool IsHtml=>html is not null;
+    internal void PausePlayback(){suspended=true;html?.Pause();pdfRenderTimer.Stop();pdfSizeTimer.Stop();if(Video.Source is not null){resumeVideo=playing;Video.Pause();timer.Stop();}}
+    internal void ResumePlayback(){suspended=false;html?.Resume();if(pdf is not null){pdfSizeTimer.Start();SchedulePdfRender();}if(Video.Source is not null){if(resumeVideo)Video.Play();timer.Start();}}
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(350)};
     readonly ScoutSettings? preferences;
     readonly CancellationTokenSource cancellation=new();bool playing,updating;
@@ -25,6 +27,12 @@ public partial class PreviewView : UserControl,IDisposable
         try
         {
             if(!File.Exists(hit.Path))throw new IOException("El archivo no está disponible.");
+            if(LocalHtmlDocument.Supports(hit.Path))
+            {
+                html=new HtmlPreview();html.CloseRequested+=()=>CloseRequested?.Invoke();HtmlHost.Children.Add(html);HtmlHost.Visibility=Visibility.Visible;Text.Visibility=Visibility.Collapsed;
+                Note.Text="Documento HTML · navegación dentro de Scout";
+                await html.LoadAsync(hit.Path);if(suspended)html.Pause();return;
+            }
             if(ext==".pdf"){await LoadPdf(hit,query);return;}
             if(ext is ".mp4" or ".m4v" or ".wmv" or ".avi" or ".mov" or ".mkv" or ".webm" or ".mp3" or ".wav" or ".m4a")
             {Text.Visibility=Visibility.Collapsed;Video.Visibility=Visibility.Visible;VideoControls.Visibility=Visibility.Visible;Video.IsMuted=true;playing=resumeVideo=true;Video.Source=new Uri(hit.Path);Video.Play();Note.Text="Reproducción local · Los formatos admitidos dependen de los códecs de Windows.";return;}
@@ -42,7 +50,7 @@ public partial class PreviewView : UserControl,IDisposable
             if(!string.IsNullOrWhiteSpace(hit.Preview))Text.Text="Coincidencia / fragmento del resultado:\n"+hit.Preview+"\n\n────────\n"+Text.Text;
         }
         catch(OperationCanceledException){}
-        catch(Exception ex){if(!cancellation.IsCancellationRequested){PdfPanel.Visibility=Visibility.Collapsed;Text.Visibility=Visibility.Visible;Text.Text="No se pudo mostrar la vista previa: "+ex.Message;}}
+        catch(Exception ex){if(!cancellation.IsCancellationRequested){PdfPanel.Visibility=Visibility.Collapsed;HtmlHost.Visibility=Visibility.Collapsed;Text.Visibility=Visibility.Visible;Text.Text="No se pudo mostrar la vista previa: "+ex.Message;}}
     }
     void Close_Click(object sender,RoutedEventArgs e)=>CloseRequested?.Invoke();
     void Maximize_Click(object sender,RoutedEventArgs e)=>MaximizeRequested?.Invoke();
@@ -52,5 +60,5 @@ public partial class PreviewView : UserControl,IDisposable
     void Play_Click(object sender,RoutedEventArgs e){if(playing)Video.Pause();else Video.Play();playing=!playing;Play.Content=playing?"Pausar":"Reproducir";}
     void Mute_Click(object sender,RoutedEventArgs e){Video.IsMuted=!Video.IsMuted;((Button)sender).Content=Video.IsMuted?"Activar sonido":"Silencio";}
     void Seek_Changed(object sender,RoutedPropertyChangedEventArgs<double> e){if(!updating&&Video is not null&&Video.NaturalDuration.HasTimeSpan)Video.Position=TimeSpan.FromSeconds(e.NewValue);}
-    public void Dispose(){DetachPdfInput();cancellation.Cancel();DisposePdf();timer.Stop();Video.Stop();Video.Close();Video.Source=null;Picture.Source=null;}
+    public void Dispose(){DetachPdfInput();cancellation.Cancel();html?.Dispose();html=null;DisposePdf();timer.Stop();Video.Stop();Video.Close();Video.Source=null;Picture.Source=null;}
 }

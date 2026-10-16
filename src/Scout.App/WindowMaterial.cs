@@ -25,6 +25,9 @@ internal static class WindowMaterial
             // Enable it before glass, and clear the render target before DWM runs.
             int policy=2;DwmSetWindowAttribute(source.Handle,2,ref policy,4);
             int dark=1;DwmSetWindowAttribute(source.Handle,20,ref dark,4);
+            // Reset a caption color previously supplied by a theme. It paints
+            // an opaque strip even when WM_NCCALCSIZE exposes the full client.
+            int caption=-1;DwmSetWindowAttribute(source.Handle,35,ref caption,4);
             int corners=2;DwmSetWindowAttribute(source.Handle,33,ref corners,4);
             int border=-2;DwmSetWindowAttribute(source.Handle,34,ref border,4);
             source.CompositionTarget.BackgroundColor=enabled?Colors.Transparent:Color.FromRgb(32,32,36);

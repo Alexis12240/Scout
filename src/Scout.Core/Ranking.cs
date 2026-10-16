@@ -26,9 +26,10 @@ public static class Ranking
         else if(tokens.Length>0&&tokens.All(t=>words.Any(w=>w.StartsWith(t,StringComparison.Ordinal))))score=500;
         else if(q.Length>=4&&tokens.Length==1&&words.Any(word=>FuzzyPrefix(word,q)))score=300;
         else return int.MinValue;
-        if(new[]{"activate ","deactivate ","uninstall","desinstalar","activation","documentation","release notes"}.Any(name.Contains))score-=650;
+        score-=AuxiliaryPenalty(name);
         return score+Math.Min(uses,20)*8-Math.Min(title.Length,100);
     }
+    internal static int AuxiliaryPenalty(string normalizedTitle)=>new[]{"activate ","deactivate ","uninstall","desinstalar","activation","documentation","release notes"}.Any(normalizedTitle.Contains)?650:0;
     static bool FuzzyPrefix(string word,string query)
     {
         if(word.Length<query.Length||word[0]!=query[0])return false;

@@ -13,6 +13,7 @@
     <ListBox.ItemTemplate><DataTemplate><Grid Width="{Binding Width}" Height="{Binding Height}" Background="White"><TextBlock Text="{Binding LoadingLabel}" TextWrapping="Wrap" TextAlignment="Center" Margin="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#68717F"/><Image Source="{Binding Image}" Stretch="Fill"/><ItemsControl ItemsSource="{Binding Highlights}" IsHitTestVisible="False"><ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding X}"/><Setter Property="Canvas.Top" Value="{Binding Y}"/></Style></ItemsControl.ItemContainerStyle><ItemsControl.ItemTemplate><DataTemplate><Rectangle Width="{Binding Width}" Height="{Binding Height}" Fill="#58FFB928"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Grid></DataTemplate></ListBox.ItemTemplate>
     </ListBox></Grid>
    </Grid><TextBox x:Name="Text" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FontFamily="Consolas" FontSize="12" Background="Transparent"/>
+   <Grid x:Name="HtmlHost" Visibility="Collapsed"/>
    <Image x:Name="Picture" Visibility="Collapsed" Stretch="Uniform"/>
    <MediaElement x:Name="Video" Visibility="Collapsed" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform" Volume="0.4" IsMuted="True" MediaOpened="Video_Opened" MediaFailed="Video_Failed" MediaEnded="Video_Ended"/>
   </Grid>

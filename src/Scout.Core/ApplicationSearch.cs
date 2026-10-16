@@ -33,13 +33,21 @@ public static class ApplicationSearch
     }
     public static int Score(string title,string query,int uses=0)
     {
-        var app=prepared.GetOrAdd(title,Prepare);var q=Words(query);
+        var app=prepared.GetOrAdd(title,Prepare);var q=LaunchSubject(Words(query));
         var score=Ranking.Score(title,q,uses,string.Join(' ',app.Aliases));
-        if(q.Length>0&&app.Aliases.Contains(q,StringComparer.Ordinal))score=Math.Max(score,1700+Math.Min(uses,20)*8-Math.Min(title.Length,100));
+        if(q.Length>0&&app.Aliases.Contains(q,StringComparer.Ordinal))score=Math.Max(score,1700+Math.Min(uses,20)*8-Math.Min(title.Length,100)-Ranking.AuxiliaryPenalty(Ranking.Normalize(title)));
         // One insertion, omission, substitution or adjacent transposition in a word.
         // Keep this app-only so short commands and destructive actions stay precise.
         if(score==int.MinValue&&q.Length>=4&&!q.Contains(' ')&&app.Words.Any(w=>OneTypo(w,q)))score=250-Math.Min(title.Length,100);
         return score;
+    }
+    static string LaunchSubject(string query)
+    {
+        // Only explicit leading launch requests. Questions, negation and other
+        // subjects remain intact; "no abras Edge" must not become "Edge".
+        foreach(var prefix in new[]{"por favor abre ","por favor abrir ","quiero abrir ","quisiera abrir ","necesito abrir ","puedes abrir ","abre ","abrir ","inicia ","iniciar ","ejecuta ","ejecutar ","open ","launch "})
+            if(query.StartsWith(prefix,StringComparison.Ordinal)&&query.Length>prefix.Length)return query[prefix.Length..];
+        return query;
     }
     static string Words(string value)=>string.Join(' ',System.Text.RegularExpressions.Regex.Matches(Ranking.Normalize(value),@"[\p{L}\p{N}]+").Select(m=>m.Value));
     static bool OneTypo(string word,string query)

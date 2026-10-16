@@ -18,7 +18,8 @@ public partial class MainWindow
         var popup=new TrayPopup{Title="Scout · Bandeja",Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent};
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
-        popup.Content=new Border{Padding=new Thickness(5),BorderThickness=new Thickness(1),BorderBrush=(Brush)Application.Current.FindResource("BorderBrush"),CornerRadius=new CornerRadius(8),Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled}};
+        popup.Surface.Padding=new Thickness(5);
+        popup.Surface.Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         trayMenu=popup;
         var brand=new DockPanel{Margin=new Thickness(10,8,10,10)};
         var image=new Image{Source=BrandImage.Source,Width=28,Height=28,Margin=new Thickness(0,0,10,0)};brand.Children.Add(image);
