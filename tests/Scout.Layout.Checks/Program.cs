@@ -51,7 +51,35 @@ internal static class Program
         var output=Path.Combine(AppContext.BaseDirectory,"action-panel.png");using(var stream=File.Create(output))encoder.Save(stream);
         Console.WriteLine($"PASS shipped WPF menu: long {longHeight:F1}, filtered {shortHeight:F1}, empty {emptyHeight:F1} DIP; scrolling bounded.");
         Console.WriteLine("Offscreen render: "+output);
+        CheckDragTargets(root,w,x);
         application.Shutdown();
+    }
+    static void CheckDragTargets(string root,XNamespace w,XNamespace x)
+    {
+        var window=XDocument.Load(Path.Combine(root,"MainWindow.xaml"));
+        var header=new XElement(window.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));
+        header.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
+        // Match the mascot's production IsHitTestVisible=false without creating timers.
+        foreach(var mascot in header.Descendants().Where(e=>e.Name.LocalName=="MascotView").ToList())
+            mascot.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("IsHitTestVisible",false)));
+        foreach(var source in header.Descendants().Where(e=>e.Name.LocalName=="Image").Attributes("Source").ToList())source.Remove();
+        foreach(var attr in header.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
+        var grid=(Grid)XamlReader.Parse(header.ToString());grid.Margin=new Thickness(0);
+        var handle=(Grid)grid.FindName("WindowDragHandle");
+        foreach(bool compact in new[]{true,false})
+        {
+            ((ColumnDefinition)grid.FindName("ModeColumn")).Width=new GridLength(compact?0:110);
+            ((ComboBox)grid.FindName("ModeChoice")).Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+            grid.Measure(new Size(730,44));grid.Arrange(new Rect(0,0,730,44));grid.UpdateLayout();
+            foreach(var point in new[]{new Point(2,2),new Point(17,22)})
+            {
+                // Visual hit testing works without a live native window/input source.
+                var hit=VisualTreeHelper.HitTest(grid,handle.TranslatePoint(point,grid))?.VisualHit;
+                while(hit is not null&&!ReferenceEquals(hit,handle))hit=VisualTreeHelper.GetParent(hit);
+                if(hit is null)throw new Exception($"Drag handle misses mouse input (compact={compact}, point={point}).");
+            }
+        }
+        Console.WriteLine("PASS shipped header: drag surface covers compact and expanded layouts, including the noninteractive mascot area (offscreen visual hit test).");
     }
     public record ActionRow(string Group,string Label,Geometry Icon){public string Shortcut=>"";}
 }

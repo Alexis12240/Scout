@@ -112,10 +112,16 @@ public partial class MainWindow : Window
             if(node is TextBox or Button or ComboBox)return;
             node=node is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
-        if(e.LeftButton==MouseButtonState.Pressed){DragMove();ClampWindow();e.Handled=true;}
+        if(e.LeftButton==MouseButtonState.Pressed){MoveScoutWindow();e.Handled=true;}
     }
     void Window_MouseDown(object sender,MouseButtonEventArgs e)
-    {if((Keyboard.Modifiers&ModifierKeys.Alt)!=0 && e.LeftButton==MouseButtonState.Pressed){e.Handled=true;DragMove();ClampWindow();}}
+    {if((Keyboard.Modifiers&ModifierKeys.Alt)!=0 && e.LeftButton==MouseButtonState.Pressed){e.Handled=true;MoveScoutWindow();}}
+    void MoveScoutWindow()
+    {
+        var before=new Point(Left,Top);DragMove();ClampWindow();
+        // Closing a temporary menu must retain the user's deliberate movement.
+        if(actionPanelOpen&&actionPanelWasCompact)actionPanelBounds.Offset(Left-before.X,Top-before.Y);
+    }
     void ApplyTypeface()
     {
         var font=settings.Typeface=="Inter" ? new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"),"./Assets/Fonts/#Inter") : new System.Windows.Media.FontFamily(settings.Typeface);

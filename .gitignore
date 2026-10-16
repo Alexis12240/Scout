@@ -4,3 +4,4 @@ app/
 .vs/
 __pycache__/
 *.pyc
+candidates/
