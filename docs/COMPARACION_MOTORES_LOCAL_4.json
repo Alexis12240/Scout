@@ -1,0 +1,150 @@
+{
+  "fixture": "Eight synthetic documents, four queries; one warmed batch per backend. Not representative quality or end-to-end indexing validation. Profiles are separate; vectors were never mixed.",
+  "current": {
+    "backend": "pytorch-fp32",
+    "profile": "google/embeddinggemma-2@914f7f89142e33e77833254d9c9b90c3cef7303b|text-f32|256|3000-350|v1",
+    "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+    "documents_per_second": 10.67989549724585,
+    "query_median_ms": 65.60485000227345,
+    "peak_reserved_mb": 2060.0,
+    "results": [
+      {
+        "query": "¿Dónde está el plano con los muros y ventanas de la casa?",
+        "expected": "Vivienda",
+        "top1": "Vivienda",
+        "correct": true,
+        "ranking": [
+          "Vivienda",
+          "Presupuesto",
+          "Recetas",
+          "Música",
+          "Firmware",
+          "Red",
+          "GPU",
+          "Cultivo"
+        ]
+      },
+      {
+        "query": "Buscar el código del microcontrolador que reconecta MQTT",
+        "expected": "Firmware",
+        "top1": "Firmware",
+        "correct": true,
+        "ranking": [
+          "Firmware",
+          "Red",
+          "GPU",
+          "Vivienda",
+          "Presupuesto",
+          "Cultivo",
+          "Música",
+          "Recetas"
+        ]
+      },
+      {
+        "query": "Cómo usar la tarjeta NVIDIA para calcular embeddings",
+        "expected": "GPU",
+        "top1": "GPU",
+        "correct": true,
+        "ranking": [
+          "GPU",
+          "Firmware",
+          "Cultivo",
+          "Red",
+          "Presupuesto",
+          "Recetas",
+          "Vivienda",
+          "Música"
+        ]
+      },
+      {
+        "query": "Costos de materiales para construir la vivienda",
+        "expected": "Presupuesto",
+        "top1": "Vivienda",
+        "correct": false,
+        "ranking": [
+          "Vivienda",
+          "Presupuesto",
+          "Recetas",
+          "GPU",
+          "Cultivo",
+          "Firmware",
+          "Música",
+          "Red"
+        ]
+      }
+    ]
+  },
+  "native": {
+    "backend": "llama.cpp-b11671-vulkan-q8",
+    "profile": "gguf-sha256:2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135|first256-l2|text|v1",
+    "device": "Vulkan1",
+    "documents_per_second": 22.267381709401192,
+    "query_median_ms": 17.248849995667115,
+    "results": [
+      {
+        "query": "¿Dónde está el plano con los muros y ventanas de la casa?",
+        "expected": "Vivienda",
+        "top1": "Vivienda",
+        "correct": true,
+        "ranking": [
+          "Vivienda",
+          "Presupuesto",
+          "Recetas",
+          "Firmware",
+          "Música",
+          "Red",
+          "GPU",
+          "Cultivo"
+        ]
+      },
+      {
+        "query": "Buscar el código del microcontrolador que reconecta MQTT",
+        "expected": "Firmware",
+        "top1": "Firmware",
+        "correct": true,
+        "ranking": [
+          "Firmware",
+          "Red",
+          "GPU",
+          "Vivienda",
+          "Presupuesto",
+          "Cultivo",
+          "Música",
+          "Recetas"
+        ]
+      },
+      {
+        "query": "Cómo usar la tarjeta NVIDIA para calcular embeddings",
+        "expected": "GPU",
+        "top1": "GPU",
+        "correct": true,
+        "ranking": [
+          "GPU",
+          "Firmware",
+          "Cultivo",
+          "Red",
+          "Presupuesto",
+          "Recetas",
+          "Vivienda",
+          "Música"
+        ]
+      },
+      {
+        "query": "Costos de materiales para construir la vivienda",
+        "expected": "Presupuesto",
+        "top1": "Vivienda",
+        "correct": false,
+        "ranking": [
+          "Vivienda",
+          "Presupuesto",
+          "Recetas",
+          "GPU",
+          "Cultivo",
+          "Firmware",
+          "Música",
+          "Red"
+        ]
+      }
+    ]
+  }
+}

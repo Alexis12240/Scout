@@ -14,6 +14,12 @@ var checks=0;
 void Assert(bool ok,string message) { if(!ok)throw new Exception(message); checks++; Console.WriteLine("PASS "+message); }
 try
 {
+    Assert(ScoutActions.All.All(c=>c.Category=="Scout"),"Scout actions remain distinct from Windows settings");
+    foreach(var (query,id) in new[]{("maximo","scout-mode-maximum"),("diagnostico","scout-status"),("favoritos","scout-favorites"),("apariencia","scout-appearance"),("pausar semantica","scout-semantic-pause")})
+        Assert(ScoutActions.All.Any(c=>c.Id==id&&Ranking.Score(c.Title,query,0,c.Aliases)>int.MinValue),"Scout action discoverable: "+query);
+    Assert(!ScoutActions.Available("scout-semantic-pause",false,false)&&ScoutActions.Available("scout-semantic-pause",true,false)&&!ScoutActions.Available("scout-semantic-pause",true,true),"Semantic pause is offered only for a running task");
+    Assert(ScoutActions.Available("scout-semantic-resume",true,true)&&!ScoutActions.Available("scout-semantic-start",true,false),"Resume and start actions follow semantic task state");
+    Assert(ScoutActions.Mode("scout-mode-maximum")=="Máximo rendimiento"&&ScoutActions.Mode("scout-status") is null,"Performance actions map only to valid processing modes");
     Assert(ApplicationSearch.Score("VisualizeQueue","que")==int.MinValue&&Ranking.Score("Bloquear equipo","que",0,"lock workstation")==int.MinValue,"Short query does not match interior syllables in apps or commands");
     Assert(ApplicationSearch.Score("VisualizeQueue","que significa scout")==int.MinValue&&Ranking.Score("Bloquear equipo","que significa scout",0,"lock workstation")==int.MinValue,"Natural question requires all query words instead of accidental syllables");
     Assert(Ranking.Score("abcde","ace")==int.MinValue,"Three-letter subsequences do not produce weak fuzzy suggestions");

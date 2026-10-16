@@ -85,6 +85,7 @@ public static class CommandCatalog
         foreach(var percent in new[]{25,50,75,100})
             list.Add(new($"brightness-{percent}",$"Brillo al {percent}%","Pantalla","\uE706","Compatible con pantallas que expongan control de brillo WMI.",$"brightness {percent}"));
         list.AddRange(SettingsCatalog.Commands);
+        list.AddRange(ScoutActions.All);
         return list;
     }
 }

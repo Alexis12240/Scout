@@ -52,7 +52,26 @@ internal static class Program
         Console.WriteLine($"PASS shipped WPF menu: long {longHeight:F1}, filtered {shortHeight:F1}, empty {emptyHeight:F1} DIP; scrolling bounded.");
         Console.WriteLine("Offscreen render: "+output);
         CheckDragTargets(root,w,x);
+        CheckStatusView(root,w,x);
         application.Shutdown();
+    }
+    static void CheckStatusView(string root,XNamespace w,XNamespace x)
+    {
+        var xml=XDocument.Load(Path.Combine(root,"StatusView.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
+        var panel=(UserControl)XamlReader.Parse(xml.ToString());
+        foreach(var (name,text) in new[]{("Phase","Indexación semántica activa"),("FileState","38.753 archivos · índice actualizado"),("SemanticState","4.099 documentos completos · 61.164 fragmentos completos\n3.570 fragmentos recuperables · procesando documento"),("EngineState","CUDA · NVIDIA GeForce RTX 3060 Laptop GPU\nModo: Máximo rendimiento\nRAM del árbol: 2.622 MB"),("Timing","Transcurrido: 00 h 04 min 20 s\nRestante: calculando\nVelocidad: 1,51 fragmentos/s")})
+            ((TextBlock)panel.FindName(name)).Text=text;
+        var actions=(WrapPanel)panel.FindName("Actions");foreach(var label in new[]{"Pausar","Detener tarea","Copiar diagnóstico"})actions.Children.Add(new Button{Content=label});
+        var technical=(TextBox)panel.FindName("Technical");technical.Text=new string('x',6000);
+        foreach(int width in new[]{570,700})
+        {
+            panel.Measure(new Size(width,420));panel.Arrange(new Rect(0,0,width,420));panel.UpdateLayout();
+            if(actions.ActualHeight<20||technical.IsVisible)throw new Exception("Status view hides actions or exposes technical log by default.");
+        }
+        var bitmap=new RenderTargetBitmap(700,420,96,96,PixelFormats.Pbgra32);bitmap.Render(panel);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        var output=Path.Combine(AppContext.BaseDirectory,"status-view.png");using(var stream=File.Create(output))encoder.Save(stream);
+        Console.WriteLine("PASS status: summary and action row fit narrow/wide layouts; technical report is initially collapsed. Render: "+output);
     }
     static void CheckDragTargets(string root,XNamespace w,XNamespace x)
     {

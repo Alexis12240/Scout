@@ -12,7 +12,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal string Typeface="Inter",Device="Auto",Scope="Todo",SemanticMode="Economico",MonitorMode="Cursor",IconPack="Lucide",BrandShape="Scout",BrandColor="ShellCyan";
     internal bool Smooth,Semantic,Backdrop,UseWindowsKey,Startup,Compact,AutoFavorites;
     internal int Tint;
-    internal PreferencesWindow(ScoutSettings settings)
+    internal PreferencesWindow(ScoutSettings settings,string initialSection="General")
     {
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · Ajustes";Width=720;Height=640;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
@@ -75,6 +75,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Note(identity,"El cambio se aplica a ventanas y bandeja, y actualiza los accesos de Scout. El acceso anclado también se revisa si apunta a esta instalación.");
         var cancel=new Button{Content="Cancelar",MinWidth=96};cancel.Click+=(_,_)=>Complete(false);footer.Children.Add(cancel);
         var save=new Button{Content="Guardar cambios",MinWidth=142,Background=new SolidColorBrush(Color.FromRgb(43,87,140)),IsDefault=true};footer.Children.Add(save);
+        foreach(TabItem tab in tabs.Items)if((string?)tab.Header==initialSection)tabs.SelectedItem=tab;
         save.Click+=(_,_)=>{Scope=scope.SelectedItem as string??"Todo";Device=device.SelectedItem as string??"Auto";AutoFavorites=automatic.IsChecked==true;Compact=compact.IsChecked==true;Tint=(int)tint.Value;UseWindowsKey=winKey.IsChecked==true;Startup=startup.IsChecked==true;MonitorMode=monitor.SelectedItem as string??"Cursor";SemanticMode=power.SelectedItem as string??"Economico";Backdrop=backdrop.IsChecked==true;IconPack=pack.SelectedItem as string??"Lucide";BrandShape=shape.SelectedItem as string??"Scout";BrandColor=color.SelectedItem as string??"ShellCyan";Semantic=semantic.IsChecked==true;Typeface=fonts.SelectedItem as string??"Inter";Smooth=smooth.IsChecked==true;Complete(true);};
     }
 }

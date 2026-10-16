@@ -15,11 +15,8 @@ public partial class MainWindow
     }
     void ShowDiagnostics()
     {
-        var panel=new DockPanel{Margin=new Thickness(10)};
-        var summary=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14),Foreground=System.Windows.Media.Brushes.LightSteelBlue};DockPanel.SetDock(summary,Dock.Top);panel.Children.Add(summary);
-        var progress=new ProgressBar{Height=5,Minimum=0,Maximum=100,Margin=new Thickness(0,0,0,14)};DockPanel.SetDock(progress,Dock.Top);panel.Children.Add(progress);
-        var buttons=new WrapPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(buttons,Dock.Bottom);panel.Children.Add(buttons);
-        var detail=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=12,Background=System.Windows.Media.Brushes.Transparent};panel.Children.Add(detail);
+        var panel=new StatusView();
+        var summary=panel.Phase;var progress=panel.Progress;var buttons=panel.Actions;var detail=panel.Technical;
         Button Add(string label,Action run){var button=new Button{Content=label};button.Click+=(_,_)=>run();buttons.Children.Add(button);return button;}
         var pause=Add("Pausar",()=>{if(semanticBusy)ToggleSemanticPause();});var stop=Add("Detener tarea",()=>semanticCancellation?.Cancel());var cancel=Add("Cancelar consulta",()=>queryCancellation?.Cancel());
         var retry=Add("Indexar / reanudar",async()=>await IndexSemantic());
@@ -45,16 +42,22 @@ public partial class MainWindow
             catch(Exception ex){stored="No se pudo leer el estado persistente: "+ex.Message;}
             finally{sampling=false;}
         }
-        string Report()=>"Scout 0.11.1 · candidata local 3\n"+StartupReport()+"\n"+local+"\n"+stored+"\nEntradas en índice local: "+indexCount+"\nEstado de archivos: "+indexPhase+"\nÚltima búsqueda hasta asignar lista ("+searchTimingScope+"): primeros resultados "+SearchDuration(searchFirstMs)+" · completa "+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+"\nAplicaciones detectadas: "+apps.Count+"\nÚltima revisión de apps: "+lastAppScan.ToLocalTime().ToString("T")+"\nError de apps: "+appDiscoveryError+"\nCristal: "+backdropStatus+"\nIdentidad de Windows: "+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:"Actualizando muestra…")+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:"Actualizando muestra de procesos…");
+        string Report()=>"Scout 0.11.1 · candidata local 4\n"+StartupReport()+"\n"+local+"\n"+stored+"\nEntradas en índice local: "+indexCount+"\nEstado de archivos: "+indexPhase+"\nÚltima búsqueda hasta asignar lista ("+searchTimingScope+"): primeros resultados "+SearchDuration(searchFirstMs)+" · completa "+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+"\nAplicaciones detectadas: "+apps.Count+"\nÚltima revisión de apps: "+lastAppScan.ToLocalTime().ToString("T")+"\nError de apps: "+appDiscoveryError+"\nCristal: "+backdropStatus+"\nIdentidad de Windows: "+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:"Actualizando muestra…")+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:"Actualizando muestra de procesos…");
         Add("Copiar diagnóstico",()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         void Refresh()
         {
             Sample();var report=Report();
             if(detail.Text!=report){var selection=detail.SelectionStart;var length=detail.SelectionLength;var scroll=detail.VerticalOffset;detail.Text=report;detail.Select(Math.Min(selection,detail.Text.Length),Math.Min(length,Math.Max(0,detail.Text.Length-selection)));detail.ScrollToVerticalOffset(scroll);}
-            summary.Text=(queryBusy?"Consulta activa":semanticBusy?(semanticPaused?"Indexación pausada":"Indexación activa"):semanticError.Length>0?"La última tarea terminó con un error; puedes reintentar":"Sin tarea activa · el índice guardado sigue disponible")+"\n"+stored;
+            summary.Text=(queryBusy?"Consulta activa":semanticBusy?(semanticPaused?"Indexación pausada":"Indexación activa"):semanticError.Length>0?"La última tarea terminó con un error; puedes reintentar":"Sin tarea activa · el índice guardado sigue disponible");
+            panel.FileState.Text=local.Replace("Índice local: ","")+"\n"+indexPhase;
+            panel.SemanticState.Text=stored.Replace("Índice guardado: ","")+"\n"+(semanticBusy?semanticStatus:"Sin tarea en curso");
+            panel.EngineState.Text=(semanticWorker?.DeviceDescription??"Motor descargado")+"\nModo: "+settings.SemanticMode+"\nRAM del árbol: "+(treePid==semanticWorker?.ProcessId?treeMemory:"Actualizando…");
+            panel.Timing.Text="Transcurrido: "+Scout.Core.Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds)+"\nRestante: "+(semanticBusy&&!semanticPaused&&secondsPerFragment>0?Scout.Core.Personalization.Duration(Math.Max(0,fragmentTotal-fragmentDone)*secondsPerFragment):"Calculando / no disponible")+"\nVelocidad: "+(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2")+" fragmentos/s":"Sin muestra");
+            panel.Issue.Text=semanticError.Length>0?semanticError:semanticWorker?.DeviceDescription.StartsWith("cpu",StringComparison.OrdinalIgnoreCase)==true?"Motor en CPU · dispositivo elegido: "+settings.SemanticDevice+". Máximo rendimiento no fuerza el uso de CUDA.":"";
+            panel.Issue.Visibility=panel.Issue.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
             progress.Visibility=semanticBusy||queryBusy?Visibility.Visible:Visibility.Collapsed;progress.IsIndeterminate=queryBusy||semanticBusy&&fragmentTotal==0;progress.Value=fragmentTotal>0?100.0*fragmentDone/fragmentTotal:0;
-            pause.IsEnabled=stop.IsEnabled=semanticBusy;pause.Content=semanticPaused?"Reanudar":"Pausar";cancel.IsEnabled=queryBusy;retry.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!indexingBusy&&!queryBusy;
+            pause.Visibility=stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;retry.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;pause.IsEnabled=stop.IsEnabled=semanticBusy;pause.Content=semanticPaused?"Reanudar":"Pausar";cancel.IsEnabled=queryBusy;retry.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!indexingBusy&&!queryBusy;
         }
         timer.Tick+=(_,_)=>Refresh();Refresh();timer.Start();ShowInternalPage("Estado de Scout",panel,()=>{closed=true;timer.Stop();});
     }

@@ -30,7 +30,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     public ResultItem(Hit hit,string group,CommandSpec? command=null)
     {
         Hit=hit;Group=group;Command=command;
-        Subtitle=command?.Category ?? (hit.Kind=="Archivo" ? hit.Project : hit.Kind=="Web" ? "Google" : "");
+        Subtitle=command?.Category=="Scout"?"Scout · "+command.Detail:command?.Category ?? (hit.Kind=="Archivo" ? hit.Project : hit.Kind=="Web" ? "Google" : "");
         Glyph=command?.Glyph ?? (hit.Kind=="Carpeta" ? "\uE8B7" : hit.Kind=="Archivo" ? "\uE8A5" : hit.Kind=="Web" ? "\uE774" : "\uE71D");
         IconBackground=hit.Kind is "App" or "Archivo" ? "Transparent" : hit.Kind=="Web" ? "#2A3B37" : "#34343A";
         if(hit.Kind=="App")IsRunning=Running?.Invoke(hit.Path)==true;

@@ -9,6 +9,13 @@ public partial class MainWindow
     [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
     [DllImport("dwmapi.dll")]static extern int DwmExtendFrameIntoClientArea(IntPtr window,ref Margins margins);
     string backdropStatus="No solicitado";
+    bool backdropRefreshQueued;
+    void QueueBackdropRefresh()
+    {
+        if(source is null||backdropRefreshQueued||exiting)return;
+        backdropRefreshQueued=true;
+        Dispatcher.BeginInvoke(new Action(()=>{backdropRefreshQueued=false;if(!exiting)ApplyBackdrop();}),System.Windows.Threading.DispatcherPriority.Render);
+    }
     void ApplyBackdrop()
     {
         if(source is null || Surface is null)return;

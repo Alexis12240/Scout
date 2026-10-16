@@ -37,3 +37,11 @@ Referencia: conversación Scout 6acee097-6f60-83e8-ae68-89cd5e900fa7, intercambi
 | Apariencia e identidad | Revisar borde blanco, Acrylic, legibilidad, DPI e iconos de tareas/anclados | Pendiente; no declarar resuelto por compilar |
 
 Antes de sustituir la candidata activa: compilar en candidates/local-2 para no escribir sobre el ejecutable abierto; salir de Scout, verificar cierre y respaldar de nuevo si cambiaron datos. La instalación cotidiana 0.11.1 se mantiene intacta.
+
+## Actualización: candidata local 4
+
+Acciones generales incorporadas a los resultados del buscador, indicador compacto y estado organizado con detalles técnicos plegados. Ajustes del ciclo de aplicación del cristal y del marco al cambiar activación; prueba visual pendiente. Preferencia de cristal verificada como guardada.
+
+llama.cpp/Q8 preparado con artefactos oficiales fijados y comparación real aislada: 22,27 frente a 10,68 fragmentos/s en ocho textos sintéticos; 3/4 consultas correctas en ambos motores. No prueba equivalencia ni compatibilidad de vectores; la selección de llama.cpp para datos reales sigue pendiente de ampliar validación. No se migraron índices. Ver VALIDACION_LOCAL_4.md y COMPARACION_MOTORES_LOCAL_4.json.
+
+Candidata 4 abierta tras respaldo verificado. Quedan por aceptar en la ventana las acciones, el estado y el cristal al iniciar/cambiar foco/confirmar Salir. Las tareas de favoritos, PDF, almacenamiento interno y evaluación representativa del backend conservan el estado pendiente anterior.

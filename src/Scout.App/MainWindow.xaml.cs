@@ -84,7 +84,10 @@ public partial class MainWindow : Window
             if(Environment.GetCommandLineArgs().Contains("--background"))Hide();
             await InitializeAfterFirstFrame();
         };
-        IsVisibleChanged+=(_,_)=>{if(!IsVisible){actionPanel?.Close();if(previewOpen)ClosePreview();}};
+        Activated+=(_,_)=>QueueBackdropRefresh();
+        Deactivated+=(_,_)=>QueueBackdropRefresh();
+        IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
+        IsVisibleChanged+=(_,_)=>{if(IsVisible)QueueBackdropRefresh();if(!IsVisible){actionPanel?.Close();if(previewOpen)ClosePreview();}};
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;SaveBounds();Hide();}};
     }
     void ShowScout()
@@ -95,7 +98,7 @@ public partial class MainWindow : Window
         if(webVisible)ReturnToLauncher();if(previewOpen)ClosePreview();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();QueryBox.SelectAll();
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {var frame=FrameMessage(message,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){_ = ExecuteFavorite(favorite);handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){if(IsVisible && IsActive)Hide();else ShowScout();handled=true;}return IntPtr.Zero;}
+    {var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){_ = ExecuteFavorite(favorite);handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){if(IsVisible && IsActive)Hide();else ShowScout();handled=true;}return IntPtr.Zero;}
     void ExitScout()
     {
         SaveBounds();StopAppDiscovery();windowsKey?.Dispose();preview?.Dispose();preview=null;exiting=true;queryCancellation?.Cancel();semanticCancellation?.Cancel();semanticWorker?.Dispose();runningTimer.Stop();indexing?.Cancel();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();searchCancellation?.Cancel();toastTimer.Stop();
@@ -128,10 +131,11 @@ public partial class MainWindow : Window
         Application.Current.Resources["UiFont"]=font;FontFamily=font;
         if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
     }
-    void Preferences()
+    void Preferences()=>OpenPreferences("General");
+    void OpenPreferences(string section)
     {
         if(source is null)return;
-        var dialog=new PreferencesWindow(settings){Owner=this};
+        var dialog=new PreferencesWindow(settings,section){Owner=this};
         dialog.CaptureStarted=()=>SetHotkeyCapture(true);
         dialog.CaptureEnded=()=>SetHotkeyCapture(false);
         ShowInternalWindow(dialog,accepted=>
@@ -229,13 +233,13 @@ public partial class MainWindow : Window
             }
             if(selectedMode is "Todo" or "Sistema")
             {
-                var commands=CommandCatalog.All.Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings").Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id)).Select(c=>(Command:c,Score:Ranking.Score(c.Title,query,Uses("cmd:"+c.Id),c.Aliases)))
+                var commands=CommandCatalog.All.Where(c=>ScoutActions.Available(c.Id,semanticBusy,semanticPaused)).Select(ScoutCommandState).Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category=="Scout").Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id)).Select(c=>(Command:c,Score:Ranking.Score(c.Title,query,Uses("cmd:"+c.Id),c.Aliases)))
                     .Where(x=>x.Score!=int.MinValue).OrderByDescending(x=>x.Score).ThenBy(x=>x.Command.Title);
                 IEnumerable<CommandSpec> selected=commands.Select(x=>x.Command);
                 if(selectedMode=="Todo" && query.Length==0)
-                    selected=new[]{"restart","lock","desktop","play-pause","scout-folders"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id));
-                else if(selectedMode=="Todo")selected=selected.Take(8);
-                hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,"Sistema"),selectedMode=="Sistema" ? c.Category : "Comandos",c)));
+                    selected=new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id));
+                else if(selectedMode=="Todo")selected=selected.Take(12);
+                hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,"Sistema"),c.Category=="Scout"?"Scout":selectedMode=="Sistema" ? c.Category : "Comandos",c)));
             }
             if((selectedMode is "Todo" or "Archivos") && query.Length>0)
             {
@@ -391,6 +395,7 @@ public partial class MainWindow : Window
             if(item.Hit.Kind=="Web"){await Navigate(item.Hit.Path);return;}
             if(item.Command is { } command)
             {
+                if(await ExecuteScoutCommand(command.Id))return;
                 switch(command.Id)
                 {
                     case "scout-folders":await ChooseFolders();return;
