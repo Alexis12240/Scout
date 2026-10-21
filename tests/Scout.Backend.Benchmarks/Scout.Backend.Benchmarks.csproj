@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <ScoutCoreProject Condition="'$(ScoutCoreProject)' == ''">../../src/Scout.Core/Scout.Core.csproj</ScoutCoreProject>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="$(ScoutCoreProject)"/></ItemGroup>
+</Project>

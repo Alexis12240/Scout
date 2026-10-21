@@ -113,6 +113,8 @@ internal static class Program
     }
     static void CheckDragTargets(string root,XNamespace w,XNamespace x)
     {
+        var icons=(ResourceDictionary)XamlReader.Load(File.OpenRead(Path.Combine(root,"Assets/Controls/Lucide.xaml")));
+        foreach(var key in new[]{"LauncherIcon","BackIcon","ReloadIcon","CloseIcon","SettingsIcon","ExternalIcon"})Application.Current.Resources[key]=icons[key];
         var window=XDocument.Load(Path.Combine(root,"MainWindow.xaml"));
         var header=new XElement(window.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));
         header.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
@@ -137,6 +139,12 @@ internal static class Program
                 if(hit is null)throw new Exception($"Drag handle misses mouse input (compact={compact}, point={point}).");
             }
         }
+        var toolbar=new XElement(window.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="BrowserPanel").Elements(w+"Grid").First());toolbar.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
+        foreach(var attr in toolbar.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "Click" or "KeyDown").ToList())attr.Remove();
+        var browserBar=(Grid)XamlReader.Parse(toolbar.ToString());((TextBox)browserBar.FindName("Address")).Text="Documento local";
+        var comparison=new StackPanel{Background=(Brush)Application.Current.FindResource("SurfaceBrush")};comparison.Children.Add(grid);comparison.Children.Add(browserBar);
+        comparison.Measure(new Size(730,130));comparison.Arrange(new Rect(0,0,730,130));comparison.UpdateLayout();
+        var capture=new RenderTargetBitmap(730,130,96,96,PixelFormats.Pbgra32);capture.Render(comparison);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(capture));using(var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"header-toolbar.png")))png.Save(stream);
         Console.WriteLine("PASS shipped header: drag surface covers compact and expanded layouts, including the noninteractive mascot area (offscreen visual hit test).");
     }
     public record ActionRow(string Group,string Label,Geometry Icon){public string Shortcut=>"";}

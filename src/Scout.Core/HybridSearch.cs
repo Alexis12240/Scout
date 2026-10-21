@@ -1,0 +1,176 @@
+using System.Text.RegularExpressions;
+
+namespace Scout.Core;
+
+/// <summary>Ranks and excerpts retain their source; Score is RRF, never cosine or BM25.</summary>
+public sealed record HybridSearchHit(Hit Hit,double Score,int? LexicalRank,int? NameRank,int? SemanticRank,string LexicalPreview,string SemanticPreview,string PreviewSource="none")
+{
+    public bool HasSemanticEvidence=>SemanticRank.HasValue;
+}
+
+/// <summary>Document-only fusion. Applications, commands and eligibility belong to the caller.</summary>
+public static class HybridSearch
+{
+    public const int MaximumResults=100;
+    public const int RankConstant=60;
+    static readonly HashSet<string> StopWords=new(StringComparer.Ordinal)
+    {
+        "a","al","de","del","el","la","las","los","un","una","unos","unas","en","por","para","con","sin","y","o","que","es","son","se","me","mi","mis","su","sus","lo","como","donde","cual","cuando","sobre",
+        "the","a","an","and","or","of","to","in","on","for","with","is","are","what","how","where","when","my"
+    };
+
+    /// <summary>Conservative inference gate, not an intent classifier or a lexical query rewrite.</summary>
+    public static bool ShouldUseSemantic(string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);var text=query.Trim();
+        if(text.Length==0||text.StartsWith('.')||Queries.IsWeb(text)||text.Contains('/')||text.Contains('\\')
+            ||Regex.IsMatch(text,@"^[a-zA-Z]:")||Regex.IsMatch(text,@"^[\w-]+\.[a-zA-Z]{2,}(?:\s|$)")
+            ||ScoutActions.Intent(text) is not null)return false;
+        var terms=Terms(text).Where(t=>t.Length>=2&&!StopWords.Contains(t)).Distinct(StringComparer.Ordinal).ToArray();
+        return terms.Length>=2||terms is [var single]&&single.Length>=4;
+    }
+
+    public static List<Hit> Merge(string query,IReadOnlyList<Hit> names,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> semantic,int limit=MaximumResults)
+    {
+        ArgumentNullException.ThrowIfNull(semantic);
+        return Fuse(query,lexical,names,semantic.Select(h=>new SemanticHit(h,0)).ToArray(),limit).Select(h=>h.Hit).ToList();
+    }
+
+    /// <summary>Input lists must already be ranked and filtered to the same eligible documents.</summary>
+    public static IReadOnlyList<HybridSearchHit> Fuse(string query,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> names,IReadOnlyList<SemanticHit>? semantic=null,int limit=MaximumResults,bool? naturalLanguage=null)
+    {
+        ArgumentNullException.ThrowIfNull(query);ArgumentNullException.ThrowIfNull(lexical);ArgumentNullException.ThrowIfNull(names);
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);if(limit==0)return [];
+        var terms=Terms(query).ToArray();bool natural=naturalLanguage??(Queries.IsQuestion(query)||terms.Length>=2);
+        double nameWeight=natural?0.5:1.0;
+        var candidates=new Dictionary<string,Candidate>(StringComparer.OrdinalIgnoreCase);
+        Candidate Get(Hit hit)
+        {
+            if(!candidates.TryGetValue(hit.Path,out var candidate))candidates.Add(hit.Path,candidate=new(hit));
+            return candidate;
+        }
+        void Add(IReadOnlyList<Hit> list,bool name)
+        {
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int rank=0;
+            foreach(var hit in list)
+            {
+                if(string.IsNullOrWhiteSpace(hit.Path)||!seen.Add(hit.Path))continue;
+                var candidate=Get(hit);rank++;
+                if(name){candidate.NameRank=rank;candidate.Score+=nameWeight/(RankConstant+rank);}
+                else
+                {
+                    candidate.LexicalRank=rank;candidate.Score+=1.0/(RankConstant+rank);candidate.LexicalPreview=hit.Preview;
+                    candidate.Hit=hit;
+                }
+            }
+        }
+        // Read lexical metadata first, so a case-only alias from another list
+        // cannot discard its title or matching excerpt.
+        Add(lexical,false);Add(names,true);
+        if(semantic is not null)
+        {
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int rank=0,mediaRank=0;
+            foreach(var item in semantic)
+            {
+                var hit=item.Hit;if(string.IsNullOrWhiteSpace(hit.Path)||!seen.Add(hit.Path))continue;
+                var candidate=Get(hit);rank++;candidate.SemanticRank=rank;
+                if(hit.Media is not null)
+                {candidate.Hit=candidate.Hit with{Media=hit.Media};candidate.Score+=1.0/(RankConstant+(++mediaRank));}
+                candidate.Score+=1.0/(RankConstant+rank);candidate.SemanticPreview=hit.Preview;
+                // item.Score is deliberately unused: it belongs to another scale.
+            }
+        }
+        bool exactNameIntent=!natural&&terms.Length==1||Regex.IsMatch(query.Trim(),@"^[^\\/]+\.[a-zA-Z0-9]{1,12}$");
+        bool Exact(Candidate c)=>exactNameIntent&&c.NameRank.HasValue&&DocumentNameRanking.Exact(c.Hit.Title,query);
+        var evidenceTerms=terms.Where(t=>!StopWords.Contains(t)).Distinct(StringComparer.Ordinal).ToArray();
+        (string Text,string Source) Preview(Candidate c)
+        {
+            bool lexical=!string.IsNullOrWhiteSpace(c.LexicalPreview),semantic=!string.IsNullOrWhiteSpace(c.SemanticPreview);
+            // Choose presentation evidence independently of document rank. A lexical
+            // match for one term must not hide a semantic passage containing both.
+            // No format/path penalty: a user's own source code remains eligible.
+            int Matches(string preview)
+            {
+                var words=Terms(preview).ToHashSet(StringComparer.Ordinal);
+                return evidenceTerms.Count(term=>words.Contains(term));
+            }
+            if(semantic&&(!lexical||Matches(c.SemanticPreview)>Matches(c.LexicalPreview)))return(c.SemanticPreview,"semantic");
+            if(lexical)return(c.LexicalPreview,"lexical");
+            return(c.Hit.Preview,string.IsNullOrWhiteSpace(c.Hit.Preview)?"none":"metadata");
+        }
+        // Presentation diversity is separate from evidence: never merge/delete
+        // different paths or claim equal names imply identical contents. Repeated
+        // names compete at Score/(1+alreadyDisplayed)^2. Exact-name and verified
+        // phrase proof contributes a bounded bonus; exact-name intent keeps precedence.
+        var remaining=candidates.Values.ToList();var displayed=new Dictionary<string,int>(StringComparer.Ordinal);
+        // Preserve independent retrieval heads across explicitly labelled versions.
+        // Agreement can otherwise put one version first and penalize the best
+        // semantic sibling as if it were another location of the same file.
+        // Revision numbers are labels, never a recency boost. Same-name copies
+        // cannot escape the existing diversity penalty through this exception.
+        var sourceHeads=new HashSet<Candidate>();
+        foreach(var family in remaining.GroupBy(c=>c.Family))
+        {
+            var versions=family.Where(c=>c.Version is not null).ToList();
+            if(versions.Select(c=>c.Version).Distinct(StringComparer.Ordinal).Take(2).Count()<2)continue;
+            Candidate? Head(Func<Candidate,int?> rank)=>versions.Where(c=>rank(c).HasValue)
+                .OrderBy(c=>rank(c)).ThenBy(c=>c.Hit.Path,StringComparer.OrdinalIgnoreCase).ThenBy(c=>c.Hit.Path,StringComparer.Ordinal).FirstOrDefault();
+            var lexicalHead=Head(c=>c.LexicalRank);var semanticHead=Head(c=>c.SemanticRank);
+            if(lexicalHead is not null&&semanticHead is not null&&lexicalHead.Version!=semanticHead.Version)
+            {sourceHeads.Add(lexicalHead);sourceHeads.Add(semanticHead);}
+        }
+        var displayedNames=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Broad FTS recall may match only one query term. Verified lexical
+        // coverage of every meaningful term is stronger evidence for a phrase
+        // query than incidental agreement of weak name/semantic candidates.
+        foreach(var candidate in remaining)
+            candidate.EvidenceTier=Exact(candidate)?3:natural&&candidate.Hit.PhraseMatch?2:
+                natural&&evidenceTerms.Length>=2&&candidate.LexicalRank.HasValue&&ContainsAllTerms(candidate.LexicalPreview,evidenceTerms)?1:0;
+        var ordered=new List<Candidate>();
+        while(remaining.Count>0&&ordered.Count<Math.Min(limit,MaximumResults))
+        {
+            double DiverseScore(Candidate c)
+            {
+                double evidenceBonus=c.EvidenceTier switch{2=>.0255,1=>.025,_=>0};
+                if(sourceHeads.Count>0&&sourceHeads.Contains(c)&&!displayedNames.Contains(c.Hit.Title))return c.Score+evidenceBonus;
+                displayed.TryGetValue(c.Family,out int count);return (c.Score+evidenceBonus)/((count+1.0)*(count+1.0));
+            }
+            var next=remaining[0];double bestScore=DiverseScore(next);
+            for(int index=1;index<remaining.Count;index++)
+            {
+                var candidate=remaining[index];if(next.EvidenceTier==3&&candidate.EvidenceTier!=3)continue;
+                double score=DiverseScore(candidate);
+                int compare=(candidate.EvidenceTier==3?1:0).CompareTo(next.EvidenceTier==3?1:0);
+                if(compare==0)compare=score.CompareTo(bestScore);
+                if(compare==0)compare=-StringComparer.OrdinalIgnoreCase.Compare(candidate.Hit.Path,next.Hit.Path);
+                if(compare==0)compare=-StringComparer.Ordinal.Compare(candidate.Hit.Path,next.Hit.Path);
+                if(compare>0){next=candidate;bestScore=score;}
+            }
+            remaining.Remove(next);ordered.Add(next);displayed.TryGetValue(next.Family,out int prior);displayed[next.Family]=prior+1;displayedNames.Add(next.Hit.Title);
+        }
+        return ordered
+            .Select(c=>{var preview=Preview(c);return new HybridSearchHit(c.Hit with{Preview=preview.Text},
+                c.Score,c.LexicalRank,c.NameRank,c.SemanticRank,c.LexicalPreview,c.SemanticPreview,preview.Source);}).ToList();
+    }
+
+    static IEnumerable<string> Terms(string text)=>Regex.Matches(Ranking.Normalize(text),@"[\p{L}\p{N}_]+").Select(m=>m.Value);
+    static bool ContainsAllTerms(string preview,string[] terms)
+    {
+        var normalized=Ranking.Normalize(preview);
+        foreach(var term in terms)
+        {
+            bool found=false;
+            foreach(var match in Regex.EnumerateMatches(normalized.AsSpan(),@"[\p{L}\p{N}_]+"))
+                if(normalized.AsSpan(match.Index,match.Length).SequenceEqual(term)){found=true;break;}
+            if(!found)return false;
+        }
+        return true;
+    }
+    sealed class Candidate(Hit hit)
+    {
+        public readonly string Family=DocumentNameRanking.Family(hit.Title);
+        public readonly string? Version=DocumentNameRanking.Version(hit.Title);
+        public Hit Hit=hit;public double Score;public int EvidenceTier;public int? LexicalRank,NameRank,SemanticRank;
+        public string LexicalPreview="",SemanticPreview="";
+    }
+}

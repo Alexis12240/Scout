@@ -1,5 +1,7 @@
 # Continuar Scout en la PC · entrega 0.11.1
 
+> Guía histórica de 0.11.1. La continuación vigente de CORE01 está en [Estado actual](ESTADO_ACTUAL.md). No usar los estados de implementación de este corte para determinar lo que falta hoy.
+
 Leer primero docs/OBJETIVOS_0_11_1.md y docs/VALIDACION_0_11_1.md, después docs/OBJETIVOS_0_11.md. La versión instalada y el origen de fuentes deben confirmarse antes de editar.
 
 Datos del usuario: %LOCALAPPDATA%\Scout. Instalación: %LOCALAPPDATA%\Programs\Scout. Modelo en HF_HUB_CACHE/HF_HOME o caché de usuario de Hugging Face. No borrar bases, modelos, índices, cachés compartidas ni entorno CUDA para diagnosticar.

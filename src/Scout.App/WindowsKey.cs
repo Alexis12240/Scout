@@ -13,22 +13,34 @@ internal sealed class WindowsKey : IDisposable
     [DllImport("user32.dll")]static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr message,IntPtr data);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern IntPtr GetModuleHandle(string? name);
     [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)]struct LastInput{public uint Size,Time;}
+    [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastInput input);
     readonly Microsoft.Win32.SessionSwitchEventHandler sessionChanged;
-    readonly Callback keyboard,mouse;readonly WinTap state=new();readonly Action toggle;IntPtr hook,mouseHook;
+    readonly Callback keyboard,mouse;readonly WinTap state=new();readonly Action toggle,menuMask;IntPtr hook,mouseHook;
+    long keyboardEvents,windowsEvents,detectedTaps,maskFailures,toggleFailures,refreshes;
+    DispatcherTimer? healthTimer;
     readonly Thread thread;Dispatcher? hookDispatcher;Exception? startupError;int disposed;
     internal bool IsRunning=>thread.IsAlive&&hook!=IntPtr.Zero&&mouseHook!=IntPtr.Zero&&Volatile.Read(ref disposed)==0;
-    internal WindowsKey(Action toggle)
+    internal string Report=>$"Eventos de teclado observados: {Interlocked.Read(ref keyboardEvents)} · eventos Windows: {Interlocked.Read(ref windowsEvents)} · pulsaciones solas: {Interlocked.Read(ref detectedTaps)} · fallos al evitar Inicio: {Interlocked.Read(ref maskFailures)} · fallos al solicitar Scout: {Interlocked.Read(ref toggleFailures)} · renovaciones preventivas: {Interlocked.Read(ref refreshes)}. Hilo y handles presentes no certifican que Windows siga entregando eventos.";
+    internal WindowsKey(Action toggle,Action? menuMask=null)
     {
-        this.toggle=toggle;keyboard=Keyboard;mouse=Mouse;
+        this.toggle=toggle;this.menuMask=menuMask??(()=>Native.KeyChord(0xE8));keyboard=Keyboard;mouse=Mouse;
         sessionChanged=(_,_)=>{var dispatcher=hookDispatcher;if(dispatcher is not null&&!dispatcher.HasShutdownStarted)dispatcher.BeginInvoke(new Action(()=>{state.Reset();RemoveHooks();try{InstallHooks();}catch{/* Keep the alternate hotkey available after session changes. */}}));};
         using var ready=new ManualResetEventSlim();
         thread=new Thread(()=>
         {
-            try{hookDispatcher=Dispatcher.CurrentDispatcher;InstallHooks();}
+            try
+            {
+                hookDispatcher=Dispatcher.CurrentDispatcher;InstallHooks();
+                // Windows can remove low-level hooks silently after a timeout.
+                // Refresh only at an idle keyboard boundary, never in a chord.
+                healthTimer=new DispatcherTimer(DispatcherPriority.Background,hookDispatcher){Interval=TimeSpan.FromSeconds(15)};
+                healthTimer.Tick+=(_,_)=>RefreshAtIdle();healthTimer.Start();
+            }
             catch(Exception ex){startupError=ex;}
             finally{ready.Set();}
             try{if(startupError is null)Dispatcher.Run();}
-            finally{RemoveHooks();}
+            finally{healthTimer?.Stop();RemoveHooks();}
         }){IsBackground=true,Name="Scout Windows key"};
         thread.Start();ready.Wait();
         if(startupError is not null){Dispose();throw startupError;}
@@ -41,21 +53,38 @@ internal sealed class WindowsKey : IDisposable
         if(hook==IntPtr.Zero||mouseHook==IntPtr.Zero){RemoveHooks();throw new InvalidOperationException("Windows no permitió instalar el atajo. Usa el atajo alternativo o la bandeja.");}
     }
     void RemoveHooks(){if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);hook=mouseHook=IntPtr.Zero;}
+    void RefreshAtIdle()
+    {
+        var input=new LastInput{Size=8};
+        if(!GetLastInputInfo(ref input)||unchecked((uint)Environment.TickCount-input.Time)<1500)return;
+        foreach(int key in new[]{0x5B,0x5C,0x10,0x11,0x12})if((GetAsyncKeyState(key)&0x8000)!=0)return;
+        state.Reset();RemoveHooks();
+        try{InstallHooks();Interlocked.Increment(ref refreshes);}catch{/* Retry at the next idle boundary; alternate hotkey remains active. */}
+    }
     IntPtr Keyboard(int code,IntPtr message,IntPtr data)
     {
         if(code>=0&&Volatile.Read(ref disposed)==0)
         {
             var k=Marshal.PtrToStructure<KeyInfo>(data);if((k.Flags&0x10)==0)
             {
+                Interlocked.Increment(ref keyboardEvents);if(k.Key is 0x5B or 0x5C)Interlocked.Increment(ref windowsEvents);
                 int m=message.ToInt32();bool down=m is 0x100 or 0x104;bool up=m is 0x101 or 0x105;
                 if(down||up)
                 {
                     bool modifier=down&&(k.Key is 0x5B or 0x5C)&&((GetAsyncKeyState(0x10)&0x8000)!=0||(GetAsyncKeyState(0x11)&0x8000)!=0||(GetAsyncKeyState(0x12)&0x8000)!=0);
-                    if(state.Process((int)k.Key,down,modifier)){try{Native.KeyChord(0xE8);toggle();}catch{/* Never block the user's key release on failure. */}}
+                    if(state.Process((int)k.Key,down,modifier))HandleTap();
                 }
             }
         }
         return CallNextHookEx(hook,code,message,data);
+    }
+    internal void HandleTap()
+    {
+        Interlocked.Increment(ref detectedTaps);
+        // Failure to mask the Start menu must not discard the Scout request.
+        // Keep both failures observable without retaining key values or queries.
+        try{menuMask();}catch{Interlocked.Increment(ref maskFailures);}
+        try{toggle();}catch{Interlocked.Increment(ref toggleFailures);}
     }
     IntPtr Mouse(int code,IntPtr message,IntPtr data){if(code>=0&&message.ToInt32() is 0x201 or 0x204 or 0x207 or 0x20B or 0x20A or 0x20E)state.MouseUsed();return CallNextHookEx(mouseHook,code,message,data);}
     public void Dispose(){if(Interlocked.Exchange(ref disposed,1)!=0)return;try{Microsoft.Win32.SystemEvents.SessionSwitch-=sessionChanged;}catch{}hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);if(Thread.CurrentThread!=thread)thread.Join(1000);}

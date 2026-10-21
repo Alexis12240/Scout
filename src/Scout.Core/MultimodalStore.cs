@@ -1,0 +1,198 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+namespace Scout.Core;
+
+public sealed record MediaVectorUnit(string Key,string Channel,int? Page,double? StartSeconds,double? EndSeconds,float[] Vector,MediaRegion? Region=null);
+public sealed record MediaDocumentState(string Path,string Title,string Root,long Stamp,long Bytes,string Profile,string Coverage,string Detail,int RevisionEpoch=0);
+
+/// <summary>Additive sidecar. The textual index and its profile are never rewritten.</summary>
+public sealed partial class MultimodalStore
+{
+    readonly string connection;
+    public MultimodalStore(string path)
+    {
+        connection=new SqliteConnectionStringBuilder{DataSource=System.IO.Path.GetFullPath(path),Pooling=false}.ToString();
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="""
+          PRAGMA journal_mode=WAL;
+          CREATE TABLE IF NOT EXISTS media_documents(path TEXT COLLATE NOCASE PRIMARY KEY,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,profile TEXT,coverage TEXT,detail TEXT);
+          CREATE TABLE IF NOT EXISTS media_units(path TEXT COLLATE NOCASE,ordinal INTEGER,payload TEXT NOT NULL,vector BLOB NOT NULL,PRIMARY KEY(path,ordinal));
+          CREATE TABLE IF NOT EXISTS pdf_progress(path TEXT COLLATE NOCASE PRIMARY KEY,stamp INTEGER,bytes INTEGER,profile TEXT,total INTEGER,completed INTEGER);
+          CREATE TABLE IF NOT EXISTS media_cache(key TEXT,profile TEXT,vector BLOB NOT NULL,PRIMARY KEY(key,profile));
+          """;c.ExecuteNonQuery();InitializeContinuations(db);DerivedSourceProof.Initialize(db);
+    }
+    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
+    public (long Documents,long Units,long Partial,long Empty) State()
+    {
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*),(SELECT count(*) FROM media_units),coalesce(sum(coverage='partial'),0),coalesce(sum(coverage='empty'),0) FROM media_documents";
+        using var r=c.ExecuteReader();r.Read();return(r.GetInt64(0),r.GetInt64(1),r.GetInt64(2),r.GetInt64(3));
+    }
+    public bool IsCurrent(IndexedDocument d,string profile,string pdfProcessor="",string timelineProcessor="")=>CurrentPaths([d],profile,pdfProcessor,timelineProcessor).Contains(d.Path);
+    public HashSet<string> CurrentPaths(IReadOnlyList<IndexedDocument> documents,string profile,string pdfProcessor="",string timelineProcessor="")
+    {
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT d.path,d.stamp,d.bytes,p.completed,p.total,p.processor,t.completed,t.duration,t.processor,coalesce(e.epoch,0) FROM media_documents d LEFT JOIN pdf_progress p ON p.path=d.path AND p.stamp=d.stamp AND p.bytes=d.bytes AND p.profile=d.profile LEFT JOIN media_timeline t ON t.path=d.path AND t.stamp=d.stamp AND t.bytes=d.bytes AND t.profile=d.profile LEFT JOIN derived_revision e ON e.path=d.path WHERE d.profile=$f AND d.coverage IN ('complete','partial','empty')";c.Parameters.AddWithValue("$f",profile);
+        var signatures=new Dictionary<string,(long Stamp,long Bytes,long Epoch)>(StringComparer.OrdinalIgnoreCase);
+        using(var rows=c.ExecuteReader())while(rows.Read())
+        {
+            string path=rows.GetString(0);
+            if(Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&(rows.IsDBNull(3)||rows.GetInt32(4)<=0||rows.GetInt32(3)!=rows.GetInt32(4)||rows.GetString(5)!=pdfProcessor))continue;
+            if(MediaFormats.IsAudioVideo(path)&&(rows.IsDBNull(6)||rows.GetDouble(6)<rows.GetDouble(7)||rows.GetString(8)!=timelineProcessor))continue;
+            signatures[path]=(rows.GetInt64(1),rows.GetInt64(2),rows.GetInt64(9));
+        }
+        return documents.Where(d=>signatures.TryGetValue(d.Path,out var signature)&&signature==(d.Stamp,d.Bytes,d.RevisionEpoch)).Select(d=>d.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+    public PdfTextProgress PdfProgress(IndexedDocument doc,string profile,string processor="")
+    {
+        using var db=Open();if(!DerivedRevision.Matches(db,doc))return new(0,0);using var c=db.CreateCommand();c.CommandText="SELECT completed,total FROM pdf_progress WHERE path=$p AND stamp=$s AND bytes=$b AND profile=$f AND processor=$processor";
+        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",doc.Stamp);c.Parameters.AddWithValue("$b",doc.Bytes);c.Parameters.AddWithValue("$f",profile);
+        c.Parameters.AddWithValue("$processor",processor);using(var r=c.ExecuteReader())if(r.Read())return new(r.GetInt32(0),r.GetInt32(1));
+        // Older partial documents retain their units. Their text channel has no
+        // per-page checkpoint yet, so pages are revisited using the exact cache.
+        return new(0,0);
+    }
+    public (long Completed,long Total,long Pending) PdfState(string profile,string processor="")
+    {
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT coalesce(sum(p.completed),0),coalesce(sum(p.total),0),coalesce(sum(p.completed<p.total),0) FROM pdf_progress p JOIN media_documents d ON d.path=p.path AND d.stamp=p.stamp AND d.bytes=p.bytes AND d.profile=p.profile WHERE p.profile=$f AND p.processor=$processor";c.Parameters.AddWithValue("$f",profile);c.Parameters.AddWithValue("$processor",processor);
+        using var r=c.ExecuteReader();r.Read();return(r.GetInt64(0),r.GetInt64(1),r.GetInt64(2));
+    }
+    public float[]? CachedPublished(string key,string profile,IndexedDocument doc)
+    {
+        var cached=Cached(key,profile);if(cached is not null)return cached;
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT u.vector FROM media_units u JOIN media_documents d ON u.path=d.path WHERE d.path=$p AND d.stamp=$s AND d.bytes=$b AND d.profile=$f AND json_extract(u.payload,'$.Key')=$k LIMIT 1";
+        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",doc.Stamp);c.Parameters.AddWithValue("$b",doc.Bytes);c.Parameters.AddWithValue("$f",profile);c.Parameters.AddWithValue("$k",key);
+        if(c.ExecuteScalar() is not byte[] bytes||bytes.Length!=256*sizeof(float))return null;
+        var vector=new float[256];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);return SemanticMath.Normalize(vector,256);
+    }
+    public void PublishPdfPage(MediaDocumentState d,int page,int total,IReadOnlyList<MediaVectorUnit> units,Func<bool> current,string processor="")
+    {
+        if(page<1||page>total||units.Count==0||units.Any(u=>u.Page!=page))throw new InvalidDataException("Unidad PDF incompleta.");
+        if(!current())throw new IOException("El PDF cambió antes del checkpoint.");
+        using var db=Open();DerivedSourceProof.Capture(db,new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch));using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+        c.CommandText="SELECT stamp,bytes,profile FROM media_documents WHERE path=$p";c.Parameters.AddWithValue("$p",d.Path);bool same=false;
+        using(var r=c.ExecuteReader())if(r.Read())same=r.GetInt64(0)==d.Stamp&&r.GetInt64(1)==d.Bytes&&r.GetString(2)==d.Profile;
+        same&=DerivedRevision.Epoch(db,d.Path,tx)==d.RevisionEpoch;
+        if(!same){c.CommandText="DELETE FROM media_units WHERE path=$p; DELETE FROM pdf_progress WHERE path=$p";c.ExecuteNonQuery();}
+        c.CommandText="SELECT completed FROM pdf_progress WHERE path=$p AND processor=$processor";c.Parameters.AddWithValue("$processor",processor);var value=c.ExecuteScalar();c.Parameters.RemoveAt("$processor");int expected=value is null?0:Convert.ToInt32(value);
+        if(page!=expected+1)throw new InvalidOperationException("Checkpoint PDF fuera de secuencia.");
+        c.CommandText="SELECT ordinal,payload FROM media_units WHERE path=$p";var old=new List<int>();int ordinal=0;
+        using(var r=c.ExecuteReader())while(r.Read()){ordinal=Math.Max(ordinal,r.GetInt32(0)+1);if(JsonSerializer.Deserialize<MediaVectorUnit>(r.GetString(1))?.Page==page)old.Add(r.GetInt32(0));}
+        foreach(int id in old){c.CommandText="DELETE FROM media_units WHERE path=$p AND ordinal=$n";c.Parameters.AddWithValue("$n",id);c.ExecuteNonQuery();c.Parameters.RemoveAt("$n");}
+        foreach(var unit in units)
+        {
+            var vector=SemanticMath.Normalize(unit.Vector,256);byte[] bytes=new byte[256*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
+            c.CommandText="INSERT INTO media_units VALUES($p,$n,$v,$b)";c.Parameters.AddWithValue("$n",ordinal++);c.Parameters.AddWithValue("$v",JsonSerializer.Serialize(unit with{Vector=Array.Empty<float>()}));c.Parameters.AddWithValue("$b",bytes);c.ExecuteNonQuery();c.Parameters.RemoveAt("$n");c.Parameters.RemoveAt("$v");c.Parameters.RemoveAt("$b");
+        }
+        c.CommandText="INSERT INTO media_documents VALUES($p,$t,$r,$s,$b,$f,$c,$d) ON CONFLICT(path) DO UPDATE SET title=excluded.title,root=excluded.root,stamp=excluded.stamp,bytes=excluded.bytes,profile=excluded.profile,coverage=excluded.coverage,detail=excluded.detail";
+        c.Parameters.Clear();c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$t",d.Title);c.Parameters.AddWithValue("$r",d.Root);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$f",d.Profile);c.Parameters.AddWithValue("$c",d.Coverage);c.Parameters.AddWithValue("$d",d.Detail);c.ExecuteNonQuery();
+        c.CommandText="INSERT INTO pdf_progress(path,stamp,bytes,profile,total,completed,processor) VALUES($p,$s,$b,$f,$total,$page,$processor) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,profile=excluded.profile,total=excluded.total,completed=excluded.completed,processor=excluded.processor";
+        c.Parameters.Clear();c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$f",d.Profile);c.Parameters.AddWithValue("$total",total);c.Parameters.AddWithValue("$page",page);c.Parameters.AddWithValue("$processor",processor);c.ExecuteNonQuery();
+        if(!current())throw new IOException("El PDF cambió al confirmar la página.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();
+    }
+    public float[]? Cached(string key,string profile)
+    {
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT vector FROM media_cache WHERE key=$k AND profile=$p";c.Parameters.AddWithValue("$k",key);c.Parameters.AddWithValue("$p",profile);
+        if(c.ExecuteScalar() is not byte[] bytes||bytes.Length!=256*sizeof(float))return null;
+        float[] v=new float[256];Buffer.BlockCopy(bytes,0,v,0,bytes.Length);return SemanticMath.Normalize(v,256);
+    }
+    public void Cache(string key,string profile,float[] vector)
+    {
+        var v=SemanticMath.Normalize(vector,256);byte[] bytes=new byte[v.Length*sizeof(float)];Buffer.BlockCopy(v,0,bytes,0,bytes.Length);
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="INSERT OR REPLACE INTO media_cache VALUES($k,$p,$v)";
+        c.Parameters.AddWithValue("$k",key);c.Parameters.AddWithValue("$p",profile);c.Parameters.AddWithValue("$v",bytes);c.ExecuteNonQuery();
+        // Keep at most 64 MiB of vector payloads in the reusable cache. Published
+        // document units are independent and survive cache eviction.
+        c.CommandText="DELETE FROM media_cache WHERE rowid IN (SELECT rowid FROM media_cache ORDER BY rowid DESC LIMIT -1 OFFSET 65536)";c.Parameters.Clear();c.ExecuteNonQuery();
+    }
+    public void Publish(MediaDocumentState d,IReadOnlyList<MediaVectorUnit> units,Func<bool> current)
+    {
+        if(!current())throw new IOException("El archivo cambió antes de publicar medios.");
+        using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+        c.CommandText="DELETE FROM media_units WHERE path=$p; DELETE FROM pdf_progress WHERE path=$p; INSERT OR REPLACE INTO media_documents VALUES($p,$t,$r,$s,$b,$f,$c,$d)";
+        c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$t",d.Title);c.Parameters.AddWithValue("$r",d.Root);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$f",d.Profile);c.Parameters.AddWithValue("$c",d.Coverage);c.Parameters.AddWithValue("$d",d.Detail);c.ExecuteNonQuery();
+        for(int n=0;n<units.Count;n++)
+        {
+            var vector=SemanticMath.Normalize(units[n].Vector,256);byte[] bytes=new byte[256*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
+            using var put=db.CreateCommand();put.Transaction=tx;put.CommandText="INSERT INTO media_units VALUES($p,$n,$v,$b)";put.Parameters.AddWithValue("$p",d.Path);put.Parameters.AddWithValue("$n",n);put.Parameters.AddWithValue("$v",JsonSerializer.Serialize(units[n] with{Vector=Array.Empty<float>()}));put.Parameters.AddWithValue("$b",bytes);put.ExecuteNonQuery();
+        }
+        if(!current())throw new IOException("El archivo cambió durante publicación multimedia.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();
+    }
+    public List<SemanticHit> Search(float[] query, string profile, string? root,
+        Func<MediaDocumentState, bool> canAdmit, CancellationToken token,
+        bool audioOnly = false, float[]? textQuery = null)
+    {
+        ArgumentNullException.ThrowIfNull(canAdmit);
+        query = SemanticMath.Normalize(query, 256);
+        using var db = Open();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT d.path,d.title,d.root,d.stamp,d.bytes,d.profile,d.coverage,d.detail,
+                   u.payload,u.vector,coalesce(e.epoch,0),json_extract(u.payload,'$.Channel')
+            FROM media_documents d
+            JOIN media_units u ON d.path=u.path
+            LEFT JOIN derived_revision e ON e.path=d.path
+            WHERE d.profile=$p AND ($r IS NULL OR d.root=$r)
+            """;
+        command.Parameters.AddWithValue("$p", profile);
+        command.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
+        using var registration = token.Register(command.Cancel);
+        using var reader = command.ExecuteReader();
+
+        // GetBytes materializes the blob again on this provider. Read it once,
+        // score its float span directly and deserialize only winning evidence.
+        var best = new Dictionary<string, (MediaDocumentState Doc, string Json, float Score)>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            string channel = reader.IsDBNull(11) ? "" : reader.GetString(11);
+            if (audioOnly && channel != "audio_native") continue;
+            var bytes=(byte[])reader.GetValue(9);
+            if (bytes.Length != 256*sizeof(float))
+                throw new InvalidDataException("Dimensión multimedia inválida.");
+            var vector=System.Runtime.InteropServices.MemoryMarshal.Cast<byte,float>(bytes.AsSpan());
+            float score = SemanticMath.DotSpan(textQuery is not null && (channel is "pdf_text" or "pdf_ocr")
+                ? textQuery : query, vector);
+            string path = reader.GetString(0);
+            if (best.TryGetValue(path, out var old) && old.Score >= score) continue;
+            var document = new MediaDocumentState(path, reader.GetString(1), reader.GetString(2),
+                reader.GetInt64(3), reader.GetInt64(4), reader.GetString(5),
+                reader.GetString(6), reader.GetString(7), reader.GetInt32(10));
+            best[path] = (document, reader.GetString(8), score);
+        }
+
+        var results = new List<SemanticHit>();
+        foreach (var match in best.Values.OrderByDescending(x => x.Score))
+        {
+            token.ThrowIfCancellationRequested();
+            if (results.Count == 100) break;
+            if (!canAdmit(match.Doc)) continue;
+            var unit = JsonSerializer.Deserialize<MediaVectorUnit>(match.Json)
+                ?? throw new InvalidDataException("Unidad multimedia inválida.");
+            results.Add(new SemanticHit(new Hit(match.Doc.Title, match.Doc.Path,
+                System.IO.Path.GetFileName(match.Doc.Root),
+                Label(unit) + $" · cobertura {match.Doc.Coverage} · {match.Doc.Detail}",
+                "Archivo")
+            {
+                Media = new MediaEvidence(unit.Channel, 0, 0, unit.Page,
+                    unit.StartSeconds, unit.EndSeconds, Region: unit.Region)
+            }, match.Score));
+        }
+        return results;
+    }
+    static string Label(MediaVectorUnit unit)=>(unit.Channel switch{"image_visual"=>"Contenido visual","pdf_visual"=>"Página visual","pdf_text"=>"Texto PDF","pdf_ocr"=>"Texto OCR de página","audio_native"=>"Audio","video_frame"=>"Frame de video",_=>"Medio"})+
+        (unit.Page is int page?$" · página {page}":unit.StartSeconds is double start?unit.Channel=="video_frame"?$" · instante {start:F1} s":$" · {start:F1}–{unit.EndSeconds:F1} s":"");
+}
+
+public sealed partial class IndexStore
+{
+    public List<IndexedDocument> MediaDocuments()
+    {
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,name,root,stamp,bytes,content_epoch FROM files ORDER BY root,name";
+        var result=new List<IndexedDocument>();using var r=c.ExecuteReader();while(r.Read()){string path=r.GetString(0);if(MediaFormats.IsImage(path)||MediaFormats.IsAudioVideo(path)||System.IO.Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase))result.Add(new(path,r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),RevisionEpoch:r.GetInt32(5)));}return result;
+    }
+    public bool IsMediaCurrent(IndexedDocument document)
+    {
+        if(!CanAccessPath(document.Path)||!IsObservedPathCurrent(document.Path))return false;
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$epoch";c.Parameters.AddWithValue("$epoch",document.RevisionEpoch);c.Parameters.AddWithValue("$p",document.Path);c.Parameters.AddWithValue("$s",document.Stamp);c.Parameters.AddWithValue("$b",document.Bytes);return c.ExecuteScalar() is not null;
+    }
+}

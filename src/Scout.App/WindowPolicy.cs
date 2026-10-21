@@ -11,14 +11,27 @@ public partial class MainWindow
     void ApplyWindowsKey()
     {
         windowsKey?.Dispose();windowsKey=null;
-        try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible&&IsActive)Hide();else ShowScout();})));}
+        try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{if(IsVisible&&IsActive)Hide();else ShowScout();})));}
         catch(Exception ex){Notify(ex.Message);}
         finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }
     void ApplyStartup()
     {
         using var run=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        if(settings.StartWithWindows)run.SetValue("Scout","\""+Path.Combine(AppContext.BaseDirectory,"Scout.exe")+"\" --background");else run.DeleteValue("Scout",false);
+        string executable="\""+Path.Combine(AppContext.BaseDirectory,"Scout.exe")+"\"";
+        string directory=Scout.Core.ScoutSettings.DataDirectory;
+        // Double trailing backslashes before the closing quote, including drive
+        // roots, so Windows receives the same absolute path after a reboot.
+        string profile=Scout.Core.ScoutSettings.UsesCustomDataDirectory?" --data-directory \""+directory+new string('\\',directory.Length-directory.TrimEnd('\\').Length)+"\"":"";
+        string command=executable+profile+" --background";
+        if(settings.StartWithWindows)run.SetValue("Scout",command);
+        else
+        {
+            // Disabling an isolated trial must not remove the habitual profile's
+            // startup registration. Only remove this profile's own command.
+            string existing=run.GetValue("Scout") as string??"";
+            if(string.Equals(existing,command,StringComparison.OrdinalIgnoreCase))run.DeleteValue("Scout",false);
+        }
     }
     void RestoreWindow()
     {

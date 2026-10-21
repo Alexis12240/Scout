@@ -1,7 +1,7 @@
 namespace Scout.Core;
 public static class SettingsCatalog
 {
-    public sealed record Entry(string Id,string Title,string Category,string Uri,string Aliases,int MinBuild=0);
+    public sealed record Entry(string Id,string Title,string Category,string Uri,string Aliases,int MinBuild=0,string? Detail=null);
     public static readonly Entry[] All=[
         new("visual","Efectos de transparencia y animaciones","Accesibilidad","easeofaccess-visualeffects","transparencia transparency acrylic mica efectos visuales animations"),
         new("taskbar","Barra de tareas","Personalización","taskbar","taskbar bandeja iconos alineacion"),
@@ -12,13 +12,22 @@ public static class SettingsCatalog
         new("lockscreen","Pantalla de bloqueo","Personalización","lockscreen","lock screen fondo bloqueo"),
         new("fonts","Fuentes y tipografías","Personalización","fonts","fonts tipografia letras"),
         new("display","Pantalla, escala y resolución","Sistema","display","display monitor resolucion escala"),
+        new("display-resolution","Resolución de pantalla","Sistema","display","resolucion pantalla display screen resolution resolution ecran auflosung risoluzione resolucao"),
+        new("display-scale","Escala de pantalla","Sistema","display","escala pantalla display scale scaling mise echelle skalierung ridimensionamento"),
+        new("display-brightness","Brillo de pantalla","Sistema","display","brillo pantalla brightness luminosite helligkeit brilho luminosita"),
         new("sound","Sonido y dispositivos de audio","Sistema","sound","sound altavoz speaker volumen salida entrada"),
+        new("sound-input","Dispositivo de entrada de audio","Sistema","sound","microfono entrada audio input microphone entree eingabe ingresso"),
+        new("sound-output","Dispositivo de salida de audio","Sistema","sound","altavoz salida audio output speaker sortie ausgabe saida uscita"),
         new("notifications","Notificaciones","Sistema","notifications","notifications alertas"),
         new("power","Energía y batería","Sistema","powersleep","power sleep bateria suspension"),
         new("storage","Almacenamiento","Sistema","storagesense","storage disco espacio limpieza"),
         new("multitasking","Multitarea y ajuste de ventanas","Sistema","multitasking","snap multitasking ventanas escritorios"),
         new("about","Acerca de este equipo","Sistema","about","about especificaciones ram procesador version windows"),
+        new("network","Red e Internet","Red","network-status","red redes network internet conexiones conectividad"),
+        new("network-advanced","Configuración avanzada de red","Red","network-advancedsettings","adaptadores adaptador red avanzada advanced network adapters",22000),
+        new("network-properties","Dirección IP y DNS","Red","network-status","propiedades direccion ip dns network properties",Detail:"Abrir las propiedades de la conexión disponible para consultar su IP y DNS; si hay varias conexiones, puede requerir seleccionarla."),
         new("wifi","Wi-Fi","Red","network-wifi","wifi wireless inalambrica"),
+        new("wifi-random","Direcciones de hardware aleatorias Wi-Fi","Red","network-wifi","mac aleatoria wifi random hardware addresses adresses aleatoires zufallige enderecos aleatorios indirizzi casuali"),
         new("ethernet","Ethernet","Red","network-ethernet","ethernet cable lan"),
         new("vpn","VPN","Red","network-vpn","vpn"),
         new("proxy","Proxy","Red","network-proxy","proxy"),
@@ -50,7 +59,7 @@ public static class SettingsCatalog
         new("gaming","Modo Juego","Juegos","gaming-gamemode","gaming game mode juegos"),
         new("clipboard","Configuración del portapapeles","Sistema","clipboard","clipboard historial portapapeles")
     ];
-    public static IEnumerable<CommandSpec> Commands=>All.Select(e=>new CommandSpec("win:"+e.Id,e.Title,"Windows · "+e.Category,"\uE713","Abrir esta página de Configuración de Windows.",e.Aliases+" windows settings configuracion de windows ajustes de windows"));
+    public static IEnumerable<CommandSpec> Commands=>All.Where(e=>e.MinBuild==0||!OperatingSystem.IsWindows()||Environment.OSVersion.Version.Build>=e.MinBuild).Select(e=>new CommandSpec("win:"+e.Id,e.Title,"Windows · "+e.Category,"\uE713",e.Detail??("Abrir Configuración de Windows > "+e.Category+" > "+e.Title+"."),e.Aliases+" windows settings configuracion de windows ajustes de windows"));
     public static bool IsCategoryQuery(string query)=>Ranking.Normalize(query.Trim()) is "windows settings" or "settings windows" or "configuracion de windows" or "ajustes de windows";
     public static string Target(string id)=>"ms-settings:"+All.Single(e=>"win:"+e.Id==id).Uri;
 }

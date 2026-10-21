@@ -1,16 +1,28 @@
 using System.Text.Json;
 namespace Scout.Core;
-public record Hit(string Title, string Path, string Project, string Preview, string Kind);
-public record IndexProgress(int Scanned, int Updated, int Errors, string Current);
+public record Hit(string Title, string Path, string Project, string Preview, string Kind)
+{
+    // FTS phrase evidence, never inferred from a title or a truncated excerpt.
+    public bool PhraseMatch { get; init; }
+    public MediaEvidence? Media { get; init; }
+    public CodeLocation? Code {get;init;}
+}
+public record IndexProgress(int Scanned, int Updated, int Errors, string Current, int Completed=0, int Total=0, bool Estimated=false);
 public sealed class ScoutSettings
 {
+    public MediaOptions Media { get; set; } = new();
     public Dictionary<string,PdfViewPosition> PdfPositions { get; set; } = new();
     public List<Favorite> Favorites { get; set; } = [];
     public bool UseWindowsKey { get; set; }
     public bool StartWithWindows { get; set; }
+    public bool NtfsSetupExplained { get; set; }
     public string SemanticMode { get; set; } = "Economico";
     public string SemanticScope { get; set; } = "Todo";
     public string SemanticDevice { get; set; } = "Auto";
+    public string SemanticBackend { get; set; } = "Pytorch";
+    public string SemanticNativeDevice { get; set; } = "Auto";
+    public string SemanticNativeRuntimePath { get; set; } = "";
+    public string SemanticNativeModelPath { get; set; } = "";
     public bool AutomaticFavorites { get; set; } = true;
     public List<UsageItem> UsageHistory { get; set; } = [];
     public List<string> HiddenSuggestions { get; set; } = [];
@@ -30,26 +42,51 @@ public sealed class ScoutSettings
     public string BrandColor { get; set; } = "ShellCyan";
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;
+    public bool SemanticAutomaticPaused { get; set; } = false;
     public bool UseBackdrop { get; set; } = false;
     public int BackdropTint { get; set; } = 50;
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
+    public bool UseAnimations { get; set; } = true;
     public List<string> RecentPaths { get; set; } = [];
     public Dictionary<string,int> UseCounts { get; set; } = new();
-    public static string DataDirectory => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Scout");
+    static readonly object dataDirectoryGate=new();
+    static string? configuredDataDirectory;
+    static bool dataDirectoryOpened;
+    public static bool UsesCustomDataDirectory {get{lock(dataDirectoryGate)return configuredDataDirectory is not null;}}
+    // Explicit process-local profile selection, before any default store is opened.
+    public static void ConfigureDataDirectory(string directory)
+    {
+        if(!System.IO.Path.IsPathFullyQualified(directory))throw new ArgumentException("La carpeta de datos debe ser absoluta.",nameof(directory));
+        var full=System.IO.Path.GetFullPath(directory);
+        lock(dataDirectoryGate)
+        {
+            if(dataDirectoryOpened||configuredDataDirectory is not null)throw new InvalidOperationException("La carpeta de datos se fija una sola vez antes de abrir Scout.");
+            configuredDataDirectory=full;
+        }
+    }
+    public static string DataDirectory
+    {
+        get{lock(dataDirectoryGate){dataDirectoryOpened=true;return configuredDataDirectory??System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Scout");}}
+    }
     public static ScoutSettings Load(string? directory=null)
     {
         directory??=DataDirectory;
         Directory.CreateDirectory(directory);
         var file = System.IO.Path.Combine(directory, "settings.json");
         ScoutSettings value;
-        try{value=File.Exists(file)?JsonSerializer.Deserialize<ScoutSettings>(File.ReadAllText(file))??new():new();}
+        // New installations start on the native path. Existing preferences,
+        // including legacy files without an explicit backend, keep their profile.
+        try{value=File.Exists(file)?JsonSerializer.Deserialize<ScoutSettings>(File.ReadAllText(file))??new():new(){SemanticBackend="LlamaCpp"};}
         catch(JsonException){
             File.Copy(file,file+".invalid-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),true);
             var backup=file+".bak";try{value=File.Exists(backup)?JsonSerializer.Deserialize<ScoutSettings>(File.ReadAllText(backup))??new():new();}catch(JsonException){value=new();}
             File.WriteAllText(file,JsonSerializer.Serialize(value));
         }
         if(value.IdentityVersion<1){value.BrandShape="Scout";value.IdentityVersion=1;}
+        value.SemanticBackend??="Pytorch";value.SemanticNativeDevice??="Auto";
+        value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
+        value.Media??=new();
         return value;
     }
     public void Save(string? directory=null)
@@ -84,6 +121,16 @@ public static class Queries
     {
         var words=System.Text.RegularExpressions.Regex.Matches(input,@"[\p{L}\p{N}_]+").Select(m=>m.Value).Take(16).ToArray();
         return words.Length==0?null:string.Join(" AND ",words.Select(w=>"(({name path} : ("+ToFts(w)+")) OR (body : ("+ToContentFts(w)+")))"));
+    }
+    static readonly HashSet<string> DocumentStopwords=new(StringComparer.Ordinal)
+    {"un","una","unos","unas","el","la","los","las","de","del","en","con","por","para","que","y","o","a","the","a","an","of","in","and","for","to"};
+    public static string? ToDocumentFts(string input)
+    {
+        var words=System.Text.RegularExpressions.Regex.Matches(input,@"[\p{L}\p{N}_]+").Select(m=>m.Value).Take(16).ToArray();
+        var useful=words.Where(w=>!DocumentStopwords.Contains(Ranking.Normalize(w))).ToArray();
+        // Keep a query consisting only of such words literal instead of returning
+        // all documents. This affects content only; filenames keep every token.
+        return ToContentFts(string.Join(" ",useful.Length==0?words:useful));
     }
     public static string Google(string input) => "https://www.google.com/search?hl=es&q=" + Uri.EscapeDataString(input.Trim());
     public static bool IsWeb(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http");

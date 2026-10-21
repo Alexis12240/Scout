@@ -19,6 +19,9 @@ public partial class PreviewView
         Loaded+=(_,_)=>AttachPdfInput();
         Unloaded+=(_,_)=>DetachPdfInput();
         PdfPages.PreviewMouseWheel+=Pdf_Wheel;
+        PdfPages.PreviewMouseWheel+=(_,_)=>pdfJumpRevision++;
+        PdfPages.PreviewMouseDown+=(_,_)=>pdfJumpRevision++;
+        PdfPages.PreviewKeyDown+=(_,_)=>pdfJumpRevision++;
         pdfZoomIdleTimer.Tick+=(_,_)=>{pdfZoomIdleTimer.Stop();pdfZoomActive=false;SchedulePdfRender();};
     }
     void AttachPdfInput()
@@ -36,7 +39,7 @@ public partial class PreviewView
     IntPtr Pdf_InputMessage(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
     {
         const int WM_MOUSEWHEEL=0x020A,WM_MOUSEHWHEEL=0x020E,MK_CONTROL=0x0008;
-        if(handled||message is not (WM_MOUSEWHEEL or WM_MOUSEHWHEEL)||pdf is null||suspended||!IsVisible||PdfPanel.Visibility!=Visibility.Visible)return IntPtr.Zero;
+        if(handled||message is not (WM_MOUSEWHEEL or WM_MOUSEHWHEEL)||pdfItems.Count==0||suspended||!IsVisible||PdfPanel.Visibility!=Visibility.Visible)return IntPtr.Zero;
         // Precision touchpads usually reach a WPF HWND through Windows' legacy wheel
         // compatibility path. The synthetic MK_CONTROL flag may not appear in Keyboard.Modifiers.
         // Do not register WM_POINTER input: doing so would suppress that compatibility path.
@@ -57,7 +60,7 @@ public partial class PreviewView
     }
     void Pdf_Wheel(object sender,MouseWheelEventArgs e)
     {
-        if(e.Handled||pdf is null||suspended||(Keyboard.Modifiers&ModifierKeys.Control)==0)return;
+        if(e.Handled||pdfItems.Count==0||suspended||(Keyboard.Modifiers&ModifierKeys.Control)==0)return;
         QueuePdfZoom(e.Delta,e.GetPosition(PdfPages));e.Handled=true;
     }
     void QueuePdfZoom(int delta,Point point)
@@ -73,7 +76,7 @@ public partial class PreviewView
     {
         CompositionTarget.Rendering-=Pdf_ZoomFrame;pdfZoomFramePending=false;
         var target=pdfZoomTarget;pdfZoomTarget=null;
-        if(target is null||pdf is null||suspended||!IsVisible)return;
+        if(target is null||pdfItems.Count==0||suspended||!IsVisible)return;
         SetPdfZoom(target.Value,pdfZoomPoint);
     }
     void SetPdfZoom(double requested,Point? viewportPoint=null)

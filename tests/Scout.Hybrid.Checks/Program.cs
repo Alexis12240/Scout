@@ -1,0 +1,150 @@
+using Scout.Core;
+
+if(args.FirstOrDefault()=="--live-lexical-readonly"){LiveLexicalProbe.Run(args);return;}
+if(args.Length>0){LexicalEvaluation.Run(args);return;}
+int checks=0;
+void Check(bool pass,string name){if(!pass)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
+Hit H(string path,string preview="",string? title=null)=>new(title??Path.GetFileName(path),path,"fixture",preview,"Archivo");
+var a=H("C:/notes/a.md","[matched] lexical");var b=H("C:/notes/b.md","semantic passage");
+var fused=HybridSearch.Fuse("explicación del control",[a],[H(a.Path.ToUpperInvariant())],[new(a with{Preview="semantic evidence"},0.001f),new(b,5000)]);
+Check(fused.Count==2&&fused[0].Hit.Path==a.Path,"case-insensitive union and agreement across ranked lists");
+Check(fused[0].LexicalRank==1&&fused[0].NameRank==1&&fused[0].SemanticRank==1,"independent one-based source ranks retained");
+Check(fused[0].Hit.Preview==a.Preview&&fused[0].SemanticPreview=="semantic evidence"&&fused[0].HasSemanticEvidence,"lexical excerpt displayed and semantic evidence retained");
+Check(fused[1].Hit.Preview==b.Preview,"semantic-only excerpt survives");
+var sameScores=HybridSearch.Fuse("control",[],[],[new(a,999),new(b,-999)]);
+var swappedScores=HybridSearch.Fuse("control",[],[],[new(a,-999),new(b,999)]);
+Check(sameScores.Select(h=>h.Score).SequenceEqual(swappedScores.Select(h=>h.Score)),"raw cosine scores never affect fusion");
+var duplicate=HybridSearch.Fuse("control",[a,a,a,b],[],[]);
+var unique=HybridSearch.Fuse("control",[a,b],[],[]);
+Check(duplicate.Select(h=>h.Score).SequenceEqual(unique.Select(h=>h.Score))&&duplicate[1].LexicalRank==2,"duplicate source entries neither vote nor consume rank");
+var content=H("C:/notes/relevant.md","content answer");var route=H("C:/folder/que es control/unrelated.md");
+var natural=HybridSearch.Fuse("qué es control",[content],[route],[]);
+Check(natural[0].Hit.Path==content.Path,"natural query does not unconditionally prioritize name/path list");
+Check(HybridSearch.Fuse("un error",[H("C:/z/content.txt","[error]")],[H("C:/a/path-only.txt")],[]).First().Hit.Path=="C:/z/content.txt","two-token phrase prefers content over path-only evidence");
+var tie=HybridSearch.Fuse("qué es control",[H("C:/z.md")],[],[new(H("C:/a.md"),0)]);
+Check(tie[0].Hit.Path=="C:/a.md","equal rank evidence uses deterministic path tie break");
+var exact=H("C:/notes/control.md");
+Check(HybridSearch.Fuse("control",[content],[exact],[new(content,1)]).First().Hit.Path==exact.Path,"single-word exact filename intent remains discoverable");
+var library=H("C:/env/site-packages/relevant.md");
+var moderate=HybridSearch.Fuse("qué es control",[library],[],[new(library,0),new(content,0)]);
+Check(moderate[0].Hit.Path==library.Path,"strong library evidence outranks weaker ordinary evidence");
+Check(HybridSearch.Fuse("qué es control",[library],[],[]).Single().Hit.Path==library.Path,"library-only results remain available");
+var near=HybridSearch.Fuse("qué es control",[library],[],[new(content,0)]);
+Check(near[0].Score==near[1].Score&&near[0].Hit.Path==library.Path,"equivalent source ranks have identical RRF scores regardless of library path");
+var passage=HybridSearch.Fuse("contraseña de ignis",[a with{Preview="[contraseña] genérica"}],[],[new(a with{Preview="contraseña de ignis en la nota ficticia"},0)]).Single();
+Check(passage.PreviewSource=="semantic"&&passage.Hit.Preview.Contains("ignis"),"more complete query evidence selected without changing document ranking");
+Check(fused[0].PreviewSource=="lexical","equal evidence coverage keeps lexical preview and source attribution");
+var phrase=H("C:/notes/phrase.md","[un error]") with{PhraseMatch=true};
+Check(HybridSearch.Fuse("un error",[a,phrase],[],[new(a,1)]).First().Hit==phrase,"verified complete phrase precedes token-only agreement without path penalty");
+var many=Enumerable.Range(0,130).Select(i=>H("C:/notes/"+i.ToString("D3")+".md")).ToArray();
+Check(HybridSearch.Merge("control",[],many,[],500).Count==100,"maximum output capped at 100");
+Check(HybridSearch.Merge("control",[],many,[],7).Count==7&&HybridSearch.Merge("control",[],many,[],0).Count==0,"caller can select a smaller or zero limit");
+Check(HybridSearch.Merge("control",[],[a],[]).Single().Preview==a.Preview,"Merge wrapper preserves lexical evidence");
+Check(HybridSearch.ShouldUseSemantic("cómo funciona el control")&&HybridSearch.ShouldUseSemantic("control")&&HybridSearch.ShouldUseSemantic("ia cpu"),"semantic gate allows meaningful phrases and long single words");
+Check(!HybridSearch.ShouldUseSemantic("de la y")&&!HybridSearch.ShouldUseSemantic("io")&&!HybridSearch.ShouldUseSemantic(""),"semantic gate rejects stopword-only and very short queries");
+Check(!HybridSearch.ShouldUseSemantic(".pdf")&&!HybridSearch.ShouldUseSemantic("https://example.com")&&!HybridSearch.ShouldUseSemantic("example.com")&&!HybridSearch.ShouldUseSemantic(@"C:\notes\report.txt"),"semantic gate excludes extension, URL and path searches");
+Check(!HybridSearch.ShouldUseSemantic("acerca de scout"),"semantic gate leaves internal Scout intent to command flow");
+Check(MediaQuery.WantsAudio("a person speaking English")&&MediaQuery.WantsAudio("voz inglesa")&&!MediaQuery.WantsAudio("manual de audio"),"media description selects audio evidence while technical documents remain mixed");
+var mediaHead=H("C:/media/evidence.png");
+var lanes=MediaQuery.Interleave([new(a,.99f),new(b,.98f)],[new(mediaHead,.4f)]);
+Check(lanes.First().Hit.Path==mediaHead.Path&&lanes.Any(h=>h.Hit.Path==a.Path),"text cosine distribution cannot erase the head of the native media lane");
+var fixture=Path.Combine(Path.GetTempPath(),"Scout.Hybrid.Checks-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(fixture);
+try
+{
+    var database=Path.Combine(fixture,"fixture.sqlite");var store=new IndexStore(database);
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+database))
+    {
+        db.Open();using var insert=db.CreateCommand();
+        insert.CommandText="INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,'fixture',1,1,$body,1,'.txt')";
+        insert.Parameters.AddWithValue("$p",Path.Combine(fixture,"evidence.txt"));insert.Parameters.AddWithValue("$n","evidence.txt");insert.Parameters.AddWithValue("$body","error");
+        insert.CommandText=insert.CommandText.Replace("'fixture'","$root");insert.Parameters.AddWithValue("$root",fixture);
+        File.WriteAllText((string)insert.Parameters["$p"].Value!,"error");insert.ExecuteNonQuery();
+        insert.Parameters["$p"].Value=Path.Combine(fixture,"un error.txt");insert.Parameters["$n"].Value="un error.txt";insert.Parameters["$body"].Value="otro";File.WriteAllText((string)insert.Parameters["$p"].Value!,"otro");insert.ExecuteNonQuery();
+    }
+    Check(store.SearchContent("un error").Select(h=>h.Path).SequenceEqual(new[]{Path.Combine(fixture,"evidence.txt")}),"SearchContent fallback removes stopword and restricts matching to body");
+    Check(store.SearchNames("un error").Select(h=>h.Path).SequenceEqual(new[]{Path.Combine(fixture,"un error.txt")}),"SearchNames retains both literal name tokens");
+    Check(store.SearchContent("'; DROP TABLE files; --").Count==0&&store.Count()==2,"parameterized content query cannot execute SQL injection");
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+database))
+    {
+        db.Open();using var insert=db.CreateCommand();insert.CommandText="INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,1,1,$b,1,'.txt')";
+        insert.Parameters.AddWithValue("$p","");insert.Parameters.AddWithValue("$n","");insert.Parameters.AddWithValue("$r",fixture);insert.Parameters.AddWithValue("$b","");
+        void Add(string name,string body,bool exists=true)
+        {
+            var path=Path.Combine(fixture,name);if(exists)File.WriteAllText(path,body);
+            insert.Parameters["$p"].Value=path;insert.Parameters["$n"].Value=name;insert.Parameters["$b"].Value=body;insert.ExecuteNonQuery();
+        }
+        // More inaccessible phrase matches than the output budget must not
+        // suppress a weaker but eligible phrase later in BM25 order.
+        for(int i=0;i<110;i++)Add("missing"+i+".txt","un error",false);
+        Add("phrase.txt","se encontró un error en la simulación " + new string('x',500));
+        Add("acentos.txt","Una contraseña de ignis ficticia.");
+        Add("source.cs","// un error en código propio");
+        Add("long-query.txt",string.Join(" ",Enumerable.Range(1,17).Select(i=>"word"+i)));
+    }
+    var phraseHits=store.SearchContent("un error");
+    IReadOnlyList<Hit>? firstPhrase=null;
+    var progressive=store.SearchContent("un error",phraseReady:h=>firstPhrase=h);
+    Check(firstPhrase is {Count:2}&&firstPhrase.All(h=>h.PhraseMatch)&&progressive.SequenceEqual(phraseHits),"phrase snapshot is delivered before broad recall without changing final results");
+    Check(phraseHits.Count==3&&phraseHits.Take(2).All(h=>h.PhraseMatch)&&!phraseHits.Last().PhraseMatch,"eligible phrase matches survive over 100 inaccessible candidates, followed by broad recall");
+    Check(phraseHits.Any(h=>h.Title=="source.cs"&&h.PhraseMatch),"own code has the same phrase evidence and eligibility");
+    Check(store.SearchContent("contraseña de ignis").Single().PhraseMatch,"Unicode phrase with stopwords is safely parameterized");
+    Check(store.SearchContent(string.Join(" ",Enumerable.Range(1,17).Select(i=>"word"+i))).All(h=>!h.PhraseMatch),"long query never claims a truncated phrase is the complete query");
+    using(var cancelled=new CancellationTokenSource())
+    {
+        cancelled.Cancel();bool observed=false;try{store.SearchContent("un error",token:cancelled.Token);}catch(OperationCanceledException){observed=true;}Check(observed,"content retrieval honors cancellation");
+    }
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+database))
+    {
+        db.Open();using var insert=db.CreateCommand();
+        insert.CommandText="INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,1,1,$b,1,'.txt')";
+        insert.Parameters.AddWithValue("$p","");insert.Parameters.AddWithValue("$n","copy.txt");insert.Parameters.AddWithValue("$r",fixture);insert.Parameters.AddWithValue("$b","recall marker");
+        for(int i=0;i<110;i++)
+        {
+            var folder=Path.Combine(fixture,"copy-"+i);Directory.CreateDirectory(folder);var path=Path.Combine(folder,"copy.txt");File.WriteAllText(path,"recall marker");insert.Parameters["$p"].Value=path;insert.ExecuteNonQuery();
+        }
+        var distinctPath=Path.Combine(fixture,"distinct.txt");File.WriteAllText(distinctPath,"recall marker "+new string('x',500));
+        insert.Parameters["$p"].Value=distinctPath;insert.Parameters["$n"].Value="distinct.txt";insert.Parameters["$b"].Value=File.ReadAllText(distinctPath);insert.ExecuteNonQuery();
+    }
+    var recall=store.SearchContent("recall marker");
+    Check(recall.Count==100&&recall.Take(2).Any(h=>h.Title=="distinct.txt")&&recall.All(h=>h.PhraseMatch),"duplicate names cannot exhaust phrase recall before a distinct eligible document");
+    Check(recall.Count(h=>h.Title=="copy.txt")==99,"repeated documents remain available after distinct-name admission");
+    var broadRecall=store.SearchContent("recall");
+    Check(broadRecall.Count==100&&broadRecall.Take(2).Any(h=>h.Title=="distinct.txt")&&broadRecall.All(h=>!h.PhraseMatch),"broad token recall also reserves candidates for distinct document names");
+    var pdfFolder=Path.Combine(fixture,"pages");Directory.CreateDirectory(pdfFolder);
+    var pagePdf=Path.Combine(pdfFolder,"answer.pdf");File.WriteAllText(pagePdf,"Physical identity fixture; PDF parser is not invoked.");var pageInfo=new FileInfo(pagePdf);
+    var pageDoc=new IndexedDocument(pagePdf,"answer.pdf",fixture,pageInfo.LastWriteTimeUtc.Ticks,pageInfo.Length);
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+database))
+    {
+        db.Open();using var insert=db.CreateCommand();
+        insert.CommandText="INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$z,$b,$s,'.txt')";
+        insert.Parameters.AddWithValue("$p","");insert.Parameters.AddWithValue("$n","");insert.Parameters.AddWithValue("$r",fixture);insert.Parameters.AddWithValue("$s",1L);insert.Parameters.AddWithValue("$z",1L);insert.Parameters.AddWithValue("$b","page recall");
+        for(int i=0;i<110;i++){string name="body-"+i+".txt",path=Path.Combine(fixture,name);File.WriteAllText(path,"page recall");insert.Parameters["$p"].Value=path;insert.Parameters["$n"].Value=name;insert.ExecuteNonQuery();}
+        insert.Parameters["$p"].Value=pagePdf;insert.Parameters["$n"].Value="answer.pdf";insert.Parameters["$s"].Value=pageDoc.Stamp;insert.Parameters["$z"].Value=pageDoc.Bytes;insert.Parameters["$b"].Value="Preview has no matching terms";insert.ExecuteNonQuery();
+    }
+    var pageStore=new PdfPageTextStore(store.PdfTextPath);
+    pageStore.Commit(pageDoc,0,new PdfTextBatch(2,[new PdfTextPage(1,"page and recall"),new PdfTextPage(2,"page recall exact")]),()=>true);
+    IReadOnlyList<Hit>? pageInitial=null;var pageResults=store.SearchContent("page recall",phraseReady:h=>pageInitial=h);
+    Check(pageResults.Count==100&&pageResults.Any(h=>h.Path==pagePdf),"saturated body channel cannot starve an independent page-text candidate before final cap");
+    Check(pageInitial is not null&&pageInitial.Any(h=>h.Path==pagePdf&&h.PhraseMatch&&h.Media?.Page==2),"first phrase publication contains full-query page proof and the exact matching page");
+    Check(pageResults.Select(h=>h.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count()==100,"lexical source fusion retains one result per path under its final budget");
+    store.ConfigureAccess([fixture],[pdfFolder]);
+    Check(!store.SearchContent("page recall").Any(h=>h.Path==pagePdf),"independent page source still enforces excluded folders before fusion");store.ConfigureAccess([fixture]);
+    File.AppendAllText(pagePdf,"changed");
+    Check(!store.SearchContent("page recall").Any(h=>h.Path==pagePdf),"stale page evidence cannot enter the merged candidate set");
+    _=new PdfPageTextStore(store.PdfTextPath);
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+store.PdfTextPath+";Pooling=False"))
+    {db.Open();using var command=db.CreateCommand();command.CommandText="PRAGMA journal_mode=DELETE";command.ExecuteScalar();}
+    var pdfHash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(store.PdfTextPath));
+    var readOnlyStore=new IndexStore(database,readOnly:true);readOnlyStore.SearchContent("recall marker");
+    Check(pdfHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(store.PdfTextPath)))&&!File.Exists(store.PdfTextPath+"-wal"),"read-only index propagates read-only access to auxiliary PDF store without journal changes");
+    bool writeRejected=false;
+    try{new PdfPageTextStore(store.PdfTextPath,readOnly:true).Fail(new IndexedDocument("fixture","fixture",fixture,1,1),"fixture");}
+    catch(Microsoft.Data.Sqlite.SqliteException error)when(error.SqliteErrorCode==8){writeRejected=true;}
+    Check(writeRejected,"read-only PDF store rejects write methods at SQLite boundary");
+}
+finally
+{
+    Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(fixture,true);
+}
+ProjectRankingChecks.Run(Check);
+Console.WriteLine($"{checks}/{checks} checks passed");

@@ -62,6 +62,8 @@ public partial class MainWindow
     string queuedIconPath="";
     void QueueShortcutRefresh(string iconPath)
     {
+        // An alternate profile must not rewrite shortcuts of the installed profile.
+        if(ScoutSettings.UsesCustomDataDirectory)return;
         if(queuedIconPath==iconPath)return;queuedIconPath=iconPath;
         _ = RefreshShortcutsAsync(iconPath);
     }

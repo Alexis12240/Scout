@@ -1,1 +1,24 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13"/><PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/><PackageReference Include="PdfPig" Version="0.1.9"/></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ScoutNativeEnabled Condition="'$(ScoutNativeEnabled)' == '' and '$(OS)' == 'Windows_NT'">true</ScoutNativeEnabled>
+    <ScoutNativeRoot>$(MSBuildThisFileDirectory)..\..\native\scout_identity\</ScoutNativeRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ActionLanguages.json" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13"/>
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+    <PackageReference Include="PdfPig" Version="0.1.9"/>
+  </ItemGroup>
+  <Target Name="BuildScoutNative" BeforeTargets="PrepareForBuild" Condition="'$(ScoutNativeEnabled)' == 'true'"
+          Inputs="$(ScoutNativeRoot)Cargo.toml;$(ScoutNativeRoot)Cargo.lock;$(ScoutNativeRoot)src\lib.rs;$(ScoutNativeRoot)src\ntfs.rs;$(MSBuildThisFileDirectory)..\..\tools\Build-ScoutNative.ps1"
+          Outputs="$(ScoutNativeRoot)target\release\scout_identity.dll">
+    <Exec Command="powershell.exe -NoProfile -File &quot;$(MSBuildThisFileDirectory)..\..\tools\Build-ScoutNative.ps1&quot;"/>
+  </Target>
+  <ItemGroup Condition="'$(ScoutNativeEnabled)' == 'true'">
+    <Content Include="$(ScoutNativeRoot)target\release\scout_identity.dll" Link="scout_identity.dll"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

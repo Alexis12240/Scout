@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj"/>
+    <Compile Include="../../src/Scout.App/SemanticEngineSession.cs" Link="SemanticEngineSession.cs"/>
+    <Compile Include="../../src/Scout.App/SemanticWorker.cs" Link="SemanticWorker.cs"/>
+    <Compile Include="../../src/Scout.App/SemanticPower.cs" Link="SemanticPower.cs"/>
+    <Compile Include="../../src/Scout.App/EmbeddingBackend.cs" Link="EmbeddingBackend.cs"/>
+    <Compile Include="../../src/Scout.App/LlamaEmbeddingBackend.cs" Link="LlamaEmbeddingBackend.cs"/>
+    <Compile Include="../../src/Scout.App/LlamaPinnedRuntime.cs" Link="LlamaPinnedRuntime.cs"/>
+    <Compile Include="../../src/Scout.App/SemanticBatchEncoder.cs" Link="SemanticBatchEncoder.cs"/>
+    <Compile Include="../../src/Scout.App/SemanticJobSession.cs" Link="SemanticJobSession.cs"/>
+  </ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.App/LlamaMediaEmbedding.cs" Link="LlamaMediaEmbedding.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeWorkerBackend.cs" Link="NativeWorkerBackend.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeLlamaApi.cs" Link="NativeLlamaApi.cs"/></ItemGroup></Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj"/>
+ <Compile Include="../../src/Scout.App/NativeMediaReader.cs" Link="NativeMediaReader.cs"/>
+ <Compile Include="../../src/Scout.App/NativeAudioCrop.cs" Link="NativeAudioCrop.cs"/>
+ <Compile Include="../../src/Scout.App/MediaVisualWorker.cs" Link="MediaVisualWorker.cs"/>
+ <Compile Include="../../src/Scout.App/EmbeddingBackend.cs" Link="EmbeddingBackend.cs"/>
+ <Compile Include="../../src/Scout.App/LlamaEmbeddingBackend.cs" Link="LlamaEmbeddingBackend.cs"/>
+ <Compile Include="../../src/Scout.App/LlamaMediaEmbedding.cs" Link="LlamaMediaEmbedding.cs"/>
+ <Compile Include="../../src/Scout.App/LlamaPinnedRuntime.cs" Link="LlamaPinnedRuntime.cs"/>
+ </ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.App/NativeWorkerBackend.cs" Link="NativeWorkerBackend.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeLlamaApi.cs" Link="NativeLlamaApi.cs"/></ItemGroup></Project>

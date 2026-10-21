@@ -1,0 +1,109 @@
+using Scout.Core;
+using Microsoft.Data.Sqlite;
+
+if(args is ["--crash",var crashPath])
+{
+    var abandoned=new SemanticJobStore(crashPath);
+    var abandonedKey=abandoned.Enqueue(new IndexedDocument("crash.txt","crash","/",1,1,1),"crash-profile");
+    abandoned.Checkpoint(abandoned.Claim(abandonedKey)!,7,()=>true,()=>{});
+    Environment.Exit(73); // No Dispose: OS must release coordinator; durable WAL survives.
+}
+var folder=Path.Combine(Path.GetTempPath(),"Scout-jobs-check-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+var path=Path.Combine(folder,"jobs.sqlite");var now=DateTimeOffset.UtcNow;int passed=0;
+void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);passed++;}
+void Reject(Action action,string name){bool rejected=false;try{action();}catch(InvalidOperationException){rejected=true;}Check(rejected,name);}
+var doc=new IndexedDocument("C:/fixture.txt","fixture","C:/",1,12,12,1);
+try
+{
+    string key;SemanticJobLease first;
+    using(var jobs=new SemanticJobStore(path,()=>now,TimeSpan.FromSeconds(10)))
+    {
+        key=jobs.Enqueue(doc,"profile-a");Check(key==jobs.Enqueue(doc,"profile-a"),"dedupe identical revision");
+        Check(key!=jobs.Enqueue(doc,"profile-b"),"profile separation");
+        Check(key!=jobs.Enqueue(doc with{Stamp=2},"profile-a"),"revision separation");
+        Check(key!=jobs.Enqueue(doc with{RevisionEpoch=1},"profile-a"),"strong revision epoch separates queued work");
+        bool locked=false;try{using var second=new SemanticJobStore(path);}catch(IOException){locked=true;}Check(locked,"exclude second coordinator");
+        var image=doc with{Path="C:/fixture/large.jpg",Stamp=20};var imageKey=jobs.Enqueue(image,"image-profile");var imageLease=jobs.Claim(imageKey)!;
+        jobs.Retry(imageLease,"large.jpg · El lector multimedia terminó con error 6",TimeSpan.FromMinutes(30));
+        var corruptKey=jobs.Enqueue(image with{Path="C:/fixture/corrupt.png"},"image-profile");jobs.Retry(jobs.Claim(corruptKey)!,"corrupt.png · El lector multimedia terminó con error 3",TimeSpan.FromMinutes(30));
+        Check(jobs.RearmImageDimensionRetries("another-profile")==0,"decoder recovery does not touch another profile");
+        Check(jobs.RearmImageDimensionRetries("image-profile")==1&&jobs.Claim(corruptKey) is null,"decoder recovery rearms only old image dimension failures");
+        imageLease=jobs.Claim(imageKey)!;jobs.Checkpoint(imageLease,1,()=>true,()=>{},commit:true);
+        Check(!jobs.PendingIssues().Contains("large.jpg")&&jobs.PendingIssues().Contains("corrupt.png"),"committed recovery disappears from pending reasons while actual errors remain");
+        Check(!jobs.PendingIssues(new[]{image with{Stamp=99}}).Contains("corrupt.png"),"pending report filters catalog revisions instead of listing obsolete jobs");
+        Check(!jobs.PendingIssues().Contains("1969"),"ready retry is described without the Unix epoch date");
+        var emptyDoc=doc with{Path="C:/fixture/empty.png",Bytes=0};string emptyKey=jobs.Enqueue(emptyDoc,"empty-profile");
+        jobs.Retry(jobs.Claim(emptyKey)!,"old decoder failure",TimeSpan.FromMinutes(30));
+        Check(jobs.ExcludeEmpty(emptyDoc,"empty-profile",()=>true),"zero-byte revision exits existing retry queue");
+        now+=TimeSpan.FromDays(2);Check(jobs.Claim(emptyKey) is null&&!jobs.PendingIssues().Contains("empty.png"),"empty revision never retries as time passes");
+        Check(jobs.ExcludeEmpty(emptyDoc,"empty-profile",()=>true)&&jobs.Claim(emptyKey) is null,"repeated catalog checks do not revive empty work");
+        var populated=emptyDoc with{Bytes=512,Stamp=emptyDoc.Stamp+1};Check(jobs.Claim(jobs.Enqueue(populated,"empty-profile")) is not null,"writing content creates a new eligible job revision");
+        var changedEmpty=emptyDoc with{Path="C:/fixture/changed-empty.png"};Check(!jobs.ExcludeEmpty(changedEmpty,"empty-profile",()=>false),"changed source cannot be marked empty from a stale snapshot");
+        jobs.Paused=true;Check(jobs.Claim(key) is null,"pause admission durable");jobs.Paused=false;
+        first=jobs.Claim(key)!;Check(first is not null,"claim work");Check(jobs.Claim(key) is null,"live lease cannot be claimed");
+        jobs.Checkpoint(first!,3,()=>true,()=>{});Check(jobs.Report().Contains("3 fragmentos"),"checkpoint observable");
+    }
+    // Reopening simulates process loss. A new owner must still wait for expiration.
+    using(var jobs=new SemanticJobStore(path,()=>now,TimeSpan.FromSeconds(10)))
+    {
+        Check(jobs.Claim(key) is null,"new epoch cannot reclaim live lease");
+        now+=TimeSpan.FromSeconds(11);var reclaimed=jobs.Claim(key)!;Check(reclaimed is not null,"crash recovery after expiry");
+        int effects=0;Reject(()=>jobs.Checkpoint(first!,4,()=>true,()=>effects++),"stale owner fenced");Check(effects==0,"no stale side effect");
+        Reject(()=>jobs.Checkpoint(reclaimed!,4,()=>false,()=>effects++),"revision validation before publication");Check(effects==0,"no outdated revision side effect");
+        var other=jobs.Enqueue(doc with{Stamp=3},"profile-a");var lease=jobs.Claim(other)!;
+        jobs.Retry(lease,"transient",TimeSpan.FromSeconds(2));Check(jobs.Claim(other) is null,"retry backoff");now+=TimeSpan.FromSeconds(3);
+        lease=jobs.Claim(other)!;jobs.Checkpoint(lease,5,()=>true,()=>effects++,commit:true);jobs.Retry(lease);
+        Check(jobs.Claim(other) is null,"dispose retry cannot overwrite committed state");Check(effects==1,"one committed effect");
+        Reject(()=>jobs.Checkpoint(lease,5,()=>true,()=>effects++,commit:true),"duplicate commit cannot repeat side effect");
+        var vectorStore=new SemanticStore(Path.Combine(folder,"vectors.sqlite"));var replayDoc=doc with{Stamp=5};
+        var replayKey=jobs.Enqueue(replayDoc,"profile-a");var replay=jobs.Claim(replayKey)!;
+        var vector=new float[256];vector[0]=1;
+        Reject(()=>jobs.Checkpoint(replay,1,()=>true,()=>{vectorStore.Put(replayDoc,"profile-a",new[]{"text"},new[]{vector},256);throw new InvalidOperationException("crash after vector commit");},commit:true),"injected failure after vector publication");
+        jobs.Retry(replay);replay=jobs.Claim(replayKey)!;
+        jobs.Checkpoint(replay,1,()=>true,()=>vectorStore.Put(replayDoc,"profile-a",new[]{"text"},new[]{vector},256),commit:true);
+        Check(vectorStore.Count()==1,"replayed actual vector Put has single document effect");
+        jobs.Paused=true;
+    }
+    using(var jobs=new SemanticJobStore(path,()=>now))
+    {
+        Check(jobs.Paused,"pause survives restart or suspend");jobs.Paused=false;
+        var lease=jobs.Claim(jobs.Enqueue(doc with{Stamp=4},"profile-a"))!;
+        now+=TimeSpan.FromHours(2);Reject(()=>jobs.Checkpoint(lease,1,()=>true,()=>{}),"resume rejects expired lease");
+        Check(jobs.Claim(lease.Key) is not null,"resume can reclaim expired unit");
+    }
+    var crashDb=Path.Combine(folder,"crashed.sqlite");
+    var start=new System.Diagnostics.ProcessStartInfo("dotnet"){UseShellExecute=false};
+    start.ArgumentList.Add(System.Reflection.Assembly.GetExecutingAssembly().Location);start.ArgumentList.Add("--crash");start.ArgumentList.Add(crashDb);
+    using(var process=System.Diagnostics.Process.Start(start)!){Check(process.WaitForExit(30000)&&process.ExitCode==73,"abrupt child process exit");}
+    using(var recovered=new SemanticJobStore(crashDb,()=>DateTimeOffset.UtcNow+TimeSpan.FromMinutes(11)))
+    {
+        Check(recovered.Report().Contains("7 fragmentos"),"actual process exit preserves confirmed checkpoint");var k=recovered.Enqueue(new IndexedDocument("crash.txt","crash","/",1,1,1),"crash-profile");
+        Check(recovered.Stages(k).Single(s=>s.Stage=="process").Checkpoint==7&&recovered.Stages(k).Single(s=>s.Stage=="publish").State=="pending","abrupt process loss preserves stages without falsely completing publication");
+        Check(recovered.Claim(k) is not null,"OS releases crashed coordinator and expired lease reclaims");
+    }
+    using(var jobs=new SemanticJobStore(Path.Combine(folder,"stage-fault.sqlite")))
+    {
+        var k=jobs.Enqueue(doc,"stage-profile");var lease=jobs.Claim(k)!;
+        var plan=SemanticInputPlan.ForText(doc.Title,new[]{"first input"});jobs.BindInputPlan(lease,plan,()=>true);
+        jobs.Checkpoint(lease,3,()=>true,()=>{});jobs.BindInputPlan(lease,SemanticInputPlan.ForText(doc.Title,new[]{"changed input"}),()=>true);
+        Check(jobs.Stages(k).All(s=>s.Checkpoint==0),"changed transform plan resets ordinal counters without deleting vector checkpoints");
+        var before=jobs.InputPlan(k);Reject(()=>jobs.BindInputPlan(lease,plan,()=>false),"changed source cannot replace a prepared input plan");
+        Check(jobs.InputPlan(k)==before&&jobs.Stages(k).Any(s=>s.State=="superseded"),"superseded source retains its previous input contract");
+        k=jobs.Enqueue(doc with{Stamp=99},"stage-profile");lease=jobs.Claim(k)!;
+        using var db=new SqliteConnection($"Data Source={Path.Combine(folder,"stage-fault.sqlite")}");db.Open();using var c=db.CreateCommand();
+        c.CommandText="CREATE TRIGGER reject_stage_completion BEFORE UPDATE ON semantic_work_stage WHEN NEW.stage='publish' AND NEW.state='completed' BEGIN SELECT RAISE(ABORT,'injected stage fault'); END";c.ExecuteNonQuery();
+        bool rejected=false;int effects=0;try{jobs.Checkpoint(lease,4,()=>true,()=>effects++,commit:true);}catch(SqliteException){rejected=true;}
+        Check(rejected&&effects==1&&jobs.Claim(k) is null&&jobs.Stages(k).Single(s=>s.Stage=="publish").State=="running","stage completion failure rolls back parent commit after a replayable side effect");
+        c.CommandText="DROP TRIGGER reject_stage_completion";c.ExecuteNonQuery();jobs.Retry(lease,"stage fault");lease=jobs.Claim(k)!;
+        jobs.Checkpoint(lease,4,()=>true,()=>effects++,commit:true);
+        Check(effects==2&&jobs.Claim(k) is null&&jobs.Stages(k).All(s=>s.State=="completed"),"stage failure replays the publication and completes parent and children together");
+    }
+    var closed=new SemanticJobStore(Path.Combine(folder,"closed.sqlite"));var closedKey=closed.Enqueue(doc,"closed-profile");closed.Dispose();
+    using(var successor=new SemanticJobStore(Path.Combine(folder,"closed.sqlite")))
+    {
+        Reject(()=>closed.Claim(closedKey),"disposed coordinator cannot continue claiming after releasing its OS lock");
+        Check(successor.Claim(closedKey) is not null,"successor coordinator retains exclusive control after disposal");
+    }
+    Console.WriteLine($"{passed} checks passed");
+}
+finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

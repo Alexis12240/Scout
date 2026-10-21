@@ -1,0 +1,164 @@
+[
+  {
+    "path": "src/Scout.App/Scout.App.csproj",
+    "bytes": 1234,
+    "lines": 1,
+    "sha256": "2e9580aee447d8031ffc1b8629d7595b2388777e9ea5fbbb54da9c6a34839f72"
+  },
+  {
+    "path": "src/Scout.Core/Scout.Core.csproj",
+    "bytes": 402,
+    "lines": 1,
+    "sha256": "f36c1d575a9d20af3934a0edea938abefc75682ee2f214e9cb1bccd78c0b9a98"
+  },
+  {
+    "path": "src/Scout.Core/IndexStore.cs",
+    "bytes": 24012,
+    "lines": 316,
+    "sha256": "4ab2a0e4f53ee9f40ca6407cab6b4466939be9cfd3c4db37545998f6070367d3"
+  },
+  {
+    "path": "src/Scout.Core/ContentReader.cs",
+    "bytes": 3663,
+    "lines": 69,
+    "sha256": "5d802db77e2c1d1fd15a00001f88cef3be8ebd70c483626b8c570f64d20284a1"
+  },
+  {
+    "path": "src/Scout.Core/HybridSearch.cs",
+    "bytes": 5912,
+    "lines": 100,
+    "sha256": "75d2e259c5e4aab7fe1f1fe7b4f7dc50641a658e88ed4ec6daf9c0ef9542a1cc"
+  },
+  {
+    "path": "src/Scout.Core/SemanticStore.cs",
+    "bytes": 23297,
+    "lines": 273,
+    "sha256": "fe0ea6f69ad7145cb5a6dd1fb8055d34267be604dbe19340b9dae4cd544303e0"
+  },
+  {
+    "path": "src/Scout.Core/SemanticEmbeddingCache.cs",
+    "bytes": 16617,
+    "lines": 245,
+    "sha256": "2d61eed86137bb0e39ba6fc2e6f653649dc9e7cde4e0aaf2481b15e867a70716"
+  },
+  {
+    "path": "src/Scout.Core/SemanticDevicePolicy.cs",
+    "bytes": 9791,
+    "lines": 117,
+    "sha256": "49f36baadbf65359025a5f18441d03135a1ffa3e8a4fcfc196bdc6bb825f21d2"
+  },
+  {
+    "path": "src/Scout.App/MainWindow.xaml.cs",
+    "bytes": 47822,
+    "lines": 638,
+    "sha256": "35a573d7fed10413c630fbc8fc6cff66a55b4da56c2bd5cacf9f55144210844e"
+  },
+  {
+    "path": "src/Scout.App/StartupIndex.cs",
+    "bytes": 2591,
+    "lines": 58,
+    "sha256": "98f84eeed752b53c656e700b7996d3ea65216c821276bf1fc8e526fa40bc83ab"
+  },
+  {
+    "path": "src/Scout.App/EmbeddingBackend.cs",
+    "bytes": 1296,
+    "lines": 27,
+    "sha256": "31146ae8eb1b54275c68be7067c9525c762077cceb22b714be1ba0ca90ed766b"
+  },
+  {
+    "path": "src/Scout.App/LlamaEmbeddingBackend.cs",
+    "bytes": 18813,
+    "lines": 227,
+    "sha256": "845424f019bd1dafc9c9c37ba96f992d34faf0b2d7b0c95c6996493c518e4949"
+  },
+  {
+    "path": "src/Scout.App/LlamaPinnedRuntime.cs",
+    "bytes": 7384,
+    "lines": 99,
+    "sha256": "11226def2add5a609d91a86521ae035eab36a7afeafb56fc0bf33f8a28d59977"
+  },
+  {
+    "path": "src/Scout.App/SemanticEngineSession.cs",
+    "bytes": 19209,
+    "lines": 267,
+    "sha256": "dbd5d8483b13589670fa21104b1e46389c071077675599121a359353717ba3af"
+  },
+  {
+    "path": "src/Scout.App/SemanticSearch.cs",
+    "bytes": 21675,
+    "lines": 205,
+    "sha256": "7543eb7d68bc0863f8bb5c41706de511b8b4d8b36ab1c7792af61158dd51be84"
+  },
+  {
+    "path": "src/Scout.App/SemanticBatchEncoder.cs",
+    "bytes": 2091,
+    "lines": 40,
+    "sha256": "45c9a4e532983c8666bb19fc5d88f8f7ed6a65b81c0e80b31a6862fb13381895"
+  },
+  {
+    "path": "src/Scout.App/SemanticBatchPipeline.cs",
+    "bytes": 4630,
+    "lines": 104,
+    "sha256": "b253d0bdfccf5a2cd0c97756f900f1c96fe767a3a38d624f643acbb758311664"
+  },
+  {
+    "path": "src/Scout.App/SemanticPower.cs",
+    "bytes": 1255,
+    "lines": 27,
+    "sha256": "ee56161fe6fbb4abbdeecad33ca9478159ee5dc1866a58ed5ecb73e027e5168f"
+  },
+  {
+    "path": "semantic/model-lock.json",
+    "bytes": 165,
+    "lines": 1,
+    "sha256": "f39c01e18ab0f95528a121e6222f179d7d85d82aaaff7f8778d42250b416719f"
+  },
+  {
+    "path": "semantic/embedding_worker.py",
+    "bytes": 10050,
+    "lines": 210,
+    "sha256": "6620becd77355fe317d92eb6c0010487a598c2d566dfe77f194e962321bf6a6a"
+  },
+  {
+    "path": "docs/VALIDACION_BUSQUEDA_LOCAL_16.md",
+    "bytes": 6160,
+    "lines": 53,
+    "sha256": "8153085e83c9b68ed30c32442f64643dba19260e9289bd84f0b8d33b9ef40f72"
+  },
+  {
+    "path": "docs/VALIDACION_OPTIMIZACION_LOCAL_15.md",
+    "bytes": 7208,
+    "lines": 55,
+    "sha256": "90da24c39ae12a3749f47cbe9308c9a8794752cd8d4d1fd6ddc168e135305361"
+  },
+  {
+    "path": "docs/VALIDACION_MOTOR_LOCAL_13.md",
+    "bytes": 15990,
+    "lines": 140,
+    "sha256": "00d4ad8c9370b6fd61bc0aedf05a0997878e6701a7dd7d83a3101ee8cfdc5d9f"
+  },
+  {
+    "path": "docs/EVALUADOR_REPRODUCIBLE.md",
+    "bytes": 8475,
+    "lines": 107,
+    "sha256": "8ea4fe000bedc81d3d0f77a2931c8cb6eb1cb2002265d7e6043ed1148e33217c"
+  },
+  {
+    "path": "tests/Scout.Hybrid.Checks/Program.cs",
+    "bytes": 5755,
+    "lines": 59,
+    "sha256": "6b0b0abeb66857ff12a6583777456ade0d15210b801ef4ccdd8ac58ba7f8ed47"
+  },
+  {
+    "path": "tests/Scout.Retrieval.Checks/Program.cs",
+    "bytes": 16235,
+    "lines": 175,
+    "sha256": "fda2a1b05b1137990673867b5ef40d7937e1945e98677ff1f80310abc5404bc8"
+  },
+  {
+    "path": "tests/Scout.Pdf.Content.Checks/Program.cs",
+    "bytes": 8117,
+    "lines": 100,
+    "sha256": "2407d0e46b83187fadabc3cfd01e717e040c63391c239e93b3c77e2c0d745bd1"
+  }
+]

@@ -1,0 +1,195 @@
+using System.Collections;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Scout.Core;
+
+internal static partial class Program
+{
+    static readonly BindingFlags Fields=BindingFlags.Instance|BindingFlags.NonPublic;
+    static int checks;
+    static readonly List<object> phases=[];
+    [STAThread]
+    static int Main()
+    {
+        var command=Environment.GetCommandLineArgs().Skip(1).ToArray();
+        if(Scout.Core.PdfPageTextWorker.TryRun(command) is int pdfTextExit)return pdfTextExit;
+        if(Scout.MediaOcrWorker.TryRun(command) is int ocrExit)return ocrExit;
+        if(command.FirstOrDefault()=="--media-visual-worker")return (int)typeof(Scout.App).Assembly.GetType("Scout.MediaVisualWorker")!.GetMethod("TryRun",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new object[]{command})!;
+        if(command.FirstOrDefault()=="--image-preview")return RunImagePreviewChecks(command);
+        if(command.FirstOrDefault()=="--personal-search")return RunPersonalSearch(command);
+        if(command.FirstOrDefault()=="--latency-readonly")return RunReadOnlyLatency(command);
+        if(command.FirstOrDefault()=="--repairs")return RunRepairs(command);
+        if(command.FirstOrDefault()=="--pipeline")return RunPipeline(command);
+        if(command.FirstOrDefault()=="--pdf-pages")return RunPdfPages(command);
+        if(command.FirstOrDefault()=="--joint-section1")return RunJointSection1(command);
+        if(command.FirstOrDefault()=="--pdf-page-preview")return RunPdfPagePreview(command);
+        if(command.FirstOrDefault()=="--multimodal")return RunMultimodal(command);
+        // Select the isolated profile before constructing any WPF Application.
+        var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        bool rejected=false;
+        try{ScoutSettings.ConfigureDataDirectory("relative");}catch(ArgumentException){rejected=true;}
+        Check(rejected,"relative data directory rejected");
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(root,"profile"));
+        Check(ScoutSettings.DataDirectory.StartsWith(root),"all default stores redirected to isolated fixture");
+        Check(ScoutSettings.UsesCustomDataDirectory,"alternate profile is identified for shell isolation");
+        Check(typeof(Scout.App).Assembly.GetType("Scout.SemanticWorker") is null&&typeof(Scout.App).Assembly.GetType("Scout.PytorchSemanticEngineAdapter") is null,"default production assembly contains no Python worker or reference adapter");
+        var optionsType=typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineOptions")!;
+        var oldOptions=Activator.CreateInstance(optionsType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new object[]{"Pytorch","Auto","Auto","","","Equilibrado"},null)!;
+        bool legacyRejected=false;
+        try{typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineSession")!.GetMethod("CreateAdapter",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new[]{oldOptions,Path.Combine(root,"legacy")});}
+        catch(TargetInvocationException error) when(error.InnerException is NotSupportedException){legacyRejected=true;}
+        Check(legacyRejected&&!Directory.Exists(Path.Combine(root,"legacy")),"production rejects a legacy backend explicitly without creating or migrating its index");
+        rejected=false;try{ScoutSettings.ConfigureDataDirectory(root);}catch(InvalidOperationException){rejected=true;}
+        Check(rejected,"profile cannot be switched after opening");
+        typeof(Scout.App).GetProperty("SuppressAutomaticStartup",BindingFlags.Static|BindingFlags.NonPublic)!.SetValue(null,true);
+        var app=new Scout.App();app.InitializeComponent();
+        Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async()=>
+        {
+            Scout.MainWindow? window=null;int code=0;
+            try
+            {
+                var library=Path.Combine(root,"library");Directory.CreateDirectory(library);
+                bool partialRename=Environment.GetCommandLineArgs().Contains("--partial-rename");
+                bool folderMove=Environment.GetCommandLineArgs().Contains("--folder-move");
+                var sourceFolder=Path.Combine(library,"Origen con espacios","Lote");
+                if(folderMove)Directory.CreateDirectory(sourceFolder);
+                var file=Path.Combine(folderMove?sourceFolder:library,"scoutprobe.txt");File.WriteAllText(file,partialRename?string.Concat(Enumerable.Range(0,200).Select(i=>$"scoutprobe galaxia durable {i:D4} diferente {i*i} . ")):"scoutprobe galaxia durable");
+                new ScoutSettings{Roots=[library],SemanticEnabled=false,UseWindowsKey=false,UseBackdrop=false,UseAnimations=false}.Save();
+                window=new Scout.MainWindow();
+                Call(window,"QueueShortcutRefresh",Path.Combine(root,"fixture.ico"));
+                Check((string)Get(window,"queuedIconPath")! == "","alternate profile does not queue installed shortcut edits");
+                ((System.Windows.Forms.NotifyIcon)Get(window,"tray")!).Visible=false;
+                Set(window,"apps",new List<Hit>{new("ScoutProbe",Environment.ProcessPath!,"Fixture","","App")});
+                var query=(TextBox)Get(window,"QueryBox")!;query.Text="scoutprobe";
+                ((DispatcherTimer)Get(window,"searchTimer")!).Stop();
+                var gate=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Set(window,"indexInitialization",gate.Task);
+                var refresh=(Task)Call(window,"RefreshResults",false)!;
+                await Task.Yield();
+                Check(!refresh.IsCompleted&&!(bool)Get(window,"indexReady")!,"document query waits for index without blocking dispatcher");
+                Check(Hits(window).Any(h=>h.Kind=="App"&&h.Title=="ScoutProbe"),"actual UI publishes application before index initialization completes");
+                bool responsive=false;await Dispatcher.CurrentDispatcher.InvokeAsync(()=>responsive=true,DispatcherPriority.Background);
+                Check(responsive,"dispatcher processes work while index initialization is pending");
+                phases.Add(new{phase="index-pending",app_visible=Hits(window).Any(h=>h.Kind=="App"),index_ready=false});
+                await ((Task)Call(window,"InitializeIndex")!).WaitAsync(TimeSpan.FromSeconds(20));
+                Check((bool)Get(window,"indexReady")!,"production InitializeIndex opens isolated SQLite");
+                gate.SetResult();await refresh.WaitAsync(TimeSpan.FromSeconds(20));
+                var store=(IndexStore)Get(window,"store")!;
+                await store.IndexAsync([library],null,CancellationToken.None);
+                Set(window,"semanticBusy",true);
+                await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(TimeSpan.FromSeconds(20));
+                Check(Hits(window).Any(h=>h.Kind=="App"),"application remains available with semantic task state active");
+                Check(Hits(window).Any(h=>h.Path==file),"actual UI retrieves indexed file with semantic task state active");
+                Check(FileIdentityBackend.RustReads>0,"UI index and search execute Rust identity");
+                Set(window,"semanticBusy",false);
+                if(Environment.GetCommandLineArgs().Contains("--retrieval-lifetime"))await RunRetrievalLifetime(window,store,root);
+                if(Environment.GetCommandLineArgs().Contains("--progressive-query"))await RunProgressiveQuery(window,store,root);
+                if(Environment.GetCommandLineArgs().Contains("--status-panel"))await RunStatusPanelChecks(window);
+                phases.Add(new{phase="index-ready",file_visible=Hits(window).Any(h=>h.Path==file),rust_reads=FileIdentityBackend.RustReads});
+                if(Environment.GetCommandLineArgs().Contains("--budget-trip"))await RunBudgetTrip(window,store,library,root);
+                if(Environment.GetCommandLineArgs().Contains("--load-check")||Environment.GetCommandLineArgs().Contains("--visible-endurance"))await RunLoadCheck(window,store,library,root);
+                if(Environment.GetCommandLineArgs().Contains("--semantic-relocation")||partialRename||folderMove)
+                {
+                    var settings=(ScoutSettings)Get(window,"settings")!;
+                    settings.SemanticEnabled=true;settings.SemanticBackend="LlamaCpp";settings.SemanticNativeDevice="Auto";
+                    settings.SemanticNativeRuntimePath=Path.Combine(Environment.CurrentDirectory,".evaluation/llama-b11671-vulkan/llama-server.exe");
+                    settings.SemanticNativeModelPath=Path.Combine(Environment.CurrentDirectory,".evaluation/embeddinggemma-2-Q8_0.gguf");
+                    settings.SemanticMode="Economico";
+                    SemanticStore? partialVectors=null;int saved=0,total=0;
+                    if(partialRename)
+                    {
+                        var doc=store.Documents().Single();total=SemanticMath.Chunks(store.DocumentBody(file)).Count;
+                        var first=(Task)Call(window,"IndexSemantic")!;
+                        // Observe a durable checkpoint, then request the same cancellation
+                        // used by the production UI. Model inputs were produced by the app.
+                        var stop=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(10)};
+                        stop.Tick+=(_,_)=>
+                        {
+                            partialVectors??=Get(window,"semanticStore") as SemanticStore;
+                            if(partialVectors is null)return;
+                            if(partialVectors.State().Pending>0)
+                            {((CancellationTokenSource)Get(window,"semanticCancellation")!).Cancel();stop.Stop();}
+                        };
+                        stop.Start();try{await first.WaitAsync(TimeSpan.FromMinutes(3));}finally{stop.Stop();}
+                        saved=(int)(partialVectors?.State().Pending??0);
+                        Check(saved>0&&saved<total&&partialVectors!.Count()==0,"production cancellation leaves durable real-model partial checkpoint");
+                    }
+                    else
+                    {
+                        await ((Task)Call(window,"IndexSemantic")!).WaitAsync(TimeSpan.FromMinutes(3));
+                        Check((int)Get(window,"fragmentDone")! == 1&&(int)Get(window,"semanticErrors")! == 0,"production indexing computes real fixture vector");
+                    }
+                    var child=Path.Combine(library,folderMove?"Destino con espacios":"moved");Directory.CreateDirectory(child);
+                    var movedFile=(folderMove?Path.Combine(child,"Lote","scoutprobe.txt"):Path.Combine(child,"renamed-galaxia.txt"));
+                    if(folderMove)
+                    {
+                        await ((Task)Call(window,"InitializeChangeJournalAsync")!);Call(window,"ResetWatchers");
+                        Directory.Move(sourceFolder,Path.Combine(child,"Lote"));
+                        var deadline=DateTime.UtcNow.AddSeconds(20);
+                        while(DateTime.UtcNow<deadline)
+                        {
+                            await ((Task)Call(window,"ApplyFileChanges")!);
+                            var docs=store.SearchNames("scoutprobe");if(docs.Any(d=>d.Path==movedFile)&&docs.All(d=>d.Path!=file))break;
+                            await Task.Delay(100);
+                        }
+                        Check(store.SearchNames("scoutprobe").Count==1&&store.SearchNames("scoutprobe").Single().Path==movedFile,"real directory move captured by production watcher and journal without injecting paths");
+                        await ((Task)Call(window,"IndexNow")!);
+                        Check(store.SearchContent("galaxia").Single().Path==movedFile,"production reconciliation extracts content at new folder path");
+                    }
+                    else
+                    {
+                        File.Move(file,movedFile);
+                        await store.UpdatePathsAsync([file,movedFile],[library]);await store.IndexAsync([library],null,default);
+                    }
+                    var expectedTitle=Path.GetFileName(movedFile);
+                    var found=await ((Task<List<SemanticHit>>)Call(window,"FindSemanticHits","galaxia",null!,CancellationToken.None)!).WaitAsync(TimeSpan.FromMinutes(3));
+                    if(partialRename)
+                    {
+                        Check(found.Count==0,"renamed partial document is not published before completion");
+                        await ((Task)Call(window,"IndexSemantic")!).WaitAsync(TimeSpan.FromMinutes(3));
+                        Check((int)Get(window,"fragmentRestored")! == saved&&(int)Get(window,"semanticErrors")! == 0,"production indexing resumes every saved checkpoint after rename");
+                        Check((int)Get(window,"fragmentEncoded")! == total-saved,"actual model computes only missing chunks on resume");
+                        found=await ((Task<List<SemanticHit>>)Call(window,"FindSemanticHits","galaxia",null!,CancellationToken.None)!).WaitAsync(TimeSpan.FromMinutes(3));
+                        Check(found.Count==1&&found[0].Hit.Path==movedFile&&found[0].Hit.Title==expectedTitle,"completed resumed document found under renamed title");
+                        phases.Add(new{phase="partial-rename-resume",total_chunks=total,saved_chunks=saved,restored_chunks=(int)Get(window,"fragmentRestored")!,new_document_inputs=(int)Get(window,"fragmentEncoded")!});
+                    }
+                    else
+                    {
+                        Check(found.Count==1&&found[0].Hit.Path==movedFile&&found[0].Hit.Title==expectedTitle,"production semantic query automatically relocates vector and returns moved file");
+                        Check(((string)Get(window,"semanticRelocationReport")!).Contains("1 documentos y 1 fragmentos"),"production diagnostic reports completed relocation");
+                    }
+                    await ((Task)Call(window,"IndexSemantic")!).WaitAsync(TimeSpan.FromMinutes(3));
+                    Check((int)Get(window,"semanticAlreadySaved")! == 1&&(int)Get(window,"fragmentDone")! == 0&&(int)Get(window,"semanticErrors")! == 0,"production reindex after move preserves vector without new document inference");
+                    phases.Add(new{phase="real-semantic-move",query_found_new_path=true,reindex_document_inputs=0});
+                }
+                if(command.Contains("--live-shutdown"))await RunLiveShutdown(window,store,library,root);
+                else await RunShutdownChecks(window);
+                Console.WriteLine($"{checks} checks passed; hidden WPF integration fixture={root}");
+            }
+            catch(Exception ex){Console.Error.WriteLine(ex);code=1;}
+            finally
+            {
+                File.WriteAllText(Path.Combine(root,"result.json"),JsonSerializer.Serialize(new{exit_code=code,checks,phases,
+                    visible_endurance=Environment.GetCommandLineArgs().Contains("--visible-endurance"),
+                    real_model_relocation=Environment.GetCommandLineArgs().Contains("--semantic-relocation"),
+                    real_model_partial_rename=Environment.GetCommandLineArgs().Contains("--partial-rename"),
+                    real_folder_move=Environment.GetCommandLineArgs().Contains("--folder-move"),
+                    scope="Visibility is recorded in visible_endurance; production WPF window; gate tests use controlled pending-index/semantic-busy state. Optional real model relocation. No physical power event, visible rendering or latency claim."},new JsonSerializerOptions{WriteIndented=true}));
+                if(window is not null)await (Task)Call(window,"ExitScoutAsync")!;
+                Environment.ExitCode=code;
+                Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+            }
+        }));
+        Dispatcher.Run();return Environment.ExitCode;
+    }
+    static void Check(bool ok,string text){if(!ok)throw new Exception(text);Console.WriteLine("PASS "+text);checks++;}
+    static object? Get(object target,string name)=>target.GetType().GetField(name,Fields)!.GetValue(target);
+    static void Set(object target,string name,object value)=>target.GetType().GetField(name,Fields)!.SetValue(target,value);
+    static object? Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,Fields)!.Invoke(target,args);
+    static List<Hit> Hits(object target)=>((IEnumerable)Get(target,"visibleResults")!).Cast<object>().Select(x=>(Hit)x.GetType().GetProperty("Hit")!.GetValue(x)!).ToList();
+}

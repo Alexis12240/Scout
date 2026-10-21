@@ -1,81 +1,186 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Scout.Core;
 namespace Scout;
 internal sealed class PreferencesWindow : InternalPageWindow
 {
-    internal Action? CaptureStarted,CaptureEnded;
+    internal Action? CaptureStarted,CaptureEnded,Changed;
+    internal Action? OpenNtfs;
+    internal Action<string>? SectionChanged;
     internal uint Modifiers,VirtualKey;
-    internal string Typeface="Inter",Device="Auto",Scope="Todo",SemanticMode="Economico",MonitorMode="Cursor",IconPack="Lucide",BrandShape="Scout",BrandColor="ShellCyan";
-    internal bool Smooth,Semantic,Backdrop,UseWindowsKey,Startup,Compact,AutoFavorites;
+    internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor;
+    internal string Backend,NativeDevice,NativeRuntimePath,NativeModelPath;
+    internal MediaOptions Media;
+    readonly List<Control> engineControls=new();
+    readonly List<Action> restoreEngineControls=new();
+    bool restoringEngine;
+    internal bool Smooth,Semantic,Backdrop,UseWindowsKey,Startup,Compact,AutoFavorites,Animations;
     internal int Tint;
-    internal PreferencesWindow(ScoutSettings settings,string initialSection="General")
+    readonly DispatcherTimer saveTimer=new(){Interval=TimeSpan.FromMilliseconds(200)};
+    readonly TextBlock saveStatus=new(){Text="Cambios automáticos",FontSize=11,VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock empty=new(){Text="No hay ajustes que coincidan.",Margin=new Thickness(4,24,4,24)};
+    readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
+    readonly TextBox filter=new(){Name="SettingsFilter",ToolTip="Buscar en ajustes",Margin=new Thickness(0,4,0,12)};
+    readonly StackPanel rows=new();
+    readonly List<(string Section,string Search,FrameworkElement Row)> entries=new();
+    readonly Dictionary<string,Button> sections=new();
+    Action? updateMascot;
+    TextBox? shortcutEditor;
+    string section;bool pending;
+    internal PreferencesWindow(ScoutSettings settings,string initialSection="General",string[]? ocrLanguages=null)
     {
-        Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · Ajustes";Width=720;Height=640;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        // Snapshot all sections before creating controls. An edit must never
+        // overwrite another section with an uninitialized field's default.
         Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
-        var root=new DockPanel{Margin=new Thickness(12)};Content=root;
-        var footer=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,14,0,0)};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
-        var tabs=new TabControl{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Foreground=Brushes.White};root.Children.Add(tabs);
-        StackPanel Page(string title)
+        Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=settings.SemanticMode;
+        MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;
+        Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
+        Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
+        Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;UseWindowsKey=settings.UseWindowsKey;
+        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
+        section=new[]{"General","Apariencia","Semántica","Identidad"}.Contains(initialSection)?initialSection:"General";
+        Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · "+section;Width=760;Height=620;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        var root=new DockPanel{Margin=new Thickness(14,2,14,8)};Content=root;
+        var footer=new Grid{Margin=new Thickness(0,14,0,0)};footer.ColumnDefinitions.Add(new());footer.ColumnDefinitions.Add(new(){Width=GridLength.Auto});DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+        var state=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+        var esc=new TextBlock{Text="Esc",FontSize=11,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center};esc.SetResourceReference(TextBlock.ForegroundProperty,"Muted");state.Children.Add(esc);
+        var back=new Button{Content="Volver",Padding=new Thickness(4,5,8,5)};back.Click+=(_,_)=>Finish();state.Children.Add(back);saveStatus.SetResourceReference(TextBlock.ForegroundProperty,"Muted");footer.Children.Add(state);
+        var done=new Button{Content="Listo  ↵",MinWidth=108,IsDefault=true};done.SetResourceReference(StyleProperty,"PrimaryButton");done.Click+=(_,_)=>Finish();Grid.SetColumn(done,1);footer.Children.Add(done);
+        var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
+        var navigationLine=new DockPanel{Margin=new Thickness(0,0,0,8)};top.Children.Add(navigationLine);
+        var stateChip=new Border{Child=saveStatus,Padding=new Thickness(8,5,8,5),CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)};stateChip.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");DockPanel.SetDock(stateChip,Dock.Right);navigationLine.Children.Add(stateChip);
+        var navigation=new WrapPanel();navigationLine.Children.Add(navigation);
+        foreach(var name in new[]{"General","Apariencia","Semántica","Identidad"})
         {
-            var page=new StackPanel{Margin=new Thickness(4,18,10,6)};
-            tabs.Items.Add(new TabItem{Header=title,Content=new ScrollViewer{Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});return page;
+            var button=new Button{Content=name,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,0,5,0)};
+            button.Click+=(_,_)=>SelectSection(name);sections.Add(name,button);navigation.Children.Add(button);
         }
-        void Note(StackPanel page,string text)=>page.Children.Add(new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,Foreground=new SolidColorBrush(Color.FromRgb(165,174,190)),Margin=new Thickness(0,0,0,14),FontSize=12});
-        ComboBox Choice(StackPanel page,string label,string[] options,string selected)
+        AutomationProperties.SetName(filter,"Buscar en ajustes");filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid();top.Children.Add(searchLine);searchLine.Children.Add(filter);
+        var searchIcon=new TextBlock{Text="\uE721",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,Margin=new Thickness(12,4,0,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};searchIcon.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(searchIcon);
+        // Align with the native text origin: padding + border + TextBoxView's
+        // two-DIP editing inset, rather than compensating with duplicate padding.
+        var hint=new TextBlock{Name="SettingsFilterHint",Text="Buscar en ajustes…",Margin=new Thickness(37,4,10,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(hint);filter.TextChanged+=(_,_)=>hint.Visibility=filter.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+        saveError.SetResourceReference(TextBlock.ForegroundProperty,"Ink");top.Children.Add(saveError);
+        root.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+        Choice("Apariencia","Tipografía","Fuente para la interfaz de Scout.","Aa",new[]{"Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
+        Toggle("Apariencia","Transparencia","Cristal y efectos de transparencia en Windows 11.","\uE790",Backdrop,value=>Backdrop=value);
+        var tintPanel=new Grid{Width=300};tintPanel.ColumnDefinitions.Add(new());tintPanel.ColumnDefinitions.Add(new(){Width=new GridLength(45)});
+        var tint=new Slider{Name="BackdropTint",Minimum=30,Maximum=85,Value=Math.Clamp(Tint,30,85),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)};tint.SetResourceReference(StyleProperty,"ModernSlider");tintPanel.Children.Add(tint);
+        var percent=new TextBlock{Text=$"{tint.Value:F0}%",VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(percent,1);tintPanel.Children.Add(percent);
+        Row("Apariencia","Oscurecimiento","Cuánto se oscurece el cristal de la interfaz.","\uE706",tintPanel,"cristal opacidad fondo");AutomationProperties.SetName(tint,"Oscurecimiento del cristal");
+        tint.ValueChanged+=(_,_)=>{Tint=(int)tint.Value;percent.Text=$"{Tint}%";MarkChanged(true);};
+        Toggle("Apariencia","Movimiento","Animaciones y transiciones de la interfaz.","\uE768",Animations,value=>Animations=value);
+        Choice("General","Monitor de apertura","Dónde aparece Scout al abrirlo.","\uE7F4",new[]{"Cursor","Principal","Anterior"},MonitorMode,value=>MonitorMode=value);
+        Toggle("General","Tecla Windows","Usar Windows sola para mostrar Scout.","\uE782",UseWindowsKey,value=>UseWindowsKey=value);
+        var shortcut=new TextBox{Name="HotkeyCapture",Text=Hotkeys.Describe(Modifiers,VirtualKey),IsReadOnly=true,MinWidth=190,VerticalContentAlignment=VerticalAlignment.Center};
+        shortcutEditor=shortcut;
+        Row("General","Atajo alternativo","Pulsa modificadores y una tecla para cambiarlo.","\uE765",shortcut,"teclado acceso rapido");
+        shortcut.GotKeyboardFocus+=(_,_)=>CaptureStarted?.Invoke();shortcut.LostKeyboardFocus+=(_,_)=>CaptureEnded?.Invoke();
+        shortcut.PreviewKeyDown+=(_,e)=>
         {
-            page.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,0,0,6)});
-            var choice=new ComboBox{Margin=new Thickness(0,0,0,16)};foreach(var option in options)choice.Items.Add(option);choice.SelectedItem=selected;if(choice.SelectedIndex<0)choice.SelectedIndex=0;page.Children.Add(choice);return choice;
-        }
-        CheckBox Check(StackPanel page,string label,bool value){var check=new CheckBox{Content=label,IsChecked=value};page.Children.Add(check);return check;}
-        var general=Page("General");Note(general,"El atajo y las preferencias se conservan al actualizar. Los favoritos fijados se gestionan desde el menú de Scout.");
-        general.Children.Add(new TextBlock{Text="Atajo global",Margin=new Thickness(0,0,0,6)});
-        var capture=new TextBox{Text=Hotkeys.Describe(Modifiers,VirtualKey),IsReadOnly=true,Margin=new Thickness(0,0,0,8)};general.Children.Add(capture);
-        var warning=new TextBlock{Text="Haz clic y pulsa modificadores + una tecla.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,16)};general.Children.Add(warning);
-        capture.GotKeyboardFocus+=(_,_)=>CaptureStarted?.Invoke();capture.LostKeyboardFocus+=(_,_)=>CaptureEnded?.Invoke();
-        capture.PreviewKeyDown+=(_,e)=>{
-            e.Handled=true;var key=e.Key==Key.System?e.SystemKey:e.Key;
+            var key=e.Key==Key.System?e.SystemKey:e.Key;if(key==Key.Escape){e.Handled=true;shortcut.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));return;}e.Handled=true;
             if(key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)return;
             uint native=0;if((Keyboard.Modifiers&ModifierKeys.Alt)!=0)native|=1;if((Keyboard.Modifiers&ModifierKeys.Control)!=0)native|=2;if((Keyboard.Modifiers&ModifierKeys.Shift)!=0)native|=4;if((Keyboard.Modifiers&ModifierKeys.Windows)!=0)native|=8;
-            uint vk=(uint)KeyInterop.VirtualKeyFromKey(key);if(!Hotkeys.Valid(native,vk)){warning.Text="Elige modificadores + letra, número, Espacio o F1–F11.";return;}
-            Modifiers=native;VirtualKey=vk;capture.Text=Hotkeys.Describe(native,vk);
+            uint vk=(uint)KeyInterop.VirtualKeyFromKey(key);if(!Hotkeys.Valid(native,vk)){shortcut.ToolTip="Usa modificadores + letra, número, Espacio o F1–F11.";return;}
+            Modifiers=native;VirtualKey=vk;shortcut.Text=Hotkeys.Describe(native,vk);MarkChanged();
         };
-        var winKey=Check(general,"Usar Windows sola para abrir Scout (experimental)",settings.UseWindowsKey);
-        var startup=Check(general,"Iniciar Scout al entrar en Windows",settings.StartWithWindows);
-        var compact=Check(general,"Abrir como barra compacta",settings.CompactLauncher);
-        var automatic=Check(general,"Aprender favoritos automáticos de mis aperturas en Scout",settings.AutomaticFavorites);
-        var monitor=Choice(general,"Monitor de apertura",new[]{"Cursor","Principal","Anterior"},settings.MonitorMode);
-        var appearance=Page("Apariencia");
-        var fonts=Choice(appearance,"Tipografía",new[]{"Inter","Segoe UI","Arial"},settings.Typeface);
-        var smooth=Check(appearance,"Desplazamiento suavizado",settings.SmoothScrolling);
-        var backdrop=Check(appearance,"Cristal en Windows 11",settings.UseBackdrop);
-        Note(appearance,"El texto permanece opaco. El cristal necesita Windows 11 22H2 o posterior y Efectos de transparencia activados.");
-        var tintLabel=new TextBlock{Margin=new Thickness(0,0,0,6)};appearance.Children.Add(tintLabel);
-        var tint=new Slider{Minimum=30,Maximum=85,Value=Math.Clamp(settings.BackdropTint,30,85),TickFrequency=1,IsSnapToTickEnabled=true,Margin=new Thickness(0,0,0,16)};appearance.Children.Add(tint);
-        void Label()=>tintLabel.Text=$"Oscurecimiento del cristal · {tint.Value:F0}%";tint.ValueChanged+=(_,_)=>Label();Label();
-        var pack=Choice(appearance,"Iconos de controles",new[]{"Lucide","Tabler"},settings.IconPack);
-        var semanticPage=Page("Semántica");
-        var semantic=Check(semanticPage,"Activar búsqueda semántica local",settings.SemanticEnabled);
-        Note(semanticPage,"Los archivos se procesan en tu PC. El asistente prepara CPU o NVIDIA CUDA como componentes opcionales. El dispositivo se aplica al volver a cargar el worker.");
-        var device=Choice(semanticPage,"Dispositivo",new[]{"Auto","CPU","CUDA"},settings.SemanticDevice);
-        var scope=Choice(semanticPage,"Archivos del siguiente plan",new[]{"Todo","Documentos"},settings.SemanticScope);
-        Note(semanticPage,"Documentos omite código y datos del nuevo plan. Detén la tarea antes de cambiar el alcance; los fragmentos válidos ya guardados se reutilizan.");
-        var power=Choice(semanticPage,"Procesamiento",new[]{"Economico","Equilibrado","Máximo rendimiento"},settings.SemanticMode);
-        Note(semanticPage,"Máximo rendimiento compara lotes 4 y 8 en el primer grupo de ocho fragmentos de una sesión CUDA y conserva el más rápido. Puede tardar más durante esa prueba inicial. Reduce el lote ante falta de VRAM; no cambia el modelo ni la precisión. El cambio de modo se aplica al volver a cargar el motor.");
-        Note(semanticPage,"NVIDIA adapta el lote de textos a la memoria disponible y reduce el lote si falta VRAM. El modelo se libera al terminar la indexación y tras inactividad en consultas. No se cambian modelo ni precisión del índice.");
-        var identity=Page("Identidad");Note(identity,"Destello con ojos · dibujo vectorial transparente en el buscador e iconos Windows de varios tamaños.");
-        Note(identity,"Mascota de Scout · las variantes de símbolo se retomarán más adelante.");
-        var color=Choice(identity,"Color",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},settings.BrandColor);
-        var preview=new Image{Width=96,Height=96,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,16)};identity.Children.Add(preview);
-        void Preview(){preview.Source=BrandArt.Vector(color.SelectedItem as string??"ShellCyan");}
-        color.SelectionChanged+=(_,_)=>Preview();Preview();
-        Note(identity,"El cambio se aplica a ventanas y bandeja, y actualiza los accesos de Scout. El acceso anclado también se revisa si apunta a esta instalación.");
-        var cancel=new Button{Content="Cancelar",MinWidth=96};cancel.Click+=(_,_)=>Complete(false);footer.Children.Add(cancel);
-        var save=new Button{Content="Guardar cambios",MinWidth=142,Background=new SolidColorBrush(Color.FromRgb(43,87,140)),IsDefault=true};footer.Children.Add(save);
-        foreach(TabItem tab in tabs.Items)if((string?)tab.Header==initialSection)tabs.SelectedItem=tab;
-        save.Click+=(_,_)=>{Scope=scope.SelectedItem as string??"Todo";Device=device.SelectedItem as string??"Auto";AutoFavorites=automatic.IsChecked==true;Compact=compact.IsChecked==true;Tint=(int)tint.Value;UseWindowsKey=winKey.IsChecked==true;Startup=startup.IsChecked==true;MonitorMode=monitor.SelectedItem as string??"Cursor";SemanticMode=power.SelectedItem as string??"Economico";Backdrop=backdrop.IsChecked==true;IconPack=pack.SelectedItem as string??"Lucide";BrandShape="Scout";BrandColor=color.SelectedItem as string??"ShellCyan";Semantic=semantic.IsChecked==true;Typeface=fonts.SelectedItem as string??"Inter";Smooth=smooth.IsChecked==true;Complete(true);};
+        Toggle("General","Inicio automático","Iniciar Scout al entrar en Windows.","\uE72D",Startup,value=>Startup=value);
+        var ntfs=new Button{Content="Configurar…",MinWidth=112};
+        ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
+        Row("General","Indexación rápida NTFS","Detecta archivos y cambios mediante el registro de Windows. Consulta su estado o activa el auxiliar de lectura.","\uE8B7",ntfs,"MFT USN permisos disco");
+        Toggle("General","Barra compacta","Abrir Scout como barra de búsqueda.","\uE721",Compact,value=>Compact=value);
+        Toggle("General","Favoritos automáticos","Aprender de las aperturas realizadas desde Scout.","\uE734",AutoFavorites,value=>AutoFavorites=value);
+        Toggle("General","Desplazamiento suavizado","Suavizar el recorrido de listas y paneles.","\uE8CB",Smooth,value=>Smooth=value);
+        Choice("General","Iconos de controles","Estilo de los botones y las acciones.","\uE8A9",new[]{"Lucide","Tabler"},IconPack,value=>IconPack=value);
+        Toggle("Semántica","Búsqueda por significado","Procesar los documentos localmente en tu PC.","\uE8D4",Semantic,value=>Semantic=value);
+        Toggle("Semántica","Leer texto de imágenes","OCR local de imágenes y PDF sin texto. La siguiente actualización procesa los formatos pendientes con límites de páginas y tamaño.","\uE8B9",Media.OcrEnabled,value=>Media.OcrEnabled=value);
+        Toggle("Semántica","OCR selectivo de páginas PDF","Reconocer páginas escaneadas y zonas de imagen de PDF mixtos; conserva texto, página y región sin reprocesar páginas confirmadas.","\uE8B9",Media.PdfSelectiveOcrEnabled,value=>Media.PdfSelectiveOcrEnabled=value);
+        var languages=ocrLanguages??Array.Empty<string>();
+        Choice("Semántica","Idioma del texto en imágenes",languages.Length==0?"No hay idiomas OCR instalados en Windows.":"Usar un idioma ya instalado en Windows.","\uE8C1",new[]{"Automático"}.Concat(languages).ToArray(),Media.OcrLanguage.Length==0?"Automático":Media.OcrLanguage,value=>Media.OcrLanguage=value=="Automático"?"":value);
+        Toggle("Semántica","Contenido multimedia","Buscar imágenes, páginas PDF, audio y frames de video con EmbeddingGemma 2. Requiere el motor nativo y sus componentes instalados; Indexar por significado incorpora los medios.","\uE8B9",Media.NativeMultimodalEnabled,value=>Media.NativeMultimodalEnabled=value);
+        Toggle("Semántica","Transcribir audio","Canal complementario para texto literal. Requiere los motores de transcripción locales configurados.","\uE720",Media.AsrEnabled,value=>Media.AsrEnabled=value);
+        var backend=Choice("Semántica","Motor",SemanticEngineSession.ReferenceAvailable?"El nativo crea su propio índice. El progreso FP32 se conserva para volver al motor anterior.":"Esta edición usa llama.cpp. Los índices FP32 anteriores se conservan; continuarlos requiere la compilación de referencia.","\uE945",SemanticEngineSession.ReferenceAvailable||Backend!="LlamaCpp"?new[]{"PyTorch FP32","llama.cpp Q8 · experimental"}:new[]{"llama.cpp Q8 · experimental"},Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32",value=>Backend=value.StartsWith("llama.cpp",StringComparison.Ordinal)?"LlamaCpp":"Pytorch");engineControls.Add(backend);
+        restoreEngineControls.Add(()=>backend.SelectedItem=Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32");
+        var nativeDevice=Choice("Semántica","Dispositivo del motor nativo","Auto usa una GPU dedicada compatible con corriente y CPU en batería. Auto con integrada permite una GPU integrada al desconectar; también puedes elegir un dispositivo fijo.","\uE7F4",new[]{"Auto","Auto con integrada","GPU","NVIDIA","Integrada","CPU"},NativeDevice,value=>NativeDevice=value);engineControls.Add(nativeDevice);restoreEngineControls.Add(()=>nativeDevice.SelectedItem=NativeDevice);
+        TextBox EnginePath(string title,string detail,string value,Action<string> assign)
+        {
+            var input=new TextBox{Text=value,Width=235,ToolTip=detail};Row("Semántica",title,detail,"\uE8B7",input);engineControls.Add(input);
+            input.TextChanged+=(_,_)=>{assign(input.Text.Trim());MarkChanged(true);};
+            restoreEngineControls.Add(()=>input.Text=title=="Ejecutable nativo"?NativeRuntimePath:NativeModelPath);return input;
+        }
+        EnginePath("Ejecutable nativo","Vacío: detectar el runtime de evaluación preparado en este proyecto.",NativeRuntimePath,value=>NativeRuntimePath=value);
+        EnginePath("Modelo nativo","Vacío: detectar el GGUF Q8 fijado. No se descarga automáticamente.",NativeModelPath,value=>NativeModelPath=value);
+        var referenceDevice=Choice("Semántica","Dispositivo FP32","Auto: NVIDIA con corriente, CPU en batería. CUDA fuerza NVIDIA. Para AMD elige el motor nativo experimental.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
+        var scopeChoice=Choice("Semántica","Alcance del siguiente plan","Documentos omite código y datos. Detén la tarea antes de cambiarlo.","\uE8B7",new[]{"Todo","Documentos"},Scope,value=>Scope=value);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
+        var modeChoice=Choice("Semántica","Procesamiento","Máximo rendimiento calibra los lotes de FP32. El nativo conserva su límite de tokens por entrada.","\uE945",new[]{"Economico","Equilibrado","Máximo rendimiento"},SemanticMode,value=>SemanticMode=value);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
+        Choice("Identidad","Color de Scout","Se aplica a la mascota, las ventanas, la bandeja y los accesos.","\uE790",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},BrandColor,value=>BrandColor=value);
+        var mascot=new Image{Source=BrandArt.Vector(BrandColor),Width=56,Height=56,HorizontalAlignment=HorizontalAlignment.Right};Row("Identidad","Mascota de Scout","El mismo símbolo en toda la aplicación.","\uE734",mascot);
+        updateMascot=()=>mascot.Source=BrandArt.Vector(BrandColor);
+        rows.Children.Add(empty);empty.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        filter.TextChanged+=(_,_)=>ApplyFilter();saveTimer.Tick+=(_,_)=>Flush();Closed+=(_,_)=>{Flush();CaptureEnded?.Invoke();};SelectSection(section,false);
     }
+    FrameworkElement Row(string group,string title,string detail,string icon,FrameworkElement control,string aliases="")
+    {
+        var border=new Border{BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(1,12,1,12),MinHeight=74};border.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
+        var grid=new Grid();grid.ColumnDefinitions.Add(new(){Width=new GridLength(36)});grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});border.Child=grid;
+        var glyph=new TextBlock{Text=icon,FontSize=22,VerticalAlignment=VerticalAlignment.Center};if(icon!="Aa")glyph.FontFamily=new FontFamily("Segoe MDL2 Assets");glyph.SetResourceReference(TextBlock.ForegroundProperty,"Ink");grid.Children.Add(glyph);
+        var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,18,0)};Grid.SetColumn(text,1);grid.Children.Add(text);
+        text.Children.Add(new TextBlock{Text=title,FontSize=15,TextWrapping=TextWrapping.Wrap});var note=new TextBlock{Text=detail,FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
+        control.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(control,2);grid.Children.Add(control);AutomationProperties.SetName(control,title);
+        entries.Add((group,Ranking.Normalize(group+" "+title+" "+detail+" "+aliases),border));rows.Children.Add(border);return border;
+    }
+    void Toggle(string group,string title,string detail,string icon,bool value,Action<bool> assign)
+    {
+        var check=new CheckBox{IsChecked=value,Content="",HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};check.SetResourceReference(StyleProperty,"SettingsToggle");Row(group,title,detail,icon,check);
+        check.Checked+=(_,_)=>{assign(true);MarkChanged();};check.Unchecked+=(_,_)=>{assign(false);MarkChanged();};
+    }
+    ComboBox Choice(string group,string title,string detail,string icon,string[] options,string value,Action<string> assign)
+    {
+        var choice=new ComboBox{MinWidth=190,MaxWidth=235,VerticalContentAlignment=VerticalAlignment.Center};foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
+        Row(group,title,detail,icon,choice);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();MarkChanged();};
+        return choice;
+    }
+    void SelectSection(string value,bool notify=true)
+    {
+        section=value;Title="Scout · "+value;foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"AccentSoft");else entry.Value.Background=Brushes.Transparent;}
+        ApplyFilter();if(notify)SectionChanged?.Invoke(value);
+    }
+    void ApplyFilter()
+    {
+        var tokens=Ranking.Normalize(filter.Text.Trim()).Split(' ',StringSplitOptions.RemoveEmptyEntries);int count=0;
+        foreach(var entry in entries){bool visible=tokens.Length==0?entry.Section==section:tokens.All(entry.Search.Contains);entry.Row.Visibility=visible?Visibility.Visible:Visibility.Collapsed;if(visible)count++;}
+        empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
+    }
+    void MarkChanged(bool debounce=false)
+    {
+        if(restoringEngine)return;
+        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text="Aplicando…";saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
+    }
+    internal void SetSaveStatus(bool saved,string? error=null)
+    {
+        saveStatus.Text=saved?"✓ Guardado":"No se pudo guardar";saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
+        saveError.Text=error??"No se pudieron guardar los cambios. Revisa los ajustes e inténtalo de nuevo.";saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
+    }
+    internal void RestoreHotkey(uint modifiers,uint virtualKey)
+    {
+        Modifiers=modifiers;VirtualKey=virtualKey;
+        if(shortcutEditor is not null)shortcutEditor.Text=Hotkeys.Describe(modifiers,virtualKey);
+    }
+    internal void SetEngineBusy(bool busy){foreach(var control in engineControls){control.IsEnabled=!busy;if(busy)control.ToolTip="Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.";}}
+    internal void RestoreEngineSettings(ScoutSettings settings)
+    {
+        Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
+        Device=settings.SemanticDevice;SemanticMode=settings.SemanticMode;Scope=settings.SemanticScope;
+        restoringEngine=true;try{foreach(var restore in restoreEngineControls)restore();}finally{restoringEngine=false;}
+    }
+    internal void Flush(){saveTimer.Stop();if(!pending)return;pending=false;Changed?.Invoke();}
+    void Finish(){Flush();CaptureEnded?.Invoke();Complete(true);}
+    internal override bool GoBack(){Flush();CaptureEnded?.Invoke();return false;}
 }

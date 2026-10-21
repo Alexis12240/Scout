@@ -20,6 +20,7 @@ public partial class MainWindow
         iconDictionary=new(){Source=new Uri($"pack://application:,,,/Assets/Controls/{pack}.xaml")};resources.MergedDictionaries.Add(iconDictionary);
         var shape="Scout";
         var color=new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"}.Contains(settings.BrandColor)?settings.BrandColor:"Cyan";
+        AccentTheme.Apply(resources,color);
         var asset=$"pack://application:,,,/Assets/Brand/{shape}-{color}";
         BrandMascot.SetColor(color);BrandMascot.Visibility=shape=="Scout"?Visibility.Visible:Visibility.Collapsed;BrandImage.Visibility=shape=="Scout"?Visibility.Collapsed:Visibility.Visible;BrandImage.Source=shape=="Scout"?BrandArt.Vector(color):new BitmapImage(new Uri(asset+".png"));
         var decoder=BitmapDecoder.Create(new Uri(asset+".ico"),BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);

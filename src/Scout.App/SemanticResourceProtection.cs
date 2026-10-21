@@ -1,0 +1,100 @@
+using System;
+using System.Diagnostics;
+using System.Management;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Scout.Core;
+
+namespace Scout;
+internal sealed class SemanticResourceBudgetException(string message):InvalidOperationException(message);
+public partial class MainWindow
+{
+    readonly SemaphoreSlim resourceProtectionGate=new(1);
+    readonly BoundedResourceSampler<(int? Pid,long Host,long? Dedicated,long? Shared,long? Working,string? Error)> resourceSampler=new();
+    DateTime resourceSampleAt=DateTime.MinValue;
+    int? resourceSamplePid;
+    long resourceHostBytes;
+    long? resourceModelBytes;
+    long? resourceGpuDedicated,resourceGpuShared;
+    string resourceProtectionReport="Presupuestos de proceso: sin muestra";
+    async Task CheckResourceBudget(CancellationToken token)
+    {
+        long gpuDefault=CurrentEngineOptions.Native&&semanticWorker?.MultimodalActive!=true?1536L*1024*1024:3L*1024*1024*1024;
+        var budget=SemanticProcessBudget.FromEnvironment(gpuDefault,CurrentEngineOptions.Native?2L*1024*1024*1024:4L*1024*1024*1024);var pid=semanticWorker?.ProcessId;
+        await resourceProtectionGate.WaitAsync(token);
+        try
+        {
+            if(pid!=resourceSamplePid||DateTime.UtcNow-resourceSampleAt>TimeSpan.FromSeconds(5))
+            {
+                bool native=CurrentEngineOptions.Native;
+                var observed=await resourceSampler.SampleAsync(()=>
+                {
+                    using var host=Process.GetCurrentProcess();long? dedicated=null,shared=null,working=null;
+                    string? error=null;
+                    if(pid is int model)
+                    {
+                        try
+                        {
+                            var ids=new HashSet<int>{model};
+                            // llama.cpp owns one server process; enumerating every
+                            // Windows process at batch boundaries adds no coverage.
+                            if(!native)using(var tree=new ManagementObjectSearcher("SELECT ProcessId,ParentProcessId FROM Win32_Process"))
+                            {
+                                tree.Options.Timeout=TimeSpan.FromSeconds(3);using var processes=tree.Get();var links=new List<(int Pid,int Parent)>();
+                                foreach(ManagementObject child in processes)using(child)links.Add((Convert.ToInt32(child["ProcessId"]),Convert.ToInt32(child["ParentProcessId"])));
+                                bool added;do{added=false;foreach(var child in links)if(ids.Contains(child.Parent))added|=ids.Add(child.Pid);}while(added);
+                            }
+                            foreach(int id in ids)
+                            {try{using var process=Process.GetProcessById(id);working=(working??0)+process.WorkingSet64;}catch(ArgumentException){}catch(InvalidOperationException){}}
+                            using var q=new ManagementObjectSearcher("SELECT Name,DedicatedUsage,SharedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory");q.Options.Timeout=TimeSpan.FromSeconds(3);
+                            using var rows=q.Get();foreach(ManagementObject row in rows)using(row)if(ids.Any(id=>((string)row["Name"]).StartsWith($"pid_{id}_",StringComparison.Ordinal)))
+                            {dedicated=(dedicated??0)+Convert.ToInt64(row["DedicatedUsage"]);shared=(shared??0)+Convert.ToInt64(row["SharedUsage"]);}
+                        }
+                        catch(Exception ex){error=ex.Message;}
+                    }
+                    return(pid,host.PrivateMemorySize64,dedicated,shared,working,error);
+                // WMI is observational and non-cancellable. A single-flight
+                // sampler owns the slow read; interactive queries must not wait
+                // for its three-second system deadline. Hard job limits and the
+                // cheap RAM counters below remain enforced on every boundary.
+                },TimeSpan.FromMilliseconds(50),token);
+                bool sameProcess=observed.Available&&observed.Value.Pid==pid;
+                if(sameProcess)
+                {
+                    resourceModelBytes=observed.Value.Working;resourceGpuDedicated=observed.Value.Dedicated;resourceGpuShared=observed.Value.Shared;
+                    resourceSamplePid=pid;resourceSampleAt=DateTime.UtcNow;
+                }
+                else
+                {
+                    // Keep the last observation only for the same process. A
+                    // pending WMI read is retried at later boundaries, with at
+                    // most one underlying worker and no fabricated fresh sample.
+                    if(resourceSamplePid!=pid){resourceModelBytes=null;resourceGpuDedicated=resourceGpuShared=null;resourceSamplePid=pid;}
+                    resourceSampleAt=DateTime.UtcNow-TimeSpan.FromSeconds(4);
+                }
+                string? sampleError=sameProcess?observed.Value.Error:observed.Error??"La muestra corresponde al proceso anterior; pendiente de actualizar.";
+                resourceProtectionReport=$"Job del motor: commit <= {(CurrentEngineOptions.Native?(semanticWorker?.NativeCommitBudgetBytes??LlamaEmbeddingBackend.NativeMemoryBudget()):4L*1024*1024*1024)/1048576} MiB; CPU <= {(settings.SemanticMode=="Economico"?20:50)}% del equipo. RAM working set del arbol del motor supervisada <= {budget.ModelWorkingSetBytes/1048576} MiB; RAM privada supervisada <= {budget.HostPrivateBytes/1048576} MiB; GPU dedicada+compartida del motor <= {budget.GpuBytes/1048576} MiB. GPU: {(sampleError is null?resourceGpuDedicated is null?"sin contador disponible":"muestra disponible":sampleError)}. Revision en fronteras de lote; GPU no es un limite duro del asignador.";
+            }
+            // Refresh cheap process counters at every safe boundary. GPU WMI
+            // counters above are sampled at most once per five seconds.
+            using(var host=Process.GetCurrentProcess())resourceHostBytes=host.PrivateMemorySize64;
+            if(CurrentEngineOptions.Native&&pid is int nativePid)
+            {
+                try{using var model=Process.GetProcessById(nativePid);resourceModelBytes=model.WorkingSet64;}
+                catch(ArgumentException){resourceModelBytes=null;}
+                catch(InvalidOperationException){resourceModelBytes=null;}
+            }
+            ResourceGovernor.Process.ObserveComputePressure(resourceHostBytes>budget.HostPrivateBytes*.8||
+                (resourceGpuDedicated??0)+(resourceGpuShared??0)>budget.GpuBytes*.8||resourceModelBytes>budget.ModelWorkingSetBytes*.8);
+            if(budget.Violation(resourceHostBytes,resourceGpuDedicated,resourceGpuShared,resourceModelBytes) is string reason)
+            {
+                if(semanticStore is not null)await Task.Run(semanticStore.ClearSearchCache,token);
+                ReleaseWorker();await semanticRelease;
+                throw new SemanticResourceBudgetException(reason+". Tarea detenida en frontera segura; se conserva el avance confirmado.");
+            }
+        }
+        finally{resourceProtectionGate.Release();}
+    }
+}

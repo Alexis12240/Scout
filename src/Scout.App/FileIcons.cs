@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -11,7 +10,7 @@ using System.Windows.Media.Imaging;
 namespace Scout;
 internal static class FileIcons
 {
-    static readonly ConcurrentDictionary<string,Task<ImageSource?>> cache=new(StringComparer.OrdinalIgnoreCase);
+    static readonly AsyncIconCache<ImageSource> cache=new(512);
     static readonly SemaphoreSlim workers=new(2);
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct ShellInfo
     {public IntPtr Icon;public int Index;public uint Attributes;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string Name;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=80)]public string Type;}
@@ -32,8 +31,7 @@ internal static class FileIcons
     {
         var special=path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||System.IO.Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".exe" or ".ico";
         var key=special ? path : System.IO.Path.GetExtension(path);
-        if(cache.Count>1500 && !cache.ContainsKey(key))return Task.FromResult<ImageSource?>(null);
-        return cache.GetOrAdd(key,_=>Task.Run(async()=>{await workers.WaitAsync();try{return Read(path);}finally{workers.Release();}}));
+        return cache.GetAsync(key,async()=>{await workers.WaitAsync().ConfigureAwait(false);try{return Read(path);}finally{workers.Release();}});
     }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint PrivateExtractIcons(string file,int index,int width,int height,IntPtr[] icons,uint[] ids,uint count,uint flags);
     internal static ImageSource? Custom(string path)

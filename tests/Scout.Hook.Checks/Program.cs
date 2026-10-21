@@ -11,7 +11,7 @@ internal static class Program
   // and message pump while the creating (UI) thread does not pump messages.
   for(int pass=0;pass<3;pass++)
   {
-   using var key=new Scout.WindowsKey(()=>{});
+   using var key=new Scout.WindowsKey(()=>{},()=>{});
    var thread=(Thread)typeof(Scout.WindowsKey).GetField("thread",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(key)!;
    if(!key.IsRunning||thread==Thread.CurrentThread)throw new Exception("Hooks do not have a dedicated live thread.");
    using var pumped=new ManualResetEventSlim();
@@ -21,6 +21,19 @@ internal static class Program
    if(thread.IsAlive||key.IsRunning)throw new Exception("Hook thread was not released.");
   }
   Console.WriteLine("PASS native hooks: 3 install/pump/dispose cycles on dedicated threads, without UI pumping or generated input.");
+  int requests=0;
+  using(var key=new Scout.WindowsKey(()=>requests++,()=>throw new InvalidOperationException("controlled mask failure")))
+  {
+   key.HandleTap();
+   if(requests!=1||!key.Report.Contains("fallos al evitar Inicio: 1")||!key.Report.Contains("pulsaciones solas: 1"))throw new Exception("Menu-mask failure suppressed activation or was hidden.");
+   Console.WriteLine("PASS rejected Start-menu mask still requests Scout and records the failure without generated input.");
+  }
+  using(var key=new Scout.WindowsKey(()=>throw new InvalidOperationException("controlled dispatch failure"),()=>{}))
+  {
+   key.HandleTap();
+   if(!key.Report.Contains("fallos al solicitar Scout: 1"))throw new Exception("Activation failure was hidden.");
+   Console.WriteLine("PASS activation request failure is isolated and reported without escaping into the hook.");
+  }
   var window=new System.Windows.Window{WindowStyle=System.Windows.WindowStyle.None};
   new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
   try

@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace Scout;
 internal static class ScoutMotion
 {
-    internal static bool Enabled=>SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast;
+    internal static bool Enabled=>SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast&&Application.Current?.TryFindResource("UseAnimations") is not false;
     internal static void Reveal(UIElement element)
     {
         if(!Enabled)return;
@@ -41,6 +41,7 @@ public sealed class MascotView : FrameworkElement
     }
     void MotionChanged(object? sender,PropertyChangedEventArgs args){if(args.PropertyName is "ClientAreaAnimation" or "HighContrast"){StopMotion();ScheduleBlink();}}
     void StopMotion(){blinkTimer.Stop();idleTimer.Stop();BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;}
+    internal void RefreshMotion(){StopMotion();ScheduleBlink();InvalidateVisual();}
     internal void SetColor(string name){bodyBrush=BrandArt.Paint(name);InvalidateVisual();}
     void ScheduleBlink(){if(IsVisible&&ScoutMotion.Enabled){blinkTimer.Interval=TimeSpan.FromMilliseconds(Random.Shared.Next(2400,5200));blinkTimer.Start();}}
     internal void Greet(){if(!IsVisible||!ScoutMotion.Enabled)return;idleTimer.Stop();Look(.8);idleTimer.Start();}

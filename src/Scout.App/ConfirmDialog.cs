@@ -5,10 +5,12 @@ using System.Windows.Media;
 namespace Scout;
 internal static class ConfirmDialog
 {
+    static readonly System.Collections.Generic.HashSet<Window> activeOwners=[];
     internal static bool Ask(Window owner,string message)
     {
-        var dialog=Create(owner,message);
-        return dialog.ShowDialog()==true;
+        if(!activeOwners.Add(owner))return false;
+        try{var dialog=Create(owner,message);return dialog.ShowDialog()==true;}
+        finally{activeOwners.Remove(owner);}
     }
     // Separate construction allows layout and native-composition verification
     // without presenting a modal dialog or executing the requested action.
@@ -24,6 +26,6 @@ internal static class ConfirmDialog
         header.MouseLeftButtonDown+=(_,e)=>{if(e.ChangedButton==MouseButton.Left&&!close.IsMouseOver){dialog.DragMove();e.Handled=true;}};
         panel.Children.Add(new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap,FontSize=15,Margin=new Thickness(0,0,0,22)});
         var row=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(row);
-        var cancel=new Button{Content="Cancelar",IsCancel=true,MinWidth=90};var accept=new Button{Content="Confirmar",MinWidth=90};accept.SetResourceReference(Button.BackgroundProperty,"SelectionBrush");row.Children.Add(cancel);row.Children.Add(accept);accept.Click+=(_,_)=>dialog.DialogResult=true;dialog.Loaded+=(_,_)=>cancel.Focus();return dialog;
+        var cancel=new Button{Content="Cancelar",IsCancel=true,MinWidth=90};cancel.SetResourceReference(FrameworkElement.StyleProperty,"SecondaryButton");var accept=new Button{Content="Confirmar",MinWidth=90};accept.SetResourceReference(FrameworkElement.StyleProperty,"PrimaryButton");row.Children.Add(cancel);row.Children.Add(accept);accept.Click+=(_,_)=>dialog.DialogResult=true;dialog.Loaded+=(_,_)=>cancel.Focus();return dialog;
     }
 }

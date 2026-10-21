@@ -1,6 +1,7 @@
 using Scout.Core;
 using Microsoft.Data.Sqlite;
 using System.Diagnostics;
+if(args.Contains("--repair-empty")){await RepairAttemptChecks.Run();return;}
 var temporary=Path.Combine(Path.GetTempPath(),"ScoutIncremental-"+Guid.NewGuid());Directory.CreateDirectory(temporary);
 var root=Path.Combine(temporary,"watched");Directory.CreateDirectory(root);var db=Path.Combine(temporary,"index.sqlite");int checks=0;
 void Check(bool condition,string message){if(!condition)throw new Exception(message);Console.WriteLine("PASS "+message);checks++;}
@@ -43,6 +44,8 @@ try
     release.Set();await scanning;
     File.WriteAllText(original,"changed_content_with_new_signature");await store.UpdatePathsAsync([original],[root]);
     Check(!store.IsCurrent(originalDocument)&&store.DocumentBodySnapshot(originalDocument) is null,"Metadata change invalidates an in-flight semantic snapshot");
+    int beforeReplacement=vectors.Count();vectors.Reconcile(store.CatalogDocuments());
+    Check(vectors.Count()==beforeReplacement&&vectors.Count()>0,"Concurrent reconciliation retains prior reusable vectors while a live file awaits content extraction");
     Check(store.Search("original").Count==1&&store.Search("searchable").Count==0,"Changed file stays discoverable while stale content is removed");
     await store.IndexAsync([root],null,default);Check(store.Search("changed_content_with_new_signature").Count==1,"Background extraction fills content of incrementally updated names");
     var shortBody=Path.Combine(root,"project-source.txt");var weakBody=Path.Combine(root,"library-symbols.txt");
@@ -67,8 +70,18 @@ try
     Check(store.Search(".pd").All(h=>h.Path!=backupFile),"Extension search does not match an earlier dot in a compound filename");
     var movedAgain=Path.Combine(root,"renamed-folder");Directory.Move(movedFolder,movedAgain);await store.UpdatePathsAsync([movedFolder,movedAgain],[root]);
     Check(store.SearchNames("moved-document").Single().Path==Path.Combine(movedAgain,"inside","moved-document.PDF"),"Renamed directory replaces old descendant paths without waiting for a full scan");
+    var accessRoot=Path.Combine(temporary,"access-budget");Directory.CreateDirectory(accessRoot);
+    var accessIndex=new IndexStore(Path.Combine(temporary,"access-budget.sqlite"));
+    var blocked=Path.Combine(accessRoot,"blocked-results");Directory.CreateDirectory(blocked);
+    for(int index=0;index<105;index++)File.WriteAllText(Path.Combine(blocked,$"alpha-{index:D3}.pdf"),"rank fixture");
+    var visiblePdf=Path.Combine(accessRoot,"alpha_zzz-visible.pdf");File.WriteAllText(visiblePdf,"rank fixture");
+    await accessIndex.UpdatePathsAsync([blocked,visiblePdf],[accessRoot]);
+    Check(accessIndex.Search(".pdf").All(h=>h.Path!=visiblePdf),"blocked-candidate fixture really places over 100 matches before the visible file");
+    accessIndex.ConfigureAccess([accessRoot],[blocked]);
+    Check(accessIndex.Search(".pdf").Any(h=>h.Path==visiblePdf),"extension search streams past more than 100 excluded candidates");
+    Check(accessIndex.Search("alpha").Any(h=>h.Path==visiblePdf),"lexical search streams past excluded candidates before admitting results");
     using(var canceledExtension=new CancellationTokenSource()){canceledExtension.Cancel();bool observed=false;try{store.Search(".pd",null,canceledExtension.Token);}catch(OperationCanceledException){observed=true;}Check(observed,"Extension queries observe cancellation like text queries");}
-    using(var connection=new SqliteConnection("Data Source="+db)){connection.Open();using var command=connection.CreateCommand();command.CommandText="ALTER TABLE files DROP COLUMN body_stamp";command.ExecuteNonQuery();}
+    using(var connection=new SqliteConnection("Data Source="+db)){connection.Open();using var command=connection.CreateCommand();command.CommandText="DROP INDEX IF EXISTS files_body_metadata; DROP TRIGGER IF EXISTS catalog_move_body; ALTER TABLE files DROP COLUMN body_stamp";command.ExecuteNonQuery();}
     using(var connection=new SqliteConnection("Data Source="+db)){connection.Open();using var command=connection.CreateCommand();command.CommandText="DROP INDEX files_extension; ALTER TABLE files DROP COLUMN extension; DROP TRIGGER files_au; CREATE TRIGGER files_au AFTER UPDATE ON files BEGIN INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body); INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body); END";command.ExecuteNonQuery();}
     store=new IndexStore(db);await store.IndexAsync([root],new Inline(p=>last=p),default);
     Check(last.Updated==0&&store.Search("changed_content_with_new_signature").Count==1,"Legacy schema migration preserves bodies and signatures without re-extraction");

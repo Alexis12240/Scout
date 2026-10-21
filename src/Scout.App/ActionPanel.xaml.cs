@@ -31,6 +31,11 @@ public partial class ActionPanel : UserControl
         ScoutMotion.Reveal(this);
     }
     internal void LimitHeight(double height){MaxHeight=height;Choices.MaxHeight=Math.Max(1,height-100);}
+    internal void UseOverlaySurface(bool overlay)
+    {
+        if(overlay)PanelSurface.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");
+        else PanelSurface.Background=Brushes.Transparent;
+    }
     void OutsideClick(object sender,MouseButtonEventArgs e)
     {
         if(!IsMouseOver&&e.OriginalSource is DependencyObject node)
@@ -48,7 +53,7 @@ public partial class ActionPanel : UserControl
         var query=Search.Text.Trim();var filtered=actions.Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
         var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
         var view=new ListCollectionView(matches);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Choices.ItemsSource=view;if(matches.Count>0)Choices.SelectedIndex=0;
-        Heading.Text=matches.Count==0?"No hay acciones que coincidan":panelTitle;
+        Heading.Text=panelTitle;
         if(open)
         {
             owner.ResizeActionPanel(this);

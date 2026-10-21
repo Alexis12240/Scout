@@ -13,7 +13,7 @@ internal static class SystemActions
     internal static async Task<string?> Execute(CommandSpec command,Window owner,WindowTarget previous)
     {
         var id=command.Id;
-        if(id.StartsWith("win:",StringComparison.Ordinal)){Launcher.Open(SettingsCatalog.Target(id));return "Configuración de Windows abierta.";}
+        if(id.StartsWith("win:",StringComparison.Ordinal)){await SystemSettingsLauncher.Open(SettingsCatalog.Target(id),id,owner);return "";}
         if(id=="close-active")
         {
             if(!Native.ValidExternal(previous))throw new InvalidOperationException("No hay una ventana anterior válida. Abre Scout desde otra app con el atajo.");
@@ -83,9 +83,12 @@ internal static class SystemActions
                 "documents"=>Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "desktop-folder"=>Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 _=>throw new InvalidOperationException("Comando desconocido.")};
-            Launcher.Open(target);
+            if(target.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase))await SystemSettingsLauncher.Open(target);
+            else Launcher.Open(target);
         }
-        return "Acción enviada: "+command.Title;
+        // Empty means a successful action whose own visible result is sufficient.
+        // Null means cancellation; keep that distinction for usage history.
+        return "";
     }
     static bool Confirm(Window owner,string message)=>ConfirmDialog.Ask(owner,message);
     static async Task Run(string file,string[] args)

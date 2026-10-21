@@ -7,7 +7,7 @@ public record PdfEvidencePage(int Page,double Width,double Height,IReadOnlyList<
 public static class PdfEvidence
 {
     static string Normalize(string text)=>string.Concat(Ranking.Normalize(text).Where(char.IsLetterOrDigit));
-    public static PdfEvidencePage Locate(string path,string fragment,string query,CancellationToken token)
+    public static PdfEvidencePage Locate(string path,string fragment,string query,CancellationToken token,int? targetPage=null)
     {
         using var pdf=PdfDocument.Open(path);
         var clean=Regex.Replace(fragment,@"\[Página \d+\]", " ");
@@ -16,7 +16,9 @@ public static class PdfEvidence
         var stop=new[]{"una","uno","los","las","del","por","que","con","para","the","and","this"};
         var words=Regex.Matches(query,@"[\p{L}\p{N}]{3,}").Select(m=>Normalize(m.Value)).Where(w=>!stop.Contains(w)).Distinct().Take(12).ToArray();
         int bestScore=0;
-        foreach(var page in pdf.GetPages().Take(500))
+        // Page evidence bypasses the broad lookup cap, including matches after page 500.
+        var pages=targetPage is int requested&&requested>=1&&requested<=pdf.NumberOfPages?new[]{pdf.GetPage(requested)}:pdf.GetPages().Take(500);
+        foreach(var page in pages)
         {
             token.ThrowIfCancellationRequested();
             var text=new StringBuilder();var positions=new List<int>();var letters=page.Letters;
@@ -35,6 +37,6 @@ public static class PdfEvidence
             if(at>=0){prefix=result;prefixPages++;continue;}
             if(ranges.Count>bestScore){bestScore=ranges.Count;lexical=result;}
         }
-        return (prefixPages==1?prefix:lexical)??new PdfEvidencePage(1,1,1,Array.Empty<EvidenceBox>(),"No se pudo ubicar el fragmento; no se inventan resaltados");
+        return (prefixPages==1?prefix:lexical)??new PdfEvidencePage(targetPage is int known&&known>=1&&known<=pdf.NumberOfPages?known:1,1,1,Array.Empty<EvidenceBox>(),"No se pudo ubicar el fragmento; no se inventan resaltados");
     }
 }

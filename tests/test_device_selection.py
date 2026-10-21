@@ -15,6 +15,7 @@ class DeviceSelection(unittest.TestCase):
     def tearDown(self):
         os.environ.pop("SCOUT_DEVICE", None)
         os.environ.pop("SCOUT_PERFORMANCE", None)
+        os.environ.pop("SCOUT_ON_BATTERY", None)
         worker._device = None
         worker._cuda_batch_limit = 4
         worker._calibrated = False
@@ -30,6 +31,26 @@ class DeviceSelection(unittest.TestCase):
 
     def test_auto_keeps_cpu_when_cuda_missing(self):
         self.assertEqual(self.select("auto", False), "cpu")
+
+    def test_auto_on_battery_avoids_cuda_probe_and_keeps_profile(self):
+        os.environ["SCOUT_ON_BATTERY"]="1"
+        original=worker.PROFILE
+        def forbidden():
+            raise AssertionError("No despertar NVIDIA en batería")
+        os.environ["SCOUT_DEVICE"]="auto"
+        self.assertEqual(worker.select_device(SimpleNamespace(cuda=SimpleNamespace(is_available=forbidden))),"cpu")
+        self.assertEqual(worker.PROFILE,original)
+        self.assertIn("batería",worker._device_note)
+
+    def test_manual_cuda_overrides_battery_saving(self):
+        os.environ["SCOUT_ON_BATTERY"]="1"
+        self.assertEqual(self.select("cuda", True), "cuda")
+
+    def test_explicit_cpu_does_not_probe_cuda(self):
+        os.environ["SCOUT_DEVICE"]="cpu"
+        def forbidden():
+            raise AssertionError("CPU no necesita despertar NVIDIA")
+        self.assertEqual(worker.select_device(SimpleNamespace(cuda=SimpleNamespace(is_available=forbidden))),"cpu")
 
     def test_explicit_cpu_is_respected(self):
         self.assertEqual(self.select("cpu", True), "cpu")
@@ -119,9 +140,9 @@ class DeviceSelection(unittest.TestCase):
             return SimpleNamespace(tolist=lambda:[[1.]*worker.LOCK["dimension"]]*len(texts))
         torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None))
         texts=[str(i) for i in range(8)]
-        with patch.dict("sys.modules",{"torch":torch}), patch.object(worker.time,"perf_counter",side_effect=[0,4,5,7]):
+        with patch.dict("sys.modules",{"torch":torch}), patch.object(worker.time,"perf_counter",side_effect=[0,5,6,10,11,14,15,17]):
             result=worker.calibrate_maximum(SimpleNamespace(encode=encode),texts)
-        self.assertEqual(calls,[(tuple(texts[:1]),1),(tuple(texts),4),(tuple(texts),8)])
+        self.assertEqual(calls,[(tuple(texts[:1]),1),(tuple(texts),1),(tuple(texts),2),(tuple(texts),4),(tuple(texts),8)])
         self.assertEqual(result[1],8)
         self.assertEqual(worker._cuda_batch_limit,8)
         self.assertEqual(worker.PROFILE, f"{worker.LOCK['model']}@{worker.LOCK['revision']}|text-f32|{worker.LOCK['dimension']}|3000-350|v1")
@@ -131,7 +152,7 @@ class DeviceSelection(unittest.TestCase):
         os.environ["SCOUT_PERFORMANCE"]="maximum";worker._device="cuda"
         model=SimpleNamespace(encode=lambda texts,**kw:SimpleNamespace(tolist=lambda:[[1.]*256]*len(texts)))
         torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None))
-        with patch.dict("sys.modules",{"torch":torch}),patch.object(worker.time,"perf_counter",side_effect=[0,2,3,7]):
+        with patch.dict("sys.modules",{"torch":torch}),patch.object(worker.time,"perf_counter",side_effect=[0,6,7,11,12,14,15,19]):
             result=worker.calibrate_maximum(model,["sample"]*8)
         self.assertEqual(result[1],4)
         self.assertEqual(worker._cuda_batch_limit,4)
@@ -143,9 +164,9 @@ class DeviceSelection(unittest.TestCase):
             if kw["batch_size"]>2:raise RuntimeError("CUDA out of memory")
             return SimpleNamespace(tolist=lambda:[[1.]*256]*len(texts))
         torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None,empty_cache=lambda:None))
-        with patch.dict("sys.modules",{"torch":torch}):
+        with patch.dict("sys.modules",{"torch":torch}),patch.object(worker.time,"perf_counter",side_effect=[0,5,6,9,10,14]):
             result=worker.calibrate_maximum(SimpleNamespace(encode=encode),["sample"]*8)
-        self.assertEqual(attempts,[1,4,2])
+        self.assertEqual(attempts,[1,1,2,4,2])
         self.assertEqual(result[1],2)
         self.assertEqual(worker._cuda_batch_limit,2)
 
@@ -155,6 +176,21 @@ class DeviceSelection(unittest.TestCase):
         worker._device="cuda";self.assertIsNone(worker.calibrate_maximum(None,["a"]*4))
         os.environ["SCOUT_PERFORMANCE"]="standard"
         self.assertIsNone(worker.calibrate_maximum(None,["a"]*8))
+
+    def test_maximum_can_select_one_without_changing_precision_or_inputs(self):
+        os.environ["SCOUT_PERFORMANCE"]="maximum";worker._device="cuda"
+        calls=[]
+        def encode(texts,**kwargs):
+            calls.append((tuple(texts),kwargs["batch_size"]))
+            return SimpleNamespace(tolist=lambda:[[1.]*256]*len(texts))
+        torch=SimpleNamespace(inference_mode=nullcontext,cuda=SimpleNamespace(synchronize=lambda:None))
+        texts=["mixed-length-"+str(i) for i in range(8)]
+        original=worker.PROFILE
+        with patch.dict("sys.modules",{"torch":torch}),patch.object(worker.time,"perf_counter",side_effect=[0,2,3,6,7,11,12,17]):
+            result=worker.calibrate_maximum(SimpleNamespace(encode=encode),texts)
+        self.assertEqual(result[1],1)
+        self.assertEqual(worker.PROFILE,original)
+        self.assertEqual([entry[0] for entry in calls[1:]],[tuple(texts)]*4)
 
 if __name__ == "__main__":
     unittest.main()

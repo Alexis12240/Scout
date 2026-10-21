@@ -5,16 +5,18 @@ public sealed class PdfRenderQueue
 {
     long requested;
     bool running;
-    public void Request() => requested++;
+    readonly object gate=new();
+    public void Request() { lock(gate) requested++; }
     public bool TryBegin(out long revision)
     {
+        lock(gate) {
         revision=requested;
         if(running)return false;
-        running=true;return true;
+        running=true;return true; }
     }
     public bool Complete(long revision)
     {
-        running=false;return revision!=requested;
+        lock(gate) { running=false;return revision!=requested; }
     }
-    public bool IsCurrent(long revision)=>revision==requested;
+    public bool IsCurrent(long revision){lock(gate)return revision==requested;}
 }

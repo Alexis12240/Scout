@@ -5,6 +5,7 @@ public static class Ranking
 {
     public static string Normalize(string text)
     {
+        if(System.Text.Ascii.IsValid(text))return text.ToLowerInvariant();
         var output=new StringBuilder();
         foreach(var c in text.Normalize(NormalizationForm.FormD))
             if(CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)output.Append(char.ToLowerInvariant(c));
@@ -29,7 +30,8 @@ public static class Ranking
         score-=AuxiliaryPenalty(name);
         return score+Math.Min(uses,20)*8-Math.Min(title.Length,100);
     }
-    internal static int AuxiliaryPenalty(string normalizedTitle)=>new[]{"activate ","deactivate ","uninstall","desinstalar","activation","documentation","release notes"}.Any(normalizedTitle.Contains)?650:0;
+    static readonly string[] AuxiliaryNames=["activate ","deactivate ","uninstall","desinstalar","activation","documentation","release notes"];
+    internal static int AuxiliaryPenalty(string normalizedTitle)=>AuxiliaryNames.Any(normalizedTitle.Contains)?650:0;
     static bool FuzzyPrefix(string word,string query)
     {
         if(word.Length<query.Length||word[0]!=query[0])return false;
@@ -76,9 +78,9 @@ public static class CommandCatalog
             new("downloads","Descargas","Carpetas","\uE896","Abrir carpeta Descargas.","downloads"),
             new("documents","Documentos","Carpetas","\uE8A5","Abrir carpeta Documentos.","documents"),
             new("desktop-folder","Carpeta Escritorio","Carpetas","\uE8B7","Abrir carpeta Escritorio.","desktop folder"),
-            new("scout-folders","Carpetas de proyectos","Scout","\uE8B7","Elegir qué carpetas indexar.","projects index folders"),
-            new("scout-index","Actualizar índice","Scout","\uE72C","Reanudar y revisar cambios.","refresh index"),
-            new("scout-pause","Pausar indexación","Scout","\uE769","Pausa también las actualizaciones automáticas.","pause indexing"),
+            new("scout-folders","Carpetas de proyectos","Scout","\uE8B7","Elegir qué carpetas indexar.","projects index folders carpetas proyectos scout"),
+            new("scout-index","Actualizar índice","Scout","\uE72C","Reanudar y revisar cambios.","refresh index actualizar indice scout"),
+            new("scout-pause","Pausar indexación","Scout","\uE769","Pausa también las actualizaciones automáticas.","pause indexing pausar indice indexacion scout"),
             new("scout-exit","Salir de Scout","Scout","\uE8BB","Cierra Scout y libera el atajo.","quit scout exit",true)
         };
         foreach(var percent in new[]{0,25,50,75,100})
@@ -87,6 +89,6 @@ public static class CommandCatalog
             list.Add(new($"brightness-{percent}",$"Brillo al {percent}%","Pantalla","\uE706","Compatible con pantallas que expongan control de brillo WMI.",$"brightness {percent}"));
         list.AddRange(SettingsCatalog.Commands);
         list.AddRange(ScoutActions.All);
-        return list;
+        return list.Select(c=>c with{Aliases=c.Aliases+" "+ActionLanguageCatalog.Aliases(c.Id)}).ToList();
     }
 }

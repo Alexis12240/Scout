@@ -1,41 +1,23 @@
-# Scout 0.11.1 · Windows x64
+# Scout CORE01 · Windows x64
 
-Nueva revisión de búsqueda, visores, navegación interna, almacenamiento, semántica e instalación. Incluye fuentes y ejecutables. El alcance acordado está en `docs/OBJETIVOS_0_11_1.md`; el estado real de pruebas y las limitaciones están en `docs/VALIDACION_0_11_1.md`.
+El desarrollo vigente está en este árbol. Lee [Estado actual y pendientes](docs/ESTADO_ACTUAL.md) para continuar: centraliza la operación, el cierre de CORE01 y la clasificación de los documentos históricos.
 
-## Actualizar
+CORE01 sigue abierto. El último balance estimó un 60% de entrega funcional; es una estimación de ingeniería, no una tasa de búsquedas correctas. Transparencia, ranking, aceptación multimedia, continuidad y distribución conservan pendientes.
 
-1. Sal de Scout desde la bandeja; cerrar la ventana solo lo oculta.
-2. Extrae el ZIP completo y abre **ScoutSetup-0.11.1.exe**.
-3. Conserva la opción inicial **Actualizar solo Scout; conservar semántica sin cambios** si tu entorno ya funciona. No necesita reinstalar CUDA ni descargar otra vez el modelo.
-4. CPU/NVIDIA son opciones para preparar o comprobar componentes. Reparar comprueba por separado PyTorch y las bibliotecas para evitar reemplazar un componente sano.
+## Ejecutar y compilar
 
-Se conservan preferencias, favoritos, índices, entorno semántico y posiciones de lectura en `%LOCALAPPDATA%\Scout`. La aplicación se instala en `%LOCALAPPDATA%\Programs\Scout`. Los modelos permanecen en la caché de Hugging Face configurada. El instalador sigue sin firma de editor.
+- Candidata cotidiana actual: `candidates/core01/Scout.exe`, con datos en `%LOCALAPPDATA%\Scout`.
+- Prueba aislada: `powershell -NoProfile -File tools/Start-Core01.ps1`. Usa `.evaluation/core01-data`; sus preferencias e índices son distintos.
+- Publicar candidata: `powershell -NoProfile -File tools/Build-Core01.ps1`.
+- Generar instalador: `powershell -NoProfile -File tools/Build-Core01Installer.ps1`.
 
-## Correcciones de esta revisión
+Antes de publicar, salir desde la bandeja y esperar el cierre de los workers. Respaldar las bases cerradas antes de probar migraciones con datos habituales. No borrar índices, modelos ni checkpoints para cambios de documentación, interfaz o ranking.
 
-Arranque del índice y accesos en segundo plano; ajustes desde barra vacía; favoritos Fijados/Frecuentes con historial; ficha automática solo en archivos; zoom PDF con Ctrl+rueda y compatibilidad de touchpad; menos coincidencias irrelevantes y desglose individual SQLite/WAL. Páginas internas sin buscador ni pie anterior.
+## Documentos de referencia
 
-Para continuar con inspección directa en la computadora, ver `docs/CONTINUAR_EN_PC.md`. El borde blanco sigue pendiente de diagnóstico nativo.
+- [Estado vigente y lista de cierre](docs/ESTADO_ACTUAL.md).
+- [Balance del alcance](docs/CORE01_BALANCE_2026-10-21.md).
+- [Evidencia inicial de implementación](docs/CORE01_IMPLEMENTACION_2026-10-20.md), con secciones históricas señaladas desde Estado actual.
+- [LEEME original 0.11.1](docs/historico/LEEME_0_11_1.md), conservado como historial. Sus enlaces relativos corresponden a su ubicación original.
 
-## Cambios principales
-
-- Alias de aplicaciones: `vs code`, `vscode`, `pwsh`, etc.; diferencia Visual Studio Code del IDE Visual Studio y admite pequeños errores de escritura. Amplía descubrimiento por App Paths.
-- Extensiones parciales `.p`→`.pd`→`.pdf`, sin reextraer documentos para migrar el índice. Llegadas de carpetas completas también incorporan sus descendientes por la vía rápida.
-- Seleccionar un archivo muestra una ficha ligera con miniatura, datos y fragmento. Espacio/Ampliar abre el visor ancho dentro de Scout. Volver conserva consulta, selección e instancia del visor.
-- PDF: scroll continuo, salto de página, miniaturas/marcadores existentes, tamaño explícito de imagen, cancelación y conservación del raster durante cambios de zoom. Vídeo al ampliar inicia silenciado y se pausa al salir, conservando posición.
-- Ajustes, carpetas, favoritos y estado dentro de Scout. Ctrl+K usa un panel interno con filtro por palabras y teclado. Los selectores de archivo/carpeta siguen siendo del sistema.
-- Tema de pestañas coherente, aparición breve, mascota con mirada más visible, ojos alargados y saludo. Respeta animaciones reducidas; el icono de Windows permanece estático.
-- Almacenamiento muestra aplicación, entorno, modelos, índices con WAL y cachés. Presenta la caché compartida de Hugging Face aparte. Es una medición de tamaños lógicos, no del espacio físico asignado ni de todos los runtimes compartidos del sistema.
-- Documentos largos: primera tanda de 30 fragmentos de texto, después otros archivos y finalmente continuación. Los avances se conservan; el documento se publica por significado al completar su guardado atómico. No equivale a 30 páginas y no amplía el límite de extracción PDF de 500 páginas.
-- Semántica mantiene modelo, revisión, FP32 y 256 dimensiones. Reutiliza contenido idéntico, prepara la siguiente lectura y evita cargar todos los fragmentos de texto en cada consulta vectorial. Modo Equilibrado solicita lotes mayores; CUDA intenta hasta cuatro textos y reduce a dos/uno ante falta de memoria. Económico mantiene una solicitud por vez.
-- Asistente con etapas y reparación por componente, sin abrir el VBS del preparador en el flujo normal.
-
-## Lo que debes probar en Windows
-
-Compilar no demuestra el aspecto final: transparencias, borde superior, monitores, iconos anclados, tecla Windows, PDF nativo, códecs y CUDA requieren pruebas reales. No se promete que un archivo nuevo tenga embeddings inmediatamente: aparece por nombre primero; la tarea semántica se inicia/reanuda con su acción.
-
-El backend nativo llama.cpp cuantizado sigue en evaluación: no se cambia automáticamente ni se mezclan sus vectores con el índice FP32. Tampoco se incorpora todavía semántica de imágenes/audio/vídeo u OCR. Google se mantiene integrado; su inicio de sesión puede requerir el navegador habitual por restricciones del proveedor.
-
-## Compilar
-
-.NET SDK 10: `COMPILAR.ps1`. NSIS 3: `COMPILAR_INSTALADOR.ps1`. Los archivos CMD/VBS son alternativas técnicas, no el camino del asistente principal. Dependencias y licencias en `docs/DEPENDENCIAS.md` y `docs/licenses`.
+La ejecución actual utiliza worker nativo; las instrucciones históricas de Python/PyTorch no describen el camino principal de CORE01. Las herramientas de evaluación y algunos runtimes de `.evaluation` siguen activos: no tratar toda esa carpeta como basura temporal. La distribución autosuficiente continúa abierta.

@@ -1,0 +1,247 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Data.Sqlite;
+
+namespace Scout.Core;
+
+/// <summary>
+/// Optional exact-input cache. Document ownership/checkpoints remain in SemanticStore.
+/// Find is read-only by default. Bounded deferred access records are flushed by Put;
+/// this makes retention approximate LRU without adding a second pipeline writer.
+/// MaxBytes bounds charged logical payload, not SQLite page/WAL file size.
+/// </summary>
+public sealed class SemanticEmbeddingCache
+{
+    const int RowOverhead=128,TouchLimit=1024;
+    static readonly UTF8Encoding Utf8=new(false,true);
+    readonly string database;
+    readonly object touchGate=new();
+    readonly Dictionary<Key,long> touches=[];
+    long touchSequence,hits,misses,writes,evictions;
+    readonly record struct Key(string Profile,int Dimension,string Hash);
+    sealed record Prepared(int Index,string Input,byte[] Bytes,Key Key,long Charge);
+    sealed record Stored(Prepared Input,byte[] Vector,byte[] Checksum);
+    public long MaxBytes{get;}
+    // Database identity, shared by wrappers; distinct libraries stay isolated.
+    public string ScopeIdentity=>OperatingSystem.IsWindows()?database.ToUpperInvariant():database;
+    public long Hits=>Interlocked.Read(ref hits);
+    public long Misses=>Interlocked.Read(ref misses);
+    public long Writes=>Interlocked.Read(ref writes);
+    public long Evictions=>Interlocked.Read(ref evictions);
+    public long EstimatedBytes=>ReadState("used_bytes");
+    public long EntryCount=>ReadState("entry_count");
+
+    public SemanticEmbeddingCache(string database,long maxBytes=64L*1024*1024)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        if(maxBytes<0)throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        this.database=Path.GetFullPath(database);MaxBytes=maxBytes;
+        Directory.CreateDirectory(Path.GetDirectoryName(this.database)!);
+        using var db=Open();using var tx=db.BeginTransaction();
+        using(var command=db.CreateCommand())
+        {
+            command.Transaction=tx;
+            command.CommandText="""
+                CREATE TABLE IF NOT EXISTS semantic_embedding_cache(
+                    profile TEXT COLLATE BINARY NOT NULL,dimension INTEGER NOT NULL,
+                    input_hash TEXT COLLATE BINARY NOT NULL,input_bytes BLOB NOT NULL,
+                    vector BLOB NOT NULL,vector_hash BLOB NOT NULL,
+                    charged_bytes INTEGER NOT NULL CHECK(charged_bytes>=0),last_used INTEGER NOT NULL,
+                    PRIMARY KEY(profile,dimension,input_hash));
+                CREATE INDEX IF NOT EXISTS semantic_embedding_cache_lru ON semantic_embedding_cache(last_used);
+                CREATE TABLE IF NOT EXISTS semantic_embedding_cache_state(
+                    id INTEGER PRIMARY KEY CHECK(id=1),used_bytes INTEGER NOT NULL CHECK(used_bytes>=0),
+                    entry_count INTEGER NOT NULL CHECK(entry_count>=0),clock INTEGER NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS semantic_embedding_cache_added AFTER INSERT ON semantic_embedding_cache BEGIN
+                    UPDATE semantic_embedding_cache_state SET used_bytes=used_bytes+NEW.charged_bytes,entry_count=entry_count+1 WHERE id=1;
+                END;
+                CREATE TRIGGER IF NOT EXISTS semantic_embedding_cache_removed AFTER DELETE ON semantic_embedding_cache BEGIN
+                    UPDATE semantic_embedding_cache_state SET used_bytes=used_bytes-OLD.charged_bytes,entry_count=entry_count-1 WHERE id=1;
+                END;
+                CREATE TRIGGER IF NOT EXISTS semantic_embedding_cache_resized AFTER UPDATE OF charged_bytes ON semantic_embedding_cache BEGIN
+                    UPDATE semantic_embedding_cache_state SET used_bytes=used_bytes-OLD.charged_bytes+NEW.charged_bytes WHERE id=1;
+                END;
+                """;
+            command.ExecuteNonQuery();
+            command.CommandText="SELECT COUNT(*) FROM semantic_embedding_cache_state WHERE id=1";
+            if(Convert.ToInt64(command.ExecuteScalar())==0)
+            {
+                command.CommandText="INSERT INTO semantic_embedding_cache_state SELECT 1,COALESCE(SUM(charged_bytes),0),COUNT(*),COALESCE(MAX(last_used),0) FROM semantic_embedding_cache";
+                command.ExecuteNonQuery();
+            }
+        }
+        // Constructor-only schema/state initialization. No semantic document table is read.
+        long removed=Evict(db,tx,CancellationToken.None);tx.Commit();Interlocked.Add(ref evictions,removed);
+    }
+
+    SqliteConnection Open(bool readOnly=false)
+    {
+        var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate,DefaultTimeout=2}.ToString());
+        db.Open();return db;
+    }
+    long ReadState(string column)
+    {
+        using var db=Open(true);using var command=db.CreateCommand();
+        command.CommandText="SELECT "+column+" FROM semantic_embedding_cache_state WHERE id=1";
+        return Convert.ToInt64(command.ExecuteScalar());
+    }
+    static void ValidateIdentity(string profile,int dimension)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        if(dimension<=0||dimension>int.MaxValue/sizeof(float))throw new ArgumentOutOfRangeException(nameof(dimension));
+        _=Utf8.GetByteCount(profile);
+    }
+    Prepared? Prepare(string profile,int dimension,string input,int index)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        int bytes;
+        // The legacy character chunker can split a valid surrogate pair. Do not
+        // turn that into U+FFFD in the cache key or abort the existing inference
+        // path: malformed input is simply not cacheable under exact UTF-8 identity.
+        try{bytes=Utf8.GetByteCount(input);}catch(EncoderFallbackException){return null;}
+        long charge=checked((long)bytes+Utf8.GetByteCount(profile)+(long)dimension*sizeof(float)+RowOverhead);
+        if(charge>MaxBytes)return null;
+        var encoded=Utf8.GetBytes(input);
+        return new(index,input,encoded,new(profile,dimension,Convert.ToHexString(SHA256.HashData(encoded))),charge);
+    }
+    void Remember(Key key)
+    {
+        lock(touchGate)
+        {
+            if(touches.ContainsKey(key)||touches.Count<TouchLimit)touches[key]=++touchSequence;
+        }
+    }
+    Key[] TakeTouches()
+    {
+        lock(touchGate){var result=touches.OrderBy(pair=>pair.Value).Select(pair=>pair.Key).ToArray();touches.Clear();return result;}
+    }
+
+    public Dictionary<int,float[]> Find(string profile,int dimension,IReadOnlyList<string> inputs,CancellationToken token,bool touch=false)
+    {
+        ValidateIdentity(profile,dimension);ArgumentNullException.ThrowIfNull(inputs);token.ThrowIfCancellationRequested();
+        var prepared=new List<Prepared>();
+        for(int index=0;index<inputs.Count;index++){token.ThrowIfCancellationRequested();var input=Prepare(profile,dimension,inputs[index],index);if(input is not null)prepared.Add(input);}
+        var found=new Dictionary<int,float[]>();
+        if(prepared.Count>0)
+        {
+            using var db=Open(true);using var tx=db.BeginTransaction(deferred:true);using var command=db.CreateCommand();command.Transaction=tx;
+            command.CommandText="""
+                SELECT input_bytes,vector,vector_hash FROM semantic_embedding_cache
+                WHERE profile=$p AND dimension=$d AND input_hash=$h
+                  AND typeof(input_bytes)='blob' AND length(input_bytes)=$inputSize
+                  AND typeof(vector)='blob' AND length(vector)=$vectorSize
+                  AND typeof(vector_hash)='blob' AND length(vector_hash)=32
+                """;
+            command.Parameters.Add("$p",SqliteType.Text);command.Parameters.Add("$d",SqliteType.Integer);command.Parameters.Add("$h",SqliteType.Text);
+            command.Parameters.Add("$inputSize",SqliteType.Integer);command.Parameters.AddWithValue("$vectorSize",(long)dimension*sizeof(float));command.Prepare();
+            foreach(var group in prepared.GroupBy(input=>input.Key))
+            {
+                token.ThrowIfCancellationRequested();var input=group.First();SetKey(command,input.Key);command.Parameters["$inputSize"].Value=input.Bytes.Length;
+                using var row=command.ExecuteReader();
+                if(!row.Read()||row.GetValue(0) is not byte[] storedInput||!storedInput.AsSpan().SequenceEqual(input.Bytes)||row.GetValue(1) is not byte[] bytes||row.GetValue(2) is not byte[] checksum||!SHA256.HashData(bytes).AsSpan().SequenceEqual(checksum))continue;
+                var vector=Decode(bytes,dimension);if(vector is null)continue;
+                // Hash collisions are misses, including duplicates grouped by the digest.
+                foreach(var duplicate in group)if(duplicate.Bytes.AsSpan().SequenceEqual(storedInput))found.Add(duplicate.Index,(float[])vector.Clone());
+                Remember(input.Key);
+            }
+            token.ThrowIfCancellationRequested();tx.Commit();
+        }
+        token.ThrowIfCancellationRequested();
+        if(touch)FlushTouches(token);
+        Interlocked.Add(ref hits,found.Count);Interlocked.Add(ref misses,inputs.Count-found.Count);
+        return found;
+    }
+
+    public void Put(string profile,int dimension,IReadOnlyList<string> inputs,IReadOnlyList<float[]> vectors,CancellationToken token)
+    {
+        ValidateIdentity(profile,dimension);ArgumentNullException.ThrowIfNull(inputs);ArgumentNullException.ThrowIfNull(vectors);token.ThrowIfCancellationRequested();
+        if(inputs.Count!=vectors.Count)throw new ArgumentException("Input/vector counts differ.");
+        // Snapshot and validate every vector, including oversized/duplicate inputs,
+        // before beginning a transaction. Invalid batches never partially populate cache.
+        var ready=new Dictionary<Key,Stored>();
+        for(int index=0;index<inputs.Count;index++)
+        {
+            token.ThrowIfCancellationRequested();var input=Prepare(profile,dimension,inputs[index],index);
+            var bytes=Encode(vectors[index],dimension);
+            if(input is not null&&!ready.ContainsKey(input.Key))ready.Add(input.Key,new(input,bytes,SHA256.HashData(bytes)));
+        }
+        token.ThrowIfCancellationRequested();var deferred=TakeTouches();
+        if(ready.Count==0&&deferred.Length==0)return;
+        using var db=Open();using var tx=db.BeginTransaction();
+        try
+        {
+            long clock=Clock(db,tx);ApplyTouches(db,tx,deferred,ref clock,token);
+            using var command=db.CreateCommand();command.Transaction=tx;
+            command.CommandText="""
+                INSERT INTO semantic_embedding_cache(profile,dimension,input_hash,input_bytes,vector,vector_hash,charged_bytes,last_used)
+                VALUES($p,$d,$h,$input,$vector,$checksum,$charge,$used)
+                ON CONFLICT(profile,dimension,input_hash) DO UPDATE SET input_bytes=excluded.input_bytes,vector=excluded.vector,
+                    vector_hash=excluded.vector_hash,charged_bytes=excluded.charged_bytes,last_used=excluded.last_used;
+                """;
+            command.Parameters.Add("$p",SqliteType.Text);command.Parameters.Add("$d",SqliteType.Integer);command.Parameters.Add("$h",SqliteType.Text);
+            command.Parameters.Add("$input",SqliteType.Blob);command.Parameters.Add("$vector",SqliteType.Blob);command.Parameters.Add("$checksum",SqliteType.Blob);command.Parameters.Add("$charge",SqliteType.Integer);command.Parameters.Add("$used",SqliteType.Integer);command.Prepare();
+            foreach(var stored in ready.Values)
+            {
+                token.ThrowIfCancellationRequested();SetKey(command,stored.Input.Key);
+                command.Parameters["$input"].Value=stored.Input.Bytes;command.Parameters["$vector"].Value=stored.Vector;command.Parameters["$checksum"].Value=stored.Checksum;
+                command.Parameters["$charge"].Value=stored.Input.Charge;command.Parameters["$used"].Value=checked(++clock);command.ExecuteNonQuery();
+            }
+            SaveClock(db,tx,clock);long removed=Evict(db,tx,token);token.ThrowIfCancellationRequested();tx.Commit();
+            Interlocked.Add(ref writes,ready.Count);Interlocked.Add(ref evictions,removed);
+        }
+        catch{foreach(var key in deferred)Remember(key);throw;}
+    }
+
+    void FlushTouches(CancellationToken token)
+    {
+        var deferred=TakeTouches();if(deferred.Length==0)return;
+        using var db=Open();using var tx=db.BeginTransaction();
+        try{long clock=Clock(db,tx);ApplyTouches(db,tx,deferred,ref clock,token);SaveClock(db,tx,clock);token.ThrowIfCancellationRequested();tx.Commit();}
+        catch{foreach(var key in deferred)Remember(key);throw;}
+    }
+    static void SetKey(SqliteCommand command,Key key)
+    {command.Parameters["$p"].Value=key.Profile;command.Parameters["$d"].Value=key.Dimension;command.Parameters["$h"].Value=key.Hash;}
+    static long Clock(SqliteConnection db,SqliteTransaction tx)
+    {using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="SELECT clock FROM semantic_embedding_cache_state WHERE id=1";return Convert.ToInt64(c.ExecuteScalar());}
+    static void SaveClock(SqliteConnection db,SqliteTransaction tx,long clock)
+    {using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="UPDATE semantic_embedding_cache_state SET clock=$clock WHERE id=1";c.Parameters.AddWithValue("$clock",clock);c.ExecuteNonQuery();}
+    static void ApplyTouches(SqliteConnection db,SqliteTransaction tx,Key[] keys,ref long clock,CancellationToken token)
+    {
+        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="UPDATE semantic_embedding_cache SET last_used=$used WHERE profile=$p AND dimension=$d AND input_hash=$h";
+        c.Parameters.Add("$used",SqliteType.Integer);c.Parameters.Add("$p",SqliteType.Text);c.Parameters.Add("$d",SqliteType.Integer);c.Parameters.Add("$h",SqliteType.Text);c.Prepare();
+        foreach(var key in keys){token.ThrowIfCancellationRequested();SetKey(c,key);c.Parameters["$used"].Value=checked(++clock);c.ExecuteNonQuery();}
+    }
+    long Evict(SqliteConnection db,SqliteTransaction tx,CancellationToken token)
+    {
+        using var state=db.CreateCommand();state.Transaction=tx;state.CommandText="SELECT used_bytes FROM semantic_embedding_cache_state WHERE id=1";
+        long used=Convert.ToInt64(state.ExecuteScalar()),removed=0;
+        using var oldest=db.CreateCommand();oldest.Transaction=tx;oldest.CommandText="SELECT profile,dimension,input_hash,charged_bytes FROM semantic_embedding_cache ORDER BY last_used,profile,dimension,input_hash LIMIT 128";
+        using var delete=db.CreateCommand();delete.Transaction=tx;delete.CommandText="DELETE FROM semantic_embedding_cache WHERE profile=$p AND dimension=$d AND input_hash=$h";
+        delete.Parameters.Add("$p",SqliteType.Text);delete.Parameters.Add("$d",SqliteType.Integer);delete.Parameters.Add("$h",SqliteType.Text);delete.Prepare();
+        while(used>MaxBytes)
+        {
+            token.ThrowIfCancellationRequested();var victims=new List<(Key Key,long Charge)>();
+            using(var rows=oldest.ExecuteReader())while(rows.Read())victims.Add((new(rows.GetString(0),rows.GetInt32(1),rows.GetString(2)),rows.GetInt64(3)));
+            if(victims.Count==0)throw new InvalidDataException("Cache byte accounting is inconsistent.");
+            foreach(var victim in victims)
+            {if(used<=MaxBytes)break;token.ThrowIfCancellationRequested();SetKey(delete,victim.Key);delete.ExecuteNonQuery();used-=victim.Charge;removed++;}
+        }
+        return removed;
+    }
+    static byte[] Encode(float[] vector,int dimension)
+    {
+        ArgumentNullException.ThrowIfNull(vector);if(vector.Length!=dimension)throw new ArgumentException("Embedding dimension differs.");
+        var bytes=new byte[checked(dimension*sizeof(float))];double norm=0;
+        for(int index=0;index<vector.Length;index++)
+        {float value=vector[index];if(!float.IsFinite(value))throw new ArgumentException("Embedding is not finite.");norm+=(double)value*value;BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(index*4,4),BitConverter.SingleToInt32Bits(value));}
+        if(norm<1e-24)throw new ArgumentException("Embedding is zero or too small.");return bytes;
+    }
+    static float[]? Decode(byte[] bytes,int dimension)
+    {
+        if(bytes.Length!=(long)dimension*sizeof(float))return null;var result=new float[dimension];double norm=0;
+        for(int index=0;index<dimension;index++)
+        {float value=BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(index*4,4)));if(!float.IsFinite(value))return null;result[index]=value;norm+=(double)value*value;}
+        return norm<1e-24?null:result;
+    }
+}

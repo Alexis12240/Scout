@@ -23,11 +23,11 @@ def calibrate_maximum(model, texts):
             or os.environ.get("SCOUT_PERFORMANCE") != "maximum"):
         return None
     import torch
-    print(json.dumps({"event":"Calibrando Máximo rendimiento · comparando lotes 4 y 8"}), flush=True)
+    print(json.dumps({"event":"Calibrando Máximo rendimiento · comparando lotes 1, 2, 4 y 8"}), flush=True)
     # Warm up without attributing model/kernel initialization to a candidate.
     encode_batch(model, texts[:1])
     samples = []
-    for requested in (4, 8):
+    for requested in (1, 2, 4, 8):
         _cuda_batch_limit = requested
         torch.cuda.synchronize()
         start = time.perf_counter()
@@ -74,11 +74,14 @@ def select_device(torch):
     requested = os.environ.get("SCOUT_DEVICE", "auto").lower()
     if requested not in ("auto", "cpu", "cuda"):
         raise ValueError("Dispositivo desconocido")
-    available = torch.cuda.is_available()
+    # Avoid even probing CUDA when CPU is explicit or Auto is on battery. A
+    # power-policy transition restarts this worker between completed requests.
+    saving = requested == "auto" and os.environ.get("SCOUT_ON_BATTERY", "0") == "1"
+    available = False if requested == "cpu" or saving else torch.cuda.is_available()
     if requested == "cuda" and not available:
         raise RuntimeError("CUDA no disponible. Prepara GPU NVIDIA en el instalador y verifica el controlador, o selecciona Auto/CPU.")
     _device = "cuda" if available and requested != "cpu" else "cpu"
-    _device_note = "CUDA NVIDIA FP32" if _device == "cuda" else "CPU (seleccionada o sin CUDA compatible instalada)"
+    _device_note = "CUDA NVIDIA FP32" if _device == "cuda" else "CPU (Auto en batería)" if saving else "CPU (seleccionada o sin CUDA compatible instalada)"
     return _device
 
 def info():

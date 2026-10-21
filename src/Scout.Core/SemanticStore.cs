@@ -1,41 +1,115 @@
 using Microsoft.Data.Sqlite;
+using System.Numerics;
+using System.Diagnostics;
 namespace Scout.Core;
-public record IndexedDocument(string Path,string Title,string Root,long Stamp,long Bytes,int Characters=0);
+public record IndexedDocument(string Path,string Title,string Root,long Stamp,long Bytes,int Characters=0,int ContentVersion=0,int RevisionEpoch=0);
 public record SemanticHit(Hit Hit,float Score);
+public sealed record SemanticSearchTiming(double SnapshotMs,double ScoringMs,double SortingMs,double AccessMs,double DetailsMs,int AccessChecks,int DocumentsScored,bool SnapshotReused,bool SnapshotRefreshed=false);
+public sealed record SemanticSnapshotTiming(double RevisionMs,double DocumentCountMs,double VectorCountMs,double MetadataMs,double VectorsMs);
 public static class SemanticMath
 {
     public static IReadOnlyList<string> Chunks(string text,int size=3000,int overlap=350)
     {
         if(size<=overlap || overlap<0)throw new ArgumentException("Invalid chunk configuration");
         var chunks=new List<string>();
-        for(int offset=0;offset<text.Length;offset+=size-overlap)
-        {var length=Math.Min(size,text.Length-offset);chunks.Add(text.Substring(offset,length));if(offset+length==text.Length)break;}
+        for(int offset=0;offset<text.Length;)
+        {
+            int end=offset+Math.Min(size,text.Length-offset);
+            if(end<text.Length&&char.IsHighSurrogate(text[end-1])&&char.IsLowSurrogate(text[end]))end+=end-offset==1?1:-1;
+            chunks.Add(text.Substring(offset,end-offset));if(end==text.Length)break;
+            int next=offset+size-overlap;
+            if(next<text.Length&&char.IsLowSurrogate(text[next])&&char.IsHighSurrogate(text[next-1]))next+=next-1>offset?-1:1;
+            offset=next;
+        }
         return chunks;
     }
     public static float[] Normalize(float[] vector,int dimension)
     {
-        if(vector.Length!=dimension || vector.Any(v=>!float.IsFinite(v)))throw new ArgumentException("Dimensión o valores de vector inválidos.");
-        var norm=Math.Sqrt(vector.Sum(v=>(double)v*v));if(norm<1e-12)throw new ArgumentException("Vector nulo.");
-        return vector.Select(v=>(float)(v/norm)).ToArray();
+        ArgumentNullException.ThrowIfNull(vector);
+        if(vector.Length!=dimension)throw new ArgumentException("Dimensión de vector inválida.");
+        double squaredNorm=0;
+        foreach(float value in vector)
+        {
+            if(!float.IsFinite(value))throw new ArgumentException("Vector no finito.");
+            squaredNorm+=(double)value*value;
+        }
+        double norm=Math.Sqrt(squaredNorm);
+        if(norm<1e-12||!double.IsFinite(norm))throw new ArgumentException("Vector nulo o inválido.");
+        var result=new float[dimension];
+        for(int index=0;index<dimension;index++)result[index]=(float)(vector[index]/norm);
+        return result;
     }
-    public static float Dot(float[] a,float[] b)
+    public static float Dot(float[] a,float[] b)=>DotSpan(a,b);
+    internal static float DotSpan(ReadOnlySpan<float> a,ReadOnlySpan<float> b)
+    {
+        if(a.Length!=b.Length)throw new ArgumentException("Dimensiones incompatibles.");
+        if(!Vector.IsHardwareAccelerated||a.Length<Vector<float>.Count){double scalar=0;for(int n=0;n<a.Length;n++)scalar+=(double)a[n]*b[n];return (float)scalar;}
+        // Widen before multiplication: unlike a float dot product, each product and
+        // partial sum retains double precision. Reduction order can still differ.
+        var lowSum=Vector<double>.Zero;var highSum=Vector<double>.Zero;int i=0;
+        for(;i<=a.Length-Vector<float>.Count;i+=Vector<float>.Count)
+        {
+            Vector.Widen(new Vector<float>(a.Slice(i)),out Vector<double> al,out Vector<double> ah);
+            Vector.Widen(new Vector<float>(b.Slice(i)),out Vector<double> bl,out Vector<double> bh);
+            lowSum+=al*bl;highSum+=ah*bh;
+        }
+        double score=Vector.Sum(lowSum)+Vector.Sum(highSum);
+        for(;i<a.Length;i++)score+=(double)a[i]*b[i];return (float)score;
+    }
+    public static float DotScalar(float[] a,float[] b)
     {if(a.Length!=b.Length)throw new ArgumentException("Dimensiones incompatibles.");double score=0;for(int i=0;i<a.Length;i++)score+=(double)a[i]*b[i];return (float)score;}
 }
-public sealed class SemanticStore
+public sealed partial class SemanticStore
 {
     readonly string database;
-    public SemanticStore(string path)
+    readonly bool readOnly;
+    readonly long searchCacheBudget;
+    readonly SemaphoreSlim searchGate=new(1);
+    SearchSnapshot? searchSnapshot;
+    long snapshotBuilds,snapshotHits;
+    public (long SnapshotBuilds,long SnapshotBytes,long CacheHits) SearchCacheState
+    {get{searchGate.Wait();try{return(snapshotBuilds,searchSnapshot?.Bytes??0,snapshotHits);}finally{searchGate.Release();}}}
+    public void ClearSearchCache(){searchGate.Wait();try{searchSnapshot=null;}finally{searchGate.Release();}}
+    public SemanticSearchTiming? LastSearchTiming {get;private set;}
+    public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}
+    public SemanticStore(string path,long searchCacheBytes=384L*1024*1024):this(path,searchCacheBytes,false){}
+    public SemanticStore(string path,bool readOnly):this(path,384L*1024*1024,readOnly){}
+    SemanticStore(string path,long searchCacheBytes,bool readOnly)
     {
-        database=path;Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
+        if(searchCacheBytes<0)throw new ArgumentOutOfRangeException(nameof(searchCacheBytes));
+        this.readOnly=readOnly;searchCacheBudget=searchCacheBytes;database=path;
+        if(readOnly)return;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
         using var db=Open();using var c=db.CreateCommand();
         c.CommandText="""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS semantic_pending(path TEXT COLLATE NOCASE,signature TEXT,profile TEXT,ordinal INTEGER,vector BLOB,PRIMARY KEY(path,signature,profile,ordinal));
+            CREATE TABLE IF NOT EXISTS semantic_pending_input(path TEXT COLLATE NOCASE,signature TEXT,profile TEXT,ordinal INTEGER,input_title TEXT NOT NULL,text TEXT NOT NULL,
+              PRIMARY KEY(path,signature,profile,ordinal),FOREIGN KEY(path,signature,profile,ordinal) REFERENCES semantic_pending(path,signature,profile,ordinal) ON DELETE CASCADE);
+            CREATE TABLE IF NOT EXISTS semantic_pending_revision(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
+            INSERT OR IGNORE INTO semantic_pending_revision VALUES(1,hex(randomblob(16)),0);
             CREATE TABLE IF NOT EXISTS semantic_documents(path TEXT PRIMARY KEY COLLATE NOCASE,title TEXT,root TEXT,signature TEXT,profile TEXT);
             CREATE TABLE IF NOT EXISTS semantic_chunks(path TEXT,ordinal INTEGER,text TEXT,vector BLOB,PRIMARY KEY(path,ordinal),FOREIGN KEY(path) REFERENCES semantic_documents(path) ON DELETE CASCADE);
+            CREATE INDEX IF NOT EXISTS semantic_chunks_path_nocase_ordinal ON semantic_chunks(path COLLATE NOCASE,ordinal);
+            CREATE TABLE IF NOT EXISTS semantic_document_input(path TEXT PRIMARY KEY COLLATE NOCASE,input_title TEXT NOT NULL,FOREIGN KEY(path) REFERENCES semantic_documents(path) ON DELETE CASCADE);
+            CREATE TABLE IF NOT EXISTS semantic_search_revision(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
+            INSERT OR IGNORE INTO semantic_search_revision VALUES(1,hex(randomblob(16)),0);
             """;c.ExecuteNonQuery();
+        // Only committed searchable rows invalidate the snapshot. Checkpoints and
+        // embedding-cache/LRU traffic deliberately do not cause full reloads.
+        foreach(var table in new[]{"semantic_documents","semantic_chunks"})foreach(var operation in new[]{"INSERT","UPDATE","DELETE"})
+        {
+            c.CommandText=$"CREATE TRIGGER IF NOT EXISTS scout_search_{table}_{operation} AFTER {operation} ON {table} BEGIN UPDATE semantic_search_revision SET revision=revision+1 WHERE singleton=1; END";
+            c.ExecuteNonQuery();
+        }
+        foreach(var table in new[]{"semantic_pending","semantic_pending_input"})foreach(var operation in new[]{"INSERT","UPDATE","DELETE"})
+        {
+            c.CommandText=$"CREATE TRIGGER IF NOT EXISTS scout_pending_{table}_{operation} AFTER {operation} ON {table} BEGIN UPDATE semantic_pending_revision SET revision=revision+1 WHERE singleton=1; END";
+            c.ExecuteNonQuery();
+        }
+        EnsureSearchChangeLog(db);
     }
-    SqliteConnection Open(){var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,ForeignKeys=true,DefaultTimeout=10}.ToString());db.Open();return db;}
+    SqliteConnection Open(){var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,ForeignKeys=true,DefaultTimeout=10,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate}.ToString());db.Open();return db;}
     public bool Current(IndexedDocument doc,string profile)
     {using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT signature FROM semantic_documents WHERE path=$p AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$profile",profile);return c.ExecuteScalar() as string==Signature(doc);}
     public HashSet<string> CurrentPaths(IEnumerable<IndexedDocument> documents,string profile)
@@ -55,15 +129,18 @@ public sealed class SemanticStore
     {
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT (SELECT count(*) FROM semantic_documents),(SELECT count(*) FROM semantic_chunks),(SELECT count(*) FROM semantic_pending)";using var r=c.ExecuteReader();r.Read();return(r.GetInt32(0),r.GetInt64(1),r.GetInt64(2));
     }
-    static string Signature(IndexedDocument doc)=>$"{doc.Stamp}:{doc.Bytes}:{doc.Title}:{doc.Root}";
-    public void Put(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension)
+    static string Signature(IndexedDocument doc)=>$"{doc.Stamp}:{doc.Bytes}:{doc.Title}:{doc.Root}"+(doc.ContentVersion==0?"":$":extract:{doc.ContentVersion}")+(doc.RevisionEpoch==0?"":$":epoch:{doc.RevisionEpoch}");
+    public void Put(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension,string? inputTitle=null)
     {
+        inputTitle??=doc.Title;
         if(chunks.Count!=vectors.Count)throw new ArgumentException("Cantidad de vectores incorrecta.");
         var normalized=vectors.Select(v=>SemanticMath.Normalize(v,dimension)).ToArray();
         using var db=Open();using var tx=db.BeginTransaction();
         using(var c=db.CreateCommand()){c.Transaction=tx;c.CommandText="DELETE FROM semantic_documents WHERE path=$p";c.Parameters.AddWithValue("$p",doc.Path);c.ExecuteNonQuery();}
         using(var c=db.CreateCommand())
         {c.Transaction=tx;c.CommandText="INSERT INTO semantic_documents VALUES($p,$t,$r,$s,$profile)";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$t",doc.Title);c.Parameters.AddWithValue("$r",doc.Root);c.Parameters.AddWithValue("$s",Signature(doc));c.Parameters.AddWithValue("$profile",profile);c.ExecuteNonQuery();}
+        using(var c=db.CreateCommand())
+        {c.Transaction=tx;c.CommandText="INSERT INTO semantic_document_input VALUES($p,$title)";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$title",inputTitle);c.ExecuteNonQuery();}
         using(var c=db.CreateCommand())
         {
             c.Transaction=tx;c.CommandText="INSERT INTO semantic_chunks VALUES($p,$i,$text,$v)";
@@ -82,24 +159,68 @@ public sealed class SemanticStore
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT ordinal,vector FROM semantic_pending WHERE path=$p AND signature=$s AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",Signature(doc));c.Parameters.AddWithValue("$profile",profile);using var r=c.ExecuteReader();var result=new Dictionary<int,float[]>();
         while(r.Read()){var bytes=(byte[])r.GetValue(1);if(bytes.Length!=dimension*4)continue;var vector=new float[dimension];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);result[r.GetInt32(0)]=SemanticMath.Normalize(vector,dimension);}return result;
     }
+    // Production resumption requires exact prepared input, not just an ordinal
+    // under the same metadata revision. Older proofless checkpoints stay on disk
+    // but must be regenerated before they can be published.
+    public Dictionary<int,float[]> PendingVerified(IndexedDocument doc,string profile,int dimension,IReadOnlyList<string> chunks,string inputTitle)
+    {
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="""
+            SELECT p.ordinal,p.vector,i.text FROM semantic_pending p JOIN semantic_pending_input i
+              ON i.path=p.path AND i.signature=p.signature AND i.profile=p.profile AND i.ordinal=p.ordinal
+            WHERE p.path=$p AND p.signature=$s AND p.profile=$profile AND i.input_title=$title
+            """;
+        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",Signature(doc));c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$title",inputTitle);
+        using var rows=c.ExecuteReader();var result=new Dictionary<int,float[]>();
+        while(rows.Read())
+        {
+            int ordinal=rows.GetInt32(0);if(ordinal<0||ordinal>=chunks.Count||rows.GetString(2)!=chunks[ordinal])continue;
+            var bytes=(byte[])rows.GetValue(1);if(bytes.Length!=dimension*sizeof(float))continue;
+            var vector=new float[dimension];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);
+            try{result[ordinal]=SemanticMath.Normalize(vector,dimension);}catch(ArgumentException){/* Recompute corrupt historical entries. */}
+        }
+        return result;
+    }
     // Reuse only exact model input: title and chunk text must both match. A changed
     // file signature alone does not invalidate the embeddings of unchanged chunks.
+    public string InputTitle(IndexedDocument doc,string profile)
+    {
+        if(profile.Contains("|ipc-b11671-v1",StringComparison.Ordinal))return "document";
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT i.input_title FROM semantic_document_input i JOIN semantic_documents d ON d.path=i.path WHERE d.path=$p AND d.profile=$profile";
+        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$profile",profile);
+        if(c.ExecuteScalar() is string title)return title;
+        c.CommandText="SELECT input_title FROM semantic_pending_input WHERE path=$p AND signature=$s AND profile=$profile GROUP BY input_title HAVING (SELECT count(DISTINCT input_title) FROM semantic_pending_input WHERE path=$p AND signature=$s AND profile=$profile)=1";
+        c.Parameters.AddWithValue("$s",Signature(doc));
+        return c.ExecuteScalar() as string??doc.Title;
+    }
     public Dictionary<string,float[]> Reusable(IndexedDocument doc,string profile,int dimension)
     {
         var result=new Dictionary<string,float[]>(StringComparer.Ordinal);
         using var db=Open();using var c=db.CreateCommand();
-        c.CommandText="SELECT c.text,c.vector FROM semantic_chunks c JOIN semantic_documents d ON c.path=d.path WHERE d.path=$p AND d.title=$title AND d.profile=$profile AND length(c.vector)=$bytes";
-        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$title",doc.Title);c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);
+        c.CommandText="SELECT c.text,c.vector FROM semantic_chunks c JOIN semantic_documents d ON c.path=d.path LEFT JOIN semantic_document_input i ON i.path=d.path WHERE d.path=$p AND coalesce(i.input_title,d.title)=$title AND d.profile=$profile AND length(c.vector)=$bytes";
+        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$title",InputTitle(doc,profile));c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);
         using var r=c.ExecuteReader();while(r.Read())
         {var bytes=(byte[])r.GetValue(1);var vector=new float[dimension];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);try{result.TryAdd(r.GetString(0),SemanticMath.Normalize(vector,dimension));}catch(ArgumentException){/* Ignore invalid historical data; regenerate it. */}}
         return result;
     }
-    public void SavePending(IndexedDocument doc,string profile,int start,IReadOnlyList<float[]> vectors,int dimension)
+    public void SavePending(IndexedDocument doc,string profile,int start,IReadOnlyList<float[]> vectors,int dimension,IReadOnlyList<string>? texts=null,string? inputTitle=null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        if(texts is not null&&texts.Count!=vectors.Count)throw new ArgumentException("Checkpoint text/vector count differs.");
+        inputTitle??=doc.Title;
         var normalized=vectors.Select(v=>SemanticMath.Normalize(v,dimension)).ToArray();using var db=Open();using var tx=db.BeginTransaction();
         using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="INSERT OR REPLACE INTO semantic_pending VALUES($p,$s,$profile,$i,$v)";
         c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",Signature(doc));c.Parameters.AddWithValue("$profile",profile);c.Parameters.Add("$i",SqliteType.Integer);c.Parameters.Add("$v",SqliteType.Blob);c.Prepare();
-        for(int i=0;i<normalized.Length;i++){var bytes=new byte[dimension*4];Buffer.BlockCopy(normalized[i],0,bytes,0,bytes.Length);c.Parameters["$i"].Value=start+i;c.Parameters["$v"].Value=bytes;c.ExecuteNonQuery();}tx.Commit();
+        using var proof=db.CreateCommand();proof.Transaction=tx;
+        proof.CommandText="INSERT INTO semantic_pending_input VALUES($p,$s,$profile,$i,$title,$text)";
+        proof.Parameters.AddWithValue("$p",doc.Path);proof.Parameters.AddWithValue("$s",Signature(doc));proof.Parameters.AddWithValue("$profile",profile);proof.Parameters.Add("$i",SqliteType.Integer);proof.Parameters.AddWithValue("$title",inputTitle);proof.Parameters.Add("$text",SqliteType.Text);
+        for(int i=0;i<normalized.Length;i++)
+        {
+            var bytes=new byte[dimension*4];Buffer.BlockCopy(normalized[i],0,bytes,0,bytes.Length);c.Parameters["$i"].Value=checked(start+i);c.Parameters["$v"].Value=bytes;c.ExecuteNonQuery();
+            if(texts is not null){proof.Parameters["$i"].Value=start+i;proof.Parameters["$text"].Value=texts[i];proof.ExecuteNonQuery();}
+        }
+        tx.Commit();
     }
     public void ClearPending(string path){using var db=Open();using var c=db.CreateCommand();c.CommandText="DELETE FROM semantic_pending WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();}
     public void Reconcile(IEnumerable<IndexedDocument> live)
@@ -112,35 +233,178 @@ public sealed class SemanticStore
         using var tx=db.BeginTransaction();foreach(var pending in stalePending){using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM semantic_pending WHERE path=$p AND signature=$s";c.Parameters.AddWithValue("$p",pending.Path);c.Parameters.AddWithValue("$s",pending.Signature);c.ExecuteNonQuery();}foreach(var path in removed){using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM semantic_documents WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();}tx.Commit();
     }
     public int Count(){using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM semantic_documents";return Convert.ToInt32(c.ExecuteScalar());}
-    public List<SemanticHit> Search(float[] query,string profile,int dimension,string? root,CancellationToken token)
+    sealed record SnapshotDocument(string Path,string Root);
+    // Match SQLite NOCASE for the document/chunk join: ASCII folding only.
+    // OrdinalIgnoreCase would merge non-ASCII case variants across profiles.
+    sealed class SnapshotPathComparer : IEqualityComparer<string>
     {
-        query=SemanticMath.Normalize(query,dimension);
-        var best=new Dictionary<string,(float Score,int Ordinal)>(StringComparer.OrdinalIgnoreCase);
-        using var db=Open();
-        using(var c=db.CreateCommand())
+        public static readonly SnapshotPathComparer Instance=new();
+        static char Fold(char c)=>c is >= 'A' and <= 'Z'?(char)(c+32):c;
+        public bool Equals(string? a,string? b)
         {
-            // Do not transfer every document body or allocate a float[] per row.
-            // Fetch excerpts only for the final twenty winning documents.
-            c.CommandText="SELECT d.path,c.ordinal,c.vector FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.profile=$profile AND ($root IS NULL OR d.root=$root)";
-            c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-            var vector=new float[dimension];var bytes=new byte[dimension*sizeof(float)];using var r=c.ExecuteReader();
-            while(r.Read())
+            if(ReferenceEquals(a,b))return true;if(a is null||b is null||a.Length!=b.Length)return false;
+            for(int i=0;i<a.Length;i++)if(Fold(a[i])!=Fold(b[i]))return false;return true;
+        }
+        public int GetHashCode(string value){var hash=new HashCode();foreach(char c in value)hash.Add(Fold(c));return hash.ToHashCode();}
+    }
+    sealed record VectorBlock(float[] Vectors,int[] Documents,int[] Ordinals,int Count);
+    sealed record SearchSnapshot(string Identity,long Revision,string Profile,int Dimension,SnapshotDocument[] Documents,VectorBlock[] Blocks,long Bytes,long MetadataBytes);
+    const int BlockRows=4096;
+    SearchSnapshot? GetSearchSnapshot(SqliteConnection db,SqliteTransaction transaction,string profile,int dimension,CancellationToken token)
+    {
+        var timing=Stopwatch.StartNew();LastSnapshotTiming=null;
+        using var command=db.CreateCommand();command.Transaction=transaction;using var cancel=token.Register(command.Cancel);
+        command.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
+        string identity;long revision;
+        using(var row=command.ExecuteReader()){row.Read();identity=row.GetString(0);revision=row.GetInt64(1);}
+        double revisionMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
+        if(searchSnapshot is { } old&&old.Identity==identity&&old.Revision==revision&&old.Profile==profile&&old.Dimension==dimension)
+        {snapshotHits++;return old;}
+        if(searchSnapshot is {} previous&&previous.Identity==identity&&previous.Profile==profile&&previous.Dimension==dimension)
+        {
+            var refreshed=RefreshSearchSnapshot(db,transaction,previous,revision,token);
+            if(refreshed is not null){searchSnapshot=refreshed;return refreshed;}
+        }
+        // Release our previous ownership before allocating a replacement. No two
+        // searches/builds on this store run concurrently or retain old snapshots.
+        searchSnapshot=null;
+        if(searchCacheBudget==0)return null;
+        command.CommandText="SELECT count(*),coalesce(sum(512+4*(length(path)+length(root))),0) FROM semantic_documents WHERE profile=$profile";
+        command.Parameters.AddWithValue("$profile",profile);
+        long documents,metadata;
+        using(var row=command.ExecuteReader()){row.Read();documents=row.GetInt64(0);metadata=row.GetInt64(1);}
+        double documentCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
+        // Count only covering path-index entries. Reading BLOB lengths here
+        // touches all payload pages before the actual load even starts. This
+        // count is an allocation upper bound; malformed lengths are skipped below.
+        command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.profile=$profile";
+        command.Parameters.AddWithValue("$bytes",checked(dimension*4));
+        long count=Convert.ToInt64(command.ExecuteScalar());
+        double vectorCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
+        // Includes dense payload, both integer arrays, document strings/objects,
+        // temporary path dictionary, block arrays and conservative headroom.
+        long bytes=checked(count*(dimension*4L+8)+metadata+((count+BlockRows-1)/BlockRows)*256+dimension*4L+4096);
+        if(bytes>searchCacheBudget||count>int.MaxValue||documents>int.MaxValue)return null;
+        var docs=new SnapshotDocument[(int)documents];var index=new Dictionary<string,int>(StringComparer.Ordinal);
+        Dictionary<string,int>? aliases=null;
+        command.CommandText="SELECT rowid,path,root FROM semantic_documents WHERE profile=$profile";
+        int documentIndex=0;
+        using(var rows=command.ExecuteReader())while(rows.Read())
+        {token.ThrowIfCancellationRequested();var path=rows.GetString(1);docs[documentIndex]=new(path,rows.GetString(2));index.Add(path,documentIndex++);}
+        var blocks=new VectorBlock[(int)((count+BlockRows-1)/BlockRows)];
+        for(int b=0;b<blocks.Length;b++)
+        {token.ThrowIfCancellationRequested();int length=(int)Math.Min(BlockRows,count-(long)b*BlockRows);blocks[b]=new(new float[checked(length*dimension)],new int[length],new int[length],0);}
+        double metadataMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
+        // Resolve profile membership from the metadata already loaded in memory,
+        // rather than looking up a document row in SQLite for every vector.
+        command.CommandText="SELECT path,ordinal,vector FROM semantic_chunks WHERE length(vector)=$bytes";
+        int rowIndex=0;
+        using(var rows=command.ExecuteReader())while(rows.Read())
+        {
+            token.ThrowIfCancellationRequested();var path=rows.GetString(0);
+            if(!index.TryGetValue(path,out int document))
             {
-                token.ThrowIfCancellationRequested();if(r.GetBytes(2,0,null,0,0)!=bytes.Length)continue;
-                r.GetBytes(2,0,bytes,0,bytes.Length);
-                Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);var score=SemanticMath.Dot(query,vector);
-                var path=r.GetString(0);if(!float.IsFinite(score))continue;
-                if(!best.TryGetValue(path,out var previous)||score>previous.Score)best[path]=(score,r.GetInt32(1));
+                // Normally both tables retain the same spelling. Build the
+                // SQLite-compatible alias map only for an actual lookup miss.
+                aliases??=new Dictionary<string,int>(index,SnapshotPathComparer.Instance);
+                if(!aliases.TryGetValue(path,out document))continue;
             }
+            if(rowIndex>=count)throw new InvalidOperationException("El snapshot semántico excede su reserva.");
+            var block=blocks[rowIndex/BlockRows];int slot=rowIndex%BlockRows;
+            // GetBytes delegates to GetStream on this provider. Our projection
+            // contains a composite-key ordinal but no chunk rowid, which can
+            // trigger schema/PK discovery for every row. Read the current BLOB
+            // directly once; retain only its copy in the bounded dense block.
+            var bytesValue=(byte[])rows.GetValue(2);Buffer.BlockCopy(bytesValue,0,block.Vectors,checked(slot*bytesValue.Length),bytesValue.Length);
+            block.Documents[slot]=document;block.Ordinals[slot]=rows.GetInt32(1);rowIndex++;
         }
-        var hits=new List<SemanticHit>();using var details=db.CreateCommand();
-        details.CommandText="SELECT d.title,d.root,c.text FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.path=$p AND c.ordinal=$ordinal";
-        details.Parameters.Add("$p",SqliteType.Text);details.Parameters.Add("$ordinal",SqliteType.Integer);details.Prepare();
-        foreach(var match in best.OrderByDescending(h=>h.Value.Score).Take(20))
+        for(int b=0;b<blocks.Length;b++)blocks[b]=blocks[b] with{Count=(int)Math.Clamp(rowIndex-(long)b*BlockRows,0,blocks[b].Documents.Length)};
+        LastSnapshotTiming=new(revisionMs,documentCountMs,vectorCountMs,metadataMs,timing.Elapsed.TotalMilliseconds);
+        token.ThrowIfCancellationRequested();
+        var built=new SearchSnapshot(identity,revision,profile,dimension,docs,blocks,bytes,metadata);
+        searchSnapshot=built;snapshotBuilds++;return built;
+    }
+    // eligiblePaths is a caller snapshot (normally OrdinalIgnoreCase on Windows).
+    // Exact document top-k; a later chunk can admit a previously rejected path.
+    public List<SemanticHit> Search(float[] query,string profile,int dimension,string? root,CancellationToken token,IReadOnlySet<string>? eligiblePaths=null,int limit=100,Func<string,bool>? canAdmit=null)
+    {
+        token.ThrowIfCancellationRequested();if(limit<1)throw new ArgumentOutOfRangeException(nameof(limit));
+        query=SemanticMath.Normalize(query,dimension);
+        if(eligiblePaths is {Count:0})return [];
+        searchGate.Wait(token);
+        try{return SearchCore(query,profile,dimension,root,token,eligiblePaths,limit,canAdmit);}
+        finally{searchGate.Release();}
+    }
+    List<SemanticHit> SearchCore(float[] query,string profile,int dimension,string? root,CancellationToken token,IReadOnlySet<string>? eligiblePaths,int limit,Func<string,bool>? canAdmit)
+    {
+        var order=Comparer<(string Path,float Score,int Ordinal)>.Create((a,b)=>
         {
-            token.ThrowIfCancellationRequested();details.Parameters["$p"].Value=match.Key;details.Parameters["$ordinal"].Value=match.Value.Ordinal;
-            using var r=details.ExecuteReader();if(r.Read())hits.Add(new(new(r.GetString(0),match.Key,System.IO.Path.GetFileName(r.GetString(1)),r.GetString(2),"Archivo"),match.Value.Score));
+            int compare=b.Score.CompareTo(a.Score);if(compare!=0)return compare;
+            compare=StringComparer.OrdinalIgnoreCase.Compare(a.Path,b.Path);if(compare!=0)return compare;
+            compare=StringComparer.Ordinal.Compare(a.Path,b.Path);return compare!=0?compare:a.Ordinal.CompareTo(b.Ordinal);
+        });
+        // Score every document before filesystem admission. Checking transient
+        // top-k leaders while scanning chunks caused thousands of permission and
+        // identity opens in a large corpus. Final sorted admission is still exact:
+        // denied/stale candidates are skipped until the requested budget is full.
+        var best=new Dictionary<string,(string Path,float Score,int Ordinal)>(StringComparer.OrdinalIgnoreCase);
+        void Admit(string path,int ordinal,float score)
+        {
+            if(!float.IsFinite(score))return;
+            var candidate=(Path:path,Score:score,Ordinal:ordinal);
+            if(!best.TryGetValue(path,out var old)||order.Compare(candidate,old)<0)best[path]=candidate;
         }
-        return hits;
+        using var db=Open();
+        try
+        {
+            using var transaction=db.BeginTransaction(deferred:true);
+            var phase=Stopwatch.StartNew();long buildsBefore=snapshotBuilds,refreshesBefore=SearchSnapshotRefreshes;
+            var resident=GetSearchSnapshot(db,transaction,profile,dimension,token);
+            double snapshotMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
+            if(resident is not null)
+            {
+                foreach(var block in resident.Blocks)for(int i=0;i<block.Count;i++)
+                {
+                    token.ThrowIfCancellationRequested();int document=block.Documents[i];if(document<0)continue;var doc=resident.Documents[document];
+                    // SQLite's historical root comparison is BINARY, not NOCASE.
+                    if(root is not null&&!StringComparer.Ordinal.Equals(root,doc.Root))continue;
+                    if(eligiblePaths is not null&&!eligiblePaths.Contains(doc.Path))continue;
+                    Admit(doc.Path,block.Ordinals[i],SemanticMath.DotSpan(query,block.Vectors.AsSpan(i*dimension,dimension)));
+                }
+            }
+            else
+            {
+                using var command=db.CreateCommand();command.Transaction=transaction;using var cancel=token.Register(command.Cancel);
+                command.CommandText="SELECT d.path,c.ordinal,c.vector FROM semantic_chunks c CROSS JOIN semantic_documents d ON d.path=c.path WHERE d.profile=$profile AND ($root IS NULL OR d.root=$root)";
+                command.Parameters.AddWithValue("$profile",profile);command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
+                var vector=new float[dimension];using var rows=command.ExecuteReader();
+                while(rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();var path=rows.GetString(0);
+                    if(eligiblePaths is not null&&!eligiblePaths.Contains(path))continue;
+                    var bytes=(byte[])rows.GetValue(2);if(bytes.Length!=dimension*sizeof(float))continue;
+                    Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);
+                    Admit(path,rows.GetInt32(1),SemanticMath.Dot(query,vector));
+                }
+            }
+            double scoringMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
+            var ranked=best.Values.OrderBy(x=>x,order).ToArray();double sortingMs=phase.Elapsed.TotalMilliseconds;
+            double accessMs=0,detailsMs=0;int accessChecks=0;
+            var hits=new List<SemanticHit>();using var details=db.CreateCommand();details.Transaction=transaction;using var cancelDetails=token.Register(details.Cancel);
+            details.CommandText="SELECT d.title,d.root,c.text FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.path=$p AND c.ordinal=$ordinal";
+            details.Parameters.Add("$p",SqliteType.Text);details.Parameters.Add("$ordinal",SqliteType.Integer);details.Prepare();
+            foreach(var match in ranked)
+            {
+                token.ThrowIfCancellationRequested();
+                if(hits.Count>=limit)break;
+                if(canAdmit is not null){phase.Restart();bool allowed=canAdmit(match.Path);accessMs+=phase.Elapsed.TotalMilliseconds;accessChecks++;if(!allowed)continue;}
+                phase.Restart();
+                details.Parameters["$p"].Value=match.Path;details.Parameters["$ordinal"].Value=match.Ordinal;
+                using var rows=details.ExecuteReader();if(rows.Read())hits.Add(new(new(rows.GetString(0),match.Path,System.IO.Path.GetFileName(rows.GetString(1)),rows.GetString(2),"Archivo"),match.Score));
+                detailsMs+=phase.Elapsed.TotalMilliseconds;
+            }
+            token.ThrowIfCancellationRequested();LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,best.Count,resident is not null&&snapshotBuilds==buildsBefore&&SearchSnapshotRefreshes==refreshesBefore,SearchSnapshotRefreshes!=refreshesBefore);return hits;
+        }
+        catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
     }
 }

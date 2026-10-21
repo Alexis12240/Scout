@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Scout.Core;
+namespace Scout;
+
+internal sealed record SemanticBatchEncoding(float[][] Vectors,int CacheHits,int DuplicateHits,int EncodedInputs);
+
+internal static class SemanticBatchEncoder
+{
+    // Full prepared strings participate in equality; a digest is not sufficient.
+    readonly record struct Key(string Scope,string Profile,int Dimension,string Input);
+    sealed class Batch
+    {
+        internal readonly CancellationTokenSource Cancellation=new();
+        internal int Consumers;
+        internal bool Finished;
+    }
+    sealed class Flight(Batch batch)
+    {
+        internal readonly Batch Batch=batch;
+        internal readonly TaskCompletionSource<float[]> Completion=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+    static readonly object Gate=new();
+    static readonly Dictionary<Key,Flight> Flights=[];
+    internal static int InFlightConsumers { get { lock(Gate)return Flights.Values.Select(f=>f.Batch).Distinct().Sum(b=>b.Consumers); } }
+
+    // The existing checkpoint writer still owns persistence. This registry
+    // coordinates active requests only; it is neither a cache nor a durable lease.
+    internal static async Task<SemanticBatchEncoding> EncodeAsync(SemanticEmbeddingCache cache,string profile,int dimension,string[] inputs,
+        Func<string[],CancellationToken,Task<float[][]>> encode,CancellationToken token)
+    {
+        if(inputs.Length is <1 or >8)throw new ArgumentException("El lote debe contener entre uno y ocho textos.");
+        var snapshot=inputs.ToArray();
+        var cached=await Task.Run(()=>cache.Find(profile,dimension,snapshot,token),token).ConfigureAwait(false);
+        var output=new float[snapshot.Length][];
+        var missing=new Dictionary<string,Flight>(StringComparer.Ordinal);
+        var owned=new List<(Key Key,Flight Flight)>();
+        var batch=new Batch();int duplicates=0;
+        lock(Gate)
+        {
+            token.ThrowIfCancellationRequested();
+            for(int i=0;i<snapshot.Length;i++)
+            {
+                if(cached.TryGetValue(i,out var vector)){output[i]=vector;continue;}
+                if(missing.ContainsKey(snapshot[i])){duplicates++;continue;}
+                var key=new Key(cache.ScopeIdentity,profile,dimension,snapshot[i]);
+                if(!Flights.TryGetValue(key,out var flight))
+                {flight=new(batch);Flights.Add(key,flight);owned.Add((key,flight));}
+                else duplicates++;
+                flight.Batch.Consumers++;missing.Add(snapshot[i],flight);
+            }
+        }
+        // Preserve the existing backend's batch boundaries and original order.
+        if(owned.Count>0)_=RunAsync(batch,owned,dimension,encode);
+        else batch.Cancellation.Dispose();
+        try
+        {
+            await Task.WhenAll(missing.Values.Select(f=>f.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            for(int i=0;i<snapshot.Length;i++)if(output[i] is null)output[i]=(float[])missing[snapshot[i]].Completion.Task.Result.Clone();
+            return new(output,cached.Count,duplicates,owned.Count);
+        }
+        finally
+        {
+            var cancel=new HashSet<Batch>();
+            lock(Gate)
+            {
+                foreach(var flight in missing.Values)
+                    if(--flight.Batch.Consumers==0&&!flight.Batch.Finished)cancel.Add(flight.Batch);
+                // New requests must not join a batch whose final waiter left.
+                foreach(var key in Flights.Where(p=>cancel.Contains(p.Value.Batch)).Select(p=>p.Key).ToArray())Flights.Remove(key);
+            }
+            foreach(var pending in cancel)
+                try{pending.Cancellation.Cancel();}catch(ObjectDisposedException){/* Runner completed concurrently. */}
+        }
+    }
+
+    static async Task RunAsync(Batch batch,List<(Key Key,Flight Flight)> owned,int dimension,Func<string[],CancellationToken,Task<float[][]>> encode)
+    {
+        try
+        {
+            var vectors=await encode(owned.Select(p=>p.Key.Input).ToArray(),batch.Cancellation.Token).ConfigureAwait(false);
+            batch.Cancellation.Token.ThrowIfCancellationRequested();
+            if(vectors is null||vectors.Length!=owned.Count||vectors.Any(v=>v is null||v.Length!=dimension||v.Any(n=>!float.IsFinite(n))||v.All(n=>n==0)))
+                throw new InvalidOperationException("El motor devolvió un lote incompleto o vectores inválidos.");
+            for(int i=0;i<owned.Count;i++)owned[i].Flight.Completion.TrySetResult((float[])vectors[i].Clone());
+        }
+        catch(OperationCanceledException){foreach(var item in owned)item.Flight.Completion.TrySetCanceled();}
+        catch(Exception error)
+        {
+            foreach(var item in owned)
+            {item.Flight.Completion.TrySetException(error);_=item.Flight.Completion.Task.Exception;}
+        }
+        finally
+        {
+            lock(Gate)
+            {
+                batch.Finished=true;
+                foreach(var item in owned)if(Flights.TryGetValue(item.Key,out var current)&&ReferenceEquals(current,item.Flight))Flights.Remove(item.Key);
+            }
+            batch.Cancellation.Dispose();
+        }
+    }
+}

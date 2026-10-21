@@ -1,0 +1,1354 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[a4paper,margin=22mm,headheight=15pt]{geometry}
+\usepackage{microtype,amsmath,amssymb,graphicx}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{xcolor,listings,fancyhdr}
+\usepackage{tikz}
+\newif\ifwithpgfplots
+\IfFileExists{pgfplots.sty}{\withpgfplotstrue\usepackage{pgfplots}}{\withpgfplotsfalse}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,babel}
+\ifwithpgfplots\pgfplotsset{compat=1.18}\fi
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{\usepackage{url}}
+\usepackage[colorlinks=true,linkcolor=ink,citecolor=teal,urlcolor=teal,breaklinks=true]{hyperref}
+\definecolor{ink}{HTML}{183547}
+\definecolor{teal}{HTML}{087F8C}
+\definecolor{pale}{HTML}{EDF5F7}
+\definecolor{warm}{HTML}{B66A28}
+\hypersetup{pdftitle={Scout: arquitectura de búsqueda local y plan de evolución},pdfauthor={Investigación técnica para el proyecto Scout},pdfsubject={Código local, evidencia y plan de migración incremental}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\textsc{Scout · Arquitectura y evolución}}
+\fancyhead[R]{\small 18 octubre 2026}
+\fancyfoot[L]{\scriptsize Evidencia, contratos y migración incremental}
+\fancyfoot[R]{\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\setlist[itemize]{leftmargin=1.3em,itemsep=2pt,topsep=3pt}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,frame=single,rulecolor=\color{teal!35},backgroundcolor=\color{pale},xleftmargin=3pt,xrightmargin=3pt,aboveskip=8pt,belowskip=8pt,
+literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {¿}{{?`}}1 {¡}{{!`}}1}
+\tikzset{box/.style={draw=teal,rounded corners=2pt,fill=pale,align=center,text width=3.1cm,minimum height=1.1cm,font=\small},arrow/.style={-{Stealth[length=2mm]},thick,draw=ink},hint/.style={font=\scriptsize,fill=white,inner sep=2pt,align=center}}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\color{ink}\vspace*{1.4cm}
+{\Large\textsc{Proyecto Scout}}\par\vspace{0.8cm}
+{\Huge\bfseries Arquitectura de\par búsqueda local}\par\vspace{0.4cm}
+{\LARGE y plan de evolución}\par\vspace{0.9cm}
+{\large Del código disponible a un sistema incremental,\par reanudable y multimodal}\par
+\vspace{1cm}\rule{\linewidth}{0.8pt}\par
+\textbf{Corte técnico:} 18 de octubre de 2026 · America/Cancun\par
+\textbf{Base:} Scout 0.11.1, fuentes de trabajo y candidata local-16\par
+\textbf{Método:} auditoría local y tres líneas de investigación paralela\par
+\vspace{0.7cm}
+\begin{minipage}{0.93\linewidth}\color{black}
+Se distinguen hechos de código, pruebas ejecutadas, registros históricos,
+documentación pública, hipótesis y propuestas. El plan conserva índices y
+progreso confirmado, y no depende de Windows Search.
+\end{minipage}
+\vfill
+{\small Documento maestro autocontenido. Diagramas originales en TikZ/PGFPlots.
+La guía Markdown contiene el mismo cuerpo técnico y sirve como especificación
+operativa para Codex. No se modificó Scout para producir esta revisión.}
+\end{titlepage}
+\pagenumbering{roman}\hypersetup{pageanchor=true}
+\tableofcontents\clearpage\pagenumbering{arabic}
+\clearpage
+\section{Alcance, lectura y niveles de evidencia}
+
+Este documento estudia Scout, el proyecto local del usuario ubicado en \texttt{C:\allowbreak{}\textbackslash{}\allowbreak{}Work\textbackslash{}\allowbreak{}active\textbackslash{}\allowbreak{}Scout\textbackslash{}\allowbreak{}Scout-\allowbreak{}dev}. No se refiere a productos públicos homónimos. La revisión del código precedió a la investigación externa. Tres agentes investigaron en paralelo Apple/\allowbreak{}Raycast, DigUp/\allowbreak{}modelos/\allowbreak{}multimodalidad y recuperación/\allowbreak{}identidad/\allowbreak{}reanudación; el agente principal auditó Scout e integró los resultados. No se instalaron versiones de Scout ni se modificaron sus fuentes, configuración, modelos o índices personales.
+
+La meta es mantener un buscador local útil mientras construye su biblioteca: aplicaciones y nombres primero; contenido después; semántica progresiva, durable y controlada por recursos. Debe reconocer archivos movidos, conservar embeddings válidos, tolerar apagados e hibernación y extenderse a documentos, imágenes, audio y video. Windows Search no puede ser una dependencia obligatoria. Rust es una opción para componentes concretos, no una condición de calidad ni motivo para reescribir todo.
+
+Se utilizan estas etiquetas de evidencia:
+
+\begin{itemize}
+\item \textbf{V-CÓDIGO:} comportamiento comprobado por lectura de los archivos locales o código público indicado. Leer código no demuestra su ejecución en la instalación.
+\item \textbf{V-PRUEBA:} comprobación ejecutada en esta revisión, con alcance indicado.
+\item \textbf{V-FUENTE:} afirmación respaldada por documentación primaria consultada; se limita a su producto, fecha y versión.
+\item \textbf{REGISTRO:} resultado histórico encontrado en documentos del proyecto; no se repitió ni se convierte en medición actual.
+\item \textbf{HIPÓTESIS:} explicación o transferencia razonable que todavía requiere prueba.
+\item \textbf{PROPUESTA:} diseño y objetivo futuro; no se presenta como función ya disponible.
+\item \textbf{NO VERIFICADO:} acceso insuficiente, implementación cerrada o prueba no realizada.
+\end{itemize}
+
+Las medidas de rendimiento y los objetivos de aceptación se distinguen expresamente. Un gráfico de un benchmark histórico no promete velocidad futura. Un ejemplo SQL/\allowbreak{}JSON define un diseño propuesto, no una migración ejecutada.
+
+\subsection{Contexto de la conversación y límites de recuperación}
+
+Se recuperó la conversación Arquitectura de Spotlight mediante lectura de sus turnos. Su identificador es \texttt{6ad41d9d-\allowbreak{}5044-\allowbreak{}83e8-\allowbreak{}a0ea-\allowbreak{}69408fbaeb26}. El servicio devolvió cinco turnos, sin cursor anterior. Los textos del usuario están disponibles; varias respuestas del asistente aparecen únicamente como referencias \texttt{chatgpt-\allowbreak{}content-\allowbreak{}reference}, sin el contenido original. Se localizó y examinó la imagen adjunta del turno «Mira esto». Por ello se integra todo el contenido recuperable, pero no puede certificarse la reproducción de afirmaciones ausentes de aquellas respuestas. No se inventan acuerdos a partir de esos marcadores.
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Mensaje o evidencia recuperada & Requisito que se conserva & Tratamiento en este plan \\
+\midrule\endfirsthead
+\toprule
+Mensaje o evidencia recuperada & Requisito que se conserva & Tratamiento en este plan \\
+\midrule\endhead
+Windows Search desactivado por búsquedas en blanco & Búsqueda local autónoma & Índices SQLite propios, sin reactivar el servicio como solución \\ \addlinespace[3pt]
+Interés por Spotlight e ingeniería inversa & Entender mecanismos reales & Separar APIs públicas, análisis forense y partes propietarias \\ \addlinespace[3pt]
+Google, Raycast macOS/\allowbreak{}Windows y «DickUp» & Comparación de motores & Nombre verificado DigUp; contrastar documentación y repositorios \\ \addlinespace[3pt]
+Procesamiento durante horas e interrupciones por movilidad & No exigir una sesión continua & Trabajos durables, tiempos activos separados del tiempo de calendario \\ \addlinespace[3pt]
+CPU, integrada, dedicada y multihilo & Aprovechar el equipo disponible & Política medida por etapa y presupuesto, sin asumir que toda GPU mejora \\ \addlinespace[3pt]
+Posible uso de Rust & Optimizar componentes adecuados & Evaluar indexación de metadatos y workers aislados antes de una reescritura \\ \addlinespace[3pt]
+Cambio de ruta sin regenerar todos los vectores & Identidad y reutilización & Entidad de archivo independiente de rutas; contenido e inputs por hash \\ \addlinespace[3pt]
+Audio, video y otros contenidos & Evitar una arquitectura solo textual & Contratos con modalidad y coordenadas; OCR/\allowbreak{}ASR y encoder visual por fases \\ \addlinespace[3pt]
+Solicitud de .tex/\allowbreak{}.md con figuras y agentes & Entregables consistentes y verificables & Un cuerpo común, diagramas TikZ/\allowbreak{}PGFPlots y bibliografía integrada \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+La imagen contiene propuestas de caché global exacta, pipeline CPU/\allowbreak{}GPU con colas pequeñas, agrupación por tokens, RRF, búsqueda exacta SIMD, vectores INT8 y un modelo textual pequeño para CPU. Advierte que HNSW no acelera generar embeddings y que una muestra pequeña de ordenación no demuestra un porcentaje global de fallos. También menciona un modo para un equipo de 4 GB sin GPU dedicada. Se conservan esas ideas, con una corrección de estado: caché, solapamiento de guardado, SIMD y RRF ya están en el código disponible. El modo de equipos modestos figura aplazado en el registro local-15; no se convierte en requisito inmediato ni en compatibilidad validada con 4 GB.
+
+\clearpage
+\section{Inventario y diagnóstico de la versión disponible}
+
+\subsection{Tres identidades de versión que no deben confundirse}
+
+\textbf{V-CÓDIGO:} las entregas históricas visibles llegan a \texttt{Scout\_\allowbreak{}Windows\_\allowbreak{}v0\_\allowbreak{}11\_\allowbreak{}1}; \texttt{Scout-\allowbreak{}dev} contiene candidatas \texttt{local-\allowbreak{}2} a \texttt{local-\allowbreak{}16} y documentación de cambios posteriores. \texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App.\allowbreak{}csproj} declara \texttt{Version=0.\allowbreak{}11.\allowbreak{}1} y \texttt{net10.\allowbreak{}0-\allowbreak{}windows10.\allowbreak{}0.\allowbreak{}19041.\allowbreak{}0}. La última candidata visible es \texttt{candidates/\allowbreak{}\allowbreak{}local-\allowbreak{}16}, con binarios del 18 de octubre. Una etiqueta 0.11.1 por sí sola no distingue estas revisiones.
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Elemento & Identidad observada & Qué demuestra \\
+\midrule\endfirsthead
+\toprule
+Elemento & Identidad observada & Qué demuestra \\
+\midrule\endhead
+Fuentes revisadas & \texttt{C:\allowbreak{}\textbackslash{}\allowbreak{}Work\textbackslash{}\allowbreak{}active\textbackslash{}\allowbreak{}Scout\textbackslash{}\allowbreak{}Scout-\allowbreak{}dev} & Estado de trabajo accesible durante el corte \\ \addlinespace[3pt]
+Rama/\allowbreak{}referencia legible & \texttt{main}, \texttt{fa5c4d9c\allowbreak{}a578eefd\allowbreak{}90d54c17\allowbreak{}9969c896\allowbreak{}d903c9e7} & Valor de \texttt{.\allowbreak{}git/\allowbreak{}\allowbreak{}HEAD} y \texttt{.\allowbreak{}git/\allowbreak{}\allowbreak{}refs/\allowbreak{}\allowbreak{}heads/\allowbreak{}\allowbreak{}main}; no representa por sí solo el código posterior \\ \addlinespace[3pt]
+Última candidata disponible & \texttt{candidates/\allowbreak{}\allowbreak{}local-\allowbreak{}16} & Artefacto local publicado; no se verificó su activación \\ \addlinespace[3pt]
+Binario instalado & \texttt{\%LOCALAPPDATA\%\textbackslash{}\allowbreak{}Programs\textbackslash{}\allowbreak{}Scout\textbackslash{}\allowbreak{}Scout.\allowbreak{}dll} & Tiene hash distinto de local-15 y local-16 \\ \addlinespace[3pt]
+Versión del ejecutable instalado & FileVersion \texttt{0.\allowbreak{}11.\allowbreak{}1.\allowbreak{}0}; ProductVersion \texttt{0.\allowbreak{}11.\allowbreak{}1} & Metadatos de archivo, no identidad suficiente de compilación \\ \addlinespace[3pt]
+Remoto Git & No figura sección remote en el config leído & No permite afirmar que esta sea la última revisión de un servidor externo \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+El comando Git no pudo cambiar al directorio por los permisos de este entorno, aunque la lectura directa del código y archivos de referencia sí funcionó. No se obtuvo un \texttt{git status} o diff fiable. El documento trata las fuentes como snapshot de trabajo; no afirma que estén limpias ni que todo esté comprometido. No se vio proceso Scout en la consulta puntual de procesos. Esto no prueba qué acceso directo abriría el usuario ni qué candidata eligió en una sesión anterior.
+
+Huellas SHA-256 obtenidas en esta revisión:
+
+\begin{lstlisting}
+candidates/local-16/Scout.dll
+21D0B12B7CCAB44BB305B4BF9B3164A84EAFCDE55B7E33654620902210B99AE5
+candidates/local-15/Scout.dll
+040BA26A437EE38513B963A2B736D260A83961F513F57FFA2CBF02BD5E590646
+%LOCALAPPDATA%/Programs/Scout/Scout.dll
+43C1BEEC7E6B47015CDAB5BA119EBD2E4EAD123D20BB4E0FAD2691926AE3E061
+\end{lstlisting}
+
+Para continuar, Codex debe volver a fijar raíz, HEAD, cambios locales, hashes, binario elegido, perfil efectivo y bases asociadas. No debe reemplazar una candidata más nueva por el instalador histórico solo porque ambos dicen 0.11.1.
+
+\subsection{Mapa de componentes inspeccionados}
+
+Las rutas de esta tabla son relativas a la raíz anterior. El inventario de huellas del apéndice permite detectar cambios posteriores. Se inspeccionaron el recorrido principal y contratos indicados; no se hizo una auditoría exhaustiva de cada visor o elemento visual.
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Archivo o grupo & Función comprobada & Implicación \\
+\midrule\endfirsthead
+\toprule
+Archivo o grupo & Función comprobada & Implicación \\
+\midrule\endhead
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App.\allowbreak{}csproj} & WPF/\allowbreak{}WinForms .NET 10, WebView2, NAudio & Mantener UI y contratos existentes durante la migración \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core.\allowbreak{}csproj} & Microsoft.Data.Sqlite 10.0.13, PdfPig 0.1.9 & SQLite/\allowbreak{}FTS y extracción ya son propios \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}IndexStore.\allowbreak{}cs} & Metadatos, cuerpos, FTS5, migraciones aditivas & Reutilizar; evitar reconstrucción global por una columna \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}StartupIndex.\allowbreak{}cs} & Apertura del índice en segundo plano y apps utilizables & Preservar respuesta inicial y nombres antes del contenido \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}MainWindow.\allowbreak{}xaml.\allowbreak{}cs} & Vigilancia de archivos, consulta progresiva y cancelación & Hoy vigila rutas; no resuelve identidad durable \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}ContentReader.\allowbreak{}cs} & Texto, PDF geométrico, DOCX/\allowbreak{}ODT & No hay OCR/\allowbreak{}ASR ni lectura semántica de video \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}HybridSearch.\allowbreak{}cs} & Fusión por documento con RRF & Ya implementada en local-16; requiere evaluación de relevancia \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}SemanticStore.\allowbreak{}cs} & Vectores, pending, consolidación, SIMD y snapshot & Base para persistencia; claves documentales siguen siendo rutas \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}SemanticEmbeddingCache.\allowbreak{}cs} & Reutilización exacta global acotada & Preservar igualdad exacta y perfil, no sustituir por coincidencias aproximadas \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticBatchEncoder.\allowbreak{}cs} & Caché y agrupación de inputs idénticos & No recalcular aciertos completos \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticBatchPipeline.\allowbreak{}cs} & Un guardado puede solaparse con el lote siguiente & Pipeline parcial existente; no un scheduler multimodal completo \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticSearch.\allowbreak{}cs} & Preparación, checkpoints, pausas y prioridad de consultas & El estado en memoria no equivale a una cola durable general \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}EmbeddingBackend.\allowbreak{}cs} & Perfil, métricas, fachada y prefijos & Punto para ampliar modalidad sin romper el contrato textual \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}LlamaEmbeddingBackend.\allowbreak{}cs} & Servidor local supervisado, hashes y preflight de tokens & Mantener aislamiento del perfil nativo experimental \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}LlamaPinnedRuntime.\allowbreak{}cs} & Build Vulkan y dependencias fijadas & Identidad de hardware no es prueba de inicialización válida \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticEngineSession.\allowbreak{}cs} & Sesión estable de backend/\allowbreak{}dispositivo/\allowbreak{}perfil & Conservar fronteras seguras y no cambiar inputs a mitad \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}SemanticDevicePolicy.\allowbreak{}cs} & Elección CPU/\allowbreak{}NVIDIA/\allowbreak{}integrada por capacidades validadas & La política ya existe; falta medir energía y ampliarla por etapa \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticPower.\allowbreak{}cs} & Alimentación con histéresis & No es un protocolo completo de suspend/\allowbreak{}resume \\ \addlinespace[3pt]
+\texttt{semantic/\allowbreak{}\allowbreak{}embedding\_\allowbreak{}worker.\allowbreak{}py} y \texttt{model-\allowbreak{}lock.\allowbreak{}json} & Sentence Transformers/\allowbreak{}PyTorch FP32 y modelo fijado & Texto exclusivamente en el recorrido actual \\ \addlinespace[3pt]
+\texttt{docs/\allowbreak{}\allowbreak{}VALIDACION\_\allowbreak{}*}, \texttt{.\allowbreak{}evaluation}, \texttt{tests} & Registros, fixtures y evaluadores & Diferenciar pruebas sintéticas, datos históricos y calidad humana \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+\subsection{Datos, extracción e indexación actuales}
+
+\textbf{V-CÓDIGO:} \texttt{index.\allowbreak{}sqlite} contiene \texttt{files(\allowbreak{}id,\allowbreak{}path,\allowbreak{}name,\allowbreak{}root,\allowbreak{}stamp,\allowbreak{}bytes,\allowbreak{}body)\allowbreak{}} más \texttt{body\_\allowbreak{}stamp}, \texttt{extension} y \texttt{body\_\allowbreak{}version} añadidos por migraciones. \texttt{path} es único con comparación NOCASE. \texttt{search} usa FTS5, tokenizer \texttt{unicode61 remove\_\allowbreak{}diacritics 2}, contenido externo y triggers. El trigger de actualización se limita a \texttt{name,\allowbreak{}path,\allowbreak{}body}; una modificación de otros metadatos no debería regenerar por sí sola todos los postings FTS. Hay búsquedas separadas para nombres, extensiones y cuerpo. Las consultas están parametrizadas.
+
+El descubrimiento enumera directorios y recibe \texttt{FileSystemWatcher}, con descendientes, buffer de 32 KiB y notificaciones de nombres, directorios, escritura y tamaño. \texttt{Renamed} encola ruta anterior y nueva; \texttt{Error} marca trabajo pendiente. Se realiza reconciliación periódica y se preservan raíces no disponibles ante notificaciones ambiguas. No se encontró lector MFT/\allowbreak{}USN o un identificador estable de archivo en este recorrido. La comparación NOCASE y las exclusiones de reparse points son decisiones actuales, no compatibilidad universal con directorios Windows sensibles a mayúsculas o enlaces.
+
+\texttt{ContentReader} limita archivos a 25 MiB, texto a 500.000 caracteres y PDF a 500 páginas. Extrae texto PDF usando palabras y bloques geométricos, con marcadores de página. DOCX/\allowbreak{}ODT se abren como ZIP/\allowbreak{}XML, con límite de 8 MiB para la entrada interna y DTD prohibido. Los demás formatos siguen apareciendo por nombre/\allowbreak{}ruta. Los límites son cobertura real: no debe mostrarse «completo» para un PDF truncado aunque tenga algún texto. Un visor de video o una dependencia de audio no constituyen extracción de significado audiovisual.
+
+Local-16 repara cuerpos PDF heredados con \texttt{body\_\allowbreak{}version=0}, conserva texto anterior si la reparación queda vacía y cambia la firma semántica mediante \texttt{ContentVersion}. Recalcular los PDF cuyo texto cambió es una invalidación necesaria; no justifica regenerar el resto del corpus. La reparación de espacios y orden geométrico no resuelve OCR, tablas complejas ni lectura científica perfecta.
+
+\subsection{Perfiles, reutilización y recuperación actuales}
+
+El lock contiene \texttt{google/\allowbreak{}\allowbreak{}embeddinggemma-\allowbreak{}2}, revisión \texttt{914f7f89\allowbreak{}142e33e7\allowbreak{}7833254d\allowbreak{}9c9b90c3\allowbreak{}cef7303b}, modalidad \texttt{text}, dimensión 256, fragmentos de 3.000 caracteres y solape 350. El worker comprueba \texttt{model\_\allowbreak{}type=embedding\_\allowbreak{}gemma2}. Su perfil incorpora modelo, revisión, FP32, dimensión y política 3000-350. Se prepara cada documento como \texttt{title:\allowbreak{} \{title\} | text:\allowbreak{} \{chunk\}} y la consulta como \texttt{task:\allowbreak{} search result | query:\allowbreak{} \{query\}}; código usa un prefijo específico.
+
+La ruta nativa usa llama.cpp \texttt{b11671}, GGUF Q8\_0 fijado por hash, pooling mean, 768 dimensiones nativas y salida normalizada de las primeras 256. El contexto y presupuesto de batch predeterminados son 4096 tokens; se prevalidan los inputs. El perfil v2 incluye hashes del modelo/\allowbreak{}runtime y la política de entrada. No se deben mezclar sus vectores con FP32 por compartir dimensión o nombre comercial. El índice de referencia es \texttt{semantic.\allowbreak{}sqlite}; los nativos se separan como \texttt{semantic-\allowbreak{}native-\allowbreak{}<SHA256 completo del perfil>.\allowbreak{}sqlite}. Estas identidades se deben verificar en cada sesión efectiva.
+
+La firma documental actual combina stamp, bytes, título, raíz y versión de extracción; no es un hash fuerte del archivo. \texttt{semantic\_\allowbreak{}documents} y \texttt{semantic\_\allowbreak{}chunks} pertenecen a una ruta; pending se identifica por ruta/\allowbreak{}firma/\allowbreak{}perfil/\allowbreak{}ordinal. Se reutilizan fragmentos iguales en una misma ruta/\allowbreak{}título/\allowbreak{}perfil. La caché global de local-15 agrega igualdad de input preparado completo entre documentos: SHA-256, verificación de bytes exactos y checksum del vector, con 64 MiB lógicos por base y retención LRU aproximada. Ese presupuesto no limita el archivo SQLite, WAL ni el working set total. La caché se calienta incrementalmente; no contiene necesariamente todos los embeddings históricos.
+
+Consecuencia: mover un archivo puede invalidar su pertenencia por ruta o raíz aunque el texto permanezca igual. La caché puede evitar algunas inferencias si el input exacto está conservado, pero no demuestra identidad durable ni reutilización garantizada tras una mudanza. Renombrar cambia el título y, por tanto, la entrada del encoder actual. Prometer cero inferencias para cualquier renombrado requeriría separar el título del contenido bajo un perfil nuevo; no se pueden declarar equivalentes esos vectores retroactivamente.
+
+La búsqueda vectorial actual es exhaustiva/\allowbreak{}exacta, con cálculo SIMD y referencia escalar. Local-16 añade snapshot por identidad/\allowbreak{}revisión/\allowbreak{}perfil con presupuesto de 384 MiB; si no cabe se usa SQLite en streaming, sin devolver un subconjunto arbitrario. Hay exclusión de documentos no vigentes antes de elegir ganadores, revalidación posterior, límite de hasta 100 documentos y una búsqueda semántica concurrente por store. La caché de consultas retiene hasta 16 embeddings por perfil. Los extractos se leen de una transacción consistente. HNSW/\allowbreak{}ANN y vectores INT8 no están incorporados en ese recorrido.
+
+La fusión ya utiliza RRF con constante 60 y un voto por ruta/\allowbreak{}fuente. El peso de nombres baja a 0,5 para preguntas/\allowbreak{}frases; texto y semántica pesan 1; hay preferencias adicionales de nombre exacto y factor 0,98 para bibliotecas. Son heurísticas, no mejoras de calidad demostradas. No se suman directamente BM25 y coseno. La UI muestra primero fuentes rápidas y enriquece semántica tras una pausa adicional de 300 ms para consultas elegibles, con cancelación y revisión antes de publicar. Consultas breves, rutas, URL e intenciones internas tienen puertas específicas.
+
+\subsection{Pausas, reanudación y hardware: qué ya existe}
+
+Ya hay checkpoints de fragmentos, primera tanda de 30 fragmentos por documento largo, continuación posterior y publicación atómica del documento completado. Consulta y pausa ceden el turno antes de otro lote. El guardado pendiente se drena antes de consolidar; firma obsoleta y cancelación impiden anunciar una finalización inexistente. Esto protege trabajo realizado, pero no equivale a persistir cada estado de un scheduler multimodal ni garantiza que la tarea se reinicie sola tras abrir Scout.
+
+La selección nativa Auto elige NVIDIA compatible con corriente y CPU en batería; integrada requiere selección explícita o \texttt{Auto con integrada}. Los cambios se estabilizan durante 10 s y respetan residencia de 30 s cuando corresponde; se aplican en una frontera segura. Hay fallback técnico conservando el mismo perfil nativo cuando es válido. No se permite interpretar una detección de adaptador como capacidad validada ni suponer ahorro energético por ser integrada.
+
+La implementación PyTorch limita hilos CPU mediante \texttt{SCOUT\_\allowbreak{}THREADS} (predeterminado 2) y calibra microlotes en modo máximo. El adaptador nativo usa hilos configurados (predeterminado 4). Aumentar hilos y lotes puede empeorar contención, latencia o memoria. No hay prueba actual de que ejecutar simultáneamente CPU+iGPU+dGPU acelere esta biblioteca.
+
+\subsection{Evidencia de validación y resultados históricos}
+
+\textbf{V-PRUEBA, esta revisión:} se ejecutaron DLLs de pruebas aisladas existentes en \texttt{tests/\allowbreak{}\allowbreak{}*/\allowbreak{}\allowbreak{}bin/\allowbreak{}\allowbreak{}Release/\allowbreak{}\allowbreak{}net10.\allowbreak{}0}, sin recompilar ni abrir bases del usuario: Hybrid 23/\allowbreak{}23, Retrieval 37/\allowbreak{}37 (SIMD disponible, ocho lanes), PDF Content seis comprobaciones PASS. La ejecución valida esos binarios de prueba; la correspondencia completa con cada fuente de trabajo no queda demostrada sin recompilar desde un snapshot reproducible. No se ejecutó Scout, una indexación completa, benchmarks GPU ni QA visual de la aplicación.
+
+\textbf{REGISTRO, local-15:} el proyecto documenta general 219, caché 30, pipeline 25, integración encoder 11, retrieval 25, engine 42 y preferencias 26 comprobaciones aprobadas. No se suman a los resultados actuales ni se presentan como repetidos. Local-16 registra pruebas focalizadas, no una batería general completa. El aviso histórico NU1900 significa que no estuvo disponible la consulta de vulnerabilidades; no certifica ausencia de vulnerabilidades.
+
+\textbf{REGISTRO, local-13:} 48 entradas reales de 24 documentos, seis familias, tres vueltas por ejecución. FP32 CUDA lote 1 dio alrededor de 6,90--7,10 fragmentos/\allowbreak{}s; Q8 NVIDIA caliente aproximadamente 14,88--15,37; integrada AMD aproximadamente 0,143; ruta CPU solicitada aproximadamente 0,697--0,722. La primera vuelta Q8 NVIDIA fue 2,64 fragmentos/\allowbreak{}s y se conserva. FP32 con lote 4 fue aproximadamente 4,49--4,53, más lento que lote 1 en esa muestra. No hubo qrels humanos ni energía medida. La ejecución CPU histórica conservaba \texttt{-\allowbreak{}ngl 99} junto a \texttt{-\allowbreak{}-\allowbreak{}device none}; su clasificación no demuestra cero offload y debe repetirse con el runner corregido si ese criterio importa.
+
+\textbf{REGISTRO, microbenchmark local-15:} 50.000 productos escalares: mediana escalar 65,079 ms y SIMD 15,061 ms; 200.000: 256,578 y 65,999 ms. Son operaciones sobre un pool sintético caliente de 2 MiB y dimensión 256, no vectores distintos de una biblioteca ni aceleración de indexación. El gráfico del maestro conserva este alcance. La ganancia del modelo, de la caché, de la consulta y del sistema completo son mediciones diferentes.
+
+\clearpage
+\section{Decisiones de arquitectura que gobiernan la evolución}
+
+\begin{itemize}
+\item \textbf{Conservar la base útil.} Evolución de .NET/\allowbreak{}SQLite/\allowbreak{}FTS y fachada de embeddings. Rust se introduce solo si un componente medido lo justifica. No sustituir la UI ni el motor entero para imitar otra aplicación.
+\item \textbf{Separar identidad, ubicación, contenido, extracción e inferencia.} Una ruta no identifica contenido; un hash de archivo no identifica el input del modelo; un ordinal no identifica un segmento estable.
+\item \textbf{Trabajo incremental por dependencias.} Cambios de metadatos actualizan metadatos. Cambios del extractor invalidan sus artefactos afectados. Cambios del encoder abren un perfil nuevo. Un algoritmo de ranking nuevo no obliga a regenerar embeddings.
+\item \textbf{Compatibilidad explícita.} Modelo, revisión, tokenizer, pooling, dimensión, normalización, prefijos, modalidad, precisión y política de cobertura forman un contrato versionado. No mezclar espacios vectoriales por parecido de nombre.
+\item \textbf{Durabilidad antes de velocidad.} Los commits de trabajos, checkpoints y resultados deben sobrevivir a cierre abrupto. Los eventos del sistema ayudan a recuperar cambios, no son la única fuente de verdad.
+\item \textbf{Cobertura visible.} Estados no soportado, parcial, protegido, corrupto, sin texto, omitido por política y pendiente tienen significados distintos. La interfaz no debe llamar «indexado» a todo lo que solo tiene nombre.
+\item \textbf{Consulta prioritaria y procesamiento acotado.} Colas y memoria con límites, backpressure, degradación local y mediciones de p95 mientras se indexa.
+\item \textbf{Privacidad local por defecto.} No subir originales, consultas, embeddings ni muestras a servicios externos. Google sigue siendo una acción web explícita y separada; no un backend silencioso del índice privado.
+\item \textbf{Calidad por archivo y evidencia.} Deduplicar cómputo no debe ocultar copias independientes. Cada resultado conserva ruta vigente y página, tiempo o región de la evidencia.
+\item \textbf{Medir con interrupciones reales.} No exigir terminar la indexación para saber si mejora. Medir ventanas activas, tareas completadas, trabajo perdido y latencia bajo carga.
+\end{itemize}
+
+
+\clearpage
+\section{Spotlight macOS/\allowbreak{}iOS: documentación e ingeniería inversa}
+
+\textbf{V-FUENTE:} Core Spotlight permite a una aplicación donar contenido a un índice local y privado, mantenerlo y consultarlo. Esa privacidad se refiere a ese índice; no describe todas las sugerencias web o servicios de Siri. Los importadores de metadatos de macOS son un mecanismo distinto de \texttt{CSImportExtension}; esta última API no aporta funcionalidad de importación en macOS según Apple. En iOS, el sandbox y las donaciones de cada aplicación impiden equiparar la API a escanear libremente todo el dispositivo. \cite{S01} \cite{S02} \cite{S03}
+
+WWDC24 documenta búsqueda semántica con Core Spotlight, contenido textual y recursos visuales, ranking, señales de interacción y actualización por lotes con estado cliente. Los modelos se ejecutan localmente dentro del alcance documentado, pero Apple no publica allí el encoder, todos los índices ni la fórmula de ranking. Las donaciones de imágenes/\allowbreak{}video no demuestran que una aplicación pueda inspeccionar todos los datos del dispositivo. \cite{S04} \cite{S05}
+
+FSEvents aporta historial y notificaciones agrupadas. Eventos perdidos y banderas como \texttt{MustScanSubDirs} requieren reconciliación; un historial no sustituye un inventario verificable. La guía archivada sirve para entender el contrato histórico, no para negar opciones posteriores de eventos por archivo. La transferencia útil para Scout es cursor durable más reconciliación y extracción por tipo, no intentar utilizar Spotlight en Windows. \cite{S06} \cite{S07}
+
+La ingeniería inversa ofrece evidencia complementaria: Atwal, Scanlon y Le-Khac estudiaron recuperación de metadatos eliminados en bases Spotlight; \texttt{ydkhatri/\allowbreak{}\allowbreak{}spotlight\_\allowbreak{}parser} contiene código para \texttt{store.\allowbreak{}db}/\allowbreak{}\texttt{.\allowbreak{}store.\allowbreak{}db}, atributos tipados, identidades de inode/\allowbreak{}padre y variantes de almacenamiento. El parser declara versión 1.0.4 y GPL-3.0. Es evidencia de formatos observados y capacidades de la herramienta; no una ABI Apple, un esquema actual garantizado ni código abierto de todo Spotlight. Se leyó el archivo Python público, sin ejecutar extracción de bases Apple. El artículo editorial adicional de Khatri (2018) no pudo abrirse íntegramente y no se utiliza como prueba de detalles inaccesibles. \cite{S08} \cite{S09}
+
+\textbf{HIPÓTESIS útil:} separar catálogo, relaciones padre/\allowbreak{}nombre, atributos y extractores favorece actualizaciones localizadas. \textbf{NO VERIFICADO:} ANN exacto de Spotlight actual, modelo privado, pesos del ranking, planificación GPU y formato idéntico en todas las versiones macOS/\allowbreak{}iOS. Debe rechazarse cualquier afirmación de que «Spotlight usa HNSW», «usa EmbeddingGemma» o comparte automáticamente toda su búsqueda con apps sin fuente concreta.
+
+\textbf{PROPUESTA para Scout:} índice propio con contratos de extracción, mantenimiento incremental, estado cliente/\allowbreak{}checkpoints, privacidad local y resultados con evidencia. El estudio forense también advierte que borrar una referencia lógica no asegura borrado físico inmediato de SQLite/\allowbreak{}WAL/\allowbreak{}cachés/\allowbreak{}copias. La política de eliminación de derivados debe describirse con precisión, sin prometer borrado forense de SSD.
+
+\clearpage
+\section{Raycast macOS/\allowbreak{}Windows, Rust y escaneo NTFS}
+
+\textbf{V-FUENTE:} el artículo técnico oficial de Raycast 2.0 beta, del 14 de mayo de 2026, describe un indexador propio en Rust, ejecutado como proceso separado, con escaneo directo y mantenimiento por eventos. En Windows documenta lectura directa de MFT. La búsqueda de archivos v1 utilizaba metadatos Spotlight. Es una afirmación verificable del fabricante, aunque no se dispone del código del indexador propietario ni de un benchmark independiente comparable con Scout. \cite{S10}
+
+El manual actual distingue ese índice de nombres de Content Search, que consulta Spotlight en macOS y Windows Search en Windows. Por tanto, «Raycast tiene índice propio» y «su búsqueda de contenido aún usa el índice del SO» no son necesariamente afirmaciones contradictorias: describen canales diferentes. El changelog Windows 0.29, de agosto de 2025, ya documentaba un escáner rápido configurable para NTFS local y un flujo que requiere administrador. No debe atribuirse automáticamente a todas las unidades o plataformas. \cite{S11} \cite{S12}
+
+No se confirmó en las fuentes consultadas que Raycast use USN específicamente. MFT describe la tabla/\allowbreak{}estructura de archivos y USN un journal de cambios; son mecanismos distintos. \texttt{raycast/\allowbreak{}\allowbreak{}extensions} es el ecosistema de extensiones, no el código fuente del scanner o del ranking central. Tampoco está documentada aquí una estrategia Raycast de deduplicación de embeddings. \cite{S13}
+
+\textbf{PROPUESTA:} tomar de Raycast la separación de procesos y los contratos tipados, y evaluar un proveedor NTFS opcional. Conservar un proveedor de enumeración Win32 ordinaria para usuarios sin privilegios, unidades no NTFS, redes y medios extraíbles. El contenido de Scout seguirá extrayéndose por sus propios workers, cumpliendo la restricción de funcionar con Windows Search detenido. No adoptar el stack de UI de otra aplicación como requisito de rendimiento.
+
+\clearpage
+\section{DigUp y EmbeddingGemma 2: nombres y código contrastados}
+
+El proyecto correcto es \texttt{ARahim3/\allowbreak{}\allowbreak{}DigUp}, no el paquete homónimo de comprobación de archivos. Su repositorio publica un núcleo Swift y una envoltura Tauri para la beta Windows/\allowbreak{}Linux. No debe confundirse el Rust de Tauri con el motor de indexación. \texttt{Package.\allowbreak{}swift} define módulos \texttt{DigUpKit} y \texttt{LlamaRuntime}, FTS5 y lectores portables; el soporte de OCR y ciertos formatos difiere por plataforma. No se ejecutó DigUp en esta investigación. \cite{S14} \cite{S15}
+
+\textbf{V-FUENTE:} EmbeddingGemma 2 fue anunciado el 6 de octubre de 2026; la ficha oficial distingue esta generación multimodal del EmbeddingGemma original textual. La nueva ficha declara 740 M parámetros modulares, salida de 768 dimensiones con reducciones MRL y contexto de 8192 tokens. No se deduce de ello que un adaptador textual cargue visión o audio. Los límites por modalidad comparten presupuesto y dependen de la configuración del procesador. \cite{S16} \cite{S17} \cite{S18}
+
+La ficha del editor y su guía de uso especifican prefijos de tarea, preparación documental y normalización tras reducir dimensiones; advierten evitar FP16 para este modelo. BF16/\allowbreak{}FP32 de inferencia, cuantización Q8 de pesos y almacenamiento float16 de vectores son decisiones distintas. El código público de Transformers implementa la arquitectura \texttt{embedding\_\allowbreak{}gemma2}; pesos y código de inferencia públicos no garantizan reproducir el entrenamiento. \cite{S19} \cite{S20} \cite{S21}
+
+\subsection{Qué se comprobó en el código público de DigUp}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Archivo inspeccionado & Evidencia concreta & Transferencia y límite para Scout \\
+\midrule\endfirsthead
+\toprule
+Archivo inspeccionado & Evidencia concreta & Transferencia y límite para Scout \\
+\midrule\endhead
+\texttt{scripts/\allowbreak{}\allowbreak{}build-\allowbreak{}llama.\allowbreak{}sh} & Build b11461, commit \texttt{4d756bc7\allowbreak{}2bf00a4a\allowbreak{}acf410ae\allowbreak{}15a2d315\allowbreak{}f3db400d}, parche y backends por plataforma & Scout fija b11671; no trasladar parches sin revisar diferencias \\ \addlinespace[3pt]
+\texttt{Sources/\allowbreak{}\allowbreak{}LlamaRuntime/\allowbreak{}\allowbreak{}LlamaEmbedder.\allowbreak{}swift} & Mean pooling/\allowbreak{}L2, contexto app 2048, consultas 512, audio limitado a 30 s, frames más audio para video & Son límites de implementación, no máximos del modelo \\ \addlinespace[3pt]
+\texttt{Sources/\allowbreak{}\allowbreak{}DigUpKit/\allowbreak{}\allowbreak{}ModelFiles.\allowbreak{}swift} & GGUF y proyector con revisión y hashes & El GGUF textual coincide con el hash fijado en Scout; eso no equipara todo el pipeline \\ \addlinespace[3pt]
+\texttt{Tests/\allowbreak{}\allowbreak{}LlamaRuntimeTests/\allowbreak{}\allowbreak{}ReferenceVectorTests.\allowbreak{}swift} & Fixtures multimodales, coseno mínimo 0,999 y versión de vector & Puede omitirse sin modelos; estabilidad numérica no sustituye qrels \\ \addlinespace[3pt]
+\texttt{Sources/\allowbreak{}\allowbreak{}DigUpKit/\allowbreak{}\allowbreak{}IndexStore.\allowbreak{}swift} & SQLite/\allowbreak{}FTS, segmentos, estados parciales y localizadores & La persistencia y las coordenadas son referencias útiles \\ \addlinespace[3pt]
+\texttt{Sources/\allowbreak{}\allowbreak{}DigUpKit/\allowbreak{}\allowbreak{}Indexer.\allowbreak{}swift} & Traslado por device/\allowbreak{}inode, solapamiento de lectura y commits incrementales & Tamaño/\allowbreak{}mtime no prueban igualdad fuerte ni identidad eterna \\ \addlinespace[3pt]
+\texttt{Sources/\allowbreak{}\allowbreak{}DigUpKit/\allowbreak{}\allowbreak{}Extractors.\allowbreak{}swift} & Cortes 1800/\allowbreak{}200, tratamiento de páginas y OCR con alcance por plataforma & No importar esos cortes como óptimos para Scout \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+Estas observaciones proceden de enlaces a \texttt{main} leídos el 18 de octubre; no son una auditoría de un release fijado ni una prueba de ejecución. Antes de reutilizar código se exige commit y SBOM. \cite{S22} \cite{S23} \cite{S24} \cite{S25} \cite{S26} \cite{S27} \cite{S28}
+
+Artefactos fijados por DigUp en la lectura:
+
+\begin{lstlisting}
+ggml-org/embeddinggemma-2-GGUF
+revision: bfcd298762cc34d0357ece5ebdd31791a3a374d8
+embeddinggemma-2-Q8_0.gguf: 309855456 bytes
+SHA256: 2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
+mmproj-embeddinggemma-2-Q8_0.gguf: 554821024 bytes
+SHA256: c4a8a52691ecef40618438928bdf9e68379b854e24166f292592353db0aab64f
+\end{lstlisting}
+
+El proyector separado y el recorrido de procesamiento multimodal son necesarios: descargar solo el GGUF textual no proporciona visión ni audio. Que DigUp y Scout compartan el hash textual tampoco demuestra equivalencia de contexto, prefijos, segmentación, versión de runtime, dimensiones o resultados.
+
+\textbf{PROPUESTA:} preservar texto Scout 256d como baseline y abrir un perfil multimodal experimental de 512/\allowbreak{}768d si las evaluaciones justifican su coste. No usar que el modelo ofrece un espacio común como autorización para fusionar índices FP32/\allowbreak{}Q8 o procesadores distintos. La compatibilidad se demuestra por contrato y pruebas de recuperación.
+
+\clearpage
+\section{Google Search y diseño de recuperación local}
+
+\textbf{V-FUENTE:} Google documenta descubrimiento/\allowbreak{}rastreo, indexación y entrega, además de familias de sistemas de comprensión, enlaces, pasajes, frescura y deduplicación. No publica una especificación completa reproducible del ranking. Los mecanismos públicos permiten aprender separación de etapas y recuperación de pasajes; no justifican reproducir PageRank en un corpus personal sin un grafo de enlaces comparable. MUM no se describe como el algoritmo general de ranking. \cite{S29} \cite{S30}
+
+RRF combina posiciones y evita sumar scores incompatibles. Su publicación en un catálogo de Google Research no demuestra que Google Search lo utilice en producción. Para Scout ya es la línea base de local-16: conservar listas ordenadas de la misma granularidad, un voto por documento/\allowbreak{}fuente y evaluación de pesos con qrels reservados. La fórmula es \texttt{S(\allowbreak{}d,\allowbreak{}q)\allowbreak{} = sum\_\allowbreak{}i w\_\allowbreak{}i /\allowbreak{}\allowbreak{} (\allowbreak{}k + rank\_\allowbreak{}i(\allowbreak{}d,\allowbreak{}q)\allowbreak{})\allowbreak{}}; una ausencia aporta cero. Los desempates deben ser deterministas. \cite{S31}
+
+FTS5 devuelve mejores BM25 con valores numéricamente menores; hay que ordenar correctamente antes de fusionar. El índice de contenido externo exige sincronizar sus cambios. Tantivy ofrece BM25 e indexación incremental en Rust, pero reemplazar FTS solo se justifica si el perfil demuestra un cuello de botella. Faiss incluye índices exactos y aproximados; no todos sus modos GPU son universales ni cubren cualquier iGPU Windows. Estas bibliotecas son opciones a evaluar, no nuevas dependencias ya integradas. \cite{S32} \cite{S33} \cite{S34}
+
+\textbf{PROPUESTA:} mantener búsqueda exacta como oráculo; experimentar con ANN solo cuando memoria o p95 lo exijan. Conservar los vectores canónicos aunque se regenere una vista ANN. Reconstruir ANN desde vectores persistidos no es repetir inferencia. Evaluar por separado recall de vecinos respecto al exacto y relevancia humana por archivo. Un reranker opcional necesita presupuesto, cancelación, timeout y fallback a RRF; no convertir EmbeddingGemma automáticamente en un cross-encoder o generador de respuestas.
+
+
+\clearpage
+\section{Arquitectura propuesta y límites de los componentes}
+
+Todo este capítulo es \textbf{PROPUESTA}. Se construye encima del Scout inspeccionado, sin afirmar que los contratos nuevos estén implementados.
+
+\subsection{Capas y flujo de datos}
+
+La UI .NET conserva aplicaciones, comandos, visores y búsqueda por nombre. Un servicio de catálogo recibe observaciones de proveedores de archivos y resuelve identidad/\allowbreak{}ubicaciones. Una cola durable agenda lecturas, extracción, OCR/\allowbreak{}ASR, segmentación e inferencia. Workers aislados producen artefactos inmutables y manifiestos de cobertura. Un escritor confirma las referencias y genera eventos de actualización. FTS y cualquier ANN son vistas derivadas; contenido extraído y vectores persistidos permiten recuperarlas sin volver a abrir todos los originales o ejecutar el modelo.
+
+La consulta tiene una vía rápida que no necesita modelo: aplicaciones, comandos, rutas, nombres y FTS. La vía semántica reutiliza el perfil activo, recupera candidatos elegibles y aporta evidencia al RRF existente. Si falla el modelo, se conservan resultados rápidos. La consulta cancela revisiones anteriores y ninguna tarea antigua puede sobrescribir una consulta nueva. Reranking se evalúa al final y solo sobre un conjunto acotado.
+
+Se proponen tres fronteras de procesos, ampliables: host/\allowbreak{}UI, orquestador de catálogo/\allowbreak{}cola y workers de extracción/\allowbreak{}inferencia. No es obligatorio separar todo en tres ejecutables desde el primer cambio: comenzar con interfaces y límites de fallo, y aislar primero parsers no confiables. Un worker Rust opcional puede encargarse de metadatos NTFS o hashing; .NET continúa coordinando si eso reduce riesgo.
+
+Los gráficos del documento LaTeX describen esta propuesta, no el cableado exacto de local-16. La guía Markdown conserva todos los contratos y la explicación, sin depender de los gráficos para poder implementarse.
+
+\subsection{Identidad de archivos, rutas y revisiones}
+
+Microsoft documenta \texttt{FILE\_\allowbreak{}ID\_\allowbreak{}INFO} con serial de volumen y FileId de 128 bits; también advierte reutilización de identificadores en ciertos contextos después del borrado. Una letra de unidad o número MFT aislado no es identidad eterna. \cite{S35} \cite{S36}
+
+Definir \texttt{volume\_\allowbreak{}instance\_\allowbreak{}id} como una inscripción local del volumen/\allowbreak{}proveedor, con serial nativo y nonce de inscripción; detectar reformateos, clones y ambigüedad. Definir \texttt{file\_\allowbreak{}instance\_\allowbreak{}id} para una instancia física con FileId y encarnación; \texttt{location\_\allowbreak{}id} para cada enlace/\allowbreak{}nombre; \texttt{revision\_\allowbreak{}id} para una observación de versión; \texttt{content\_\allowbreak{}id} para bytes completos confirmados dentro de un dominio de seguridad. Mantener FileId/\allowbreak{}serial/\allowbreak{}journal como BLOB o texto canónico, nunca como float de JSON. El INTEGER SQLite tiene signo; un ID nativo sin signo puede desbordarlo.
+
+Un archivo con hard links tiene varias ubicaciones; compartir contenido no reduce esas ubicaciones a una sola. Un guardado atómico por reemplazo puede cambiar la instancia física en la misma ruta. Un movimiento entre volúmenes crea otra instancia y se une por hash de contenido validado. Una carpeta renombrada actualiza relaciones padre/\allowbreak{}nombre; las rutas derivadas se recomponen sin tocar vectores de los descendientes. Índices de rutas materializadas pueden actualizarse en lotes sin bloquear consultas.
+
+Tamaño y mtime sirven para evitar lecturas cuando el historial fiable demuestra ausencia de cambios; no son prueba criptográfica. Para confirmar un contenido nuevo, abrir por handle con permisos ordinarios, comprobar identidad y revisión antes/\allowbreak{}después, calcular hash completo y rechazar una lectura inestable. Un stream vivo no garantiza snapshot atómico contra escritores adversos: cuando sea necesario, usar una copia estable autorizada o mantener estado \texttt{unstable} y reintentar. No reutilizar un vector de un archivo recreado solo porque coinciden tamaño, fecha o número de registro.
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Operación & Acción requerida & Trabajo caro permitido \\
+\midrule\endfirsthead
+\toprule
+Operación & Acción requerida & Trabajo caro permitido \\
+\midrule\endhead
+Renombre/\allowbreak{}move en mismo volumen con identidad vigente & Actualizar enlace y señales léxicas & Cero extracción/\allowbreak{}embeddings de contenido del perfil independiente de nombre \\ \addlinespace[3pt]
+Copia o move entre volúmenes & Nueva instancia, verificar acceso y hash & Lectura/\allowbreak{}hash permitidos; cero inferencias si input/\allowbreak{}perfil/\allowbreak{}scope ya existen \\ \addlinespace[3pt]
+Hard link nuevo & Añadir ubicación, conservar autorización por acceso & No inferir de nuevo \\ \addlinespace[3pt]
+Reemplazo atómico & Nueva revisión/\allowbreak{}instancia y comparación de contenido & Solo derivados cuyos inputs cambien \\ \addlinespace[3pt]
+Editar una página o sección & Reextraer lo necesario y comparar payloads & Se permite reextraer contenedor entero; inferir solo inputs faltantes \\ \addlinespace[3pt]
+Unidad offline & Marcar disponibilidad sin confirmar borrado & Ninguna purga masiva; reconciliar al volver \\ \addlinespace[3pt]
+Placeholder cloud & Mantener metadatos; informar no hidratado & Hidratación solo según política explícita \\ \addlinespace[3pt]
+ACL revocada/\allowbreak{}exclusión nueva & Invalidar visibilidad y trabajos aplicables & Limpieza de derivados conforme a retención \\ \addlinespace[3pt]
+ID reutilizado tras borrar & Crear nueva encarnación y validar contenido & No heredar artefactos por ID aislado \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+\subsection{NTFS, MFT y USN con degradación controlada}
+
+La documentación Microsoft distingue enumeración de registros y lectura de journal mediante controles como \texttt{FSCTL\_\allowbreak{}ENUM\_\allowbreak{}USN\_\allowbreak{}DATA} y \texttt{FSCTL\_\allowbreak{}READ\_\allowbreak{}USN\_\allowbreak{}JOURNAL}. El journal registra razones y puede compactar o perder historial; no almacena todos los bytes ni una operación reversible de cada escritura. Deben conservarse identidad del journal y posición. Las operaciones documentadas requieren privilegios que han de comprobarse en el contexto real; no exigir ejecutar toda la UI como administrador. Los watchers también pueden desbordarse. \cite{S37} \cite{S38} \cite{S39}
+
+Proveedor NTFS opcional: capturar \texttt{(\allowbreak{}journal\_\allowbreak{}id,\allowbreak{}U0)\allowbreak{}}, enumerar una generación de catálogo, reproducir desde U0 y reconciliar cada observación de forma idempotente. El cursor solo avanza en la transacción que confirma los efectos correspondientes. Verificar que U0 sigue retenido; si no, reconciliar catálogo otra vez. Tratar pares rename como indicios y resolver por identidad aunque falte uno. Si cambia journal ID, volumen o formato, o aparece un gap, registrar causa y reconciliar \textbf{metadatos}, preservando contenido, extracción y vectores que puedan volver a vincularse.
+
+Proveedor base: enumeración ordinaria, watcher y reconciliación periódica. No afirmar que todos los archivos no vistos fueron borrados si la enumeración estuvo incompleta por acceso, red o cancelación. Cada generación registra \texttt{scan\_\allowbreak{}complete}, raíces cubiertas y errores; la eliminación solo se confirma dentro de un alcance totalmente inspeccionado. MFT no autoriza leer contenido raw para eludir ACL. ADS, reparse points, nombres UTF-16, rutas largas y sensibilidad a mayúsculas necesitan una política explícita; los no soportados se declaran, no se ignoran silenciosamente.
+
+Si se introduce Rust, \texttt{windows-\allowbreak{}rs} aporta bindings oficiales y \texttt{ColinFinck/\allowbreak{}\allowbreak{}ntfs} un parser de bajo nivel. Elegir API Win32 o parser raw según necesidad, licencia y pruebas de corrupción; ninguno aporta por sí solo un catálogo consistente con ACL. Fijar crate/\allowbreak{}commit, lockfile, flags de CPU y soporte de Windows. No prometer binarios AVX-512 universales ni trasladar números de Raycast al scanner propio. \cite{S40} \cite{S41}
+
+\clearpage
+\section{Hashes, deduplicación y grafo de invalidación}
+
+\subsection{Identidad de bytes frente a identidad de entrada}
+
+Conservar SHA-256 como algoritmo inicial simplifica compatibilidad con la caché actual. BLAKE3 es un candidato a medir para hashing de archivos: su implementación ofrece SIMD y paralelismo opcional; activar una dependencia Rayon no vuelve paralelas todas las llamadas. El tiempo de I/\allowbreak{}O puede dominar y usar todos los núcleos puede perjudicar la búsqueda. Registrar algoritmo y dominio, no cambiar identificadores históricos implícitamente. \cite{S42}
+
+Usar hashes con separación de dominios y serialización canónica de campos con longitud; no concatenar strings ambiguas. La identidad fuerte por hash es una garantía práctica bajo sus supuestos criptográficos; ante una colisión simulada o inconsistencia de bytes, tratar como miss y poner el artefacto en cuarentena. En caché textual se conservan y comparan bytes exactos como ya hace Scout. Un hash perceptual detecta similitud visual y jamás autoriza compartir contenido como si fuera idéntico ni borrar originales.
+
+\begin{lstlisting}
+content_key = H(domain, security_scope, hash_algorithm, full_bytes, byte_length)
+extract_key = H(content_key, extractor_artifact, config, language_policy)
+segment_key = H(payload_canonical_bytes, segment_contract, modality)
+input_key   = H(prepared_input_bytes, embedding_profile_id)
+vector_key  = H(security_scope, input_key, embedding_space_id)
+\end{lstlisting}
+
+Los localizadores pertenecen al vínculo entre documento y segmento, no necesariamente a la identidad del payload. Dos páginas iguales de dos archivos pueden compartir inferencia conservando dos evidencias distintas. Si se añade contexto, título o prefijo al input, sus bytes entran en la clave. El hash del archivo no sustituye a la huella del input del encoder.
+
+\subsection{Cortes estables y capas distintas}
+
+Los cortes fijos actuales 3000/\allowbreak{}350 se desplazan si se inserta texto al inicio. Evaluar segmentación estructural por párrafo, sección, página, símbolo de código o intervalo ASR, con presupuesto de tokens del tokenizer efectivo. Mantener cobertura y offsets; no recortar entrada para anunciar más fragmentos/\allowbreak{}s. Una ventana de agrupación por longitud puede reducir padding, pero se mide incluyendo tokenización, latencia y memoria y se compara con el ordenamiento que ya haga la biblioteca.
+
+CDC binario, como el documentado por restic, es una capa opcional de almacenamiento/\allowbreak{}lectura; no equivale al segmento semántico. Un bloque repetido dentro de PDF/\allowbreak{}ZIP no permite actualizar arbitrariamente una extracción sin volver a parsear el contenedor. Preservar segmentos de texto después de reextraer sí puede evitar inferencias. No fijar tamaños de CDC de un sistema de backups como ventanas de modelo. \cite{S43}
+
+\subsection{Invalidación mínima obligatoria}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Cambio & Invalidar & Preservar \\
+\midrule\endfirsthead
+\toprule
+Cambio & Invalidar & Preservar \\
+\midrule\endhead
+Ruta, carpeta o letra de unidad & Ubicaciones y vistas de ruta & Contenido y vectores con input independiente de ruta \\ \addlinespace[3pt]
+Título derivado de nombre en perfil actual & Input/\allowbreak{}documento afectado si cambia título & Otros documentos/\allowbreak{}perfiles; no prometer cero inferencias actuales \\ \addlinespace[3pt]
+Bytes del original & Revisión y extracción dependiente & Derivados de otras revisiones y payloads iguales reutilizables \\ \addlinespace[3pt]
+Versión/\allowbreak{}configuración de extractor & Solo extracciones que dependan de ella & Metadatos, originales y perfiles no afectados \\ \addlinespace[3pt]
+Idioma OCR o modelo ASR & Canal OCR/\allowbreak{}ASR correspondiente & Embeddings visuales/\allowbreak{}acústicos independientes vigentes \\ \addlinespace[3pt]
+Segmentador/\allowbreak{}contexto/\allowbreak{}prefijos & Manifiestos e inputs afectados & Vectores cuyo input exacto y perfil sigan iguales \\ \addlinespace[3pt]
+Pesos/\allowbreak{}tokenizer/\allowbreak{}pooling/\allowbreak{}dimensión/\allowbreak{}normalización & Espacio de embeddings nuevo & Texto extraído, originales y espacio anterior para retorno \\ \addlinespace[3pt]
+Pesos de RRF o UI & Ranking/\allowbreak{}vistas pertinentes & Todos los embeddings \\ \addlinespace[3pt]
+Estructura ANN & Vista ANN de la generación & Vectores canónicos; sin inferencia \\ \addlinespace[3pt]
+Gap USN & Confianza del catálogo de cambios & Contenido/\allowbreak{}extracción/\allowbreak{}vectores para reconciliar \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+Se define un nuevo perfil de contenido con título constante o sin título mutable, respetando la preparación requerida por el modelo y evaluando calidad. Nombre/\allowbreak{}ruta siguen disponibles en FTS y ranking. Puede existir un vector de metadatos opcional que sí cambie tras rename, medido separadamente. El criterio «cero inferencias tras renombrar» se aplica a embeddings \textbf{de contenido} del nuevo contrato; no se falsifica manteniendo vectores antiguos bajo una entrada declarada distinta. La migración del perfil es un backfill selectivo y consentido por la política de recursos, nunca un borrado automático del índice anterior.
+
+\clearpage
+\section{Contratos de servicios y esquema de datos}
+
+\subsection{Contratos operativos versionados}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Contrato & Entrada y salida obligatorias & Garantías \\
+\midrule\endfirsthead
+\toprule
+Contrato & Entrada y salida obligatorias & Garantías \\
+\midrule\endhead
+\texttt{Discover(\allowbreak{}root,\allowbreak{}cursor)\allowbreak{}} & Observaciones con proveedor, volumen, ID opcional, padre/\allowbreak{}nombre, atributos, revisión y cobertura; próximo cursor & No abre contenido; no confunde ausencia con borrado \\ \addlinespace[3pt]
+\texttt{ReadRevision(\allowbreak{}file,\allowbreak{}expected)\allowbreak{}} & Handle ordinario y revisión esperada; content ref o changed/\allowbreak{}denied/\allowbreak{}offline/\allowbreak{}unstable & No publica hash de lectura inestable \\ \addlinespace[3pt]
+\texttt{Extract(\allowbreak{}content,\allowbreak{}profile)\allowbreak{}} & Contenido inmutable, perfil y cancelación; manifiesto de unidades/\allowbreak{}payloads/\allowbreak{}anchors & Declara límites, fallos y cobertura parcial \\ \addlinespace[3pt]
+\texttt{Segment(\allowbreak{}manifest,\allowbreak{}contract)\allowbreak{}} & Representación con origen; segmentos e input hashes & No pierde offsets ni ejecuta contenido activo \\ \addlinespace[3pt]
+\texttt{Embed(\allowbreak{}inputs,\allowbreak{}profile)\allowbreak{}} & Inputs preparados exactos y perfil; vectores y métricas & Valida count, order, dimensión, finitud, norma y perfil \\ \addlinespace[3pt]
+\texttt{Commit(\allowbreak{}job,\allowbreak{}lease,\allowbreak{}expected)\allowbreak{}} & Revisión esperada y referencias durables & Transacción idempotente; rechaza lease/\allowbreak{}revisión obsoleta \\ \addlinespace[3pt]
+\texttt{Search(\allowbreak{}query,\allowbreak{}principal,\allowbreak{}filters)\allowbreak{}} & Consulta, ámbito y presupuesto; hits, evidencia y cobertura & Filtra elegibilidad antes del top-k y revalida al abrir \\ \addlinespace[3pt]
+\texttt{Reconcile(\allowbreak{}root,\allowbreak{}reason)\allowbreak{}} & Alcance y motivo; catálogo actualizado & Tiene prohibido vaciar todos los vectores por un gap \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+En IPC, mensajes JSON UTF-8 con framing por longitud o líneas limitadas, stdout reservado al protocolo y stderr a logs saneados; versión mayor incompatible produce error explícito. Límites configurados de mensaje/\allowbreak{}payload y timeout. Los grandes binarios viajan por referencias a blobs autorizados, no base64 ilimitado. Los endpoints locales deben autenticar sesión o usar named pipes con ACL; escuchar en loopback no constituye por sí solo control de acceso. No exponer el servidor de embeddings a la red.
+
+Ejemplo ilustrativo de unidad extraída; no contiene datos reales del usuario:
+
+\begin{lstlisting}
+{
+  "protocol": "scout.extract.v1",
+  "job_id": "job-demo-001",
+  "revision_id": "rev-demo-001",
+  "extract_profile": "pdf-text-v2",
+  "payload_id": "payload-demo-001",
+  "modality": "text",
+  "anchor": {
+    "kind": "pdf_page", "page_1based": 3,
+    "bbox_normalized": [0.10, 0.15, 0.90, 0.75],
+    "coordinate_origin": "top_left"
+  },
+  "coverage": {"state": "partial", "reason": "page_limit"},
+  "quality": {"ocr": false, "confidence": null},
+  "warnings": ["remaining_pages_not_processed"]
+}
+\end{lstlisting}
+
+Un schema real discrimina anchors por \texttt{kind}: páginas y bbox; texto con offsets Unicode y mapa al original; código con líneas; audio/\allowbreak{}video con tiempos enteros en milisegundos y timebase/\allowbreak{}pista; imágenes con orientación y espacio de coordenadas. Precisar si offsets son bytes UTF-8, escalares Unicode o unidades UTF-16. La versión actual corta strings .NET por unidades UTF-16; un nuevo segmentador no puede asumir equivalencia con caracteres o tokens. No usar simultáneamente campos incompatibles ni fabricar timestamps desde el embedding.
+
+\texttt{embedding\_\allowbreak{}profile\_\allowbreak{}id} debe ser hash canónico de pesos/\allowbreak{}revisión/\allowbreak{}SHA, tokenizer/\allowbreak{}processor, prompt templates, modalidad, pooling, dimensión, normalización, política numérica/\allowbreak{}cuantización, cobertura de tokens y runtime validado. Hardware observado se registra en métricas; cambiar dispositivo solo conserva el perfil cuando la política de compatibilidad lo admite. Un perfil heredado incompleto se marca \texttt{legacy\_\allowbreak{}unknown}, no se rellena con datos supuestos.
+
+\subsection{Esquema lógico propuesto}
+
+El siguiente DDL es un contrato de referencia \textbf{no aplicado}. Está destinado a adaptar las tablas actuales con migraciones aditivas; no a ejecutarse indiscriminadamente sobre bases personales. Incluye las relaciones principales, pero los estados, validadores de JSON, políticas de permisos y publicación de generaciones requieren implementación y pruebas.
+
+\begin{lstlisting}
+PRAGMA foreign_keys = ON;
+CREATE TABLE volume_instance (
+ id TEXT PRIMARY KEY, provider TEXT NOT NULL, fs_kind TEXT,
+ native_serial BLOB, enrollment_nonce BLOB NOT NULL,
+ state TEXT NOT NULL
+);
+CREATE TABLE file_instance (
+ id TEXT PRIMARY KEY,
+ volume_id TEXT NOT NULL REFERENCES volume_instance(id),
+ native_id BLOB, incarnation INTEGER NOT NULL,
+ state TEXT NOT NULL,
+ UNIQUE(volume_id,native_id,incarnation)
+);
+CREATE TABLE location (
+ id TEXT PRIMARY KEY,
+ file_id TEXT NOT NULL REFERENCES file_instance(id),
+ parent_id TEXT REFERENCES file_instance(id),
+ name_utf16 BLOB NOT NULL, provider_path TEXT NOT NULL,
+ security_scope TEXT NOT NULL,
+ valid_from INTEGER NOT NULL, valid_to INTEGER
+);
+CREATE INDEX location_file ON location(file_id,valid_to);
+CREATE TABLE content (
+ id TEXT PRIMARY KEY, algorithm TEXT NOT NULL,
+ full_hash BLOB NOT NULL, byte_length INTEGER NOT NULL,
+ security_scope TEXT NOT NULL,
+ UNIQUE(security_scope,algorithm,full_hash,byte_length)
+);
+CREATE TABLE revision (
+ id TEXT PRIMARY KEY,
+ file_id TEXT NOT NULL REFERENCES file_instance(id),
+ content_id TEXT REFERENCES content(id),
+ observed_size INTEGER NOT NULL, mtime INTEGER,
+ observed_usn BLOB, observed_at INTEGER NOT NULL,
+ state TEXT NOT NULL
+);
+CREATE INDEX revision_file ON revision(file_id,observed_at);
+CREATE TABLE instance_head (
+ file_id TEXT PRIMARY KEY REFERENCES file_instance(id),
+ current_revision_id TEXT NOT NULL REFERENCES revision(id)
+);
+CREATE TABLE extraction (
+ id TEXT PRIMARY KEY,
+ content_id TEXT NOT NULL REFERENCES content(id),
+ profile_id TEXT NOT NULL, coverage TEXT NOT NULL,
+ warnings_json TEXT NOT NULL,
+ UNIQUE(content_id,profile_id)
+);
+CREATE TABLE segment_payload (
+ id TEXT PRIMARY KEY, modality TEXT NOT NULL,
+ payload_hash BLOB NOT NULL, contract_id TEXT NOT NULL,
+ security_scope TEXT NOT NULL, blob_ref TEXT NOT NULL,
+ UNIQUE(security_scope,payload_hash,contract_id)
+);
+CREATE TABLE extraction_segment (
+ extraction_id TEXT NOT NULL REFERENCES extraction(id),
+ ordinal INTEGER NOT NULL,
+ payload_id TEXT NOT NULL REFERENCES segment_payload(id),
+ anchor_json TEXT NOT NULL,
+ PRIMARY KEY(extraction_id,ordinal)
+);
+CREATE TABLE embedding_space (
+ id TEXT PRIMARY KEY, contract_json TEXT NOT NULL,
+ dimensions INTEGER NOT NULL CHECK(dimensions > 0),
+ metric TEXT NOT NULL, normalization TEXT NOT NULL
+);
+CREATE TABLE vector_artifact (
+ id TEXT PRIMARY KEY, security_scope TEXT NOT NULL,
+ space_id TEXT NOT NULL REFERENCES embedding_space(id),
+ input_hash BLOB NOT NULL, vector BLOB NOT NULL,
+ checksum BLOB NOT NULL,
+ UNIQUE(security_scope,space_id,input_hash)
+);
+CREATE TABLE payload_vector (
+ payload_id TEXT NOT NULL REFERENCES segment_payload(id),
+ vector_id TEXT NOT NULL REFERENCES vector_artifact(id),
+ PRIMARY KEY(payload_id,vector_id)
+);
+CREATE TABLE embedding_claim (
+ security_scope TEXT NOT NULL,
+ space_id TEXT NOT NULL REFERENCES embedding_space(id),
+ input_hash BLOB NOT NULL,
+ state TEXT NOT NULL, lease_token TEXT, lease_until INTEGER,
+ vector_id TEXT REFERENCES vector_artifact(id),
+ PRIMARY KEY(security_scope,space_id,input_hash)
+);
+CREATE TABLE journal_cursor (
+ volume_id TEXT PRIMARY KEY REFERENCES volume_instance(id),
+ journal_id BLOB NOT NULL, next_usn BLOB NOT NULL,
+ first_observed_usn BLOB, schema_version INTEGER NOT NULL
+);
+CREATE TABLE job (
+ id TEXT PRIMARY KEY, dedupe_key TEXT NOT NULL UNIQUE,
+ stage TEXT NOT NULL, expected_revision TEXT,
+ target_profile TEXT NOT NULL, state TEXT NOT NULL,
+ lease_owner TEXT, lease_epoch TEXT, lease_token TEXT,
+ lease_until INTEGER, checkpoint_json TEXT,
+ attempts INTEGER NOT NULL DEFAULT 0,
+ next_attempt_at INTEGER, error_code TEXT
+);
+CREATE INDEX job_ready ON job(state,next_attempt_at);
+CREATE INDEX job_lease ON job(lease_epoch,lease_until);
+CREATE TABLE index_outbox (
+ sequence INTEGER PRIMARY KEY,
+ operation TEXT NOT NULL, entity_id TEXT NOT NULL,
+ target_generation TEXT NOT NULL, payload_json TEXT NOT NULL,
+ delivered_at INTEGER
+);
+CREATE TABLE index_generation (
+ id TEXT PRIMARY KEY, kind TEXT NOT NULL,
+ profile_id TEXT, source_watermark INTEGER NOT NULL,
+ state TEXT NOT NULL, activated_at INTEGER
+);
+CREATE TABLE revision_publication (
+ revision_id TEXT NOT NULL REFERENCES revision(id),
+ extraction_id TEXT NOT NULL REFERENCES extraction(id),
+ generation_id TEXT NOT NULL REFERENCES index_generation(id),
+ state TEXT NOT NULL,
+ PRIMARY KEY(revision_id,extraction_id,generation_id)
+);
+CREATE VIRTUAL TABLE segment_fts USING fts5(
+ text, payload_id UNINDEXED, security_scope UNINDEXED
+);
+\end{lstlisting}
+
+Para datos no NTFS puede faltar \texttt{native\_\allowbreak{}id}; SQLite permite varios NULL en UNIQUE. Esas instancias se resuelven por el proveedor y UUID local, no por una falsa identidad universal. Un índice de unicidad de ubicaciones vigentes necesita un \texttt{name\_\allowbreak{}key} calculado con la sensibilidad real del directorio; no sustituirlo por NOCASE global sin verificar. Las generaciones de catálogo y visibilidad por revisión deben integrarse con el esquema legacy antes de activar lecturas nuevas.
+
+La validez del vector exige \texttt{length(\allowbreak{}vector)\allowbreak{}=4*dimensions} si se almacena float32 little-endian, valores finitos, norma esperada y checksum; esas comprobaciones cruzan tablas y deben ejecutarse en la capa de escritura o triggers cuidadosamente diseñados. Guardar precisión/\allowbreak{}endianness en el contrato. \texttt{payload\_\allowbreak{}vector} representa el input preparado según contrato: si depende de contexto adicional, persistir también su manifiesto exacto, no asociar cualquier vector del mismo texto sin contexto. Antes de activar búsquedas, \texttt{Commit} debe verificar que instancia, revisión, contenido, extracción, payload y vector pertenecen al mismo ámbito autorizado, que el manifiesto corresponde al input exacto y que \texttt{instance\_\allowbreak{}head} y \texttt{revision\_\allowbreak{}publication} permiten publicar esa revisión en la generación activa. Los FK por sí solos no garantizan estas relaciones de ámbito ni que una revisión pertenezca a la instancia indicada. Las consultas filtran por ese vínculo vigente, nunca por cualquier vector asociado históricamente al payload.
+
+FTS se actualiza transaccionalmente con su fuente o mediante outbox durable y un watermark de generación que no publique mezclas incoherentes. \texttt{security\_\allowbreak{}scope UNINDEXED} no es una barrera de acceso por sí sola: toda consulta debe filtrar ámbito y permisos, y los previews revalidan el original. Si ANN está en otro almacén, outbox idempotente y generación activa coordinan commits; no hay transacción distribuida implícita.
+
+Los blobs externos se escriben en temporal dentro del mismo volumen, se validan y hacen durables antes de publicar referencias. Un crash puede dejar un huérfano sin referencia, que GC elimina tras un periodo de seguridad. Nunca debe quedar una referencia confirmada a un blob no durable. GC por referencias incluye generaciones de retorno, jobs/\allowbreak{}checkpoints y dominios de seguridad; no borrar artefactos simplemente por antigüedad mientras están en uso.
+
+\clearpage
+\section{Scheduler durable, multihilo y procesamiento heterogéneo}
+
+\subsection{Trabajos, leases y commits}
+
+Separar estado del trabajo de disponibilidad de fuente y cobertura del resultado. La secuencia base es \texttt{pending -\allowbreak{}> leased -\allowbreak{}> running -\allowbreak{}> committed}; hay salidas \texttt{retry\_\allowbreak{}wait}, \texttt{blocked}, \texttt{cancelled}, \texttt{superseded}. \texttt{paused} es una política persistida de admisión del scheduler, no una mentira de que un kernel GPU a mitad ya se detuvo. \texttt{offline}, \texttt{denied} y \texttt{unsupported} explican bloqueos; \texttt{partial} describe cobertura del artefacto. Un único conjunto de estados que mezcle todos estos conceptos se vuelve ambiguo.
+
+\texttt{dedupe\_\allowbreak{}key} incluye etapa, input revision y target profile. Un lease tiene dueño, época de proceso y token único; toda confirmación lo compara para impedir que un worker antiguo publique después de ser reemplazado. La entrega es al menos una vez: el commit debe ser idempotente para obtener un solo efecto observable. Renovar leases de trabajos largos. Exigir un único coordinador mediante bloqueo exclusivo verificable; solo recuperar inmediatamente un lease anterior cuando su dueño haya terminado de forma comprobada y se haya cercado su token. En caso de varios procesos o estado incierto, esperar vencimiento y usar fencing antes de reasignar; una época diferente por sí sola no prueba abandono. Para IPC tardío conservar versión de input esperada y token; descartar respuestas de revisiones obsoletas.
+
+La deduplicación por revisión no evita dos inferencias simultáneas de copias diferentes. \texttt{embedding\_\allowbreak{}claim} coordina un único cálculo en vuelo por \texttt{(\allowbreak{}security\_\allowbreak{}scope,\allowbreak{}space\_\allowbreak{}id,\allowbreak{}input\_\allowbreak{}hash)\allowbreak{}}: consultar artefacto confirmado, adquirir claim transaccional con token, volver a comprobar caché y hacer que los demás consumidores esperen/\allowbreak{}reutilicen su resultado. Renovación y fencing siguen las reglas anteriores. En una ejecución sin fallos esto exige una sola llamada por input nuevo; después de un crash en la ventana entre inferencia y commit puede repetirse el cálculo, pero solo se confirma un artefacto y las llamadas repetidas se contabilizan. No prometer ejecución exactamente una vez de una operación externa sin confirmación durable.
+
+No mantener una transacción SQLite abierta durante OCR, ASR o inferencia. Confirmar unidades pequeñas: página, segmento acústico, grupo acotado de frames o lote de inputs. Los checkpoints identifican artefactos completos; no serializan memoria GPU ni estados internos no estables del hasher. Repetir una unidad incompleta está permitido y se cuenta. La consolidación documental solo ocurre cuando el manifiesto confirma todas las unidades requeridas o declara explícitamente una cobertura parcial publicada como tal.
+
+\subsection{Pausa, cancelación, cierre e hibernación}
+
+Microsoft documenta un margen de aproximadamente dos segundos para atender \texttt{PBT\_\allowbreak{}APMSUSPEND}; una notificación de reanudación automática no significa que el usuario esté presente. No se puede esperar al evento para guardar un documento de minutos. Persistir progreso continuamente protege también ante corte eléctrico y terminación forzada. \cite{S44} \cite{S45}
+
+Al pausar: persistir la política, dejar de admitir unidades nuevas, solicitar cancelación cooperativa y cerrar el lote terminado mediante commit corto. Si una biblioteca no admite cancelación rápida, aislarla y aplicar timeout; terminar solo procesos propios tras el plazo, dejando pendiente la unidad no confirmada. No marcarla completada por haber solicitado cancelación. Consulta y prioridad interactiva también ceden trabajo en fronteras seguras.
+
+Al suspender: persistir la información mínima ya disponible y detener admisión; no intentar drenar sin límite ni impedir hibernación por defecto. Al volver: comprobar volúmenes, vigencia del journal, reloj/\allowbreak{}época de leases y revisión de fuentes; recrear contextos GPU perdidos y reanudar unidades pendientes según la política persistida. Un equipo apagado o hibernado no procesa. Reanudar significa continuar el trabajo confirmado al despertar, no afirmar actividad física durante el apagado.
+
+Tras cerrar/\allowbreak{}reabrir Scout, conservar la decisión del usuario: paused permanece pausado; cancelar no equivale a borrar derivados; continuar la cola puede ser una opción explícita y visible. La instalación actual requiere iniciar/\allowbreak{}reanudar semántica con su acción: cualquier cambio de ese comportamiento es una decisión de producto separada.
+
+\subsection{Presupuestos y política CPU/\allowbreak{}iGPU/\allowbreak{}dGPU}
+
+La ruta preferente es paralelizar \textbf{etapas}, antes de repartir un mismo modelo entre todos los dispositivos: lectura/\allowbreak{}hash y parsers en CPU, OCR/\allowbreak{}ASR donde estén validados, embeddings en el backend elegido y un escritor SQLite. Canales acotados limitan bytes preparados y lotes en vuelo; backpressure evita preparar diez videos cuando solo cabe un batch. Los límites de cola se expresan en bytes/\allowbreak{}tokens/\allowbreak{}duración, no únicamente número de archivos.
+
+Probar hilos 1/\allowbreak{}2/\allowbreak{}4/\allowbreak{}8 y tamaños de lote representativos. Reservar margen a la UI y evitar oversubscription entre .NET, PyTorch, BLAS, OCR y FFmpeg. Un proceso por núcleo que cargue otra copia del modelo puede agotar RAM/\allowbreak{}VRAM. En un equipo híbrido, afinidad P/\allowbreak{}E-core requiere detección y pruebas; no codificar topologías de esta laptop como universales.
+
+iGPU comparte RAM y ancho de banda, dGPU tiene transferencias y VRAM propia. Usarlas simultáneamente puede empeorar energía, temperatura y p95. Model sharding, ejecución de etapas diferentes y reparto de trabajos independientes son estrategias distintas. No sumar fragmentos/\allowbreak{}s de pruebas aisladas para anunciar el rendimiento concurrente. La selección conserva la política actual y añade capacidad validada por \textbf{modalidad}, modelo y backend, no solo «GPU encontrada».
+
+llama.cpp ofrece CPU/\allowbreak{}CUDA/\allowbreak{}Vulkan/\allowbreak{}Metal según build; soporte de texto no certifica que ese mismo ejecutable incluya el recorrido multimodal. ONNX Runtime/\allowbreak{}WinML/\allowbreak{}OpenVINO son experimentos futuros que requieren exportación y operadores efectivos. DirectML figura en mantenimiento sostenido con restricciones de sesión; la documentación OpenVINO EP distingue la transición al Plugin EP. No tratar sus nombres como aceleración automática de EmbeddingGemma 2. \cite{S46} \cite{S47} \cite{S48} \cite{S49}
+
+Autotuning persistido por equipo/\allowbreak{}runtime/\allowbreak{}modelo, con fecha y condiciones, mide ventanas cortas y conserva baseline. Su coste se contabiliza; no repetir una calibración cara en cada archivo. OOM reduce presupuesto, vacía temporales seguros y reintenta input idéntico bajo el mismo perfil compatible. Cambio de modelo, cuantización o cobertura no es un fallback transparente: exige otro perfil y no debe mezclarse con el índice anterior.
+
+\subsection{Progreso y observabilidad}
+
+Registrar tiempo calendario (inicio-fin, incluye apagados), tiempo activo despierto, tiempo en pausa, espera de cola, lectura/\allowbreak{}hash, extracción, tokenización, inferencia, commit y consulta. Las etapas solapadas no se suman para deducir wall total. Instrumentar desde cada frontera con reloj monotónico; cerrar intervalos activos al suspender y validar saltos de reloj al volver. Persistir acumulados para sesiones cortas y reinicios. La ETA usa tasas recientes por modalidad y rangos de incertidumbre; puede decir «insuficientes datos».
+
+Contadores mínimos: archivos descubiertos, revisiones estables, bytes leídos, páginas/\allowbreak{}segundos cubiertos, inputs totales/\allowbreak{}distintos, aciertos cache global/\allowbreak{}intralote, llamadas reales al modelo, outputs rechazados por obsolescencia, unidades repetidas tras crash, jobs bloqueados por motivo, RAM del árbol de procesos, VRAM y presupuesto retenido. Energía solo cuando haya medición disponible y con alcance declarado; porcentaje de utilización no demuestra eficiencia ni atribución exclusiva a Scout.
+
+La UI muestra una frase simple: «Nombres disponibles; 120 documentos con texto; 30 pendientes de significado; audio pausado». Los detalles técnicos quedan en diagnóstico. No ocultar errores permanentes bajo «terminado» ni presentar una suma de archivos de costos distintos como un porcentaje temporal exacto.
+
+\clearpage
+\section{Extracción multimodal y evidencia navegable}
+
+\subsection{Canales complementarios}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Entrada & Procesamiento propuesto & Evidencia y límites visibles \\
+\midrule\endfirsthead
+\toprule
+Entrada & Procesamiento propuesto & Evidencia y límites visibles \\
+\midrule\endhead
+Texto/\allowbreak{}código & Decodificación, estructura/\allowbreak{}tokenización, texto completo permitido por cuota & Offsets/\allowbreak{}líneas/\allowbreak{}símbolos, idioma, límites y generados excluidos \\ \addlinespace[3pt]
+PDF digital & PdfPig actual + QA; render opcional por página & Página/\allowbreak{}bbox, columnas, texto ilegible y cobertura \\ \addlinespace[3pt]
+PDF escaneado & Render acotado, OCR por página y vector visual opcional & Página/\allowbreak{}bbox/\allowbreak{}confianza OCR, texto no inventado \\ \addlinespace[3pt]
+Imagen/\allowbreak{}captura & Orientación EXIF, normalización, OCR y embedding visual independientes & Regiones y preprocesado; no considerar similar como idéntico \\ \addlinespace[3pt]
+Audio & Decodificar PCM, VAD/\allowbreak{}ASR y embedding acústico por ventanas & Canal/\allowbreak{}pista, idioma, tiempos contra original, solape \\ \addlinespace[3pt]
+Video & Frames por intervalo/\allowbreak{}escena, audio y ASR; unión temporal & Instante, cobertura muestreada, partes no analizadas \\ \addlinespace[3pt]
+CAD/\allowbreak{}BIM & Plugin autorizado de metadatos/\allowbreak{}preview en fase futura & No inferir cotas, geometría o mediciones válidas desde un vector \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+Embedding acústico no entrega transcripción; embedding visual no entrega texto OCR ni geometría verificada. OCR/\allowbreak{}ASR alimentan FTS para términos exactos, códigos o nombres, y embeddings como canal distinto. Conservar imagen/\allowbreak{}frame/\allowbreak{}audio de origen por referencia y evidencia trazable. Un frame cada cierto tiempo no prueba cobertura de todas las acciones de un video; audio, escenas breves y silencios se evalúan aparte.
+
+\subsection{Herramientas candidatas y licencias}
+
+Conservar PdfPig hasta demostrar necesidad de reemplazo. PDFium/\allowbreak{}pypdfium2 es una alternativa para render/\allowbreak{}texto, con revisión de avisos del binario. Tesseract ofrece OCR local y salidas estructuradas como TSV/\allowbreak{}hOCR bajo Apache 2.0; requiere idiomas, orientación y preprocesado adecuados. No ejecutar OCR sobre todo PDF si ya tiene texto útil: detectar por página y medir cobertura, evitando duplicaciones entre texto existente y OCR. \cite{S50} \cite{S51}
+
+Whisper es una referencia ASR local multilingüe; whisper.cpp y faster-whisper son implementaciones/\allowbreak{}ejecuciones candidatas con compromisos diferentes. Seleccionar revisión, pesos y precisión por calidad ES/\allowbreak{}EN y consumo, no solo velocidad. Usar detección de voz y políticas de no-speech para reducir texto espurio. Diarización es otro módulo, no una función acreditada por instalar Whisper. Guardar timestamps y advertencias de baja confianza; no etiquetar como transcripción exacta sin evaluación. \cite{S52} \cite{S53} \cite{S54}
+
+FFmpeg/\allowbreak{}ffprobe permite decodificar y obtener información temporal. La licencia depende de la configuración: base LGPL y componentes opcionales GPL o no redistribuibles. Registrar build configuration y avisos; un proceso separado no elimina obligaciones. PDF cifrado se marca protegido y requiere flujo explícito de contraseña; HTML no ejecuta scripts ni descarga recursos remotos en extracción. \cite{S55}
+
+\subsection{Límites, fallos y precisión}
+
+Cada perfil declara páginas, píxeles, caracteres, tokens, segundos, tamaño descomprimido y recursos máximos. Cambiar un límite crea otra cobertura/\allowbreak{}configuración, no borra todo el índice. \texttt{partial(\allowbreak{}page\_\allowbreak{}limit)\allowbreak{}} y \texttt{empty(\allowbreak{}no\_\allowbreak{}text)\allowbreak{}} son estados distintos. Si falla la nueva extracción, conservar la anterior como histórica y no publicarla como vigente; la reparación PDF actual ya aporta un patrón de no pérdida del texto previo.
+
+Los cortes audio/\allowbreak{}video llevan solape y mapa temporal a la pista original; al fusionar resultados se colapsan pasajes superpuestos con una regla explícita y se conserva evidencia. Excluir silencio, frames casi iguales o repetidos puede ahorrar cómputo, pero esas heurísticas se evalúan para no omitir escenas o palabras breves. No declarar igualdad exacta por hash perceptual.
+
+Para contenido científico, fórmulas y tablas, separar extracción textual, render visual y limitaciones. Una búsqueda semántica puede recuperar una página relevante sin garantizar una fórmula transcrita correctamente. Los documentos de ingeniería no deben recibir medidas, nombres de recintos o conclusiones técnicas inventadas por el pipeline.
+
+\clearpage
+\section{Protección de datos, exclusiones y borrado}
+
+Índices, embeddings y transcripciones contienen información sensible. Directorios y pipes con ACL del usuario, mínimos privilegios, procesos hijos propios supervisados y red deshabilitada para extracción por defecto. No subir corpus, consultas o qrels sin una solicitud explícita. Las muestras para benchmarking permanecen locales; compartir solo agregados saneados. Logs sin texto íntegro, rutas sensibles o tokens; diagnóstico con IDs y códigos de error, con opción local explícita para ampliar detalle.
+
+Aplicar exclusiones antes de leer y al cambiar configuración; impedir bucles y escape por symlinks/\allowbreak{}reparse points. No hidratar cloud ni cruzar límites de raíces por iniciativa de un extractor. Escanear MFT no autoriza mostrar nombres/\allowbreak{}snippets inaccesibles. Revalidar autorización al consultar y al abrir; un cache hit no concede acceso. No compartir deduplicación entre usuarios o dominios de seguridad por defecto.
+
+Workers de PDF/\allowbreak{}Office/\allowbreak{}media son superficie de ataque: tiempo/\allowbreak{}memoria/\allowbreak{}expansión ZIP/\allowbreak{}píxeles/\allowbreak{}páginas/\allowbreak{}duración limitados, parser fijado y política de actualización. OCR/\allowbreak{}ASR temporales locales con cuota y TTL. No registrar contraseñas de documentos ni guardarlas sin un almacenamiento de secretos explícito. El cifrado de disco/\allowbreak{}BitLocker puede proteger datos en reposo según el equipo; no afirmar que SQLite estándar ya cifra por sí mismo. Si se exige cifrado de aplicación, elegir y evaluar un backend específico con gestión de claves y costes.
+
+Al excluir/\allowbreak{}borrar: retirar visibilidad inmediatamente, cancelar jobs y quitar referencias de la revisión/\allowbreak{}ubicación. GC elimina derivados cuando no los requieren otras ubicaciones autorizadas, checkpoints o generaciones retenidas. Documentar conservación de respaldo y rollback. Borrado lógico, compactación y eliminación física en SSD/\allowbreak{}WAL/\allowbreak{}backups no son equivalentes. No ejecutar VACUUM, borrar modelos o resetear bases como paso rutinario de una optimización.
+
+
+\clearpage
+\section{Migración incremental y plan ejecutable para Codex}
+
+Este plan no autoriza a borrar originales ni a reiniciar índices. La primera entrega es una mejora pequeña y verificable; no una reescritura total. Conservar la funcionalidad actual mientras se añaden identidades y contratos.
+
+\subsection{Fases, dependencias y entregables}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.140\linewidth-3.36pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.310\linewidth-7.44pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-6.96pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.260\linewidth-6.24pt\relax}@{}}
+\toprule
+Fase & Trabajo concreto & Salida revisable & Puerta de avance \\
+\midrule\endfirsthead
+\toprule
+Fase & Trabajo concreto & Salida revisable & Puerta de avance \\
+\midrule\endhead
+F0: baseline & Refijar raíz/\allowbreak{}estado/\allowbreak{}binario/\allowbreak{}perfil, inventariar esquema y tests; respaldo consistente & Manifiesto, diagrama del recorrido real, log de pruebas & Sin escrituras al índice personal durante auditoría \\ \addlinespace[3pt]
+F1: observabilidad & Tiempos por etapa, tiempo activo y calendario, inferencias reales y razones de invalidación & Diagnóstico y registro reproducible & Overhead medido y sin contenido privado en logs \\ \addlinespace[3pt]
+F2: identidad & Tablas aditivas de volumen/\allowbreak{}instancia/\allowbreak{}ubicación; backfill acotado & Rename/\allowbreak{}move/\allowbreak{}hard-link tests sobre fixtures & Mismo ranking legacy, sin perder filas ni vínculos \\ \addlinespace[3pt]
+F3: contenido & Hashes completos bajo presupuesto, perfiles/\allowbreak{}manifiestos e inputs canónicos & Caché persistida y procedencia legacy preservada & Reutilización exacta; colisión simulada y corrupción seguras \\ \addlinespace[3pt]
+F4: scheduler & Cola durable, leases, checkpoints por unidad y outbox & Pruebas de crash, pausa y reinicio & Cero pérdida de unidades confirmadas y cero publicación obsoleta \\ \addlinespace[3pt]
+F5: eventos & NTFS/\allowbreak{}USN opcional y fallback; reconciliación con gaps & Comparación con inventario de referencia & Sin Windows Search, sin elevación obligatoria ni reset semántico \\ \addlinespace[3pt]
+F6: contrato contenido & Perfil independiente de nombre, segmentación estable experimental & Generación paralela y calidad por archivo & Rename sin inferencias de contenido y calidad aceptable \\ \addlinespace[3pt]
+F7: multimodal & PDF/\allowbreak{}OCR e imágenes primero; luego audio/\allowbreak{}ASR; video al final & Matriz por modalidad, cobertura y localizadores & Calidad, recursos, licencias y fallos validados por canal \\ \addlinespace[3pt]
+F8: escalado & ANN/\allowbreak{}reranking o Rust adicional solo si el perfil lo exige & Experimento comparativo y flag reversible & Mejora de p95/\allowbreak{}calidad dentro del presupuesto \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+F2--F4 pueden diseñarse conjuntamente, pero sus cambios se entregan por separado y sin mezclar migraciones de modelo con catálogo. F5 no bloquea una identidad Win32 útil. F6 tiene coste de backfill semántico real: no ejecutarlo en toda la biblioteca hasta medir una muestra y fijar la política de recursos. F7 no debe depender de F8. Se mantiene aplazado el modelo compacto para equipos modestos hasta una decisión específica; no introducirlo silenciosamente como fallback.
+
+Cada fase incluye DDL versionado e idempotente, marcador de progreso y validación de lectura antes de activar escritura nueva. El backfill usa lotes cortos y puede pausarse; no añade una transacción que bloquee toda la biblioteca. No cambiar claves legacy sin una tabla de correspondencia durable. Conservar \texttt{legacy\_\allowbreak{}unknown} cuando falte procedencia, en lugar de atribuir a todos los vectores el perfil actual.
+
+\subsection{Respaldo y publicación sin pérdida}
+
+Antes de cambiar datos, identificar rutas reales de cada base y sus WAL, perfil activo, aplicación y árbol de procesos. Para un respaldo activo utilizar SQLite Online Backup con el proveedor compatible; alternativamente cerrar coordinadamente la aplicación y procesos escritores y copiar una instantánea consistente con sus metadatos. Copiar solo \texttt{.\allowbreak{}sqlite} mientras hay escrituras WAL no garantiza un respaldo correcto. No abrir una instancia nueva del constructor de Scout solo para inventariar: sus constructores ejecutan migraciones. Inspeccionar con conexión \texttt{Mode=ReadOnly}/\allowbreak{}\texttt{query\_\allowbreak{}only} cuando corresponda, o sobre una copia consistente.
+
+Guardar fecha, tamaño, hashes y resultado de \texttt{integrity\_\allowbreak{}check}/\allowbreak{}\texttt{foreign\_\allowbreak{}key\_\allowbreak{}check} en la copia. Probar restauración en otra ruta antes de declarar que hay rollback. Evitar el checkpoint/\allowbreak{}compactación/\allowbreak{}VACUUM sobre originales como método de inspección. Los hashes de bases vivas pueden cambiar legítimamente durante una lectura; no compararlos como si fueran una instantánea transaccional.
+
+Publicar generaciones nuevas mediante puntero/\allowbreak{}manifest activo atómico o transacción coordinada. Mantener baseline legible y rutas claras para rollback. El código antiguo no debe abrir a ciegas tablas nuevas incompatibles: gate de schema version y salida segura. Una promoción no borra la generación anterior hasta cumplir la retención acordada y validar que ninguna referencia la necesita.
+
+\subsection{Prompt autocontenido para iniciar la implementación}
+
+El bloque siguiente se puede entregar a Codex junto con esta guía. Es una especificación de trabajo, no una indicación de que los cambios ya se hicieron.
+
+\begin{lstlisting}
+Trabaja sobre el Scout del usuario, empezando por localizar y verificar
+C:\Work\active\Scout\Scout-dev. No uses un producto público llamado Scout.
+Lee AGENTS.md aplicables, los cambios locales y la versión más reciente.
+En el corte 2026-10-18 existía candidata local-16 con versión 0.11.1,
+RRF, snapshot exacto, SIMD, caché exacta y checkpoints ya implementados.
+Verifica de nuevo: el código puede haber avanzado desde este documento.
+
+Primero completa F0/F1: inventario de fuentes/binarios/perfiles/datos,
+respaldo consistente y diagnóstico de coste de extracción, inferencia,
+guardado, consultas, cache hits y tiempo activo frente a calendario.
+Usa fixtures o copias para pruebas. No cambies el índice personal para medir.
+Después entrega F2 como un cambio acotado: identidad de instancia y
+ubicación separadas, tablas aditivas y backfill reanudable, preservando
+el recorrido legacy. Añade pruebas de rename/move/hard links/reemplazo.
+
+Restricciones obligatorias:
+- No depender de Windows Search ni reactivarlo para resolver búsquedas.
+- No borrar/resetear índices, modelos, checkpoints o preferencias.
+- No regenerar vectores por cambio de UI, RRF o ruta cuando su input
+  y perfil sean idénticos. Reconoce que el perfil legacy incluye título:
+  no prometas cero inferencias de rename hasta el contrato de F6.
+- Separar FP32, Q8 y cualquier modelo/chunker nuevo por perfil/generación.
+- No truncar contenido ni bajar dimensiones como optimización encubierta.
+- No subir documentos, consultas, qrels o embeddings a servicios externos.
+- Mantener apps/nombres/texto utilizables mientras se procesa semántica.
+- Persistir progreso por unidades y soportar pausa, crash e hibernación.
+- Respetar ACL/exclusiones y raíces offline; no convertir ausencia en borrado.
+- Mantener copia de retorno y pruebas de restauración antes de promover.
+
+Prioriza el menor cambio verificable. Rust, MFT/USN, nuevo modelo compacto,
+ANN y multimodalidad son fases separadas; no implementes todo de una vez.
+Cada entrega informa fuentes cambiadas, esquema, migración, pruebas,
+métricas con alcance, riesgos pendientes y cómo volver al baseline.
+No anuncies pruebas históricas como si las hubieras vuelto a ejecutar.
+\end{lstlisting}
+
+\clearpage
+\section{Benchmarks, corpus y criterios de aceptación}
+
+Todos los umbrales siguientes son \textbf{PROPUESTA de objetivos}, no resultados medidos. Se fijan sobre hardware/\allowbreak{}corpus declarados y se revisan antes de optimizar. Los resultados históricos del capítulo 2 se mantienen separados.
+
+\subsection{Diseño de experimentos reproducibles}
+
+Crear tres conjuntos independientes: fixtures sintéticos para invariantes, muestra real local consentida para rendimiento y corpus con qrels humanos para relevancia. Conservar hashes de originales y de cada input preparado, tamaño, tipo, idioma, estado de extracción y split tune/\allowbreak{}evaluation. Propuesta inicial de qrels: al menos 100 consultas, con categorías ES/\allowbreak{}EN, nombres exactos, frases, conceptos, código, negaciones y consultas sin respuesta. Añadir otras consultas reservadas al incorporar modalidades; no sustituir los fallos difíciles por ejemplos favorables.
+
+Anotar relevancia por archivo y evidencia esperada por página/\allowbreak{}tiempo/\allowbreak{}región. Doble revisión de una fracción del corpus y desacuerdos documentados. Separar nombres de archivos de contenido para medir qué canal recuperó realmente la respuesta. No etiquetar como «humano» un corpus de ejemplos generados sin revisión; el evaluador existente confía en la etiqueta, no la certifica.
+
+Usar \texttt{docs/\allowbreak{}\allowbreak{}EVALUADOR\_\allowbreak{}REPRODUCIBLE.\allowbreak{}md} y sus herramientas como base. Mantener contratos de inputs y hashes de perfiles. No comparar 48 inputs de Scout con «48 archivos» de otro motor ni una vuelta caliente contra un arranque frío. No comparar cobertura completa con resúmenes/\allowbreak{}truncados. No eliminar la primera pasada lenta, los timeouts, OOM o errores; registrarlos en la fase que correspondan.
+
+Por ejecución guardar hardware, CPU/\allowbreak{}ISA, RAM disponible, almacenamiento, driver, backend y dispositivo efectivo, build/\allowbreak{}runtime/\allowbreak{}modelo/\allowbreak{}tokenizer/\allowbreak{}prompt, alimentación, modo térmico conocido, concurrencia y orden de motores. Realizar al menos tres repeticiones comparables de consulta y varias ventanas activas de indexación; alternar o aleatorizar orden cuando sea posible. No afirmar representatividad estadística de una muestra acotada seleccionada por ruta.
+
+Separar frío de proceso, frío de modelo y caché de SO: no son lo mismo. Registrar exactamente qué se reinició, qué cachés siguen calientes y qué no pudo controlarse. No borrar cachés productivas para fabricar una condición fría; emplear rutas/\allowbreak{}fixtures separados. La medición total incluye preparación y persistencia si se anuncia «indexación completa». Las tasas de inferencia por tokens/\allowbreak{}s o fragmentos/\allowbreak{}s se etiquetan como tales.
+
+\subsection{Matriz de pruebas funcionales y de interrupción}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Caso & Fixture/\allowbreak{}acción & Aceptación obligatoria \\
+\midrule\endfirsthead
+\toprule
+Caso & Fixture/\allowbreak{}acción & Aceptación obligatoria \\
+\midrule\endhead
+Sin cambios & Reabrir 3 veces el mismo corpus & Cero extracción completa e inferencias nuevas para inputs ya confirmados \\ \addlinespace[3pt]
+Rename masivo & 10.000 nombres y un árbol de carpetas & Cero inferencias de contenido bajo F6; rutas vigentes sin duplicar archivos \\ \addlinespace[3pt]
+Perfil legacy con título & Renombrar un documento & Reutilización solo si input exacto coincide; toda recomputación explicada \\ \addlinespace[3pt]
+Cross-volume/\allowbreak{}copia & Copias idénticas y concurrentes con permisos diferentes & Hash permitido; una inferencia por input/\allowbreak{}perfil/\allowbreak{}scope en ejecución sin fallos mediante claim durable; ubicaciones independientes \\ \addlinespace[3pt]
+Edición pequeña & Inicio/\allowbreak{}centro/\allowbreak{}final, PDF y DOCX & Correcta revisión; reutilizar todos los inputs exactos conservados, sin prometer un único miss \\ \addlinespace[3pt]
+Timestamps engañosos & Cambiar bytes manteniendo longitud/\allowbreak{}mtime & Detección en verificación fuerte/\allowbreak{}reconciliación; no aceptar igualdad por metadatos \\ \addlinespace[3pt]
+Reemplazo/\allowbreak{}ID reutilizado & Save atómico y delete/\allowbreak{}recreate & Sin heredar contenido incorrecto ni unir encarnaciones distintas \\ \addlinespace[3pt]
+Gap/\allowbreak{}overflow & Journal nuevo, cursor fuera de rango y watcher overflow & Reconciliar catálogo sin reset de vectores reutilizables \\ \addlinespace[3pt]
+Offline & Quitar y reconectar unidad durante scan & Sin purga masiva; disponibilidad correcta y revalidación al volver \\ \addlinespace[3pt]
+Crash & Matar worker antes/\allowbreak{}después de cada commit y avance de cursor & Sin cursor adelantado; sin resultados incompletos; efecto idempotente \\ \addlinespace[3pt]
+Pausa y hibernación & Ciclos antes/\allowbreak{}durante/\allowbreak{}después de lectura/\allowbreak{}inferencia/\allowbreak{}commit & Cero pérdida de unidades confirmadas; repetir solo lo no confirmado \\ \addlinespace[3pt]
+Corrupción & Vector/\allowbreak{}checksum/\allowbreak{}blob/\allowbreak{}input alterado y colisión simulada & Miss/\allowbreak{}quarantine, diagnóstico y regeneración afectada, sin contaminar otros perfiles \\ \addlinespace[3pt]
+Cancelación de consulta & Escribir una secuencia rápida de consultas & Solo la revisión vigente publica; resultados léxicos persisten ante fallo semántico \\ \addlinespace[3pt]
+Seguridad & ACL revocada, exclusión nueva, reparse loop, cloud placeholder & Sin contenido no autorizado, escapes, hidratación implícita o bucles \\ \addlinespace[3pt]
+Windows Search detenido & Ejecutar sin el servicio en fixture de equipo & Nombres, FTS y semántica propias siguen funcionando \\ \addlinespace[3pt]
+No administrador/\allowbreak{}no NTFS & Denegar journal y usar exFAT/\allowbreak{}red & Fallback funcional y adaptador visible, sin elevar toda la UI \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+El test de timestamps engañosos detecta una limitación real: una política que nunca relea hashes y confíe solo en size/\allowbreak{}mtime no puede garantizar detectar cualquier cambio offline. Definir auditoría de hashes por riesgo y presupuesto, y declarar ese periodo de detección. No prometer detección instantánea imposible sin observar cambios o leer bytes.
+
+La deduplicación de llamadas se comprueba con dos consumidores concurrentes y sin fallos, además de la unicidad del artefacto. Inyectar un crash entre retorno del modelo y commit puede causar repetición legítima de cómputo; contabilizarla y exigir un solo efecto confirmado. Probar dos coordinadores, leases aún vivos y mensajes tardíos para verificar fencing. Antes de habilitar la lectura nueva, probar revisión vigente, publicación de generación y rechazo de vínculos entre ámbitos de seguridad diferentes.
+
+\subsection{Calidad y rendimiento}
+
+Medir Recall@20, nDCG@10 y MRR por archivo, con macro-promedio por consulta y desglose por categoría/\allowbreak{}modalidad. La familia MRR@k se usa solo si se explicita el corte; el evaluador actual calcula MRR del ranking registrado. Consultas sin respuesta se informan separadamente, sin convertir métricas nulas en ceros de relevancia. Para OCR usar CER/\allowbreak{}WER frente a texto revisado; para ASR WER por idioma/\allowbreak{}ruido y localización temporal; para visual/\allowbreak{}video recall de archivo y acierto de página/\allowbreak{}intervalo. La confianza del OCR no es exactitud validada.
+
+La búsqueda ANN se evalúa contra el oráculo exacto del mismo perfil/\allowbreak{}generación/\allowbreak{}filtros: objetivo inicial recall de vecinos @20 al menos 0,98, con p95 y memoria mejores en el caso que justifique introducirla. Ese número no garantiza relevancia humana. Para promover backend/\allowbreak{}chunker/\allowbreak{}modelo: objetivo inicial delta de nDCG@10 no inferior a -0,01 y Recall@20 no inferior a -0,01 sobre baseline, con análisis de fallos, categorías críticas y dispersión. Un promedio no puede ocultar pérdida grave de búsquedas exactas; los umbrales y tamaño de muestra requieren revisión humana.
+
+Objetivos iniciales de latencia: vía léxica p95 de ejecución hasta 100 ms en corpus/\allowbreak{}equipo de referencia, midiendo aparte debounce/\allowbreak{}UI; consulta híbrida caliente p95 extremo a extremo hasta 750 ms, \textbf{incluyendo} la pausa adicional de 300 ms si se mantiene. Arranque frío de modelo se reporta aparte y también como experiencia total cuando ocurra. Estos objetivos no están acreditados por los tests actuales. Prioridad interactiva aceptada si durante ingestión el p95 no empeora más de 20\% respecto al baseline equivalente o se mantiene dentro del objetivo acordado. Ajustar cifras tras F1, sin cambiar silenciosamente el alcance del reloj.
+
+Objetivo de pausa: dejar de admitir nuevo trabajo en un segundo y alcanzar un punto seguro en dos segundos para unidades cooperativas. Workers no cooperativos tienen timeout declarado y no se confunden con cumplimiento de dos segundos. Pérdida de unidades confirmadas: cero. Trabajo máximo repetible: las unidades no confirmadas en vuelo, cuyo límite y duración se registran. No hay promesa de completar indexación en una cantidad universal de horas.
+
+Memoria: conservar presupuestos actuales por defecto hasta instrumentar el total; 64 MiB de caché de embeddings y 384 MiB de snapshot no son un límite conjunto de RAM. Propuesta inicial para nuevas colas: presupuesto configurable de 64 MiB de payload preparado y un batch de guardado en vuelo; imágenes/\allowbreak{}audio pueden exigir bajar cantidad de unidades. Medir pico del árbol, modelos, buffers, heap y VRAM. Un equipo de 4 GB requiere perfil/\allowbreak{}cobertura y pruebas propios y sigue fuera de una compatibilidad prometida.
+
+Informar al menos estas métricas por ventana activa: documentos y bytes completos/\allowbreak{}s, tokens/\allowbreak{}s, segundos audio/\allowbreak{}video cubiertos/\allowbreak{}s, inputs nuevos/\allowbreak{}reutilizados, llamadas al modelo, bytes leídos, tiempo por etapa y solapamiento, RAM/\allowbreak{}VRAM máxima, reintentos/\allowbreak{}errores, p50/\allowbreak{}p95 de consulta y energía cuando medible. La mejora aceptable reduce coste end-to-end o mejora calidad dentro del presupuesto; aumentar uso de CPU/\allowbreak{}GPU no basta.
+
+\subsection{Comprobaciones actuales y reproducción acotada}
+
+Las siguientes órdenes reproducen las suites de binarios ya ejecutadas en este corte. No reconstruyen Scout y por ello no certifican correspondencia fuente/\allowbreak{}binario. Ejecutarlas desde una carpeta de pruebas con permisos para temporales. Guardar salida y exit code; comprobar ambas cosas. Para validar fuentes nuevas, compilar una copia de trabajo autorizada con SDK .NET 10 y dependencias fijadas antes de repetir suites pertinentes.
+
+\begin{lstlisting}
+$scoutRoot = 'C:\Work\active\Scout\Scout-dev'
+dotnet "$scoutRoot\tests\Scout.Hybrid.Checks\bin\Release\net10.0\Scout.Hybrid.Checks.dll"
+dotnet "$scoutRoot\tests\Scout.Retrieval.Checks\bin\Release\net10.0\Scout.Retrieval.Checks.dll"
+dotnet "$scoutRoot\tests\Scout.Pdf.Content.Checks\bin\Release\net10.0\Scout.Pdf.Content.Checks.dll"
+\end{lstlisting}
+
+Las suites de identidad/\allowbreak{}scheduler/\allowbreak{}multimodalidad descritas arriba son trabajo futuro. No existen resultados de esos diseños nuevos en esta revisión. No ejecutar benchmarks sobre bases vivas ni cerrar procesos del usuario como parte de esta guía sin coordinar la operación concreta.
+
+\clearpage
+\section{Riesgos, decisiones pendientes y definición de terminado}
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.290\linewidth-4.64pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.420\linewidth-6.72pt\relax}@{}}
+\toprule
+Riesgo o incertidumbre & Impacto & Mitigación/\allowbreak{}decisión \\
+\midrule\endfirsthead
+\toprule
+Riesgo o incertidumbre & Impacto & Mitigación/\allowbreak{}decisión \\
+\midrule\endhead
+Versión declarada igual para múltiples candidatas & Diagnóstico de aplicación equivocada & Manifest de build/\allowbreak{}perfil y hashes visibles \\ \addlinespace[3pt]
+Estado Git no accesible por comando & No se conoce diff limpio & Refijar estado en sesión con acceso y conservar hashes del snapshot \\ \addlinespace[3pt]
+Respuestas previas del chat ausentes & No puede acreditarse TODO el texto original & Matriz de contexto recuperado y límite explícito \\ \addlinespace[3pt]
+Perfil legacy incluye título & Rename puede exigir inferencia & Nuevo contrato F6; no falsear igualdad de inputs \\ \addlinespace[3pt]
+Identidad nativa reutilizada/\allowbreak{}clonada & Enlaces a contenido incorrecto & Encarnación, revisión, volumen inscrito y hash fuerte \\ \addlinespace[3pt]
+Hashing completo caro & Lecturas/\allowbreak{}energía y latencia & Presupuesto, prioridades y auditoría de riesgo \\ \addlinespace[3pt]
+No existe snapshot de archivo estable & Mezcla de bytes bajo escritura & Detectar cambios, reintentar y no publicar vigente \\ \addlinespace[3pt]
+GPU detectada sin soporte de modalidad & Fallo o rendimiento peor & Smoke test por perfil/\allowbreak{}modalidad y fallback visible \\ \addlinespace[3pt]
+Nuevo perfil obliga backfill real & Horas de trabajo & Conservar baseline, generación paralela y reanudación \\ \addlinespace[3pt]
+Parser multimedia vulnerable o bloqueado & Proceso colgado/\allowbreak{}consumo no acotado & Aislamiento, cuotas y timeout; versiones/\allowbreak{}licencias fijadas \\ \addlinespace[3pt]
+Contenido personal en derivados y backups & Fuga o retención inesperada & ACL, ámbito, logs mínimos, GC y política explícita \\ \addlinespace[3pt]
+Exacto deja de caber en RAM & p95 alto o presión de memoria & Streaming actual; ANN solo con benchmark y oráculo \\ \addlinespace[3pt]
+Calidad inferida desde microbenchmarks & Promesa falsa de mejora & Qrels, cobertura equivalente y medición end-to-end \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+La primera implementación está terminada cuando F0/\allowbreak{}F1/\allowbreak{}F2 cuentan con manifiesto de baseline, respaldo restaurable, migraciones aditivas verificadas, pruebas de identidad y observabilidad sin regresión de consultas. Las siguientes fases se cierran individualmente. La arquitectura completa solo se considera implantada al demostrar reanudación, identidad, seguridad y cobertura por modalidad; producir este documento no acredita que Scout ya tenga esas funciones.
+
+El próximo paso recomendado es F0/\allowbreak{}F1 sobre el estado de trabajo real y después F2. No comenzar cambiando el modelo, sustituyendo SQLite, descargando otro runtime o reconstruyendo toda la biblioteca. La arquitectura propuesta permite aprender del progreso durante sesiones cortas, conservar cada unidad confirmada y decidir con evidencia qué optimización vale la pena.
+
+
+
+\clearpage
+\section{Trazabilidad del snapshot local}
+
+Las huellas siguientes identifican los archivos leídos en este corte. No certifican un árbol Git limpio ni el origen exacto de binarios históricos. Compararlas antes de continuar; si difieren, repetir el diagnóstico afectado. No se incluyen cuerpos de documentos personales ni bases privadas.
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.470\linewidth-7.52pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.070\linewidth-1.12pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.460\linewidth-7.36pt\relax}@{}}
+\toprule
+Archivo relativo a Scout-dev & Líneas & SHA-256 \\
+\midrule\endfirsthead
+\toprule
+Archivo relativo a Scout-dev & Líneas & SHA-256 \\
+\midrule\endhead
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App.\allowbreak{}csproj} & 1 & \texttt{2e9580ae\allowbreak{}e447d803\allowbreak{}1ffc1b86\allowbreak{}29d7595b\allowbreak{}2388777e\allowbreak{}9ea5fbbb\allowbreak{}54da9c6a\allowbreak{}34839f72} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core.\allowbreak{}csproj} & 1 & \texttt{f36c1d57\allowbreak{}5a9d20af\allowbreak{}3934a0ed\allowbreak{}ea938abe\allowbreak{}fc75682e\allowbreak{}e2f214e9\allowbreak{}cb1bccd7\allowbreak{}8c0b9a98} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}IndexStore.\allowbreak{}cs} & 316 & \texttt{4ab2a0e4\allowbreak{}f53ee9f4\allowbreak{}0ca6407c\allowbreak{}ab6b4466\allowbreak{}939be9cf\allowbreak{}d3c4db37\allowbreak{}545998f6\allowbreak{}070367d3} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}ContentReader.\allowbreak{}cs} & 69 & \texttt{5d802db7\allowbreak{}7e2c1d1f\allowbreak{}d15a0000\allowbreak{}1f88cef3\allowbreak{}be8ebd70\allowbreak{}c483626b\allowbreak{}8c570f64\allowbreak{}d20284a1} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}HybridSearch.\allowbreak{}cs} & 100 & \texttt{75d2e259\allowbreak{}c5e4aab7\allowbreak{}fe1f1fe7\allowbreak{}b4f7dc50\allowbreak{}641a658e\allowbreak{}88ed4ec6\allowbreak{}daf9c0ef\allowbreak{}9542a1cc} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}SemanticStore.\allowbreak{}cs} & 273 & \texttt{fe0ea6f6\allowbreak{}9ad7145c\allowbreak{}b5a6dd1f\allowbreak{}b8055d34\allowbreak{}267be604\allowbreak{}dbe19340\allowbreak{}b9dae4cd\allowbreak{}544303e0} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}SemanticEmbeddingCache.\allowbreak{}cs} & 245 & \texttt{2d61eed8\allowbreak{}6137bb0e\allowbreak{}39ba6fc2\allowbreak{}e6f65364\allowbreak{}9dc9e7cd\allowbreak{}e4e0aaf2\allowbreak{}481b15e8\allowbreak{}67a70716} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Core/\allowbreak{}\allowbreak{}SemanticDevicePolicy.\allowbreak{}cs} & 117 & \texttt{49f36baa\allowbreak{}dbf65359\allowbreak{}025a5f18\allowbreak{}441d0313\allowbreak{}5a1ffa3e\allowbreak{}8a4fcfc1\allowbreak{}96bdc6bb\allowbreak{}825f21d2} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}MainWindow.\allowbreak{}xaml.\allowbreak{}cs} & 638 & \texttt{35a573d7\allowbreak{}fed10413\allowbreak{}c630fbc8\allowbreak{}fc6cff66\allowbreak{}a55b4da5\allowbreak{}6c2bd5ca\allowbreak{}cf9f5514\allowbreak{}4210844e} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}StartupIndex.\allowbreak{}cs} & 58 & \texttt{98f84eee\allowbreak{}d752b53c\allowbreak{}656e700b\allowbreak{}7996d3ea\allowbreak{}65216c82\allowbreak{}1276bf1f\allowbreak{}c8e526fa\allowbreak{}40bc83ab} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}EmbeddingBackend.\allowbreak{}cs} & 27 & \texttt{31146ae8\allowbreak{}eb1b5427\allowbreak{}5c68be70\allowbreak{}67c9525c\allowbreak{}762077cc\allowbreak{}eb22b714\allowbreak{}be1ba0ca\allowbreak{}90ed766b} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}LlamaEmbeddingBackend.\allowbreak{}cs} & 227 & \texttt{845424f0\allowbreak{}19bd1daf\allowbreak{}c9c9c37b\allowbreak{}a96f992d\allowbreak{}34faf0b2\allowbreak{}d7b0c95c\allowbreak{}6996493c\allowbreak{}518e4949} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}LlamaPinnedRuntime.\allowbreak{}cs} & 99 & \texttt{11226def\allowbreak{}2add5a60\allowbreak{}9d91a865\allowbreak{}21ae035e\allowbreak{}ab36a7af\allowbreak{}eafb56fc\allowbreak{}0bf33f8a\allowbreak{}28d59977} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticEngineSession.\allowbreak{}cs} & 267 & \texttt{dbd5d848\allowbreak{}3b135896\allowbreak{}70fa2110\allowbreak{}4b1e4638\allowbreak{}9c071077\allowbreak{}67559912\allowbreak{}1a359353\allowbreak{}717ba3af} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticSearch.\allowbreak{}cs} & 205 & \texttt{7543eb7d\allowbreak{}68bc0863\allowbreak{}f8bb5c41\allowbreak{}706de511\allowbreak{}b8b4d8b3\allowbreak{}6ab1c779\allowbreak{}2af61158\allowbreak{}dd51be84} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticBatchEncoder.\allowbreak{}cs} & 40 & \texttt{45c9a4e5\allowbreak{}32983c86\allowbreak{}66bb19fc\allowbreak{}5d88f8f7\allowbreak{}ed6a65b8\allowbreak{}1c0e80b3\allowbreak{}1a6862fb\allowbreak{}13381895} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticBatchPipeline.\allowbreak{}cs} & 104 & \texttt{b253d0bd\allowbreak{}fccf5a2c\allowbreak{}d0c97756\allowbreak{}f900f1c9\allowbreak{}6fe767a3\allowbreak{}a38d624f\allowbreak{}643acbb7\allowbreak{}58311664} \\ \addlinespace[3pt]
+\texttt{src/\allowbreak{}\allowbreak{}Scout.\allowbreak{}App/\allowbreak{}\allowbreak{}SemanticPower.\allowbreak{}cs} & 27 & \texttt{ee56161f\allowbreak{}e6fbb4ab\allowbreak{}bdeecad3\allowbreak{}3ca94781\allowbreak{}59ee5dc1\allowbreak{}866a58ed\allowbreak{}5ecb73e0\allowbreak{}27e5168f} \\ \addlinespace[3pt]
+\texttt{semantic/\allowbreak{}\allowbreak{}model-\allowbreak{}lock.\allowbreak{}json} & 1 & \texttt{f39c01e1\allowbreak{}8ab0f955\allowbreak{}28a121e6\allowbreak{}222f179d\allowbreak{}7d85d82a\allowbreak{}aaff7f87\allowbreak{}78d42250\allowbreak{}b416719f} \\ \addlinespace[3pt]
+\texttt{semantic/\allowbreak{}\allowbreak{}embedding\_\allowbreak{}worker.\allowbreak{}py} & 210 & \texttt{6620becd\allowbreak{}77355fe3\allowbreak{}17d92eb6\allowbreak{}c0010487\allowbreak{}a598c2d5\allowbreak{}66dfe77f\allowbreak{}194e9623\allowbreak{}21bf6a6a} \\ \addlinespace[3pt]
+\texttt{docs/\allowbreak{}\allowbreak{}VALIDACION\_\allowbreak{}BUSQUEDA\_\allowbreak{}LOCAL\_\allowbreak{}16.\allowbreak{}md} & 53 & \texttt{8153085e\allowbreak{}83c9b68e\allowbreak{}d30c3244\allowbreak{}2f64643d\allowbreak{}ba19260e\allowbreak{}9289bd84\allowbreak{}f0b8d33b\allowbreak{}9ef40f72} \\ \addlinespace[3pt]
+\texttt{docs/\allowbreak{}\allowbreak{}VALIDACION\_\allowbreak{}OPTIMIZACION\_\allowbreak{}LOCAL\_\allowbreak{}15.\allowbreak{}md} & 55 & \texttt{90da24c3\allowbreak{}9ae12a37\allowbreak{}49f47cbe\allowbreak{}9308c9a8\allowbreak{}794752cd\allowbreak{}8d4d1fd6\allowbreak{}ddc168e1\allowbreak{}35305361} \\ \addlinespace[3pt]
+\texttt{docs/\allowbreak{}\allowbreak{}VALIDACION\_\allowbreak{}MOTOR\_\allowbreak{}LOCAL\_\allowbreak{}13.\allowbreak{}md} & 140 & \texttt{00d4ad8c\allowbreak{}9370b6fd\allowbreak{}61bc0aed\allowbreak{}f05a0997\allowbreak{}878e6701\allowbreak{}a7dd7d83\allowbreak{}a3101ee8\allowbreak{}cfdc5d9f} \\ \addlinespace[3pt]
+\texttt{docs/\allowbreak{}\allowbreak{}EVALUADOR\_\allowbreak{}REPRODUCIBLE.\allowbreak{}md} & 107 & \texttt{8ea4fe00\allowbreak{}0bedc81d\allowbreak{}3d0f77a2\allowbreak{}931c8cb6\allowbreak{}eb1cb200\allowbreak{}2265d7e6\allowbreak{}043ed114\allowbreak{}8e33217c} \\ \addlinespace[3pt]
+\texttt{tests/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Hybrid.\allowbreak{}Checks/\allowbreak{}\allowbreak{}Program.\allowbreak{}cs} & 59 & \texttt{6b0b0abe\allowbreak{}b66857ff\allowbreak{}12a65837\allowbreak{}77456ade\allowbreak{}0d15210b\allowbreak{}801ef4cc\allowbreak{}dd8ac58b\allowbreak{}a7f8ed47} \\ \addlinespace[3pt]
+\texttt{tests/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Retrieval.\allowbreak{}Checks/\allowbreak{}\allowbreak{}Program.\allowbreak{}cs} & 175 & \texttt{fda2a1b0\allowbreak{}5b113799\allowbreak{}0673867b\allowbreak{}5ef40d79\allowbreak{}37e1945e\allowbreak{}98677ff1\allowbreak{}f80310ab\allowbreak{}c5404bc8} \\ \addlinespace[3pt]
+\texttt{tests/\allowbreak{}\allowbreak{}Scout.\allowbreak{}Pdf.\allowbreak{}Content.\allowbreak{}Checks/\allowbreak{}\allowbreak{}Program.\allowbreak{}cs} & 100 & \texttt{2407d0e4\allowbreak{}6b83187f\allowbreak{}adabc3cf\allowbreak{}d01e717e\allowbreak{}040c6339\allowbreak{}1c239e93\allowbreak{}b3c77e2c\allowbreak{}0d745bd1} \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+Los logs locales de esta revisión contienen 23/\allowbreak{}23 checks Hybrid, 37/\allowbreak{}37 Retrieval y seis PASS de PDF Content. Las tres ejecuciones devolvieron código de salida cero. Los registros históricos de validación se citan por ruta en el capítulo 2 y están identificados por sus huellas anteriores. No se repitieron los ensayos de inferencia histórica.
+
+\subsection{Guía de lectura de fuentes y procedencia}
+
+Las referencias web se consultaron el 18 de octubre de 2026 mediante investigación paralela y lectura de páginas/\allowbreak{}código originales. Los enlaces a ramas \texttt{main}/\allowbreak{}\texttt{master} son móviles y se deben fijar a commit para incorporar código. Las fuentes de fabricante acreditan su descripción publicada; las observaciones de ingeniería inversa acreditan formatos y versiones observados, no la implementación propietaria completa. No se ejecutaron Spotlight, Raycast ni DigUp ni se inspeccionaron sus índices privados.
+
+La investigación se dividió en tres agentes (Apple/\allowbreak{}Raycast; DigUp/\allowbreak{}modelos/\allowbreak{}multimodal; recuperación/\allowbreak{}identidad/\allowbreak{}reanudación), con integración y auditoría local por el agente principal. Se revisaron nuevamente los puntos de contratos/\allowbreak{}modelos antes de producir los entregables. No hay limitación de disponibilidad de agentes en este corte. La limitación de versión es ausencia de estado Git remoto verificable y la diferencia entre instalado, candidata y fuentes de trabajo.
+
+\subsection{Uso de los entregables y compilación}
+
+
+\texttt{SCOUT\_\allowbreak{}GUIA\_\allowbreak{}CODEX.\allowbreak{}md} es autocontenido: no necesita consultar el LaTeX para conocer contratos, esquema o fases. El maestro \texttt{Scout\_\allowbreak{}Arquitectura/\allowbreak{}\allowbreak{}main.\allowbreak{}tex} contiene el mismo cuerpo técnico y agrega el atlas vectorial. Bibliografía y diagramas están incrustados; no requiere imágenes externas, BibTeX, shell escape ni archivos de datos privados.
+
+Compilar el maestro con pdfLaTeX dos veces para resolver índice y citas, desde su carpeta, usando \texttt{pdflatex -\allowbreak{}interaction=nonstopmode -\allowbreak{}halt-\allowbreak{}on-\allowbreak{}error main.\allowbreak{}tex}. Requiere una distribución LaTeX con TikZ, fuentes Latin Modern, babel español y los paquetes habituales declarados en el preámbulo. Cuando PGFPlots está disponible usa ese motor para el gráfico; de lo contrario el mismo fuente selecciona una alternativa TikZ con los mismos valores. La falta de patrones de separación silábica en español puede producir un aviso de la distribución; revisar desbordamientos y páginas tras compilar. El compilador integrado de Codex también permite comprobar el proyecto. Una compilación correcta no demuestra la implementación de la arquitectura en Scout.
+
+\subsection{Verificación de los entregables}
+
+El maestro se comprobó con el compilador integrado y se compiló localmente con pdfLaTeX en dos pasadas tras los ajustes de portabilidad. Se revisaron las páginas renderizadas y las seis figuras a mayor resolución; se corrigieron etiquetas superpuestas. El control final no encuentra cajas de texto desbordadas ni citas sin resolver. La guía y el maestro proceden del mismo cuerpo técnico; los ejemplos JSON se parsearon y el DDL de referencia se creó en una base SQLite en memoria. Esto valida sintaxis y presentación, no demuestra que el esquema propuesto ya esté integrado o probado con datos de producción. La distribución local avisa de falta de patrones españoles de separación silábica; no se modificó su configuración ni se instalaron paquetes.
+
+
+{\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.400\linewidth-3.20pt\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.600\linewidth-4.80pt\relax}@{}}
+\toprule
+Control & Resultado y alcance \\
+\midrule\endfirsthead
+\toprule
+Control & Resultado y alcance \\
+\midrule\endhead
+Compilación del maestro & Fuente autocontenido; dos pasadas locales satisfactorias; sin referencias pendientes \\ \addlinespace[3pt]
+Diagramas & Seis figuras vectoriales; inspección visual y corrección de etiquetas; gráfico con alternativa TikZ \\ \addlinespace[3pt]
+Bibliografía & 55 referencias identificadas y citadas en el cuerpo \\ \addlinespace[3pt]
+Consistencia & Markdown y LaTeX generados desde el mismo cuerpo técnico \\ \addlinespace[3pt]
+Ejemplos de contratos & JSON parseado y esquema SQL creado en memoria; no migración productiva \\ \addlinespace[3pt]
+Pruebas de Scout ejecutadas & Hybrid 23/\allowbreak{}23; Retrieval 37/\allowbreak{}37; PDF Content seis PASS, usando binarios existentes \\ \addlinespace[3pt]
+Snapshot local & 27 archivos clave con SHA-256; comprobación posterior sin cambios respecto al manifiesto \\ \addlinespace[3pt]
+Protección de datos & Sin modificación de fuentes, preferencias, modelos o índices personales de Scout \\ \addlinespace[3pt]
+Límites pendientes & Sin diff Git completo ni verificación de remoto; sin benchmark nuevo de inferencia o indexación integral \\ \addlinespace[3pt]
+\bottomrule\end{longtable}}
+
+
+El PDF de lectura es una comodidad adicional; el archivo fuente LaTeX y la guía Markdown son los dos entregables editables. Ninguna cifra histórica ni objetivo propuesto se ha reclasificado como resultado nuevo de esta revisión.
+
+\clearpage\section{Atlas vectorial de la arquitectura propuesta}
+Las figuras 1--5 representan el diseño propuesto. La figura 6 reproduce un
+microbenchmark histórico del proyecto con su alcance limitado. No son capturas
+ni pseudodiagramas: todos sus elementos se dibujan con TikZ/PGFPlots.
+
+\subsection{Flujo de catálogo, trabajo y consulta}
+\begin{figure}[htbp]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\node[box] (providers) at (0,0) {Proveedores de archivos\\Win32 / NTFS opcional};
+\node[box] (catalog) at (4.8,0) {Catálogo durable\\identidad y ubicaciones};
+\node[box] (queue) at (9.6,0) {Cola y leases\\prioridad / presupuesto};
+\node[box] (workers) at (9.6,-2.7) {Workers aislados\\extraer / OCR / ASR / embed};
+\node[box] (canonical) at (4.8,-2.7) {Artefactos canónicos\\manifiestos y vectores};
+\node[box] (indexes) at (0,-2.7) {Vistas derivadas\\FTS / exacto / ANN opcional};
+\node[box] (query) at (0,-5.4) {Consulta + RRF\\filtros y evidencia};
+\node[box] (ui) at (4.8,-5.4) {UI .NET\\nombres, contenido y visores};
+\draw[arrow] (providers)--node[hint,above]{eventos}(catalog);
+\draw[arrow] (catalog)--node[hint,above]{jobs}(queue);
+\draw[arrow] (queue)--node[hint,right]{unidades acotadas}(workers);
+\draw[arrow] (workers)--node[hint,above]{commit}(canonical);
+\draw[arrow] (canonical)--node[hint,above]{outbox}(indexes);
+\draw[arrow] (indexes)--node[hint,left]{candidatos}(query);
+\draw[arrow] (query)--node[hint,above]{hits}(ui);
+\end{tikzpicture}}
+\caption{Separar catálogo, derivados y consultas permite reenumerar archivos sin
+regenerar embeddings. La consulta revalida vigencia y permisos con el catálogo;
+el fallo de un worker no bloquea la vía rápida.}
+\end{figure}
+\clearpage\subsection{Identidad y reutilización}
+\begin{figure}[htbp]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\node[box] (file) at (0,0) {Instancia física\\volumen + FileId + encarnación};
+\node[box] (rev) at (4.8,0) {Revisión observada\\estado y procedencia};
+\node[box] (content) at (9.6,0) {Contenido\\hash completo + ámbito};
+\node[box] (loc) at (0,-2.6) {Ubicaciones\\padre + nombre + vigencia};
+\node[box] (extract) at (9.6,-2.6) {Extracción versionada\\cobertura y advertencias};
+\node[box] (anchor) at (0,-5.2) {Vínculo y anchor\\página / región / tiempo};
+\node[box] (payload) at (4.8,-5.2) {Payload de segmento\\bytes canónicos};
+\node[box] (vector) at (9.6,-5.2) {Vector persistido\\input exacto + perfil};
+\draw[arrow] (file)--node[hint,above]{1:N}(rev);
+\draw[arrow] (rev)--node[hint,above]{N:1}(content);
+\draw[arrow] (file)--node[hint,left]{1:N}(loc);
+\draw[arrow] (content)--node[hint,right]{por extractor}(extract);
+\draw[arrow] (extract.south west)--(payload.north east);
+\draw[arrow] (anchor)--node[hint,above]{referencia}(payload);
+\draw[arrow] (payload)--node[hint,above]{por perfil}(vector);
+\draw[arrow,dashed] (extract.west) -- (7,-2.6) -- (7,-3.8) -- (0,-3.8) -- (anchor.north);
+\end{tikzpicture}}
+\caption{La deduplicación comparte cómputo dentro de un ámbito autorizado;
+los enlaces de evidencia conservan cada ubicación. El título mutable se separa
+del embedding de contenido en el nuevo contrato, conservando el perfil legacy.}
+\end{figure}
+
+\clearpage\subsection{Ciclo durable y fronteras de pausa}
+\begin{figure}[htbp]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[box/.append style={text width=2.5cm}]
+\node[box] (pending) at (0,0) {pending};
+\node[box] (leased) at (3.6,0) {leased};
+\node[box] (running) at (7.2,0) {running};
+\node[box] (committed) at (10.8,0) {committed};
+\node[box] (blocked) at (0,-2.5) {blocked\\offline / denied};
+\node[box] (cancelled) at (3.6,-2.5) {cancelled};
+\node[box] (retry) at (7.2,-2.5) {retry\_wait\\backoff};
+\node[box] (old) at (10.8,-2.5) {superseded\\revisión obsoleta};
+\draw[arrow] (pending)--(leased);
+\draw[arrow] (leased)--(running);
+\draw[arrow] (running)--node[hint,above]{commit}(committed);
+\draw[arrow] (pending)--(blocked);
+\draw[arrow] (leased)--(cancelled);
+\draw[arrow] (running)--(retry);
+\draw[arrow] (running.south east)--(old.north west);
+\draw[arrow,dashed] (retry.south)--(7.2,-3.3)--node[hint,below]{reintento / recuperación de lease}(-2.1,-3.3)--(-2.1,0)--(pending.west);
+\node[box,draw=warm,fill=warm!8,text width=10.5cm] at (5.4,-4.8) {Pausa persistida = cerrar admisión de unidades nuevas.\\Conservar commits; cancelar o repetir solo la unidad incompleta.};
+\end{tikzpicture}}
+\caption{La entrega puede repetirse; el efecto confirmado no. El lease y la
+revisión esperada impiden que un worker antiguo publique sobre datos nuevos.}
+\end{figure}
+
+\clearpage\subsection{Grafo de dependencias e invalidación}
+\begin{figure}[htbp]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[box/.append style={text width=2.6cm}]
+\node[box] (bytes) at (0,0) {Bytes de contenido};
+\node[box] (ext) at (3.8,0) {Extracción + perfil};
+\node[box] (seg) at (7.6,0) {Segmentos + contexto};
+\node[box] (vec) at (11.4,0) {Inputs + vectores};
+\node[box] (loc) at (0,-2.8) {Nombre / ubicación};
+\node[box] (fts) at (7.6,-2.8) {Vista FTS};
+\node[box] (ann) at (11.4,-2.8) {Vista vectorial\\exacto / ANN};
+\node[box] (rank) at (7.6,-5.3) {Ranking / presentación};
+\draw[arrow] (bytes)--(ext);\draw[arrow] (ext)--(seg);\draw[arrow] (seg)--(vec);
+\draw[arrow] (seg)--(fts);\draw[arrow] (vec)--(ann);
+\draw[arrow] (loc)--node[hint,above]{solo canal léxico}(fts);
+\draw[arrow] (fts)--(rank);
+\draw[arrow] (ann.south) |- (rank.east);
+\node[font=\small,align=left,text width=4cm] at (1.5,-5.3) {Invalidar descendientes afectados.\\Conservar inputs exactos y perfiles independientes.};
+\end{tikzpicture}}
+\caption{Cambiar el ranking no invalida vectores. Reconstruir ANN desde
+vectores persistidos no requiere inferencia. En el perfil legacy, el título
+sí forma parte del input y necesita tratamiento explícito.}
+\end{figure}
+
+\clearpage\subsection{Arranque NTFS sin una ventana silenciosa de cambios}
+\begin{figure}[htbp]\centering
+\resizebox{.94\linewidth}{!}{\begin{tikzpicture}
+\node[box] (fs) at (0,0) {Volumen / journal};
+\node[box] (cat) at (5,0) {Proveedor / catálogo};
+\node[box] (db) at (10,0) {Commit durable};
+\foreach \x in {0,5,10}{\draw[dashed,teal!60] (\x,-.6)--(\x,-8);}
+\draw[arrow] (5,-1.1)--node[hint,above]{1. Consultar ID y posición U0}(0,-1.1);
+\draw[arrow] (0,-2)--node[hint,above]{2. Enumerar generación}(5,-2);
+\draw[arrow] (5,-2.9)--node[hint,above]{3. Guardar observaciones}(10,-2.9);
+\draw[arrow] (5,-3.8)--node[hint,above]{4. Leer cambios desde U0}(0,-3.8);
+\draw[arrow] (0,-4.7)--node[hint,above]{5. Reentregar eventos; verificar vigencia}(5,-4.7);
+\draw[arrow] (5,-5.6)--node[hint,above]{6. Efectos + próximo cursor en commit}(10,-5.6);
+\node[draw=warm,rounded corners,fill=warm!8,align=center,text width=10.8cm,font=\small] at (5,-7) {Si cambia el journal o U0 ya no está retenido: reconciliar catálogo.\\Conservar contenido y vectores reutilizables; nunca reset global.};
+\end{tikzpicture}}
+\caption{El cursor no puede adelantarse a los efectos confirmados. El
+proveedor ordinario sigue siendo la alternativa cuando NTFS/journal no esté
+disponible o falten permisos.}
+\end{figure}
+
+\clearpage\subsection{Coste medido, coste total y límites de extrapolación}
+\begin{figure}[htbp]\centering
+\ifwithpgfplots
+\begin{tikzpicture}
+\begin{axis}[
+width=.94\linewidth,height=8cm,ybar,bar width=17pt,
+symbolic x coords={50k,200k},xtick=data,
+xlabel={Productos escalares ejecutados},ylabel={Mediana (ms)},
+ymin=0,ymax=295,ytick={0,50,100,150,200,250},
+legend style={at={(.5,1.04)},anchor=south,legend columns=2,draw=none},
+nodes near coords,point meta=explicit symbolic,
+every node near coord/.append style={font=\small,rotate=0},
+ymajorgrids=true,grid style={teal!15},
+axis line style={ink},tick label style={font=\small},enlarge x limits=.38]
+\addplot[fill=ink!75,draw=ink] coordinates {(50k,65.079) [65,079] (200k,256.578) [256,578]};
+\addplot[fill=teal!75,draw=teal] coordinates {(50k,15.061) [15,061] (200k,65.999) [65,999]};
+\legend{Escalar,SIMD}
+\end{axis}
+\end{tikzpicture}
+\else
+\begin{tikzpicture}[x=1cm,y=.020cm]
+\foreach \v in {0,50,100,150,200,250}{
+ \draw[teal!15] (.5,\v)--(9,\v);
+ \node[left,font=\small] at (.5,\v) {\v};
+}
+\draw[arrow] (.5,0)--(9.3,0);
+\draw[arrow] (.5,0)--(.5,290);
+\fill[ink!75] (1.8,0) rectangle (2.6,65.079);
+\fill[teal!75] (2.9,0) rectangle (3.7,15.061);
+\fill[ink!75] (5.8,0) rectangle (6.6,256.578);
+\fill[teal!75] (6.9,0) rectangle (7.7,65.999);
+\node[above,font=\small] at (2.2,65.079) {65,079};
+\node[above,font=\small] at (3.3,15.061) {15,061};
+\node[above,font=\small] at (6.2,256.578) {256,578};
+\node[above,font=\small] at (7.3,65.999) {65,999};
+\node[below] at (2.75,0) {50k};
+\node[below] at (6.75,0) {200k};
+\node[below] at (4.75,-22) {Productos escalares ejecutados};
+\node[rotate=90] at (-.7,145) {Mediana (ms)};
+\node[font=\small,fill=ink!75,text=white,inner sep=4pt] at (3.2,305) {Escalar};
+\node[font=\small,fill=teal!75,text=white,inner sep=4pt] at (6.4,305) {SIMD};
+\end{tikzpicture}
+\fi
+\caption{Registro local-15: dimensión 256, siete pares de repeticiones,
+pool sintético caliente de 2 MiB, .NET sin tiering. No mide SQLite, inferencia,
+extracción ni indexación completa. Los cocientes 4,32 y 3,89 no son una
+promesa de aceleración end-to-end. Fuente local: validación de optimización 15
+y README de Scout.Retrieval.Checks.}
+\end{figure}
+
+Para unidades ejecutadas en etapas solapadas, el límite ideal del throughput
+lo impone la etapa más lenta, no la suma de los dispositivos:
+\[
+X_{\mathrm{ideal}}\leq\min_i X_i,\qquad
+T_{\mathrm{total}}=T_{\mathrm{observado}},\qquad
+T_{\mathrm{total}}\ne\sum_i T_i\quad\text{si hay solapamiento}.
+\]
+La ley de Amdahl acota una optimización de fracción $p$ acelerada $s$ veces:
+\[
+S\leq \frac{1}{(1-p)+p/s}.
+\]
+Es una relación analítica, no un ajuste a medidas actuales de Scout. Si domina
+la inferencia, acelerar solo el producto escalar de consulta no elimina horas
+de construcción de embeddings. Separar tiempo activo y calendario evita
+confundir hibernación con rendimiento bajo del modelo.
+
+\clearpage\begin{thebibliography}{S55}
+\small
+\bibitem[S01]{S01} Apple. Core Spotlight, documentación actual.
+\url{https://developer.apple.com/documentation/corespotlight}. Consulta: 2026-10-18.
+
+\bibitem[S02]{S02} Apple. About Spotlight Importers, guía archivada.
+\url{https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/MDImporters/index.html}. Consulta: 2026-10-18.
+
+\bibitem[S03]{S03} Apple. CSImportExtension.
+\url{https://developer.apple.com/documentation/corespotlight/csimportextension}. Consulta: 2026-10-18.
+
+\bibitem[S04]{S04} Apple. Support semantic search with Core Spotlight. WWDC24, sesión 10131.
+\url{https://developer.apple.com/videos/play/wwdc2024/10131/}. Consulta: 2026-10-18.
+
+\bibitem[S05]{S05} Apple. CSSearchableIndex.beginBatch, estado de cliente.
+\url{https://developer.apple.com/documentation/corespotlight/cssearchableindex/beginbatch()}. Consulta: 2026-10-18.
+
+\bibitem[S06]{S06} Apple. FSEvents Programming Guide: Technology Overview, guía archivada.
+\url{https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/TechnologyOverview/TechnologyOverview.html}. Consulta: 2026-10-18.
+
+\bibitem[S07]{S07} Apple. Using the File System Events API, reconciliación y eventos perdidos.
+\url{https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html}. Consulta: 2026-10-18.
+
+\bibitem[S08]{S08} Atwal, Scanlon y Le-Khac. Shining a light on Spotlight: Leveraging Apple's desktop search utility to recover deleted file metadata on macOS. 2019. DOI 10.1016/\allowbreak{}j.diin.2019.01.019.
+\url{https://arxiv.org/abs/1903.07053}. Consulta: 2026-10-18.
+
+\bibitem[S09]{S09} Yogesh Khatri. spotlight\_parser, repositorio y código Python público; versión declarada 1.0.4, GPL-3.0.
+\url{https://github.com/ydkhatri/spotlight_parser}. Consulta: 2026-10-18.
+
+\bibitem[S10]{S10} Raycast. A Technical Deep Dive Into the New Raycast. 14 mayo 2026.
+\url{https://www.raycast.com/blog/a-technical-deep-dive-into-the-new-raycast}. Consulta: 2026-10-18.
+
+\bibitem[S11]{S11} Raycast Manual. File Search, nombres y Content Search.
+\url{https://manual.raycast.com/file-search}. Consulta: 2026-10-18.
+
+\bibitem[S12]{S12} Raycast. Windows 0.29: Faster File Scanner. 25 agosto 2025.
+\url{https://www.raycast.com/changelog/windows/0-29}. Consulta: 2026-10-18.
+
+\bibitem[S13]{S13} Raycast. Repositorio de extensiones públicas, no motor central.
+\url{https://github.com/raycast/extensions}. Consulta: 2026-10-18.
+
+\bibitem[S14]{S14} ARahim3. DigUp, repositorio y README; MIT, ramas móviles consultadas al corte.
+\url{https://github.com/ARahim3/DigUp}. Consulta: 2026-10-18.
+
+\bibitem[S15]{S15} DigUp. Package.swift, composición de módulos y dependencias.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Package.swift}. Consulta: 2026-10-18.
+
+\bibitem[S16]{S16} Google. Presentación de EmbeddingGemma 2. 6 octubre 2026.
+\url{https://blog.google/innovation-and-ai/technology/developers-tools/embeddinggemma-2/}. Consulta: 2026-10-18.
+
+\bibitem[S17]{S17} Google. EmbeddingGemma 2 model card: arquitectura, capacidades y licencia.
+\url{https://ai.google.dev/gemma/docs/embeddinggemma/model_card_2?hl=en}. Consulta: 2026-10-18.
+
+\bibitem[S18]{S18} Google. EmbeddingGemma original, model card; generación distinta.
+\url{https://ai.google.dev/gemma/docs/embeddinggemma/model_card}. Consulta: 2026-10-18.
+
+\bibitem[S19]{S19} Google. google/\allowbreak{}embeddinggemma-2, ficha del editor e instrucciones de inferencia.
+\url{https://huggingface.co/google/embeddinggemma-2}. Consulta: 2026-10-18.
+
+\bibitem[S20]{S20} Google. Multimodal EmbeddingGemma with Sentence Transformers.
+\url{https://ai.google.dev/gemma/docs/embeddinggemma/multimodal-embeddinggemma-with-sentence-transformers}. Consulta: 2026-10-18.
+
+\bibitem[S21]{S21} Hugging Face Transformers. Implementación pública embedding\_gemma2.
+\url{https://raw.githubusercontent.com/huggingface/transformers/main/src/transformers/models/embedding_gemma2/modeling_embedding_gemma2.py}. Consulta: 2026-10-18.
+
+\bibitem[S22]{S22} DigUp. scripts/\allowbreak{}build-llama.sh, runtime y configuración.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/scripts/build-llama.sh}. Consulta: 2026-10-18.
+
+\bibitem[S23]{S23} DigUp. LlamaEmbedder.swift, implementación y límites de aplicación.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Sources/LlamaRuntime/LlamaEmbedder.swift}. Consulta: 2026-10-18.
+
+\bibitem[S24]{S24} DigUp. ModelFiles.swift, revisión y SHA-256 de artefactos.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Sources/DigUpKit/ModelFiles.swift}. Consulta: 2026-10-18.
+
+\bibitem[S25]{S25} DigUp. ReferenceVectorTests.swift, fixtures y criterio de estabilidad.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Tests/LlamaRuntimeTests/ReferenceVectorTests.swift}. Consulta: 2026-10-18.
+
+\bibitem[S26]{S26} DigUp. IndexStore.swift, esquema y persistencia.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Sources/DigUpKit/IndexStore.swift}. Consulta: 2026-10-18.
+
+\bibitem[S27]{S27} DigUp. Indexer.swift, traslados y trabajo incremental.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Sources/DigUpKit/Indexer.swift}. Consulta: 2026-10-18.
+
+\bibitem[S28]{S28} DigUp. Extractors.swift, extracción por formato.
+\url{https://raw.githubusercontent.com/ARahim3/DigUp/main/Sources/DigUpKit/Extractors.swift}. Consulta: 2026-10-18.
+
+\bibitem[S29]{S29} Google Search Central. In-depth guide to how Google Search works.
+\url{https://developers.google.com/search/docs/fundamentals/how-search-works}. Consulta: 2026-10-18.
+
+\bibitem[S30]{S30} Google Search Central. A guide to Google Search ranking systems.
+\url{https://developers.google.com/search/docs/appearance/ranking-systems-guide}. Consulta: 2026-10-18.
+
+\bibitem[S31]{S31} Cormack, Clarke y Büttcher. Reciprocal rank fusion outperforms condorcet and individual rank learning methods. SIGIR 2009, pp. 758--759. PDF del autor.
+\url{https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf}. Consulta: 2026-10-18.
+
+\bibitem[S32]{S32} SQLite. FTS5 Extension: BM25 y tablas de contenido externo.
+\url{https://www.sqlite.org/fts5.html}. Consulta: 2026-10-18.
+
+\bibitem[S33]{S33} Quickwit. Tantivy, biblioteca Rust de recuperación textual.
+\url{https://github.com/quickwit-oss/tantivy}. Consulta: 2026-10-18.
+
+\bibitem[S34]{S34} Meta. Faiss, búsqueda vectorial exacta y aproximada.
+\url{https://github.com/facebookresearch/faiss}. Consulta: 2026-10-18.
+
+\bibitem[S35]{S35} Microsoft. FILE\_ID\_INFO.
+\url{https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info}. Consulta: 2026-10-18.
+
+\bibitem[S36]{S36} Microsoft. BY\_HANDLE\_FILE\_INFORMATION, identidad y reutilización.
+\url{https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information}. Consulta: 2026-10-18.
+
+\bibitem[S37]{S37} Microsoft. Change journal operations.
+\url{https://learn.microsoft.com/en-us/windows/win32/fileio/change-journal-operations}. Consulta: 2026-10-18.
+
+\bibitem[S38]{S38} Microsoft. Using the Change Journal Identifier.
+\url{https://learn.microsoft.com/en-us/windows/win32/fileio/using-the-change-journal-identifier}. Consulta: 2026-10-18.
+
+\bibitem[S39]{S39} Microsoft. ReadDirectoryChangesW, límites y desbordamiento.
+\url{https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw}. Consulta: 2026-10-18.
+
+\bibitem[S40]{S40} Microsoft. windows-rs, bindings Rust oficiales.
+\url{https://github.com/microsoft/windows-rs}. Consulta: 2026-10-18.
+
+\bibitem[S41]{S41} Colin Finck. ntfs, implementación Rust de bajo nivel.
+\url{https://github.com/ColinFinck/ntfs}. Consulta: 2026-10-18.
+
+\bibitem[S42]{S42} BLAKE3 Team. BLAKE3, implementación y feature Rayon opcional.
+\url{https://github.com/BLAKE3-team/BLAKE3}. Consulta: 2026-10-18.
+
+\bibitem[S43]{S43} restic. Design: backups, deduplication and read/\allowbreak{}write ordering.
+\url{https://restic.readthedocs.io/en/stable/100_references.html}. Consulta: 2026-10-18.
+
+\bibitem[S44]{S44} Microsoft. PBT\_APMSUSPEND, margen para atender suspensión.
+\url{https://learn.microsoft.com/en-us/windows/win32/power/pbt-apmsuspend}. Consulta: 2026-10-18.
+
+\bibitem[S45]{S45} Microsoft. PBT\_APMRESUMEAUTOMATIC, reanudación automática.
+\url{https://learn.microsoft.com/en-us/windows/win32/power/pbt-apmresumeautomatic}. Consulta: 2026-10-18.
+
+\bibitem[S46]{S46} ggml-org. llama.cpp, código, backends y licencia.
+\url{https://github.com/ggml-org/llama.cpp}. Consulta: 2026-10-18.
+
+\bibitem[S47]{S47} ONNX Runtime. Execution Providers, soporte por grafo y proveedor.
+\url{https://onnxruntime.ai/docs/execution-providers/}. Consulta: 2026-10-18.
+
+\bibitem[S48]{S48} ONNX Runtime. DirectML Execution Provider, estado y restricciones.
+\url{https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html}. Consulta: 2026-10-18.
+
+\bibitem[S49]{S49} ONNX Runtime. OpenVINO Execution Provider y Plugin EP.
+\url{https://onnxruntime.ai/docs/execution-providers/OpenVINO-ExecutionProvider.html}. Consulta: 2026-10-18.
+
+\bibitem[S50]{S50} pypdfium2-team. pypdfium2, render/\allowbreak{}texto y avisos de binarios.
+\url{https://github.com/pypdfium2-team/pypdfium2}. Consulta: 2026-10-18.
+
+\bibitem[S51]{S51} Tesseract OCR. Código y documentación de calidad.
+\url{https://github.com/tesseract-ocr/tesseract}. Consulta: 2026-10-18.
+
+\bibitem[S52]{S52} OpenAI. Whisper, código y modelos ASR locales.
+\url{https://github.com/openai/whisper}. Consulta: 2026-10-18.
+
+\bibitem[S53]{S53} ggml-org. whisper.cpp, ejecución local ASR.
+\url{https://github.com/ggml-org/whisper.cpp}. Consulta: 2026-10-18.
+
+\bibitem[S54]{S54} SYSTRAN. faster-whisper, CTranslate2 y cuantización.
+\url{https://github.com/SYSTRAN/faster-whisper}. Consulta: 2026-10-18.
+
+\bibitem[S55]{S55} FFmpeg. Legal, licencias y configuración de redistribución.
+\url{https://ffmpeg.org/legal.html}. Consulta: 2026-10-18.
+
+\end{thebibliography}
+\end{document}

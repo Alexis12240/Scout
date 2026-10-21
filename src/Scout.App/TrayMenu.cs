@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,7 +42,7 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         Add(indexingBusy ? "Actualizando índice…" : "Actualizar índice","ReloadIcon",()=>OpenDialog(async()=>{paused=false;await IndexNow();}));
         Add("Indexar por significado","BrainIcon",()=>OpenDialog(async()=>await IndexSemantic()));
-        Add("Cancelar tarea semántica","StopIcon",()=>semanticCancellation?.Cancel());
+        Add("Cancelar tarea semántica","StopIcon",StopSemanticIndexing);
         Add("Liberar modelo de memoria","MemoryIcon",()=>
         {
             if(semanticBusy||queryBusy){OpenDialog(()=>Notify("Cancela o espera la tarea semántica antes de liberar el modelo."));return;}

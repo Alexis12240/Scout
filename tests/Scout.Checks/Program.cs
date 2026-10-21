@@ -24,7 +24,7 @@ try
     ResultReconciler.Apply(stableRows,Array.Empty<Hit>(),h=>h.Path,(a,b)=>a==b);
     Assert(stableRows.Count==0&&!rowChanges.Contains(System.Collections.Specialized.NotifyCollectionChangedAction.Reset),"Empty results remove rows without a Reset");
     Assert(ScoutActions.All.All(c=>c.Category=="Scout"),"Scout actions remain distinct from Windows settings");
-    foreach(var (query,id) in new[]{("configura","scout-preferences"),("quiero ver los ajustes","scout-preferences"),("como cambio la apariencia de scout","scout-appearance"),("cambiar color","scout-appearance"),("donde puedo cambiar la tipografia","scout-appearance")})
+    foreach(var (query,id) in new[]{("configura","scout-preferences"),("quiero ver los ajustes","scout-preferences"),("como cambio la apariencia de scout","scout-appearance"),("cambiar color","scout-identity"),("donde puedo cambiar la tipografia","scout-appearance")})
         Assert(ScoutActions.Intent(query)==id&&ScoutActions.Score(ScoutActions.All.Single(c=>c.Id==id),query)>2000,"Natural Scout settings intent: "+query);
     foreach(var query in new[]{"configurar sonido","apariencia de windows","configurar autocad","color.txt","no cambiar color"})
         Assert(ScoutActions.Intent(query) is null,"Unrelated settings intent is not claimed: "+query);
@@ -32,6 +32,17 @@ try
         Assert(ScoutActions.Intent(query)==id,"Scoped conversational Scout preferences: "+query);
     foreach(var query in new[]{"cambiar tema de Edge","poner Windows en modo oscuro","no quiero cambiar la apariencia","como configurar sonido","quiero abrir configuracion.py","tamaño de pantalla","configurar red","cambiar color del texto en Word","donde estan mis archivos","fuente de alimentacion"})
         Assert(ScoutActions.Intent(query) is null,"Other subjects and negation preserve ordinary search: "+query);
+    foreach(var (query,id) in new[]{("acerca de scout","scout-about"),("informacion sobre Scout","scout-about"),("que version de Scout tengo instalada","scout-about"),("about scout","scout-about"),("quiero cambiar el color de scout","scout-identity"),("icono de Scout","scout-identity"),("ajustes de semantica","scout-semantic-settings"),("configurar busqueda por significado","scout-semantic-settings")})
+        Assert(ScoutActions.Intent(query)==id&&ScoutActions.Score(ScoutActions.All.Single(c=>c.Id==id),query)>2000,"Internal Scout option has natural searchable intent: "+query);
+    foreach(var query in new[]{"acerca de Windows","version de Edge","no mostrar acerca de Scout","informacion sobre archivos","acerca de scout.md","configurar semantica de Chrome"})
+        Assert(ScoutActions.Intent(query) is null,"About and semantic intents do not claim other subjects: "+query);
+    foreach(var (query,id) in new[]{("cancelar tarea semantica","scout-semantic-cancel"),("liberar modelo de memoria","scout-release-model"),("identidad","scout-identity"),("acerca","scout-about"),("atajo de scout","scout-preferences"),("inicio automatico scout","scout-preferences"),("carpetas de scout","scout-folders"),("actualizar indice scout","scout-index"),("pausar indice scout","scout-pause"),("reanudar indice scout","scout-resume"),("centrar scout","scout-center"),("actualizar lista aplicaciones","scout-refresh-apps"),("salir de scout","scout-exit")})
+        Assert(CommandCatalog.All.Any(c=>c.Id==id&&ScoutActions.Score(c,query)>int.MinValue),"Previously menu-only action is searchable: "+query);
+    Assert(ScoutActions.Available("scout-semantic-cancel",true,false)&&!ScoutActions.Available("scout-semantic-cancel",false,false)&&!ScoutActions.Available("scout-release-model",true,false),"Cancellation and model release follow current task availability");
+    Assert(!ScoutActions.Available("scout-pause",false,false,localPaused:true)&&ScoutActions.Available("scout-resume",false,false,localPaused:true)&&!ScoutActions.Available("scout-resume",false,false,localPaused:false),"Local pause and resume follow actual local indexing state");
+    Assert(!ScoutActions.Available("scout-index",false,false,localBusy:true)&&!ScoutActions.Available("scout-resume",false,false,localBusy:true,localPaused:true),"Index commands wait until an existing pass finishes cancelling");
+    Assert(!ScoutActions.Available("scout-release-model",false,false,queryBusy:true)&&!ScoutActions.Available("scout-release-model",false,false,hasModel:false),"Model release is unavailable during a query or when already unloaded");
+    Assert(CommandCatalog.All.Select(c=>c.Id).Distinct().Count()==CommandCatalog.All.Count,"General and Scout action catalogs have no duplicate IDs");
     foreach(var (query,id) in new[]{("maximo","scout-mode-maximum"),("diagnostico","scout-status"),("favoritos","scout-favorites"),("apariencia","scout-appearance"),("pausar semantica","scout-semantic-pause")})
         Assert(ScoutActions.All.Any(c=>c.Id==id&&Ranking.Score(c.Title,query,0,c.Aliases)>int.MinValue),"Scout action discoverable: "+query);
     Assert(!ScoutActions.Available("scout-semantic-pause",false,false)&&ScoutActions.Available("scout-semantic-pause",true,false)&&!ScoutActions.Available("scout-semantic-pause",true,true),"Semantic pause is offered only for a running task");
@@ -71,6 +82,15 @@ try
     Assert(SettingsCatalog.Commands.All(c=>Ranking.Score(c.Title,"windows settings",0,c.Aliases)>int.MinValue),"All settings pages discoverable by category alias");
     var migrated=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{\"UseBackdrop\":false,\"WindowHeight\":510}")!;
     Assert(migrated.CompactLauncher&&migrated.BackdropTint==50&&!migrated.UseBackdrop&&migrated.WindowHeight==510,"Older settings gain compact mode and tint without changing backdrop choice or saved size");
+    Assert(migrated.SemanticBackend=="Pytorch"&&migrated.SemanticNativeDevice=="Auto"&&migrated.SemanticNativeRuntimePath==""&&migrated.SemanticNativeModelPath=="","Existing settings retain the FP32 backend without opting into native conversion");
+    var engineSettingsDirectory=Path.Combine(temp,"engine-settings");
+    var engineSettings=new ScoutSettings{SemanticBackend="LlamaCpp",SemanticNativeDevice="Integrada",SemanticNativeRuntimePath="C:/runtime/llama-server.exe",SemanticNativeModelPath="C:/models/model.gguf",SemanticDevice="CUDA",SemanticMode="Máximo rendimiento"};
+    engineSettings.Save(engineSettingsDirectory);
+    var restoredEngineSettings=ScoutSettings.Load(engineSettingsDirectory);
+    Assert(restoredEngineSettings.SemanticBackend=="LlamaCpp"&&restoredEngineSettings.SemanticNativeDevice=="Integrada"&&restoredEngineSettings.SemanticNativeRuntimePath==engineSettings.SemanticNativeRuntimePath&&restoredEngineSettings.SemanticNativeModelPath==engineSettings.SemanticNativeModelPath&&restoredEngineSettings.SemanticDevice=="CUDA","Native settings round-trip without overwriting FP32 device preferences");
+    File.WriteAllText(Path.Combine(engineSettingsDirectory,"settings.json"),"{\"SemanticBackend\":null,\"SemanticNativeDevice\":null,\"SemanticNativeRuntimePath\":null,\"SemanticNativeModelPath\":null}");
+    restoredEngineSettings=ScoutSettings.Load(engineSettingsDirectory);
+    Assert(restoredEngineSettings.SemanticBackend=="Pytorch"&&restoredEngineSettings.SemanticNativeDevice=="Auto"&&restoredEngineSettings.SemanticNativeRuntimePath==""&&restoredEngineSettings.SemanticNativeModelPath=="","Null backend fields recover safe defaults when loading settings");
     Assert(Personalization.Duration(90061).StartsWith("1 d 01 h 01 min"),"ETA preserves days rather than wrapping after 24 hours");
     Assert(Personalization.Duration(double.PositiveInfinity)=="Calculando","Invalid ETA is not displayed as a false duration");
     var usage=new[]{new UsageItem("Editor","app.exe","App","",8,DateTime.UtcNow),new UsageItem("PDF","file.pdf","Archivo","",3,DateTime.UtcNow),new UsageItem("Unseen","once.exe","App","",1,DateTime.UtcNow),new UsageItem("Restart","cmd:restart","App","",100,DateTime.UtcNow)};
@@ -122,9 +142,9 @@ try
     File.WriteAllText(Path.Combine(root,"broken.docx"),"not a zip");
     await store.IndexAsync([root],null,default);
     Assert(store.Search("broken").Single().Title=="broken.docx","Unreadable document still searchable by filename");
-    var offline=Path.Combine(temp,"offline"); Directory.Move(root,offline);
+    var offlineCount=store.Count();var offline=Path.Combine(temp,"offline"); Directory.Move(root,offline);
     await store.IndexAsync([root],null,default);
-    Assert(store.Search("documental").Count==1,"Offline root retains existing records");
+    Assert(store.Count()==offlineCount&&store.Search("documental").Count==0,"Offline root retains records while cached content stays inaccessible");
     Directory.Move(offline,root);
     var pdfPath=Path.Combine(root,"reactor.pdf");
     var objects=new[] {
@@ -176,7 +196,7 @@ try
     bool invalid=false;try{semantic.Put(doc,"profile-a",new[]{"bad"},new[]{new float[]{float.NaN,0}},2);}catch(ArgumentException){invalid=true;}
     Assert(invalid && semantic.Search(new float[]{1,0},"profile-a",2,null,default).Single().Hit.Preview=="heat","Invalid vectors rejected before atomic update");
     Assert(semantic.Reusable(doc with{Stamp=2},"profile-a",2).Count==2,"Unchanged chunk inputs survive file signature changes");
-    Assert(semantic.Reusable(doc with{Title="different"},"profile-a",2).Count==0,"Changed title invalidates chunk reuse because it changes model input");
+    Assert(semantic.Reusable(doc with{Title="different"},"profile-a",2).Count==2&&semantic.InputTitle(doc with{Title="different"},"profile-a")==doc.Title,"Changed display title retains reuse only with the recorded original model-input title");
     Assert(semantic.Reusable(doc,"different-profile",2).Count==0&&semantic.Reusable(doc,"profile-a",3).Count==0,"Chunk reuse isolates embedding profile and dimensions");
     Assert(semantic.Reusable(doc,"profile-a",2)["heat"].SequenceEqual(new float[]{1,0}),"Reusable chunks preserve normalized vectors");
     semantic.Put(doc with{Stamp=2},"profile-a",new[]{"new"},new[]{new float[]{0,1}},2);
@@ -210,6 +230,9 @@ try
     Assert(FavoriteRules.Alias(" ignis   control ")=="ignis control","Favorite aliases normalize spacing");
     var restoredSettings=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>(System.Text.Json.JsonSerializer.Serialize(new ScoutSettings{Favorites=new(){favorite},WindowLeft=-500,WindowTop=50}))!;
     Assert(restoredSettings.Favorites.Single()==favorite&&restoredSettings.WindowLeft==-500,"Favorites and multi-monitor bounds survive settings roundtrip");
+    Assert(System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{}")!.UseAnimations,"Older preferences retain animation defaults");
+    var staticSettings=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>(System.Text.Json.JsonSerializer.Serialize(new ScoutSettings{UseAnimations=false,BrandColor="Coral"}))!;
+    Assert(!staticSettings.UseAnimations&&staticSettings.BrandColor=="Coral","Motion choice and mascot color persist independently");
     var checkpointDoc=new IndexedDocument("/checkpoint","test",root,1,100);
     semantic.SavePending(checkpointDoc,"profile-a",0,new[]{new float[]{1,0},new float[]{0,1}},2);
     var reopenedSemantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));Assert(reopenedSemantic.Pending(checkpointDoc,"profile-a",2).Count==2,"Partial embeddings survive process restart");

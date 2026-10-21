@@ -6,3 +6,36 @@ __pycache__/
 *.pyc
 candidates/
 .evaluation/
+native/**/target/
+
+# Datos de ejecución y descargas: se versionan contratos, no índices ni pesos.
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+*.gguf
+*.safetensors
+*.exe
+*.dll
+*.zip
+*.partial
+*_wpftmp.csproj
+
+# Credenciales locales. Los ejemplos sin valores reales sí pueden versionarse.
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Evidencias locales con corpus, perfiles y capturas de sesiones personales.
+# Los informes tecnicos Markdown y las capturas ya historicas siguen versionados.
+/docs/qa-*/
+/docs/motor-local-12/
+/docs/CORE01_EVIDENCIA_*.json
+/docs/arquitectura-2026-10-18/baseline-retoma.json

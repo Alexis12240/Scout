@@ -1,5 +1,7 @@
 # Desarrollo local de Scout
 
+> Flujo histórico del inicio del desarrollo. Para CORE01 seguir [Estado actual](ESTADO_ACTUAL.md) y el LEEME principal. Las versiones publicadas se trasladaron a `C:\Work\active\Scout\archivo\versiones-publicadas`; la candidata y los perfiles actuales difieren de este corte.
+
 ## Carpetas
 
 - Desarrollo: `C:\Work\active\Scout\Scout-dev`.

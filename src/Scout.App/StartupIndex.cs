@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -12,7 +12,8 @@ public partial class MainWindow
     readonly Stopwatch startupClock=Stopwatch.StartNew();
     double firstLoadedMs,indexOpenMs,appsReadyMs;
     string startupError="";
-    async Task InitializeIndex()
+    Task InitializeIndex()=>backendActivities.RunAsync(InitializeIndexCore);
+    async Task InitializeIndexCore()
     {
         var watch=Stopwatch.StartNew();
         try
@@ -20,7 +21,7 @@ public partial class MainWindow
             indexPhase="Abriendo índice guardado · las aplicaciones siguen disponibles";UpdateStatus();
             var opened=await Task.Run(()=>{
                 var result=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"));
-                result.ExcludedFolders=settings.ExcludedFolders.ToArray();return (Store:result,Count:result.Count());
+                result.ConfigureAccess(settings.Roots,settings.ExcludedFolders);return (Store:result,Count:result.Count());
             });
             if(exiting)return;
             store=opened.Store;indexCount=opened.Count;indexReady=true;indexOpenMs=watch.Elapsed.TotalMilliseconds;
@@ -36,7 +37,8 @@ public partial class MainWindow
     {
         indexInitialization??=InitializeIndex();await indexInitialization;return indexReady&&!exiting;
     }
-    async Task InitializeAfterFirstFrame()
+    Task InitializeAfterFirstFrame()=>backendActivities.RunAsync(InitializeAfterFirstFrameCore);
+    async Task InitializeAfterFirstFrameCore()
     {
         firstLoadedMs=startupClock.Elapsed.TotalMilliseconds;
         // Yield through render before migrations, shortcut discovery and filesystem watchers.
@@ -47,11 +49,14 @@ public partial class MainWindow
         await RefreshResults();
         await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
         if(exiting)return;
-        await RefreshRunning();runningTimer.Start();
+        await RefreshRunning();if(exiting)return;runningTimer.Start();
         if(await EnsureIndexReady())
         {
+            try{await InitializeChangeJournalAsync();}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
+            if(exiting)return;
             ResetWatchers();fileChangesTimer.Start();updateTimer.Start();
-            await RefreshResults();if(settings.Roots.Count>0)await IndexNow();
+            await RefreshResults();RequestAutomaticSemantics();_ = RunAutomaticSemantics();if(settings.Roots.Count>0)await IndexNow();
+            if(!settings.NtfsSetupExplained&&settings.Roots.Count>0&&IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
     string StartupReport()=>$"Arranque: evento Loaded {firstLoadedMs:F0} ms (no mide el primer píxel) · apps disponibles {appsReadyMs:F0} ms · apertura/migración SQLite {indexOpenMs:F0} ms\nÍndice listo: {indexReady}\nError de arranque: {startupError}";

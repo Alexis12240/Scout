@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Net;
+using System.Text.RegularExpressions;
 namespace Scout;
 internal sealed record LocalHtmlDocument(string Path,string Folder,string Host,Uri Address)
 {
@@ -11,10 +13,40 @@ internal sealed record LocalHtmlDocument(string Path,string Folder,string Host,U
         if(!Supports(path))throw new IOException("El archivo no es HTML.");
         var full=System.IO.Path.GetFullPath(path);
         if(!File.Exists(full))throw new FileNotFoundException("El archivo HTML no está disponible.",full);
-        var folder=System.IO.Path.GetDirectoryName(full)!;
+        var folder=FindResourceRoot(full);
         var host="scout-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder.ToUpperInvariant())))[..16].ToLowerInvariant()+".invalid";
-        return new(full,folder,host,new Uri("https://"+host+"/"+Uri.EscapeDataString(System.IO.Path.GetFileName(full))));
+        var relative=System.IO.Path.GetRelativePath(folder,full).Replace('\\','/');
+        return new(full,folder,host,new Uri("https://"+host+"/"+string.Join('/',Array.ConvertAll(relative.Split('/'),Uri.EscapeDataString))));
     }
+    // A nested documentation page can share ../_static with its siblings. Expand only
+    // to an existing site entry point, at most three parents, with a real resource
+    // reference as evidence. Never expose an entire drive or rewrite the source HTML.
+    static string FindResourceRoot(string path)
+    {
+        var immediate=System.IO.Path.GetDirectoryName(path)!;
+        string html;
+        using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+        using(var reader=new StreamReader(stream))
+        {var chars=new char[262144];html=new string(chars,0,reader.ReadBlock(chars,0,chars.Length));}
+        var resources=Regex.Matches(html,@"<(?:link|script|img|source|video|audio)\b[^>]*?\b(?:href|src|poster)\s*=\s*[""']([^""']+)[""']",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
+        var documentAddress=new Uri(path);
+        var candidate=Directory.GetParent(immediate);
+        for(int depth=1;depth<=3&&candidate is not null;depth++,candidate=candidate.Parent)
+        {
+            if(candidate.Parent is null)break;
+            if(!File.Exists(System.IO.Path.Combine(candidate.FullName,"index.html"))&&!File.Exists(System.IO.Path.Combine(candidate.FullName,"index.htm")))continue;
+            foreach(Match match in resources)
+            {
+                var reference=WebUtility.HtmlDecode(match.Groups[1].Value);
+                if(!reference.StartsWith("../",StringComparison.Ordinal))continue;
+                if(!Uri.TryCreate(documentAddress,reference,out var resource)||!resource.IsFile)continue;
+                var local=resource.LocalPath;
+                if(IsWithin(candidate.FullName,local)&&!IsWithin(immediate,local)&&File.Exists(local))return candidate.FullName;
+            }
+        }
+        return immediate;
+    }
+    static bool IsWithin(string folder,string path)=>path.StartsWith(folder.TrimEnd(System.IO.Path.DirectorySeparatorChar)+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
     internal static bool IsWebAddress(string value)=>Uri.TryCreate(value,UriKind.Absolute,out var uri)&&uri.Scheme is "http" or "https";
     internal string? LocalPath(string address)
     {
@@ -22,7 +54,7 @@ internal sealed record LocalHtmlDocument(string Path,string Folder,string Host,U
         try
         {
             var path=System.IO.Path.GetFullPath(System.IO.Path.Combine(Folder,Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/').Replace('/',System.IO.Path.DirectorySeparatorChar)));
-            return path.StartsWith(Folder.TrimEnd(System.IO.Path.DirectorySeparatorChar)+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)&&Supports(path)?path:null;
+            return IsWithin(Folder,path)&&Supports(path)?path:null;
         }
         catch(Exception ex) when(ex is ArgumentException or NotSupportedException or PathTooLongException){return null;}
     }
