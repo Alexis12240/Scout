@@ -18,7 +18,7 @@ internal static partial class Program
             var optionsType=assembly.GetType("Scout.SemanticEngineOptions")!;
             var options=Activator.CreateInstance(optionsType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new object[]{"LlamaCpp","CPU","CPU","","","Economico"},null)!;
             var session=Activator.CreateInstance(assembly.GetType("Scout.SemanticEngineSession")!,BindingFlags.Instance|BindingFlags.NonPublic,null,new[]{options,Path.Combine(root,"unstarted-model")},null)!;
-            Set(window,"semanticWorker",session);
+            await InstallSession(window,session);
             Set(window,"semanticLastUse",DateTime.UtcNow);
             await (Task)Call(window,"FinishSemanticPassModel")!;
             Check(ReferenceEquals(Get(window,"semanticWorker"),session),"successful index completion preserves the model session through idle grace");

@@ -1,0 +1,63 @@
+PASS lazy access guard fills topk after denied winners and checks a document once
+PASS denied candidates never enter the result set
+PASS >20 stale/out-of-scope winners cannot consume eligible slots
+PASS equal score documents ordered by path
+PASS changed signatures excluded by actual CurrentPaths before top20
+PASS existing five argument API remains available with expanded default100
+PASS empty eligibility means no documents
+PASS root filter before topk
+PASS profile filter before topk
+PASS unknown profile yields no documents
+PASS Windows case-insensitive eligibility snapshot
+PASS late winning chunk enters bounded topk
+PASS equal chunks choose lowest ordinal
+PASS multiple chunks produce one document
+PASS repeated search is deterministic
+PASS access checks run on final ranked candidates rather than transient scan leaders
+PASS existing winner is replaced by better chunk without duplicate
+PASS nonempty eligibility with no matching paths yields none
+PASS pre-cancelled search stops
+PASS cancellation during scan stops
+PASS SIMD rejects mismatched dimensions
+PASS scalar rejects mismatched dimensions
+PASS zero length dot
+PASS 1800 normalized pairs including SIMD tails within absolute 1e-6; max=0
+PASS 1500 vector full ranking matches scalar oracle
+PASS SQLite bounded top20 agrees with full scalar sort
+PASS 400 chunks/100 documents reverse insertion matches grouped scalar oracle
+PASS warm snapshot reused; expanded top100 remains exact
+PASS zero budget streams SQLite with identical scores, excerpts and order
+PASS historical read-only profile streams exact results without another retained vector snapshot
+PASS desktop 64 MiB cache preserves ranking and stays within charged snapshot budget
+PASS desktop idle release drops retained vector ownership
+PASS insufficient budget falls back instead of retaining partial cache
+PASS pending-only commits do not invalidate searchable vectors
+PASS other connection commit refreshes changed vectors and matching excerpts without reloading all payloads
+PASS direct external SQL mutation is detected by revision trigger
+PASS reconcile deletion refreshes snapshot without full payload reload
+PASS content epoch invalidates vectors even when time size and extractor stay equal
+PASS extractor version0 stays compatible; repaired version invalidates old searchable signature
+PASS repaired extraction does not resume an old-version checkpoint
+PASS explicit idle release drops snapshot ownership
+PASS search rebuilds after explicit release
+PASS nonpositive topk rejected
+PASS widened SIMD products avoid intermediate float overflow
+PASS managed snapshot join preserves SQLite ASCII-only NOCASE and isolates non-ASCII profile paths
+PASS managed profile join matches streaming SQL for Unicode case variants
+PASS unused snapshot reservation slots cannot create zero-score matches after malformed vectors are skipped
+PASS malformed-length filtering preserves exact cache/stream equivalence
+PASS ASCII path aliases retain the same canonical document and excerpt as SQLite joins
+PASS search timings expose phase costs without retaining query or document text
+PASS incremental add/update preserves streaming scores, excerpts and order without a full load
+PASS consecutive deltas do not resurrect obsolete chunk slots
+PASS incremental root changes and malformed vectors match current SQLite evidence
+PASS profile migration removes previously cached document vectors
+PASS incremental cascaded deletion never returns a cached deleted winner
+PASS wrapped durable change log forces an exact full rebuild instead of applying incomplete history
+PASS durable invalidation log stays bounded at 8192 entries
+PASS cancelled delta cannot publish partial cache state and next query remains exact
+PASS rolled-back writes cannot publish durable changes or invalidate a committed cache
+PASS older database without a change log remains searchable in read-only mode
+PASS atomic change-log migration preserves vectors and changes identity so existing readers rebuild safely
+PASS delta exceeding peak memory budget compacts with a full rebuild instead of exceeding the cap
+62/62 checks passed; SIMD=True, lanes=8

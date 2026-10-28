@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Scout.Core;
 
 namespace Scout;
-internal sealed class SemanticResourceBudgetException(string message):InvalidOperationException(message);
+internal sealed class SemanticResourceBudgetException(string message):MediaResourceBudgetException(message);
 public partial class MainWindow
 {
     readonly SemaphoreSlim resourceProtectionGate=new(1);

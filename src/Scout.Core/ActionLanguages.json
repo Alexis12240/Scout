@@ -30,5 +30,14 @@
   "win:clipboard": {"es":"portapapeles historial","en":"clipboard history","fr":"presse papiers historique","de":"zwischenablage verlauf","pt":"area transferencia historico","it":"appunti cronologia"},
   "taskmgr": {"es":"administrador tareas procesos rendimiento","en":"task manager processes performance","fr":"gestionnaire taches processus performances","de":"task manager prozesse leistung","pt":"gerenciador tarefas processos desempenho","it":"gestione attivita processi prestazioni"},
   "explorer": {"es":"explorador archivos","en":"file explorer","fr":"explorateur fichiers","de":"datei explorer","pt":"explorador arquivos ficheiros","it":"esplora file"},
-  "settings": {"es":"configuracion configuraciones ajustes windows","en":"settings windows configuration","fr":"parametres windows configuration","de":"windows einstellungen","pt":"configuracoes definicoes windows","it":"impostazioni windows"}
+  "settings": {"es":"configuracion configuraciones ajustes windows","en":"settings windows configuration","fr":"parametres windows configuration","de":"windows einstellungen","pt":"configuracoes definicoes windows","it":"impostazioni windows"},
+  "device-manager": {"es":"administrador dispositivos controladores hardware","en":"device manager device mgr drivers hardware","fr":"gestionnaire peripheriques pilotes","de":"geratemanager treiber","pt":"gerenciador dispositivos drivers","it":"gestione dispositivi driver"},
+  "disk-management": {"es":"administracion discos particiones","en":"disk management partitions volumes","fr":"gestion disques partitions","de":"datentragerverwaltung partitionen","pt":"gerenciamento discos particoes","it":"gestione disco partizioni"},
+  "event-viewer": {"es":"visor eventos registros","en":"event viewer event logs","fr":"observateur evenements journaux","de":"ereignisanzeige protokolle","pt":"visualizador eventos logs","it":"visualizzatore eventi registri"},
+  "services": {"es":"servicios windows","en":"windows services","fr":"services windows","de":"windows dienste","pt":"servicos windows","it":"servizi windows"},
+  "computer-management": {"es":"administracion equipos","en":"computer management","fr":"gestion ordinateur","de":"computerverwaltung","pt":"gerenciamento computador","it":"gestione computer"},
+  "system-information": {"es":"informacion sistema","en":"system information","fr":"informations systeme","de":"systeminformationen","pt":"informacoes sistema","it":"informazioni sistema"},
+  "resource-monitor": {"es":"monitor recursos","en":"resource monitor","fr":"moniteur ressources","de":"ressourcenmonitor","pt":"monitor recursos","it":"monitoraggio risorse"},
+  "control-panel": {"es":"panel control","en":"control panel","fr":"panneau configuration","de":"systemsteuerung","pt":"painel controle","it":"pannello controllo"},
+  "windows-terminal": {"es":"terminal windows","en":"windows terminal","fr":"terminal windows","de":"windows terminal","pt":"terminal windows","it":"terminale windows"}
 }

@@ -16,6 +16,7 @@ public sealed class ScoutSettings
     public bool UseWindowsKey { get; set; }
     public bool StartWithWindows { get; set; }
     public bool NtfsSetupExplained { get; set; }
+    public bool NtfsRuntimeAuthorizationAttempted { get; set; }
     public string SemanticMode { get; set; } = "Economico";
     public string SemanticScope { get; set; } = "Todo";
     public string SemanticDevice { get; set; } = "Auto";
@@ -42,6 +43,7 @@ public sealed class ScoutSettings
     public string BrandColor { get; set; } = "ShellCyan";
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;
+    public bool QueryLearningEnabled { get; set; } = false;
     public bool SemanticAutomaticPaused { get; set; } = false;
     public bool UseBackdrop { get; set; } = false;
     public int BackdropTint { get; set; } = 50;

@@ -4,9 +4,16 @@ using System.Threading.Channels;
 
 namespace Scout.Core;
 
-public sealed record ChangeEvent(string Root,string Path,long Generation);
-public sealed record ChangeGap(string Root,string Reason,long Generation);
-public sealed record ChangeSnapshot(long Generation,IReadOnlyList<ChangeEvent> Events,IReadOnlyList<ChangeGap> Gaps);
+public sealed record ChangeEvent(string Root,string Path,long Generation)
+{public bool ContentChanged {get;init;}}
+public sealed record ChangeGap(string Root,string Reason,long Generation)
+{public long IntegrityGeneration {get;init;} public bool RevisionDomainChanged {get;init;}}
+public sealed record ChangeSnapshot(long Generation,IReadOnlyList<ChangeEvent> Events,IReadOnlyList<ChangeGap> Gaps)
+{
+    public bool Truncated {get;init;}
+    public string JournalIdentity {get;init;}="";
+    public IReadOnlyList<string> ContentChangedRoots {get;init;}=[];
+}
 
 /// <summary>Metadata provider journal. No content/vector ownership and no elevated filesystem access.</summary>
 public sealed partial class ChangeJournal : IAsyncDisposable
@@ -16,7 +23,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
     readonly ConcurrentDictionary<string,string> overflow=new(StringComparer.OrdinalIgnoreCase);
     readonly Task worker;
     Exception? failure;
-    record Write(string? Root=null,string? Path=null,string? Reason=null,TaskCompletionSource? Barrier=null);
+    record Write(string? Root=null,string? Path=null,string? Reason=null,TaskCompletionSource? Barrier=null,bool ContentChanged=false);
 
     public ChangeJournal(string database,int capacity=2048)
     {
@@ -30,10 +37,18 @@ public sealed partial class ChangeJournal : IAsyncDisposable
                 CREATE TABLE IF NOT EXISTS change_clock(id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);
                 INSERT OR IGNORE INTO change_clock VALUES(1,0);
                 CREATE TABLE IF NOT EXISTS change_events(root TEXT COLLATE NOCASE,path TEXT COLLATE NOCASE,generation INTEGER NOT NULL,PRIMARY KEY(root,path));
+                CREATE TABLE IF NOT EXISTS change_content_events(root TEXT COLLATE NOCASE,path TEXT COLLATE NOCASE,generation INTEGER NOT NULL,PRIMARY KEY(root,path));
                 CREATE TABLE IF NOT EXISTS change_gaps(root TEXT PRIMARY KEY COLLATE NOCASE,reason TEXT NOT NULL,generation INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS change_event_generation ON change_events(generation,root,path);
                 CREATE TABLE IF NOT EXISTS change_cursor(root TEXT PRIMARY KEY COLLATE NOCASE,confirmed INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS change_integrity_gaps(root TEXT PRIMARY KEY COLLATE NOCASE,generation INTEGER NOT NULL);
+                INSERT OR IGNORE INTO change_integrity_gaps(root,generation) SELECT root,generation FROM change_gaps WHERE reason NOT IN ('incremental-update-unverified','usn-namespace-change');
+                CREATE TABLE IF NOT EXISTS change_identity(id INTEGER PRIMARY KEY CHECK(id=1),identity TEXT NOT NULL);
+                INSERT OR IGNORE INTO change_identity VALUES(1,lower(hex(randomblob(16))));
                 CREATE TABLE IF NOT EXISTS ntfs_cursor(volume TEXT PRIMARY KEY COLLATE NOCASE,journal TEXT NOT NULL,next_usn INTEGER NOT NULL);
                 """;c.ExecuteNonQuery();
+            c.CommandText="PRAGMA table_info(change_integrity_gaps)";bool domain=false;using(var r=c.ExecuteReader())while(r.Read())domain|=r.GetString(1)=="revision_domain_changed";
+            if(!domain){c.CommandText="ALTER TABLE change_integrity_gaps ADD COLUMN revision_domain_changed INTEGER NOT NULL DEFAULT 0";c.ExecuteNonQuery();}
         }
         writes=Channel.CreateBounded<Write>(new BoundedChannelOptions(capacity){SingleReader=true,FullMode=BoundedChannelFullMode.Wait});
         worker=Task.Run(Consume);
@@ -41,7 +56,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
     SqliteConnection Open(){var db=new SqliteConnection(connectionString);db.Open();return db;}
     // Watcher callbacks must never wait for SQLite or a full queue. Startup gap repairs an
     // abrupt exit before a queued event/overflow marker reaches WAL.
-    public bool TryRecord(string root,string path)=>Enqueue(new(root,path));
+    public bool TryRecord(string root,string path,bool contentChanged=false)=>Enqueue(new(root,path,ContentChanged:contentChanged));
     public bool TryGap(string root,string reason)=>Enqueue(new(root,Reason:reason));
     bool Enqueue(Write write)
     {
@@ -90,6 +105,8 @@ public sealed partial class ChangeJournal : IAsyncDisposable
             ?"INSERT INTO change_events VALUES($r,$v,(SELECT generation FROM change_clock)) ON CONFLICT(root,path) DO UPDATE SET generation=excluded.generation"
             :"INSERT INTO change_gaps VALUES($r,$v,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
         c.Parameters.AddWithValue("$r",write.Root!);c.Parameters.AddWithValue("$v",write.Path??write.Reason??"unknown-gap");c.ExecuteNonQuery();
+        if(write.Path is not null)MarkContentChange(db,tx,write.Root!,write.Path,write.ContentChanged);
+        else MarkIntegrityGap(db,tx,write.Root!,write.Reason??"unknown-gap");
         }
         tx.Commit();
     }
@@ -99,35 +116,47 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         var barrier=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await writes.Writer.WriteAsync(new(Barrier:barrier));await barrier.Task;
     }
-    public async Task<ChangeSnapshot> SnapshotAsync()
+    public Task<ChangeSnapshot> SnapshotAsync()=>SnapshotAsync(int.MaxValue);
+    public Task<ChangeSnapshot> SnapshotAsync(int limit)=>SnapshotAsync(limit,null);
+    public async Task<ChangeSnapshot> SnapshotAsync(int limit,IReadOnlyList<string>? selectedRoots)
     {
+        var roots=selectedRoots?.ToArray();
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit,1);
         await FlushAsync();
         return await Task.Run(()=>
         {
             using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
             c.CommandText="SELECT generation FROM change_clock";var generation=(long)c.ExecuteScalar()!;
-            var events=new List<ChangeEvent>();c.CommandText="SELECT root,path,generation FROM change_events";
-            using(var r=c.ExecuteReader())while(r.Read())events.Add(new(r.GetString(0),r.GetString(1),r.GetInt64(2)));
-            var gaps=new List<ChangeGap>();c.CommandText="SELECT root,reason,generation FROM change_gaps";
-            using(var r=c.ExecuteReader())while(r.Read())gaps.Add(new(r.GetString(0),r.GetString(1),r.GetInt64(2)));
-            tx.Commit();return new ChangeSnapshot(generation,events,gaps);
+            bool truncated=false;
+            var events=new List<ChangeEvent>();c.CommandText="SELECT e.root,e.path,e.generation,EXISTS(SELECT 1 FROM change_content_events c WHERE c.root=e.root AND c.path=e.path AND c.generation=e.generation) FROM change_events e WHERE ($roots IS NULL OR e.root COLLATE NOCASE IN (SELECT value FROM json_each($roots))) ORDER BY e.generation,e.root,e.path LIMIT $limit";c.Parameters.AddWithValue("$limit",(long)limit+1);c.Parameters.AddWithValue("$roots",roots is null?DBNull.Value:System.Text.Json.JsonSerializer.Serialize(roots));
+            using(var r=c.ExecuteReader())while(r.Read()){if(events.Count==limit){truncated=true;break;}events.Add(new(r.GetString(0),r.GetString(1),r.GetInt64(2)){ContentChanged=r.GetBoolean(3)});}
+            var gaps=new List<ChangeGap>();c.CommandText="SELECT g.root,g.reason,g.generation,coalesce(i.generation,0),coalesce(i.revision_domain_changed,0) FROM change_gaps g LEFT JOIN change_integrity_gaps i ON i.root=g.root WHERE ($roots IS NULL OR g.root COLLATE NOCASE IN (SELECT value FROM json_each($roots))) ORDER BY g.root LIMIT $limit";
+            using(var r=c.ExecuteReader())while(r.Read()){if(gaps.Count==limit){truncated=true;break;}gaps.Add(new(r.GetString(0),r.GetString(1),r.GetInt64(2)){IntegrityGeneration=r.GetInt64(3),RevisionDomainChanged=r.GetInt64(4)!=0});}
+            c.CommandText="SELECT identity FROM change_identity WHERE id=1";string identity=(string)c.ExecuteScalar()!;
+            c.CommandText="SELECT DISTINCT root FROM change_content_events WHERE ($roots IS NULL OR root COLLATE NOCASE IN (SELECT value FROM json_each($roots)))";
+            var changedRoots=new List<string>();using(var r=c.ExecuteReader())while(r.Read())changedRoots.Add(r.GetString(0));
+            tx.Commit();return new ChangeSnapshot(generation,events,gaps){Truncated=truncated,JournalIdentity=identity,ContentChangedRoots=changedRoots};
         });
     }
     /// <summary>Call only after a successful metadata scan. Offline/incomplete roots must be absent.</summary>
-    public Task ConfirmAsync(ChangeSnapshot beforeScan,IEnumerable<string> completeRoots)=>Task.Run(()=>
+    public Task ConfirmAsync(ChangeSnapshot beforeScan,IEnumerable<string> completeRoots,CancellationToken token=default)=>Task.Run(()=>
     {
+        token.ThrowIfCancellationRequested();
         using var db=Open();using var tx=db.BeginTransaction();
         foreach(var root in completeRoots.Distinct(StringComparer.OrdinalIgnoreCase))
         {
+            token.ThrowIfCancellationRequested();
             using var c=db.CreateCommand();c.Transaction=tx;
             c.CommandText="""
                 DELETE FROM change_events WHERE root=$r AND generation<=$g;
+                DELETE FROM change_content_events WHERE root=$r AND generation<=$g;
                 DELETE FROM change_gaps WHERE root=$r AND generation<=$g;
+                DELETE FROM change_integrity_gaps WHERE root=$r AND generation<=$g;
                 INSERT INTO change_cursor VALUES($r,$g) ON CONFLICT(root) DO UPDATE SET confirmed=MAX(confirmed,excluded.confirmed);
                 """;
             c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$g",beforeScan.Generation);c.ExecuteNonQuery();
         }
-        tx.Commit();
-    });
+        token.ThrowIfCancellationRequested();tx.Commit();
+    },token);
     public async ValueTask DisposeAsync(){writes.Writer.TryComplete();await worker;}
 }

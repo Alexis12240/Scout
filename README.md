@@ -1,5 +1,14 @@
 # Scout
 
+## Continuidad actual — 28 de octubre de 2026
+
+Para retomar desarrollo y aceptación en Windows, leer primero
+[RETOMAR_EN_CODEX.md](RETOMAR_EN_CODEX.md) y [AGENTS.md](AGENTS.md).
+La candidata con panel nativo y mejoras de búsqueda ya se entregó; las 39 etapas
+de nube pasaron y la aceptación Windows continúa. La documentación siguiente
+incluye instrucciones históricas: el flujo actual del panel es
+`tools/Build-ScoutNativeSetup.ps1`.
+
 Buscador local para Windows con interfaz WPF, catálogo propio, búsqueda léxica y semántica y navegación a evidencias en documentos y medios.
 
 **Estado: CORE01 en desarrollo y aceptación pendiente.** Este repositorio conserva fuentes e historial; no representa una release terminada ni incluye los índices personales, pesos o runtimes descargados.

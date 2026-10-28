@@ -44,6 +44,7 @@ namespace Scout
         internal readonly TextBox QueryBox=new();internal readonly TextBlock PageTitle=new();internal readonly DockPanel PageHeader=new();internal readonly Border InternalPageHost=new();internal readonly ColumnDefinition PreviewColumn=new(){Width=new GridLength(82)};
         readonly DispatcherTimer searchTimer=new();int searchRevision;System.Threading.CancellationTokenSource? searchCancellation,queryCancellation;readonly ScoutSettings settings=new();bool compact,webVisible,previewOpen=true,hotkeyAvailable;internal readonly PreviewPlayback preview=new();
         ActionPanel? actionPanel;HwndSource? source;readonly Dictionary<int,string> favoriteKeys=new();IDisposable? windowsKey;
+        void InvalidateSearch(){searchRevision++;searchCancellation?.Cancel();}
         internal bool PageOpen=>internalPageOpen;
         internal void OpenEditor(InternalPageWindow editor,Action<bool> completed)=>ShowInternalWindow(editor,completed);
         internal void OpenAbout()=>ShowScoutInformation();internal void Back()=>BackInternalPage();

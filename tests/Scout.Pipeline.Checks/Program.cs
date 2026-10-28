@@ -1,4 +1,4 @@
-using Scout;
+using Scout.Core;
 
 internal static class Program
 {

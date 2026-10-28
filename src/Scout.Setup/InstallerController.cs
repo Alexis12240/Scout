@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Scout.Setup.Core;
+using ShapePath=System.Windows.Shapes.Path;
+
+namespace Scout.Setup;
+internal enum ViewState { Welcome, Config, Progress, Permission, Finish, Canceled }
+internal sealed class InstallerController:IDisposable
+{
+    readonly Window window;
+    readonly SetupArguments options;
+    readonly MascotMotion motion;
+    readonly DispatcherTimer themeTimer;
+    readonly string[] screens={"WelcomeScreen","ConfigScreen","ProgressScreen","PermissionScreen","FinishScreen","CanceledScreen"};
+    readonly Dictionary<string,string[]> colors=new(){
+        {"Violet",new[]{"#CF9FFF","#A768F3","#7439D0","#793DF0","#B98AFF"}},
+        {"Cyan",new[]{"#91F1F9","#4AD9ED","#18AFC6","#16B7D2","#46D9EE"}},
+        {"Coral",new[]{"#FFB9A8","#FF857E","#D95776","#F2737D","#FF887E"}},
+        {"Amber",new[]{"#FFE4A2","#FFC25D","#ECA240","#DBA137","#FFC05A"}}};
+    ScoutAccessibility accessibility;
+    double textScale=1;
+    bool english,isClosing,running,closeRequested,installed,ntfsPrepared,ntfsAttempted;
+    bool launchAllowed=true;
+    string color="Violet",destination="",configurationWarning="";
+    int percent;
+    ViewState current;
+    CancellationTokenSource cancellation;
+    Task operation=Task.CompletedTask;
+
+    internal InstallerController(Window win,SetupArguments arguments)
+    {
+        window=win;options=arguments;
+        motion=new(Get<ScaleTransform>("EyeBlink"),Get<TranslateTransform>("EyeGaze"),Get<RotateTransform>("BodyRotation"),Get<TranslateTransform>("BodyMove"));
+        english=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en";
+        Get<TextBox>("InstallPathText").Text=options.Destination;
+        if(File.Exists(WindowsIntegration.SettingsPath))
+        {
+            Get<CheckBox>("StartWithWindows").IsChecked=WindowsIntegration.ExistingStartup();
+            Get<CheckBox>("StartWithWindows").IsEnabled=false;
+            Get<CheckBox>("StartWithWindows").ToolTip="Se conservará la preferencia de la instalación existente.";
+            foreach(string candidate in colors.Keys)Get<RadioButton>("Color"+candidate).IsEnabled=false;
+        }
+        themeTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1300)};
+        themeTimer.Tick+=(_,_)=>
+        {
+            if(ScoutTheme.RefreshFromWindows())WindowAppearance.UpdateFrameTheme(window);
+            if(accessibility is not null&&accessibility.Apply(ScoutAccessibility.ReadWindowsTextScale())){textScale=ScoutAccessibility.ReadWindowsTextScale();UpdateResponsiveLayout();UpdateScaleStatus();}
+        };
+        Wire();string existing=WindowsIntegration.ExistingColor();if(!colors.ContainsKey(existing))existing="Violet";Get<RadioButton>("Color"+existing).IsChecked=true;SetPalette(existing);SetLanguage();Show(ViewState.Welcome,false);
+        window.Loaded+=(_,_)=>{accessibility=new ScoutAccessibility(window);textScale=ScoutAccessibility.ReadWindowsTextScale();accessibility.Apply(textScale);UpdateResponsiveLayout();UpdateScaleStatus();themeTimer.Start();motion.StartIdle();motion.Blink();};
+        window.SizeChanged+=(_,_)=>{UpdateResponsiveLayout();UpdateProgressWidth();};
+        Get<Grid>("AppSurface").SizeChanged+=(_,_)=>{UpdateResponsiveLayout();UpdateProgressWidth();};
+        window.StateChanged+=(_,_)=>UpdateResponsiveLayout();
+        window.Closing+=OnClosing;
+    }
+    T Get<T>(string name)where T:DependencyObject=>window.FindName(name) as T??throw new InvalidOperationException("Falta el control WPF: "+name);
+    string Tr(string es,string en)=>english?en:es;
+    void Text(string name,string es,string en)=>Get<TextBlock>(name).Text=Tr(es,en);
+    void Content(string name,string es,string en)=>Get<Button>(name).Content=Tr(es,en);
+    void Click(string name,Action action)=>Get<Button>(name).Click+=(_,_)=>action();
+    void Wire()
+    {
+        Click("WelcomeContinue",()=>{motion.CedeElPaso();Show(ViewState.Config,true);});
+        Click("WelcomeCancel",()=>window.Close());Click("ConfigBack",()=>Show(ViewState.Welcome,true));
+        Click("ConfigInstall",()=>operation=InstallAsync());Click("ProgressCancel",()=>CancelOperation());
+        Click("CanceledRestart",()=>{SetLanguage();Show(ViewState.Config,true);});
+        Click("FinishRestart",LaunchScout);Click("FinishClose",()=>window.Close());
+        Click("PermissionQuit",()=>window.Close());Click("PermissionStandard",()=>{SetFinishDescription();Show(ViewState.Finish,true);});
+        Click("PermissionRetry",()=>operation=RetryNtfsAsync());
+        Click("PermissionDetails",ShowPreparationDetails);
+        Click("LanguageButton",()=>{var flyout=Get<Border>("LanguageFlyout");flyout.Visibility=flyout.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;});
+        Click("LanguageEs",()=>{english=false;SetLanguage();Get<Border>("LanguageFlyout").Visibility=Visibility.Collapsed;});
+        Click("LanguageEn",()=>{english=true;SetLanguage();Get<Border>("LanguageFlyout").Visibility=Visibility.Collapsed;});
+        Click("MinimizeButton",()=>window.WindowState=WindowState.Minimized);
+        Click("MaximizeButton",()=>window.WindowState=window.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
+        Click("CloseButton",()=>window.Close());
+        window.MouseLeftButtonDown+=(_,e)=>{var p=e.GetPosition(window);if(p.Y<=66&&p.X<window.ActualWidth-180&&e.ButtonState==MouseButtonState.Pressed)try{window.DragMove();}catch(InvalidOperationException){}};
+        foreach(string name in colors.Keys){string selected=name;Get<RadioButton>("Color"+name).Checked+=(_,_)=>{SetPalette(selected);motion.AttendChoice();};}
+        Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr("Elige una carpeta dedicada a Scout dentro de tu perfil de usuario.","Choose a dedicated Scout folder in your user profile."),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
+    }
+    void SetLanguage()
+    {
+        Text("InstallerLabel","Instalador","Installer");Text("WelcomeTitle","Bienvenido a\nScout","Welcome to\nScout");
+        Text("WelcomeSubtitle","Tu búsqueda, a un instante de distancia.","Your search, just a moment away.");Text("WelcomeContinueText","Continuar","Continue");Content("WelcomeCancel","Cancelar","Cancel");
+        Text("ConfigTitle","Personaliza Scout","Personalize Scout");Text("ConfigSubtitle","Vamos a dejar todo listo para ti.","Let's get everything ready.");
+        Text("PathCaption","Ubicación por usuario","User installation location");Content("ChangePathButton","Cambiar","Change");Text("ColorCaption","Elige tu color","Choose your color");
+        Text("ColorHint",File.Exists(WindowsIntegration.SettingsPath)?"Se conservarán tus preferencias existentes.":"Puedes cambiarlo después desde Ajustes.",File.Exists(WindowsIntegration.SettingsPath)?"Existing preferences will be preserved.":"You can change it later in Settings.");
+        Get<CheckBox>("CreateShortcut").Content=Tr("Crear acceso directo en el escritorio","Create a desktop shortcut");Get<CheckBox>("StartWithWindows").Content=Tr("Iniciar Scout con Windows","Start Scout with Windows");
+        Text("IndexTitle","Núcleo NTFS integrado","Integrated NTFS component");Text("IndexHint","Windows solicitará autorización. Elegirás tus carpetas desde Scout.","Windows authorization is required. Choose your search folders in Scout.");
+        Content("ConfigBack","Atrás","Back");Content("ConfigInstall","Instalar","Install");Text("ProgressTitle","Instalando Scout","Installing Scout");Content("ProgressCancel","Cancelar","Cancel");
+        Text("PermissionTitle","Scout instalado;\nNTFS pendiente","Scout installed;\nNTFS pending");Text("PermissionDescription","Los archivos de Scout están verificados. Falta completar o comprobar la preparación del núcleo NTFS.","Scout files are verified. NTFS preparation still needs to be completed or checked.");
+        Text("PermissionFact1","• Tu índice y tus preferencias se conservan","• Your index and preferences are preserved");Text("PermissionFact2","• Completa la autorización desde Scout cuando estés listo","• Complete authorization from Scout when ready");
+        Content("PermissionDetails","Ver detalles","Details");Content("PermissionQuit","Salir","Exit");Content("PermissionRetry","Reintentar","Retry");Content("PermissionStandard","Continuar","Continue");
+        Text("FinishTitle","Scout está instalado","Scout is installed");Content("FinishRestart","Abrir Scout","Open Scout");Content("FinishClose","Cerrar","Close");Content("CanceledRestart","Volver a intentar","Try again");
+        Text("LanguageText","Español (México)","English (US)");Get<System.Windows.Shapes.Ellipse>("LanguageDotEs").Visibility=english?Visibility.Collapsed:Visibility.Visible;Get<System.Windows.Shapes.Ellipse>("LanguageDotEn").Visibility=english?Visibility.Visible:Visibility.Collapsed;
+        if(current==ViewState.Finish)SetFinishDescription();
+    }
+    async Task InstallAsync()
+    {
+        if(running)return;
+        running=true;installed=false;ntfsPrepared=false;ntfsAttempted=false;configurationWarning="";cancellation?.Dispose();cancellation=new();
+        try
+        {
+            using var ownership=WindowsIntegration.AcquireApplicationOwnership();
+            destination=WindowsIntegration.ValidateDestination(Get<TextBox>("InstallPathText").Text);
+            if(!File.Exists(options.ManifestPath))throw new FileNotFoundException(Tr("Falta el manifiesto del paquete real. Usa --payload con la carpeta preparada de Scout.","The real payload manifest is missing. Use --payload with a prepared Scout package."));
+            var manifest=PackageManifest.Load(options.ManifestPath);
+            var plan=new InstallationPlan(Path.GetDirectoryName(options.ManifestPath),destination,manifest);
+            Show(ViewState.Progress,true);percent=0;UpdateProgressWidth();
+            using var progress=new CoalescingInstallationProgress(action=>window.Dispatcher.BeginInvoke(action),value=>{if(running&&current==ViewState.Progress&&!isClosing)OnProgress(value);});
+            var installer=new TransactionalInstaller(new WindowsInstallationHost());
+            var result=await installer.InstallAsync(plan,progress,cancellation.Token);
+            progress.Dispose();
+            OnProgress(new(InstallationPhase.Completed,result.Bytes,result.Bytes,result.Files,result.Files));
+            installed=true;
+            if(result.CleanupDeferred)configurationWarning=Tr("La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.","The version is verified; removing the previous transaction backup remains pending.");
+            if(closeRequested||cancellation.IsCancellationRequested){configurationWarning=Tr("La configuración adicional sigue pendiente.","Additional configuration remains pending.");Show(ViewState.Permission,true);return;}
+            Get<Button>("ProgressCancel").IsEnabled=false;
+            Text("StageText","Configurando integración con Windows","Configuring Windows integration");
+            var requirements=WindowsIntegration.Requirements(destination);
+            if(requirements.Count>0)configurationWarning+=(configurationWarning.Length>0?"\n":"")+string.Join("\n",requirements);
+            launchAllowed=!requirements.Any(r=>r.StartsWith("Falta .NET",StringComparison.Ordinal)||r.StartsWith("No se pudo comprobar el runtime",StringComparison.Ordinal));
+            if(launchAllowed)await PrepareNtfsAsync();
+            try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted);}
+            catch(Exception error){configurationWarning+=(configurationWarning.Length>0?"\n":"")+Tr("Integración de Windows pendiente: ","Windows integration pending: ")+error.Message;}
+            percent=100;UpdateProgressWidth();Get<TextBlock>("PercentText").Text="100%";
+            Show(ntfsPrepared?ViewState.Finish:ViewState.Permission,true);
+        }
+        catch(OperationCanceledException)
+        {
+            Text("CancelTitle","Instalación cancelada","Installation canceled");Text("CancelDescription","La operación se detuvo. Se conserva la instalación anterior; los datos personales no se modificaron.","The operation stopped. The previous installation and personal data were preserved.");Show(ViewState.Canceled,true);
+        }
+        catch(Exception error)
+        {
+            Text("CancelTitle",installed?"Scout instalado; configuración pendiente":"No se completó la instalación",installed?"Scout installed; configuration pending":"Installation did not complete");
+            Get<TextBlock>("CancelDescription").Text=error.Message+"\n\n"+Tr("No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar.","Indexes and models were not deleted. Pending transactions are checked before retrying.");Show(ViewState.Canceled,true);
+        }
+        finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
+    }
+    void OnProgress(InstallationProgress progress)
+    {
+        if(isClosing)return;
+        percent=Math.Min(95,Math.Max(0,(int)(progress.Percent*0.95)));UpdateProgressWidth();Get<TextBlock>("PercentText").Text=percent+"%";
+        string stage=progress.Phase switch{
+            InstallationPhase.Validating=>Tr("Validando el paquete","Validating package"),InstallationPhase.Copying=>Tr("Copiando archivos","Copying files"),
+            InstallationPhase.Verifying=>Tr("Verificando SHA-256","Verifying SHA-256"),InstallationPhase.Committing=>Tr("Activando archivos verificados","Activating verified files"),
+            InstallationPhase.RollingBack=>Tr("Restaurando la instalación anterior","Restoring previous installation"),InstallationPhase.Recovering=>Tr("Recuperando una operación interrumpida","Recovering interrupted operation"),_=>Tr("Archivos verificados","Files verified")};
+        Get<TextBlock>("StageText").Text=stage;Get<TextBlock>("ProgressDescription").Text=$"{progress.CompletedFiles}/{progress.TotalFiles} "+Tr("archivos · ","files · ")+FormatBytes(progress.CompletedBytes)+" / "+FormatBytes(progress.TotalBytes);
+        motion.InstallProgress(percent);
+    }
+    static string FormatBytes(long bytes)=>bytes>=1048576?(bytes/1048576d).ToString("F1",CultureInfo.CurrentCulture)+" MiB":(bytes/1024d).ToString("F1",CultureInfo.CurrentCulture)+" KiB";
+    async Task PrepareNtfsAsync()
+    {
+        Text("StageText","Preparando el núcleo NTFS","Preparing NTFS component");
+        Text("ProgressDescription","Los archivos están verificados. Windows solicitará autorización para el componente NTFS.","Files are verified. Windows will request authorization for the NTFS component.");
+        try{ntfsPrepared=await WindowsIntegration.PrepareNtfsAsync(destination);}
+        catch(Exception error){ntfsPrepared=false;configurationWarning+=(configurationWarning.Length>0?"\n":"")+"NTFS: "+error.Message;}
+        finally{ntfsAttempted|=WindowsIntegration.NtfsAuthorizationAttempted;}
+    }
+    async Task RetryNtfsAsync()
+    {
+        if(running||!installed)return;running=true;
+        try{Show(ViewState.Progress,true);Get<Button>("ProgressCancel").IsEnabled=false;await PrepareNtfsAsync();Show(ntfsPrepared?ViewState.Finish:ViewState.Permission,true);}
+        finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
+    }
+    void CancelOperation(){if(running){cancellation?.Cancel();Text("StageText","Cancelando · conservando el progreso confirmado","Cancelling · preserving committed progress");}else window.Close();}
+    void OnClosing(object sender,CancelEventArgs args)
+    {
+        if(running){args.Cancel=true;closeRequested=true;cancellation?.Cancel();Text("StageText","Esperando que termine la operación en curso","Waiting for the active operation to finish");return;}
+        isClosing=true;themeTimer.Stop();motion.Dispose();
+    }
+    void LaunchScout()
+    {
+        if(!installed)return;
+        if(!launchAllowed){ShowPreparationDetails();return;}
+        try{var start=new ProcessStartInfo(Path.Combine(destination,"Scout.exe")){UseShellExecute=true,WorkingDirectory=destination};if(ntfsAttempted)start.ArgumentList.Add("--ntfs-preparation-attempted");Process.Start(start);window.Close();}
+        catch(Exception error){MessageBox.Show(error.Message,"Scout",MessageBoxButton.OK,MessageBoxImage.Error);}
+    }
+    void ShowPreparationDetails()
+    {
+        var details=new Window{Owner=window,Title="Scout — Preparación",Width=640,Height=420,MinWidth=360,MinHeight=280,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=window.FontFamily,Background=(Brush)Application.Current.Resources["WindowSurface"]};
+        var panel=new StackPanel{Margin=new Thickness(24)};
+        panel.Children.Add(new TextBlock{Text=Tr("Scout ya está instalado y sus archivos están verificados. El núcleo NTFS requiere autorización de Windows. No se elevó esta interfaz ni se borraron datos.","Scout files are installed and verified. The NTFS component needs Windows authorization. This interface was not elevated and no user data was deleted."),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],FontSize=15});
+        if(configurationWarning.Length>0)panel.Children.Add(new TextBlock{Text=configurationWarning,TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],Margin=new Thickness(0,16,0,16)});
+        foreach(var item in new[]{(".NET 10 Desktop Runtime","https://dotnet.microsoft.com/download/dotnet/10.0"),("Microsoft Edge WebView2","https://developer.microsoft.com/microsoft-edge/webview2/")})
+        {
+            var button=new Button{Content=Tr("Abrir sitio oficial: ","Open official website: ")+item.Item1,Margin=new Thickness(0,8,0,0),Padding=new Thickness(12,8,12,8)};
+            string url=item.Item2;button.Click+=(_,_)=>{try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception error){MessageBox.Show(error.Message,"Scout");}};panel.Children.Add(button);
+        }
+        details.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};details.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(details);details.ShowDialog();
+    }
+    void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr("Archivos instalados y verificados. Tus índices y modelos se conservan.\n","Files installed and verified. Your indexes and models are preserved.\n")+
+        (ntfsPrepared?Tr("Componente NTFS preparado; Scout comprobará el journal de tus carpetas al abrir.","NTFS component prepared; Scout checks your folders' journal access on launch."):Tr("Preparación NTFS pendiente; puedes completarla desde Scout.","NTFS preparation is pending; complete it from Scout."))+(configurationWarning.Length>0?"\n"+configurationWarning:"");
+    static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
+    internal static void AnimateBlink(ScaleTransform target)
+    {
+        var frames=new DoubleAnimationUsingKeyFrames{Duration=new Duration(TimeSpan.FromMilliseconds(175)),FillBehavior=FillBehavior.Stop};
+        frames.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));frames.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));frames.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));target.BeginAnimation(ScaleTransform.ScaleYProperty,frames);
+    }
+    public void Dispose(){themeTimer.Stop();motion.Dispose();cancellation?.Dispose();}
+        private void SetPalette(string name)
+        {
+            if (!colors.ContainsKey(name)) return;
+            color = name;
+            string[] shades = colors[name];
+            LinearGradientBrush gradient = (Get<ShapePath>("MascotBody").Fill as LinearGradientBrush).CloneCurrentValue();
+            gradient.GradientStops[0].Color = (Color)ColorConverter.ConvertFromString(shades[0]);
+            gradient.GradientStops[1].Color = (Color)ColorConverter.ConvertFromString(shades[1]);
+            gradient.GradientStops[2].Color = (Color)ColorConverter.ConvertFromString(shades[2]);
+            Get<ShapePath>("MascotBody").Fill = gradient;
+            window.Resources["Accent"] = BrushOf(shades[3]);
+            window.Resources["Mark"] = BrushOf(shades[4]);
+        }
+
+        private void UpdateScaleStatus()
+        {
+            window.ToolTip = Tr("Texto de Windows: ", "Windows text size: ") + Math.Round(textScale*100)+"%";
+        }
+
+        private void UpdateResponsiveLayout()
+        {
+            if (window.ActualWidth < 200 || window.ActualHeight < 200) return;
+            Grid surface = Get<Grid>("AppSurface");
+            RectangleGeometry clip = surface.Clip as RectangleGeometry;
+            bool maximized = window.WindowState == WindowState.Maximized;
+            double radius = maximized ? 0 : 16;
+            if (clip != null)
+            {
+                clip.Rect = new Rect(0, 0, surface.ActualWidth, surface.ActualHeight);
+                clip.RadiusX = radius;
+                clip.RadiusY = radius;
+            }
+            Get<Border>("AppFrame").CornerRadius = new CornerRadius(radius);
+            Get<Button>("MaximizeButton").ToolTip = maximized ? Tr("Restaurar", "Restore") : Tr("Maximizar", "Maximize");
+
+            bool compact = surface.ActualWidth < 940 || surface.ActualHeight < 565 ||
+                (textScale >= 1.55 && surface.ActualWidth < 1200);
+            surface.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : 610, GridUnitType.Star);
+            surface.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : 470, GridUnitType.Star);
+            Get<Viewbox>("MascotArea").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+
+            Grid pages = Get<Grid>("PageHost");
+            if (compact)
+            {
+                Grid.SetColumn(pages, 0);
+                Grid.SetColumnSpan(pages, 2);
+                pages.HorizontalAlignment = HorizontalAlignment.Center;
+                pages.MaxWidth = 690;
+                pages.Width = Math.Max(260, surface.ActualWidth - 56);
+                pages.Margin = new Thickness(20, textScale > 1.3 ? 98 : 82, 20, 20);
+            }
+            else
+            {
+                Grid.SetColumn(pages, 1);
+                Grid.SetColumnSpan(pages, 1);
+                pages.HorizontalAlignment = HorizontalAlignment.Stretch;
+                pages.Width = Double.NaN;
+                pages.MaxWidth = surface.ActualWidth >= 1350 ? 620 : 520;
+                pages.Margin = new Thickness(0,
+                    surface.ActualHeight > 790 ? 112 : 91,
+                    surface.ActualWidth >= 1350 ? 70 : 79, 29);
+            }
+            // El selector conserva espacio para sus textos cuando la escala
+            // de accesibilidad crece; la forma del avatar permanece vectorial.
+            Grid selector = Get<Grid>("LanguageSelector");
+            selector.Width = Math.Min(335, 224 + (textScale - 1) * 100);
+            // El flyout tiene que crecer junto con sus DOS botones; de lo
+            // contrario el texto de Windows a 150–225 % sobresale del marco.
+            double buttonFactor = Math.Min(1.65, 1.0 + (textScale - 1.0) * 0.48);
+            double languagePopupHeight = 91 * buttonFactor;
+            Get<Border>("LanguageFlyout").Height = languagePopupHeight;
+            selector.Height = languagePopupHeight + 42 * buttonFactor + 20;
+            Get<Border>("PathInputBorder").Height = 50 * Math.Min(1.5, 1 + (textScale - 1) * 0.35);
+        }
+
+        private void UpdateProgressWidth()
+        {
+            double track = Get<Border>("ProgressTrack").ActualWidth;
+            if (track > 0)
+                Get<Border>("ProgressFill").Width = track * percent / 100.0;
+        }
+
+        private void Show(ViewState page, bool animate)
+        {
+            motion.SetSearching(page == ViewState.Progress);
+            current = page;
+            Get<Border>("LanguageFlyout").Visibility = Visibility.Collapsed;
+            foreach (string screen in screens) Get<Grid>(screen).Visibility = Visibility.Collapsed;
+            Grid panel = Get<Grid>(screens[(int)page]);
+            panel.Visibility = Visibility.Visible;
+            if (animate)
+            {
+                DoubleAnimation fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260));
+                fade.FillBehavior = FillBehavior.Stop;
+                panel.BeginAnimation(UIElement.OpacityProperty, fade);
+            }
+            if (page == ViewState.Finish) { motion.Found(); SetFinishDescription(); }
+        }
+
+
+}

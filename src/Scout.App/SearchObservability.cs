@@ -44,7 +44,7 @@ public partial class MainWindow
         static string Duration(double? value) => value.HasValue ? value.Value.ToString("F1") + " ms" : "sin muestra";
         string Label(SearchStage stage) => stage switch
         {
-            SearchStage.Names => "Nombres (ejecución)", SearchStage.Lexical => "Texto (incluye espera del lector)",
+            SearchStage.Names => "Nombres (ejecución)", SearchStage.Lexical => "Texto (ejecución del lector)",
             SearchStage.Semantic => "Significado (preparación + inferencia + recuperación)",
             SearchStage.LexicalFirst => "Frase exacta disponible (sin esperar texto amplio)",
             SearchStage.Interactive => "Interactiva completa (incluye debounce y espera híbrida)",

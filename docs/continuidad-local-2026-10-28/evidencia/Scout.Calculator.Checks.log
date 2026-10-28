@@ -1,0 +1,68 @@
+PASS 2+2 produces the expected mathematical result
+PASS 2+3*4 produces the expected mathematical result
+PASS (2+3)*4 produces the expected mathematical result
+PASS (1250*1.16)/3 produces the expected mathematical result
+PASS 2^3^2 produces the expected mathematical result
+PASS -2^2 produces the expected mathematical result
+PASS (-2)^2 produces the expected mathematical result
+PASS 2^-3 produces the expected mathematical result
+PASS --2+1 produces the expected mathematical result
+PASS 5×3−2÷2 produces the expected mathematical result
+PASS 1,5+2.5 produces the expected mathematical result
+PASS =1e3+2E-2 produces the expected mathematical result
+PASS 20% produces the expected mathematical result
+PASS 200*(1+10%) produces the expected mathematical result
+PASS 200+10% produces the expected mathematical result
+PASS =sqrt(144) produces the expected mathematical result
+PASS abs(-4)+floor(1.9)+ceil(1.1) produces the expected mathematical result
+PASS round(2,345;2) produces the expected mathematical result
+PASS round(-2.5) produces the expected mathematical result
+PASS ln(e) produces the expected mathematical result
+PASS log(1000) produces the expected mathematical result
+PASS pi*2 produces the expected mathematical result
+PASS π*2 produces the expected mathematical result
+PASS =.5+0,5 produces the expected mathematical result
+PASS 0.1+0.2 produces the expected mathematical result
+PASS =123 produces the expected mathematical result
+PASS ordinary search remains a search: device manager
+PASS ordinary search remains a search: invoice-2026.pdf
+PASS ordinary search remains a search: C:/work/2+2.txt
+PASS ordinary search remains a search: C:\Windows\System32
+PASS ordinary search remains a search: 2026-10-27
+PASS ordinary search remains a search: 27/10/2026
+PASS ordinary search remains a search: 2026/10/27
+PASS ordinary search remains a search: 123456
+PASS ordinary search remains a search: budget 2+2
+PASS ordinary search remains a search: https://example.com/2+2
+PASS ordinary search remains a search: sqrt manual
+PASS ordinary search remains a search: 2026報告
+PASS ordinary search remains a search: 
+PASS ordinary search remains a search: calc.exe
+PASS ordinary search remains a search: pi
+PASS ordinary search remains a search: e
+PASS unfinished typing remains incomplete: 2+
+PASS unfinished typing remains incomplete: (2+3
+PASS unfinished typing remains incomplete: sqrt(
+PASS unfinished typing remains incomplete: =
+PASS unfinished typing remains incomplete: 2^
+PASS unfinished typing remains incomplete: =1e-
+PASS invalid arithmetic stays a typed error: 2/0
+PASS invalid arithmetic stays a typed error: sqrt(-1)
+PASS invalid arithmetic stays a typed error: log(0)
+PASS invalid arithmetic stays a typed error: (-2)^0.5
+PASS invalid arithmetic stays a typed error: 1e309+1
+PASS invalid arithmetic stays a typed error: =1.234,56
+PASS invalid arithmetic stays a typed error: =1 000+2
+PASS invalid arithmetic stays a typed error: =sqrt(1;2)
+PASS invalid arithmetic stays a typed error: =round(1;1.5)
+PASS invalid arithmetic stays a typed error: =round(1;20)
+PASS invalid arithmetic stays a typed error: =System.IO.File.Delete('x')
+PASS invalid arithmetic stays a typed error: =pow(2;3)
+PASS invalid arithmetic stays a typed error: 2^10001
+PASS operation budget stops a long postfix chain without recursion
+PASS nested adversarial expressions stop at a bounded depth
+PASS long expressions stop before unbounded token work
+PASS invalid concatenation does not become implicit multiplication
+PASS display follows culture while clipboard identity stays invariant
+PASS readable formatting avoids floating point noise and negative zero
+67 calculator checks passed; arithmetic only, no script engine or external process.

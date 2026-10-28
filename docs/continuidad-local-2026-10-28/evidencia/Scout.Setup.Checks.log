@@ -1,0 +1,86 @@
+PASS real candidate manifest round-trips lengths hashes and payload paths
+PASS first installation copies and verifies actual source bytes rather than generating demo files
+PASS progress uses real bytes and verification before reporting completed installation
+PASS verified replacement commits the new payload and cleans only its owned previous binaries
+PASS unexpected personal settings inside a managed installation prevent replacement instead of being deleted
+PASS installer preserves external data and unexpected preferences byte-for-byte
+PASS legacy or foreign directories without ownership metadata are never silently adopted
+PASS unmanaged installation remains intact after rejection
+PASS manifest rejects unsafe or personal-data path ../escape.dll
+PASS manifest rejects unsafe or personal-data path /absolute.dll
+PASS manifest rejects unsafe or personal-data path C:/escape.dll
+PASS manifest rejects unsafe or personal-data path a:stream
+PASS manifest rejects unsafe or personal-data path sub/../escape.dll
+PASS manifest rejects unsafe or personal-data path CON.txt
+PASS manifest rejects unsafe or personal-data path nul.txt
+PASS manifest rejects unsafe or personal-data path a./b.dll
+PASS manifest rejects unsafe or personal-data path data/cache.dll
+PASS manifest rejects unsafe or personal-data path models/model.dll
+PASS manifest rejects unsafe or personal-data path settings.json
+PASS manifest rejects unsafe or personal-data path file.sqlite-wal
+PASS manifest rejects unsafe or personal-data path model.gguf
+PASS manifest rejects unsafe or personal-data path preferences.json
+PASS Windows case aliases cannot collide in a package manifest
+PASS modified source bytes fail integrity verification before active replacement
+PASS integrity failure leaves the old active payload and finishes its safe rollback
+PASS an in-use installation is rejected before staging or publication
+PASS cancellation after the previous-directory swap rolls back instead of reporting success
+PASS cancelled commit restores the exact previous executable set
+PASS real process interruption reached stage-created without running installer catch/finally
+PASS reopen recovers the durable transaction at stage-created
+PASS recovery respects durable commit boundary at stage-created
+PASS recovery is idempotent at stage-created
+PASS real process interruption reached copying without running installer catch/finally
+PASS reopen recovers the durable transaction at copying
+PASS recovery respects durable commit boundary at copying
+PASS recovery is idempotent at copying
+PASS real process interruption reached staged without running installer catch/finally
+PASS reopen recovers the durable transaction at staged
+PASS recovery respects durable commit boundary at staged
+PASS recovery is idempotent at staged
+PASS real process interruption reached previous-moved without running installer catch/finally
+PASS reopen recovers the durable transaction at previous-moved
+PASS recovery respects durable commit boundary at previous-moved
+PASS recovery is idempotent at previous-moved
+PASS real process interruption reached published without running installer catch/finally
+PASS reopen recovers the durable transaction at published
+PASS recovery respects durable commit boundary at published
+PASS recovery is idempotent at published
+PASS real process interruption reached committed without running installer catch/finally
+PASS reopen recovers the durable transaction at committed
+PASS recovery respects durable commit boundary at committed
+PASS recovery is idempotent at committed
+PASS real process interruption reached staged without running installer catch/finally
+PASS recovery recognizes only its nonce-bound interrupted marker write at staged
+PASS real process interruption reached committed without running installer catch/finally
+PASS recovery recognizes only its nonce-bound interrupted marker write at committed
+PASS real process interruption reached committed without running installer catch/finally
+PASS recovery finishes cleanup interrupted after the previous marker was deleted
+PASS real process interruption reached staged without running installer catch/finally
+PASS a different metadata nonce is preserved instead of wildcard deletion
+PASS recovery never removes another writer's metadata temporary file
+PASS preexisting deterministic metadata temp is never removed by a failed CreateNew
+PASS metadata write conflict conserves foreign bytes and the old active installation
+PASS known metadata conflict cannot be reinterpreted as an owned interrupted write on reopen
+PASS separate installer process owns a staged physical transaction
+PASS second process cannot install over a live transaction owner
+PASS recovery cannot steal a live transaction owner's lock
+PASS OS releases a crashed process lock and permits safe recovery
+PASS cleanup preserves changed backup bytes instead of trusting only their managed filenames
+PASS recovery preserves altered backup and its journal for explicit inspection
+PASS cleanup deferral never rolls back the already committed new installation
+PASS real process interruption reached published without running installer catch/finally
+PASS a tampered journal cannot redirect cleanup into another directory
+PASS rejected recovery leaves unrelated data untouched
+PASS real process interruption reached published without running installer catch/finally
+PASS journal manifest hash fences a replaced ownership marker before recovery deletion
+PASS regressed or forged noncommitted journal cannot retire an independently committed installation
+PASS independent commit receipt preserves stable installation under journal regression
+PASS payload discovery rejects symbolic links instead of importing linked originals
+PASS destination reparse or symbolic-link escape is rejected before any write
+PASS 100000 real engine progress reports retain one queued UI callback
+PASS coalesced UI callback displays the latest actual byte count
+PASS new real progress after flush schedules another bounded UI update
+PASS disposing progress revokes a queued callback before another operation starts
+PASS disposed progress cannot retain new queued updates
+85 setup checks passed; temporary real files and process crashes only, no Windows UAC/SCM acceptance.

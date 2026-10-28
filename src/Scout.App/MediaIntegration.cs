@@ -18,8 +18,7 @@ public partial class MainWindow
         var options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(settings.Media)) ?? new();
         options.TimelineManagedAsr=CurrentEngineOptions.Native&&options.NativeMultimodalEnabled;
         mediaContentReader = new MediaOcrWorker(options);
-        ContentReader.MediaReader = mediaContentReader.ReadDetailed;
-        ContentReader.MediaVersion = mediaContentReader.Version;
+        ContentReader.ConfigureMedia(mediaContentReader.ReadDetailed,mediaContentReader.Version);
     }
     string MediaCapabilitiesReport()
     {

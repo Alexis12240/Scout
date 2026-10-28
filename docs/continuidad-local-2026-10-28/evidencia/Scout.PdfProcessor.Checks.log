@@ -1,0 +1,88 @@
+/workspace/Scout/Scout/Fuentes/tests/Scout.PdfProcessor.Checks/IntegrationChecks.cs(41,15): warning CS8602: Dereference of a possibly null reference. [/workspace/Scout/Scout/Fuentes/tests/Scout.PdfProcessor.Checks/Scout.PdfProcessor.Checks.csproj]
+PASS one PDF quantum confirms at most four pages and returns partial
+PASS page links remain distinct while identical native text reuses inference
+PASS page checkpoint is durable in real SQLite
+PASS reopened processor appends remaining pages without replacing prior links
+PASS all required PDF channels have a completed page checkpoint
+PASS already complete PDF reconciles job receipt without decoding again
+PASS selective OCR runs only on pages marked for OCR
+PASS native duplicate lines are removed while UTF-16 page/region evidence is remapped
+PASS visual, native text and OCR remain separate published channels
+PASS model failure after OCR keeps the page unconfirmed
+PASS revision-bound OCR survives a later inference failure without false coverage
+PASS replay consumes the durable OCR result instead of running OCR again
+PASS incomplete OCR preserves page progress without claiming full coverage: Partial
+PASS native text and visual output remain published independently of OCR: Partial
+PASS incomplete OCR has a durable per-page retry: Partial
+PASS incomplete OCR preserves page progress without claiming full coverage: Unsupported
+PASS native text and visual output remain published independently of OCR: Unsupported
+PASS incomplete OCR has a durable per-page retry: Unsupported
+PASS incomplete OCR preserves page progress without claiming full coverage: Skipped
+PASS native text and visual output remain published independently of OCR: Skipped
+PASS incomplete OCR has a durable per-page retry: Skipped
+PASS partial OCR on the first page cannot block native visual or OCR publication of later pages
+PASS semantic search keeps already published PDF evidence available while OCR is pending
+PASS pending OCR cannot cross source epochs or vector profiles
+PASS partial OCR words remain available through lexical evidence
+PASS all examined pages can coexist with an explicit pending OCR channel
+PASS OCR retry deadline prevents repeated decoder or model work before it is due
+PASS OCR repair requests only the pending page under a one-page quantum
+PASS due OCR repair completes without re-encoding visuals or revisiting the following page
+PASS successful OCR repair replaces page links without duplicates and clears its pending receipt
+PASS OCR cache persists explicit completion rather than treating any cached text as complete
+PASS OCR timeout leaves native and visual results available with retry coverage
+PASS malformed OCR profile cannot enter the partial-result fallback
+PASS cancellation after partial OCR publication stops the next page
+PASS reopening after cancellation retains the page and its independent OCR retry
+PASS source loss rolls back visual units page progress and OCR retry as one sidecar transaction
+PASS legacy OCR cache without a coverage marker is checked again during materialization rebuild
+PASS disabled OCR preserves the native/visual channels and existing empty processor contract
+PASS cancellation between pages stops the active PDF quantum
+PASS cancellation disposes reader and retains the last confirmed page
+PASS resumption after cancellation publishes each page link exactly once
+PASS wrong visual profile is refused before cache publication
+PASS mismatched profile leaves its vector and page absent
+PASS wrong text profile is refused before cache publication
+PASS mismatched profile leaves its vector and page absent
+PASS invalid PDF vector cannot enter the cache 45
+PASS invalid PDF vector cannot enter the cache 46
+PASS invalid PDF vector cannot enter the cache 47
+PASS missing/out-of-order/oversized PDF quantum is rejected 48
+PASS invalid page sequence drains the decoder enumerator 49
+PASS missing/out-of-order/oversized PDF quantum is rejected 50
+PASS invalid page sequence drains the decoder enumerator 51
+PASS missing/out-of-order/oversized PDF quantum is rejected 52
+PASS invalid page sequence drains the decoder enumerator 53
+PASS missing/out-of-order/oversized PDF quantum is rejected 54
+PASS invalid page sequence drains the decoder enumerator 55
+PASS source change after visual inference prevents cache and page publication
+PASS changed source leaves materialization absent
+PASS lost semantic lease cannot seed PDF vector cache
+PASS cache writes obey the job fence
+PASS text prerequisite without committed progress cannot loop indefinitely
+PASS missing text prerequisite prevents visual inference
+PASS processor change removes obsolete later-page links before rebuilding
+PASS processor change preserves inference for identical visual payloads
+PASS same revision cannot change total page count during publication
+PASS invalid total rolls back the preceding PDF checkpoint
+PASS source epoch rebuilds OCR and page links without mixing revisions
+PASS exact visual inference remains reusable across source revisions
+PASS unrelated extractor cannot be published as native OCR
+PASS invalid OCR bitmap region rolls back OCR publication
+PASS malformed OCR retains no durable evidence
+PASS overflowing OCR offsets are rejected without indexing outside text
+PASS long page retains five chunk links while deduplicating repeated inputs and retaining one visual unit
+PASS textless page preserves visual evidence without fabricating text embeddings
+PASS production PDF graph admits one page quantum in a single shared slot
+PASS PDF inference leaves catalog metadata lane available
+PASS native text, selective OCR and visual vectors publish under real job/sidecar fences
+PASS PDF page publication is followed by durable graph receipts
+PASS PDF processing requests no second shared turn inside its parent quantum
+PASS synthetic verified PDF move updates pdf_sources
+PASS synthetic verified PDF move updates media_documents
+PASS production PDF rebuild encodes only text inputs containing the new title
+PASS renamed PDF reuses visual vectors and OCR text after cache eviction and confirms fresh semantic pages
+PASS production PDF processor rechecks one unknown legacy OCR page while reusing its visual vector
+PASS legacy PDF repair continues with the next pending page and restores complete coverage
+PASS production legacy OCR repair preserves both original page records in its archive
+86 PDF processor checks passed; native readers/OCR/model remain excluded from portable acceptance.

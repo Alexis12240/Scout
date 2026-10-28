@@ -34,7 +34,7 @@ internal static partial class Program
             var session=new Scout.SemanticEngineSession(options,ScoutSettings.DataDirectory,adapter);
             var info=await session.Info(default);var vectors=new SemanticStore(session.StorePath!);var doc=store.Documents().First();var vector=new float[256];vector[0]=1;
             vectors.Put(doc,info.Profile,["controlled semantic passage"],[vector],256);
-            Set(window,"semanticWorker",session);
+            await InstallSession(window,session);
             var box=(TextBox)Get(window,"QueryBox")!;box.Text="observatorio desierto";((DispatcherTimer)Get(window,"searchTimer")!).Stop();
             refresh=(Task)Call(window,"RefreshResults",false)!;
             await adapter.MediaEntered.Task.WaitAsync(TimeSpan.FromSeconds(15));

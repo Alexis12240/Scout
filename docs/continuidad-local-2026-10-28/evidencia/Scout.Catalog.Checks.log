@@ -1,0 +1,51 @@
+PASS discovery queue rejects overflow explicitly
+PASS metadata lane progresses during long scan
+PASS snapshot accounts active queued rejected work
+PASS completion counts actual successful operations
+PASS root change invalidates old generation
+PASS new root waits for old physical drain across lanes
+PASS superseded scan cannot publish success
+PASS new root starts after predecessor drain
+PASS A B A never revives a retired generation
+PASS scan roots are captured before asynchronous execution
+PASS metadata paths are captured
+PASS caller cancellation releases only its operation
+PASS backend timeout propagates
+PASS unrelated OCE is tracked as failure
+PASS health stores failure class without message content
+PASS domain survives failed scan
+PASS drain retains active owner until physical return
+PASS closing rejects new work
+PASS drain cancels active response
+PASS drain cancels queued work without execution
+PASS drain empties both lanes and does not invoke cancelled request
+PASS continuation admits eligible root
+PASS MFT subset preserves all selected access roots
+PASS continuation throttles redundant polling
+PASS continuation rotates fairly across pending roots
+PASS provider cannot seed outside captured roots
+PASS resource pressure defers native continuation
+PASS mailbox payload has a finite path limit
+PASS exclusion-only edit invalidates previous scope
+PASS policy changes and new metadata wait for old scope
+PASS old extraction retires before changed policy
+PASS new exclusion policy reaches backend
+PASS stale timer cannot revert explicit policy during drain
+PASS stale rejected timer leaves generation intact
+PASS explicit policy supersedes preceding scan
+PASS stale scan cannot revert committed explicit policy
+PASS new-scope request observes configured roots
+PASS explicit rollback restores prior root authority
+PASS production adapter publishes metadata in real SQLite catalog
+PASS production adapter retains both root access policies
+PASS coordinated explicit exclusions govern catalog retrieval
+PASS configuration does not delete saved catalog records
+PASS native polling does not wait for long discovery extraction
+PASS native provider failure retains observable fallback
+PASS native unavailable provider retains bounded retry schedule
+PASS explicit authorization retry goes through catalog owner
+PASS hash continuation preserves independent catalog metadata lane
+PASS folder changes wait for physical hash reader drain
+PASS retired hash scope cannot publish success
+PASS new hash access policy applies only after old reader exits
+Catalog checks passed: 50

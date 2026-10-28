@@ -53,6 +53,12 @@ internal static class Installer
         int created=Sc("create",name,"binPath=",binary,"start=","auto","DisplayName=","Scout — metadatos NTFS");
         if(created==1073){int changed=Sc("config",name,"binPath=",binary,"start=","auto");if(changed!=0)throw new IOException("SCM config: "+changed);}
         else if(created!=0)throw new IOException("SCM create: "+created);
+        // The owner may query/start its own component, never reconfigure or stop it.
+        int secured=Sc("sdset",name,"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;"+new SecurityIdentifier(sid).Value+")");
+        if(secured!=0)throw new IOException("SCM security: "+secured);
+        int recovery=Sc("failure",name,"reset=","86400","actions=","restart/60000/restart/120000/restart/300000");
+        if(recovery!=0)throw new IOException("SCM recovery: "+recovery);
+        int failureFlag=Sc("failureflag",name,"1");if(failureFlag!=0)throw new IOException("SCM failure policy: "+failureFlag);
         _=Sc("description",name,"Proveedor de metadatos NTFS de solo lectura para Scout. No modifica el journal ni eleva la interfaz.");
         int started=Sc("start",name);if(started is not (0 or 1056))throw new IOException("SCM start: "+started);
         var watch=Stopwatch.StartNew();while(NtfsBrokerClient.ServiceProcess(name)==0&&watch.Elapsed<TimeSpan.FromSeconds(15))Thread.Sleep(100);

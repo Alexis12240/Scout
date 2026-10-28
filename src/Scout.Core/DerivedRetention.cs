@@ -12,7 +12,7 @@ public static class DerivedRetention
         using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Mode=SqliteOpenMode.ReadWrite}.ToString());
         db.Open();using var foreignKeys=db.CreateCommand();foreignKeys.CommandText="PRAGMA foreign_keys=ON";foreignKeys.ExecuteNonQuery();
         using var transaction=db.BeginTransaction();int removed=0;
-        foreach(var table in new[]{"semantic_pending","semantic_documents","semantic_job","media_units","media_documents","pdf_progress","media_timeline","pdf_page_ocr","pdf_pages","pdf_sources","derived_source_proof","derived_revision"})
+        foreach(var table in new[]{"semantic_pending","semantic_documents","semantic_job","media_units","media_documents","pdf_progress","pdf_ocr_pending","media_timeline","pdf_page_ocr","pdf_pages","pdf_sources","derived_source_proof","derived_revision"})
         {
             using var exists=db.CreateCommand();exists.Transaction=transaction;exists.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name=$table";exists.Parameters.AddWithValue("$table",table);
             if(Convert.ToInt64(exists.ExecuteScalar())==0)continue;

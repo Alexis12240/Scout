@@ -1,0 +1,84 @@
+PASS case-insensitive union and agreement across ranked lists
+PASS independent one-based source ranks retained
+PASS lexical excerpt displayed and semantic evidence retained
+PASS semantic-only excerpt survives
+PASS raw cosine scores never affect fusion
+PASS duplicate source entries neither vote nor consume rank
+PASS natural query does not unconditionally prioritize name/path list
+PASS two-token phrase prefers content over path-only evidence
+PASS equal rank evidence uses deterministic path tie break
+PASS single-word exact filename intent remains discoverable
+PASS strong library evidence outranks weaker ordinary evidence
+PASS library-only results remain available
+PASS equivalent source ranks have identical RRF scores regardless of library path
+PASS more complete query evidence selected without changing document ranking
+PASS equal evidence coverage keeps lexical preview and source attribution
+PASS verified complete phrase precedes token-only agreement without path penalty
+PASS maximum output capped at 100
+PASS caller can select a smaller or zero limit
+PASS Merge wrapper preserves lexical evidence
+PASS semantic gate allows meaningful phrases and long single words
+PASS semantic gate rejects stopword-only and very short queries
+PASS semantic gate excludes extension, URL and path searches
+PASS semantic gate leaves internal Scout intent to command flow
+PASS media description selects audio evidence while technical documents remain mixed
+PASS text cosine distribution cannot erase the head of the native media lane
+PASS SearchContent fallback removes stopword and restricts matching to body
+PASS SearchNames retains both literal name tokens
+PASS parameterized content query cannot execute SQL injection
+PASS phrase snapshot is delivered before broad recall without changing final results
+PASS eligible phrase matches survive over 100 inaccessible candidates, followed by broad recall
+PASS own code has the same phrase evidence and eligibility
+PASS Unicode phrase with stopwords is safely parameterized
+PASS long query never claims a truncated phrase is the complete query
+PASS content retrieval honors cancellation
+PASS duplicate names cannot exhaust phrase recall before a distinct eligible document
+PASS repeated documents remain available after distinct-name admission
+PASS broad token recall also reserves candidates for distinct document names
+PASS saturated body channel cannot starve an independent page-text candidate before final cap
+PASS first phrase publication contains full-query page proof and the exact matching page
+PASS lexical source fusion retains one result per path under its final budget
+PASS independent page source still enforces excluded folders before fusion
+PASS stale page evidence cannot enter the merged candidate set
+PASS read-only index propagates read-only access to auxiliary PDF store without journal changes
+PASS read-only PDF store rejects write methods at SQLite boundary
+PASS project query diversifies repeated names without a format preference
+PASS same-name versions remain separate accessible results
+PASS different contents and their evidence are never merged by filename
+PASS explicit full filename preserves all matching locations ahead of unrelated content
+PASS diversified ranking is deterministic and retains source ranks and RRF scores
+PASS version series diversifies broad queries while retaining every distinct file
+PASS alternate formats share presentation series but meaningful numbers remain distinct
+PASS document names do not inherit launcher auxiliary-tool penalties
+PASS quartz: older semantic head remains visible among many newer versions
+PASS quartz: independent lexical head remains visible without a recency boost
+PASS quartz: every revision and original source rank retained
+PASS quartz: source relevance can favor either end of the version series
+PASS quartz: requested old filename stays ahead of other revisions
+PASS atlas: older semantic head remains visible among many newer versions
+PASS atlas: independent lexical head remains visible without a recency boost
+PASS atlas: every revision and original source rank retained
+PASS atlas: source relevance can favor either end of the version series
+PASS atlas: requested old filename stays ahead of other revisions
+PASS tulip: older semantic head remains visible among many newer versions
+PASS tulip: independent lexical head remains visible without a recency boost
+PASS tulip: every revision and original source rank retained
+PASS tulip: source relevance can favor either end of the version series
+PASS tulip: requested old filename stays ahead of other revisions
+PASS delta: older semantic head remains visible among many newer versions
+PASS delta: independent lexical head remains visible without a recency boost
+PASS delta: every revision and original source rank retained
+PASS delta: source relevance can favor either end of the version series
+PASS delta: requested old filename stays ahead of other revisions
+PASS explicit revision labels normalize without interpreting sensor numbers or ordering releases
+PASS explicit revision markers work across formats
+PASS a different source head cannot exempt another location of an already displayed filename
+PASS source-head protection leaves the original RRF score unchanged
+PASS repeated filenames cannot consume the whole name candidate budget before a long document
+PASS inaccessible name candidates do not consume an admitted family
+PASS exact filename keeps the existing bounded location search
+PASS name ranking is independent of stored body length
+PASS read-only lexical inspection refuses derivative deletion and preserves rows
+PASS read-only semantic inspection refuses vector writes
+PASS read-only inspection cannot create a missing profile directory
+83/83 checks passed

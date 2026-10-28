@@ -1,33 +1,34 @@
 using System;
-using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Scout.Core;
-
 namespace Scout;
 
 public partial class MainWindow
 {
     void ShowNtfsSettings()
     {
-        settings.NtfsSetupExplained = true; settings.Save();
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "Encuentra archivos y sus cambios con menos recorridos", FontSize = 19, TextWrapping = TextWrapping.Wrap });
-        var explanation = new TextBlock { Text = "Scout puede usar el registro de cambios de Windows en unidades NTFS. El auxiliar abre la unidad en modo de lectura y Scout sigue funcionando con permisos normales. Si no lo activas, la búsqueda continúa en modo compatible.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 14) };
-        panel.Children.Add(explanation);
-        var state = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) }; panel.Children.Add(state);
-        panel.Children.Add(new TextBlock { Text = "Windows pide autorización una vez para instalar el auxiliar. Después Scout se conecta automáticamente, incluso al reiniciar. El auxiliar sólo consulta metadatos de las carpetas a las que tienes acceso.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 18) });
-        var activate = new Button { Content = "Instalar indexación rápida", HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 200 }; activate.SetResourceReference(StyleProperty, "PrimaryButton"); panel.Children.Add(activate);
+        // Legacy preference retained for compatibility; it no longer enables or disables NTFS.
+        settings.NtfsSetupExplained=true;settings.Save();
+        var panel=new StackPanel{Margin=new Thickness(18)};
+        panel.Children.Add(new TextBlock{Text="Núcleo de indexación de Scout",FontSize=19,TextWrapping=TextWrapping.Wrap});
+        panel.Children.Add(new TextBlock{Text="MFT/USN forma parte del funcionamiento normal de Scout en unidades NTFS locales. Scout prepara su componente de acceso al disco y lo conecta automáticamente en cada inicio.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,14,0,14)});
+        panel.Children.Add(new TextBlock{Text="Windows solicita autorización para preparar o reparar ese componente. La interfaz sigue usando permisos normales. Si falta autorización, la preparación queda pendiente y Scout lo indica; el índice guardado sigue disponible.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)});
+        var state=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};panel.Children.Add(state);
+        var prepare=new Button{Content="Completar preparación de Scout",HorizontalAlignment=HorizontalAlignment.Left,MinWidth=220};prepare.SetResourceReference(StyleProperty,"PrimaryButton");panel.Children.Add(prepare);
+        var check=new Button{Content="Comprobar conexión",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,0)};panel.Children.Add(check);
         void Refresh()
         {
-            var roots = settings.Roots.Select(Path.GetPathRoot).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Where(root => { try { return new DriveInfo(root).DriveFormat == "NTFS"; } catch (IOException) { return false; } }).ToArray();
-            bool available = NtfsBrokerClient.ServiceProcess(NtfsBrokerProtocol.Name(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value))!=0;
-            state.Text = roots.Length == 0 ? "Sin unidades NTFS locales seleccionadas. Añade tus carpetas desde Opciones." : available ? "Auxiliar permanente activo · " + string.Join(", ", roots) : "Modo compatible activo · " + string.Join(", ", roots);
-            activate.IsEnabled = roots.Length > 0 && !available && !authorizingNtfs; activate.Content = available ? "Indexación rápida instalada" : "Instalar indexación rápida";
+            var status=ntfsRuntime.Snapshot;
+            state.Text=NtfsRuntimeSummary()+$"\nRaíces NTFS verificadas: {status.VerifiedRoots}/{status.NativeRoots} · acceso compatible: {status.CompatibleRoots}";
+            if(status.AuthorizationDeclined)state.Text+="\nWindows no autorizó la preparación. Puedes completarla aquí cuando estés listo.";
+            prepare.IsEnabled=!authorizingNtfs&&status.State is not (NtfsRuntimeState.Ready or NtfsRuntimeState.NoRoots or NtfsRuntimeState.Compatible);
+            prepare.Content=status.State==NtfsRuntimeState.Ready?"Núcleo conectado":status.State is NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted?"Reparar componente de Scout":"Completar preparación de Scout";
+            check.IsEnabled=!authorizingNtfs;
         }
-        activate.Click += async (_, _) => { activate.IsEnabled = false; state.Text = "Esperando autorización de Windows…"; await AuthorizeNtfs(); Refresh(); };
-        var done = new Button { Content = "Continuar", HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 20, 0, 0) }; done.Click += (_, _) => BackInternalPage(); panel.Children.Add(done);
-        Refresh(); ShowInternalPage("Indexación rápida", new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        prepare.Click+=async(_,_)=>{prepare.IsEnabled=false;state.Text="Preparando el núcleo NTFS · esperando autorización de Windows…";await AuthorizeNtfs();Refresh();};
+        check.Click+=async(_,_)=>{check.IsEnabled=false;backgroundMaintenance.Wake(BackgroundMaintenanceKind.NtfsRuntime);await RunNtfsRuntimeMaintenance();Refresh();};
+        var done=new Button{Content="Volver a Scout",HorizontalAlignment=HorizontalAlignment.Right,MinWidth=110,Margin=new Thickness(0,20,0,0)};done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
+        Refresh();ShowInternalPage("Núcleo de indexación",new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
     }
 }

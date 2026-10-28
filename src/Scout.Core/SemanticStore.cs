@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using System.Numerics;
 using System.Diagnostics;
+using System.Text.Json;
 namespace Scout.Core;
 public record IndexedDocument(string Path,string Title,string Root,long Stamp,long Bytes,int Characters=0,int ContentVersion=0,int RevisionEpoch=0);
 public record SemanticHit(Hit Hit,float Score);
@@ -74,9 +75,12 @@ public sealed partial class SemanticStore
     public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}
     public SemanticStore(string path,long searchCacheBytes=384L*1024*1024):this(path,searchCacheBytes,false){}
     public SemanticStore(string path,bool readOnly):this(path,384L*1024*1024,readOnly){}
-    SemanticStore(string path,long searchCacheBytes,bool readOnly)
+    public SemanticStore(string path,long searchCacheBytes,bool readOnly):this(path,searchCacheBytes,readOnly,null){}
+    public CoordinatorHealthSupervisor Health {get;}
+    public SemanticStore(string path,long searchCacheBytes,bool readOnly,CoordinatorHealthSupervisor? health)
     {
         if(searchCacheBytes<0)throw new ArgumentOutOfRangeException(nameof(searchCacheBytes));
+        Health=health??new();
         this.readOnly=readOnly;searchCacheBudget=searchCacheBytes;database=path;
         if(readOnly)return;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
@@ -107,7 +111,7 @@ public sealed partial class SemanticStore
             c.CommandText=$"CREATE TRIGGER IF NOT EXISTS scout_pending_{table}_{operation} AFTER {operation} ON {table} BEGIN UPDATE semantic_pending_revision SET revision=revision+1 WHERE singleton=1; END";
             c.ExecuteNonQuery();
         }
-        EnsureSearchChangeLog(db);
+        EnsureSearchChangeLog(db);MetadataChangeLog.Initialize(db,false);
     }
     SqliteConnection Open(){var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,ForeignKeys=true,DefaultTimeout=10,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate}.ToString());db.Open();return db;}
     public bool Current(IndexedDocument doc,string profile)
@@ -115,14 +119,14 @@ public sealed partial class SemanticStore
     public HashSet<string> CurrentPaths(IEnumerable<IndexedDocument> documents,string profile)
     {
         var live=documents.ToDictionary(d=>d.Path,Signature,StringComparer.OrdinalIgnoreCase);var result=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile";c.Parameters.AddWithValue("$profile",profile);using var rows=c.ExecuteReader();
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths))";c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(live.Keys));c.Parameters.AddWithValue("$profile",profile);using var rows=c.ExecuteReader();
         while(rows.Read())if(live.TryGetValue(rows.GetString(0),out var signature)&&signature==rows.GetString(1))result.Add(rows.GetString(0));return result;
     }
     public int PendingCount(IEnumerable<IndexedDocument> documents,string profile,int dimension)
     {
         var signatures=documents.ToDictionary(d=>d.Path,Signature,StringComparer.OrdinalIgnoreCase);int total=0;
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,signature,count(*) FROM semantic_pending WHERE profile=$profile AND length(vector)=$bytes GROUP BY path,signature";
-        c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);using var r=c.ExecuteReader();
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,signature,count(*) FROM semantic_pending WHERE profile=$profile AND length(vector)=$bytes AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths)) GROUP BY path,signature";
+        c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(signatures.Keys));using var r=c.ExecuteReader();
         while(r.Read())if(signatures.TryGetValue(r.GetString(0),out var signature)&&signature==r.GetString(1))total+=r.GetInt32(2);return total;
     }
     public (int Documents,long Chunks,long Pending) State()
@@ -131,6 +135,8 @@ public sealed partial class SemanticStore
     }
     static string Signature(IndexedDocument doc)=>$"{doc.Stamp}:{doc.Bytes}:{doc.Title}:{doc.Root}"+(doc.ContentVersion==0?"":$":extract:{doc.ContentVersion}")+(doc.RevisionEpoch==0?"":$":epoch:{doc.RevisionEpoch}");
     public void Put(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension,string? inputTitle=null)
+        =>DerivedPersistenceHealth.Run(Health,ScoutComponent.PersistenceVectorPublication,()=>PutCore(doc,profile,chunks,vectors,dimension,inputTitle));
+    void PutCore(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension,string? inputTitle)
     {
         inputTitle??=doc.Title;
         if(chunks.Count!=vectors.Count)throw new ArgumentException("Cantidad de vectores incorrecta.");
@@ -205,6 +211,8 @@ public sealed partial class SemanticStore
         return result;
     }
     public void SavePending(IndexedDocument doc,string profile,int start,IReadOnlyList<float[]> vectors,int dimension,IReadOnlyList<string>? texts=null,string? inputTitle=null)
+        =>DerivedPersistenceHealth.Run(Health,ScoutComponent.PersistenceVectorCheckpoint,()=>SavePendingCore(doc,profile,start,vectors,dimension,texts,inputTitle));
+    void SavePendingCore(IndexedDocument doc,string profile,int start,IReadOnlyList<float[]> vectors,int dimension,IReadOnlyList<string>? texts,string? inputTitle)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         if(texts is not null&&texts.Count!=vectors.Count)throw new ArgumentException("Checkpoint text/vector count differs.");

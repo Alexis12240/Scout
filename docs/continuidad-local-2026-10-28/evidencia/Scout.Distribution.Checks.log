@@ -1,0 +1,32 @@
+PASS owned runtime discovered without .evaluation or current-directory lookup
+PASS absent bundle leaves legacy/configured discovery available
+PASS reject nonportable bundle path: ../escape.exe
+PASS reject nonportable bundle path: /absolute.exe
+PASS reject nonportable bundle path: C:\absolute.exe
+PASS reject nonportable bundle path: \\server\share
+PASS reject nonportable bundle path: dir/../file
+PASS reject nonportable bundle path: dir//file
+PASS reject nonportable bundle path: file:stream
+PASS reject nonportable bundle path: ./file
+PASS reject nonportable bundle path: 
+PASS Windows relative separators resolve identically on the portable checker
+PASS legacy explicit absolute artifact paths are preserved
+PASS unsupported owned bundle cannot silently select development cache
+PASS incomplete owned bundle reports an actionable failure
+PASS media and PDF paths resolve before existing artifact verification
+PASS relocatable manifests do not bypass SHA-256 verification
+PASS ASR resolves a copy without changing stored user preferences
+PASS discovery does not enable disabled transcription
+PASS explicit configured ASR artifacts retain precedence
+PASS moving the whole installation preserves bytes and hash spelling while resolving its new location
+PASS native bundle remains discoverable after relocation
+PASS reject unsafe, unverified or case-ambiguous dependency inventory
+PASS reject unsafe, unverified or case-ambiguous dependency inventory
+PASS reject unsafe, unverified or case-ambiguous dependency inventory
+PASS reject unsafe, unverified or case-ambiguous dependency inventory
+PASS missing media fields produce a concrete manifest error
+PASS manifest read is bounded independently of file metadata
+PASS invalid JSON is reported as invalid dependency data
+PASS relative artifact cannot escape through a directory link
+PASS bundle root cannot escape through a directory link
+31/31 distribution checks passed; no executable or model was run.

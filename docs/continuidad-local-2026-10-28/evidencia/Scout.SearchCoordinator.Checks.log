@@ -1,0 +1,58 @@
+PASS identical text under code and prose intents cannot reuse an incompatible query vector
+PASS query-vector cache isolates model profiles while eligibility filters do not trigger redundant encoding
+PASS current generation can publish name results
+PASS input invalidates and cancels the old generation before debounce starts its replacement
+PASS replacement owns an independent uncancelled lifetime
+PASS delayed phrase callback cannot overwrite a full lexical view
+PASS queued enrichment cannot overwrite final publication
+PASS completion is idempotent and diagnostics retain counts without query text
+PASS an old cancellation callback failure is observable without orphaning the new query
+PASS pipeline publishes names, phrase, full lexical, semantic text and final meaning progressively
+PASS extraction preserves the existing fusion, evidence, ranks and result order
+PASS all sources receive one captured query/filter/root instead of rereading live UI state
+PASS a later phase cannot mutate a previously published document snapshot
+PASS semantic admission preserves background/short-input/launcher/phrase policy: control de recursos/True/True/False
+PASS background refresh does not replace the visible view with partial phases
+PASS semantic admission preserves background/short-input/launcher/phrase policy: cua/False/True/False
+PASS semantic admission preserves background/short-input/launcher/phrase policy: control/False/True/True
+PASS semantic admission preserves background/short-input/launcher/phrase policy: control de recursos/False/False/False
+PASS semantic admission preserves background/short-input/launcher/phrase policy: control de recursos/False/True/True
+PASS unavailable model preserves useful lexical results and returns a separate concrete cause
+PASS failure after semantic text does not erase evidence already obtained before media retrieval
+PASS a model's independent cancellation/deadline preserves lexical results and exposes its cause
+PASS a callback begun before completion cannot overwrite the final text-plus-media result after its phase closes
+PASS a partially enumerated callback cannot alter the fallback after source failure closes the semantic phase
+PASS replacement lexical work waits while the cancelled physical reader still drains
+PASS superseded query cannot return success even if its source ignores cancellation
+PASS one physical reader per lane and no stale result publication survive rapid replacement
+PASS a source callback retained past its phase cannot publish after lexical completion
+PASS one generation cannot enqueue multiple document pipelines into the bounded source lanes
+PASS caller cancellation reaches the actual source operation
+PASS caller-cancelled generation loses publication authority
+PASS linked-token disposal cannot hold state locks while another caller callback is still running
+PASS cancellation callbacks may complete a session without deadlocking coordinator state
+PASS source publication is bounded to the document result contract
+PASS source publication is bounded to the document result contract
+PASS an oversized source cannot produce an unbounded visible snapshot
+PASS shutdown cancels and safely drains an already admitted source without disposing its gate early
+PASS disposed coordinator cannot admit a new query or retain publication authority
+PASS refresh cannot run before the original view completes
+PASS completed view refresh recomputes original RRF from fresh names lexical and saved semantic retrieval
+PASS same-session final refresh publishes without counting a second model query or completion
+PASS explicit semantic view refresh preserves its semantic-only ranking
+PASS one completed view cannot accumulate concurrent refresh tasks
+PASS late refresh that ignores cancellation cannot replace the newer query
+PASS scope cancellation does not pretend that an admitted saved-source read has drained
+PASS scope cancellation drains saved retrieval without cancelling unrelated query ownership or faulting source health
+PASS failed saved retrieval is supervised and leaves publication to the caller
+PASS failed refresh releases its lane and permits a later verified recovery
+PASS saved query owns its vectors and filters even if encoder output or caller lists are mutated
+PASS same saved representation sees newly committed media without an encoder interface or a model session
+PASS saved retrieval rechecks the current semantic scope rather than cached eligibility
+PASS new exclusions immediately suppress previously published media during saved retrieval
+PASS revision-epoch change rejects a stale media unit even though size date and vector are unchanged
+PASS saved text and multimedia representations remain isolated by verified profiles
+PASS invalid zero query vectors cannot become a saved representation
+PASS native multimedia replay rejects incompatible dimensions instead of changing a profile contract
+PASS cancelled saved retrieval does not acquire a query admission or publish cached results
+57/57 search coordinator checks passed; synthetic sources only, no Windows or model acceptance.

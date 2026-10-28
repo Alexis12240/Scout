@@ -1,4 +1,3 @@
-using Scout;
 using Scout.Core;
 
 var evidence=Path.Combine(Environment.CurrentDirectory,".evaluation","batch-checks-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(evidence);

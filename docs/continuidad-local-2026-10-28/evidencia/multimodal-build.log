@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.Core/Scout.Core.csproj (in 252 ms).
+  1 of 2 projects are up-to-date for restore.
+  Scout.Core -> /workspace/Scout/Scout/Fuentes/src/Scout.Core/bin/Release/net10.0/Scout.Core.dll
+  Scout.Multimodal.Checks -> /workspace/Scout/Scout/Fuentes/tests/Scout.Multimodal.Checks/bin/Release/net10.0-windows10.0.19041.0/Scout.Multimodal.Checks.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.96

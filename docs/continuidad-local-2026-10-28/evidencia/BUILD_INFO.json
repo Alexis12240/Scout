@@ -1,0 +1,11 @@
+{
+  "Version": "0.12.0-integration-20261027",
+  "SourceSha256": "8ce6e436cc7a7ea7bf4a85f48426cfd4230d86b27024814879c231604910d305",
+  "PortableStagesPassed": 39,
+  "WindowsAccepted": false,
+  "PayloadFiles": 709,
+  "NativeDllCompiledFromCurrentSource": true,
+  "PortableInstallAndRepairPassed": true,
+  "PublisherSigned": false,
+  "ModelsBundled": false
+}

@@ -87,6 +87,7 @@ public static class CommandCatalog
             list.Add(new($"volume-{percent}",$"Volumen al {percent}%","Audio","\uE767","Ajusta el volumen del dispositivo predeterminado.",$"set volume {percent}"));
         foreach(var percent in new[]{25,50,75,100})
             list.Add(new($"brightness-{percent}",$"Brillo al {percent}%","Pantalla","\uE706","Compatible con pantallas que expongan control de brillo WMI.",$"brightness {percent}"));
+        list.AddRange(WindowsSystemCommands.Commands);
         list.AddRange(SettingsCatalog.Commands);
         list.AddRange(ScoutActions.All);
         return list.Select(c=>c with{Aliases=c.Aliases+" "+ActionLanguageCatalog.Aliases(c.Id)}).ToList();

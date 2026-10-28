@@ -1,0 +1,26 @@
+PASS ordinary committed extraction is reported complete for its current text contract
+PASS text coverage never masquerades as semantic media readiness or an inferred NTFS ingestion source
+PASS metadata-only discovered file remains pending instead of indexed-complete
+PASS current partial extraction retains its explicit coverage and reason
+PASS unsupported bounded text extraction is distinguished from pending work
+PASS policy-skipped extraction is visible without retrying its parser
+PASS empty extraction is a distinct state rather than a complete semantic result
+PASS stale extraction stamp cannot be labelled complete
+PASS stale extraction size cannot be labelled complete
+PASS extraction body version must match the published body version
+PASS equal size date and body version cannot bridge a changed source epoch
+PASS a matching obsolete stored version is still stale relative to the active extraction contract
+PASS historical missing catalogue location cannot claim current text coverage even if the physical file reappeared
+PASS legacy extraction without an epoch receipt remains explicitly unverified
+PASS legacy body text without coverage provenance is not falsely declared complete
+PASS new exclusion redacts all stored metadata before inspection can expose it
+PASS accessible original absent from the catalogue is reported without indexing it
+PASS outside-scope originals do not leak metadata or trigger discovery
+PASS missing original does not reveal its retained historic name profile or extraction details
+PASS unavailable selected root is reported offline without exposing stale stored metadata
+PASS ordinary source read denial redacts data even though a catalogue row exists
+PASS reparse escape is rejected before any original body or stored metadata is consulted
+PASS inspection does not parse sources migrate schema or change catalogue generations
+PASS inspection creates no derived stores and preserves source metadata
+PASS cancelled inspection performs no database or original inspection
+25 document inspection checks passed; temporary catalogue only, no live Windows ACL acceptance.

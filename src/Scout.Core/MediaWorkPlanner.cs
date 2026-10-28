@@ -1,0 +1,75 @@
+using System.Text.Json;
+namespace Scout.Core;
+
+public sealed class MediaPlanDefinition
+{
+    readonly string optionsJson;
+    public string TextProfile{get;}public string Profile{get;}public int Priority{get;}public bool DocumentsOnly{get;}
+    public string PdfContract{get;}public string TimelineContract{get;}
+    public MediaPlanDefinition(string textProfile,string profile,MediaOptions options,int priority,bool documentsOnly)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(textProfile);ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        optionsJson=JsonSerializer.Serialize(options);var captured=CopyOptions();if(!captured.IsValid)throw new InvalidDataException("Opciones multimedia inválidas.");
+        TextProfile=textProfile;Profile=profile;Priority=priority;DocumentsOnly=documentsOnly;
+        PdfContract=PdfMediaProcessor.Contract(captured);TimelineContract=MediaTimelineProcessor.Contract(captured);
+    }
+    public MediaOptions CopyOptions()=>JsonSerializer.Deserialize<MediaOptions>(optionsJson)!;
+    public string WorkProfile(IndexedDocument doc)=>Profile+"|"+(MediaFormats.IsAudioVideo(doc.Path)?TimelineContract:PdfContract);
+}
+public sealed record MediaPlanProgress(int Documents,int Current,int Empty,int Scheduled,int Unavailable);
+public sealed record MediaPlanningResult(MediaPlanDefinition Definition,int Documents,int Current,int Empty,int Scheduled,int Unavailable);
+
+/// <summary>Owns media eligibility, empty-file exclusion, receipt reconciliation,
+/// durable graph preparation and atomic routing publication. Pages hold metadata
+/// only; the runtime/model resolver and presentation stay in their adapters.</summary>
+public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,MultimodalStore sidecar,DurableWorkGraph graph,string mediaDatabase)
+{
+    int active;
+    public async Task<MediaPlanningResult> PrepareAsync(MediaPlanDefinition definition,DurableWorkDispatcher dispatcher,
+        CancellationToken token=default,IProgress<MediaPlanProgress>? progress=null)
+    {
+        token.ThrowIfCancellationRequested();
+        if(Interlocked.CompareExchange(ref active,1,0)!=0)throw new InvalidOperationException("Ya hay una preparación multimedia en curso.");
+        try
+        {
+            string source="media-planning/"+Guid.NewGuid().ToString("N");
+            await Task.Run(()=>jobs.RearmImageDimensionRetries(definition.Profile),token).ConfigureAwait(false);
+            int documents=0,current=0,empty=0,unavailable=0;string after="";var planned=new List<string>();
+            while(true)
+            {
+                token.ThrowIfCancellationRequested();
+                IReadOnlyList<IndexedDocument> page;
+                using(var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"media.plan",token,BackendWorkKind.Discovery).ConfigureAwait(false))
+                {
+                    page=await Task.Run(()=>store.MediaPlanningPage(after,definition.DocumentsOnly,token:token),token).ConfigureAwait(false);
+                    if(page.Count==0)break;
+                }
+                foreach(var doc in page)
+                {
+                    using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"media.source",token,BackendWorkKind.Discovery).ConfigureAwait(false);
+                    await Task.Run(()=>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if(!store.IsMediaCurrent(doc)){unavailable++;return;}
+                        if(doc.Bytes==0)
+                        {if(jobs.ExcludeEmpty(doc,definition.Profile,()=>store.IsMediaCurrent(doc)))empty++;else unavailable++;return;}
+                        DerivedMediaRelocation.Relocate(store,mediaDatabase,[doc],token);
+                        if(!store.IsMediaCurrent(doc)){unavailable++;return;}
+                        LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,definition.CopyOptions(),()=>store.IsMediaCurrent(doc),token);
+                        documents++;
+                        if(sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract))
+                        {
+                            jobs.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
+                            DerivedWorkSession.ReconcilePublished(store,doc,definition.WorkProfile(doc),graph);current++;
+                        }
+                        else planned.Add(DerivedWorkSession.Prepare(store,doc,definition.WorkProfile(doc),definition.Priority,graph));
+                    },token).ConfigureAwait(false);
+                }
+                after=page[^1].Path;progress?.Report(new(documents,current,empty,planned.Count,unavailable));
+            }
+            token.ThrowIfCancellationRequested();dispatcher.RegisterBatch(planned,WorkDispatchRoute.Media,token);
+            return new(definition,documents,current,empty,planned.Count,unavailable);
+        }
+        finally{Volatile.Write(ref active,0);}
+    }
+}

@@ -1,0 +1,75 @@
+using Scout.Core;
+using Microsoft.Data.Sqlite;
+using System.Text;
+static class IntegrityChecks
+{
+    sealed class Observer:IContentRevisionObserver
+    {
+        public readonly Dictionary<string,string?> Tokens=new(StringComparer.OrdinalIgnoreCase);public int Calls;public Action? OnObserve;
+        public string? Observe(FileStream source){Calls++;OnObserve?.Invoke();return Tokens.GetValueOrDefault(source.Name);}
+    }
+    static long Count(string path,string sql){using var db=new SqliteConnection("Data Source="+path);db.Open();using var c=db.CreateCommand();c.CommandText=sql;return Convert.ToInt64(c.ExecuteScalar());}
+    public static async Task Run(string directory,Action<bool,string> check)
+    {
+        string root=Path.Combine(directory,"integrity-library");Directory.CreateDirectory(root);string changed=Path.Combine(root,"changed.txt"),stable=Path.Combine(root,"stable.txt");File.WriteAllText(changed,"alpha");File.WriteAllText(stable,"stable");
+        var observer=new Observer();observer.Tokens[changed]="native-before";observer.Tokens[stable]="native-stable";
+        string db=Path.Combine(directory,"integrity-catalog.sqlite");var store=new IndexStore(db,false,null,observer);store.ConfigureAccess([root]);await using var catalog=new CatalogCoordinator(store);await catalog.ScanAsync([root],null);
+        var old=store.Documents().Single(d=>d.Path==changed);var untouched=store.Documents().Single(d=>d.Path==stable);
+        check(Count(db,"SELECT count(*) FROM catalog_source_revision WHERE token IS NOT NULL")==2,"successful extraction commits its source-revision observation with the body");
+        await using var journal=new ChangeJournal(Path.Combine(directory,"integrity-journal.sqlite"));await using var maintenance=new MaintenanceCoordinator(store,journal);
+        DateTime stamp=File.GetLastWriteTimeUtc(changed);File.WriteAllText(changed,"bravo");File.SetLastWriteTimeUtc(changed,stamp);observer.Tokens[changed]="native-after";
+        journal.TryGap(root,"usn-read-gap");await journal.FlushAsync();journal.TryGap(root,"incremental-update-unverified");await journal.FlushAsync();var before=await journal.SnapshotAsync(512,[root]);
+        check(before.Gaps.Single() is {Reason:"incremental-update-unverified",IntegrityGeneration:>0},"later namespace diagnostics cannot erase durable content uncertainty");
+        var result=await maintenance.ReconcileAsync([root],async ct=>
+        {
+            check(!store.IsCurrent(old)&&store.IsCurrent(untouched)&&store.SearchNames("changed").Count==1,"integrity repair invalidates stale body before namespace scan while preserving useful names and unchanged content");
+            await catalog.ScanAsync([root],null,ct);
+        });
+        var fresh=store.Documents().Single(d=>d.Path==changed);
+        check(fresh.RevisionEpoch==old.RevisionEpoch+1&&store.SearchContent("bravo").Count==1&&store.SearchContent("alpha").Count==0,"lost same-size same-timestamp write is reconstructed under a new epoch through actual reconciliation");
+        check(store.IsCurrent(untouched)&&store.IntegrityRecovery is {Active:false,Invalidated:1,Preserved:1},"matching native observations preserve unchanged derivatives without reconstructing the whole root");
+        check(Count(db,"SELECT count(*) FROM catalog_integrity_history WHERE body='alpha'")==1&&result.Remaining.Gaps.Count==0,"old body is archived and journal uncertainty clears only after a complete scan");
+        int calls=observer.Calls;await store.PrepareGapRecoveryAsync(before,[root]);
+        check(observer.Calls==calls&&store.IsCurrent(fresh),"replaying an already committed recovery watermark does not re-invalidate completed work");
+        journal.TryGap(root,"watcher-overflow");await journal.FlushAsync();var newer=await journal.SnapshotAsync(512,[root]);await store.PrepareGapRecoveryAsync(newer,[root]);calls=observer.Calls;await store.PrepareGapRecoveryAsync(before,[root]);
+        check(observer.Calls==calls&&store.IsCurrent(fresh),"an older recovery snapshot cannot overwrite a newer generation's ledger");
+        await maintenance.ReconcileAsync([root],ct=>catalog.ScanAsync([root],null,ct));
+        journal.TryGap(root,"usn-namespace-change");await journal.FlushAsync();var namesOnly=await journal.SnapshotAsync(512,[root]);calls=observer.Calls;await store.PrepareGapRecoveryAsync(namesOnly,[root]);
+        check(namesOnly.Gaps.Single().IntegrityGeneration==0&&observer.Calls==calls,"known namespace-only reconciliation does not launch a content integrity audit");
+        await maintenance.ReconcileAsync([root],ct=>catalog.ScanAsync([root],null,ct));
+        // A journal replacement changes the meaning of USN numbers. Even identical
+        // per-file tokens cannot certify continuity across that domain boundary.
+        string hashDb=Path.Combine(directory,"content-hashes.sqlite");var hashes=new ResumableFileHashStore(hashDb);using var bytes=new MemoryStream(Encoding.UTF8.GetBytes("bravo"));hashes.Advance(changed,"local-user",bytes,()=>"same-usn-domain");
+        await journal.CommitNtfsAsync(null,new("volume","journal-replaced",100),[],[root]);var replaced=await journal.SnapshotAsync(512,[root]);
+        check(replaced.Gaps.Single().RevisionDomainChanged,"new USN revision domain remains a distinct sticky recovery requirement");
+        await maintenance.ReconcileAsync([root],ct=>catalog.ScanAsync([root],null,ct));
+        var replacement=store.Documents().Single(d=>d.Path==changed);
+        check(replacement.RevisionEpoch==fresh.RevisionEpoch+1&&store.IntegrityRecovery.Invalidated==2,"journal replacement conservatively rejects old per-file markers even when their values compare equal");
+        bytes.Position=0;var pending=hashes.Advance(changed,"local-user",bytes,()=>"same-usn-domain",completedOnly:true);
+        check(pending.State=="partial"&&pending.BytesRead==0,"journal-domain recovery fences and resets completed SHA checkpoints without trusting recycled native numbers");
+        // New journal identity prevents generation reuse after its database is rebuilt.
+        await using var recreated=new ChangeJournal(Path.Combine(directory,"new-integrity-journal.sqlite"));stamp=File.GetLastWriteTimeUtc(changed);File.WriteAllText(changed,"delta");File.SetLastWriteTimeUtc(changed,stamp);observer.Tokens[changed]="native-third";recreated.TryGap(root,"startup-recovery");await recreated.FlushAsync();var recreatedSnapshot=await recreated.SnapshotAsync(512,[root]);
+        await store.PrepareGapRecoveryAsync(recreatedSnapshot,[root]);
+        check(recreatedSnapshot.JournalIdentity!=before.JournalIdentity&&!store.IsCurrent(replacement),"recreated journal generation one cannot reuse an earlier journal's recovery receipt");
+        await using var burst=new ChangeJournal(Path.Combine(directory,"burst-journal.sqlite"));for(int i=0;i<520;i++)burst.TryRecord(root,Path.Combine(root,"metadata-"+i));burst.TryRecord(root,changed,true);await burst.FlushAsync();var bounded=await burst.SnapshotAsync(512,[root]);
+        check(bounded.Truncated&&bounded.Events.All(e=>!e.ContentChanged)&&bounded.ContentChangedRoots.Contains(root),"bounded snapshot still reports content writes beyond its visible event page");
+        await Resume(directory,check);
+    }
+    static async Task Resume(string directory,Action<bool,string> check)
+    {
+        string root=Path.Combine(directory,"integrity-bulk");Directory.CreateDirectory(root);for(int i=0;i<130;i++)File.WriteAllText(Path.Combine(root,$"file-{i:D3}.txt"),"body");
+        var observer=new Observer();string path=Path.Combine(directory,"bulk-integrity.sqlite");var store=new IndexStore(path,false,null,observer);store.ConfigureAccess([root]);await store.UpdatePathsAsync(Directory.GetFiles(root),[root]);
+        var snapshot=new ChangeSnapshot(100,[],[new(root,"overflow",100){IntegrityGeneration=100}]){JournalIdentity="bulk-fixture"};
+        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="CREATE TRIGGER fail_audit BEFORE UPDATE OF content_epoch ON files WHEN NEW.path LIKE '%file-001.txt' BEGIN SELECT RAISE(ABORT,'fixture integrity failure'); END;";c.ExecuteNonQuery();}
+        bool failed=false;try{await store.PrepareGapRecoveryAsync(snapshot,[root]);}catch(SqliteException){failed=true;}
+        check(failed&&Count(path,"SELECT count(*) FROM files WHERE content_epoch<>0")==0&&Count(path,"SELECT count(*) FROM catalog_integrity_history")==0&&Count(path,"SELECT count(*) FROM catalog_integrity_recovery")==0,"failed recovery transaction rolls back epochs history and cursor together");
+        check(store.IntegrityRecovery is {Active:false,Invalidated:0,Pages:0},"failed recovery never reports rolled-back mutations as confirmed progress");
+        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="DROP TRIGGER fail_audit";c.ExecuteNonQuery();}observer.Calls=0;
+        using var cancel=new CancellationTokenSource();observer.OnObserve=()=>{if(observer.Calls==129)cancel.Cancel();};bool stopped=false;
+        try{await store.PrepareGapRecoveryAsync(snapshot,[root],cancel.Token);}catch(OperationCanceledException){stopped=true;}
+        check(stopped&&Count(path,"SELECT count(*) FROM files WHERE content_epoch=1")==128&&Count(path,"SELECT count(*) FROM files WHERE content_epoch=0")==2,"cancelled audit commits only its first 128-entry quantum and retains the exact durable cursor");
+        observer.OnObserve=null;var reopened=new IndexStore(path,false,null,observer);reopened.ConfigureAccess([root]);await reopened.PrepareGapRecoveryAsync(snapshot,[root]);
+        check(Count(path,"SELECT count(*) FROM files WHERE content_epoch=1")==130&&Count(path,"SELECT count(*) FROM files WHERE content_epoch>1")==0,"reopened audit resumes its cursor without invalidating the first batch twice");
+        check(reopened.IntegrityRecovery is {Active:false,Checked:2,Invalidated:2},"recovery drains physically and reports only the resumed work without an idle task");
+    }
+}

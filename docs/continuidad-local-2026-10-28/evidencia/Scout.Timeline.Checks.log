@@ -1,0 +1,70 @@
+/workspace/Scout/Scout/Fuentes/tests/Scout.Timeline.Checks/IntegrationChecks.cs(41,15): warning CS8602: Dereference of a possibly null reference. [/workspace/Scout/Scout/Fuentes/tests/Scout.Timeline.Checks/Scout.Timeline.Checks.csproj]
+PASS first quantum publishes a bounded partial timeline
+PASS timeline checkpoint is persisted in real SQLite
+PASS first quantum publishes exactly its encoded units
+PASS new processor resumes without replacing preceding timeline links
+PASS examined sampled video stays partial while its temporal work completes
+PASS complete timeline reconciles job receipt without decoding again
+PASS identical payload reuses inference while retaining distinct time locators
+PASS another immutable media profile cannot consume preceding vectors
+PASS cancellation during inference does not publish a temporal checkpoint
+PASS cancelled quantum leaves no published links or coverage
+PASS cancelled job can retry with its durable lease safely released
+PASS source revision change after inference prevents publication
+PASS stale source cannot seed the temporal vector cache
+PASS model/profile mismatch is rejected before cache publication
+PASS wrong-profile vector is absent from cache
+PASS invalid vector shape/norm/finiteness rejected 15
+PASS invalid vector shape/norm/finiteness rejected 16
+PASS invalid vector shape/norm/finiteness rejected 17
+PASS decoder unit outside bounded temporal contract rejected 18
+PASS invalid decoder output cannot invoke inference 19
+PASS decoder unit outside bounded temporal contract rejected 20
+PASS invalid decoder output cannot invoke inference 21
+PASS decoder unit outside bounded temporal contract rejected 22
+PASS invalid decoder output cannot invoke inference 23
+PASS decoder unit outside bounded temporal contract rejected 24
+PASS invalid decoder output cannot invoke inference 25
+PASS decoder unit outside bounded temporal contract rejected 26
+PASS invalid decoder output cannot invoke inference 27
+PASS decoder unit outside bounded temporal contract rejected 28
+PASS invalid decoder output cannot invoke inference 29
+PASS false or unbounded coverage cannot advance the checkpoint 30
+PASS invalid coverage preserves absent materialization 31
+PASS false or unbounded coverage cannot advance the checkpoint 32
+PASS invalid coverage preserves absent materialization 33
+PASS false or unbounded coverage cannot advance the checkpoint 34
+PASS invalid coverage preserves absent materialization 35
+PASS false or unbounded coverage cannot advance the checkpoint 36
+PASS invalid coverage preserves absent materialization 37
+PASS same revision cannot change its recorded total duration
+PASS duration disagreement preserves previous checkpoint
+PASS speech session owns a captured preference snapshot and drains after its quantum
+PASS transcript window commits independently with source revision binding
+PASS failed model call leaves transcript durable without claiming timeline coverage
+PASS production ASR writes its prepared source proof with the transcript even if downstream inference fails
+PASS replay reuses its transcript and disposes speech sessions after success/failure
+PASS silent examined interval can complete without fabricating embeddings
+PASS silent interval still records durable examined coverage
+PASS incomplete speech artifacts cannot advertise an active ASR processor
+PASS valid speech configuration preserves the existing immutable processor contract
+PASS unbounded decoder stream is stopped at the vector-count budget
+PASS unit cap drains reader and retains exact cache without publishing excess links
+PASS captured shorter time budget is enforced before inference
+PASS superseded semantic lease cannot checkpoint a vector
+PASS lost lease leaves cache and materialization unchanged
+PASS fresh lease can recover the fenced timeline quantum
+PASS cooperative yield propagates to the shared dispatcher owner
+PASS yield preserves confirmed timeline and disposes the active decoder enumerator
+PASS resumption after yield retains old links exactly once
+PASS source epoch change rebuilds locators/transcript while resetting coverage
+PASS unchanged payload and media profile retain exact inference across source epochs
+PASS production media graph admits temporal processing with only one shared slot
+PASS metadata lane remains usable while temporal inference owns the shared turn
+PASS core processor publishes real timeline under graph and job fences
+PASS sidecar publication is followed by durable graph receipts
+PASS temporal processor never waits for a second shared slot inside its parent turn
+PASS production timeline processor re-transcribes unknown legacy origin while reusing its published raw vector
+PASS production ASR repair validates the freshly transcribed window instead of skipping its legacy duplicate
+PASS completed legacy ASR recheck does not transcribe again on the next pass
+68 timeline checks passed; decoder/model adapters are synthetic, Windows acceptance remains excluded.

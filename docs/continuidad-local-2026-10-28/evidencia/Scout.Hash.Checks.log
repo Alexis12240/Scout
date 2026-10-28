@@ -1,0 +1,49 @@
+PASS resumable SHA-256 matches .NET across padding/block boundary 0
+PASS resumable SHA-256 matches .NET across padding/block boundary 1
+PASS resumable SHA-256 matches .NET across padding/block boundary 3
+PASS resumable SHA-256 matches .NET across padding/block boundary 55
+PASS resumable SHA-256 matches .NET across padding/block boundary 56
+PASS resumable SHA-256 matches .NET across padding/block boundary 57
+PASS resumable SHA-256 matches .NET across padding/block boundary 63
+PASS resumable SHA-256 matches .NET across padding/block boundary 64
+PASS resumable SHA-256 matches .NET across padding/block boundary 65
+PASS resumable SHA-256 matches .NET across padding/block boundary 127
+PASS resumable SHA-256 matches .NET across padding/block boundary 128
+PASS resumable SHA-256 matches .NET across padding/block boundary 129
+PASS resumable SHA-256 matches .NET across padding/block boundary 511
+PASS resumable SHA-256 matches .NET across padding/block boundary 512
+PASS resumable SHA-256 matches .NET across padding/block boundary 513
+PASS resumable SHA-256 matches .NET across padding/block boundary 4096
+PASS resumable SHA-256 matches .NET across padding/block boundary 1000000
+PASS NIST abc known-answer vector preserved
+PASS NIST million-a known-answer vector preserved
+PASS partial checkpoint never exposes a final digest
+PASS new store instance resumes at the durable offset without rereading the prefix
+PASS completed-only lookup never reads another quantum for unfinished work
+PASS completed-only lookup refuses a changed revision without resetting durable progress
+PASS security scopes cannot share an unfinished fingerprint state
+PASS same size with a changed native revision restarts from byte zero
+PASS changed revision cannot produce a mixed-prefix digest
+PASS completed hash is reused only for the same revision token
+PASS completed-only publication uses the verified digest without rereading content
+PASS corrupt checkpoint resets instead of certifying arbitrary hash state
+PASS cancellation interrupts a hash quantum before committing its progress
+PASS cancelled quantum preserves the preceding durable checkpoint
+PASS concurrent hash workers cannot overwrite a newer durable offset
+PASS unsupported revision source never reads or reuses a partial fingerprint
+PASS revision change during a quantum prevents checkpoint publication
+PASS short unaligned stream reads still produce standard block-aligned checkpoints
+PASS unavailable pending hash rotates behind other work without deleting progress
+PASS deferral preserves confirmed source offset
+PASS crash after final hash retains a durable catalog-publication obligation
+PASS old revision cannot acknowledge a newer completed hash
+PASS catalog publication acknowledgment removes only the matching completed obligation
+PASS new source revision reopens hashing despite a preceding publication receipt
+PASS production continuation refuses excluded sources before content I/O
+PASS excluded source keeps its resumable state
+PASS portable adapter never promotes synthetic markers to native verified identity
+PASS in-flight SHA quantum from the retired domain cannot refill its reset checkpoint even with the same native number
+PASS journal-domain invalidation recomputes the digest even when the native revision value is recycled
+PASS new digest remains reusable after the stale writer drains
+EXCLUDED native Windows/NTFS/USN hash checks; use --native-windows on the acceptance machine.
+47 hash checks passed; synthetic revision tokens do not certify Windows identity.

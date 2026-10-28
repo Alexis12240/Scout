@@ -8,7 +8,7 @@
     <Compile Include="../../src/Scout.App/EmbeddingBackend.cs" Link="EmbeddingBackend.cs"/>
     <Compile Include="../../src/Scout.App/LlamaEmbeddingBackend.cs" Link="LlamaEmbeddingBackend.cs"/>
     <Compile Include="../../src/Scout.App/LlamaPinnedRuntime.cs" Link="LlamaPinnedRuntime.cs"/>
-    <Compile Include="../../src/Scout.App/SemanticBatchEncoder.cs" Link="SemanticBatchEncoder.cs"/>
-    <Compile Include="../../src/Scout.App/SemanticJobSession.cs" Link="SemanticJobSession.cs"/>
+    
+    
   </ItemGroup>
 <ItemGroup><Compile Include="../../src/Scout.App/LlamaMediaEmbedding.cs" Link="LlamaMediaEmbedding.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeWorkerBackend.cs" Link="NativeWorkerBackend.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeLlamaApi.cs" Link="NativeLlamaApi.cs"/></ItemGroup></Project>

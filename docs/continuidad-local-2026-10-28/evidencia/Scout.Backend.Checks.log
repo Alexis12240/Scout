@@ -1,0 +1,55 @@
+PASS new profiles select the native backend without downloading models
+PASS legacy backend identity is retained without rewriting preferences
+PASS new icons still load after 1500 paths while the cache stays bounded
+PASS concurrent case aliases share one icon request
+PASS missing icons are retryable instead of permanently cached as null
+PASS icon faults are observable
+PASS failed icon entries can recover
+PASS an evicted request can finish after its replacement
+PASS stale failed icon request cannot evict its newer replacement
+PASS normalization preserves finite large vectors and does not mutate its input
+PASS normalization rejects non-finite input
+PASS existing chunk positions remain unchanged during selective integration
+PASS media search selects the right text query and preserves winner page/region evidence
+PASS audio-only search preserves temporal evidence without image/text contamination
+PASS media roots and model profiles remain isolated
+PASS media authorization streams past more than 100 stronger inaccessible documents
+PASS multimedia scan observes query cancellation
+PASS malformed stored vector length is rejected before buffer reuse
+PASS catalog changes and discovery overlap; inference is exclusive
+PASS queued cancellation removes admission without releasing active worker
+PASS interactive query overtakes queued background inference
+PASS idempotent release and no cancelled admission leak
+PASS three-query burst cannot starve durable media work
+PASS admission is bounded
+PASS bounded queue remains cancellable
+PASS shutdown waits for admitted work without blocking the caller
+PASS shutdown prevents late host operations from opening stores or models
+PASS shutdown drains asynchronous finally blocks and is idempotent
+PASS queued result-bearing requests are cancelled after shutdown starts
+PASS host failure remains observable while activity accounting completes
+PASS failed work cannot strand shutdown admission accounting
+PASS slow resource counters respect the caller deadline
+PASS counter timeouts do not accumulate blocked WMI workers
+PASS late resource sample remains observable without starting a replacement
+PASS a completed system counter allows a fresh bounded sample
+PASS durable source/transform/profile contract has a hierarchical parent
+PASS contract persistence preserves legacy job identity
+PASS restart preserves committed work and its contract
+PASS USN baseline cannot skip history without a durable reconciliation gap
+PASS USN cursor, events and gap commit together
+PASS stale USN poller is fenced
+PASS injected cursor failure rejects publication
+PASS cursor failure rolls back its events
+PASS transient SQLite lock does not permanently kill the writer
+PASS USN durable position survives process-style reopen
+PASS USN pump scopes current and deleted filenames through parent identity
+PASS out-of-root directory changes do not enter the catalog; in-root deletion keeps a reconciliation gap
+PASS journal replacement is a durable baseline gap, never silent cursor reuse
+PASS native read failure retains cursor and requests Win32 reconciliation
+SKIP Rust ABI decoder and live NTFS probe: explicitly selected --managed-only.
+PASS verified multi-term lexical evidence beats weak cross-source agreement
+PASS user code keeps the same evidence tier as documents
+PASS render begins once
+PASS concurrent viewport updates preserve single renderer and invalidate stale results
+53 backend integration checks passed (managed-only; native decoder and NTFS are excluded)

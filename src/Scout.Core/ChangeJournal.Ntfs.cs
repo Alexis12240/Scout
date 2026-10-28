@@ -15,7 +15,7 @@ public sealed partial class ChangeJournal
 
     // USN progress never outruns its durable events or reconciliation gaps.
     // expected is a fencing token: a stale poller cannot overwrite a newer cursor.
-    public async Task CommitNtfsAsync(NtfsCursor? expected,NtfsCursor next,IReadOnlyList<(string Root,string Path)> events,IReadOnlyList<string> gaps,string reason="usn-unresolved")
+    public async Task CommitNtfsAsync(NtfsCursor? expected,NtfsCursor next,IReadOnlyList<(string Root,string Path)> events,IReadOnlyList<string> gaps,string reason="usn-unresolved",IReadOnlyCollection<(string Root,string Path)>? contentChanges=null)
     {
         if(next.NextUsn<0||string.IsNullOrWhiteSpace(next.Journal)||expected is not null&&(!expected.Volume.Equals(next.Volume,StringComparison.OrdinalIgnoreCase)||expected.Journal==next.Journal&&next.NextUsn<expected.NextUsn))throw new ArgumentException("Invalid USN cursor transition.");
         await FlushAsync();
@@ -31,11 +31,13 @@ public sealed partial class ChangeJournal
             {
                 c.Parameters.Clear();c.CommandText="UPDATE change_clock SET generation=generation+1; INSERT INTO change_events VALUES($r,$p,(SELECT generation FROM change_clock)) ON CONFLICT(root,path) DO UPDATE SET generation=excluded.generation";
                 c.Parameters.AddWithValue("$r",item.Root);c.Parameters.AddWithValue("$p",item.Path);c.ExecuteNonQuery();
+                MarkContentChange(db,tx,item.Root,item.Path,contentChanges?.Contains(item)==true);
             }
             foreach(var root in gaps.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 c.Parameters.Clear();c.CommandText="UPDATE change_clock SET generation=generation+1; INSERT INTO change_gaps VALUES($r,$reason,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
                 c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$reason",reason);c.ExecuteNonQuery();
+                MarkIntegrityGap(db,tx,root,reason,actual is null||actual.Journal!=next.Journal);
             }
             c.Parameters.Clear();c.CommandText="INSERT INTO ntfs_cursor VALUES($v,$j,$n) ON CONFLICT(volume) DO UPDATE SET journal=excluded.journal,next_usn=excluded.next_usn";
             c.Parameters.AddWithValue("$v",next.Volume);c.Parameters.AddWithValue("$j",next.Journal);c.Parameters.AddWithValue("$n",next.NextUsn);c.ExecuteNonQuery();tx.Commit();

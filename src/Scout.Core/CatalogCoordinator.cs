@@ -1,0 +1,459 @@
+using System.Threading.Channels;
+
+namespace Scout.Core;
+
+public interface ICatalogBackend
+{
+    DurableWorkGraph? DispatchGraph=>null;
+    void ConfigureAccess(IReadOnlyList<string> roots, IReadOnlyList<string> exclusions);
+    Task ScanAsync(IReadOnlyList<string> roots, IProgress<IndexProgress>? progress, CancellationToken token);
+    Task UpdatePathsAsync(IReadOnlyList<string> paths, IReadOnlyList<string> roots, CancellationToken token);
+    Task SeedAsync(IReadOnlyList<string> seedRoots, IReadOnlyList<string> selectedRoots, CancellationToken token);
+    Task<IReadOnlyList<string>> PendingMftRootsAsync(IReadOnlyList<string> roots, CancellationToken token);
+    Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token,IReadOnlySet<string>? contentChanges=null)=>Task.FromResult<IReadOnlyList<CatalogPathReceipt>>([]);
+    Task<IReadOnlyList<CatalogScanEvidence>> EvidenceAsync(IReadOnlyList<string> roots,CancellationToken token)=>Task.FromResult<IReadOnlyList<CatalogScanEvidence>>([]);
+    Task<bool> ContinueExtractionAsync(CancellationToken token)=>Task.FromResult(false);
+    Task<bool> ContinueContentHashAsync(CancellationToken token) => Task.FromResult(false);
+    Task<bool> ContinuePdfTextAsync(CancellationToken token) => Task.FromResult(false);
+}
+
+public sealed record CatalogCoordinatorSnapshot(long Generation, int Queued, int Active, long Completed,
+    long Cancelled, long Failed, long Rejected, bool Closing, string? LastFailure);
+
+public sealed class CatalogScopeChangedException() : OperationCanceledException("El alcance del catálogo cambió; vuelve a capturar las carpetas seleccionadas.");
+
+public sealed class CatalogQueueFullException() : InvalidOperationException("La cola del catálogo está llena; conserva el cambio para reconciliarlo.");
+
+/// <summary>
+/// Owns bounded discovery and metadata mailboxes. Metadata does not wait for a long
+/// scan/extraction. A root change cancels the old scope and waits for its physical
+/// drain before either lane can mutate the store with a new access-root snapshot.
+/// The existing backend owns identities, transactions, native cursors and fallback.
+/// </summary>
+public sealed class CatalogCoordinator : IAsyncDisposable
+{
+    readonly object gate = new();
+    readonly ICatalogBackend backend;
+    readonly NtfsChangePump nativeChanges;
+    readonly Channel<Request> discovery, metadata;
+    readonly Task discoveryLoop, metadataLoop;
+    readonly TimeProvider clock;
+    readonly Func<int> discoveryDelay;
+    readonly CancellationTokenSource lifetime = new();
+    Scope? scope;
+    bool closing, explicitConfiguration;
+    long generation, completed, cancelled, failed, rejected;
+    int queued, active;
+    string? lastFailure;
+    Task? drain;
+
+    public CatalogCoordinator(ICatalogBackend backend, int capacity = 64, TimeProvider? clock = null,
+        Func<int>? discoveryDelay = null, NtfsChangePump? nativeChanges = null)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        this.backend = backend;
+        this.nativeChanges = nativeChanges ?? new NtfsChangePump();
+        this.clock = clock ?? TimeProvider.System;
+        this.discoveryDelay = discoveryDelay ?? (() => ResourceGovernor.Process.Policy.DelayMilliseconds);
+        Channel<Request> Mailbox() => Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity)
+        { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait, AllowSynchronousContinuations = false });
+        discovery = Mailbox(); metadata = Mailbox();
+        discoveryLoop = Task.Run(() => RunAsync(discovery.Reader));
+        metadataLoop = Task.Run(() => RunAsync(metadata.Reader));
+    }
+
+    public CatalogCoordinator(IndexStore store, int capacity = 64, PdfTextCoordinator? pdfText=null) : this(new StoreBackend(store,pdfText), capacity) { }
+
+    public string NativeReport => nativeChanges.Report;
+
+    public CatalogCoordinatorSnapshot Snapshot
+    {
+        get { lock (gate) return new(generation, queued, active, completed, cancelled, failed, rejected, closing, lastFailure); }
+    }
+
+    /// <summary>Explicit preference changes always create a generation, even when only
+    /// exclusions change. New requests wait until old operations physically stop and
+    /// the backend accepts the new access policy.</summary>
+    public Task ConfigureAccessAsync(IEnumerable<string> roots, IEnumerable<string> exclusions)
+    {
+        var captured = Capture(roots, 256).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        var excluded = Capture(exclusions, 4096);
+        var configured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Scope? retired;
+        Scope next;
+        Task predecessor;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            explicitConfiguration = true;
+            retired = scope;
+            retired?.Retire();
+            predecessor = retired?.Drain ?? Task.CompletedTask;
+            next = scope = new Scope(++generation, captured, Task.WhenAll(predecessor, configured.Task),clock);
+            next.Pending++; active++;
+        }
+        if (retired is not null) RetireScope(retired);
+        _ = ConfigureAsync();
+        return result.Task;
+
+        async Task ConfigureAsync()
+        {
+            try
+            {
+                // ConfigureAccess performs no file IO. Wait outside the dispatcher and
+                // gate; the new scope cannot enter either backend lane before this ends.
+                await predecessor.ConfigureAwait(false);
+                next.Stop.Token.ThrowIfCancellationRequested();
+                backend.ConfigureAccess(captured, excluded);
+                lock (gate) completed++;
+                result.TrySetResult();
+            }
+            catch (OperationCanceledException) when (next.Stop.IsCancellationRequested)
+            { lock (gate) cancelled++; result.TrySetCanceled(next.Stop.Token); }
+            catch (Exception error)
+            {
+                lock (gate) { failed++; lastFailure = error.GetType().Name; }
+                Cancel(next.Stop);
+                result.TrySetException(error);
+            }
+            finally
+            {
+                // A failed policy cannot poison the dependency chain forever. This
+                // scope is cancelled on failure; a later explicit configuration may retry.
+                configured.TrySetResult();
+                lock (gate) { active--; next.Finished(); }
+            }
+        }
+    }
+
+    public long ConfigureRoots(IEnumerable<string> roots)
+    {
+        var captured = Capture(roots, 256).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        Scope? retired;
+        long result;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            retired = SelectScope(captured);
+            result = scope!.Generation;
+        }
+        if (retired is not null) RetireScope(retired);
+        return result;
+    }
+
+    public bool IsScopeCurrent(long selectedGeneration)
+    { lock (gate) return !closing && scope?.Generation == selectedGeneration; }
+
+    // Called only under gate. Retiring a scope does not invoke cancellation callbacks.
+    Scope? SelectScope(string[] roots)
+    {
+        if (scope is not null && scope.Roots.SequenceEqual(roots, StringComparer.OrdinalIgnoreCase)) return null;
+        var retired = scope;
+        retired?.Retire();
+        scope = new Scope(++generation, roots, retired?.Drain ?? Task.CompletedTask,clock);
+        return retired;
+    }
+
+    public Task ReconcileAsync(IEnumerable<string> roots, IProgress<IndexProgress>? progress,
+        MaintenanceCoordinator maintenance, CancellationToken token = default,ChangeJournal? nativeJournal=null)
+    {
+        ArgumentNullException.ThrowIfNull(maintenance);
+        return Submit(Operation.Reconcile, roots, [], progress, token, maintenance,journal:nativeJournal);
+    }
+
+    public Task ScanAsync(IEnumerable<string> roots, IProgress<IndexProgress>? progress, CancellationToken token = default)
+        => Submit(Operation.Scan, roots, [], progress, token);
+
+    public Task UpdatePathsAsync(IEnumerable<string> paths, IEnumerable<string> roots, CancellationToken token = default)
+        => Submit(Operation.Update, roots, Capture(paths, 4096), null, token);
+
+    public Task PollChangesAsync(IEnumerable<string> roots, ChangeJournal journal, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        return Submit(Operation.PollChanges, roots, [], null, token, journal: journal);
+    }
+
+    public Task RetryNativeAsync(IEnumerable<string> roots, CancellationToken token = default)
+        => Submit(Operation.RetryNative, roots, [], null, token);
+
+    public Task SeedAuthorizedMftAsync(IEnumerable<string> roots, CancellationToken token = default)
+        => Submit(Operation.Seed, roots, [], null, token);
+
+    public Task<bool> ContinueMftAsync(IEnumerable<string> roots, CancellationToken token = default)
+        => Submit(Operation.ContinueMft, roots, [], null, token);
+
+    public Task<bool> ContinueContentHashAsync(IEnumerable<string> roots, CancellationToken token = default)
+        => Submit(Operation.ContinueContentHash, roots, [], null, token);
+
+    public Task<bool> ContinuePdfTextAsync(IEnumerable<string> roots, CancellationToken token = default)
+        => Submit(Operation.ContinuePdfText, roots, [], null, token);
+
+    public async Task<CatalogChangeResult> ApplyChangesAsync(IEnumerable<string> roots,ChangeJournal journal,bool force=false,CancellationToken token=default)
+    {
+        CatalogChangeResult? result=null;
+        await Submit(Operation.ApplyChanges,roots,[],null,token,journal:journal,changeResult:r=>result=r,force:force).ConfigureAwait(false);
+        return result??throw new InvalidOperationException("Falta resultado incremental.");
+    }
+    public Task<bool> ContinueExtractionAsync(IEnumerable<string> roots,CancellationToken token=default)=>Submit(Operation.ContinueExtraction,roots,[],null,token);
+
+    Task<bool> Submit(Operation operation, IEnumerable<string> selectedRoots, string[] paths,
+        IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance = null, ChangeJournal? journal = null,Action<CatalogChangeResult>? changeResult=null,bool force=false)
+    {
+        token.ThrowIfCancellationRequested();
+        var roots = Capture(selectedRoots, 256).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        Scope? retired = null;
+        Request request;
+        bool accepted;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            // Once preferences explicitly establish authority, an old timer/request
+            // cannot silently replace that policy by carrying an earlier root list.
+            if (explicitConfiguration && scope is not null && !scope.Roots.SequenceEqual(roots, StringComparer.OrdinalIgnoreCase))
+            { rejected++; throw new CatalogScopeChangedException(); }
+            retired = SelectScope(roots);
+            request = new(operation, scope!, paths, progress, token, maintenance, journal,changeResult,force);
+            scope!.Pending++;
+            accepted = (operation is Operation.Update or Operation.ApplyChanges or Operation.PollChanges or Operation.RetryNative ? metadata : discovery).Writer.TryWrite(request);
+            if (accepted) queued++;
+            else { rejected++; scope.Finished(); }
+        }
+        // Cancellation may invoke arbitrary backend registrations; never call under gate.
+        if (retired is not null) RetireScope(retired);
+        if (!accepted) request.Completion.SetException(new CatalogQueueFullException());
+        return request.Completion.Task;
+    }
+
+    static string[] Capture(IEnumerable<string> values, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var value in values)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(value);
+            result.Add(Path.GetFullPath(value));
+            if (result.Count > limit) throw new ArgumentOutOfRangeException(nameof(values), "El mensaje excede el límite de rutas.");
+        }
+        return result.ToArray();
+    }
+
+    async Task RunAsync(ChannelReader<Request> reader)
+    {
+        await foreach (var request in reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            lock (gate) { queued--; active++; }
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(request.Token, request.Scope.Stop.Token, lifetime.Token);
+            var token = linked.Token;
+            try
+            {
+                // A cancelled backend that does not immediately stop still owns its root
+                // snapshot until it physically returns. Never change store scope early.
+                await request.Scope.Predecessor.WaitAsync(token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                bool result = true;
+                if(request.Operation is Operation.Scan or Operation.Reconcile)request.Scope.Refresh.Started();
+                switch (request.Operation)
+                {
+                    case Operation.ApplyChanges:
+                        await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph).ConfigureAwait(false);
+                        var before=await request.Journal!.SnapshotAsync(512,request.Scope.Roots).ConfigureAwait(false);
+                        var paths=before.Events.Select(e=>e.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                        var receipts=paths.Length==0?Array.Empty<CatalogPathReceipt>():await backend.UpdateVerifiedPathsAsync(paths,request.Scope.Roots,token,before.Events.Where(e=>e.ContentChanged).Select(e=>e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
+                        var verified=receipts.Where(r=>r.Confirmed).Select(r=>r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var confirmed=before.Events.Where(e=>verified.Contains(e.Path)).ToArray();
+                        await request.Journal.ConfirmEventsAsync(confirmed,token).ConfigureAwait(false);
+                        foreach(var root in before.Events.Where(e=>!verified.Contains(e.Path)).Select(e=>e.Root).Distinct(StringComparer.OrdinalIgnoreCase))request.Journal.TryGap(root,"incremental-update-unverified");
+                        var after=await request.Journal.SnapshotAsync(512,request.Scope.Roots).ConfigureAwait(false);
+                        var evidence=await backend.EvidenceAsync(request.Scope.Roots,token).ConfigureAwait(false);
+                        var refresh=request.Scope.Refresh.Decide(request.Scope.Roots,nativeChanges.Health,after,evidence,request.Force);
+                        request.ChangeResult?.Invoke(new(before.Events.Count(e=>receipts.Any(r=>r.Confirmed&&r.Changed&&r.Path.Equals(e.Path,StringComparison.OrdinalIgnoreCase))),after,refresh));
+                        break;
+                    case Operation.ContinueExtraction:
+                        result=await backend.ContinueExtractionAsync(token).ConfigureAwait(false);break;
+                    case Operation.PollChanges:
+                        await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token,backend.DispatchGraph).ConfigureAwait(false);
+                        break;
+                    case Operation.RetryNative:
+                        await nativeChanges.RetryUnavailableAsync(token).ConfigureAwait(false);
+                        break;
+                    case Operation.Reconcile:
+                        if(request.Journal is not null)await nativeChanges.PollAsync(request.Scope.Roots,request.Journal,token,backend.DispatchGraph).ConfigureAwait(false);
+                        await request.Maintenance!.ReconcileAsync(request.Scope.Roots,
+                            ct => backend.ScanAsync(request.Scope.Roots, request.Progress, ct), token).ConfigureAwait(false);
+                        break;
+                    case Operation.Scan:
+                        await backend.ScanAsync(request.Scope.Roots, request.Progress, token).ConfigureAwait(false);
+                        break;
+                    case Operation.Update:
+                        await backend.UpdatePathsAsync(request.Paths, request.Scope.Roots, token).ConfigureAwait(false);
+                        break;
+                    case Operation.Seed:
+                        await backend.SeedAsync(request.Scope.Roots, request.Scope.Roots, token).ConfigureAwait(false);
+                        break;
+                    case Operation.ContinueMft:
+                        result = await ContinueAsync(request.Scope, token).ConfigureAwait(false);
+                        break;
+                    case Operation.ContinueContentHash:
+                        result = await backend.ContinueContentHashAsync(token).ConfigureAwait(false);
+                        break;
+                    case Operation.ContinuePdfText:
+                        result = await backend.ContinuePdfTextAsync(token).ConfigureAwait(false);
+                        break;
+                }
+                token.ThrowIfCancellationRequested();
+                if(request.Operation is Operation.Scan or Operation.Reconcile)
+                {
+                    var scan=await backend.EvidenceAsync(request.Scope.Roots,token).ConfigureAwait(false);
+                    request.Scope.Refresh.Finished(request.Scope.Roots.All(root=>scan.Any(e=>e.Root.Equals(root,StringComparison.OrdinalIgnoreCase)&&e.State=="complete"&&e.Errors==0&&!string.IsNullOrEmpty(e.RunId))));
+                }
+                lock (gate) completed++;
+                request.Completion.TrySetResult(result);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                if(request.Operation is Operation.Scan or Operation.Reconcile)request.Scope.Refresh.Finished(false);
+                lock (gate) cancelled++;
+                request.Completion.TrySetCanceled(token);
+            }
+            catch (Exception error)
+            {
+                if(request.Operation is Operation.Scan or Operation.Reconcile)request.Scope.Refresh.Finished(false);
+                lock (gate) { failed++; lastFailure = error.GetType().Name; }
+                request.Completion.TrySetException(error);
+            }
+            finally
+            {
+                lock (gate) { active--; request.Scope.Finished(); }
+            }
+        }
+    }
+
+    async Task<bool> ContinueAsync(Scope selected, CancellationToken token)
+    {
+        var now = clock.GetUtcNow();
+        if (now < selected.NextMft) return false;
+        int delay = discoveryDelay();
+        selected.NextMft = now.AddSeconds(delay == 0 ? 3 : 15);
+        if (delay >= 150) return false;
+        try
+        {
+            var pending = await backend.PendingMftRootsAsync(selected.Roots, token).ConfigureAwait(false);
+            // Providers cannot introduce a root outside this request's captured scope.
+            var eligible = pending.Where(p => selected.Roots.Contains(p, StringComparer.OrdinalIgnoreCase)).ToArray();
+            if (eligible.Length == 0) { selected.NextMft = now.AddMinutes(1); return false; }
+            string root = eligible[(selected.MftTurn++ & int.MaxValue) % eligible.Length];
+            await backend.SeedAsync([root], selected.Roots, token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch { selected.NextMft = now.AddMinutes(1); throw; }
+    }
+
+    public Task DrainAsync()
+    {
+        Scope? retired;
+        Task result;
+        lock (gate)
+        {
+            if (drain is not null) return drain;
+            closing = true;
+            retired = scope;
+            retired?.Retire();
+            discovery.Writer.TryComplete(); metadata.Writer.TryComplete();
+            result = drain = Task.WhenAll(discoveryLoop, metadataLoop, retired?.Drain ?? Task.CompletedTask);
+        }
+        Cancel(lifetime);
+        if (retired is not null) RetireScope(retired);
+        return result;
+    }
+
+    void Cancel(CancellationTokenSource source)
+    {
+        try { source.Cancel(); }
+        catch (AggregateException error)
+        { lock (gate) { failed++; lastFailure = error.GetType().Name; } }
+    }
+
+    void RetireScope(Scope retired)
+    {
+        Cancel(retired.Stop);
+        _ = DisposeRetiredAsync(retired);
+    }
+
+    static async Task DisposeRetiredAsync(Scope retired)
+    { await retired.Drain.ConfigureAwait(false); retired.Stop.Dispose(); }
+
+    public async ValueTask DisposeAsync()
+    { await DrainAsync().ConfigureAwait(false); }
+
+    enum Operation { Scan, Update, Seed, ContinueMft, Reconcile, PollChanges, RetryNative, ContinueContentHash, ContinuePdfText, ApplyChanges, ContinueExtraction }
+    sealed class Request(Operation operation, Scope scope, string[] paths, IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance, ChangeJournal? journal,Action<CatalogChangeResult>? changeResult,bool force)
+    {
+        public Action<CatalogChangeResult>? ChangeResult {get;}=changeResult;
+        public bool Force {get;}=force;
+        public ChangeJournal? Journal { get; } = journal;
+        public MaintenanceCoordinator? Maintenance { get; } = maintenance;
+        public Operation Operation { get; } = operation;
+        public Scope Scope { get; } = scope;
+        public string[] Paths { get; } = paths;
+        public IProgress<IndexProgress>? Progress { get; } = progress;
+        public CancellationToken Token { get; } = token;
+        public TaskCompletionSource<bool> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    sealed class Scope(long generation, string[] roots, Task predecessor,TimeProvider clock)
+    {
+        readonly TaskCompletionSource idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool retired;
+        public long Generation { get; } = generation;
+        public string[] Roots { get; } = roots;
+        public Task Predecessor { get; } = predecessor;
+        public CancellationTokenSource Stop { get; } = new();
+        public CatalogRefreshPolicy Refresh {get;}=new(clock);
+        public int Pending;
+        public DateTimeOffset NextMft;
+        public int MftTurn;
+        public Task Drain => Task.WhenAll(Predecessor, idle.Task);
+        public void Retire() { retired = true; if (Pending == 0) idle.TrySetResult(); }
+        public void Finished() { Pending--; if (retired && Pending == 0) idle.TrySetResult(); }
+    }
+
+    sealed class StoreBackend(IndexStore store,PdfTextCoordinator? pdfText=null) : ICatalogBackend
+    {
+        public DurableWorkGraph DispatchGraph {get;}=new(store.WorkGraphPath);
+        public Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token,IReadOnlySet<string>? contentChanges=null)=>store.UpdateVerifiedPathsAsync(paths,roots,token,contentChanges);
+        public Task<IReadOnlyList<CatalogScanEvidence>> EvidenceAsync(IReadOnlyList<string> roots,CancellationToken token)=>store.ReconciliationEvidenceAsync(roots,token);
+        public Task<bool> ContinueExtractionAsync(CancellationToken token)=>store.ContinueExtractionAsync(token);
+        public async Task<bool> ContinuePdfTextAsync(CancellationToken token)
+        {
+            if(pdfText is null)return false;
+            var graph=new DurableWorkGraph(store.WorkGraphPath);
+            // Join BEFORE enqueueing. A background request waiting for the media
+            // turn must not head-block a foreground request that already owns it.
+            using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Maintenance,
+                "pdf-text/"+store.WorkGraphPath,"pdf.text",token,BackendWorkKind.Extraction).ConfigureAwait(false);
+            var result=await pdfText.ContinueAsync(token).ConfigureAwait(false);
+            return result.State=="published"||result.MoreCandidates;
+        }
+        public async Task<bool> ContinueContentHashAsync(CancellationToken token)
+            => await store.ContinueContentHashAsync(token).ConfigureAwait(false) is {BytesRead:>0};
+        public void ConfigureAccess(IReadOnlyList<string> roots, IReadOnlyList<string> exclusions)
+            => store.ConfigureAccess(roots, exclusions);
+        public Task ScanAsync(IReadOnlyList<string> roots, IProgress<IndexProgress>? progress, CancellationToken token)
+            => store.IndexAsync(roots, progress, token);
+        public Task UpdatePathsAsync(IReadOnlyList<string> paths, IReadOnlyList<string> roots, CancellationToken token)
+            => store.UpdatePathsAsync(paths, roots, token);
+        public Task SeedAsync(IReadOnlyList<string> seedRoots, IReadOnlyList<string> selectedRoots, CancellationToken token)
+            => store.SeedAuthorizedMftAsync(seedRoots, token, selectedRoots);
+        public Task<IReadOnlyList<string>> PendingMftRootsAsync(IReadOnlyList<string> roots, CancellationToken token)
+            => Task.Run<IReadOnlyList<string>>(() =>
+            {
+                var pending = new List<string>();
+                foreach (var root in roots)
+                { token.ThrowIfCancellationRequested(); if (MftDiscovery.NeedsContinuation(root, store.WorkGraphPath + ".mft.sqlite")) pending.Add(root); }
+                return pending;
+            }, token);
+    }
+}

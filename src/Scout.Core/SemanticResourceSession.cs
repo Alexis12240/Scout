@@ -1,0 +1,31 @@
+using System;
+using System.Threading;
+namespace Scout.Core;
+
+public sealed class SemanticResourceSession : IAsyncDisposable
+{
+    readonly SemanticSessionClock clock;
+    readonly Timer timer;
+    string? error;
+    int flushing;
+    public SemanticResourceBudget Budget {get;}
+    public SemanticResourceSession(SemanticJobStore jobs)
+    {
+        Budget=SemanticResourceBudget.FromEnvironment();clock=jobs.StartSession();
+        timer=new Timer(_=>
+        {
+            if(Interlocked.Exchange(ref flushing,1)!=0)return;
+            try{clock.Flush();}catch(Exception ex){Volatile.Write(ref error,ex.Message);}finally{Volatile.Write(ref flushing,0);}
+        },null,TimeSpan.FromSeconds(5),TimeSpan.FromSeconds(5));
+    }
+    public void Transition(SemanticSessionMode mode)=>clock.Transition(mode);
+    public void ObserveBody(string body){SemanticResourceBudget.ValidateBody(body);clock.ObserveBytes(body:SemanticResourceBudget.TextBytes(body));}
+    public void ObserveBatch(string[] inputs)
+    {Budget.ValidateBatch(inputs,256,out var text,out var vectors);clock.ObserveBytes(batch:text,vectors:vectors);}
+    public string Report()
+    {
+        var s=clock.Snapshot;
+        return $"Sesión durable: calendario {s.CalendarMs/1000:F1} s · activo observado {s.ActiveMs/1000:F1} s · pausa {s.PausedMs/1000:F1} s · suspensión {s.SuspendedMs/1000:F1} s · espera de consulta/cola {s.QueueMs/1000:F1} s · sin observar {s.UnobservedMs/1000:F1} s · saltos de reloj {s.ClockAnomalies}\nPayloads máximos UTF-16: cuerpo {s.PeakBodyBytes:N0} bytes · lote {s.PeakBatchBytes:N0}/{Budget.BatchBytes:N0} bytes · vectores por lote {s.PeakVectorBytes:N0} bytes\nLímites: cuerpo {SemanticResourceBudget.MaxBodyBytes:N0} bytes · cuerpo + adelanto {SemanticResourceBudget.MaxReadAheadBytes:N0} bytes · {SemanticResourceBudget.MaxBatchInputs} inputs/lote · {SemanticResourceBudget.MaxCheckpointWriters} escritor; tokens exactos comprobados por backend nativo\nPersistencia de sesión: {(error is null?"cada 5 s y al cambiar estado":error)}";
+    }
+    public async System.Threading.Tasks.ValueTask DisposeAsync(){await timer.DisposeAsync().ConfigureAwait(false);clock.Transition(SemanticSessionMode.Ended);}
+}

@@ -1,0 +1,67 @@
+PASS launcher resolves 'device manager' to 'device-manager' without an application scan
+PASS launcher resolves 'administrador de dispositivos' to 'device-manager' without an application scan
+PASS launcher resolves 'devmgmt' to 'device-manager' without an application scan
+PASS launcher resolves 'devmgmt.msc' to 'device-manager' without an application scan
+PASS launcher resolves 'open device manager' to 'device-manager' without an application scan
+PASS launcher resolves 'abrir administrador de dispositivos' to 'device-manager' without an application scan
+PASS launcher resolves 'gestionnaire peripheriques' to 'device-manager' without an application scan
+PASS launcher resolves 'disk management' to 'disk-management' without an application scan
+PASS launcher resolves 'administración de discos' to 'disk-management' without an application scan
+PASS launcher resolves 'diskmgmt.msc' to 'disk-management' without an application scan
+PASS launcher resolves 'event viewer' to 'event-viewer' without an application scan
+PASS launcher resolves 'visor de eventos' to 'event-viewer' without an application scan
+PASS launcher resolves 'eventvwr.msc' to 'event-viewer' without an application scan
+PASS launcher resolves 'services' to 'services' without an application scan
+PASS launcher resolves 'services.msc' to 'services' without an application scan
+PASS launcher resolves 'servicios de windows' to 'services' without an application scan
+PASS launcher resolves 'computer management' to 'computer-management' without an application scan
+PASS launcher resolves 'compmgmt.msc' to 'computer-management' without an application scan
+PASS launcher resolves 'system information' to 'system-information' without an application scan
+PASS launcher resolves 'msinfo32' to 'system-information' without an application scan
+PASS launcher resolves 'resource monitor' to 'resource-monitor' without an application scan
+PASS launcher resolves 'resmon' to 'resource-monitor' without an application scan
+PASS launcher resolves 'control panel' to 'control-panel' without an application scan
+PASS launcher resolves 'panel de control' to 'control-panel' without an application scan
+PASS launcher resolves 'windows terminal' to 'windows-terminal' without an application scan
+PASS launcher resolves 'wt.exe' to 'windows-terminal' without an application scan
+PASS launcher resolves 'task manager' to 'taskmgr' without an application scan
+PASS launcher resolves 'administrador de tareas' to 'taskmgr' without an application scan
+PASS Windows tools keep unique stable IDs across system Scout and settings catalogues
+PASS file-only mode does not become a system-tool invocation
+PASS negated tool phrase does not turn into an execution intent
+PASS device manager resolves to fixed MMC binary plus one fixed absolute console argument
+PASS disk-management stays inside the fixed MMC console allowlist
+PASS event-viewer stays inside the fixed MMC console allowlist
+PASS services stays inside the fixed MMC console allowlist
+PASS computer-management stays inside the fixed MMC console allowlist
+PASS existing task manager uses system path instead of PATH or the working directory
+PASS Windows Terminal uses the fixed per-user execution alias without commands
+PASS unregistered executable or injected tool ID is rejected: devmgmt.msc;shutdown /s
+PASS unregistered executable or injected tool ID is rejected: device-manager --runas
+PASS unregistered executable or injected tool ID is rejected: mmc.exe
+PASS unregistered executable or injected tool ID is rejected: ../device-manager
+PASS unregistered executable or injected tool ID is rejected: Device-Manager
+PASS unregistered executable or injected tool ID is rejected: cmd /c whoami
+PASS unregistered executable or injected tool ID is rejected: powershell -command anything
+PASS platform adapter cannot resolve registered tools through a relative system directory
+PASS opening a management console adds no automatic modification or elevation action
+PASS new Windows tools participate in the editable multilingual alias catalogue
+PASS existing PowerShell command remains discoverable alongside Windows Terminal
+PASS explicit Windows tool intent can skip model work: device manager
+PASS explicit Windows tool intent can skip model work: abrir administrador de dispositivos
+PASS explicit Windows tool intent can skip model work: devmgmt.msc
+PASS explicit Windows tool intent can skip model work: disk management
+PASS explicit Windows tool intent can skip model work: show event viewer
+PASS explicit Windows tool intent can skip model work: system information
+PASS explicit Windows tool intent can skip model work: Windows Terminal
+PASS explicit Windows tool intent can skip model work: powershell
+PASS explicit Windows tool intent can skip model work: taskmgr.exe
+PASS ordinary or negated query retains name FTS and semantic search: device manager manual PDF
+PASS ordinary or negated query retains name FTS and semantic search: problemas con servicios
+PASS ordinary or negated query retains name FTS and semantic search: no abrir administrador de dispositivos
+PASS ordinary or negated query retains name FTS and semantic search: not device manager
+PASS ordinary or negated query retains name FTS and semantic search: my windows terminal project notes
+PASS ordinary or negated query retains name FTS and semantic search: services
+PASS ordinary or negated query retains name FTS and semantic search: windows
+PASS integrated NTFS status command keeps old discovery aliases without presenting an optional auxiliary
+66 Windows action contracts passed; no Windows tool was executed.

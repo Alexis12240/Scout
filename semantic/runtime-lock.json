@@ -1,0 +1,53 @@
+{
+  "SchemaVersion": 1,
+  "Assets": {
+    "llama": {
+      "File": "llama-b11671-bin-win-vulkan-x64.zip",
+      "Url": "https://github.com/ggml-org/llama.cpp/releases/download/b11671/llama-b11671-bin-win-vulkan-x64.zip",
+      "Sha256": "53758a131e48b51b284a41cec997a89446286b90340dd30f33f7e2532d1b7195",
+      "Build": "llama.cpp b11671 Vulkan x64", "License": "MIT"
+    },
+    "model": {
+      "File": "embeddinggemma-2-Q8_0.gguf",
+      "Url": "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/bfcd298762cc34d0357ece5ebdd31791a3a374d8/embeddinggemma-2-Q8_0.gguf",
+      "Sha256": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
+      "Build": "EmbeddingGemma 2 Q8_0 bfcd298762cc34d0357ece5ebdd31791a3a374d8", "License": "Gemma terms"
+    },
+    "projector": {
+      "File": "mmproj-embeddinggemma-2-Q8_0.gguf",
+      "Url": "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/bfcd298762cc34d0357ece5ebdd31791a3a374d8/mmproj-embeddinggemma-2-Q8_0.gguf",
+      "Sha256": "c4a8a52691ecef40618438928bdf9e68379b854e24166f292592353db0aab64f",
+      "Build": "EmbeddingGemma 2 paired Q8_0 projector", "License": "Gemma terms"
+    },
+    "poppler": {
+      "File": "poppler-26.09.0-0.zip",
+      "Url": "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip",
+      "Sha256": "7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0",
+      "Build": "Poppler Windows 26.09.0-0", "License": "GPL-2.0-or-later; release licenses retained"
+    },
+    "ffmpeg": {
+      "File": "ffmpeg.exe",
+      "Url": "https://www.gyan.dev/ffmpeg/builds/",
+      "Sha256": "57c56e369d5b4873b4d93fc1a1d833cb7cd8bc9325c14b05c34ce60b22842d8a",
+      "Build": "Gyan.FFmpeg 9.0.1 full build", "License": "GPL-3.0"
+    },
+    "ffprobe": {
+      "File": "ffprobe.exe",
+      "Url": "https://www.gyan.dev/ffmpeg/builds/",
+      "Sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208",
+      "Build": "Gyan.FFmpeg 9.0.1 full build", "License": "GPL-3.0"
+    },
+    "whisper": {
+      "File": "whisper-b5454.zip",
+      "Url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip",
+      "Sha256": "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb",
+      "Build": "whisper.cpp b5454", "License": "MIT"
+    },
+    "speech_model": {
+      "File": "ggml-base.bin",
+      "Url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-base.bin",
+      "Sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+      "Build": "whisper.cpp model 0b364b566045a405be7225ee1e415a073e04da77", "License": "MIT"
+    }
+  }
+}

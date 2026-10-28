@@ -1,0 +1,80 @@
+PASS FP32 preserves its existing semantic.sqlite path
+PASS Native mode cannot open a database before its profile is verified
+PASS Native database is deterministically isolated by its actual full profile hash
+PASS A native index never imports or advertises FP32 document coverage
+PASS Document dispatch preserves title-text input without redundant per-batch info RPC
+PASS A restarted native session can reuse partial checkpoints under the same profile
+PASS A changed native profile gets a different database and cannot reuse incompatible pending vectors
+PASS Queries dispatch through the selected backend
+PASS Native checkpoints and queries leave the reference index unchanged
+PASS A changed adapter profile is rejected inside an existing session
+PASS A native adapter must expose the index dimension rather than its raw model dimension
+PASS Invalid vectors are rejected before any checkpoint write
+PASS The facade exposes an active request while initialization is pending
+PASS Disposal cancels only the owned session and releases its adapter
+PASS Native Auto on AC selects NVIDIA from the runtime inventory without hardcoded ordinals
+PASS Subsequent native batches reuse the running backend and cached inventory
+PASS A short power transient does not recreate the native server
+PASS Opt-in Auto con integrada switches on battery between requests while preserving the exact native profile/database
+PASS Switching native devices disposes the prior owned backend at the safe boundary
+PASS Explicit native CPU never enumerates or wakes GPU adapters
+PASS Default native Auto starts CPU on battery without enumerating GPUs and reports automatic policy
+PASS Conservative Auto and explicit CPU have different reasons but retain the same native profile
+PASS Default Auto switches from NVIDIA to CPU on battery without trying the integrated adapter
+PASS A device switch cannot introduce a different native embedding profile
+PASS Auto initialization failure is explicit and falls back to CPU with the exact same profile
+PASS A failed GPU is invalidated for the session instead of retried on every batch
+PASS Auto inference failure retries on CPU without changing the native index profile
+PASS Fallback retries the identical failed input and never drops the pending chunk
+PASS Token-budget or profile errors remain explicit and do not trigger CPU fallback
+PASS An invalid input does not initialize CPU as a misleading GPU recovery
+PASS Explicit NVIDIA initialization failure is reported without a silent CPU substitution
+PASS OperationCanceledException propagates without invalidating GPU or starting CPU
+PASS ArgumentException propagates without invalidating GPU or starting CPU
+PASS HTTP 400 propagates without invalidating GPU or starting CPU
+PASS HTTP 401 propagates without invalidating GPU or starting CPU
+PASS HTTP 404 propagates without invalidating GPU or starting CPU
+PASS HTTP 503 inference failure can retry the same profile on CPU in Auto
+PASS Missing explicit NVIDIA is reported without initializing CPU
+PASS Missing explicit Integrada is reported without initializing CPU
+PASS A blank model path is discovered independently while preserving the explicit runtime
+PASS A blank runtime path is discovered independently while preserving the explicit model
+PASS A backend completing initialization after session disposal is still disposed and never attached
+PASS native session accepts the supported code-retrieval query kind
+PASS native code prompt is not silently sent to the reference model
+PASS code query dispatch reaches the existing native code prompt contract
+PASS preference edits cannot replace the engine configuration of an active indexing pass
+PASS query during indexing uses the same immutable runtime configuration
+PASS query retains its pinned profile after indexing finishes
+PASS another index pass cannot replace a runtime pinned by an active query
+PASS new preferences become eligible only after the prior operations finish
+PASS verification and a concurrent query cannot swap model profiles between requests
+PASS late disposal cannot remove a newer operation's settings snapshot
+PASS runtime discovery uses the installation-owned bundle
+PASS installed discovery only supplies the missing path and preserves the selected model
+PASS fully configured profiles do not read another runtime manifest
+PASS malformed installed bundle fails explicitly instead of searching another cache
+PASS inference capacity includes waiting supervisor requests and one reserved query slot
+PASS inference exposes queued ownership before the runtime starts
+PASS interactive inference overtakes indexing through the single shared supervisor and snapshots producer input
+PASS one profile owner serializes the runtime without nested inference admission or leaked input reservations
+PASS queued inference cancellation releases only the canceled request
+PASS queued cancellation cannot release another owner's running supervisor reservation
+PASS obsolete queued input never reaches the model and its successor remains usable
+PASS retirement keeps the adapter and reservation alive until the physical request drains
+PASS a closing inference session rejects replacement work
+PASS a result returned after retirement loses publication authority
+PASS asynchronous retirement disposes the owned runtime exactly once after cancellation drains
+PASS model-local cancellation propagates as failure while the caller token remains current
+PASS inference health distinguishes model deadlines from user cancellation without retaining private messages
+PASS a failed model request does not poison the verified session queue
+PASS multimedia inference owns a copied payload and validates its separate declared profile
+PASS a media result with another profile cannot reach publication
+PASS zero or nonfinite multimedia vectors are rejected before persistence
+PASS the coordinator rejects profile drift without replacing the original profile
+PASS failed re-verification leaves the previous verified store identity intact
+PASS the ingress byte limit rejects additional media before cloning even while supervisor admission waits
+PASS the bounded interactive reserve remains available when media fills the background ingress budget
+PASS all ingress byte reservations return after success
+PASS concurrent idle closure cannot dispose its cancellation source before cancellation is sent
+79 engine session checks passed. Temporary fixture: /tmp/ScoutEngineChecks-209ab172ed71468286e59d50580b69a4

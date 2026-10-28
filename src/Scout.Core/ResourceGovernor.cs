@@ -11,14 +11,40 @@ public sealed class ResourceGovernor
 {
     public static ResourceGovernor Process { get; } = new();
     readonly object gate = new();
+    readonly Func<ResourcePolicy>? policyProvider;
+    readonly Func<WorkBudget>? budgetProvider;
+    long availableMemoryBytes;
+    public ResourceGovernor(Func<ResourcePolicy>? policyProvider = null, Func<WorkBudget>? budgetProvider = null)
+    { this.policyProvider = policyProvider; this.budgetProvider = budgetProvider; }
+    /// <summary>Incremental in-flight task payload reservations. These are not a model RAM cap,
+    /// physical disk queue measurement, or a claim about unobserved VRAM availability.</summary>
+    public WorkBudget WorkBudget
+    {
+        get
+        {
+            if (budgetProvider is not null) return budgetProvider();
+            var current = Policy;
+            long observed = Interlocked.Read(ref availableMemoryBytes);
+            if (observed <= 0) observed = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+            long payload = observed > 0 ? Math.Clamp(observed / 8, 1024L * 1024, 512L * 1024 * 1024) : 64L * 1024 * 1024;
+            if (current.DelayMilliseconds >= 150) payload = Math.Min(payload, 64L * 1024 * 1024);
+            // I/O reservations use one policy-second as an admission quantum; PaceIo
+            // separately meters actual bytes. Unknown VRAM remains explicitly unbounded.
+            return new(current.BackgroundParallelism, payload, long.MaxValue,
+                current.ReadBytesPerSecond, current.WriteBytesPerSecond, double.MaxValue);
+        }
+    }
     long lastSample, lastInput, readAt, writeAt;
     ulong previousIdle, previousTotal;
     bool computePressure;
     public double? CpuLoad { get; private set; }
-    public void ObserveComputePressure(bool pressure) { lock (gate) { computePressure = pressure; } }
+    public void ObserveComputePressure(bool pressure) { lock (gate) { if (computePressure != pressure) { computePressure = pressure; lastSample = 0; } } }
     ResourcePolicy policy = new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, "Sin muestra; conservador");
-    public ResourcePolicy Policy { get { lock (gate) { Sample(); return policy; } } }
-    public void NotifyInput() => Interlocked.Exchange(ref lastInput, Stopwatch.GetTimestamp());
+    public ResourcePolicy Policy { get { lock (gate) { if (policyProvider is not null) return policyProvider(); Sample(); return policy; } } }
+    public void NotifyInput()
+    {
+        lock (gate) { lastInput = Stopwatch.GetTimestamp(); lastSample = 0; }
+    }
     void Sample()
     {
         long now = Stopwatch.GetTimestamp();
@@ -30,7 +56,11 @@ public sealed class ResourceGovernor
         {
             if (GetSystemPowerStatus(out var power)) battery = power.Ac != 1;
             var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-            if (GlobalMemoryStatusEx(ref memory)) pressure |= memory.Load >= 85 || memory.Available < 512UL * 1024 * 1024;
+            if (GlobalMemoryStatusEx(ref memory))
+            {
+                availableMemoryBytes = (long)Math.Min(memory.Available, (ulong)long.MaxValue);
+                pressure |= memory.Load >= 85 || memory.Available < 512UL * 1024 * 1024;
+            }
             if (GetSystemTimes(out ulong idle, out ulong kernel, out ulong user))
             {
                 ulong total = kernel + user;
@@ -56,7 +86,9 @@ public sealed class ResourceGovernor
         if (bytes <= 0) return; long deadline;
         lock (gate)
         {
-            Sample(); long now = Stopwatch.GetTimestamp(); long rate = writing ? policy.WriteBytesPerSecond : policy.ReadBytesPerSecond;
+            if (policyProvider is not null) policy = policyProvider(); else Sample();
+            long now = Stopwatch.GetTimestamp(); long rate = writing ? policy.WriteBytesPerSecond : policy.ReadBytesPerSecond;
+            if (rate <= 0) throw new InvalidOperationException("El presupuesto de E/S debe ser positivo.");
             ref long cursor = ref (writing ? ref writeAt : ref readAt);
             // At most 250 ms of accumulated credit; large files cannot burst without bound.
             cursor = Math.Max(cursor, now - Stopwatch.Frequency / 4);

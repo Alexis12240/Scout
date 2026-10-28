@@ -1,0 +1,46 @@
+PASS HTML visible text, entities and inline word boundaries
+PASS comments, nested templates, scripts and styles never become body text
+PASS HTML attributes and remote resource URIs are not indexed
+PASS versioned coverage for passive HTML text channel
+PASS HTML evidence offsets are extracted UTF-16 text without fabricated page or source coordinates
+PASS legacy Read API preserved with selective format versions
+PASS HTM, uppercase tags and block/table boundaries remain searchable words
+PASS script bytes do not consume extracted text quota
+PASS HTML output quota is explicit partial coverage
+PASS binary-like input not published as text
+PASS own source code retained with UTF-16 line evidence
+PASS known text span maps to exact source line without UTF-8/UTF-16 confusion
+PASS evidence range refuses split surrogate pairs
+PASS plain text quota preserves valid Unicode and explicit partial state
+PASS file quota distinguished from empty content
+PASS audio remains unsupported rather than falsely transcribed
+PASS extraction accepts cancellation before reading
+PASS PDF digital text coverage and real page count retained
+PASS geometric PDF evidence maps query text to page one
+PASS known PDF text span navigates to its actual extraction page
+PASS PDF without text is explicitly empty; page markers do not imply OCR
+PASS PDF page quota cannot be reported as complete coverage
+PASS contraseña de ignis: visible-text candidate recovered, script-only candidates removed
+PASS contraseña de ignis: fictional expected document first with readable evidence
+PASS un error: PDF with independently positioned words enters content candidates
+PASS unchanged legacy HTML body repaired selectively to extraction version two
+PASS empty repair preserves old body/version and records a retained attempt without a decoder error
+PASS coordinator commits real source body and searchable state
+PASS persistence releases payload after physical commit
+PASS maintenance recovers extraction publication without scheduling a parser
+PASS durable extraction receipt reopens without rerunning the parser
+PASS real catalog-to-extraction-to-publication traversal has durable completed dependencies
+PASS family maintenance reopens lost extraction output while preserving observation
+PASS missing body reopens materialization despite a completed extraction receipt
+PASS existing digital PDF materialization recovers receipts without confusing OCR capability version
+PASS stale extraction cannot commit after replacement epoch advances
+PASS reader captures capability configuration for its operation
+PASS catalog metadata advances while all shared background turns are occupied
+PASS production extraction waits in the same dispatcher as model work before opening content
+PASS cancelled extraction leaves other domains' scheduling turns intact
+PASS same production source resumes and publishes after the shared turn becomes available
+PASS paged extraction drains more than one final batch without skipping sources
+PASS content selection reports bounded pages instead of materializing the entire pending set
+PASS repeating a paged sweep preserves completed extraction versions
+PASS paged stale reconciliation removes confirmed missing sources across multiple pages without skipping survivors
+45/45 checks passed (synthetic corpus; no real-world relevance claim)

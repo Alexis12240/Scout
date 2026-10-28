@@ -1,0 +1,41 @@
+using Scout.Core;
+using Microsoft.Data.Sqlite;
+
+int checks=0;void Check(bool value,string name){if(!value)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
+var health=new CoordinatorHealthSupervisor();
+ComponentHealthSnapshot Read(ScoutComponent kind)=>health.Snapshot.Components.Single(c=>c.Component==kind);
+Check(health.Snapshot.Components.All(c=>c.State==ComponentHealthState.Unobserved)&&health.Snapshot.Active==0,"unused components remain unobserved without loading a model or starting work");
+using(var old=health.Begin(ScoutComponent.SearchNames))
+{
+    using(var newer=health.Begin(ScoutComponent.SearchNames))newer.Fail(new IOException("private path and query"));
+    old.Succeed();
+    Check(Read(ScoutComponent.SearchNames) is {State:ComponentHealthState.Degraded,CurrentFailureClass:nameof(IOException),Active:0},"older success cannot clear a newer failure and diagnostics retain only the exception class");
+}
+using(var cancelled=health.Begin(ScoutComponent.SearchNames))cancelled.Cancel();
+using(var deferred=health.Begin(ScoutComponent.SearchNames))deferred.Defer();
+Check(Read(ScoutComponent.SearchNames) is {State:ComponentHealthState.Degraded,Cancelled:1,Deferred:1},"cancellation and a deferred revision do not certify component recovery");
+using(var recovery=health.Begin(ScoutComponent.SearchNames)){recovery.Succeed();recovery.Fail(new IOException());}
+Check(Read(ScoutComponent.SearchNames) is {State:ComponentHealthState.Healthy,Failed:1,Recovered:1,CurrentFailureClass:null},"later actual success clears current fault and settling a ticket twice cannot alter history");
+using(var old=health.Begin(ScoutComponent.SearchNames))
+{
+    using(var newer=health.Begin(ScoutComponent.SearchNames))newer.Succeed();old.Fail(new IOException());
+}
+Check(Read(ScoutComponent.SearchNames) is {State:ComponentHealthState.Healthy,Failed:2},"late failure from an older operation cannot poison newer successful evidence");
+using(health.Begin(ScoutComponent.SearchLexical)){}
+Check(Read(ScoutComponent.SearchLexical).CurrentFailureClass=="UnsettledOperation","an abandoned health operation cannot silently appear successful");
+var parallel=Enumerable.Range(0,100).Select(_=>health.Begin(ScoutComponent.PersistenceBody)).ToArray();
+await Task.WhenAll(parallel.Select((op,i)=>Task.Run(()=>{if(i%2==0)op.Succeed();else op.Fail(new IOException());})));
+Check(Read(ScoutComponent.PersistenceBody) is {Active:0,Succeeded:50,Failed:50,State:ComponentHealthState.Degraded},"concurrent outcomes retain counts and the latest operation fence independently of completion order");
+string directory=Path.Combine(Path.GetTempPath(),"scout-health-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+try
+{
+    await SearchChecks.Run(Check);
+    await InferenceChecks.Run(Check);
+    await PersistenceChecks.Run(directory,Check);
+    DerivedPersistenceChecks.Run(directory,Check);
+    await using var background=new BackgroundMaintenanceSupervisor();
+    var combined=health.Capture(background.Snapshot);
+    Check(combined.Faulted==health.Snapshot.Faulted&&combined.Maintenance.Domains.Count==6&&combined.Maintenance.Domains.Any(d=>d.Kind==BackgroundMaintenanceKind.NtfsRuntime)&&combined.Maintenance.Domains.Any(d=>d.Kind==BackgroundMaintenanceKind.MediaRelocation),"joint supervisor snapshot includes independent media relocation and coordinator health without polling storage");
+    Console.WriteLine($"{checks} health checks passed; inference and search sources are synthetic, persistence/FTS are real temporary SQLite.");
+}
+finally{SqliteConnection.ClearAllPools();Directory.Delete(directory,true);}

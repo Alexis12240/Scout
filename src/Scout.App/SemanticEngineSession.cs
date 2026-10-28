@@ -31,24 +31,24 @@ internal interface ISemanticEngineAdapter : IDisposable
     long MemoryBytes=>0;
     double LastLoadMilliseconds=>0;
     double LastEncodeMilliseconds=>0;
+    string? MediaProfile=>null;
     int LastBatchSize=>0;
     bool LastWasCalibration=>false;
 }
 
 /// <summary>One immutable settings snapshot and one verified profile per task/session.</summary>
-internal sealed class SemanticEngineSession : IDisposable
+internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
 {
     readonly ISemanticEngineAdapter adapter;
-    readonly BackendOrchestrator orchestrator=BackendOrchestrator.Process;
-    readonly CancellationTokenSource lifetime=new();
+    readonly InferenceCoordinator coordinator;
     readonly string dataDirectory;
-    bool disposed;
     internal SemanticEngineOptions Options {get;}
-    internal string? ActiveProfile {get;private set;}
+    internal string? ActiveProfile=>coordinator.Profile?.Id;
+    internal InferenceCoordinatorSnapshot Coordination=>coordinator.Snapshot;
     internal string? StorePath=>!Options.Native?Path.Combine(dataDirectory,"semantic.sqlite"):ActiveProfile is null?null:NativeStorePath(dataDirectory,ActiveProfile);
     internal string BackendDescription=>Options.Native?"llama.cpp Q8 · experimental · índice separado":"PyTorch FP32 · índice de referencia";
     internal Action<string>? Progress{set=>adapter.Progress=value;}
-    internal bool RequestActive{get;private set;}
+    internal bool RequestActive { get { var state=coordinator.Snapshot;return state.Active+state.Waiting>0; } }
     internal int? ProcessId=>adapter.ProcessId;
     internal long NativeCommitBudgetBytes=>adapter is NativeSemanticEngineAdapter native?native.CommitBudgetBytes:LlamaEmbeddingBackend.NativeMemoryBudget();
     internal bool MultimodalActive=>adapter is NativeSemanticEngineAdapter native&&native.MultimodalActive;
@@ -83,51 +83,74 @@ internal sealed class SemanticEngineSession : IDisposable
         return new PytorchSemanticEngineAdapter(options,directory);
 #endif
     }
-    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory):this(options,dataDirectory,CreateAdapter(options,dataDirectory)){}
-    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory,ISemanticEngineAdapter adapter)
+    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory):this(options,dataDirectory,(CoordinatorHealthSupervisor?)null){}
+    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory,CoordinatorHealthSupervisor? health):this(options,dataDirectory,CreateAdapter(options,dataDirectory),health:health){}
+    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory,ISemanticEngineAdapter adapter,BackendOrchestrator? supervisor=null,int capacity=32,CoordinatorHealthSupervisor? health=null)
     {
         if(!options.Native&&!options.Backend.Equals("Pytorch",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Motor semántico desconocido.");
         Options=options;this.dataDirectory=Path.GetFullPath(dataDirectory);this.adapter=adapter;
+        coordinator=new(new SessionRuntime(adapter),SemanticModelContract.Dimension,supervisor,capacity,health:health);
     }
     internal static string NativeStorePath(string directory,string profile)
     {
         if(string.IsNullOrWhiteSpace(profile))throw new ArgumentException("Falta el perfil nativo verificado.");
         return Path.Combine(Path.GetFullPath(directory),"semantic-native-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profile))).ToLowerInvariant()+".sqlite");
     }
-    void Verify(SemanticEngineInfo info)
-    {
-        if(info.Dimension!=SemanticModelContract.Dimension||string.IsNullOrWhiteSpace(info.Profile))throw new InvalidDataException("Perfil o dimensión del motor inválidos.");
-        if(ActiveProfile is not null&&ActiveProfile!=info.Profile)throw new InvalidDataException("El perfil del motor cambió durante la sesión; no se mezclarán vectores.");
-        ActiveProfile=info.Profile;
-    }
     internal async Task<SemanticEngineInfo> Info(CancellationToken token)
     {
-        ObjectDisposedException.ThrowIf(disposed,this);using var linked=CancellationTokenSource.CreateLinkedTokenSource(token,lifetime.Token);using var admission=await orchestrator.AcquireAsync(BackendWorkKind.Query,linked.Token).ConfigureAwait(false);
-        try{RequestActive=true;var info=await adapter.Info(linked.Token).ConfigureAwait(false);Verify(info);return info;}
-        finally{RequestActive=false;}
+        var info=await coordinator.ProfileAsync(token).ConfigureAwait(false);
+        return new(info.Id,info.Dimension);
     }
-    internal async Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)
+    internal Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)
     {
-        ObjectDisposedException.ThrowIf(disposed,this);if(kind is not ("document" or "query" or "similarity")||kind=="similarity"&&!Options.Native)throw new ArgumentException("Tipo de entrada semántica desconocido.");
-        if(texts.Length is <1 or >8)throw new ArgumentException("El lote debe contener entre uno y ocho textos.");
-        using var linked=CancellationTokenSource.CreateLinkedTokenSource(token,lifetime.Token);using var admission=await orchestrator.AcquireAsync(kind=="document"?BackendWorkKind.Text:BackendWorkKind.Query,linked.Token).ConfigureAwait(false);
-        try
+        if(kind is not ("document" or "query" or "similarity" or "code")||(kind is "similarity" or "code")&&!Options.Native)
+            throw new ArgumentException("Tipo de entrada semántica desconocido.");
+        var inputKind=kind switch
         {
-            RequestActive=true;if(ActiveProfile is null)Verify(await adapter.Info(linked.Token).ConfigureAwait(false));
-            var vectors=await adapter.Embed(texts,kind,linked.Token).ConfigureAwait(false);
-            if(vectors.Length!=texts.Length||vectors.Any(v=>v.Length!=SemanticModelContract.Dimension||v.Any(n=>!float.IsFinite(n))||v.All(n=>n==0)))throw new InvalidDataException("El motor devolvió vectores inválidos.");
-            return vectors;
-        }
-        finally{RequestActive=false;}
+            "document"=>InferenceTextKind.Document,"query"=>InferenceTextKind.Query,
+            "code"=>InferenceTextKind.Code,"similarity"=>InferenceTextKind.Similarity,
+            _=>throw new ArgumentException("Tipo de entrada semántica desconocido.")
+        };
+        return coordinator.TextAsync(texts,inputKind,token);
     }
-    public void Dispose(){if(disposed)return;disposed=true;lifetime.Cancel();adapter.Dispose();}
     internal async Task<EmbeddingBatch> EmbedMedia(byte[] bytes,NativeMediaKind kind,CancellationToken token)
     {
-        ObjectDisposedException.ThrowIf(disposed,this);
-        using var linked=CancellationTokenSource.CreateLinkedTokenSource(token,lifetime.Token);using var admission=await orchestrator.AcquireAsync(BackendWorkKind.Media,linked.Token).ConfigureAwait(false);
-        try{RequestActive=true;if(ActiveProfile is null)Verify(await adapter.Info(linked.Token).ConfigureAwait(false));return await adapter.EmbedMedia(bytes,kind,linked.Token).ConfigureAwait(false);}
-        finally{RequestActive=false;}
+        if(!Enum.IsDefined(kind))throw new ArgumentOutOfRangeException(nameof(kind));
+        var result=await coordinator.MediaAsync(bytes,kind==NativeMediaKind.Image?InferenceMediaKind.Image:InferenceMediaKind.Audio,token).ConfigureAwait(false);
+        return new(result.ProfileId,result.Vectors,new(result.Metrics.Startup,result.Metrics.Request,
+            result.Metrics.Inputs,result.Metrics.NativeDimension,result.Metrics.PromptTokens));
     }
+    // Synchronous disposal starts retirement. Await DisposeAsync before admitting a
+    // replacement model; the coordinator drains requests before touching its runtime.
+    public void Dispose()=>coordinator.Dispose();
+    public ValueTask DisposeAsync()=>coordinator.DisposeAsync();
+    internal Task Completion=>coordinator.Completion;
+
+    sealed class SessionRuntime(ISemanticEngineAdapter adapter) : IInferenceRuntime
+    {
+        public async Task<InferenceProfile> ProfileAsync(CancellationToken token)
+        {
+            var result=await adapter.Info(token).ConfigureAwait(false);
+            return new(result.Profile,result.Dimension,adapter.MediaProfile);
+        }
+        public Task<float[][]> TextAsync(string[] texts,InferenceTextKind kind,CancellationToken token)
+            =>adapter.Embed(texts,kind switch
+            {
+                InferenceTextKind.Document=>"document",InferenceTextKind.Query=>"query",
+                InferenceTextKind.Code=>"code",InferenceTextKind.Similarity=>"similarity",
+                _=>throw new ArgumentOutOfRangeException(nameof(kind))
+            },token);
+        public async Task<InferenceMediaBatch> MediaAsync(byte[] bytes,InferenceMediaKind kind,CancellationToken token)
+        {
+            var result=await adapter.EmbedMedia(bytes,kind==InferenceMediaKind.Image?NativeMediaKind.Image:NativeMediaKind.Audio,token).ConfigureAwait(false);
+            return new(result.ProfileId,result.Vectors,new(result.Metrics.Startup,result.Metrics.Request,
+                result.Metrics.Inputs,result.Metrics.NativeDimension,result.Metrics.PromptTokens));
+        }
+        // Native adapter disposal can wait for its worker to exit. It must never
+        // synchronously block a WPF caller, including an idle-session retirement.
+        public ValueTask DisposeAsync()=>new(Task.Run(adapter.Dispose));
+    }
+
 }
 
 #if !SCOUT_NATIVE_ONLY
@@ -169,6 +192,13 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     public string Telemetry{get;private set;}="Sin muestra nativa";
     public string PowerDescription{get;private set;}="Pendiente";
     public string LastDiagnostic{get;private set;}="";
+    public string? MediaProfile=>profile is null?null:CompatibleMediaProfile(profile);
+    static string CompatibleMediaProfile(string textProfile)
+    {
+        int suffix=textProfile.IndexOf("|ipc-b11671-v1",StringComparison.Ordinal);
+        return (suffix<0?textProfile:textProfile[..suffix])+"|media-v1|mmproj:"+LlamaBackendOptions.PinnedProjectorSha256+
+            "|image-tokens=70-280|marker-only|first256-l2";
+    }
     public int? ProcessId=>(backend as INativeEmbeddingBackend)?.ProcessId;
     internal long CommitBudgetBytes=>(backend as INativeEmbeddingBackend)?.CommitBudgetBytes??LlamaEmbeddingBackend.NativeMemoryBudget();
     internal bool MultimodalActive=>(backend as INativeEmbeddingBackend)?.HasProjector==true;
@@ -187,8 +217,12 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     internal static (string RuntimePath,string ModelPath) ResolveRuntimePaths(SemanticEngineOptions options,string appBase)
     {
         string server=options.NativeRuntimePath,model=options.NativeModelPath;
-        if((string.IsNullOrWhiteSpace(server)||string.IsNullOrWhiteSpace(model))&&LlamaPinnedRuntime.TryFindKnownEvaluation(appBase,out var foundServer,out var foundModel))
-        {if(string.IsNullOrWhiteSpace(server))server=foundServer;if(string.IsNullOrWhiteSpace(model))model=foundModel;}
+        if(string.IsNullOrWhiteSpace(server)||string.IsNullOrWhiteSpace(model))
+        {
+            bool found=RuntimeAssetPaths.TryFindInstalled(appBase,out var foundServer,out var foundModel);
+            if(!found)found=LlamaPinnedRuntime.TryFindKnownEvaluation(appBase,out foundServer,out foundModel);
+            if(found){if(string.IsNullOrWhiteSpace(server))server=foundServer;if(string.IsNullOrWhiteSpace(model))model=foundModel;}
+        }
         return(server,model);
     }
     static SemanticAdapterKind? Classify(LlamaDevice device)

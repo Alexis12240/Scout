@@ -1,0 +1,186 @@
+using System.Threading.Channels;
+
+namespace Scout.Core;
+
+public sealed record ExtractionNativeIdentity(string Volume, string NativeId, long Created);
+public sealed record ExtractionRevision(IndexedDocument Document, string FileId, string RevisionId,
+    long BodyStamp, int RequestedVersion, bool Repair, ExtractionNativeIdentity? NativeIdentity);
+public enum ExtractionCommitState { Published, AlreadyCurrent, RevisionChanged, AccessDenied, RetainedRepair, RepairFailed, Deferred }
+public sealed record ExtractionCommitResult(ExtractionCommitState State, string Reason = "");
+public sealed record ExtractionCoordinatorSnapshot(int Active, int Waiting, long Completed, long Cancelled,
+    long Failed, long Rejected, bool Closing, string? LastFailureClass);
+
+/// <summary>Owns the bounded extraction mailbox for one captured reader contract.
+/// Only metadata is queued. One physical parser result remains owned, including its
+/// stable source handle and supervisor reservation, until persistence finishes.
+/// Closing cancels queued work and drains the actual parser/commit before returning.</summary>
+public sealed class ExtractionCoordinator : IAsyncDisposable
+{
+    readonly object gate = new();
+    readonly IndexStore store;
+    readonly ContentReaderSnapshot reader;
+    readonly BackendOrchestrator supervisor;
+    readonly ResourceGovernor governor;
+    readonly PersistenceCoordinator persistence;
+    readonly DurableWorkGraph graph;
+    readonly Channel<Request> requests;
+    readonly CancellationTokenSource lifetime = new();
+    readonly TaskCompletionSource cancellationSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly Task completion;
+    readonly int capacity;
+    int pending, active;
+    long completed, cancelled, failed, rejected;
+    bool closing;
+    string? failureClass;
+
+    public ExtractionCoordinator(IndexStore store, ContentReaderSnapshot? reader = null,
+        BackendOrchestrator? supervisor = null, ResourceGovernor? governor = null, int capacity = 32)
+    {
+        ArgumentNullException.ThrowIfNull(store); ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        this.store = store; this.reader = reader ?? ContentReader.Capture();
+        this.supervisor = supervisor ?? BackendOrchestrator.Process; this.governor = governor ?? ResourceGovernor.Process;
+        this.capacity = capacity; persistence = new(store); graph=new(store.WorkGraphPath);
+        requests = Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity)
+        { SingleReader = true, SingleWriter = false, AllowSynchronousContinuations = false, FullMode = BoundedChannelFullMode.Wait });
+        completion = Task.Run(RunAsync);
+    }
+
+    internal DurableWorkGraph WorkGraph=>graph;
+    public ContentReaderSnapshot Reader => reader;
+    public WorkRecoveryResult RecoverCommitted(CancellationToken token=default)
+        =>new WorkRecoveryCoordinator(graph).RunFamily("extraction.body",new ExtractionRecoveryStore(store,reader),governor.WorkBudget,token:token);
+    public ExtractionCoordinatorSnapshot Snapshot
+    { get { lock (gate) return new(active, pending - active, completed, cancelled, failed, rejected, closing, failureClass); } }
+    public PersistenceCoordinatorSnapshot Persistence => persistence.Snapshot;
+
+    public Task<ExtractionCommitResult> ExtractAsync(ExtractionRevision revision, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(revision); token.ThrowIfCancellationRequested();
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            if (pending >= capacity) { rejected++; throw new InvalidOperationException("La cola de extracción está llena; el archivo conserva su trabajo pendiente."); }
+            var request = new Request(revision, token);
+            if (!requests.Writer.TryWrite(request)) throw new InvalidOperationException("La cola de extracción no admite más trabajo.");
+            pending++; return request.Result.Task;
+        }
+    }
+
+    async Task RunAsync()
+    {
+        await foreach (var request in requests.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            ExtractionCommitResult? result = null; Exception? failure = null; bool wasCancelled = false;
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(request.Token, lifetime.Token);
+            WorkLease? claim=null;WorkLeaseHeartbeat? heartbeat=null;CrossDomainDispatcher.Turn? turn=null;
+            lock (gate) active++;
+            try
+            {
+                linked.Token.ThrowIfCancellationRequested();
+                var doc = request.Revision.Document;
+                if(!store.IsMediaCurrent(doc)){result=new(ExtractionCommitState.RevisionChanged);continue;}
+                var plan=new ExtractionWorkPlan(graph,store,request.Revision);
+                plan.RefreshMaterialization();
+                var candidate=graph.DispatchCandidates(governor.WorkBudget,work=>work.Source==plan.Source,1,linked.Token).FirstOrDefault();
+                if(candidate is null)
+                {
+                    result=new(plan.Materialized?ExtractionCommitState.AlreadyCurrent:ExtractionCommitState.Deferred,"durable-work-not-admitted");
+                    continue;
+                }
+                turn=await CrossDomainDispatcher.ForGraph(graph).EnterAsync(new(candidate,WorkDispatchRoute.Extraction),linked.Token).ConfigureAwait(false);
+                claim=plan.Claim(linked.Token);
+                if(claim is null)
+                {
+                    result=new(plan.Materialized?ExtractionCommitState.AlreadyCurrent:ExtractionCommitState.Deferred,"durable-work-not-admitted");
+                }
+                else
+                {
+                heartbeat=new(graph,claim,linked.Token);
+                var workToken=heartbeat.Token;
+                // Parser payload prediction, not a claim of observed physical RAM.
+                // Oversize sources only produce a bounded coverage record.
+                long payload = doc.Bytes > ContentReader.MaxFileBytes ? 1024 * 1024
+                    : checked(Math.Max(0, doc.Bytes) * 4 + 4L * 1024 * 1024);
+                using var admission = await supervisor.AcquireAsync(BackendWorkKind.Extraction,
+                    new(MemoryBytes: payload, ReadBytes: 64 * 1024, WriteBytes: 64 * 1024), workToken).ConfigureAwait(false);
+                try
+                {
+                    using var source = store.OpenExtractionSource(request.Revision, out var denied);
+                    if (source is null) result = new(denied ? ExtractionCommitState.AccessDenied : ExtractionCommitState.RevisionChanged);
+                    else
+                    {
+                        governor.PaceIo(Math.Min(doc.Bytes, ContentReader.MaxFileBytes), false, workToken);
+                        var content = reader.Read(doc.Path, workToken);
+                        workToken.ThrowIfCancellationRequested();
+                        // Strong hashing remains explicit and bounded. Its own store
+                        // publication can invalidate the epoch; the final body CAS
+                        // then defers this extraction to the newly captured revision.
+                        if (!string.IsNullOrWhiteSpace(content.Text))
+                            await store.VerifyContentAsync(doc.Path, "local-user", ContentReader.MaxFileBytes, workToken).ConfigureAwait(false);
+                        using var prepared = PreparedExtraction.Create(request.Revision, content, source);
+                        governor.PaceIo(System.Text.Encoding.UTF8.GetByteCount(content.Text), true, workToken);
+                        result = await persistence.CommitAsync(prepared, workToken).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception error) { admission.Fail(error); throw; }
+                heartbeat.Check();
+                if(result?.State==ExtractionCommitState.Published)
+                {
+                    heartbeat.Complete("body-fts-manifest-committed",()=>store.IsMediaCurrent(doc));claim=null;
+                    plan.Reconcile(workToken);
+                }
+                else if(result?.State==ExtractionCommitState.RetainedRepair)
+                {
+                    // A retained repair does not certify the new extractor output.
+                    graph.Yield(claim!,"retained-repair",TimeSpan.FromMinutes(30));claim=null;
+                }
+                }
+
+            }
+            catch (SemanticSourceChangedException) { result=new(ExtractionCommitState.RevisionChanged); }
+            catch (OperationCanceledException error) when (linked.IsCancellationRequested) { failure = error; wasCancelled = true; }
+            catch (Exception error) { failure = error; }
+            finally
+            {
+                try
+                {
+                    if(heartbeat is not null)await heartbeat.DisposeAsync().ConfigureAwait(false);
+                    if(claim is not null)try{graph.Yield(claim,"extraction-interrupted",TimeSpan.Zero);}catch(SemanticSourceChangedException){}
+                }
+                catch(Exception cleanup){failure??=cleanup;wasCancelled=false;}
+                finally{turn?.Dispose();}
+                lock (gate)
+                {
+                    active--; pending--;
+                    if (wasCancelled) cancelled++;
+                    else if (failure is not null) { failed++; failureClass = failure.GetType().Name; }
+                    else completed++;
+                }
+                if (wasCancelled) request.Result.TrySetCanceled(request.Token.IsCancellationRequested ? request.Token : new CancellationToken(true));
+                else if (failure is not null) request.Result.TrySetException(failure);
+                else request.Result.TrySetResult(result!);
+            }
+        }
+        await cancellationSent.Task.ConfigureAwait(false);
+        await persistence.DisposeAsync().ConfigureAwait(false);
+        lifetime.Dispose();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        bool stop;
+        lock (gate) { stop = !closing; closing = true; if (stop) requests.Writer.TryComplete(); }
+        if (stop)
+        {
+            try { lifetime.Cancel(); }
+            catch (AggregateException error) { lock (gate) { failed++; failureClass = error.GetType().Name; } }
+            finally { cancellationSent.TrySetResult(); }
+        }
+        return new(completion);
+    }
+
+    sealed record Request(ExtractionRevision Revision, CancellationToken Token)
+    {
+        internal TaskCompletionSource<ExtractionCommitResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+}

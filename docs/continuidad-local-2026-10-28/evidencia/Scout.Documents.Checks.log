@@ -1,0 +1,50 @@
+PASS valid surrogate pairs survive chunk edge and overlap boundary 2649
+PASS valid surrogate pairs survive chunk edge and overlap boundary 2999
+PASS one-unit chunk configuration still advances over a surrogate pair
+PASS ASCII chunk boundaries and model input remain unchanged
+PASS input plan hash uses length framing rather than ambiguous concatenation
+PASS headless document processor publishes a current document
+PASS all durable stages complete only after publication
+PASS durable graph encodes ordered dependencies under the document job
+PASS prepared input plan is durable and identifies its transform
+PASS stage graph survives reopening the database
+PASS initial document slice saves thirty chunks without searchable publication
+PASS all initial checkpoints carry exact input proofs
+PASS yield retains confirmed process progress and a pending publish dependency
+PASS restart resumes and publishes the complete long document
+PASS restart encodes only missing exact inputs in their original order
+PASS full publication removes pending vectors and completes the graph
+PASS wrong text, proofless, wrong title and corrupt vector checkpoints are excluded
+PASS untrusted ordinal zero is recomputed before publication
+PASS cancellation is observed after draining the in-flight checkpoint
+PASS cancellation preserves saved fragments without exposing a partial document
+PASS cancelled execution releases stages for immediate retry
+PASS cancelled lease is immediately resumable after asynchronous cleanup
+PASS editing a document during inference prevents stale publication
+PASS an edit before input preparation is deferred without aborting the whole pass
+PASS a healthy document still publishes after a stale snapshot is deferred
+PASS backend failure remains visible to the coordinator
+PASS backend failure does not strand the durable lease
+PASS materialization fixture publishes before sidecar loss
+PASS sidecar-loss fixture retains source while removing its vectors
+PASS missing materialization reopens its completed graph boundary and recomputes under a fenced owner
+PASS completed work learns elapsed execution and bounded payload without inventing physical I/O
+PASS committed sidecar reconciles an interrupted publication receipt after coordinator recreation
+PASS durable dispatcher selects a production document plan before its processor claims a stage
+PASS dispatcher text quantum checkpoints exactly its bounded new inputs
+PASS coordinator recreation retains bounded continuation instead of monopolizing the rest of a document
+PASS restored chunks do not inflate progress across repeated dispatch turns
+PASS sparse recovery proofs cannot enlarge a three-input dispatch quantum
+PASS bounded sparse recovery preserves higher valid checkpoints and adds only the allowed inputs
+PASS production text fast path repairs a delayed job receipt from existing vectors
+PASS bounded production text recovery sweep also reconciles its job receipt
+PASS late dispatcher selection reconciles a committed sidecar without reopening inference
+PASS shared planning graph does not create another process owner per candidate
+PASS production media continuation competes with text quanta at the same priority after two text turns
+PASS metadata entry priority does not bypass the cross-route burst policy
+PASS model-local cancellation remains a source failure for the dispatcher's failure boundary
+PASS a failed unit releases its leases so another source can publish after a model-local timeout
+PASS cooperative pause yields the quantum without invoking the model
+PASS paused quantum releases its actual graph reservation for other domains
+PASS paused source resumes and publishes under the same immutable profile
+49 document pipeline checks passed

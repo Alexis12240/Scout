@@ -1,0 +1,38 @@
+PASS structured filters leave only document words in encoder text while composing existing filters
+PASS Spanish size decimal comma and UTC date compose with extension and root segment filters
+PASS exact date includes every tick of its UTC day and excludes the next day
+PASS after excludes the named UTC day rather than making a locale-dependent time assumption
+PASS before excludes the named UTC day with a strict upper boundary
+PASS modified greater-than comparators distinguish a whole excluded day from inclusive midnight
+PASS modified less-than comparators preserve exact end-of-day and start-of-day semantics
+PASS leap-day validation preserves an invalid calendar date as literal text
+PASS minimum and maximum calendar dates do not overflow when creating an exclusive day boundary
+PASS impossible open date ranges match no valid metadata stamp
+PASS decimal KB and binary KiB have explicit different byte meanings
+PASS minimum and maximum size aliases are inclusive and accept exact decimal byte values
+PASS strict size comparisons do not round away byte boundaries
+PASS zero-byte files remain queryable while invalid negative sizes cannot satisfy filters
+PASS invalid value is retained literally: size:-1MB
+PASS invalid value is retained literally: size:1.1B
+PASS invalid value is retained literally: size:1e6
+PASS invalid value is retained literally: size:1,000.5MB
+PASS invalid value is retained literally: size:9223372036854775808B
+PASS invalid value is retained literally: size:999999999999999999999999999999999TB
+PASS invalid value is retained literally: date:27/10/2026
+PASS invalid value is retained literally: date:2026-13-01
+PASS invalid value is retained literally: after:>=2026-10-27
+PASS invalid value is retained literally: minsize:>1KB
+PASS invalid value is retained literally: modified:tomorrow
+PASS contradictory filters intersect instead of the last value silently replacing an earlier constraint
+PASS fully quoted and unknown prefixes remain literal
+PASS legacy code extension and folder syntax keeps its existing meaning
+PASS path-only callers do not falsely reject a file merely because date metadata has not been supplied
+PASS Gregorian ISO dates and size interpretation do not change with the system culture or calendar
+PASS programmatically malformed canonical metadata filters fail closed
+PASS active SQLite filter owns an immutable snapshot of the caller's filter list
+PASS production name search applies metadata filters before its eighty-document result budget
+PASS production phrase and body retrieval retain late eligible rows beyond one hundred ineligible matches
+PASS metadata-only queries enter the production extension/catalogue route without requiring a text token
+PASS production SQL intersects path type filters with date filters
+PASS cancelled filtered search cannot publish cached eligible names
+37 structured filter checks passed; temporary catalogue only, no model or Windows acceptance.

@@ -24,7 +24,7 @@ public partial class MainWindow
             case "scout-identity":OpenPreferences("Identidad");return true;
             case "scout-semantic-settings":OpenPreferences("Semántica");return true;
             case "scout-favorites":await ManageFavorites();return true;
-            case "scout-ntfs":await AuthorizeNtfs();return true;
+            case "scout-ntfs":ShowNtfsSettings();return true;
             case "scout-storage":ShowInternalPage("Almacenamiento",new StorageView());return true;
             case "scout-center":WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;return true;
             case "scout-folders":await ChooseFolders();return true;
@@ -39,6 +39,5 @@ public partial class MainWindow
             default:return false;
         }
     }
-    CommandSpec ScoutCommandState(CommandSpec command)=>ScoutActions.Mode(command.Id)==settings.SemanticMode
-        ?command with{Detail="Seleccionado · "+command.Detail}:command;
+
 }

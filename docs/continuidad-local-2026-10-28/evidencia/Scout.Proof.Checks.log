@@ -1,0 +1,43 @@
+PASS proof preparation observes cancellation before lookup or original I/O
+PASS persisted revision proof is reusable without opening unavailable original
+PASS preparation itself leaves no new publication record
+PASS stale source rolls back proof, text and checkpoint together
+PASS prepared proof cannot cross replacement epoch
+PASS prepared proof cannot be assigned to another path
+PASS prepared proof and PDF checkpoint commit atomically without reading original
+PASS replay does not advance already confirmed pages
+PASS visual PDF rollback also removes staged proof
+PASS visual publication consumes prepared proof with no hash inside save
+PASS timeline checkpoint consumes prepared proof atomically
+PASS image publication rollback removes its staged source proof and image links
+PASS prepared image proof cannot cross a source replacement epoch
+PASS image proof and output publish in one transaction without hashing under the job fence
+PASS publication without proof does not invent move-reuse evidence
+PASS verified PDF rename commits metadata and selective invalidation
+PASS changed title reopens semantic pages instead of accepting old-title vectors
+PASS rename removes native-text and OCR vector links while retaining both visual pages
+PASS published visual reuse survives global cache eviction and old exact input cache remains reusable
+PASS renamed PDF returns current only after new-title pages publish without duplicate visuals
+PASS move replay cannot reset already rebuilt pages
+PASS directory move with identical title preserves all published PDF vectors and coverage
+PASS revision loss rolls back title invalidation and locator movement together
+PASS verified move carries OCR retry into the destination epoch with the visual page
+PASS relocated OCR retry cannot leave an obsolete-path receipt or falsely complete the destination
+PASS transcript row FTS and proof roll back on source loss
+PASS ASR source proof cannot cross a replacement epoch
+PASS verified transcript relocation commits independently of the multimedia sidecar
+PASS ASR relocation preserves profiles and time windows without adopting historical revisions
+PASS relocated FTS returns the new path/title with unchanged temporal evidence
+PASS transcript relocation replay does not duplicate evidence or move stale history
+PASS a full-source proof cannot retroactively authorize relocation of an unknown-origin legacy transcript
+PASS mixed legacy and verified transcripts cannot be partially moved and falsely report complete ASR reuse
+PASS source loss rolls back transcript signatures paths and proof together
+PASS existing destination transcript prevents destructive merging
+PASS legacy transcript without publication proof cannot be silently certified for reuse
+PASS verified timeline move publishes with ASR=False
+PASS unverified ASR rewinds coverage while ASR-off media stays current
+PASS verified timeline move publishes with ASR=True
+PASS unverified ASR rewinds coverage while ASR-off media stays current
+PASS ASR rewind retains raw published vectors for inference reuse
+PASS re-examined ASR interval replaces links instead of duplicating timestamps
+42 proof boundary checks passed; native hashing not executed.

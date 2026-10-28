@@ -10,13 +10,13 @@ static class JointCoreChecks
   try
   {
    string a=Path.Combine(root,"A"),b=Path.Combine(root,"B");Directory.CreateDirectory(a);Directory.CreateDirectory(b);string path=Path.Combine(a,"source.pdf");File.WriteAllText(path,"physical identity fixture; parser tested elsewhere");
-   var index=new IndexStore(Path.Combine(root,"index.sqlite"));await index.UpdatePathsAsync([path],[a,b]);var doc=index.MediaDocuments().Single();var text=new PdfPageTextStore(index.PdfTextPath);text.Commit(doc,0,new(3,[new(1,"native digital header",true),new(2,"native second page")]),()=>index.IsMediaCurrent(doc));
+   var index=new IndexStore(Path.Combine(root,"index.sqlite"));await index.UpdatePathsAsync([path],[a,b]);var doc=index.MediaDocuments().Single();var text=new PdfPageTextStore(index.PdfTextPath);text.Commit(doc,0,new(3,[new(1,"native digital header",true),new(2,"native second page")]),()=>index.IsMediaCurrent(doc),text.PrepareSourceProof(doc,CancellationToken.None));
    var region=new MediaRegion(10,20,100,30,1280,1600);var ocr=new PdfPageOcr("laboratorio oceano",[new("pdf_ocr",0,11,1,Region:region)],"test-ocr");text.SaveOcr(doc,1,ocr,()=>index.IsMediaCurrent(doc));
    Check(index.SearchContent("laboratorio").Single().Media is {Page:1,Channel:"pdf_ocr",Region:not null},"OCR exact search retains page and measured bitmap region");
    int calls=0;bool rejected=false;try{text.SaveOcr(doc,1,ocr with{Text="uncommitted"},()=>++calls==1);}catch(IOException){rejected=true;}
    Check(rejected&&text.ReadOcr(doc,1,"test-ocr")!.Text=="laboratorio oceano","OCR rollback preserves prior text and evidence");
    string mediaPath=Path.Combine(root,"media.sqlite");var media=new MultimodalStore(mediaPath);float[] vector=new float[256];vector[0]=1;string profile="test";var state=new MediaDocumentState(path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,"partial","one page");
-   media.PublishPdfPage(state,1,3,[new("kept","pdf_visual",1,null,null,vector)],()=>true,"processor-v2");
+   media.PublishPdfPage(state,1,3,[new("kept","pdf_visual",1,null,null,vector)],()=>true,"processor-v2",media.PrepareSourceProof(doc,CancellationToken.None));
    Check(media.PdfProgress(doc,profile,"processor-v2").Completed==1&&media.PdfProgress(doc,profile,"other").Completed==0,"OCR processor changes require page coverage revalidation");
    string BlobHash(){using var db=new SqliteConnection("Data Source="+mediaPath);db.Open();using var c=db.CreateCommand();c.CommandText="SELECT vector FROM media_units ORDER BY ordinal";using var r=c.ExecuteReader();using var h=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);while(r.Read())h.AppendData((byte[])r.GetValue(0));return Convert.ToHexString(h.GetHashAndReset());}
    string before=BlobHash(),moved=Path.Combine(b,"renamed.pdf");File.Move(path,moved);await index.UpdatePathsAsync([path,moved],[a,b]);var now=index.MediaDocuments().Single();

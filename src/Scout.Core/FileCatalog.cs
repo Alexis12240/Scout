@@ -11,6 +11,15 @@ internal static class FileCatalog
     {
         using var command = db.CreateCommand();
         command.CommandText = """
+            CREATE TABLE IF NOT EXISTS catalog_metadata_generation(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
+            INSERT OR IGNORE INTO catalog_metadata_generation VALUES(1,lower(hex(randomblob(16))),0);
+            CREATE TRIGGER IF NOT EXISTS catalog_metadata_insert AFTER INSERT ON files BEGIN UPDATE catalog_metadata_generation SET revision=revision+1;END;
+            CREATE TRIGGER IF NOT EXISTS catalog_metadata_delete AFTER DELETE ON files BEGIN UPDATE catalog_metadata_generation SET revision=revision+1;END;
+            CREATE TRIGGER IF NOT EXISTS catalog_metadata_update AFTER UPDATE ON files
+              WHEN old.name IS NOT new.name OR old.root IS NOT new.root OR old.stamp<>new.stamp OR old.bytes<>new.bytes OR old.body IS NOT new.body
+                OR old.body_version<>new.body_version OR old.content_epoch<>new.content_epoch OR old.body_stamp<>new.body_stamp BEGIN
+                UPDATE catalog_metadata_generation SET revision=revision+1;
+            END;
             CREATE TABLE IF NOT EXISTS catalog_schema(version INTEGER PRIMARY KEY);
             INSERT OR IGNORE INTO catalog_schema VALUES(1);
             CREATE TABLE IF NOT EXISTS catalog_volume(id TEXT PRIMARY KEY, native_serial TEXT NOT NULL UNIQUE, nonce TEXT NOT NULL);
@@ -21,6 +30,7 @@ internal static class FileCatalog
             CREATE TABLE IF NOT EXISTS catalog_location(path TEXT PRIMARY KEY COLLATE NOCASE, root TEXT NOT NULL,
                 file_id TEXT NOT NULL REFERENCES catalog_instance(id), revision_id TEXT NOT NULL REFERENCES catalog_revision(id),
                 availability TEXT NOT NULL, observed_at INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS catalog_move_page ON catalog_location(availability,path COLLATE NOCASE,file_id,revision_id);
             CREATE INDEX IF NOT EXISTS catalog_location_file ON catalog_location(file_id);
             CREATE INDEX IF NOT EXISTS catalog_location_moves ON catalog_location(availability,file_id,revision_id);
             CREATE TABLE IF NOT EXISTS catalog_move_generation(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
@@ -41,12 +51,24 @@ internal static class FileCatalog
             END;
             CREATE INDEX IF NOT EXISTS catalog_revision_file ON catalog_revision(file_id,observed_at);
             CREATE TABLE IF NOT EXISTS catalog_scan(root TEXT PRIMARY KEY COLLATE NOCASE, state TEXT NOT NULL, errors INTEGER NOT NULL, observed_at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS catalog_scan_run(root TEXT PRIMARY KEY COLLATE NOCASE, run_id TEXT NOT NULL);
+            CREATE TRIGGER IF NOT EXISTS catalog_scan_run_insert AFTER INSERT ON catalog_scan WHEN new.state='running' BEGIN
+                INSERT INTO catalog_scan_run(root,run_id) VALUES(new.root,lower(hex(randomblob(16))))
+                  ON CONFLICT(root) DO UPDATE SET run_id=excluded.run_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS catalog_scan_run_update AFTER UPDATE ON catalog_scan WHEN new.state='running' BEGIN
+                INSERT INTO catalog_scan_run(root,run_id) VALUES(new.root,lower(hex(randomblob(16))))
+                  ON CONFLICT(root) DO UPDATE SET run_id=excluded.run_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS catalog_scan_run_delete AFTER DELETE ON catalog_scan BEGIN
+                DELETE FROM catalog_scan_run WHERE root=old.root;
+            END;
             CREATE TABLE IF NOT EXISTS catalog_content(id TEXT PRIMARY KEY, security_scope TEXT NOT NULL, algorithm TEXT NOT NULL, full_hash TEXT NOT NULL, bytes INTEGER NOT NULL, UNIQUE(security_scope,algorithm,full_hash,bytes));
             CREATE TABLE IF NOT EXISTS catalog_revision_content(revision_id TEXT NOT NULL REFERENCES catalog_revision(id), content_id TEXT NOT NULL REFERENCES catalog_content(id), PRIMARY KEY(revision_id,content_id));
             CREATE TABLE IF NOT EXISTS catalog_extraction(path TEXT PRIMARY KEY COLLATE NOCASE, stamp INTEGER NOT NULL, bytes INTEGER NOT NULL, body_version INTEGER NOT NULL,
                 profile TEXT NOT NULL, coverage TEXT NOT NULL, reason TEXT NOT NULL, units_json TEXT NOT NULL);
             """;
-        command.ExecuteNonQuery();
+        command.ExecuteNonQuery();MetadataChangeLog.Initialize(db,true);MetadataChangeLog.EnsureCatalogRelations(db);
     }
 
     static SqliteCommand Command(SqliteConnection db, SqliteTransaction tx, string sql, params (string, object?)[] args)

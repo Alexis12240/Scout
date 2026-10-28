@@ -1,0 +1,61 @@
+PASS unused components remain unobserved without loading a model or starting work
+PASS older success cannot clear a newer failure and diagnostics retain only the exception class
+PASS cancellation and a deferred revision do not certify component recovery
+PASS later actual success clears current fault and settling a ticket twice cannot alter history
+PASS late failure from an older operation cannot poison newer successful evidence
+PASS an abandoned health operation cannot silently appear successful
+PASS concurrent outcomes retain counts and the latest operation fence independently of completion order
+PASS real search coordinator retains useful lexical results while reporting semantic degradation
+PASS semantic failure leaves name and lexical health independent
+PASS successful lexical-only search cannot falsely recover the semantic component
+PASS successful semantic source recovers its own current health while retaining historical failure
+PASS cancelled query drains its source and cannot become a search health fault
+PASS profile verification cannot erase an inference-text failure
+PASS health retains active ownership while a native-like call ignores cancellation
+PASS cancelled inference cannot clear its previous failure even if the runtime returns vectors
+PASS valid supervised vectors recover inference without retiring the live runtime
+PASS successful runtime transport with invalid vectors still degrades inference health at the contract boundary
+PASS only validated replacement vectors recover a malformed-output failure
+PASS failed model facade construction remains visible when no model session exists
+PASS successful replacement model creation recovers the construction component only
+PASS retirement failure remains visible after the current session reference is removed
+PASS failed retirement fence cannot be relabeled healthy by requesting a replacement
+PASS real SQLite commit failure is recorded through the production extraction/persistence route
+PASS disposing a short-lived persistence owner preserves its unresolved fault and the failed commit publishes no FTS body
+PASS actual revision CAS rejection defers publication without clearing a prior persistence failure
+PASS new owner and valid transactional publication recover persistence without losing its earlier failure history
+PASS real persistence cleanup leaves no health operation active
+PASS checkpoint proof failure rolls back its vector and exact-input batch
+PASS failed checkpoint retains the preceding exact inputs and a distinct current fault
+PASS vector transaction failure propagates through the production job checkpoint boundary
+PASS failed replacement preserves previous vectors and exact resumable input checkpoints atomically
+PASS failed vector publication cannot create a committed job receipt
+PASS successful checkpoint on a reopened store cannot erase final vector publication failure
+PASS recovery refuses a job receipt while only old published vectors and pending checkpoints exist
+PASS validated vector publication recovers its own health and retires checkpoints in the same transaction
+PASS materialized vectors remain distinct from the unconfirmed job receipt across the simulated crash window
+PASS reopened job owner repairs the verified materialization receipt without inventing progress or recomputing vectors
+PASS PDF checkpoint failure propagates after its units were tentatively written
+PASS failed PDF transaction preserves its page frontier and earlier evidence without partial page links
+PASS working raw-vector cache cannot falsely recover a PDF publication failure
+PASS stale PDF revision retains the original IOException caller contract
+PASS replayed PDF frontier retains the checkpoint conflict contract
+PASS source and checkpoint conflicts defer publication without masking the actual SQLite fault
+PASS revision change at the final PDF guard rolls back the transaction
+PASS final source guard cannot leave new PDF units ahead of their durable frontier
+PASS reopened media owner resumes at the confirmed frontier and recovers PDF publication health
+PASS timeline checkpoint failure propagates through its own storage boundary
+PASS failed temporal publication preserves the preceding interval and distinct component fault
+PASS reopened temporal publication confirms its own recovery
+PASS image replacement failure rolls back partially inserted vectors
+PASS failed image replacement retains the previous revision manifest and publication fault
+PASS reopened image publication commits vectors with its new revision and recovers health
+PASS transcript failure includes the FTS and evidence publication boundary
+PASS failed transcript cannot leave a search-only FTS orphan
+PASS reopened transcript writer commits window and searchable evidence together and recovers its health
+PASS failed eviction aborts multimedia cache update
+PASS cache insertion rolls back with failed eviction instead of leaving a partial cache update
+PASS cache retry keeps its existing payload bound and publishes the new entry atomically
+PASS all derived persistence observations drain without retaining a model or health task
+PASS joint supervisor snapshot includes independent media relocation and coordinator health without polling storage
+60 health checks passed; inference and search sources are synthetic, persistence/FTS are real temporary SQLite.

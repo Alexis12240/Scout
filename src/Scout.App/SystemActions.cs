@@ -13,6 +13,20 @@ internal static class SystemActions
     internal static async Task<string?> Execute(CommandSpec command,Window owner,WindowTarget previous)
     {
         var id=command.Id;
+        if(WindowsSystemCommands.TryCreateLaunch(id,Environment.GetFolderPath(Environment.SpecialFolder.System),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),out var tool))
+        {
+            if(id=="windows-terminal"&&!File.Exists(tool!.FileName))
+            {PowerShellLauncher.Open();return "Windows Terminal no está disponible; se abrió PowerShell.";}
+            if(!File.Exists(tool!.FileName)||tool.Arguments.Any(argument=>!File.Exists(argument)))
+                throw new InvalidOperationException("Esta herramienta no está disponible en la instalación actual de Windows.");
+            var start=new ProcessStartInfo(tool.FileName){UseShellExecute=tool.UseShellExecute};
+            foreach(string argument in tool.Arguments)start.ArgumentList.Add(argument);
+            // No runas verb: Windows owns any authorization requested by its tool.
+            // Shell execution can reuse an existing tool window and return no process handle.
+            using var process=Process.Start(start);
+            return "";
+        }
         if(id.StartsWith("win:",StringComparison.Ordinal)){await SystemSettingsLauncher.Open(SettingsCatalog.Target(id),id,owner);return "";}
         if(id=="close-active")
         {

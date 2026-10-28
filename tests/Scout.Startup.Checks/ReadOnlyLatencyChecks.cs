@@ -37,7 +37,7 @@ internal static partial class Program
                 window=new Scout.MainWindow();Set(window,"<ManualInitialization>k__BackingField",true);window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;
                 ((System.Windows.Forms.NotifyIcon)Get(window,"tray")!).Visible=false;
                 Set(window,"store",index);Set(window,"indexReady",true);Set(window,"indexInitialization",Task.CompletedTask);
-                Set(window,"semanticWorker",session);Set(window,"semanticStore",vectors);Set(window,"semanticStorePath",vectorPath);Set(window,"semanticStoreKey",options.Key);
+                await InstallSession(window,session);Set(window,"semanticStore",vectors);Set(window,"semanticStorePath",vectorPath);Set(window,"semanticStoreKey",options.Key);
                 window.Show();await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 for(int pass=0;pass<2;pass++)
                 {

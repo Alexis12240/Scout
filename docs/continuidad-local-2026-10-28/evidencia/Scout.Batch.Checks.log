@@ -1,0 +1,28 @@
+PASS Only the unique missing input reaches the encoder
+PASS Cached and duplicate outputs preserve their original positions
+PASS Reopening reuses persisted inputs without running the model
+PASS A different profile recomputes its input
+PASS A changed title does not reuse a title-free body
+PASS A snapshot invalidated before checkpointing publishes no pending rows
+PASS Cancellation drains the checkpoint and prevents a new write
+PASS A subsequent session can persist and resume after cancellation
+PASS Atomic document completion happens after pending saves and clears checkpoints
+PASS An invalid model response is rejected before any cache publication
+PASS A split UTF16 surrogate bypasses caching without blocking inference
+PASS Concurrent consumers share one ordered backend batch across cache wrappers
+PASS Canceling owner preserves joined consumer and output order
+PASS Shared output vectors are independent copies
+PASS Last canceled consumer stops cooperative backend and later request retries
+PASS Backend failure reaches every concurrent consumer exactly once
+PASS Backend failure releases the exact-input claim for retry
+PASS Concurrent differing profile, dimension, library scope and exact text never share work
+PASS Single-flight does not add a second cache/checkpoint writer
+PASS Versioned contract identity is deterministic for identical explicit fields
+PASS Every model, processor, prompt, modality, dimension, numerical, coverage and runtime field isolates its profile
+PASS Incomplete legacy metadata is rejected rather than assigned invented compatibility
+PASS Future contracts require explicit SHA-256 weights and runtime identities
+PASS Inactive content-only experiment uses a distinct versioned input contract
+PASS Opt-in synthetic content contract does not activate persistence or backfill
+PASS Canceling a joined consumer keeps the original backend running
+PASS Both canceled consumers release all in-flight state and stop cooperative work
+FINAL TOTAL: 27 batch/cache/checkpoint/contract checks passed.

@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using Scout;
 using Scout.Core;
 using System.Diagnostics;
 
@@ -16,10 +15,10 @@ try
     var vectors=new SemanticStore(vectorPath);var cache=new SemanticEmbeddingCache(vectorPath);
     const string profile="documents-fixture-v1";var inputs=new List<string>();
     float[] Unit(){var v=new float[256];v[0]=1;return v;}
-    SemanticDocumentHost Host(Action<SemanticDocumentProgress>? progress=null,Func<CancellationToken,Action,Task>? wait=null,Func<string[],CancellationToken,Task<SemanticDocumentEncoding>>? encode=null)=>new()
+    SemanticDocumentHost Host(Action<SemanticDocumentProgress>? progress=null,Func<CancellationToken,Action,Task>? wait=null,Func<string[],CancellationToken,Task<SemanticDocumentEncoding>>? encode=null,Func<bool>? shouldYield=null)=>new()
     {
         Budget=new(),Wait=wait??((ct,check)=>{ct.ThrowIfCancellationRequested();check();return Task.CompletedTask;}),
-        CheckBudget=ct=>Task.CompletedTask,ObserveBatch=_=>{},Progress=progress,
+        CheckBudget=ct=>Task.CompletedTask,ObserveBatch=_=>{},Progress=progress,ShouldYield=shouldYield??(()=>false),
         Encode=encode??((texts,ct)=>{ct.ThrowIfCancellationRequested();inputs.AddRange(texts);return Task.FromResult(new SemanticDocumentEncoding(new(texts.Select(_=>Unit()).ToArray(),0,0,texts.Length)));})
     };
     async Task<IndexedDocument> Document(string name,string text)
@@ -132,6 +131,167 @@ try
         await Reject<IOException>(()=>Processor(jobs).ProcessAsync(failed,source.DocumentBodySnapshot(failed),new(),Host(encode:(_,_)=>throw new IOException("backend fixture failure")),default),"backend failure remains visible to the coordinator");
         Check(jobs.Claim(jobs.Enqueue(failed,profile)) is not null,"backend failure does not strand the durable lease");
     }
+    var rematerialized=await Document("rematerialize.txt","unique sidecar loss fixture for durable ownership");
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        var body=source.DocumentBodySnapshot(rematerialized)!;
+        var first=await Processor(jobs).ProcessAsync(rematerialized,body,new(),Host(),default);
+        Check(first.State==SemanticDocumentState.Committed,"materialization fixture publishes before sidecar loss");
+        vectors.Reconcile(source.Documents().Where(doc=>doc.Path!=rematerialized.Path));
+        Check(!vectors.Current(rematerialized,profile),"sidecar-loss fixture retains source while removing its vectors");
+        bool owned=false;
+        var host=Host(encode:(texts,ct)=>
+        {
+            using var db=new SqliteConnection("Data Source="+source.WorkGraphPath);db.Open();using var command=db.CreateCommand();
+            command.CommandText="SELECT count(*) FROM work_node n JOIN work_source s ON s.source=n.source WHERE s.path=$path AND n.stage='embedding' AND n.state='running'";
+            command.Parameters.AddWithValue("$path",rematerialized.Path);owned=Convert.ToInt32(command.ExecuteScalar())==1;
+            return Task.FromResult(new SemanticDocumentEncoding(new(texts.Select(_=>Unit()).ToArray(),0,0,texts.Length)));
+        });
+        var repaired=await Processor(jobs).ProcessAsync(rematerialized,body,new(),host,default);
+        Check(repaired.State==SemanticDocumentState.Committed&&vectors.Current(rematerialized,profile)&&owned,
+            "missing materialization reopens its completed graph boundary and recomputes under a fenced owner");
+        var graph=new DurableWorkGraph(source.WorkGraphPath);
+        Check(graph.CostEstimate("text/embedding") is {Milliseconds:>=0,MemoryBytes:>0,ReadBytes:0},
+            "completed work learns elapsed execution and bounded payload without inventing physical I/O");
+        using(var db=new SqliteConnection("Data Source="+source.WorkGraphPath))
+        {
+            db.Open();using var command=db.CreateCommand();
+            command.CommandText="UPDATE work_node SET state='ready' WHERE stage='publish' AND source IN (SELECT source FROM work_source WHERE path=$path)";
+            command.Parameters.AddWithValue("$path",rematerialized.Path);command.ExecuteNonQuery();
+        }
+        SemanticDocumentProcessor.ReconcilePublished(source,vectors,profile,default);
+        Check(!graph.PendingBindings(profile).Any(binding=>binding.Document.Path==rematerialized.Path),
+            "committed sidecar reconciles an interrupted publication receipt after coordinator recreation");
+    }
+    var quantum = await Document("quantum.txt", longBody);
+    var quantumBody = source.DocumentBodySnapshot(quantum)!;
+    var quantumChunks = SemanticMath.Chunks(quantumBody);
+    using (var jobs = new SemanticJobStore(jobPath))
+    {
+        var processor = Processor(jobs);
+        var graph = new DurableWorkGraph(source.WorkGraphPath);
+        string planned = processor.PreparePlan(quantum, quantumBody, new(BoundedQuantum: true, InitialBudget: 5), new(), graph);
+        var dispatcher = new DurableWorkDispatcher(graph);
+        dispatcher.Register(planned, WorkDispatchRoute.Text);
+        var selected = dispatcher.Next(ResourceGovernor.Process.WorkBudget);
+        Check(selected is { Route: WorkDispatchRoute.Text } && selected.Work.Binding!.Document.Path == quantum.Path,
+            "durable dispatcher selects a production document plan before its processor claims a stage");
+        inputs.Clear();
+        var first = await processor.ProcessAsync(quantum, quantumBody, new(BoundedQuantum: true, InitialBudget: 5), Host(), default);
+        Check(first is { State: SemanticDocumentState.Partial, Completed: 5 } && inputs.Count == 5,
+            "dispatcher text quantum checkpoints exactly its bounded new inputs");
+        dispatcher.Yield(planned);
+    }
+    using (var jobs = new SemanticJobStore(jobPath))
+    {
+        inputs.Clear(); int advanced = 0;
+        var resumed = await Processor(jobs).ProcessAsync(quantum, quantumBody,
+            new(Continuing: true, BoundedQuantum: true, InitialBudget: 5), Host(p => advanced = p.Advanced), default);
+        Check(resumed is { State: SemanticDocumentState.Partial, Completed: 10 } && inputs.Count == 5,
+            "coordinator recreation retains bounded continuation instead of monopolizing the rest of a document");
+        Check(advanced == 5 && vectors.PendingVerified(quantum, profile, 256, quantumChunks, quantum.Title).Count == 10,
+            "restored chunks do not inflate progress across repeated dispatch turns");
+    }
+    var sparse = await Document("quantum-sparse.txt", longBody);
+    var sparseBody = source.DocumentBodySnapshot(sparse)!;
+    var sparseChunks = SemanticMath.Chunks(sparseBody);
+    for (int ordinal = 8; ordinal < 13; ordinal++)
+        vectors.SavePending(sparse, profile, ordinal, [Unit()], 256, [sparseChunks[ordinal]], sparse.Title);
+    using (var jobs = new SemanticJobStore(jobPath))
+    {
+        inputs.Clear();
+        var result = await Processor(jobs).ProcessAsync(sparse, sparseBody,
+            new(Continuing: true, BoundedQuantum: true, InitialBudget: 3), Host(), default);
+        Check(result is { State: SemanticDocumentState.Partial, Completed: 3 } && inputs.Count == 3,
+            "sparse recovery proofs cannot enlarge a three-input dispatch quantum");
+        Check(vectors.PendingVerified(sparse, profile, 256, sparseChunks, sparse.Title).Count == 8,
+            "bounded sparse recovery preserves higher valid checkpoints and adds only the allowed inputs");
+    }
+    using (var jobs = new SemanticJobStore(jobPath))
+    {
+        var processor = Processor(jobs); var graph = new DurableWorkGraph(source.WorkGraphPath);
+        string? body = source.DocumentBodySnapshot(small);
+        string planned = processor.PreparePlan(small, body, new(), new(), graph);
+        graph.InvalidateMaterialization(planned + "/embedding");
+        string receiptKey=jobs.Enqueue(small,profile,rebuildMissing:true);var receiptLease=jobs.Claim(receiptKey)!;
+        jobs.Retry(receiptLease,"sidecar published before crash",TimeSpan.FromMinutes(30));
+        inputs.Clear();
+        var recovered = await processor.ProcessAsync(small, body, new(BoundedQuantum: true), Host(), default);
+        Check(jobs.Stages(receiptKey).All(s=>s.State=="completed"),"production text fast path repairs a delayed job receipt from existing vectors");
+        jobs.Enqueue(small,profile,rebuildMissing:true);receiptLease=jobs.Claim(receiptKey)!;jobs.Retry(receiptLease,"second crash",TimeSpan.FromMinutes(30));
+        SemanticDocumentProcessor.ReconcilePublished(source,vectors,profile,default,jobs);
+        Check(jobs.Stages(receiptKey).All(s=>s.State=="completed"),"bounded production text recovery sweep also reconciles its job receipt");
+        Check(recovered.State == SemanticDocumentState.Committed && inputs.Count == 0 && graph.Completed(planned + "/publish"),
+            "late dispatcher selection reconciles a committed sidecar without reopening inference");
+        long OwnerCount()
+        {
+            using var db = new SqliteConnection("Data Source=" + source.WorkGraphPath); db.Open();
+            using var command = db.CreateCommand(); command.CommandText = "SELECT count(*) FROM work_owner";
+            return Convert.ToInt64(command.ExecuteScalar());
+        }
+        long before = OwnerCount();
+        for (int i = 0; i < 5; i++) processor.PreparePlan(quantum, quantumBody, new(), new(), graph);
+        Check(OwnerCount() == before, "shared planning graph does not create another process owner per candidate");
+    }
+    var fairTextA = await Document("fair-a.txt", longBody);
+    var fairTextB = await Document("fair-b.txt", longBody);
+    var fairMedia = await Document("fair-media.txt", "media scheduling fixture uses a real catalog binding");
+    using (var jobs = new SemanticJobStore(jobPath))
+    {
+        var graph = new DurableWorkGraph(source.WorkGraphPath);
+        var dispatcher = new DurableWorkDispatcher(graph); var processor = Processor(jobs);
+        var quantumOptions = new SemanticDocumentOptions(BoundedQuantum: true, InitialBudget: 1);
+        string firstSource = processor.PreparePlan(fairTextA, source.DocumentBodySnapshot(fairTextA), quantumOptions, new(), graph);
+        string secondSource = processor.PreparePlan(fairTextB, source.DocumentBodySnapshot(fairTextB), quantumOptions, new(), graph);
+        string mediaSource = DerivedWorkSession.Prepare(source, fairMedia, profile + "|media-fixture", graph: graph);
+        dispatcher.Register(firstSource, WorkDispatchRoute.Text); dispatcher.Register(secondSource, WorkDispatchRoute.Text);
+        dispatcher.Register(mediaSource, WorkDispatchRoute.Media);
+        foreach (string stage in new[] { "observe", "verify" })
+        {
+            var lease = graph.ClaimScheduled(mediaSource + "/" + stage, ResourceGovernor.Process.WorkBudget)!;
+            graph.Complete(lease, "media-stage-fixture", () => true);
+        }
+        await processor.ProcessAsync(fairTextA, source.DocumentBodySnapshot(fairTextA), quantumOptions, Host(), default);
+        dispatcher.Yield(firstSource);
+        await processor.ProcessAsync(fairTextB, source.DocumentBodySnapshot(fairTextB), quantumOptions, Host(), default);
+        dispatcher.Yield(secondSource);
+        var selected = dispatcher.Next(ResourceGovernor.Process.WorkBudget);
+        Check(selected is { Route: WorkDispatchRoute.Media, Work.Stage: "media" },
+            "production media continuation competes with text quanta at the same priority after two text turns");
+        // A fresh document must not hide the already-started media unit behind an
+        // inflated observe/verify priority when a unit executes several stages.
+        string fresh = processor.PreparePlan(quantum, quantumBody, quantumOptions, new(), graph);
+        dispatcher.Register(fresh, WorkDispatchRoute.Text);
+        Check(dispatcher.Next(ResourceGovernor.Process.WorkBudget)?.Route == WorkDispatchRoute.Media,
+            "metadata entry priority does not bypass the cross-route burst policy");
+    }
+    var timeoutDocument = await Document("local-timeout.txt", "model timeout does not cancel independent sources");
+    using (var jobs = new SemanticJobStore(jobPath))
+    {
+        await Reject<OperationCanceledException>(() => Processor(jobs).ProcessAsync(timeoutDocument,
+            source.DocumentBodySnapshot(timeoutDocument), new(BoundedQuantum: true),
+            Host(encode: (_, _) => throw new OperationCanceledException("internal model deadline")), default),
+            "model-local cancellation remains a source failure for the dispatcher's failure boundary");
+        var healthy = await Document("after-local-timeout.txt", "healthy dispatch after an unrelated timeout");
+        var result = await Processor(jobs).ProcessAsync(healthy, source.DocumentBodySnapshot(healthy),
+            new(BoundedQuantum: true), Host(), default);
+        Check(result.State == SemanticDocumentState.Committed,
+            "a failed unit releases its leases so another source can publish after a model-local timeout");
+    }
+    var pausedDocument=await Document("paused-quantum.txt",string.Join(" ",Enumerable.Range(0,900).Select(i=>"pause-"+i)));
+    var pausedBody=source.DocumentBodySnapshot(pausedDocument)!;
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        var processor=Processor(jobs);inputs.Clear();
+        var paused=await processor.ProcessAsync(pausedDocument,pausedBody,new(BoundedQuantum:true),Host(shouldYield:()=>true),default);
+        Check(paused is {State:SemanticDocumentState.Partial,Completed:0}&&inputs.Count==0,"cooperative pause yields the quantum without invoking the model");
+        string group=processor.PreparePlan(pausedDocument,pausedBody,new(),new());
+        var graph=new DurableWorkGraph(source.WorkGraphPath);
+        Check(graph.ClaimScheduled(group+"/embedding",ResourceGovernor.Process.WorkBudget) is {} released&&Release(released,graph),"paused quantum releases its actual graph reservation for other domains");
+        var resumed=await processor.ProcessAsync(pausedDocument,pausedBody,new(Continuing:true),Host(),default);
+        Check(resumed.State==SemanticDocumentState.Committed&&vectors.Current(pausedDocument,profile),"paused source resumes and publishes under the same immutable profile");
+    }
+    static bool Release(WorkLease lease,DurableWorkGraph graph){graph.Yield(lease,"fixture",TimeSpan.Zero);return true;}
     Console.WriteLine($"{checks} document pipeline checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

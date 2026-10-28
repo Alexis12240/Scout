@@ -1,0 +1,73 @@
+PASS legacy explanation preference does not disable integrated NTFS preparation
+PASS authorization attempt survives settings serialization without introducing an NTFS enable switch
+PASS empty Scout scope never installs an unnecessary NTFS component
+PASS unsupported filesystem uses its required compatible provider rather than requesting elevation
+PASS unavailable volumes are not presented as verified native readiness
+PASS normal NTFS startup reports a required component without elevating in a background probe
+PASS missing packaged component is explicit and never launches an unusable UAC request
+PASS dismissed Windows authorization remains incomplete instead of becoming a successful compatible setup
+PASS periodic readiness checks cannot repeat Windows authorization after cancellation
+PASS preparation verifies journal access and keeps native plus compatible roots in one Scout lifecycle
+PASS a stopped integrated component starts normally and reconnects without another elevation
+PASS denied normal service start requests preparation rather than silently accepting a stopped component
+PASS SCM running status alone cannot claim usable MFT USN access
+PASS one authorized root cannot mask another root whose journal access failed
+PASS successful installer exit without a running verified provider does not complete Scout preparation
+PASS runtime lifecycle retains the fault class and propagates failure to common supervision
+PASS only a successful fresh verification recovers the lifecycle after a fault
+PASS cancelled preparation drains physically before a replacement scope can inspect or reconnect
+PASS scope reset cannot erase the state of a still-running privileged preparation
+PASS a physically drained cancelled preparation cannot orphan the next scope
+PASS a new drained scope cannot inherit the old scope's verified-ready label
+PASS integrated NTFS runtime checks honor foreground pause and scope policy before contacting Windows
+PASS missing setup acknowledgement never suppresses normal first preparation
+PASS app recognizes the installer's separate successful-authorization acknowledgement
+PASS dismissed setup UAC is acknowledged without pretending the NTFS component is ready
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS foreign unsupported or corrupt setup acknowledgement is ignored
+PASS oversized receipt cannot become an unbounded startup read
+PASS setup acknowledgement cannot be read through a symbolic link
+PASS ancestor link cannot redirect startup acknowledgement to another data scope
+PASS reading acknowledgement neither patches preferences nor modifies its receipt
+PASS new session establishes catalog coverage before trusting native continuity
+PASS fresh continuous NTFS avoids the old five-minute full sweep
+PASS missing native source keeps periodic Win32 fallback
+PASS stale native observation cannot suppress fallback reconciliation
+PASS journal gap overrides native preference
+PASS incomplete baseline cannot become native-only by an optimistic status
+PASS explicit extraction or access-policy changes request reconciliation
+PASS failed scan backs off instead of re-running every timer tick
+PASS failed reconciliation becomes eligible after its retry delay
+PASS native preference retains a bounded daily coverage audit
+PASS native baseline and initial own-content scan reconcile before incremental maintenance
+PASS production coordinator selects native maintenance after the five-minute boundary
+PASS verified ordinary change confirms its exact event without a full-root scan
+PASS metadata/name publication stays independent from pending content extraction
+PASS incremental extraction updates own FTS without a directory reconciliation
+PASS fully extracted queue returns idle without reopening a body
+PASS USN data-write invalidates old content even when size timestamp and file identity are unchanged
+PASS same-metadata write publishes a fresh source epoch and extraction
+PASS duplicate unchanged notifications are acknowledged without requesting semantic work
+PASS old events outside the active scope cannot starve its bounded page
+PASS coalesced metadata notifications preserve a pending data invalidation
+PASS old incremental receipt cannot clear a newer generation for the same path
+PASS path receipts never clear an overflow or other root coverage gap
+PASS live core decision requests reconciliation when a durable gap exists
+PASS successful reconciliation restores incremental preference without another immediate sweep
+PASS directory namespace change cannot be certified by a single-file receipt
+PASS incremental directory event does not recursively discover files before supervised reconciliation
+PASS unverified directory change remains durable until reconciliation
+PASS journal replacement resets native health and records a coverage gap
+PASS metadata publication and native volume opening wait for their shared ordering turn
+PASS cancelled production metadata update releases only its waiter and publishes no file
+PASS native polling obtains the reserved metadata turn and releases it while background remains full
+PASS production metadata remains searchable while all background turns are occupied
+PASS production metadata captures paths and access roots before asynchronous admission
+PASS metadata and native maintenance leave no ordering turn active at rest
+PASS explicit recursive metadata discovery yields multiple bounded ordering quanta without losing descendants
+72 native-priority contracts passed; NTFS source is synthetic, live Windows remains pending.

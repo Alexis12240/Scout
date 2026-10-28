@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Scout.Setup</AssemblyName><RootNamespace>Scout.Setup</RootNamespace><ApplicationManifest>Scout.Setup.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Scout.Setup.Core/Scout.Setup.Core.csproj" />
+    <EmbeddedResource Include="ScoutInstaller.xaml" LogicalName="ScoutInstaller.xaml" />
+    <EmbeddedResource Include="ScoutBrand.xaml" LogicalName="ScoutBrand.xaml" />
+    <EmbeddedResource Include="Fonts/*" LogicalName="%(Filename)%(Extension)" />
+    <Content Include="Assets/Brand/*;Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

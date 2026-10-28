@@ -1,0 +1,48 @@
+using Scout.Core;
+int checks=0;
+void Check(bool result,string name){if(!result)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
+var activity=new LauncherActivity(false,false,false,false,false,false,"Economico");
+var uses=new Dictionary<string,int>();
+foreach(var (query,id) in new[]{
+    ("device manager","device-manager"),("administrador de dispositivos","device-manager"),("devmgmt","device-manager"),("devmgmt.msc","device-manager"),
+    ("open device manager","device-manager"),("abrir administrador de dispositivos","device-manager"),("gestionnaire peripheriques","device-manager"),
+    ("disk management","disk-management"),("administración de discos","disk-management"),("diskmgmt.msc","disk-management"),
+    ("event viewer","event-viewer"),("visor de eventos","event-viewer"),("eventvwr.msc","event-viewer"),
+    ("services","services"),("services.msc","services"),("servicios de windows","services"),
+    ("computer management","computer-management"),("compmgmt.msc","computer-management"),
+    ("system information","system-information"),("msinfo32","system-information"),
+    ("resource monitor","resource-monitor"),("resmon","resource-monitor"),
+    ("control panel","control-panel"),("panel de control","control-panel"),
+    ("windows terminal","windows-terminal"),("wt.exe","windows-terminal"),
+    ("task manager","taskmgr"),("administrador de tareas","taskmgr")})
+{
+    var matches=LauncherSelection.Commands(query,"Todo",SettingsCatalog.IsCategoryQuery(query),activity,uses);
+    Check(matches.FirstOrDefault()?.Id==id,$"launcher resolves '{query}' to '{id}' without an application scan");
+}
+Check(CommandCatalog.All.Select(c=>c.Id).Distinct(StringComparer.Ordinal).Count()==CommandCatalog.All.Count,"Windows tools keep unique stable IDs across system Scout and settings catalogues");
+Check(LauncherSelection.Commands("device manager","Archivos",false,activity,uses).Count==0,"file-only mode does not become a system-tool invocation");
+Check(LauncherSelection.Commands("no abrir administrador de dispositivos","Todo",false,activity,uses).All(c=>c.Id!="device-manager"),"negated tool phrase does not turn into an execution intent");
+string system=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-system-fixture")),local=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-local-fixture"));
+Check(WindowsSystemCommands.TryCreateLaunch("device-manager",system,local,out var device)
+    &&device!.FileName==Path.Combine(system,"mmc.exe")&&device.Arguments.SequenceEqual(new[]{Path.Combine(system,"devmgmt.msc")}),"device manager resolves to fixed MMC binary plus one fixed absolute console argument");
+foreach(var id in new[]{"disk-management","event-viewer","services","computer-management"})
+{
+    Check(WindowsSystemCommands.TryCreateLaunch(id,system,local,out var console)&&console!.FileName==Path.Combine(system,"mmc.exe")
+        &&console.Arguments.Count==1&&Path.GetDirectoryName(console.Arguments[0])==system&&Path.GetExtension(console.Arguments[0])==".msc",id+" stays inside the fixed MMC console allowlist");
+}
+Check(WindowsSystemCommands.TryCreateLaunch("taskmgr",system,local,out var task)&&task!.FileName==Path.Combine(system,"taskmgr.exe")&&task.Arguments.Count==0,"existing task manager uses system path instead of PATH or the working directory");
+Check(WindowsSystemCommands.TryCreateLaunch("windows-terminal",system,local,out var terminal)&&terminal!.FileName==Path.Combine(local,"Microsoft","WindowsApps","wt.exe")&&terminal.Arguments.Count==0,"Windows Terminal uses the fixed per-user execution alias without commands");
+foreach(string untrusted in new[]{"devmgmt.msc;shutdown /s","device-manager --runas","mmc.exe","../device-manager","Device-Manager","cmd /c whoami","powershell -command anything"})
+    Check(!WindowsSystemCommands.TryCreateLaunch(untrusted,system,local,out _),"unregistered executable or injected tool ID is rejected: "+untrusted);
+bool rejected=false;try{WindowsSystemCommands.TryCreateLaunch("device-manager","relative-system",local,out _);}catch(ArgumentException){rejected=true;}
+Check(rejected,"platform adapter cannot resolve registered tools through a relative system directory");
+Check(WindowsSystemCommands.Commands.All(c=>!c.Confirm),"opening a management console adds no automatic modification or elevation action");
+Check(WindowsSystemCommands.Commands.All(c=>!string.IsNullOrWhiteSpace(ActionLanguageCatalog.Aliases(c.Id))),"new Windows tools participate in the editable multilingual alias catalogue");
+Check(LauncherSelection.Commands("powershell","Todo",false,activity,uses).Any(c=>c.Id=="terminal"),"existing PowerShell command remains discoverable alongside Windows Terminal");
+foreach(var (query,id) in new[]{("device manager","device-manager"),("abrir administrador de dispositivos","device-manager"),("devmgmt.msc","device-manager"),("disk management","disk-management"),("show event viewer","event-viewer"),("system information","system-information"),("Windows Terminal","windows-terminal"),("powershell","terminal"),("taskmgr.exe","taskmgr")})
+    Check(WindowsSystemCommands.ExactIntent(query)==id,"explicit Windows tool intent can skip model work: "+query);
+foreach(string query in new[]{"device manager manual PDF","problemas con servicios","no abrir administrador de dispositivos","not device manager","my windows terminal project notes","services","windows"})
+    Check(WindowsSystemCommands.ExactIntent(query) is null,"ordinary or negated query retains name FTS and semantic search: "+query);
+var ntfs=CommandCatalog.All.Single(c=>c.Id=="scout-ntfs");
+Check(ntfs.Title=="Núcleo de indexación NTFS"&&new[]{"instalar ntfs","mft","usn","indexacion rapida"}.All(q=>ScoutActions.Score(ntfs,q)>int.MinValue),"integrated NTFS status command keeps old discovery aliases without presenting an optional auxiliary");
+Console.WriteLine($"{checks} Windows action contracts passed; no Windows tool was executed.");

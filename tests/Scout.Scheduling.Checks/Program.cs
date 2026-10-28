@@ -55,6 +55,13 @@ Check(!SemanticResourceBudget.CanPrefetch(1000000,250001),"code point length can
 Reject(()=>SemanticResourceBudget.ValidateBody(new string('x',500001)),"overbudget body rejected without silent truncation");
 Reject(()=>budget.ValidateBatch(new[]{"x"},768,out _,out _),"dimension unchanged by budget policy");
 Reject(()=>new SemanticResourceBudget(100),"invalid configured budget rejected");
+await DurableSchedulerChecks.Run(Check);
+DispatchChecks.Run(Check);
+AutomaticWorkChecks.Run(Check);
+await OwnerChecks.Run(Check);
+await PassChecks.Run(Check);
+await CrossDomainChecks.Run(Check);
+await DerivedAdmissionChecks.Run(Check);
 Console.WriteLine($"{passed} checks passed");
 
 sealed class FixtureTime:TimeProvider

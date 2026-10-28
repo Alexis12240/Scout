@@ -4,6 +4,7 @@ public sealed partial class IndexStore
 {
     readonly string connectionString;
     readonly bool readOnly;
+    public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string PdfTextPath {get;private set;}="";
     public string IssueReportPath {get;private set;}="";
@@ -69,9 +70,11 @@ public sealed partial class IndexStore
         finally{writer.Release();}
     },token);
     public IndexStore(string database):this(database,false){}
-    public IndexStore(string database,bool readOnly)
+    public IndexStore(string database,bool readOnly):this(database,readOnly,null){}
+    public IndexStore(string database,bool readOnly,CoordinatorHealthSupervisor? health):this(database,readOnly,health,null){}
+    public IndexStore(string database,bool readOnly,CoordinatorHealthSupervisor? health,IContentRevisionObserver? revisionObserver)
     {
-        this.readOnly=readOnly;
+        this.readOnly=readOnly;Health=health??new();this.revisionObserver=revisionObserver;
         WorkGraphPath=System.IO.Path.GetFullPath(database)+".work-graph.sqlite";
         PdfTextPath=System.IO.Path.GetFullPath(database)+".pdf-pages.sqlite";
         IssueReportPath=System.IO.Path.GetFullPath(database)+".issues.jsonl";
@@ -85,6 +88,7 @@ public sealed partial class IndexStore
             CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 name TEXT NOT NULL, root TEXT NOT NULL, stamp INTEGER NOT NULL, bytes INTEGER NOT NULL, body TEXT NOT NULL);
             CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(name, path, body, content='files', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+            CREATE INDEX IF NOT EXISTS files_pdf_text ON files(path COLLATE NOCASE) WHERE bytes>0 AND bytes<=2147483648 AND lower(substr(path,-4))='.pdf';
             CREATE TRIGGER IF NOT EXISTS files_ai AFTER INSERT ON files BEGIN INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body); END;
             CREATE TRIGGER IF NOT EXISTS files_ad AFTER DELETE ON files BEGIN INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body); END;
             CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE OF name,path,body ON files BEGIN
@@ -132,7 +136,7 @@ public sealed partial class IndexStore
         EnsureBodyMetadata(db);
         using(var history=db.CreateCommand()){history.CommandText="CREATE TABLE IF NOT EXISTS catalog_body_history(revision_id TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL,body_version INTEGER NOT NULL,content_epoch INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(revision_id,path))";history.ExecuteNonQuery();}
         using(var index=db.CreateCommand()){index.CommandText="CREATE INDEX IF NOT EXISTS files_extension ON files(extension COLLATE NOCASE,name)";index.ExecuteNonQuery();}
-        FileCatalog.Migrate(db);
+        FileCatalog.Migrate(db);InitializeIntegrityRecovery(db);
         InitializeRepairAttempts(db);
         bool hasMedia=false;
         using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(catalog_extraction)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="media_json")hasMedia=true;}
@@ -148,22 +152,27 @@ public sealed partial class IndexStore
         while(r.Read())result.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4)));return result;
     }
     public Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token=default)
+        =>VerifyContentAsync(path,securityScope,maxBytes,token,false);
+    Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token,bool completedOnly)
         =>Task.Run(()=>
         {
             if(string.IsNullOrWhiteSpace(securityScope))throw new ArgumentException("A security scope is required.",nameof(securityScope));
             if(maxBytes<0)throw new ArgumentOutOfRangeException(nameof(maxBytes));
             token.ThrowIfCancellationRequested();
             if(!CanAccessPath(path))return new ContentIdentityResult("access_denied");
+            long capturedEpoch;
+            using(var observed=Open())using(var command=observed.CreateCommand())
+            {command.CommandText="SELECT content_epoch FROM files WHERE path=$p";command.Parameters.AddWithValue("$p",path);if(command.ExecuteScalar() is not long epoch)return new ContentIdentityResult("revision_changed");capturedEpoch=epoch;}
             ContentIdentity.Verified? verified;
-            try{verified=ContentIdentity.Read(path,securityScope,maxBytes,token);}
+            try{verified=ContentIdentity.Read(path,securityScope,maxBytes,token,ContentIdentity.CheckpointDatabase(new SqliteConnectionStringBuilder(connectionString).DataSource),completedOnly);}
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return new ContentIdentityResult("unavailable");}
             if(verified is null)return new ContentIdentityResult("unverified_or_budget");
             writer.Wait(token);
             try
             {
                 using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
-                c.CommandText="SELECT l.revision_id FROM catalog_location l JOIN catalog_instance i ON i.id=l.file_id JOIN catalog_volume v ON v.id=i.volume_id JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p AND l.availability='available' AND v.native_serial=$serial AND i.native_id=$native AND i.created=$created AND r.stamp=$stamp AND r.bytes=$bytes";
-                c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$serial",verified.Identity.Volume);c.Parameters.AddWithValue("$native",verified.Identity.NativeId);c.Parameters.AddWithValue("$created",verified.Identity.Created);c.Parameters.AddWithValue("$stamp",verified.Identity.Stamp);c.Parameters.AddWithValue("$bytes",verified.Bytes);
+                c.CommandText="SELECT l.revision_id FROM catalog_location l JOIN catalog_instance i ON i.id=l.file_id JOIN catalog_volume v ON v.id=i.volume_id JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p AND l.availability='available' AND v.native_serial=$serial AND i.native_id=$native AND i.created=$created AND r.stamp=$stamp AND r.bytes=$bytes AND EXISTS(SELECT 1 FROM files f WHERE f.path=l.path AND f.content_epoch=$epoch)";
+                c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$serial",verified.Identity.Volume);c.Parameters.AddWithValue("$native",verified.Identity.NativeId);c.Parameters.AddWithValue("$created",verified.Identity.Created);c.Parameters.AddWithValue("$stamp",verified.Identity.Stamp);c.Parameters.AddWithValue("$bytes",verified.Bytes);c.Parameters.AddWithValue("$epoch",capturedEpoch);
                 var revision=c.ExecuteScalar() as string;
                 if(revision is null)return new ContentIdentityResult("revision_changed",null,verified.Bytes);
                 c.Parameters.Clear();c.CommandText="SELECT c.id FROM catalog_revision_content rc JOIN catalog_content c ON c.id=rc.content_id WHERE rc.revision_id=$r AND c.security_scope=$scope AND c.id!=$id LIMIT 1";
@@ -214,9 +223,9 @@ public sealed partial class IndexStore
         if(string.IsNullOrWhiteSpace(text)&&filter?.HasFilters==true)return SearchExtension("",root,token,filter);
         if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter);
         var query=Queries.ToFts(text);if(query is null)return [];
-        using var db=Open();using var c=db.CreateCommand();
+        using var db=Open();RegisterStructuredFilter(db,filter);using var c=db.CreateCommand();
         db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,text));
-        c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) ORDER BY CASE WHEN f.id IN (SELECT rowid FROM search WHERE search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+        c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM search WHERE search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
         c.Parameters.AddWithValue("$q","{name path} : ("+query+")");c.Parameters.AddWithValue("$name","name : ("+query+")");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
         using var registration=token.Register(c.Cancel);var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);using var rows=c.ExecuteReader();
         // Admit distinct filenames before filling the bounded pool with other
@@ -236,7 +245,7 @@ public sealed partial class IndexStore
     {
         if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter);
         var query=Queries.ToDocumentFts(text);if(query is null)return [];
-        using var db=Open();var hits=new List<Hit>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var db=Open();RegisterStructuredFilter(db,filter);var hits=new List<Hit>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // Search the complete phrase first (including stopwords). Broad token
         // recall remains a second source within this channel. No path/category
         // penalty and no arbitrary restriction on code or library documents.
@@ -251,7 +260,7 @@ public sealed partial class IndexStore
             command.CommandText="""
                 SELECT f.name,f.path,f.root,f.id
                 FROM search JOIN files f ON f.id=search.rowid
-                WHERE f.body_stamp=f.stamp AND search MATCH $query AND ($root IS NULL OR f.root=$root)
+                WHERE f.body_stamp=f.stamp AND search MATCH $query AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1
                 ORDER BY bm25(search,0.0,0.0,1.0),f.path
                 """;
             command.Parameters.AddWithValue("$query",fts);command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
@@ -287,7 +296,7 @@ public sealed partial class IndexStore
         if(phrase is not null)Read(phrase,true);
         // Each source gets its own admission budget. Body matches must not
         // consume the page channel before cross-source ranking sees its head.
-        var pages=File.Exists(PdfTextPath)?new PdfPageTextStore(PdfTextPath,readOnly).Search(text,root,d=>filter?.Matches(d.Path)!=false&&IsMediaCurrent(d),token):new List<Hit>();
+        var pages=File.Exists(PdfTextPath)?new PdfPageTextStore(PdfTextPath,readOnly).Search(text,root,d=>filter?.Matches(d)!=false&&IsMediaCurrent(d),token):new List<Hit>();
         string transcriptPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WorkGraphPath)!,"transcripts.sqlite");
         if(File.Exists(transcriptPath))
         {
@@ -298,7 +307,7 @@ public sealed partial class IndexStore
                 if(filter?.Matches(path)==false)return null;
                 lookup.Parameters["$path"].Value=path;IndexedDocument? document;
                 using(var row=lookup.ExecuteReader())document=row.Read()?new(path,row.GetString(0),row.GetString(1),row.GetInt64(2),row.GetInt64(3),RevisionEpoch:row.GetInt32(4)):null;
-                return document is not null&&IsMediaCurrent(document)?document:null;
+                return document is not null&&filter?.Matches(document)!=false&&IsMediaCurrent(document)?document:null;
             }
             var speech=new TranscriptStore(transcriptPath).Search(text,EligibleSpeech,token);
             pages=ContentCandidateFusion.Merge(pages,speech);
@@ -311,10 +320,10 @@ public sealed partial class IndexStore
     List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null)
     {
         token.ThrowIfCancellationRequested();
-        using var db=Open();RegisterAccess(db);using var command=db.CreateCommand();
+        using var db=Open();RegisterAccess(db);RegisterStructuredFilter(db,filter);using var command=db.CreateCommand();
         // Prefix matching uses the extension index, and only the final extension:
         // report.pdf.backup must not appear for .pd. Old databases are migrated once.
-        command.CommandText="SELECT name,path,root FROM files WHERE extension LIKE $ext AND ($root IS NULL OR root=$root) ORDER BY CASE WHEN extension=$exact THEN 0 ELSE 1 END,name,path";
+        command.CommandText="SELECT name,path,root FROM files WHERE extension LIKE $ext AND ($root IS NULL OR root=$root) AND scout_filter(path,stamp,bytes)=1 ORDER BY CASE WHEN extension=$exact THEN 0 ELSE 1 END,name,path";
         command.Parameters.AddWithValue("$ext",extension.ToLowerInvariant()+"%");command.Parameters.AddWithValue("$exact",extension.ToLowerInvariant());command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
         using var registration=token.Register(command.Cancel);
         var hits=new List<Hit>();using var reader=command.ExecuteReader();
@@ -367,42 +376,69 @@ public sealed partial class IndexStore
     // Used by filesystem events. It never opens document content and never waits for the
     // extraction/model queues: a just-saved video, binary or PDF is searchable by name first.
     public Task UpdatePathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,CancellationToken token=default)
-        =>Task.Run(async()=>
+        =>UpdateMetadataPathsAsync(paths,selectedRoots,true,token);
+
+    Task UpdateMetadataPathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,bool descend,CancellationToken token,Action<string>? beforeUpdate=null)
+    {
+        // Capture caller-owned inputs before asynchronous admission. A watcher folder
+        // receipt uses descend=false; its durable event awaits authoritative scan.
+        token.ThrowIfCancellationRequested();
+        var captured=paths.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var roots=selectedRoots.Select(System.IO.Path.GetFullPath).OrderByDescending(r=>r.Length).ToArray();
+        if(captured.Length==0)return Task.CompletedTask;
+        return Task.Run(async()=>
         {
-            using var admission=await BackendOrchestrator.Process.AcquireAsync(BackendWorkKind.Catalog,token).ConfigureAwait(false);
-            var roots=selectedRoots.Select(System.IO.Path.GetFullPath).OrderByDescending(r=>r.Length).ToArray();accessRoots=roots;
-            using var db=Open();
-            var queue=new Queue<string>(paths.Distinct(StringComparer.OrdinalIgnoreCase));
+            var graph=new DurableWorkGraph(WorkGraphPath);string source="metadata/"+Guid.NewGuid().ToString("N");
+            var pending=new Stack<IEnumerator<string>>();pending.Push(((IEnumerable<string>)captured).GetEnumerator());
             var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            while(queue.TryDequeue(out var value))
+            try
             {
-                token.ThrowIfCancellationRequested();var path=System.IO.Path.GetFullPath(value);if(!visited.Add(path))continue;
-                var root=roots.FirstOrDefault(r=>Inside(path,r));
-                if(root is null||Excluded(path,root))continue;
-                try
+                while(pending.Count>0)
                 {
-                    if(File.Exists(path))
+                    using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Metadata,source,"catalog.metadata",token,BackendWorkKind.Catalog).ConfigureAwait(false);
+                    accessRoots=roots;using var db=Open();var quantum=System.Diagnostics.Stopwatch.StartNew();
+                    for(int count=0;count<128&&pending.Count>0&&(count==0||quantum.ElapsedMilliseconds<50);count++)
                     {
-                        var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
-                        WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token);
-                    }
-                    else if(Directory.Exists(path))
-                    {
-                        // A folder moved into a watched tree emits a directory event,
-                        // not necessarily a Created event for each contained file.
-                        if((File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
-                        foreach(var entry in Directory.EnumerateFileSystemEntries(path))queue.Enqueue(entry);
-                    }
-                    else
-                    {
-                        // Do not erase an offline root on an ambiguous watcher notification.
-                        if(!Directory.Exists(root)||!ConfirmedMissing(path))continue;
-                        writer.Wait(token);try{using var tx=db.BeginTransaction();FileCatalog.MarkMissing(db,tx,path);using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE";c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+System.IO.Path.DirectorySeparatorChar);c.ExecuteNonQuery();tx.Commit();}finally{writer.Release();}
+                        token.ThrowIfCancellationRequested();string path;
+                        try
+                        {
+                            if(!pending.Peek().MoveNext()){pending.Pop().Dispose();continue;}
+                            path=pending.Peek().Current;
+                        }
+                        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException)
+                        {pending.Pop().Dispose();continue;}
+                        if(!visited.Add(path))continue;
+                        beforeUpdate?.Invoke(path);
+                        var root=roots.FirstOrDefault(r=>Inside(path,r));
+                        if(root is null||Excluded(path,root))continue;
+                        try
+                        {
+                            if(File.Exists(path))
+                            {
+                                var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
+                                WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token);
+                            }
+                            else if(Directory.Exists(path))
+                            {
+                                if(!descend||(File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
+                                // Keep only one live enumerator per depth, rather than
+                                // enqueueing an entire directory before yielding.
+                                pending.Push(Directory.EnumerateFileSystemEntries(path).GetEnumerator());
+                            }
+                            else
+                            {
+                                if(!Directory.Exists(root)||!ConfirmedMissing(path))continue;
+                                writer.Wait(token);try{using var tx=db.BeginTransaction();FileCatalog.MarkMissing(db,tx,path);using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE";c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+System.IO.Path.DirectorySeparatorChar);c.ExecuteNonQuery();tx.Commit();}finally{writer.Release();}
+                            }
+                        }
+                        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){ /* Durable event/reconciliation retains unverifiable paths. */ }
                     }
                 }
-                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){ /* Settling writes are retried by reconciliation. */ }
             }
+            catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
+            finally{while(pending.TryPop(out var enumerator))enumerator.Dispose();}
         },token);
+    }
     bool WriteMetadata(SqliteConnection db,string path,string root,long stamp,long bytes,CancellationToken token)
     {
         if(Excluded(path,root)||!new ContentAccessPolicy(accessRoots??[root],ExcludedFolders).Check(path,out var native).Allowed)return false;
@@ -450,23 +486,43 @@ public sealed partial class IndexStore
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
     }
     public Task IndexAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
-        =>Task.Run(async()=>
+        =>Task.Run(()=>
         {
-            using var admission=await BackendOrchestrator.Process.AcquireAsync(BackendWorkKind.Discovery,token).ConfigureAwait(false);
             try{Index(selectedRoots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),progress,token);}
             catch(SqliteException) when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
         },token);
     void Index(string[] roots,IProgress<IndexProgress>? progress,CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        DomainWorkTurn? scanAdmission=null;
+        string discoverySource="catalog/"+Guid.NewGuid().ToString("N");
+        int discoverySteps=0;
+        long discoveryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
+        var extractor=new ExtractionCoordinator(this);
+        try
+        {
+        scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();
         accessRoots=roots;Interlocked.Exchange(ref scanExcluded,0);
         try{File.WriteAllText(IssueReportPath,"");}catch(IOException){}catch(UnauthorizedAccessException){}
         using var db=Open();int scanned=0,updated=0,errors=0,metadataErrors=0;
         int knownTotal=Count();var extractedThisSweep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var extractionBatch=new List<string>(100);
+        void RotateDiscovery(bool force=false)
+        {
+            if(!force&&++discoverySteps<100&&System.Diagnostics.Stopwatch.GetElapsedTime(discoveryStarted)<TimeSpan.FromMilliseconds(100))return;
+            scanAdmission?.Dispose();scanAdmission=null;
+            scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();
+            discoverySteps=0;discoveryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
+        }
         void ExtractAvailable(int limit)
         {
         db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
             System.IO.Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
-            (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:ContentReader.CurrentVersion(path));
+            (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:extractor.Reader.Version(path));
+        if(roots.Length==0)return;
+        string after="";int remaining=limit>0?limit:int.MaxValue;
+        while(remaining>0)
+        {
+        int pageLimit=Math.Min(128,remaining);
         var pending=new List<(string Path,long Stamp,long Bytes,bool Repair,int Epoch)>();
         using(var c=db.CreateCommand())
         {
@@ -477,13 +533,18 @@ public sealed partial class IndexStore
                 var names=extractionBatch.Select((path,i)=>{string name="$batch"+i;c.Parameters.AddWithValue(name,path);return name;});
                 c.CommandText+=" AND f.path IN ("+string.Join(",",names)+")";
             }
+            var rootParameters=roots.Select((root,i)=>{string parameter="$root"+i;c.Parameters.AddWithValue(parameter,root);return parameter;});
+            c.CommandText+=" AND f.root COLLATE NOCASE IN ("+string.Join(",",rootParameters)+") AND f.path > $after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT $take";
+            c.Parameters.AddWithValue("$after",after);c.Parameters.AddWithValue("$take",pageLimit);
             token.ThrowIfCancellationRequested();using var cancel=token.Register(c.Cancel);
             using var rows=c.ExecuteReader();
             while(rows.Read())
             {token.ThrowIfCancellationRequested();if(roots.Contains(rows.GetString(3),StringComparer.OrdinalIgnoreCase))pending.Add((rows.GetString(0),rows.GetInt64(1),rows.GetInt64(2),rows.GetBoolean(4),rows.GetInt32(5)));}
         }
+        if(pending.Count==0)break;
+        bool lastPage=pending.Count<pageLimit;
+        after=pending[^1].Path;
         pending=pending.Where(item=>!extractedThisSweep.Contains(item.Path)).ToList();
-        if(limit>0)pending=pending.Take(limit).ToList();
         int extracted=0;
         foreach(var item in pending)
         {
@@ -491,48 +552,24 @@ public sealed partial class IndexStore
             extracted++;extractedThisSweep.Add(item.Path);
             try
             {
-                if(!CanAccessPath(item.Path))continue;
-                var sourceAttributes=File.GetAttributes(item.Path);
-                if((sourceAttributes&(FileAttributes.Offline|FileAttributes.ReparsePoint|(FileAttributes)0x400000|(FileAttributes)0x40000))!=0)continue;
-                using var stableSource=new FileStream(item.Path,FileMode.Open,FileAccess.Read,FileShare.Read);
-                ResourceGovernor.Process.PaceIo(Math.Min(item.Bytes,ContentReader.MaxFileBytes),false,token);
-                var extraction=ContentReader.ReadDetailed(item.Path,token);var body=extraction.Text;token.ThrowIfCancellationRequested();
-                if(!string.IsNullOrWhiteSpace(body))VerifyContentAsync(item.Path,"local-user",ContentReader.MaxFileBytes,token).GetAwaiter().GetResult();
-                // Preserve prior searchable text if repair cannot extract content.
-                if(item.Repair&&string.IsNullOrWhiteSpace(body))
-                {
-                    if(extraction.Coverage==ExtractionCoverage.Empty&&extraction.Reason=="no_text"&&IsObservedPathCurrent(item.Path))
-                    {
-                        // This parser found no text on the same revision. Retain
-                        // prior searchable text without replaying the repair each sweep.
-                        writer.Wait(token);try{RetainEmptyRepair(db,item.Path,item.Stamp,item.Bytes,item.Epoch,extraction.BodyVersion,extraction.Reason);}finally{writer.Release();}
-                    }
-                    else{errors++;ScanIssue(item.Path,"extracción",string.IsNullOrWhiteSpace(extraction.Reason)?"La reparación no pudo recuperar texto; se conserva el anterior.":extraction.Reason);}
-                    continue;
-                }
-                var info=new FileInfo(item.Path);
-                if(!info.Exists||info.LastWriteTimeUtc.Ticks!=item.Stamp||info.Length!=item.Bytes||!CanAccessPath(item.Path))continue;
-                ResourceGovernor.Process.PaceIo(System.Text.Encoding.UTF8.GetByteCount(body),true,token);
-                writer.Wait(token);
+                var revision=CaptureExtractionRevision(item.Path,extractor.Reader.Version(item.Path),item.Repair);
+                if(revision is null||revision.Document.Stamp!=item.Stamp||revision.Document.Bytes!=item.Bytes||revision.Document.RevisionEpoch!=item.Epoch)continue;
+                // Release discovery before the independently admitted parser; a
+                // one-unit background budget must never acquire itself twice.
+                scanAdmission?.Dispose();scanAdmission=null;
                 try
                 {
-                    using var tx=db.BeginTransaction();
-                    using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="UPDATE files SET body=$body,body_stamp=stamp,body_version=$v WHERE path=$p AND stamp=$s AND bytes=$b AND (body_stamp!=stamp OR body_version!=$v)";
-                    c.Parameters.AddWithValue("$v",extraction.BodyVersion);
-                    c.Parameters.AddWithValue("$p",item.Path);c.Parameters.AddWithValue("$s",item.Stamp);c.Parameters.AddWithValue("$b",item.Bytes);c.Parameters.AddWithValue("$body",body);
-                    if(c.ExecuteNonQuery()>0)
-                    {
-                        using var coverage=db.CreateCommand();coverage.Transaction=tx;
-                        coverage.CommandText="INSERT INTO catalog_extraction(path,stamp,bytes,body_version,profile,coverage,reason,units_json,media_json) VALUES($p,$s,$b,$v,$profile,$coverage,$reason,$units,$media) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,body_version=excluded.body_version,profile=excluded.profile,coverage=excluded.coverage,reason=excluded.reason,units_json=excluded.units_json,media_json=excluded.media_json";
-                        coverage.Parameters.AddWithValue("$p",item.Path);coverage.Parameters.AddWithValue("$s",item.Stamp);coverage.Parameters.AddWithValue("$b",item.Bytes);coverage.Parameters.AddWithValue("$v",extraction.BodyVersion);
-                        coverage.Parameters.AddWithValue("$profile",extraction.ExtractorProfile);coverage.Parameters.AddWithValue("$coverage",extraction.Coverage.ToString());coverage.Parameters.AddWithValue("$reason",extraction.Reason);coverage.Parameters.AddWithValue("$units",System.Text.Json.JsonSerializer.Serialize(extraction.Units));coverage.Parameters.AddWithValue("$media",System.Text.Json.JsonSerializer.Serialize(extraction.Media??[]));coverage.ExecuteNonQuery();
-                    }
-                    tx.Commit();
+                    var result=extractor.ExtractAsync(revision,token).GetAwaiter().GetResult();
+                    if(result.State==ExtractionCommitState.RepairFailed){errors++;ScanIssue(item.Path,"extracción",result.Reason);}
                 }
-                finally{writer.Release();}
+                finally{scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();}
+
             }
             catch(Exception ex) when(ex is not OperationCanceledException){errors++;ScanIssue(item.Path,"extracción",ex.Message);}
-            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"Actualizando contenido{(limit>0?" del lote":"")} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count));}
+            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"Actualizando contenido{(limit>0?" del lote":"")} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count,!lastPage));}
+        }
+        remaining-=pending.Count;
+        if(lastPage)break;
         }
         }
         progress?.Report(new(0,0,0,"Comprobando cambios",0,knownTotal,true));
@@ -550,7 +587,7 @@ public sealed partial class IndexStore
                 var seeds=MftDiscovery.Seed(root,token,out var discovery,WorkGraphPath+".mft.sqlite");DiscoveryReport=discovery;
                 foreach(var path in seeds)
                 {
-                    token.ThrowIfCancellationRequested();
+                    RotateDiscovery();token.ThrowIfCancellationRequested();
                     if(Excluded(path,root)||roots.Any(other=>!other.Equals(root,StringComparison.OrdinalIgnoreCase)&&Inside(path,other)))continue;
                     try { var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;if(WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token))updated++; }
                     catch(Exception error) when(error is IOException or UnauthorizedAccessException){/* Win32 sweep retries; a seed cannot prove absence. */}
@@ -559,12 +596,11 @@ public sealed partial class IndexStore
             }
             while(directories.TryPop(out var directory))
             {
-                token.ThrowIfCancellationRequested();if(Excluded(directory,root)||(!directory.Equals(root,StringComparison.OrdinalIgnoreCase)&&roots.Contains(directory,StringComparer.OrdinalIgnoreCase)))continue;
-                string[] entries;
-                try{entries=Directory.GetFileSystemEntries(directory);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){failed.Add(directory);errors++;metadataErrors++;ScanIssue(directory,"enumeración",ex.Message);continue;}
+                RotateDiscovery();token.ThrowIfCancellationRequested();if(Excluded(directory,root)||(!directory.Equals(root,StringComparison.OrdinalIgnoreCase)&&roots.Contains(directory,StringComparer.OrdinalIgnoreCase)))continue;
+                var entries=EnumerateCatalogEntries(directory,token,ex=>{failed.Add(directory);errors++;metadataErrors++;ScanIssue(directory,"enumeración",ex.Message);});
                 foreach(var path in entries)
                 {
-                    token.ThrowIfCancellationRequested();
+                    RotateDiscovery();token.ThrowIfCancellationRequested();
                     try
                     {
                         if(Excluded(path,root)){Interlocked.Increment(ref scanExcluded);continue;}var info=new FileInfo(path);var attributes=File.GetAttributes(path);
@@ -583,31 +619,52 @@ public sealed partial class IndexStore
                     }
                 }
             }
-            var stale=new List<string>();
             // Losing a root during enumeration cannot prove deletion. Any incomplete
             // sweep defers pruning to a later complete sweep, preserving prior rows.
             if(!Directory.Exists(root)){writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",metadataErrors-rootErrors+1);}finally{writer.Release();}continue;}
-            using(var c=db.CreateCommand())
+            string pruneAfter="";bool rootLost=false;
+            while(metadataErrors==rootErrors)
             {
-                c.CommandText="SELECT path FROM files WHERE root=$r";c.Parameters.AddWithValue("$r",root);using var rows=c.ExecuteReader();
-                while(rows.Read()){var path=rows.GetString(0);if(metadataErrors==rootErrors&&!seen.Contains(path)&&!failed.Any(d=>Inside(path,d)))stale.Add(path);}
-            }
-            writer.Wait(token);
-            try
-            {
-                using var tx=db.BeginTransaction();
-                foreach(var path in stale)
+                token.ThrowIfCancellationRequested();RotateDiscovery(force:true);
+                if(!Directory.Exists(root)){rootLost=true;break;}
+                var stalePage=new List<string>();int pageCount=0;
+                using(var c=db.CreateCommand())
                 {
-                    token.ThrowIfCancellationRequested();
-                    // A newly-created file may have arrived through the fast watcher lane
-                    // after this directory was enumerated; keep it for the next sweep.
-                    if(File.Exists(path)&&!Excluded(path,root))continue;
-                    FileCatalog.MarkMissing(db,tx,path);
-                    using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();
+                    c.CommandText="SELECT path FROM files WHERE root=$r AND path>$after COLLATE NOCASE ORDER BY path COLLATE NOCASE LIMIT 100";
+                    c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$after",pruneAfter);
+                    using var cancellation=token.Register(c.Cancel);using var rows=c.ExecuteReader();
+                    while(rows.Read())
+                    {
+                        token.ThrowIfCancellationRequested();pruneAfter=rows.GetString(0);pageCount++;
+                        if(!seen.Contains(pruneAfter)&&!failed.Any(d=>Inside(pruneAfter,d)))stalePage.Add(pruneAfter);
+                    }
                 }
-                tx.Commit();
+                if(pageCount==0)break;
+                writer.Wait(token);
+                try
+                {
+                    using var tx=db.BeginTransaction();
+                    foreach(var path in stalePage)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if(File.Exists(path)&&!Excluded(path,root))continue;
+                        FileCatalog.MarkMissing(db,tx,path);
+                        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();
+                    }
+                    // An offline root cannot prove deletion, including a volume lost
+                    // between enumeration and this page's confirmation.
+                    if(!Directory.Exists(root)){rootLost=true;break;}
+                    token.ThrowIfCancellationRequested();tx.Commit();
+                }
+                finally{writer.Release();}
+                if(pageCount<100)break;
             }
-            finally{writer.Release();}
+            if(rootLost)
+            {
+                errors++;metadataErrors++;
+                writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",metadataErrors-rootErrors);}finally{writer.Release();}
+                continue;
+            }
             writer.Wait(token);try{FileCatalog.ScanState(db,root,metadataErrors==rootErrors?"complete":"incomplete",metadataErrors-rootErrors);}finally{writer.Release();}
         }
         // Discovery is complete; drain content not handled by the bounded early batches.
@@ -622,6 +679,13 @@ public sealed partial class IndexStore
             foreach(var root in removed){using var delete=db.CreateCommand();delete.CommandText="DELETE FROM files WHERE root=$r";delete.Parameters.AddWithValue("$r",root);delete.ExecuteNonQuery();}
         }
         finally{writer.Release();}
+        // Audit a bounded family page even when no parser work was needed. This
+        // recovers a crash after the atomic body commit but before its DAG receipt.
+        scanAdmission?.Dispose();scanAdmission=null;
+        using(var maintenance=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Maintenance,"extraction-recovery/"+discoverySource,"maintenance.extraction",token).GetAwaiter().GetResult())
+            extractor.RecoverCommitted(token);
         progress?.Report(new(scanned,updated,errors,"Listo"));
+        }
+        finally{scanAdmission?.Dispose();extractor.DisposeAsync().AsTask().GetAwaiter().GetResult();}
     }
 }

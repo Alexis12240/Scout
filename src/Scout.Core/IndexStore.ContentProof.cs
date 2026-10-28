@@ -4,18 +4,17 @@ namespace Scout.Core;
 
 public sealed partial class IndexStore
 {
-    public async Task SeedAuthorizedMftAsync(IReadOnlyList<string> roots, CancellationToken token)
+    public async Task SeedAuthorizedMftAsync(IReadOnlyList<string> roots, CancellationToken token, IReadOnlyList<string>? selectedRoots = null)
     {
         var candidates = new List<string>(); var reports = new List<string>();
-        using (var admission = await BackendOrchestrator.Process.AcquireAsync(BackendWorkKind.Discovery, token).ConfigureAwait(false))
+        var graph=new DurableWorkGraph(WorkGraphPath);string source="mft/"+Guid.NewGuid().ToString("N");
+        foreach(string root in roots)
         {
-            foreach (string root in roots)
-            {
-                var result = await Task.Run(() => { var files = MftDiscovery.Seed(root, token, out var report,WorkGraphPath+".mft.sqlite"); return (Files: files, Report: report); }, token).ConfigureAwait(false);
-                candidates.AddRange(result.Files); reports.Add(result.Report);
-            }
+            using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"catalog.mft",token,BackendWorkKind.Discovery).ConfigureAwait(false);
+            var result=await Task.Run(()=>{var files=MftDiscovery.Seed(root,token,out var report,WorkGraphPath+".mft.sqlite");return(Files:files,Report:report);},token).ConfigureAwait(false);
+            candidates.AddRange(result.Files);reports.Add(result.Report);
         }
-        if (candidates.Count > 0) await UpdatePathsAsync(candidates, roots, token).ConfigureAwait(false);
+        if (candidates.Count > 0) await UpdatePathsAsync(candidates, selectedRoots ?? roots, token).ConfigureAwait(false);
         DiscoveryReport = string.Join("; ", reports);
     }
 
@@ -37,6 +36,8 @@ public sealed partial class IndexStore
     {
         if (!IsMediaCurrent(document)) return new("revision_changed");
         string? key = VerifiedContent(document, scope); if (key is not null) return new("verified", key);
-        return await VerifyContentAsync(document.Path, scope, ContentReader.MaxFileBytes, token).ConfigureAwait(false);
+        // A large source advances one bounded quantum; the background catalog
+        // lane continues it without delaying extraction until the full read ends.
+        return await VerifyContentAsync(document.Path, scope, long.MaxValue, token).ConfigureAwait(false);
     }
 }

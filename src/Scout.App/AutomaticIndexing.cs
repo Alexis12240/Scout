@@ -6,17 +6,23 @@ namespace Scout;
 
 public partial class MainWindow
 {
-    bool automaticSemanticRequested,automaticSemanticFailed,automaticSemanticRunning;
-    DateTime automaticSemanticStarted=DateTime.MinValue;
+    readonly AutomaticWorkPolicy automaticWork=new();
+    bool automaticSemanticRequested=>automaticWork.Requested;
+    bool automaticSemanticFailed,automaticSemanticRunning;
     string automaticSemanticState="Automático: esperando archivos disponibles";
     double? fileProgressPercent;
     int mediaProcessed,mediaPlanned;
     bool mediaProcessing;
-    void RequestAutomaticSemantics()=>automaticSemanticRequested=true;
+    void RequestAutomaticSemantics()
+    {
+        automaticWork.Request();WakeBackgroundMaintenance();
+    }
+    void WakeBackgroundMaintenance()=>backgroundMaintenance.WakeAll();
+    void RetryAutomaticSemantics()=>automaticWork.Retry(TimeSpan.FromMinutes(30));
     void StopSemanticIndexing()
     {
         settings.SemanticAutomaticPaused=true;settings.Save();
-        automaticSemanticRequested=false;semanticCancellation?.Cancel();if(!semanticBusy&&!queryBusy)ReleaseWorker();
+        automaticWork.Stop();semanticCancellation?.Cancel();if(!semanticBusy&&!queryBusy)ReleaseWorker();
         automaticSemanticState="Automático detenido por ti · usa Indexar / reanudar";
     }
     bool HasLocalSemanticModel()
@@ -36,22 +42,22 @@ public partial class MainWindow
     Task RunAutomaticSemantics()=>backendActivities.RunAsync(RunAutomaticSemanticsCore);
     async Task RunAutomaticSemanticsCore()
     {
-        if(exiting||ManualInitialization||!indexReady||!settings.SemanticEnabled||paused||settings.SemanticAutomaticPaused||
-            automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||checkingSemanticProfile||
-            DateTime.UtcNow-automaticSemanticStarted<TimeSpan.FromSeconds(10))return;
+        if(exiting||catalogConfigurationChanging||ManualInitialization||!indexReady||!settings.SemanticEnabled||paused||settings.SemanticAutomaticPaused||
+            automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||checkingSemanticProfile||automaticWork.State==AutomaticWorkState.WaitingRetry)return;
         try
         {
             if(!CurrentEngineOptions.Native&&!SemanticEngineSession.ReferenceAvailable)
             {automaticSemanticState="Perfil FP32 conservado: elige llama.cpp en Preferencias para usar esta edición, o continúa el índice anterior con la compilación de referencia.";return;}
             if(!HasLocalSemanticModel()){automaticSemanticState="Automático pendiente: instala el modelo y su motor local";return;}
-            automaticSemanticRequested=false;automaticSemanticRunning=true;automaticSemanticStarted=DateTime.UtcNow;
+            if(!automaticWork.TryStart(true))return;
+            automaticSemanticRunning=true;
             automaticSemanticState="Automático activo · incorpora lotes confirmados sin esperar el barrido";
             await IndexSemantic();
             if(semanticPassFailed){automaticSemanticFailed=true;automaticSemanticState="Automático detenido por error · revisa el diagnóstico y reintenta";}
-            else if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticSemanticRequested?"Automático: siguiente lote pendiente":"Automático: esperando nuevos cambios";
+            else if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?"Automático: avance guardado · esperando reintento":automaticSemanticRequested?"Automático: siguiente lote pendiente":"Automático: en reposo · esperando nuevos cambios";
         }
         catch(Exception ex){automaticSemanticFailed=true;semanticError=ex.Message;automaticSemanticState="Automático detenido por error · revisa el diagnóstico y reintenta";}
-        finally{automaticSemanticRunning=false;}
+        finally{if(automaticSemanticRunning)automaticWork.Complete();automaticSemanticRunning=false;}
     }
     string AutomaticSummary()=>!settings.SemanticEnabled?"Automático desactivado en Preferencias":settings.SemanticAutomaticPaused?"Automático detenido por ti · usa Indexar / reanudar":automaticSemanticState;
     static string Percentage(int done,int total)=>total<=0?"sin archivos en este lote":$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";

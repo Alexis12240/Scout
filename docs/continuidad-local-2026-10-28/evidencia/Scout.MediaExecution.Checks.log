@@ -1,0 +1,65 @@
+PASS image processor publishes one image under the real job fence
+PASS native reader enumerator drains before confirmed image coverage returns
+PASS image payload preserves the legacy SHA-256/profile cache identity
+PASS repeated image quantum reuses exact inference without duplicating links
+PASS published image vector remains reusable after cache eviction
+PASS a different immutable media profile requires its own inference
+PASS sampled image remains partial while its supported quantum is current
+PASS invalid image vector is refused 7
+PASS invalid vector reaches neither cache nor published image 8
+PASS invalid image vector is refused 9
+PASS invalid vector reaches neither cache nor published image 10
+PASS invalid image vector is refused 11
+PASS invalid vector reaches neither cache nor published image 12
+PASS wrong model/profile cannot enter the image cache
+PASS wrong-profile image leaves no reusable vector
+PASS missing/excess/malformed image unit cannot claim coverage 15
+PASS invalid image output drains and preserves absent publication 16
+PASS missing/excess/malformed image unit cannot claim coverage 17
+PASS invalid image output drains and preserves absent publication 18
+PASS missing/excess/malformed image unit cannot claim coverage 19
+PASS invalid image output drains and preserves absent publication 20
+PASS missing/excess/malformed image unit cannot claim coverage 21
+PASS invalid image output drains and preserves absent publication 22
+PASS nonempty image payload cannot advertise empty coverage
+PASS contradictory image coverage has no publication receipt
+PASS cancel after cache checkpoint refuses final image publication
+PASS cancelled image preserves confirmed cache while draining its reader
+PASS retry uses the saved image vector without redoing inference
+PASS source replacement after inference rejects late image output
+PASS changed revision seeds neither image cache nor output links
+PASS superseded image job cannot save a cache checkpoint
+PASS lost lease leaves no new image cache entry
+PASS revision loss inside image publication rolls back its transaction
+PASS rolled-back image transaction retains neither metadata nor links
+PASS core executor confirms image job only after actual sidecar publication
+PASS media publication advances durable graph receipts and profile cursor
+PASS already-current output skips reader/model execution without double-counting publication
+PASS lost sidecar materialization reopens committed work while preserving exact cached inference
+PASS fixture simulates committed sidecar with delayed job receipt
+PASS production media fast path repairs queue receipt without decoding embedding or double counting
+PASS production recovery preserves a live job owner while recognizing its published output
+PASS runtime cannot claim completion without a materialized image
+PASS false completion retains pending graph state and a durable retry deadline
+PASS retry deadline prevents immediate repeated runtime failures
+PASS pause before admission yields without creating a job lease
+PASS pause inside image quantum yields its lease and drains the reader
+PASS paused image resumes from durable pending work
+PASS resource stop propagates to supervisor while retaining recoverable job state
+PASS budget stop permits retry when the resource policy allows it
+PASS runtime timeout is distinguished from caller cancellation
+PASS decoder failure is isolated as a delayed retry with no false publication
+PASS cancellation retains the media turn until a cancellation-insensitive runtime physically returns
+PASS late cancelled runtime cannot publish and its cleanup completes before return
+PASS caller interruption preserves an immediate resumable image job
+PASS source change is classified separately from runtime failure
+PASS stale source snapshot is rejected before claiming another runtime job
+PASS unsupported source format does not acquire a media job
+PASS paused durable scheduler defers media without invoking a runtime
+PASS same core lifecycle routes and confirms the .pdf processor contract
+PASS same core lifecycle routes and confirms the .mp4 processor contract
+PASS core lifecycle owns both job and graph heartbeat timers during slow runtime work
+PASS independent heartbeat keeps a slow runtime job alive past its original lease deadline
+PASS job and graph timers drain before the media unit returns
+PASS retired heartbeat callbacks cannot alter a completed media job
+64 media execution checks passed; image decoder/model and native identity acceptance remain excluded.

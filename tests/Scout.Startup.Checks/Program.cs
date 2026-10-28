@@ -188,7 +188,19 @@ internal static partial class Program
         Dispatcher.Run();return Environment.ExitCode;
     }
     static void Check(bool ok,string text){if(!ok)throw new Exception(text);Console.WriteLine("PASS "+text);checks++;}
-    static object? Get(object target,string name)=>target.GetType().GetField(name,Fields)!.GetValue(target);
+    static object? Get(object target,string name)=>target.GetType().GetField(name,Fields) is {} field?field.GetValue(target):target.GetType().GetProperty(name,Fields)!.GetValue(target);
+    static async Task InstallSession(object window,object session)
+    {
+        if(Get(window,"modelSessions") is IAsyncDisposable previous)await previous.DisposeAsync();
+        var typed=(Scout.SemanticEngineSession)session;bool first=true;
+        var owner=new InferenceSessionOwner<Scout.SemanticEngineOptions,Scout.SemanticEngineSession>(options=>
+        {
+            if(first){first=false;return typed;}
+            return (Scout.SemanticEngineSession)Call(window,"CreateModelSession",options)!;
+        },options=>options.Key);
+        await owner.GetAsync(typed.Options);
+        Set(window,"modelSessions",owner);
+    }
     static void Set(object target,string name,object value)=>target.GetType().GetField(name,Fields)!.SetValue(target,value);
     static object? Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,Fields)!.Invoke(target,args);
     static List<Hit> Hits(object target)=>((IEnumerable)Get(target,"visibleResults")!).Cast<object>().Select(x=>(Hit)x.GetType().GetProperty("Hit")!.GetValue(x)!).ToList();

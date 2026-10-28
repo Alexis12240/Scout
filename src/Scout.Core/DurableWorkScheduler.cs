@@ -1,0 +1,280 @@
+using Microsoft.Data.Sqlite;
+
+namespace Scout.Core;
+
+/// <summary>Predicted cost of a bounded work unit. Byte fields reserve Scout payload/I/O
+/// admission quanta, not physical disk traffic or model process memory.</summary>
+public sealed record WorkCostEstimate(double Milliseconds = 0, long MemoryBytes = 0, long VramBytes = 0,
+    long ReadBytes = 0, long WriteBytes = 0);
+public sealed record WorkBudget(int MaxConcurrent, long MemoryBytes, long VramBytes, long ReadBytes,
+    long WriteBytes, double EstimatedMilliseconds = double.MaxValue);
+public sealed record WorkScheduleOptions(string Family, int Priority = 0, WorkCostEstimate? Estimate = null);
+public sealed record ScheduledWork(string Id, string Source, string Stage, string Family, int Priority,
+    long QueuedAt, WorkCostEstimate Estimate, WorkBinding? Binding = null);
+
+/// <summary>Persisted priority, aging, cost learning and aggregate reservation admission.
+/// Side-store commits still belong to their owning stores and existing work fences.</summary>
+public sealed partial class DurableWorkGraph
+{
+    const long AgingMilliseconds = 5000;
+
+    void InitializeScheduling(SqliteConnection db)
+    {
+        using var tx = db.BeginTransaction();
+        Execute(db, """
+            CREATE TABLE IF NOT EXISTS work_schedule(
+              node TEXT PRIMARY KEY,family TEXT NOT NULL,priority INTEGER NOT NULL DEFAULT 0,
+              queued_at INTEGER NOT NULL,estimated_ms REAL NOT NULL DEFAULT 0,
+              memory_bytes INTEGER NOT NULL DEFAULT 0,vram_bytes INTEGER NOT NULL DEFAULT 0,
+              read_bytes INTEGER NOT NULL DEFAULT 0,write_bytes INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS work_cost_sample(
+              family TEXT PRIMARY KEY,milliseconds REAL NOT NULL,memory_bytes INTEGER NOT NULL,
+              vram_bytes INTEGER NOT NULL,read_bytes INTEGER NOT NULL,write_bytes INTEGER NOT NULL,samples INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS work_schedule_family ON work_schedule(family);
+            CREATE INDEX IF NOT EXISTS work_source_state ON work_node(source,state);
+            CREATE TABLE IF NOT EXISTS work_scheduler_meta(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS work_dispatch_order(source TEXT PRIMARY KEY,turn INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS work_dispatch_lane(id INTEGER PRIMARY KEY CHECK(id=1),route INTEGER NOT NULL,burst INTEGER NOT NULL);
+            """);
+        // Graphs are opened for individual documents. Scan legacy nodes only once,
+        // under the migration write transaction; Enqueue maintains subsequent rows.
+        if (Execute(db, "INSERT OR IGNORE INTO work_scheduler_meta VALUES('schedule-schema',1)") == 1)
+            Execute(db, "INSERT OR IGNORE INTO work_schedule(node,family,queued_at) SELECT id,stage,$now FROM work_node", ("$now", Now));
+        tx.Commit();
+    }
+
+    public void Schedule(string id, WorkScheduleOptions options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.Family);
+        if (options.Family.Length > 256 || options.Priority is < -1000 or > 1000)
+            throw new ArgumentOutOfRangeException(nameof(options));
+        var estimate = options.Estimate ?? new(); Validate(estimate);
+        using var db = Open(); using var tx = db.BeginTransaction();
+        int changed = Execute(db, """
+            INSERT INTO work_schedule(node,family,priority,queued_at,estimated_ms,memory_bytes,vram_bytes,read_bytes,write_bytes)
+            SELECT id,$family,$priority,$now,$ms,$memory,$vram,$read,$write FROM work_node WHERE id=$id
+            ON CONFLICT(node) DO UPDATE SET family=excluded.family,priority=excluded.priority,
+              estimated_ms=excluded.estimated_ms,memory_bytes=excluded.memory_bytes,vram_bytes=excluded.vram_bytes,
+              read_bytes=excluded.read_bytes,write_bytes=excluded.write_bytes
+            WHERE EXISTS(SELECT 1 FROM work_node n WHERE n.id=$id AND n.state!='running');
+            """, ("$id", id), ("$family", options.Family), ("$priority", options.Priority), ("$now", Now),
+            ("$ms", estimate.Milliseconds), ("$memory", estimate.MemoryBytes), ("$vram", estimate.VramBytes),
+            ("$read", estimate.ReadBytes), ("$write", estimate.WriteBytes));
+        if (changed == 0)
+        {
+            using var exists = db.CreateCommand(); exists.CommandText = "SELECT 1 FROM work_node WHERE id=$id";
+            exists.Parameters.AddWithValue("$id", id);
+            if (exists.ExecuteScalar() is null) throw new ArgumentException("El nodo de trabajo no existe.", nameof(id));
+        }
+        tx.Commit();
+    }
+
+    /// <summary>Read-only eligibility snapshot. ClaimScheduled/ClaimNext repeat admission
+    /// inside the SQLite write transaction, so this snapshot is not a reservation.</summary>
+    public IReadOnlyList<ScheduledWork> ReadyWork(WorkBudget budget, int limit = 100, CancellationToken token = default)
+        => ReadyWork(budget, null, limit, token);
+
+    /// <summary>Filter supported routes before taking the requested number of results.
+    /// The predicate must be read-only; this method is still an advisory snapshot.</summary>
+    public IReadOnlyList<ScheduledWork> ReadyWork(WorkBudget budget, Func<ScheduledWork, bool>? eligible,
+        int limit = 100, CancellationToken token = default)
+    {
+        Validate(budget); ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        token.ThrowIfCancellationRequested(); if (limit == 0) return [];
+        using var db = Open();
+        var active = ActiveReservation(db, token);
+        return Candidates(db, token).Where(work => Fits(budget, active, work.Estimate)
+            && (eligible is null || eligible(work))).Take(limit).ToArray();
+    }
+
+    /// <summary>Eligibility for the shared ordering queue, including work waiting
+    /// behind another domain's live reservation. Checks affordability of one unit;
+    /// ClaimScheduled remains the atomic aggregate admission authority.</summary>
+    public IReadOnlyList<ScheduledWork> DispatchCandidates(WorkBudget budget,Func<ScheduledWork,bool>? eligible=null,int limit=100,CancellationToken token=default)
+    {
+        Validate(budget);ArgumentOutOfRangeException.ThrowIfNegative(limit);token.ThrowIfCancellationRequested();if(limit==0)return [];
+        using var db=Open();var empty=(Count:0,Cost:new WorkCostEstimate());
+        return Candidates(db,token).Where(work=>Fits(budget,empty,work.Estimate)&&(eligible is null||eligible(work))).Take(limit).ToArray();
+    }
+
+    // Called only after a coordinator has released its claims. It rotates the
+    // remaining source units without changing IDs, priorities, retry deadlines,
+    // checkpoints or live reservations. A durable turn breaks same-clock ties.
+    internal bool RequeueSource(string source)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        using var db = Open(); using var tx = db.BeginTransaction();
+        int changed = Execute(db, """
+            UPDATE work_schedule SET queued_at=$now
+            WHERE node IN(SELECT id FROM work_node WHERE source=$source AND state IN('ready','retry'))
+              AND NOT EXISTS(SELECT 1 FROM work_node WHERE source=$source AND state='running' AND lease_until>=$now)
+            """, ("$source", source), ("$now", Now));
+        if (changed > 0)
+        {
+            Execute(db, """
+                INSERT INTO work_scheduler_meta(key,value) VALUES('dispatch-turn',1)
+                ON CONFLICT(key) DO UPDATE SET value=value+1;
+                INSERT INTO work_dispatch_order(source,turn)
+                SELECT $source,value FROM work_scheduler_meta WHERE key='dispatch-turn'
+                ON CONFLICT(source) DO UPDATE SET turn=excluded.turn;
+                """, ("$source", source));
+        }
+        tx.Commit(); return changed > 0;
+    }
+
+    internal (WorkDispatchRoute Route, int Burst)? DispatchLane()
+    {
+        using var db = Open(); using var command = db.CreateCommand();
+        command.CommandText = "SELECT route,burst FROM work_dispatch_lane WHERE id=1";
+        using var rows = command.ExecuteReader();
+        if (!rows.Read()) return null;
+        var route = (WorkDispatchRoute)rows.GetInt32(0);
+        return Enum.IsDefined(route) ? (route, rows.GetInt32(1)) : null;
+    }
+
+    internal void RecordDispatchRoute(WorkDispatchRoute route)
+    {
+        using var db = Open();
+        Execute(db, """
+            INSERT INTO work_dispatch_lane(id,route,burst) VALUES(1,$route,1)
+            ON CONFLICT(id) DO UPDATE SET
+              burst=CASE WHEN route=excluded.route THEN MIN(2,burst+1) ELSE 1 END,
+              route=excluded.route;
+            """, ("$route", (int)route));
+    }
+
+    public WorkLease? ClaimNext(WorkBudget budget, CancellationToken token = default)
+    {
+        Validate(budget); token.ThrowIfCancellationRequested();
+        using var db = Open(); using var tx = db.BeginTransaction();
+        var active = ActiveReservation(db, token);
+        var candidate = Candidates(db, token).FirstOrDefault(work => Fits(budget, active, work.Estimate));
+        token.ThrowIfCancellationRequested();
+        var lease = candidate is null ? null : ClaimCore(db, candidate.Id);
+        if (lease is not null) ReserveCost(db, lease.Id, candidate!.Estimate);
+        tx.Commit(); return lease;
+    }
+
+    public WorkLease? ClaimScheduled(string id, WorkBudget budget, CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id); Validate(budget); token.ThrowIfCancellationRequested();
+        using var db = Open(); using var tx = db.BeginTransaction();
+        var active = ActiveReservation(db, token);
+        var candidate = Candidates(db, token, id).SingleOrDefault();
+        token.ThrowIfCancellationRequested();
+        var lease = candidate is not null && Fits(budget, active, candidate.Estimate) ? ClaimCore(db, id) : null;
+        if (lease is not null) ReserveCost(db, lease.Id, candidate!.Estimate);
+        tx.Commit(); return lease;
+    }
+
+    static void ReserveCost(SqliteConnection db, string id, WorkCostEstimate estimate)
+    {
+        // Freeze the admitted prediction while this lease runs. Later family samples
+        // cannot shrink or enlarge a live reservation behind another claimant's back.
+        Execute(db, """
+            UPDATE work_schedule SET estimated_ms=$ms,memory_bytes=$memory,vram_bytes=$vram,read_bytes=$read,write_bytes=$write WHERE node=$id
+            """, ("$id", id), ("$ms", estimate.Milliseconds), ("$memory", estimate.MemoryBytes),
+            ("$vram", estimate.VramBytes), ("$read", estimate.ReadBytes), ("$write", estimate.WriteBytes));
+    }
+
+    public WorkCostEstimate? CostEstimate(string family)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(family);
+        using var db = Open(); using var command = db.CreateCommand();
+        command.CommandText = "SELECT milliseconds,memory_bytes,vram_bytes,read_bytes,write_bytes FROM work_cost_sample WHERE family=$family";
+        command.Parameters.AddWithValue("$family", family); using var rows = command.ExecuteReader();
+        return rows.Read() ? new(rows.GetDouble(0), rows.GetInt64(1), rows.GetInt64(2), rows.GetInt64(3), rows.GetInt64(4)) : null;
+    }
+
+    /// <summary>Update measured completed-unit costs. Time uses EWMA; byte predictions keep
+    /// the observed high-water mark, so a cheap sample cannot shrink another unit's quota.</summary>
+    public void RecordCost(string family, WorkCostEstimate observed, double alpha = .25)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(family); Validate(observed);
+        if (family.Length > 256 || !double.IsFinite(alpha) || alpha is <= 0 or > 1) throw new ArgumentOutOfRangeException(nameof(alpha));
+        using var db = Open(); Execute(db, """
+            INSERT INTO work_cost_sample VALUES($family,$ms,$memory,$vram,$read,$write,1)
+            ON CONFLICT(family) DO UPDATE SET milliseconds=$alpha*excluded.milliseconds+(1-$alpha)*milliseconds,
+              memory_bytes=MAX(memory_bytes,excluded.memory_bytes),vram_bytes=MAX(vram_bytes,excluded.vram_bytes),
+              read_bytes=MAX(read_bytes,excluded.read_bytes),write_bytes=MAX(write_bytes,excluded.write_bytes),samples=samples+1;
+            """, ("$family", family), ("$ms", observed.Milliseconds), ("$memory", observed.MemoryBytes), ("$vram", observed.VramBytes),
+            ("$read", observed.ReadBytes), ("$write", observed.WriteBytes), ("$alpha", alpha));
+    }
+
+    IEnumerable<ScheduledWork> Candidates(SqliteConnection db, CancellationToken token, string? id = null)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT n.id,n.source,n.stage,s.family,s.priority,s.queued_at,
+              COALESCE(c.milliseconds,s.estimated_ms),MAX(s.memory_bytes,COALESCE(c.memory_bytes,0)),
+              MAX(s.vram_bytes,COALESCE(c.vram_bytes,0)),MAX(s.read_bytes,COALESCE(c.read_bytes,0)),MAX(s.write_bytes,COALESCE(c.write_bytes,0)),
+              b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document
+            FROM work_node n JOIN work_schedule s ON s.node=n.id
+            LEFT JOIN work_cost_sample c ON c.family=s.family LEFT JOIN work_source b ON b.source=n.source
+            LEFT JOIN work_dispatch_order o ON o.source=n.source
+            WHERE ($id IS NULL OR n.id=$id)
+              AND ((n.state IN ('ready','retry') AND n.retry_at<=$now) OR (n.state='running' AND n.lease_until<$now))
+              AND NOT EXISTS(SELECT 1 FROM work_edge e LEFT JOIN work_node d ON d.id=e.dependency
+                WHERE e.node=n.id AND (d.state IS NULL OR d.state!='completed'))
+            ORDER BY s.priority + MAX(0,($now-s.queued_at)/$aging) DESC,COALESCE(o.turn,0),s.queued_at,n.id;
+            """;
+        command.Parameters.AddWithValue("$id", (object?)id ?? DBNull.Value); command.Parameters.AddWithValue("$now", Now);
+        command.Parameters.AddWithValue("$aging", AgingMilliseconds);
+        using var registration = token.Register(command.Cancel); using var rows = command.ExecuteReader();
+        while (rows.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            WorkBinding? binding = null;
+            if (!rows.IsDBNull(11))
+            {
+                string serialized = rows.GetString(18);
+                var document = serialized.Length > 0 ? System.Text.Json.JsonSerializer.Deserialize<IndexedDocument>(serialized)!
+                    : new(rows.GetString(11), rows.GetString(12), rows.GetString(13), rows.GetInt64(14), rows.GetInt64(15), RevisionEpoch: rows.GetInt32(16));
+                binding = new(rows.GetString(1), document, rows.GetString(17));
+            }
+            yield return new(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt32(4), rows.GetInt64(5),
+                new(rows.GetDouble(6), rows.GetInt64(7), rows.GetInt64(8), rows.GetInt64(9), rows.GetInt64(10)), binding);
+        }
+    }
+
+    (int Count, WorkCostEstimate Cost) ActiveReservation(SqliteConnection db, CancellationToken token)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT s.estimated_ms,s.memory_bytes,s.vram_bytes,s.read_bytes,s.write_bytes
+            FROM work_node n JOIN work_schedule s ON s.node=n.id WHERE n.state='running' AND n.lease_until>=$now
+            """;
+        command.Parameters.AddWithValue("$now", Now);
+        using var registration = token.Register(command.Cancel); using var rows = command.ExecuteReader();
+        int count = 0; double milliseconds = 0; long memory = 0, vram = 0, read = 0, write = 0;
+        while (rows.Read())
+        {
+            token.ThrowIfCancellationRequested(); count++;
+            milliseconds = Math.Min(double.MaxValue, milliseconds + rows.GetDouble(0));
+            memory = Add(memory, rows.GetInt64(1)); vram = Add(vram, rows.GetInt64(2));
+            read = Add(read, rows.GetInt64(3)); write = Add(write, rows.GetInt64(4));
+        }
+        return (count, new(milliseconds, memory, vram, read, write));
+    }
+
+    static long Add(long left, long right) => left > long.MaxValue - right ? long.MaxValue : left + right;
+    static bool Fits(WorkBudget budget, (int Count, WorkCostEstimate Cost) active, WorkCostEstimate estimate)
+        => active.Count < budget.MaxConcurrent && estimate.Milliseconds <= budget.EstimatedMilliseconds - active.Cost.Milliseconds
+        && estimate.MemoryBytes <= budget.MemoryBytes - active.Cost.MemoryBytes && estimate.VramBytes <= budget.VramBytes - active.Cost.VramBytes
+        && estimate.ReadBytes <= budget.ReadBytes - active.Cost.ReadBytes && estimate.WriteBytes <= budget.WriteBytes - active.Cost.WriteBytes;
+    internal static void Validate(WorkCostEstimate estimate)
+    {
+        ArgumentNullException.ThrowIfNull(estimate);
+        if (!double.IsFinite(estimate.Milliseconds) || estimate.Milliseconds < 0 || estimate.MemoryBytes < 0 || estimate.VramBytes < 0
+            || estimate.ReadBytes < 0 || estimate.WriteBytes < 0) throw new ArgumentOutOfRangeException(nameof(estimate));
+    }
+    internal static void Validate(WorkBudget budget)
+    {
+        ArgumentNullException.ThrowIfNull(budget);
+        if (budget.MaxConcurrent < 0 || !double.IsFinite(budget.EstimatedMilliseconds) || budget.EstimatedMilliseconds < 0
+            || budget.MemoryBytes < 0 || budget.VramBytes < 0 || budget.ReadBytes < 0 || budget.WriteBytes < 0)
+            throw new ArgumentOutOfRangeException(nameof(budget));
+    }
+}

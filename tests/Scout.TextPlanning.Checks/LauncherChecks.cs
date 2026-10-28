@@ -1,0 +1,28 @@
+using Scout.Core;
+
+static class LauncherChecks
+{
+    public static void Run(Action<bool,string> check)
+    {
+        Favorite[] favorites=[new("prefix","First","one","App",Alias:"go now"),new("exact","Second","two","App",Alias:"go")];
+        check(LauncherSelection.Favorites(favorites,"go").Select(f=>f.Id).SequenceEqual(new[]{"exact","prefix"}),"Core launcher keeps exact aliases ahead of matching favorite prefixes");
+        check(LauncherSelection.Favorites(favorites,"").Count==2,"empty launcher query keeps every pinned favorite");
+        UsageItem[] suggestions=[new("Needle report","one","Archivo","",3,DateTime.UtcNow),new("Other","two","App","",3,DateTime.UtcNow)];
+        check(LauncherSelection.Suggestions(suggestions,"needle").Select(s=>s.Target).SequenceEqual(new[]{"one"}),"automatic favorite text filtering stays in Core without launching a target");
+        var apps=Enumerable.Range(0,70).Select(i=>new Hit("Application "+i.ToString("D2"),"app-"+i,"","","App")).ToArray();
+        var uses=new Dictionary<string,int>();
+        var initial=LauncherSelection.Applications(apps,"","Todo",uses,[apps[^1].Path]);
+        check(initial.Count==7&&initial[0].Path==apps[^1].Path,"Core application selection preserves recent-use promotion and the seven-item empty launcher cap");
+        check(LauncherSelection.Applications(apps,"","Apps",uses,[]).Count==60,"Apps mode retains its sixty-item cap");
+        check(LauncherSelection.Applications(apps,"application","Todo",uses,[]).Count==10,"typed launcher query retains its ten-application cap");
+        Hit[] shells=[new("PowerShell 7","pwsh","","","App"),new("Windows PowerShell","powershell","","","App")];
+        check(LauncherSelection.Applications(shells,"pwsh","Apps",uses,[])[0].Path=="pwsh","PowerShell seven alias behavior survives UI policy extraction");
+        check(LauncherSelection.Applications(apps,"","Archivos",uses,[]).Count==0,"application metadata cannot enter a documents-only search mode");
+        var activity=new LauncherActivity(false,false,false,false,false,false,"Equilibrado");
+        check(LauncherSelection.Commands("","Todo",false,activity,uses).Select(c=>c.Id).SequenceEqual(new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}),"Core launcher preserves the exact five default command shortcuts and their order");
+        var busy=activity with{Indexing=true};
+        check(!LauncherSelection.Commands("indexar","Sistema",false,busy,uses).Any(c=>c.Id=="scout-index"),"command availability respects active indexing through a typed state snapshot");
+        check(LauncherSelection.Commands("equilibrado","Sistema",false,activity,uses).Any(c=>c.Id=="scout-mode-balanced"&&c.Detail.StartsWith("Seleccionado")),"selected engine-mode annotation remains attached to its command metadata");
+        check(LauncherSelection.Commands("","Apps",false,activity,uses).Count==0,"command selection respects the requested mode without calling WPF actions");
+    }
+}

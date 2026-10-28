@@ -1,0 +1,31 @@
+PASS click without a successful open never records query preferences
+PASS successful authorized file open stores one revision-bound local preference
+PASS first preference makes a small adjacent promotion without replacing retrieval rank wholesale
+PASS normalization equates casing and whitespace while keeping one explicit query intent
+PASS selection does not promote the file for an unrelated query
+PASS a remembered path absent from current eligible hits is never inserted
+PASS even repeated selections cannot promote by more than two positions
+PASS learned preference never crosses an exact-name result
+PASS verified lexical phrase remains an immovable evidence barrier
+PASS complete meaningful query evidence cannot be displaced by local preferences
+PASS reranking preserves duplicate input multiplicities rather than inventing or dropping results
+PASS current exclusion blocks learning even if caller reports a successful earlier open
+PASS excluded stale selections cannot influence even a caller-provided candidate list
+PASS same-size same-date epoch change rejects preference belonging to an obsolete source revision
+PASS opening the newly verified revision can establish its own preference
+PASS a mismatched physical instance cannot inherit a preference through its reused path
+PASS catalogue scopes cannot read or forget another catalogue's learned associations
+PASS recreated catalogue does not inherit preferences from a prior catalogue at the same database path
+PASS normalization preserves meaningful accents instead of learning across different Spanish words
+PASS forget query removes only its normalized association atomically
+PASS weak learned preferences decay naturally instead of persisting as permanent ranking overrides
+PASS expired query preferences are removed by explicit retention maintenance
+PASS one query retains at most eight associations
+PASS global retention limits private history across distinct queries
+PASS bounded pruning retains the newest selections deterministically
+PASS failed affinity transaction preserves existing preferences without reporting false success
+PASS later affinity transaction can recover after storage failure
+PASS unbounded empty or control-character queries are not persisted
+PASS cancelled selection cannot mutate local query history
+PASS clear forgets all query history without touching catalogue files or documents
+30 query-affinity checks passed; temporary SQLite only, no model or Windows acceptance.

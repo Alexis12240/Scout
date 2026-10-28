@@ -10,8 +10,23 @@ namespace Scout.Core;
 public static class ContentReader
 {
     // The Windows application installs optional local capabilities. Core remains usable without them.
-    public static Func<string, CancellationToken, ContentExtraction?>? MediaReader { get; set; }
-    public static Func<string, int>? MediaVersion { get; set; }
+    static readonly object mediaGate = new();
+    static Func<string, CancellationToken, ContentExtraction?>? mediaReader;
+    static Func<string, int>? mediaVersion;
+    public static Func<string, CancellationToken, ContentExtraction?>? MediaReader
+    { get { lock(mediaGate)return mediaReader; } set { lock(mediaGate)mediaReader=value; } }
+    public static Func<string, int>? MediaVersion
+    { get { lock(mediaGate)return mediaVersion; } set { lock(mediaGate)mediaVersion=value; } }
+    public static void ConfigureMedia(Func<string,CancellationToken,ContentExtraction?>? reader,Func<string,int>? version)
+    { lock(mediaGate){mediaReader=reader;mediaVersion=version;} }
+    public static ContentReaderSnapshot Capture()
+    {
+        lock(mediaGate)
+        {
+            var reader=mediaReader;var version=mediaVersion;
+            return new((path,token)=>ReadDetailed(path,reader,version,token),path=>CurrentVersion(path,version));
+        }
+    }
     public const long MaxFileBytes = 25 * 1024 * 1024;
     public const int MaxTextChars = 500_000;
     public const int MaxPdfPages = 500;
@@ -19,17 +34,20 @@ public static class ContentReader
     { ".txt", ".md", ".csv", ".log", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".c", ".h", ".cpp", ".hpp", ".cs", ".py", ".m", ".ps1", ".bat", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".sql", ".ino", ".tex", ".rst", ".rs", ".go", ".java", ".kt", ".swift", ".rb", ".php", ".vue", ".svelte", ".ipynb", ".sh" };
     // Retain the PDF extraction identity introduced by local-16. HTML changes
     // invalidate only that format, not all text or every existing embedding.
-    public static int CurrentVersion(string path)
+    public static int CurrentVersion(string path)=>Capture().Version(path);
+    static int CurrentVersion(string path,Func<string,int>? mediaVersion)
     {
         if ((MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path) || Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            && MediaVersion is { } media && media(path) is > 0 and var version) return version;
+            && mediaVersion is { } media && media(path) is > 0 and var version) return version;
         return Path.GetExtension(path).ToLowerInvariant() switch
         { ".pdf" => 1, ".html" or ".htm" => 2, _ => 0 };
     }
 
     public static string Read(string path) => ReadDetailed(path).Text;
 
-    public static ContentExtraction ReadDetailed(string path, CancellationToken token = default)
+    public static ContentExtraction ReadDetailed(string path, CancellationToken token = default)=>Capture().Read(path,token);
+    static ContentExtraction ReadDetailed(string path,Func<string,CancellationToken,ContentExtraction?>? optionalReader,
+        Func<string,int>? optionalVersion,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var file = new FileInfo(path);
@@ -37,7 +55,7 @@ public static class ContentReader
         string profile = extension switch { ".pdf" => "pdf-geometric-v1", ".html" or ".htm" => "html-passive-v2", ".docx" or ".odt" => "office-xml-v0", _ => "text-utf8-bom-v0" };
         // A digital PDF stays at its native text profile when OCR is configured.
         // The optional OCR fallback returns its own distinct media version.
-        int version = extension == ".pdf" ? 1 : CurrentVersion(path);
+        int version = extension == ".pdf" ? 1 : CurrentVersion(path,optionalVersion);
         ContentExtraction Empty(ExtractionCoverage coverage, string reason) => new("", profile, version, coverage, reason, []);
         ContentExtraction Text(string text, string kind, bool partial, string reason = "")
         {
@@ -129,7 +147,7 @@ public static class ContentReader
             token.ThrowIfCancellationRequested();
             // Native text wins. OCR fallback is limited to PDFs with no recovered text;
             // mixed digital/scanned pages remain explicitly outside this first adapter.
-            if (!hasText && MediaReader is { } ocr && ocr(path, token) is { } recognized)
+            if (!hasText && optionalReader is { } ocr && ocr(path, token) is { } recognized)
                 return recognized;
             return new(output.ToString(), profile, version,
                 charLimit || pageLimit ? ExtractionCoverage.Partial : hasText ? ExtractionCoverage.Complete : ExtractionCoverage.Empty,
@@ -151,8 +169,20 @@ public static class ContentReader
             if (partial && char.IsHighSurrogate(output[end - 1])) end--;
             return Text(output[..end], "office_document", partial, partial ? "char_limit" : "");
         }
-        if ((MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path)) && MediaReader is { } mediaReader && mediaReader(path, token) is { } mediaResult)
+        if ((MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path)) && optionalReader is { } mediaReader && mediaReader(path, token) is { } mediaResult)
             return mediaResult;
         return Empty(ExtractionCoverage.Unsupported, "format_unsupported"); // Names remain discoverable.
     }
+}
+
+/// <summary>Immutable extractor/version pair captured for one catalog pass. Delegates
+/// must themselves capture immutable options; the Windows adapter supplies a frozen clone.</summary>
+public sealed class ContentReaderSnapshot
+{
+    readonly Func<string,CancellationToken,ContentExtraction> read;
+    readonly Func<string,int> version;
+    public ContentReaderSnapshot(Func<string,CancellationToken,ContentExtraction> read,Func<string,int> version)
+    { ArgumentNullException.ThrowIfNull(read);ArgumentNullException.ThrowIfNull(version);this.read=read;this.version=version; }
+    public ContentExtraction Read(string path,CancellationToken token=default)=>read(path,token);
+    public int Version(string path)=>version(path);
 }

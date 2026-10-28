@@ -1,0 +1,52 @@
+PASS own catalog names and FTS work in a Core-only process without Windows Search or a model
+PASS text candidates are keyset-paged rather than retaining every document body
+PASS documents-only scope and catalog access apply before exposing planning candidates
+PASS shared scope policy preserves all-content and documents-only behavior
+PASS Core planner reconciles published text and prepares all remaining metadata pages
+PASS route publication and fragment estimates describe pending work only
+PASS planning performs no inference or speculative vector publication
+PASS all-content planning preserves code eligibility as well as documents
+PASS cancellation after a prepared page leaves durable checkpoints but no partially published text routes
+PASS cancelled planning drains its actual ordering turns before returning
+PASS cancelled preparation can replay under the same immutable profiles
+PASS conflicting handler registration cannot expose a prefix of newly prepared text routes
+PASS real Core planner selector text executor and processor publish without any App source links
+PASS bounded Core pass encodes only its admitted documents and schedules the remaining plan
+PASS Core execution isolates a model timeout while preserving the queued source
+PASS Core activity policy protects queries debounce and the typing grace
+PASS cooperative pause yields through the Core gate without a model or UI thread
+PASS Core owns exclusive pause and suspend activity modes
+PASS activity wait remains cancellable while a foreground query is active
+PASS paged reconciliation removes all confirmed orphans across multiple published and pending pages
+PASS catalogue membership retains vectors and checkpoints even for currently excluded sources
+PASS unchanged reconciliation skips enumeration rather than allocating another catalogue snapshot
+PASS one source deletion reconciles only its published and pending records through durable path deltas
+PASS epoch delta removes stale checkpoints while retaining published vectors for guarded input reuse
+PASS overflowed source delta ring forces a safe full scan and keeps the journal bounded
+PASS recreated source generation cannot reuse an earlier reconciliation receipt
+PASS reconciliation joins shared ordering before mutating its next bounded page
+PASS cancelled reconciliation retains its uncommitted page and never releases another owner's turn
+PASS reconciliation resumes safely after ordering cancellation
+PASS a replacement publication with the same signature survives a reconciliation page captured before its commit
+PASS deferred reconciliation is never cached as complete and rechecks the newer state on the next pass
+PASS pooled sidecar connections detach the prior catalogue before reconciling against another source
+PASS paged relocation preserves exact completed and pending vector reuse beyond the first 128 candidates
+PASS hard-link alternatives and competing histories outside the page prevent ambiguous relocation
+PASS reconciliation retains move-source vectors while their destination is still unavailable or awaiting extraction
+PASS target deletion expands its delta to missing aliases so retained move sources do not become permanent orphans
+PASS repeated rename reuses surviving vectors despite earlier missing histories without derived input
+PASS paged relocation and reconciliation leave no shared turn active at rest
+PASS Core launcher keeps exact aliases ahead of matching favorite prefixes
+PASS empty launcher query keeps every pinned favorite
+PASS automatic favorite text filtering stays in Core without launching a target
+PASS Core application selection preserves recent-use promotion and the seven-item empty launcher cap
+PASS Apps mode retains its sixty-item cap
+PASS typed launcher query retains its ten-application cap
+PASS PowerShell seven alias behavior survives UI policy extraction
+PASS application metadata cannot enter a documents-only search mode
+PASS Core launcher preserves the exact five default command shortcuts and their order
+PASS command availability respects active indexing through a typed state snapshot
+PASS selected engine-mode annotation remains attached to its command metadata
+PASS command selection respects the requested mode without calling WPF actions
+PASS Core resource session persists payload metrics and drains to Ended before the queue closes
+51 Core text planning checks passed; no WPF model Windows Search or native NTFS acceptance.

@@ -1,0 +1,77 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+
+namespace Scout.Setup;
+
+internal sealed record SetupArguments(string ManifestPath,string Destination)
+{
+    internal static SetupArguments Parse(string[] args)
+    {
+        string payload=Path.Combine(AppContext.BaseDirectory,"payload"),destination=null;
+        for(int i=0;i<args.Length;i++)
+        {
+            if(args[i] is not ("--payload" or "--destination")||i+1>=args.Length)throw new ArgumentException("Uso: Scout.Setup.exe [--payload carpeta-o-scout-package.json] [--destination carpeta]");
+            string name=args[i++];if(name=="--payload")payload=args[i];else destination=args[i];
+        }
+        string full=Path.GetFullPath(payload);
+        string manifest=Directory.Exists(full)?Path.Combine(full,"scout-package.json"):full;
+        if(destination is null)
+        {
+            destination=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout");
+            if(Directory.Exists(destination)&&Directory.GetFileSystemEntries(destination).Length>0&&!File.Exists(Path.Combine(destination,".scout-installation.json")))
+                destination=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native");
+        }
+        return new(manifest,Path.GetFullPath(destination));
+    }
+}
+
+internal static class Program
+{
+    static bool brandLoaded;
+    [STAThread]
+    static int Main(string[] args)
+    {
+        AssetLifetime assets=null;
+        try
+        {
+            var options=SetupArguments.Parse(args);
+            assets=new AssetLifetime();assets.Prepare();
+            var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
+            ScoutTheme.RefreshFromWindows();
+            var window=LoadWindow("ScoutInstaller.xaml");
+            var area=SystemParameters.WorkArea;
+            window.Width=Math.Min(1080,Math.Max(320,area.Width-48));window.Height=Math.Min(690,Math.Max(280,area.Height-48));
+            window.MinWidth=Math.Min(720,window.Width);window.MinHeight=Math.Min(440,window.Height);
+            window.FontFamily=assets.LoadInter();
+            using var controller=new InstallerController(window,options);
+            app.Run(window);return 0;
+        }
+        catch(Exception error)
+        {
+            MessageBox.Show("No se pudo iniciar Scout Setup.\n\n"+error.Message,"Scout — Instalación",MessageBoxButton.OK,MessageBoxImage.Error);return 1;
+        }
+        finally
+        {
+            try{assets?.Dispose();}
+            catch(Exception error){MessageBox.Show("No se pudo retirar la carpeta temporal de fuentes. Esto no revierte una instalación confirmada.\n"+error.Message,"Scout — Limpieza pendiente",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        }
+    }
+    internal static Window LoadWindow(string name)
+    {
+        if(!brandLoaded)
+        {
+            using var brand=OpenResource("ScoutBrand.xaml");
+            Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(brand));brandLoaded=true;
+        }
+        using var stream=OpenResource(name);var window=(Window)System.Windows.Markup.XamlReader.Load(stream);
+        window.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(window);return window;
+    }
+    internal static Stream OpenResource(string file)
+    {
+        foreach(string name in Assembly.GetExecutingAssembly().GetManifestResourceNames())
+            if(name.Equals(file,StringComparison.OrdinalIgnoreCase)||name.EndsWith("."+file,StringComparison.OrdinalIgnoreCase))return Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
+        throw new FileNotFoundException("No está empaquetado el recurso "+file);
+    }
+}

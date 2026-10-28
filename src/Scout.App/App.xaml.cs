@@ -34,6 +34,15 @@ public partial class App : Application
         if (!created) { activation.Set();Shutdown();return; }
         try
         {
+            // Setup records only the fact that its NTFS authorization was already
+            // attempted. Existing preferences are written by Scout under its own
+            // single-instance mutex, never concurrently patched by the installer.
+            if(Array.IndexOf(e.Args,"--ntfs-preparation-attempted")>=0||Scout.Core.NtfsPreparationReceipt.WasAttempted(System.IO.Path.Combine(Scout.Core.ScoutSettings.DataDirectory,"ntfs-preparation.json")))
+            {
+                var preferences=Scout.Core.ScoutSettings.Load();
+                if(!preferences.NtfsRuntimeAuthorizationAttempted)
+                {preferences.NtfsRuntimeAuthorizationAttempted=true;preferences.Save();}
+            }
             var window = new MainWindow();
             // Optional ordinary taskbar window for accessibility/desktop inspection.
             if(Array.IndexOf(e.Args,"--show-in-taskbar")>=0)window.ShowInTaskbar=true;

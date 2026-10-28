@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.Setup.Core/Scout.Setup.Core.csproj (in 205 ms).
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.Setup/Scout.Setup.csproj (in 214 ms).
+  Scout.Setup.Core -> /workspace/Scout/Scout/Fuentes/src/Scout.Setup.Core/bin/Release/net10.0/Scout.Setup.Core.dll
+  Scout.Setup -> /workspace/Scout/Scout/Fuentes/src/Scout.Setup/bin/Release/net10.0-windows10.0.19041.0/win-x64/Scout.Setup.dll
+  Scout.Setup -> /workspace/scout-product-candidate-20261027/setup/

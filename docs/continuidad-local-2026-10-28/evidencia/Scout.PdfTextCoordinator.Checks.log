@@ -1,0 +1,45 @@
+PASS foreground batch confirms its page/FTS checkpoint through the core owner
+PASS coordinator exposes real persisted partial coverage
+PASS confirmed native page text is searchable through real FTS
+PASS new coordinator resumes at the durable page offset
+PASS completed text snapshot does not reopen its native reader
+PASS bounded PDF mailbox rejects overflow without discarding saved progress
+PASS health snapshot distinguishes active and queued batches
+PASS cancelled queued request never reaches native IO
+PASS only admitted live work reaches the physical reader
+PASS close waits for a cancellation-insensitive physical reader to leave
+PASS closing coordinator rejects new PDF batches
+PASS close cannot publish a late native response
+PASS closed batch leaves its unconfirmed pages absent
+PASS reader failure propagates without replacing preceding pages
+PASS failed current batch preserves checkpoint and records durable retry delay
+PASS health and retry record failure class without private exception content
+PASS explicit retry can finish an interrupted PDF without losing pages
+PASS changed source revision refuses late PDF text
+PASS stale response cannot claim page coverage
+PASS new source revision restarts at its own first page
+PASS metadata lane stays available while PDF text extraction waits
+PASS folder revocation waits for the old PDF reader to physically drain
+PASS superseded catalog generation cancels its PDF batch
+PASS revoked scope publishes no late pages under the new access policy
+PASS excluded PDF sources are filtered before native IO
+PASS malformed or excessive native batch cannot advance PDF text 25
+PASS rejected native response retains no false page count 26
+PASS malformed or excessive native batch cannot advance PDF text 27
+PASS rejected native response retains no false page count 28
+PASS malformed or excessive native batch cannot advance PDF text 29
+PASS rejected native response retains no false page count 30
+PASS PDF maintenance enumerates metadata in bounded keyset pages
+PASS completed 128-file prefix keeps background continuation awake for the next page
+PASS completed prefix advances the durable selection cursor without reopening files
+PASS pending PDF beyond the first 128 entries receives its own text turn
+PASS restart preserves cursor and wraps only after reaching catalog end
+PASS restart does not reread completed pages in the wrapped catalog
+PASS legacy selection API still supports unseen-document preference
+PASS durable cursor gives an earlier partial PDF its turn before newly arrived sources
+PASS new PDF receives the following turn without starving existing partial work
+PASS background PDF continuation waits for ordering before entering its text mailbox
+PASS foreground media owner can extract text while background waits for the same shared capacity
+PASS blocked background PDF ordering preserves the metadata lane
+PASS cancelled background request releases only its waiting turn
+44 PDF text coordinator checks passed; native process execution remains a Windows acceptance requirement.

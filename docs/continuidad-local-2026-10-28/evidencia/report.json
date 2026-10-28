@@ -1,0 +1,255 @@
+{
+  "CapturedAt": "2026-10-28T04:48:58.682909+00:00",
+  "SourceSha256": "8ce6e436cc7a7ea7bf4a85f48426cfd4230d86b27024814879c231604910d305",
+  "Platform": "Linux-6.18.55-x86_64-with-glibc2.41",
+  "Python": "3.12.14",
+  "Dotnet": "10.0.402",
+  "NativeCrossBuild": null,
+  "Checks": [
+    {
+      "Name": "runtime-python",
+      "ExitCode": 0,
+      "Seconds": 0.165,
+      "Log": "runtime-python.log"
+    },
+    {
+      "Name": "Scout.Calculator.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.499,
+      "Log": "Scout.Calculator.Checks.log"
+    },
+    {
+      "Name": "Scout.Actions.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.028,
+      "Log": "Scout.Actions.Checks.log"
+    },
+    {
+      "Name": "Scout.Filters.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.332,
+      "Log": "Scout.Filters.Checks.log"
+    },
+    {
+      "Name": "Scout.QueryAffinity.Checks",
+      "ExitCode": 0,
+      "Seconds": 5.059,
+      "Log": "Scout.QueryAffinity.Checks.log"
+    },
+    {
+      "Name": "Scout.DocumentInspection.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.934,
+      "Log": "Scout.DocumentInspection.Checks.log"
+    },
+    {
+      "Name": "Scout.Setup.Checks",
+      "ExitCode": 0,
+      "Seconds": 4.345,
+      "Log": "Scout.Setup.Checks.log"
+    },
+    {
+      "Name": "Scout.Distribution.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.03,
+      "Log": "Scout.Distribution.Checks.log"
+    },
+    {
+      "Name": "Scout.Engine.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.204,
+      "Log": "Scout.Engine.Checks.log"
+    },
+    {
+      "Name": "Scout.Hybrid.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.804,
+      "Log": "Scout.Hybrid.Checks.log"
+    },
+    {
+      "Name": "Scout.Retrieval.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.602,
+      "Log": "Scout.Retrieval.Checks.log"
+    },
+    {
+      "Name": "Scout.Documents.Checks",
+      "ExitCode": 0,
+      "Seconds": 6.063,
+      "Log": "Scout.Documents.Checks.log"
+    },
+    {
+      "Name": "Scout.Batch.Checks",
+      "ExitCode": 0,
+      "Seconds": 1.935,
+      "Log": "Scout.Batch.Checks.log"
+    },
+    {
+      "Name": "Scout.TextPlanning.Checks",
+      "ExitCode": 0,
+      "Seconds": 31.844,
+      "Log": "Scout.TextPlanning.Checks.log"
+    },
+    {
+      "Name": "Scout.Scheduling.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.039,
+      "Log": "Scout.Scheduling.Checks.log"
+    },
+    {
+      "Name": "Scout.Orchestration.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.024,
+      "Log": "Scout.Orchestration.Checks.log"
+    },
+    {
+      "Name": "Scout.SearchCoordinator.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.493,
+      "Log": "Scout.SearchCoordinator.Checks.log"
+    },
+    {
+      "Name": "Scout.Catalog.Checks",
+      "ExitCode": 0,
+      "Seconds": 1.985,
+      "Log": "Scout.Catalog.Checks.log"
+    },
+    {
+      "Name": "Scout.NativePriority.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.538,
+      "Log": "Scout.NativePriority.Checks.log"
+    },
+    {
+      "Name": "Scout.Maintenance.Checks",
+      "ExitCode": 0,
+      "Seconds": 29.43,
+      "Log": "Scout.Maintenance.Checks.log"
+    },
+    {
+      "Name": "Scout.Health.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.326,
+      "Log": "Scout.Health.Checks.log"
+    },
+    {
+      "Name": "Scout.Proof.Checks",
+      "ExitCode": 0,
+      "Seconds": 1.977,
+      "Log": "Scout.Proof.Checks.log"
+    },
+    {
+      "Name": "Scout.Hash.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.075,
+      "Log": "Scout.Hash.Checks.log"
+    },
+    {
+      "Name": "Scout.Timeline.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.424,
+      "Log": "Scout.Timeline.Checks.log"
+    },
+    {
+      "Name": "Scout.PdfProcessor.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.624,
+      "Log": "Scout.PdfProcessor.Checks.log"
+    },
+    {
+      "Name": "Scout.PdfTextCoordinator.Checks",
+      "ExitCode": 0,
+      "Seconds": 2.979,
+      "Log": "Scout.PdfTextCoordinator.Checks.log"
+    },
+    {
+      "Name": "Scout.MediaPlanning.Checks",
+      "ExitCode": 0,
+      "Seconds": 22.092,
+      "Log": "Scout.MediaPlanning.Checks.log"
+    },
+    {
+      "Name": "Scout.MediaExecution.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.84,
+      "Log": "Scout.MediaExecution.Checks.log"
+    },
+    {
+      "Name": "Scout.Extraction.Checks",
+      "ExitCode": 0,
+      "Seconds": 33.679,
+      "Log": "Scout.Extraction.Checks.log"
+    },
+    {
+      "Name": "Scout.Recovery.Checks",
+      "ExitCode": 0,
+      "Seconds": 1.823,
+      "Log": "Scout.Recovery.Checks.log"
+    },
+    {
+      "Name": "Scout.Backend.Checks",
+      "ExitCode": 0,
+      "Seconds": 3.633,
+      "Log": "Scout.Backend.Checks.log"
+    },
+    {
+      "Name": "Scout.Pipeline.Checks",
+      "ExitCode": 0,
+      "Seconds": 1.925,
+      "Log": "Scout.Pipeline.Checks.log"
+    },
+    {
+      "Name": "setup-panel-build",
+      "ExitCode": 0,
+      "Seconds": 1.57,
+      "Log": "setup-panel-build.log"
+    },
+    {
+      "Name": "package-tool-build",
+      "ExitCode": 0,
+      "Seconds": 1.474,
+      "Log": "package-tool-build.log"
+    },
+    {
+      "Name": "ntfs-component-build",
+      "ExitCode": 0,
+      "Seconds": 1.678,
+      "Log": "ntfs-component-build.log"
+    },
+    {
+      "Name": "app-build",
+      "ExitCode": 0,
+      "Seconds": 1.929,
+      "Log": "app-build.log"
+    },
+    {
+      "Name": "multimodal-build",
+      "ExitCode": 0,
+      "Seconds": 2.237,
+      "Log": "multimodal-build.log"
+    },
+    {
+      "Name": "navigation-build",
+      "ExitCode": 0,
+      "Seconds": 1.651,
+      "Log": "navigation-build.log"
+    },
+    {
+      "Name": "startup-build",
+      "ExitCode": 0,
+      "Seconds": 3.046,
+      "Log": "startup-build.log"
+    }
+  ],
+  "Limits": [
+    "Synthetic temporary corpora; no personal library, GGUF inference or GPU acceptance.",
+    "Windows app and multimedia projects are compiled only; no WPF screen is executed.",
+    "Backend.Checks explicitly runs --managed-only: its native decoder and live NTFS probe are excluded, not passed.",
+    "Live NTFS/USN, native content identity and visual acceptance require Windows; installation is outside this implementation stage.",
+    "The CORE01 integration suite is excluded: its strong identity assertion requires Windows and also fails on the original snapshot under Linux."
+  ],
+  "EndingSourceSha256": "8ce6e436cc7a7ea7bf4a85f48426cfd4230d86b27024814879c231604910d305",
+  "SourceUnchangedDuringValidation": true,
+  "PortableChecksPassed": true,
+  "CORE01Accepted": false
+}

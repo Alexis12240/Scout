@@ -1,0 +1,56 @@
+PASS planner captures mutable preferences before asynchronous preparation
+PASS runtime adapters cannot mutate the plan's captured options
+PASS PDF and timeline keep their existing versioned work-profile identities
+PASS multimedia candidates are keyset-paged without loading all document bodies
+PASS documents-only scope preserves PDF eligibility and excludes image/audio/video
+PASS current-state lookup returns only requested source metadata
+PASS fixture simulates sidecar commit before durable media receipt
+PASS core planner accounts current, pending, empty and multi-page media catalog
+PASS successful preparation atomically adds media routes while preserving text handlers
+PASS planner reconciles committed sidecar after a missing graph receipt
+PASS production media planning repairs the job receipt as well as graph publication without inference
+PASS planning never decodes media or rewrites persisted vectors
+PASS zero-byte source is durably excluded without inference
+PASS legacy image-dimension retry is rearmed by the core planner
+PASS dispatcher reads a real media binding with the captured work profile
+PASS documents-only planning preserves partially covered PDF as pending
+PASS planning retains partial PDF checkpoint
+PASS cancellation after a catalog page aborts routing publication
+PASS cancelled plan preserves existing routes and materializations
+PASS durable graph plans replay idempotently after an interrupted preparation
+PASS conflicting source route cannot enable a malformed media preparation
+PASS routing conflict leaves all prior registrations unchanged
+PASS batch validation never leaks an executable prefix before a later conflict
+PASS cancelled route batch changes no registration
+PASS media preparation joins the shared catalog ordering queue before scanning
+PASS metadata lane remains available while planning waits for a shared turn
+PASS interactive query admission is independent of blocked media preparation
+PASS same planning owner rejects overlapping preparations explicitly
+PASS cancelled waiting plan releases ordering without publishing handlers
+PASS planning owner can retry after cancellation without retaining an active reservation
+PASS bounded relocation finds an unambiguous candidate without loading the full media catalog
+PASS hard-link alternative outside the candidate page still blocks ambiguous relocation
+PASS competing missing histories outside the candidate page also block relocation
+PASS candidate relocation cannot move stored pages without a source-bound full-content proof
+PASS relocation refuses an unbounded candidate message before mutating any store
+PASS fixture represents an old complete PDF whose OCR coverage was never recorded
+PASS legacy OCR becomes pending without rewinding PDF frontier or deleting visual outputs
+PASS review preserves existing OCR and never certifies it with a new source proof
+PASS repeated legacy inspection cannot bypass a failed OCR retry deadline
+PASS source change at review commit rolls back new repair requests
+PASS legacy review cannot attach old pages to a different source epoch
+PASS successful page repair clears pending coverage and archives historical OCR in the same text transaction
+PASS verified OCR does not generate an endless legacy review loop
+PASS legacy OCR discovery is bounded to 128 pages and reaches page 129 while prior repairs remain pending
+PASS unbounded legacy OCR page requests are rejected
+PASS legacy transcript with matching signature is not accepted as a reusable verified window
+PASS planner schedules legacy ASR recheck from zero without deleting published raw vectors
+PASS reopened legacy review preserves its new temporal checkpoint instead of restarting every pass
+PASS failed transcript refresh rolls back archive and validation together
+PASS fresh ASR replaces unknown origin only after archiving its historical window
+PASS transcript refresh updates FTS atomically without keeping obsolete searchable text
+PASS replaying a verified window keeps its committed evidence stable
+PASS completed ASR review is durable and cannot trigger an endless rewind
+PASS reprocessing without a strong hash never invents relocation proof
+PASS production media planner routes an apparently complete legacy PDF for repair before accepting its old receipt
+55 media planning checks passed; no model/decoder execution or native filesystem acceptance is implied.

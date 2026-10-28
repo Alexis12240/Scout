@@ -1,0 +1,159 @@
+# Retomar Scout en Codex local — 28 de octubre de 2026
+
+Esta carpeta contiene las fuentes completas y actualizadas de la sesión de nube.
+Abrir **esta carpeta**, donde están AGENTS.md y src, como proyecto de Codex local.
+Extraerla en una carpeta de desarrollo nueva, fuera de la instalación y de los datos
+de Scout. No fusionarla sobre una versión anterior ni sobre AppData de Scout.
+La conversación de la nube no se transfiere automáticamente: este documento y
+AGENTS.md son el punto de continuidad.
+
+## Punto de partida comprobado
+
+- Candidata entregada: 0.12.0-integration-20261027, aplicación/panel/servicio x64.
+- Fuentes de producto comprobadas: SHA-256
+  8ce6e436cc7a7ea7bf4a85f48426cfd4230d86b27024814879c231604910d305.
+  Es el algoritmo del runner, no el hash del ZIP; la documentación de continuidad
+  se añadió después y queda fuera de ese hash.
+- 39/39 etapas portables aprobadas, fuentes constantes. Ver
+  docs/continuidad-local-2026-10-28/evidencia/report.json y sus logs.
+- Motor de instalación: 85 comprobaciones, con interrupciones de procesos en seis
+  fronteras. El payload real de 709 archivos se instaló, reparó y verificó en Linux,
+  sin ejecutar binarios Windows. CORE01Accepted=false sigue siendo correcto.
+- El usuario mostró en Windows el instalador finalizado, NTFS marcado preparado y
+  búsqueda «device man» con Administrador de dispositivos. Evidencia visual reportada
+  por el usuario; no equivale a comprobar el servicio/journal ni abrir ese comando.
+
+## Funciones ya conectadas: conservarlas
+
+- Calculadora acotada en búsqueda, Enter copia, sin intérprete de código/historial.
+- Nueve herramientas Windows con alias español/inglés y destinos controlados.
+- Filtros por fecha/tamaño en SQL, documentos, búsqueda semántica y multimedia.
+- Preferencias de resultados locales opt-in, acotadas, con validación de identidad
+  y opción de olvidar; desactivadas por defecto.
+- Inspección por archivo del estado y evidencia vigente de extracción.
+- Panel WPF .NET 10 basado en el ZIP v3.5, unido al motor transaccional real:
+  manifiesto, staging, verificación, commit, rollback y recuperación.
+- NTFS parte del funcionamiento general, servicio con privilegios separados,
+  recibo de intento de autorización y comprobación posterior real por Scout.
+
+No cambiar modelos/dimensiones ni borrar datos para corregir UI o coordinación.
+No reintroducir el sandbox ni el actualizador de demostración del ZIP original.
+Python permanece en herramientas/referencias históricas; el producto publicado usa
+C#/.NET y Rust, con ScoutIncludePythonReference=false por defecto.
+
+## Siguiente bloque en Windows
+
+1. Inventariar SDK/toolchain y rutas reales de instalación/datos. No asumir las rutas
+   /workspace de los logs de nube ni reutilizar esa infraestructura literalmente.
+2. Revisar instalación y arranque sin modificar índices, modelos o preferencias.
+   Distinguir componente NTFS preparado de servicio vivo, autorización de carpetas,
+   transporte operativo y continuidad USN comprobada.
+3. Verificar búsqueda/apertura de Device Manager, calculadora/portapapeles, filtros,
+   inspección y preferencias opt-in en la interfaz real.
+4. Medir CPU/RAM en reposo, primera búsqueda, indexación y recuperación. No atribuir
+   100% de aceptación a una pantalla ni inventar porcentajes.
+5. Pulir lo observado en las capturas:
+   - En commit, 709/709 archivos con «0.0 KiB / 296.8 MiB» y 90%: no hay evidencia de
+     pérdida de bytes, pero el contador vuelve visualmente a cero. Revisar
+     InstallationProgress/Committing y OnProgress de InstallerController.
+   - Textos mezclados: pantalla inglesa y advertencia española del host. Unificar
+     localización conservando el motivo real del aviso.
+   - Se preservó una entrada personalizada de inicio llamada Scout. Investigar su
+     destino antes de cambiarla; esa protección es intencionada. No borrar entradas
+     ajenas ni ocultar el pendiente simplemente para mostrar éxito completo.
+6. Contrastar después la arquitectura PDF requisito por requisito y cerrar brechas
+   con evidencia, no sólo nombres de clases o nuevas pantallas.
+
+## Referencias y mapa
+
+- docs/especificacion/Scout_plan.pdf: especificación original.
+- docs/arquitectura-2026-10-18/Scout_Arquitectura_Maestra.pdf: evolución posterior.
+- docs/CORE01_MATRIZ_PDF.md: trazabilidad y límites de las validaciones.
+- src/Scout.Core: cálculo, catálogo, filtros, preferencias, contratos.
+- src/Scout.App: WPF y conexiones de esas funciones en producción.
+- src/Scout.Ntfs.Service y native/scout_identity: servicio e identidad/NTFS nativos.
+- src/Scout.Setup.Core y src/Scout.Setup: motor y panel del instalador.
+- tools/Build-ScoutNativeSetup.ps1 y tools/Scout.Package: distribución actual.
+- COMPILAR_INSTALADOR.ps1 delega al flujo actual; -LegacyNsis es legado explícito.
+  Los otros scripts históricos no sustituyen el flujo del panel recién integrado.
+
+## Compilar desde PowerShell
+
+Se necesita .NET **SDK 10** para desarrollar (el runtime incluido en la aplicación
+instalada no es el SDK). Para reconstruir la DLL: Rust x64 MSVC con rust-lld.
+Consultar requisitos existentes antes de instalar herramientas. NuGet requiere red
+en el primer restore. El panel no descarga modelos ni runtimes de inferencia.
+
+```powershell
+dotnet --info
+dotnet build src/Scout.Setup/Scout.Setup.csproj -c Release
+dotnet build src/Scout.App/Scout.App.csproj -c Release -p:ScoutNativeEnabled=false
+```
+
+ScoutNativeEnabled=false en esa compilación no prueba ni distribuye la DLL Rust.
+Para una candidata completa en una **carpeta de salida nueva**:
+
+```powershell
+.\tools\Build-ScoutNativeSetup.ps1 -OutputDirectory C:\ScoutBuilds\candidata-local-01
+```
+
+No publicar encima de la instalación en uso. No elevar la sesión completa de Codex
+ni Scout para sustituir la separación de privilegios del componente NTFS.
+
+## Pruebas
+
+Ejemplos de suites del bloque nuevo:
+
+```powershell
+dotnet run --project tests/Scout.Calculator.Checks -c Release -p:ScoutNativeEnabled=false
+dotnet run --project tests/Scout.Actions.Checks -c Release -p:ScoutNativeEnabled=false
+dotnet run --project tests/Scout.Filters.Checks -c Release -p:ScoutNativeEnabled=false
+dotnet run --project tests/Scout.QueryAffinity.Checks -c Release -p:ScoutNativeEnabled=false
+dotnet run --project tests/Scout.DocumentInspection.Checks -c Release -p:ScoutNativeEnabled=false
+dotnet run --project tests/Scout.Setup.Checks -c Release
+dotnet run --project tests/Scout.NativePriority.Checks -c Release -p:ScoutNativeEnabled=false
+```
+
+El runner tools/Validate-Core01Portable.py reproduce las 39 etapas de nube; su
+Backend.Checks usa --managed-only y varios proyectos WPF sólo se compilan. Para
+Windows evaluar además las suites reales de navegación/arranque/multimedia y
+CORE01 conforme al entorno. Un fallo en Windows se investiga; no debilitar identidad,
+ACL o las pruebas para repetir el resultado de Linux. Reportar comandos y límites.
+
+## Qué incluye y qué no incluye esta entrega
+
+Fuentes, assets/licencias, fixtures, PDFs, herramientas y evidencia técnica de
+nube. Se excluyen bin/obj/target, caches, historial Git, ejecutables publicados,
+pesos de modelos y datos de usuario. No contiene herramientas instaladas en la nube.
+No es una exportación de tu AppData ni reemplaza los paquetes de instalación ya
+entregados por Drive. Las referencias históricas en docs se mantienen como contexto.
+
+## Control de versiones
+
+Repositorio privado existente: https://github.com/Alexis12240/Scout.
+Base histórica conservada: 9dccd3ab474cd840e1fc301725011f5868c69876.
+Rama de esta continuidad: integration/windows-local-2026-10-28.
+No se reescribe main ni se fuerza un push. La rama incluye los avances completos
+desde esa base; partir de ella para no volver al snapshot anterior.
+
+```powershell
+git clone --branch integration/windows-local-2026-10-28 https://github.com/Alexis12240/Scout.git Scout
+cd Scout
+git status
+```
+
+Autenticarse en GitHub localmente si el clon privado lo requiere; nunca pegar
+tokens en código, commits ni mensajes. Abrir Scout en Codex local. Crear ramas
+por cambio, revisar diff y ejecutar las pruebas relevantes antes de cada commit.
+Los instaladores/ZIP van fuera del historial de fuentes; los datos y modelos
+siguen excluidos por .gitignore. No asumir que una rama representa una release.
+
+## Mensaje para iniciar la sesión local
+
+> Continúa Scout desde estas fuentes. Lee AGENTS.md y RETOMAR_EN_CODEX.md primero.
+> Conserva todas las funciones integradas y los datos existentes. Identifica el
+> entorno Windows y verifica la instalación actual sin dar por aceptado MFT/USN.
+> Luego aborda los pendientes concretos del documento, comenzando por comprobar
+> funcionamiento real, consumo en reposo y detalles observados del instalador.
+> Puedes usar multiagentes coordinando archivos. Las actualizaciones automáticas
+> siguen fuera de alcance. Distingue lo probado de lo pendiente.

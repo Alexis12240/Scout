@@ -1,0 +1,43 @@
+PASS background concurrency and inference exclusion hold before query admission
+PASS query and catalog metadata retain reserved lanes while discovery uses background quota
+PASS idempotent scopes return every reservation once
+PASS different domains cannot overbook aggregate payload or read reservations
+PASS blocked resource candidate resumes after safe release
+PASS oversized incremental task is rejected for durable retry rather than admitted
+PASS negative payload estimate rejected
+PASS nonfinite cost estimate rejected
+PASS full background queue remains bounded
+PASS only one reserved query queue slot is allowed
+PASS reserved query overtakes background queue
+PASS bounded rejection accounting visible
+PASS three-query burst cannot starve queued media work
+PASS aged background work receives a safe turn before a fresh interactive burst
+PASS domain health reports monotonic queue time
+PASS long background scan cannot block metadata observations or lexical interaction lanes
+PASS paused background admission preserves query lane
+PASS policy refresh resumes queued work without needing an unrelated completion
+PASS queued cancellation removes only its request
+PASS cancelled queue entry holds no active reservation
+PASS matching running cancellation is not a domain failure
+PASS worker failure propagates through supervised execution
+PASS health retains exception class without private exception message
+PASS unrelated cancellation-like error remains observable
+PASS unrelated OCE cannot disguise a worker failure as user cancellation
+PASS domain recovers after failure without leaking ownership
+PASS drain retains active ownership until safe completion
+PASS drain cancels queued scopes without granting stale work
+PASS closing supervisor refuses new admission
+PASS drain is asynchronous and idempotent
+PASS policy failure rejects pending scopes without masking release
+PASS supervisor remains usable after policy source recovers
+PASS resource delay is visible inside the bounded queue
+PASS delayed requests cannot bypass the queue bound
+PASS background resource delay never delays interactive admission
+PASS resource-delayed background work remains cancellable
+PASS unknown platform uses nonzero conservative payload quota without inventing observed VRAM
+PASS admission timer targets the 40ms resource deadline instead of rounding it to 250ms
+PASS deadline scheduling never grants work before its resource delay
+PASS due admission runs and disarms the idle timer without a polling loop
+PASS 24 hours of idle admission time do not invoke the orchestrator timer
+PASS idle orchestrator retains no work reservations after physical release
+42 orchestration checks passed

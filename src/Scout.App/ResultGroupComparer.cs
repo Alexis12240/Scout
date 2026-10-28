@@ -7,6 +7,7 @@ internal sealed class ResultGroupComparer : IComparer
     internal ResultGroupComparer(bool question=false){this.question=question;}
     int Rank(string name)=>name switch
     {
+        "Calculadora"=>-2,
         "Internet"=>question?-1:90,
         "Scout"=>0,
         "Favoritos"=>1,

@@ -12,7 +12,7 @@ namespace Scout;
 internal sealed class PreferencesWindow : InternalPageWindow
 {
     internal Action? CaptureStarted,CaptureEnded,Changed;
-    internal Action? OpenNtfs;
+    internal Action? OpenNtfs,ForgetQueryPreferences;
     internal Action<string>? SectionChanged;
     internal uint Modifiers,VirtualKey;
     internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor;
@@ -21,7 +21,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly List<Control> engineControls=new();
     readonly List<Action> restoreEngineControls=new();
     bool restoringEngine;
-    internal bool Smooth,Semantic,Backdrop,UseWindowsKey,Startup,Compact,AutoFavorites,Animations;
+    internal bool Smooth,Semantic,Backdrop,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
     internal int Tint;
     readonly DispatcherTimer saveTimer=new(){Interval=TimeSpan.FromMilliseconds(200)};
     readonly TextBlock saveStatus=new(){Text="Cambios automáticos",FontSize=11,VerticalAlignment=VerticalAlignment.Center};
@@ -44,7 +44,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;UseWindowsKey=settings.UseWindowsKey;
-        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
+        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
         section=new[]{"General","Apariencia","Semántica","Identidad"}.Contains(initialSection)?initialSection:"General";
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · "+section;Width=760;Height=620;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var root=new DockPanel{Margin=new Thickness(14,2,14,8)};Content=root;
@@ -94,9 +94,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle("General","Inicio automático","Iniciar Scout al entrar en Windows.","\uE72D",Startup,value=>Startup=value);
         var ntfs=new Button{Content="Configurar…",MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
-        Row("General","Indexación rápida NTFS","Detecta archivos y cambios mediante el registro de Windows. Consulta su estado o activa el auxiliar de lectura.","\uE8B7",ntfs,"MFT USN permisos disco");
+        Row("General","Núcleo de indexación NTFS","Componente integrado de Scout para MFT/USN. Consulta su estado o completa su autorización.","\uE8B7",ntfs,"MFT USN permisos disco");
         Toggle("General","Barra compacta","Abrir Scout como barra de búsqueda.","\uE721",Compact,value=>Compact=value);
         Toggle("General","Favoritos automáticos","Aprender de las aperturas realizadas desde Scout.","\uE734",AutoFavorites,value=>AutoFavorites=value);
+        Toggle("General","Recordar mis elecciones de búsqueda","Guarda consultas y archivos elegidos sólo en este equipo, hasta 90 días. Desactivarlo borra este aprendizaje; la telemetría no guarda consultas.","\uE734",QueryLearning,value=>QueryLearning=value);
+        var forgetQueries=new Button{Content="Olvidar aprendizaje",MinWidth=150};forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
+        Row("General","Preferencias de búsqueda locales","Elimina las asociaciones guardadas entre consultas y archivos.","\uE8BB",forgetQueries,"privacidad historial consultas olvidar");
         Toggle("General","Desplazamiento suavizado","Suavizar el recorrido de listas y paneles.","\uE8CB",Smooth,value=>Smooth=value);
         Choice("General","Iconos de controles","Estilo de los botones y las acciones.","\uE8A9",new[]{"Lucide","Tabler"},IconPack,value=>IconPack=value);
         Toggle("Semántica","Búsqueda por significado","Procesar los documentos localmente en tu PC.","\uE8D4",Semantic,value=>Semantic=value);

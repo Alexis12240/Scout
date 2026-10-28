@@ -1,0 +1,169 @@
+PASS awake active uses monotonic clock
+PASS pause exclusive interval
+PASS queue wait exclusive interval
+PASS suspend counted even when monotonic excludes sleep
+PASS wall calendar includes sleep
+PASS normal suspend not clock anomaly
+PASS same mode does not persist each wait poll
+PASS backward wall jump does not subtract active time
+PASS calendar never becomes negative or shrinks
+PASS unsampled long gap not invented active work
+PASS payload high-water metrics
+PASS ended session does not keep running
+PASS active totals persist in SQLite
+PASS restart seals prior session without claiming offline work
+PASS restart preserves calendar and unobserved interval
+PASS pause durable at orderly close
+PASS default byte budget admits current eight chunks
+PASS small byte budget reduces batch without truncation
+PASS oversized single input rejected intact
+PASS bytes measured from prepared UTF16 and float vectors
+PASS supplementary unicode counts UTF16 bytes
+PASS read ahead admits conservative two body budget
+PASS code point length cannot undercount supplementary read ahead
+PASS overbudget body rejected without silent truncation
+PASS dimension unchanged by budget policy
+PASS invalid configured budget rejected
+PASS scheduler does not admit blocked dependencies despite their priority
+PASS atomic scheduler claim retains dependency barrier
+PASS completed prerequisite enables its dependent node
+PASS scheduled publication receipt survives graph reconstruction
+PASS persisted queue age defeats sustained newer priority and rescheduling cannot reset aging
+PASS zero-backoff cooperative yield is immediately resumable with a new fence
+PASS immediate resumption never lets the previous owner publish
+PASS default retry backoff still delays failed work
+PASS negative retry intervals cannot bypass admission
+PASS separate graph connections enforce aggregate RAM VRAM and I/O reservations
+PASS rescheduling cannot shrink a live reservation to admit excess work
+PASS committed work releases its reservation for the next connection
+PASS time EWMA and resource high-water predictions persist by workload family
+PASS another graph uses the durable learned family cost
+PASS learned costs are frozen into the running aggregate reservation
+PASS new observed high-water costs cannot be silently ignored to fit a smaller budget
+PASS expired reservations are reclaimed atomically with a new owner fence
+PASS expired owner cannot renew a reclaimed scheduled node
+PASS ready work exposes persisted full source revision for coordinator recovery
+PASS same-source extractor metadata can refresh after publication ownership is absent
+PASS binding refresh cannot overwrite a live owner's expected extraction version
+PASS yielded ownership permits full recovery metadata to refresh without changing source IDs
+PASS expired ownership cannot prevent a newer extractor version from being recovered
+PASS same durable ID cannot be rebound to another physical source path
+PASS same durable ID cannot be rebound to a different model profile
+PASS pre-cancellation creates no lease or resource reservation
+PASS concurrent scheduler connections cannot overbook one remaining slot
+PASS legacy nodes acquire scheduler metadata without changing their identifiers
+PASS scheduler migration preserves durable checkpoints
+PASS reopening graph does not rescan or reinsert every legacy scheduling row
+PASS zero concurrency pauses new scheduler admission without discarding ready nodes
+PASS same-size same-stamp files with a new content epoch receive a different durable source identity
+PASS obsolete epoch cannot publish or be reclaimed while the new epoch remains independently admissible
+PASS dispatch registration tracks available source count independently of ready admission
+PASS dispatch registration order cannot override durable scheduling or let unsupported nodes starve available routes
+PASS selection adds no extra reservation and respects a one-slot executing stage
+PASS rotation during a live claim neither releases its reservation nor replaces its owner
+PASS bounded text yields to equally ranked media even when the clock has not advanced
+PASS source fairness and unfinished work survive dispatcher and graph recreation
+PASS dispatch rotation preserves the durable checkpoint
+PASS two advisory selectors still produce exactly one fenced stage owner
+PASS deferred source count ignores unknown sources and retains blocked active work
+PASS rotation does not remove retry backoff and defer skips only the current pass
+PASS a new dispatcher can resume a source deferred by the previous pass
+PASS retry becomes dispatchable at its durable deadline
+PASS source invalidation during routed execution prevents stale publication and reselection
+PASS global routing skips an over-budget high-priority unit without blocking affordable work
+PASS higher durable priority wins across text and media when its cost fits
+PASS completed text and obsolete media cannot be rerouted as unfinished work
+PASS cancelled routing creates no lease or resource reservation
+PASS repeated defer is idempotent and does not consume multiple route turns
+PASS two completed text units yield to comparable media across restart despite text's older queue age
+PASS route fairness never promotes an alternative below the selected work's explicit priority
+PASS route fairness keeps affordable work moving when the other route exceeds budget
+PASS completing the alternate route resets its burst without holding a scheduler reservation
+PASS deferred sources rotate durably so a new bounded pass reaches other equally ranked work
+PASS unchanged successful catalog sweep does not wake model planning
+PASS discovery without new metadata leaves semantic work asleep
+PASS new catalog revision wakes derived work before sweep completion
+PASS same cumulative updates do not request a redundant final pass
+PASS body extraction wakes semantic work even without new metadata
+PASS catalog removals wake reconciliation while unchanged totals do not
+PASS 24 hours of idle ticks do not start model planning
+PASS foreground query or pause preserves pending work without admission
+PASS available lane admits a requested pass
+PASS requests during an active pass cannot create overlapping passes
+PASS concurrent catalog changes during a pass retain one follow-up
+PASS one follow-up consumes duplicate wakeups and returns to idle
+PASS source failures sleep until a retry rather than every tick
+PASS failed source does not restart before its deadline
+PASS failed source becomes eligible at the deadline
+PASS new file change wakes an earlier delayed pass
+PASS many blocked sources coalesce a single delayed pass
+PASS blocked queue avoids ten-second re-planning
+PASS blocked queue eventually rechecks eligibility
+PASS consecutive blocked passes back off progressively
+PASS blocked backoff is bounded so budget and owner recovery can resume
+PASS explicit stop clears scheduled retries
+PASS invalid retry cannot corrupt idle state
+PASS recovery pass may inspect durable pending work
+PASS durable retry remains pending without being executable
+PASS real durable retry does not spin during backoff
+PASS durable retry survives restart independently of in-memory wakeup state
+PASS sleep and restart preserve the previous checkpoint
+PASS opening idle graphs never accumulates process owners
+PASS planning and failed claims do not create owner records
+PASS one graph owner covers all its live claims
+PASS successful claim persists actual PID and process start identity
+PASS completion and pruning retain an owner still running another stage
+PASS last released lease retires its owner record immediately
+PASS same graph instance can claim again after its owner was retired
+PASS obsolete publication releases its owner without accepting a receipt
+PASS pruning never deletes identity still referenced by an expired running lease
+PASS expired takeover atomically records new owner and prunes unused old identity
+PASS stale owner cannot renew or retire the replacement lease
+PASS legacy unused-owner cleanup removes at most 128 rows per opening
+PASS bounded legacy cleanup eventually drains the old unused registry
+PASS PID reuse or dead process identity recovers without waiting for lease expiry
+PASS concurrent graph openings preserve every independently active owner
+PASS concurrent completion retires all owners without leaking records
+PASS empty global pass returns idle without executing or scheduling more work
+PASS unit cap schedules one continuation for executable remaining work
+PASS following pass drains the remaining unit without a redundant continuation
+PASS monotonic thirty-second bound stops between quanta rather than interrupting publication
+PASS unclaimable durable work remains blocked and uses backoff without invoking executors
+PASS failed source is deferred while independent work completes in the same pass
+PASS isolated failure schedules a delayed retry instead of a hot planning loop
+PASS partial text rotates behind media and resumes with its continuing flag
+PASS finishing partial work in the same pass leaves no unnecessary next pass
+PASS replanning consumes the pass budget so changing source digests cannot create an unlimited loop
+PASS elapsed pass limit retains ordering until slow physical execution returns
+PASS one coordinator rejects overlapping pass execution
+PASS time-limited pass drains and releases its one ordering turn
+PASS caller cancellation cannot release a cancellation-insensitive executor before physical return
+PASS cancelled pass propagates cancellation after draining its ordering scope
+PASS coordinator can resume preserved work after a cancelled run
+PASS query uses actual admission between global quanta while background waits without holding an ordering turn
+PASS background resumes after query and returns every physical reservation
+PASS pause arriving during ordering wait releases the granted turn before parking the pass
+PASS paused pass resumes the same pending source without losing its plan
+PASS invalid pass limits reject before any work admission
+PASS text and extraction submit into one bounded ordering queue
+PASS higher-priority extraction runs before a queued text quantum
+PASS cross-domain quanta release their ordering turns exactly once
+PASS durable queue age prevents starvation across domain priorities
+PASS parser can overlap a model quantum while inference quanta remain exclusive
+PASS cancelling a queued source cannot release other domains' turns
+PASS two controllers cannot hold a shared ordering turn for the same durable source
+PASS ordering turn introduces no second graph lease or resource reservation
+PASS waiting catalog work gets a bounded fairness turn despite higher-priority background model work
+PASS bounded metadata retains a reserved ordering lane while the background budget is full
+PASS metadata quanta serialize and do not expand the background budget
+PASS cancelled metadata waiter does not release the active owner
+PASS metadata handoff preserves occupied background work
+PASS zero background slots still allow the reserved metadata lane
+PASS queue bound includes already granted scheduling turns
+PASS coordinators sharing a graph resolve to the same process dispatcher
+PASS production media session uses durable scheduler admission with a bounded payload
+PASS media admission binds the full revision for restart recovery
+PASS cooperative media disposal preserves immediate page/time resumption
+PASS unsupported strong identity is retained as explicit fallback evidence, never relabeled verified
+PASS media scheduler cannot publish an obsolete source revision
+168 checks passed

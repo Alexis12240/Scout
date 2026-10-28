@@ -35,7 +35,10 @@ try
     oldLoad.SetException(new IOException("old fault"));await Reject<IOException>(async()=>await oldIcon,"an evicted request can finish after its replacement");
     Check(ReferenceEquals(replacement,eviction.GetAsync("old",()=>throw new Exception("replacement removed"))),"stale failed icon request cannot evict its newer replacement");
     MediaSearchChecks.Run(folder,Check);
-    var scheduler=new BackendOrchestrator(8);
+    // This concurrency scenario explicitly needs two expensive background slots;
+    // it must not depend on whether the test machine happens to run on battery.
+    var policy=new ResourceGovernor(()=>new ResourcePolicy(2,8,32*1024*1024,8*1024*1024,0,"test AC fixture"));
+    using var scheduler=new BackendOrchestrator(8,governor:policy);
     var active=await scheduler.AcquireAsync(BackendWorkKind.Text);
     var background=scheduler.AcquireAsync(BackendWorkKind.Media);
     var query=scheduler.AcquireAsync(BackendWorkKind.Query);
@@ -53,7 +56,7 @@ try
     for(int i=0;i<3;i++){using(await queries[i]){} }
     using(await maintained.WaitAsync(TimeSpan.FromSeconds(2)))Check(!queries[3].IsCompleted,"three-query burst cannot starve durable media work");
     for(int i=3;i<5;i++){using(await queries[i]){} }
-    var bounded=new BackendOrchestrator(1);using var blocker=await bounded.AcquireAsync(BackendWorkKind.Query);
+    using var bounded=new BackendOrchestrator(1,governor:policy);using var blocker=await bounded.AcquireAsync(BackendWorkKind.Query);
     using var boundCancel=new CancellationTokenSource();var wait=bounded.AcquireAsync(BackendWorkKind.Text,boundCancel.Token);
     await Reject<InvalidOperationException>(async()=>await bounded.AcquireAsync(BackendWorkKind.Media),"admission is bounded");
     boundCancel.Cancel();await Reject<OperationCanceledException>(async()=>await wait,"bounded queue remains cancellable");
@@ -130,6 +133,10 @@ try
         Check(journal.ReadNtfsCursor(source.Key)!.NextUsn==300&&(await journal.SnapshotAsync()).Gaps.Single().Reason=="usn-read-gap","native read failure retains cursor and requests Win32 reconciliation");
     }
 
+    if(args is ["--managed-only"])
+        Console.WriteLine("SKIP Rust ABI decoder and live NTFS probe: explicitly selected --managed-only.");
+    else
+    {
     // Real Rust ABI decoder, synthetic NTFS kernel-layout buffers.
     byte[] name=Encoding.Unicode.GetBytes("archivo-ñ.txt");int length=(60+name.Length+7)&~7;
     byte[] page=new byte[8+length];BinaryPrimitives.WriteUInt64LittleEndian(page,200);
@@ -152,6 +159,8 @@ try
         else Check(reason.Length>0,"unprivileged NTFS access reports an explicit Win32 fallback");
     }
 
+    }
+
     var weak=new Hit("reference.txt","C:/weak.txt","","contraseña genérica","Archivo");
     var complete=new Hit("notes.txt","C:/notes.txt","","La contraseña registrada para ignis se consulta aquí","Archivo");
     var relevant=HybridSearch.Fuse("contraseña de ignis",[weak,complete],[weak],[new(weak,.7f)]);
@@ -161,7 +170,7 @@ try
     var render=new PdfRenderQueue();render.Request();Check(render.TryBegin(out long revision),"render begins once");
     int doubleAdmissions=0;Parallel.For(0,64,index=>{render.Request();if(render.TryBegin(out _))Interlocked.Increment(ref doubleAdmissions);});
     Check(doubleAdmissions==0&&render.Complete(revision)&&!render.IsCurrent(revision),"concurrent viewport updates preserve single renderer and invalidate stale results");
-    Console.WriteLine($"{checks} backend integration checks passed");
+    Console.WriteLine($"{checks} backend integration checks passed"+(args is ["--managed-only"]?" (managed-only; native decoder and NTFS are excluded)":""));
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}
 

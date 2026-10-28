@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.App/Scout.App.csproj (in 2.54 sec).
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.Core/Scout.Core.csproj (in 2.54 sec).
+  Scout.Core -> /workspace/Scout/Scout/Fuentes/src/Scout.Core/bin/Release/net10.0/Scout.Core.dll
+  Scout.App -> /workspace/Scout/Scout/Fuentes/src/Scout.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/Scout.dll
+  Scout.App -> /workspace/scout-product-candidate-20261027/payload/

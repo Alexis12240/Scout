@@ -207,6 +207,7 @@ Check(true,"all isolated lexical and semantic databases pass integrity and forei
 File.WriteAllText(Path.Combine(output,"result.json"),JsonSerializer.Serialize(new{checks,success=true,cached_100_calls_ms=hot.Elapsed.TotalMilliseconds,
     directory_move=new{same_volume=true,selected_roots=2,moved_documents=batchReport.MovedDocuments,partial_documents=batchReport.PendingDocuments,returned_documents=returnReport.MovedDocuments,sibling_preserved=true},
     scope="Real filesystem moves with synthetic vectors. Completed moves and renames with original model input provenance; proven partial checkpoints; no global latency claim."},new JsonSerializerOptions{WriteIndented=true}));
+await MediaMaintenanceChecks.Run(output,Check);
 Console.WriteLine($"{checks} checks passed; fixture={output}");
 
 sealed class Fixture

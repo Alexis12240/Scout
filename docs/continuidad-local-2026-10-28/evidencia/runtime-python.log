@@ -1,0 +1,14 @@
+test_archive_links_are_rejected (test_runtime_bundle.RuntimeBundleChecks.test_archive_links_are_rejected) ... ok
+test_archive_paths_and_case_collisions_fail_before_publication (test_runtime_bundle.RuntimeBundleChecks.test_archive_paths_and_case_collisions_fail_before_publication) ... ok
+test_bad_input_cannot_publish_or_modify_existing_files (test_runtime_bundle.RuntimeBundleChecks.test_bad_input_cannot_publish_or_modify_existing_files) ... ok
+test_complete_bundle_relocates_and_retains_data_and_licenses (test_runtime_bundle.RuntimeBundleChecks.test_complete_bundle_relocates_and_retains_data_and_licenses) ... ok
+test_destination_is_never_replaced (test_runtime_bundle.RuntimeBundleChecks.test_destination_is_never_replaced) ... ok
+test_inventory_detects_tampering_missing_and_extra_files (test_runtime_bundle.RuntimeBundleChecks.test_inventory_detects_tampering_missing_and_extra_files) ... ok
+test_native_only_is_explicit_and_contains_no_fake_media_manifest (test_runtime_bundle.RuntimeBundleChecks.test_native_only_is_explicit_and_contains_no_fake_media_manifest) ... ok
+test_real_lock_matches_native_and_existing_provisioners (test_runtime_bundle.RuntimeBundleChecks.test_real_lock_matches_native_and_existing_provisioners) ... ok
+test_speech_requires_media (test_runtime_bundle.RuntimeBundleChecks.test_speech_requires_media) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.043s
+
+OK

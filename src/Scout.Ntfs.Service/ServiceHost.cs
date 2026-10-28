@@ -19,6 +19,7 @@ internal static class ServiceHost
             handle=RegisterServiceCtrlHandler(name,handler);if(handle==IntPtr.Zero)return;
             SetServiceStatus(handle,ref status);
             try{status.State=4;status.Controls=5;status.Checkpoint=status.Wait=0;SetServiceStatus(handle,ref status);run(stop.Token).GetAwaiter().GetResult();}
+            catch(OperationCanceledException)when(stop.IsCancellationRequested){}
             catch{status.Error=1064;}
             finally{status.State=1;status.Controls=0;status.Checkpoint=status.Wait=0;SetServiceStatus(handle,ref status);}
         };

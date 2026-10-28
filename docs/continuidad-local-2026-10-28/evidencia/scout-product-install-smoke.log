@@ -1,0 +1,21 @@
+{
+  "Passed": true,
+  "Initial": {
+    "DestinationDirectory": "/workspace/scout-product-smoke/installed",
+    "Version": "0.12.0-integration-20261027",
+    "Files": 709,
+    "Bytes": 311196639,
+    "ReplacedExisting": false,
+    "CleanupDeferred": false
+  },
+  "Repair": {
+    "DestinationDirectory": "/workspace/scout-product-smoke/installed",
+    "Version": "0.12.0-integration-20261027",
+    "Files": 709,
+    "Bytes": 311196639,
+    "ReplacedExisting": true,
+    "CleanupDeferred": false
+  },
+  "VerifiedFiles": 709,
+  "ExecutedWindowsBinaries": false
+}

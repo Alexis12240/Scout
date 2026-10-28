@@ -20,7 +20,7 @@ public partial class MainWindow
         {
             indexPhase="Abriendo índice guardado · las aplicaciones siguen disponibles";UpdateStatus();
             var opened=await Task.Run(()=>{
-                var result=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"));
+                var result=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"),false,coordinatorHealth);
                 result.ConfigureAccess(settings.Roots,settings.ExcludedFolders);return (Store:result,Count:result.Count());
             });
             if(exiting)return;
@@ -52,11 +52,12 @@ public partial class MainWindow
         await RefreshRunning();if(exiting)return;runningTimer.Start();
         if(await EnsureIndexReady())
         {
+            await PrepareNtfsRuntimeAtStartup();if(exiting)return;
             try{await InitializeChangeJournalAsync();}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
             ResetWatchers();fileChangesTimer.Start();updateTimer.Start();
             await RefreshResults();RequestAutomaticSemantics();_ = RunAutomaticSemantics();if(settings.Roots.Count>0)await IndexNow();
-            if(!settings.NtfsSetupExplained&&settings.Roots.Count>0&&IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
+            if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
     string StartupReport()=>$"Arranque: evento Loaded {firstLoadedMs:F0} ms (no mide el primer píxel) · apps disponibles {appsReadyMs:F0} ms · apertura/migración SQLite {indexOpenMs:F0} ms\nÍndice listo: {indexReady}\nError de arranque: {startupError}";

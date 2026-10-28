@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.Core/Scout.Core.csproj (in 265 ms).
+  Restored /workspace/Scout/Scout/Fuentes/src/Scout.Ntfs.Service/Scout.Ntfs.Service.csproj (in 265 ms).
+  Scout.Core -> /workspace/Scout/Scout/Fuentes/src/Scout.Core/bin/Release/net10.0/Scout.Core.dll
+  Scout.Ntfs.Service -> /workspace/Scout/Scout/Fuentes/src/Scout.Ntfs.Service/bin/Release/net10.0-windows/win-x64/Scout.Ntfs.Service.dll
+  Scout.Ntfs.Service -> /workspace/scout-product-candidate-20261027/payload/ntfs-service/

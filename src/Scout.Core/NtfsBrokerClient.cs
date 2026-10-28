@@ -25,6 +25,38 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
     readonly object gate=new();
     public string Key{get;}
     NtfsBrokerClient(NamedPipeClientStream pipe,string key){this.pipe=pipe;Key=key;}
+    public static NtfsServiceState ServiceState(string name)
+    {
+        if(!OperatingSystem.IsWindows())return NtfsServiceState.Unavailable;
+        IntPtr manager=OpenSCManager(null,null,1);if(manager==IntPtr.Zero)return NtfsServiceState.Unavailable;
+        try
+        {
+            IntPtr service=OpenService(manager,name,4);
+            if(service==IntPtr.Zero)return Marshal.GetLastWin32Error()==1060?NtfsServiceState.Missing:NtfsServiceState.Unavailable;
+            try{return QueryServiceStatusEx(service,0,out var status,36,out _)?status.State==4?NtfsServiceState.Running:NtfsServiceState.Stopped:NtfsServiceState.Unavailable;}
+            finally{CloseServiceHandle(service);}
+        }
+        finally{CloseServiceHandle(manager);}
+    }
+    public static bool StartInstalledService(string name,CancellationToken token)
+    {
+        if(!OperatingSystem.IsWindows())return false;
+        IntPtr manager=OpenSCManager(null,null,1);if(manager==IntPtr.Zero)return false;
+        try
+        {
+            IntPtr service=OpenService(manager,name,0x14);if(service==IntPtr.Zero)return false;
+            try
+            {
+                if(!StartService(service,0,IntPtr.Zero)&&Marshal.GetLastWin32Error()!=1056)return false;
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                while(watch.Elapsed<TimeSpan.FromSeconds(5))
+                {token.ThrowIfCancellationRequested();if(QueryServiceStatusEx(service,0,out var status,36,out _)&&status.State==4)return true;token.WaitHandle.WaitOne(100);}
+                return false;
+            }
+            finally{CloseServiceHandle(service);}
+        }
+        finally{CloseServiceHandle(manager);}
+    }
     public static uint ServiceProcess(string name,bool runningOnly=true)
     {
         IntPtr manager=OpenSCManager(null,null,1);if(manager==IntPtr.Zero)return 0;
@@ -38,7 +70,7 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
     }
     public static NtfsBrokerClient? TryOpen(string[] roots,out string reason)
     {
-        reason="auxiliar no instalado o detenido";
+        reason="componente NTFS no instalado o detenido";
         if(!OperatingSystem.IsWindows())return null;
         string name=NtfsBrokerProtocol.Name(WindowsIdentity.GetCurrent().User!.Value);
         uint expected=ServiceProcess(name);if(expected==0)return null;
@@ -53,7 +85,7 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
             reason="Servicio NTFS persistente";return new(pipe,reply.Key);
         }
         catch(Exception error) when(error is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException)
-        {pipe?.Dispose();reason="auxiliar NTFS no disponible: "+error.GetType().Name;return null;}
+        {pipe?.Dispose();reason="componente NTFS no disponible: "+error.GetType().Name;return null;}
     }
     static NtfsReply Exchange(Stream pipe,NtfsRequest request)
     {
@@ -65,7 +97,7 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
             if(reply.Error is not null)throw new IOException("Servicio NTFS: "+reply.Error);
             return reply;
         }
-        catch(OperationCanceledException error){throw new IOException("Plazo del auxiliar NTFS agotado.",error);}
+        catch(OperationCanceledException error){throw new IOException("Plazo del componente NTFS agotado.",error);}
     }
     NtfsReply Call(NtfsRequest request){lock(gate)return Exchange(pipe,request);}
     public NtfsJournalState Query()=>Call(new("query")).Journal??throw new InvalidDataException();
@@ -75,8 +107,9 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
     public void Dispose()=>pipe.Dispose();
     [StructLayout(LayoutKind.Sequential)]struct Status{public uint Type,State,Controls,Error,Specific,Checkpoint,Wait,Pid,Flags;}
     [DllImport("advapi32.dll",CharSet=CharSet.Unicode)]static extern IntPtr OpenSCManager(string? machine,string? database,uint access);
-    [DllImport("advapi32.dll",CharSet=CharSet.Unicode)]static extern IntPtr OpenService(IntPtr manager,string name,uint access);
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr OpenService(IntPtr manager,string name,uint access);
     [DllImport("advapi32.dll")]static extern bool QueryServiceStatusEx(IntPtr service,int level,out Status status,int size,out int needed);
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool StartService(IntPtr service,uint argc,IntPtr argv);
     [DllImport("advapi32.dll")]static extern bool CloseServiceHandle(IntPtr handle);
     [DllImport("kernel32.dll",SetLastError=true)]static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe,out uint process);
 }

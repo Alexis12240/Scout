@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using Scout.Core;
 namespace Scout;
 
-internal sealed record NativePdfTools(MediaArtifact Rasterizer,MediaArtifact Info,Dictionary<string,string> Libraries);
 internal sealed record NativeMediaPiece(byte[] Bytes,NativeMediaKind Kind,string Channel,int? Page=null,double? Start=null,double? End=null);
 internal sealed class NativeMediaReader
 {

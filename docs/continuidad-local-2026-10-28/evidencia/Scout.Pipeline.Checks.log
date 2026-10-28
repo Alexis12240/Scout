@@ -1,0 +1,26 @@
+PASS La inferencia 2 puede terminar antes de terminar el guardado 1
+PASS Encolar otro checkpoint espera al escritor previo
+PASS Solo hay un escritor y Flush observa ambos checkpoints
+PASS Después de Dispose no se aceptan guardados
+PASS Fallo de checkpoint previo se propaga antes de encolar otro
+PASS Un guardado fallido no permite iniciar el siguiente
+PASS Check conserva el fallo ya observado para las fronteras de inferencia
+PASS Flush propaga fallo del último lote
+PASS Cancelar el siguiente lote no abandona un checkpoint en vuelo
+PASS Tras drenar se respeta la cancelación sin otro write
+PASS No se inicia un guardado nuevo con token cancelado
+PASS Se puede reanudar tras cancelar un encolado que no empezó
+PASS Cancelación de guardado activo se espera y se propaga
+PASS El escritor cancelado terminó antes de salir
+PASS El callback puede rechazar firma obsoleta inmediatamente antes del write
+PASS El overload acotado conserva copia propia mientras se infiere el siguiente lote
+PASS Rechaza más de ocho vectores
+PASS Rechaza dimensión distinta de 256
+PASS Rechaza valores no finitos
+PASS Dispose espera al checkpoint pendiente
+PASS Dispose durante encolado impide arrancar el siguiente writer
+PASS El cierre concurrente no deja un segundo guardado huérfano
+PASS RunAsync conserva ambos errores si inferencia y checkpoint fallan
+PASS RunAsync conserva el error de inferencia
+PASS Un error de inferencia no abandona el guardado exitoso
+25 comprobaciones de pipeline aprobadas; sin SQLite, modelos, UI o GPU.

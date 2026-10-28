@@ -66,7 +66,7 @@ public partial class MainWindow
     {
         CloseInternalPage(false);actionPanel?.Close();
         internalPageOpen=true;internalPageClosed=closed;
-        searchTimer.Stop();searchRevision++;searchCancellation?.Cancel();queryCancellation?.Cancel();
+        searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
         pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
         var root=new DockPanel{Margin=new Thickness(12,4,12,12)};

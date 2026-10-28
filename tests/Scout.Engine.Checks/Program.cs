@@ -35,7 +35,7 @@ internal static partial class Program
         nativeAdapter.Profile="unexpected-change";await Reject(()=>native.Info(default),"A changed adapter profile is rejected inside an existing session");
         using var wrongDim=new SemanticEngineSession(Options("LlamaCpp"),directory,new FakeAdapter("bad"){Dimension=768});await Reject(()=>wrongDim.Info(default),"A native adapter must expose the index dimension rather than its raw model dimension");
         using var badVectors=new SemanticEngineSession(Options("LlamaCpp"),directory,new FakeAdapter("bad-vectors"){BadVectors=true});await Reject(()=>badVectors.Embed(new[]{"text"},"query",default),"Invalid vectors are rejected before any checkpoint write");
-        var pendingAdapter=new FakeAdapter("waiting"){Wait=true};using var pending=new SemanticEngineSession(Options("LlamaCpp"),directory,pendingAdapter);var waiting=pending.Info(default);await Task.Delay(20);Check(pending.RequestActive,"The facade exposes an active request while initialization is pending");pending.Dispose();bool cancelled=false;try{await waiting;}catch(OperationCanceledException){cancelled=true;}Check(cancelled&&pendingAdapter.Disposed,"Disposal cancels only the owned session and releases its adapter");
+        var pendingAdapter=new FakeAdapter("waiting"){Wait=true};using var pending=new SemanticEngineSession(Options("LlamaCpp"),directory,pendingAdapter);var waiting=pending.Info(default);await Task.Delay(20);Check(pending.RequestActive,"The facade exposes an active request while initialization is pending");pending.Dispose();bool cancelled=false;try{await waiting;}catch(OperationCanceledException){cancelled=true;}await pending.DisposeAsync();Check(cancelled&&pendingAdapter.Disposed,"Disposal cancels only the owned session and releases its adapter");
 
         int enumerations=0;var started=new List<FakeBackend>();var now=DateTimeOffset.UnixEpoch;bool battery=false;
         var fakeServer=Path.Combine(directory,"llama-server.exe");File.WriteAllText(fakeServer,"Synthetic fixture. This file is never executed.");
@@ -76,13 +76,33 @@ internal static partial class Program
         {
             var absentBackends=new List<FakeBackend>();using var absent=new NativeSemanticEngineAdapter(Options("LlamaCpp",preference),_=>Task.FromResult(noGpuRuntime),o=>{var b=new FakeBackend("native-device-independent",o.Device);absentBackends.Add(b);return b;});bool absentFailed=false;try{await absent.Info(default);}catch(InvalidOperationException ex){absentFailed=ex.Message.Contains("No se ha utilizado CPU");}Check(absentFailed&&!absentBackends.Any(b=>b.Starts>0),"Missing explicit "+preference+" is reported without initializing CPU");
         }
-        string discoveryRoot=Path.Combine(directory,"discovery"),knownEvaluation=Path.Combine(discoveryRoot,".evaluation"),knownRuntime=Path.Combine(knownEvaluation,"llama-b11671-vulkan","llama-server.exe"),knownModel=Path.Combine(knownEvaluation,"embeddinggemma-2-Q8_0.gguf");Directory.CreateDirectory(Path.GetDirectoryName(knownRuntime)!);File.WriteAllText(knownRuntime,"Discovery-only dummy, never executed.");File.WriteAllText(knownModel,"Discovery-only dummy, never loaded.");File.WriteAllText(Path.Combine(knownEvaluation,LlamaPinnedRuntime.ArchiveName),"Discovery-only dummy, never opened as runtime.");
+        string discoveryRoot=Path.Combine(directory,"discovery"),knownEvaluation=Path.Combine(discoveryRoot,".evaluation"),knownRuntime=Path.Combine(knownEvaluation,"llama-b11671-vulkan","llama-server.exe"),knownModel=Path.Combine(knownEvaluation,"embeddinggemma-2-Q8_0.gguf");Directory.CreateDirectory(Path.GetDirectoryName(knownRuntime)!);File.WriteAllText(knownRuntime,"Discovery-only dummy, never executed.");File.WriteAllText(knownModel,"Discovery-only dummy, never loaded.");File.WriteAllText(Path.Combine(Path.GetDirectoryName(knownRuntime)!,"llama.dll"),"Discovery-only dummy, never loaded.");File.WriteAllText(Path.Combine(knownEvaluation,LlamaPinnedRuntime.ArchiveName),"Discovery-only dummy, never opened as runtime.");
         string explicitRuntime=Path.Combine(directory,"chosen-server.exe"),explicitModel=Path.Combine(directory,"chosen-model.gguf");
         var modelDiscovered=NativeSemanticEngineAdapter.ResolveRuntimePaths(Options("LlamaCpp") with{NativeRuntimePath=explicitRuntime},discoveryRoot);Check(modelDiscovered.RuntimePath==explicitRuntime&&modelDiscovered.ModelPath==knownModel,"A blank model path is discovered independently while preserving the explicit runtime");
         var runtimeDiscovered=NativeSemanticEngineAdapter.ResolveRuntimePaths(Options("LlamaCpp") with{NativeModelPath=explicitModel},discoveryRoot);Check(runtimeDiscovered.RuntimePath==knownRuntime&&runtimeDiscovered.ModelPath==explicitModel,"A blank runtime path is discovered independently while preserving the explicit model");
         var startupEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var releaseStartup=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var racingBackends=new List<FakeBackend>();
         var racingAdapter=new NativeSemanticEngineAdapter(Options("LlamaCpp","CPU"),_=>Task.FromResult(cpuRuntime),o=>{var b=new FakeBackend("native-device-independent",o.Device){StartupEntered=startupEntered,StartupWait=releaseStartup};racingBackends.Add(b);return b;});using var racingSession=new SemanticEngineSession(Options("LlamaCpp","CPU"),directory,racingAdapter);var racingInfo=racingSession.Info(default);await startupEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));racingSession.Dispose();releaseStartup.SetResult();try{await racingInfo;}catch(OperationCanceledException){}catch(ObjectDisposedException){}
+        await racingSession.DisposeAsync();
         Check(racingBackends.Where(b=>b.Starts==1).All(b=>b.Disposed),"A backend completing initialization after session disposal is still disposed and never attached");
+        using(var codeSession=new SemanticEngineSession(Options("LlamaCpp"),directory,new FakeAdapter("code-session")))
+        {
+            await codeSession.Embed(new[]{"fn connection"},"code",default);
+            Check(codeSession.ActiveProfile=="code-session","native session accepts the supported code-retrieval query kind");
+        }
+        using(var legacyCode=new SemanticEngineSession(Options(),directory,new FakeAdapter("reference-code")))
+        {
+            bool rejectedCode=false;try{await legacyCode.Embed(new[]{"fn connection"},"code",default);}catch(ArgumentException){rejectedCode=true;}
+            Check(rejectedCode,"native code prompt is not silently sent to the reference model");
+        }
+        var codeBackends=new List<FakeBackend>();
+        using(var codeAdapter=new NativeSemanticEngineAdapter(Options("LlamaCpp","CPU"),_=>Task.FromResult(cpuRuntime),o=>{var b=new FakeBackend("code-native",o.Device);codeBackends.Add(b);return b;}))
+        {
+            await codeAdapter.Embed(new[]{"fn connection"},"code",default);
+            Check(codeBackends.Single(b=>b.Starts==1).Kinds.Last()==EmbeddingInputKind.CodeQuery,"code query dispatch reaches the existing native code prompt contract");
+        }
+        RunContextChecks();
+        InstalledRuntimeChecks.Run(directory,Check);
+        await RunInferenceCoordinationChecks(directory);
         Console.WriteLine($"{checks} engine session checks passed. Temporary fixture: {directory}");
     }
     sealed class FakeAdapter(string profile):ISemanticEngineAdapter
@@ -96,10 +116,10 @@ internal static partial class Program
     }
     sealed class FakeBackend(string profile,string device):IEmbeddingBackend
     {
-        internal readonly string Device=device;internal int Starts;internal bool Disposed;internal Exception? StartError,EmbedError;internal readonly List<string> Inputs=new();internal TaskCompletionSource? StartupEntered,StartupWait;
+        internal readonly string Device=device;internal int Starts;internal bool Disposed;internal Exception? StartError,EmbedError;internal readonly List<string> Inputs=new();internal readonly List<EmbeddingInputKind> Kinds=new();internal TaskCompletionSource? StartupEntered,StartupWait;
         public EmbeddingProfile Profile{get;}=new(profile,256,"modelhash","runtimehash","native-policy");
         public async Task StartAsync(CancellationToken token){if(StartError is not null)throw StartError;Starts=1;StartupEntered?.TrySetResult();if(StartupWait is not null)await StartupWait.Task;}
-        public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> inputs,EmbeddingInputKind kind,CancellationToken token){Inputs.AddRange(inputs);if(EmbedError is not null)throw EmbedError;return Task.FromResult(new EmbeddingBatch(Profile.Id,inputs.Select(_=>Vector()).ToArray(),new(TimeSpan.FromMilliseconds(20),TimeSpan.FromMilliseconds(4),inputs.Count,768,10)));}
+        public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> inputs,EmbeddingInputKind kind,CancellationToken token){Inputs.AddRange(inputs);Kinds.Add(kind);if(EmbedError is not null)throw EmbedError;return Task.FromResult(new EmbeddingBatch(Profile.Id,inputs.Select(_=>Vector()).ToArray(),new(TimeSpan.FromMilliseconds(20),TimeSpan.FromMilliseconds(4),inputs.Count,768,10)));}
         public ValueTask DisposeAsync(){Disposed=true;return ValueTask.CompletedTask;}
     }
 }

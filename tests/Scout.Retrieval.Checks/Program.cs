@@ -107,6 +107,12 @@ try
     var stream=new SemanticStore(Path.Combine(temp,"multiple.sqlite"),searchCacheBytes:0);
     var streamed=stream.Search(q,profile,256,null,default);
     Check(warm.SequenceEqual(streamed)&&stream.SearchCacheState.SnapshotBytes==0,"zero budget streams SQLite with identical scores, excerpts and order");
+    var historical=new SemanticStore(Path.Combine(temp,"multiple.sqlite"),searchCacheBytes:0,readOnly:true);
+    Check(historical.Search(q,profile,256,null,default).SequenceEqual(warm)&&historical.SearchCacheState.SnapshotBytes==0,"historical read-only profile streams exact results without another retained vector snapshot");
+    var desktop=new SemanticStore(Path.Combine(temp,"multiple.sqlite"),searchCacheBytes:64L*1024*1024);
+    Check(desktop.Search(q,profile,256,null,default).SequenceEqual(warm)&&desktop.SearchCacheState.SnapshotBytes<=64L*1024*1024,"desktop 64 MiB cache preserves ranking and stays within charged snapshot budget");
+    desktop.ClearSearchCache();
+    Check(desktop.SearchCacheState.SnapshotBytes==0,"desktop idle release drops retained vector ownership");
     var tiny=new SemanticStore(Path.Combine(temp,"multiple.sqlite"),searchCacheBytes:4096);
     Check(tiny.Search(q,profile,256,null,default).SequenceEqual(warm)&&tiny.SearchCacheState.SnapshotBytes==0,"insufficient budget falls back instead of retaining partial cache");
     var cachePath=Path.Combine(temp,"invalidation.sqlite");var cachedStore=new SemanticStore(cachePath);

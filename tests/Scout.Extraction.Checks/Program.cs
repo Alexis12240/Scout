@@ -105,6 +105,59 @@ try
     await index.IndexAsync([root], new InlineProgress(value => repairErrors = value.Errors), CancellationToken.None);
     Check(index.DocumentBody(emptyRepair) == "texto histórico conservado" && index.Documents().Single(d => d.Path == emptyRepair).ContentVersion == 0 && repairErrors == 0 && index.RetainedRepairCount() > 0,
         "empty repair preserves old body/version and records a retained attempt without a decoder error");
+    string coordinated=Write("coordinated.txt","a revision guarded by the coordinator");
+    await index.UpdatePathsAsync([coordinated],[root]);
+    var revision=index.CaptureExtractionRevision(coordinated,0,false)!;
+    await using(var owner=new ExtractionCoordinator(index))
+    {
+        var committed=await owner.ExtractAsync(revision);
+        Check(committed.State==ExtractionCommitState.Published && index.DocumentBody(coordinated).Contains("revision guarded"),"coordinator commits real source body and searchable state");
+        Check(owner.Persistence.Completed==1 && owner.Persistence.BufferedBytes==0,"persistence releases payload after physical commit");
+    }
+    string extractionSource;
+    using(var db=new SqliteConnection("Data Source="+index.WorkGraphPath))
+    {db.Open();using var c=db.CreateCommand();c.CommandText="SELECT source FROM work_source WHERE path=$p";c.Parameters.AddWithValue("$p",coordinated);extractionSource=(string)c.ExecuteScalar()!;}
+    var recoveryGraph=new DurableWorkGraph(index.WorkGraphPath);recoveryGraph.InvalidateMaterialization(extractionSource+"/publish");
+    await using(var maintenance=new ExtractionCoordinator(index))
+    {
+        for(int i=0;i<32;i++)if(maintenance.RecoverCommitted().SweepComplete)break;
+    }
+    Check(recoveryGraph.Completed(extractionSource+"/publish"),"maintenance recovers extraction publication without scheduling a parser");
+    var persisted=index.CaptureExtractionRevision(coordinated,0,false)!;
+    var noParser=new ContentReaderSnapshot((path,ct)=>throw new Exception("already committed source must not reparse"),_=>0);
+    await using(var owner=new ExtractionCoordinator(index,noParser))
+        Check((await owner.ExtractAsync(persisted)).State==ExtractionCommitState.AlreadyCurrent,"durable extraction receipt reopens without rerunning the parser");
+    using(var db=new SqliteConnection("Data Source="+index.WorkGraphPath))
+    {
+        db.Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM work_node n JOIN work_source s ON s.source=n.source WHERE s.path=$p AND n.state='completed' AND n.stage IN ('observe','extract','publish')";c.Parameters.AddWithValue("$p",coordinated);
+        Check(Convert.ToInt32(c.ExecuteScalar())==3,"real catalog-to-extraction-to-publication traversal has durable completed dependencies");
+    }
+    using(var db=new SqliteConnection("Data Source="+indexDb))
+    {db.Open();using var c=db.CreateCommand();c.CommandText="UPDATE files SET body='',body_stamp=-1 WHERE path=$p";c.Parameters.AddWithValue("$p",coordinated);c.ExecuteNonQuery();}
+    await using(var maintenance=new ExtractionCoordinator(index))
+    {
+        for(int i=0;i<32;i++)if(maintenance.RecoverCommitted().SweepComplete)break;
+    }
+    Check(!recoveryGraph.Completed(extractionSource+"/extract")&&recoveryGraph.Completed(extractionSource+"/observe"),"family maintenance reopens lost extraction output while preserving observation");
+    var missing=index.CaptureExtractionRevision(coordinated,0,false)!;
+    await using(var owner=new ExtractionCoordinator(index))
+        Check((await owner.ExtractAsync(missing)).State==ExtractionCommitState.Published && index.DocumentBody(coordinated).Contains("revision guarded"),"missing body reopens materialization despite a completed extraction receipt");
+    var digital=index.CaptureExtractionRevision(pdfPath,1001,false)!;
+    await using(var owner=new ExtractionCoordinator(index,noParser))
+        Check((await owner.ExtractAsync(digital)).State==ExtractionCommitState.AlreadyCurrent,"existing digital PDF materialization recovers receipts without confusing OCR capability version");
+    var stale=index.CaptureExtractionRevision(coordinated,0,false)!;
+    using(var db=new SqliteConnection("Data Source="+indexDb))
+    {db.Open();using var c=db.CreateCommand();c.CommandText="UPDATE files SET content_epoch=content_epoch+1 WHERE path=$p";c.Parameters.AddWithValue("$p",coordinated);c.ExecuteNonQuery();}
+    await using(var owner=new ExtractionCoordinator(index))
+        Check((await owner.ExtractAsync(stale)).State==ExtractionCommitState.RevisionChanged,"stale extraction cannot commit after replacement epoch advances");
+    string image=Write("capability.png","synthetic image bytes");
+    ContentReader.ConfigureMedia((path,ct)=>new("captured OCR","test-ocr",7,ExtractionCoverage.Complete,"",[new("image",0,12)]),_=>7);
+    var snapshot=ContentReader.Capture();
+    ContentReader.ConfigureMedia((path,ct)=>throw new Exception("new config must not enter old snapshot"),_=>999);
+    Check(snapshot.Read(image).Text=="captured OCR" && snapshot.Version(image)==7,"reader captures capability configuration for its operation");
+    ContentReader.ConfigureMedia(null,null);
+    await CrossDomainIntegration.Run(root,index,Check);
+    await PagingChecks.Run(root,Check);
     Console.WriteLine($"{checks}/{checks} checks passed (synthetic corpus; no real-world relevance claim)");
 }
 finally

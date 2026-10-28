@@ -1,0 +1,106 @@
+using Scout.Core;
+
+static class LifecycleChecks
+{
+    static TaskCompletionSource Signal()=>new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public static async Task Run(string root,Action<bool,string> check)
+    {
+        using(var f=await Fixture.Create(root,"lifecycle"))
+        {
+            var result=await f.Execute();string source=DurableWorkGraph.Source(f.Doc,f.Definition.WorkProfile(f.Doc));
+            check(result is {State:MediaUnitState.Committed,PublishedNow:true}&&f.JobState()=="committed","core executor confirms image job only after actual sidecar publication");
+            check(f.Graph.Completed(source+"/media")&&f.Graph.Completed(source+"/publish")&&f.Jobs.Cursor(f.Definition.Profile)==f.Doc.Path,"media publication advances durable graph receipts and profile cursor");
+            var repeated=await f.Execute();
+            check(repeated is {State:MediaUnitState.Committed,PublishedNow:false}&&f.RunCalls==1,"already-current output skips reader/model execution without double-counting publication");
+            f.MediaSql("DELETE FROM media_documents; DELETE FROM media_units");var recovered=await f.Execute();
+            check(recovered.PublishedNow&&f.RunCalls==2&&f.Encoded==1,"lost sidecar materialization reopens committed work while preserving exact cached inference");
+        }
+        using(var f=await Fixture.Create(root,"published-receipt"))
+        {
+            await f.Execute();int runs=f.RunCalls;
+            var key=f.Jobs.Enqueue(f.Doc,f.Definition.Profile,rebuildMissing:true);var lease=f.Jobs.Claim(key)!;
+            f.Jobs.Retry(lease,"crash after publication",TimeSpan.FromMinutes(30));
+            check(f.JobState()=="retry_wait","fixture simulates committed sidecar with delayed job receipt");
+            var recovered=await f.Execute();
+            check(recovered.State==MediaUnitState.Committed&&!recovered.PublishedNow&&f.RunCalls==runs&&f.JobState()=="committed","production media fast path repairs queue receipt without decoding embedding or double counting");
+            key=f.Jobs.Enqueue(f.Doc,f.Definition.Profile,rebuildMissing:true);lease=f.Jobs.Claim(key)!;
+            await f.Execute();f.Jobs.Renew(lease);
+            check(f.JobState()=="running","production recovery preserves a live job owner while recognizing its published output");
+            f.Jobs.Retry(lease);
+        }
+        using(var f=await Fixture.Create(root,"false-complete"))
+        {
+            f.Run=(_,_,_,_)=>Task.FromResult(true);var result=await f.Execute();
+            check(result is {State:MediaUnitState.Failed,FailureClass:nameof(InvalidDataException)}&&result.RetryAfter==TimeSpan.FromMinutes(30),"runtime cannot claim completion without a materialized image");
+            string source=DurableWorkGraph.Source(f.Doc,f.Definition.WorkProfile(f.Doc));
+            check(!f.Graph.Completed(source+"/publish")&&f.JobState()=="retry_wait","false completion retains pending graph state and a durable retry deadline");
+            var deferred=await f.Execute();check(deferred.State==MediaUnitState.Deferred&&f.RunCalls==1,"retry deadline prevents immediate repeated runtime failures");
+        }
+        using(var f=await Fixture.Create(root,"pause"))
+        {
+            f.EntryWait=_=>throw new MediaQuantumYieldException();
+            check((await f.Execute()).State==MediaUnitState.Partial&&f.JobState()=="absent","pause before admission yields without creating a job lease");
+            f.EntryWait=null;f.OnWait=()=>throw new MediaQuantumYieldException();
+            check((await f.Execute()).State==MediaUnitState.Partial&&f.JobState()=="pending"&&f.ReadDisposed,"pause inside image quantum yields its lease and drains the reader");
+            f.OnWait=null;check((await f.Execute()).PublishedNow,"paused image resumes from durable pending work");
+        }
+        using(var f=await Fixture.Create(root,"budget"))
+        {
+            f.Run=(_,_,_,_)=>throw new MediaResourceBudgetException("synthetic budget");bool raised=false;
+            try{await f.Execute();}catch(MediaResourceBudgetException){raised=true;}
+            check(raised&&f.JobState()=="retry_wait"&&f.Sidecar.State().Units==0,"resource stop propagates to supervisor while retaining recoverable job state");
+            f.Run=null;check((await f.Execute()).PublishedNow,"budget stop permits retry when the resource policy allows it");
+        }
+        using(var f=await Fixture.Create(root,"timeout"))
+        {
+            f.Run=(_,_,_,_)=>throw new OperationCanceledException();var result=await f.Execute();
+            check(result is {State:MediaUnitState.Failed,FailureClass:nameof(OperationCanceledException)}&&result.RetryAfter==TimeSpan.FromMinutes(30),"runtime timeout is distinguished from caller cancellation");
+        }
+        using(var f=await Fixture.Create(root,"ordinary-failure"))
+        {
+            f.Run=(_,_,_,_)=>throw new IOException("synthetic decoder failure");var result=await f.Execute();
+            check(result.State==MediaUnitState.Failed&&f.JobState()=="retry_wait"&&f.Sidecar.State().Documents==0,"decoder failure is isolated as a delayed retry with no false publication");
+        }
+        using(var f=await Fixture.Create(root,"caller-cancellation"))
+        {
+            using var cancellation=new CancellationTokenSource();var entered=Signal();var release=Signal();
+            f.Run=async(_,_,_,ct)=>{entered.TrySetResult();await release.Task;ct.ThrowIfCancellationRequested();return true;};
+            using var dispatcher=new CrossDomainDispatcher(f.Graph,()=>new(1,long.MaxValue,long.MaxValue,long.MaxValue,long.MaxValue));
+            var work=new ScheduledWork("image-turn","image-source","image","fixture",10,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),new());
+            using var turn=await dispatcher.EnterAsync(new(work,WorkDispatchRoute.Media));
+            var running=f.Execute(cancellation.Token);await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));cancellation.Cancel();
+            check(!running.IsCompleted&&dispatcher.Snapshot.Active==1,"cancellation retains the media turn until a cancellation-insensitive runtime physically returns");
+            release.TrySetResult();bool stopped=false;try{await running;}catch(OperationCanceledException){stopped=true;}
+            check(stopped&&f.Sidecar.State().Documents==0&&f.JobState()=="retry_wait","late cancelled runtime cannot publish and its cleanup completes before return");
+            f.Run=null;check((await f.Execute()).PublishedNow,"caller interruption preserves an immediate resumable image job");
+        }
+        using(var f=await Fixture.Create(root,"changed-source"))
+        {
+            f.Run=async(_,_,_,_)=>{File.WriteAllBytes(f.Doc.Path,new byte[17]);await f.Store.UpdatePathsAsync([f.Doc.Path],[f.Doc.Root]);throw new SemanticSourceChangedException("changed");};
+            check((await f.Execute()).State==MediaUnitState.Changed&&f.Sidecar.State().Documents==0,"source change is classified separately from runtime failure");
+            int before=f.RunCalls;check((await f.Execute()).State==MediaUnitState.Changed&&f.RunCalls==before,"stale source snapshot is rejected before claiming another runtime job");
+        }
+        using(var f=await Fixture.Create(root,"unsupported",".txt"))
+            check((await f.Execute()).State==MediaUnitState.Deferred&&f.JobState()=="absent","unsupported source format does not acquire a media job");
+        using(var f=await Fixture.Create(root,"scheduler-paused"))
+        {
+            f.Jobs.Paused=true;check((await f.Execute()).State==MediaUnitState.Deferred&&f.RunCalls==0,"paused durable scheduler defers media without invoking a runtime");
+        }
+        foreach(var extension in new[]{".pdf",".mp4"})
+        {
+            using var f=await Fixture.Create(root,"kind-"+extension[1..],extension);MediaQuantumKind? observed=null;
+            f.Run=(kind,lease,checkpoint,ct)=>
+            {
+                observed=kind;checkpoint();var state=new MediaDocumentState(f.Doc.Path,f.Doc.Title,f.Doc.Root,f.Doc.Stamp,f.Doc.Bytes,f.Definition.Profile,"complete","fixture",f.Doc.RevisionEpoch);
+                f.Jobs.Checkpoint(lease,1,()=>f.Store.IsMediaCurrent(f.Doc),()=>
+                {
+                    if(kind==MediaQuantumKind.Pdf)f.Sidecar.PublishPdfPage(state,1,1,[new("visual","pdf_visual",1,null,null,Fixture.Vector())],()=>true,f.Definition.PdfContract);
+                    else f.Sidecar.PublishTimeline(state,0,30,30,[],()=>true,f.Definition.TimelineContract);
+                },commit:true);return Task.FromResult(true);
+            };
+            var result=await f.Execute();
+            check(observed==(extension==".pdf"?MediaQuantumKind.Pdf:MediaQuantumKind.Timeline)&&result.PublishedNow,"same core lifecycle routes and confirms the "+extension+" processor contract");
+        }
+        await HeartbeatChecks.Run(root,check);
+    }
+}

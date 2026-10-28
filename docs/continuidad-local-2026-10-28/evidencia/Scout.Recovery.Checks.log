@@ -1,0 +1,57 @@
+PASS committed sidecar without receipt recovers under stage fence
+PASS restart resumes durable bounded cursor instead of scanning prefix again
+PASS end of sweep resets cursor for future audits
+PASS lost sidecar reopens only materialization and publication preserving source work
+PASS maintenance cannot invalidate a live materialization owner
+PASS recovery cannot publish while another owner holds the stage
+PASS completed materialization reconciles only the missing publication receipt
+PASS obsolete source cannot invalidate otherwise reusable published work
+PASS reconciliation is idempotent
+PASS batch size is bounded and validated
+PASS cancelled sweep cannot inspect or advance past a binding
+PASS failed inspection is replayed after reopening the graph
+PASS family recovery resumes across bindings with different immutable profiles
+PASS family selection preserves each binding's actual profile
+PASS family sweep publishes only its supported extraction stages
+PASS independent renewal preserves graph ownership beyond ten minutes without progress callbacks
+PASS completion stops renewal before the owner is released
+PASS lost graph ownership cancels the long unit instead of silently continuing
+PASS failed old renewal cannot release another owner's claim
+PASS caller cancellation reaches the long operation
+PASS disposed renewal cannot reclaim or mutate yielded work
+PASS same configuration reuses the owned model session
+PASS retirement detaches session but waits for physical runtime drain
+PASS cancelling a queued acquisition cannot cancel another session's retirement
+PASS replacement starts only after the prior runtime physically retires
+PASS replacement session becomes the shared current owner
+PASS shutdown rejects admission while still awaiting active retirement
+PASS shutdown drains all model lifetimes and reports stable ownership counters
+PASS repeated owner disposal cannot create or retire another model
+PASS stale host idle snapshot cannot retire a newly acquired model
+PASS idle policy preserves an active indexing session
+PASS idle policy preserves a query session
+PASS idle policy cannot retire a runtime with an admitted request
+PASS pause retains its idle grace period
+PASS paused idle model retires under domain policy after its grace period
+PASS configuration changes retire the previous profile before replacement
+PASS session acquisition queue remains bounded during a slow retirement
+PASS creation failures retain only an error class and leave no phantom loaded session
+PASS a failed facade construction can retry without bypassing a runtime retirement failure
+PASS failed retirement prevents unsafe replacement and records the failure
+PASS unknown runtime shutdown state remains fenced on subsequent acquisitions
+PASS materialized output without a queued job does not manufacture work or counters
+PASS absent output cannot confirm a queue receipt
+PASS receipt recovery cannot cross source epochs or model profiles
+PASS output loss after receipt update rolls back job and stage completion atomically
+PASS failed recovery retains retry deadline and previous progress
+PASS cancellation before recovery commit cannot leave a false receipt
+PASS receipt recovery can confirm existing output while keeping scheduling paused
+PASS publication recovery clears retry without inventing attempts or encoded progress
+PASS recovered job and every existing stage agree on committed publication
+PASS receipt replay is idempotent
+PASS recovery never replaces a live job token even when output is already present
+PASS live owner can still renew after a rejected recovery attempt
+PASS expired job can be reconciled from verified output
+PASS expired token cannot overwrite a recovered publication
+PASS publication receipt survives closing and reopening the actual job database
+56 recovery checks passed

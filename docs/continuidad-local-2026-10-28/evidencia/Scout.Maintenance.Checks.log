@@ -1,0 +1,119 @@
+PASS fresh completed scan confirms selected root despite identical timestamps
+PASS confirmation never consumes an unselected root gap
+PASS catalog persists a scan attempt receipt independently of wall clock
+PASS old complete receipt cannot acknowledge a new journal snapshot
+PASS recreated complete row cannot inherit a deleted scan attempt receipt
+PASS running receipt retains durable changes
+PASS incomplete receipt retains durable changes
+PASS offline receipt retains durable changes
+PASS complete label with metadata errors cannot confirm
+PASS same-path update after snapshot survives confirmation of older generation
+PASS newer reconciliation gap survives acknowledgment
+PASS scan swallowing caller cancellation still cannot confirm
+PASS cancelled confirmation retains already committed catalog event for replay
+PASS failure after catalog commit propagates before journal acknowledgment
+PASS crash window after catalog commit keeps durable outbox event
+PASS maintenance health exposes exception class without source content
+PASS unrelated cancellation-like error remains a failure
+PASS health distinguishes caller cancellation from worker failure
+PASS unconfirmed catalog commit survives journal process-style reopen
+PASS replayed reconciliation idempotently acknowledges committed source changes
+PASS production catalog-to-maintenance route confirms a real Win32 directory sweep
+PASS maintenance mailbox bounds queued operations
+PASS drain waits for physical active scan ownership
+PASS closing owner rejects new reconciliation
+PASS drain cancels active reconciliation before confirmation
+PASS drain cancels queued work without invoking its scan
+PASS drain releases all tracked work and never runs cancelled queued callback
+PASS shutdown retains replay gap when physical scan returns after cancellation
+PASS A-to-B-to-A root scope never revives old reconciliation authority
+PASS retired catalog scope cancels maintenance even when backend ignores cancellation
+PASS scope change preserves outbox gap until a current scan succeeds
+PASS current scope resumes after retired physical scan drains
+PASS bounded journal snapshot explicitly marks unlisted events
+PASS bounded snapshot preserves the full durable outbox
+PASS confirmation uses the captured generation while retaining newer events beyond a bounded view
+PASS journal snapshot rejects an unbounded zero page size
+PASS production discovery enters the shared queue before acquiring its process permit
+PASS reserved metadata lane remains available while discovery waits behind another domain
+PASS interactive admission remains independent of queued discovery
+PASS cancelling queued discovery cannot release other domain turns
+PASS production maintenance capture joins the shared queue before invoking a scan
+PASS cancelled maintenance retains its outbox gap without starting nested work
+PASS capture, discovery, extraction, recovery and confirmation compose without an outer-turn deadlock
+PASS composed production maintenance drains all shared turns
+PASS 24 simulated idle hours cap physical probes at about one per minute instead of 86400
+PASS idle ticks skip callbacks without holding active work
+PASS new catalog revision immediately wakes a sleeping probe
+PASS empty result starts a new cooldown
+PASS active backlog retains throughput without idle backoff
+PASS real progress resets the empty streak
+PASS concurrent ticks never overlap a physically active probe
+PASS wake received during an old empty probe is not lost at completion
+PASS probe exception propagates and releases active ownership
+PASS failing probe does not repeat at the next timer tick
+PASS failed probe retries after its bounded delay
+PASS cancel-insensitive callback retains ownership until it physically returns
+PASS caller cancellation drains without inventing a maintenance failure
+PASS resumed scope is not delayed by its predecessor cancellation
+PASS PDF hash and MFT lanes keep independent cooldowns
+PASS pre-cancelled ticks never invoke maintenance
+PASS supervisor retains a typed current fault and retry deadline without exception messages or paths
+PASS progress and repeated wakes in other domains cannot defeat a failed component's backoff
+PASS one failed maintenance component does not stop another component's real progress
+PASS repeated failure increases retry spacing instead of retrying on every host tick
+PASS explicit retry makes a probe eligible without falsely declaring recovery
+PASS successful idle probe clears current fault while retaining cumulative failure evidence
+PASS foreground and pause policy block callbacks before opening any source
+PASS PDF text retains its independent progress during discovery while hash waits for a safe scan boundary
+PASS wake during a physically active probe cannot erase its subsequent failure deadline
+PASS failure retry remains bounded at its expected backoff step 0
+PASS failure retry remains bounded at its expected backoff step 1
+PASS failure retry remains bounded at its expected backoff step 2
+PASS failure retry remains bounded at its expected backoff step 3
+PASS failure retry remains bounded at its expected backoff step 4
+PASS failure retry remains bounded at its expected backoff step 5
+PASS failure retry remains bounded at its expected backoff step 6
+PASS an internal timeout without caller cancellation remains a component failure
+PASS scope change rejects new callbacks and cannot resume before the old reader physically returns
+PASS retired scope returns a typed scope cancellation even when its callback swallowed cancellation
+PASS new scope resumes with independent cancellation ownership after physical drainage
+PASS supervised production extraction publishes own FTS through its existing fenced commit path
+PASS host ticks never queue duplicate physical maintenance callbacks
+PASS shutdown rejects new work and drains a non-cooperative callback
+PASS shutdown finishes only after domain cleanup and owns no timer or background task at rest
+PASS successful extraction commits its source-revision observation with the body
+PASS later namespace diagnostics cannot erase durable content uncertainty
+PASS integrity repair invalidates stale body before namespace scan while preserving useful names and unchanged content
+PASS lost same-size same-timestamp write is reconstructed under a new epoch through actual reconciliation
+PASS matching native observations preserve unchanged derivatives without reconstructing the whole root
+PASS old body is archived and journal uncertainty clears only after a complete scan
+PASS replaying an already committed recovery watermark does not re-invalidate completed work
+PASS an older recovery snapshot cannot overwrite a newer generation's ledger
+PASS known namespace-only reconciliation does not launch a content integrity audit
+PASS new USN revision domain remains a distinct sticky recovery requirement
+PASS journal replacement conservatively rejects old per-file markers even when their values compare equal
+PASS journal-domain recovery fences and resets completed SHA checkpoints without trusting recycled native numbers
+PASS recreated journal generation one cannot reuse an earlier journal's recovery receipt
+PASS bounded snapshot still reports content writes beyond its visible event page
+PASS failed recovery transaction rolls back epochs history and cursor together
+PASS failed recovery never reports rolled-back mutations as confirmed progress
+PASS cancelled audit commits only its first 128-entry quantum and retains the exact durable cursor
+PASS reopened audit resumes its cursor without invalidating the first batch twice
+PASS recovery drains physically and reports only the resumed work without an idle task
+PASS media repair pages retain every eligible native move without a catalogue dictionary
+PASS available hard link outside the requested page blocks ambiguous media relocation
+PASS competing missing histories preserve the existing conservative identity barrier
+PASS media route selection honors exclusions before opening originals
+PASS media repair cannot request an unbounded metadata page
+PASS one maintenance quantum examines one source and never hashes files without historical derived proof
+PASS unrelated catalogue writes cannot restart an active media traversal at its first source
+PASS cancelled media admission preserves its cursor and counters
+PASS complete background pass skips globally ambiguous routes and reaches idle without original reads
+PASS catalogue changes observed during traversal schedule a fresh pass at its boundary
+PASS unchanged completed media pass performs no candidate traversal during its quiet interval
+PASS new catalogue generation wakes media repair before its quiet interval expires
+PASS access change discards the old cursor without repairing an excluded destination
+PASS foreground, metadata publication, scan and pause all block media repair before source admission
+PASS media repair participates in common health supervision without a model or semantic pass
+118 maintenance checks passed

@@ -1,0 +1,316 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+namespace Scout.Setup.Core;
+
+public enum InstallationPhase { Validating, Copying, Verifying, Committing, Completed, RollingBack, Recovering }
+public sealed record InstallationProgress(InstallationPhase Phase,long CompletedBytes,long TotalBytes,int CompletedFiles,int TotalFiles,string? RelativePath=null)
+{
+    public int Percent=>Phase switch
+    {
+        InstallationPhase.Validating=>0,
+        InstallationPhase.Copying=>TotalBytes==0?45:(int)Math.Clamp(45.0*CompletedBytes/TotalBytes,0,45),
+        InstallationPhase.Verifying=>45+(TotalBytes==0?45:(int)Math.Clamp(45.0*CompletedBytes/TotalBytes,0,45)),
+        InstallationPhase.Committing=>95,
+        InstallationPhase.Completed=>100,
+        _=>0
+    };
+}
+public sealed record InstallationPlan(string PayloadDirectory,string DestinationDirectory,PackageManifest Manifest);
+public sealed record InstallationResult(string DestinationDirectory,string Version,int Files,long Bytes,bool ReplacedExisting)
+{public bool CleanupDeferred {get;init;}};
+public interface IInstallationHost
+{
+    Task<bool> IsInstallationInUseAsync(string destination,CancellationToken token);
+    ValueTask OnCheckpointAsync(string checkpoint,CancellationToken token)=>ValueTask.CompletedTask;
+}
+public sealed class LocalInstallationHost:IInstallationHost
+{
+    public Task<bool> IsInstallationInUseAsync(string destination,CancellationToken token)=>Task.Run(()=>
+    {
+        foreach(var process in Process.GetProcesses())
+        using(process)
+        {
+            token.ThrowIfCancellationRequested();string name="";
+            try{name=process.ProcessName;string? executable=process.MainModule?.FileName;if(executable is not null&&PathPolicy.IsWithin(executable,destination))return true;}
+            catch(Exception error)when(error is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            {if(name.Equals("Scout",StringComparison.OrdinalIgnoreCase))return true;}
+        }
+        return false;
+    },token);
+}
+public sealed class InstallationBusyException():IOException("Scout está usando la instalación. Ciérralo desde Salir y espera a sus procesos antes de continuar.");
+public sealed class InstallationRecoveryException(string message,Exception? inner=null):IOException(message,inner);
+
+public sealed class TransactionalInstaller(IInstallationHost? host=null)
+{
+    readonly IInstallationHost host=host??new LocalInstallationHost();
+    sealed record Installed(int SchemaVersion,string Product,string InstallationId,string State,PackageManifest Manifest);
+    sealed record Journal(int SchemaVersion,string Product,string Id,string Destination,string Stage,string Backup,bool PreviousExisted,string? PreviousId,string ManifestHash,string? PreviousManifestHash,string State);
+    sealed record Paths(string Destination,string Journal,string Lock,string Prefix);
+    static Paths Locations(string destination)
+    {
+        if(!Path.IsPathFullyQualified(destination))throw new ArgumentException("El destino debe ser una ruta absoluta.",nameof(destination));
+        string full=Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar);string? parent=Path.GetDirectoryName(full);string name=Path.GetFileName(full);
+        if(parent is null||name.Length==0||full.Length>4096||full==Path.GetPathRoot(full))throw new ArgumentException("Destino de instalación inválido.");
+        PathPolicy.CheckAncestors(full);Directory.CreateDirectory(parent);string prefix=Path.Combine(parent,"."+name+".scout-");
+        return new(full,prefix+"transaction.json",prefix+"setup.lock",prefix);
+    }
+    static FileStream Lock(Paths paths)
+    {
+        PathPolicy.CheckAncestors(paths.Lock);
+        try{return new FileStream(paths.Lock,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.WriteThrough);}
+        catch(IOException error){throw new InstallationRecoveryException("Otra preparación utiliza este destino o no se pudo bloquearlo.",error);}
+    }
+    public async Task<InstallationResult> InstallAsync(InstallationPlan plan,IProgress<InstallationProgress>? progress=null,CancellationToken token=default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);ArgumentNullException.ThrowIfNull(plan.Manifest);token.ThrowIfCancellationRequested();
+        var manifest=plan.Manifest.ValidatedCopy();string payload=Path.GetFullPath(plan.PayloadDirectory);PathPolicy.RequireDirectory(payload);
+        var paths=Locations(plan.DestinationDirectory);
+        if(PathPolicy.Same(payload,paths.Destination)||PathPolicy.IsWithin(payload,paths.Destination)||PathPolicy.IsWithin(paths.Destination,payload))
+            throw new InvalidDataException("El paquete y el destino deben estar separados.");
+        using var ownership=Lock(paths);
+        await RecoverLocked(paths,progress,token).ConfigureAwait(false);
+        Report(progress,new(InstallationPhase.Validating,0,manifest.Files.Sum(f=>f.Length),0,manifest.Files.Count));
+        ValidatePayload(payload,manifest);
+        bool previous=Directory.Exists(paths.Destination);string? previousId=null,previousHash=null;
+        if(File.Exists(paths.Destination))throw new IOException("El destino no es una carpeta.");
+        if(previous)
+        {
+            if(Directory.EnumerateFileSystemEntries(paths.Destination).Any())
+            {
+                var installed=ReadInstalled(paths.Destination);if(installed.State!="committed")throw new InstallationRecoveryException("El destino no tiene un commit confirmado.");ValidateTree(paths.Destination,installed.Manifest);
+                await Verify(paths.Destination,installed.Manifest,null,token).ConfigureAwait(false);previousId=installed.InstallationId;previousHash=HashManifest(installed.Manifest);
+            }
+        }
+        await RequireIdle(paths.Destination,token).ConfigureAwait(false);
+        string id=Guid.NewGuid().ToString("N");var journal=new Journal(1,"Scout",id,paths.Destination,paths.Prefix+"stage-"+id,paths.Prefix+"backup-"+id,previous,previousId,HashManifest(manifest),previousHash,"Copying");
+        if(Directory.Exists(journal.Stage)||Directory.Exists(journal.Backup))throw new IOException("Ya existe una carpeta de transacción inesperada.");
+        Save(paths,journal);bool committed=false;
+        try
+        {
+            Directory.CreateDirectory(journal.Stage);await host.OnCheckpointAsync("stage-created",token).ConfigureAwait(false);
+            WriteInstalled(journal.Stage,new(1,"Scout",id,"staging",manifest));
+            await Copy(payload,journal.Stage,manifest,progress,token).ConfigureAwait(false);
+            ValidateTree(journal.Stage,manifest);
+            await Verify(journal.Stage,manifest,progress,token).ConfigureAwait(false);
+            WriteInstalled(journal.Stage,new(1,"Scout",id,"installed",manifest));
+            journal=journal with{State="ReadyToCommit"};Save(paths,journal);await host.OnCheckpointAsync("staged",token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();await RequireIdle(paths.Destination,token).ConfigureAwait(false);
+            Report(progress,new(InstallationPhase.Committing,0,manifest.Files.Sum(f=>f.Length),manifest.Files.Count,manifest.Files.Count));
+            if(previous)
+            {
+                ValidatePrevious(paths.Destination,journal);journal=journal with{State="MovingPrevious"};Save(paths,journal);
+                Directory.Move(paths.Destination,journal.Backup);journal=journal with{State="PreviousMoved"};Save(paths,journal);
+            }
+            await host.OnCheckpointAsync("previous-moved",token).ConfigureAwait(false);token.ThrowIfCancellationRequested();
+            journal=journal with{State="Publishing"};Save(paths,journal);
+            PathPolicy.CheckAncestors(journal.Stage);PathPolicy.CheckAncestors(paths.Destination);Directory.Move(journal.Stage,paths.Destination);
+            journal=journal with{State="Published"};Save(paths,journal);await host.OnCheckpointAsync("published",token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();ValidateTree(paths.Destination,manifest);
+            await Verify(paths.Destination,manifest,null,token).ConfigureAwait(false);
+            journal=journal with{State="Committed"};Save(paths,journal);committed=true;
+            WriteInstalled(paths.Destination,new(1,"Scout",id,"committed",manifest));
+            await host.OnCheckpointAsync("committed",CancellationToken.None).ConfigureAwait(false);
+            // Retain a recoverable journal if cleanup fails; the installed set is
+            // already committed and must never be rolled back for a cosmetic error.
+            bool cleanupDeferred=false;
+            try{CleanupPrevious(journal);File.Delete(paths.Journal);}catch(IOException){cleanupDeferred=true;}catch(UnauthorizedAccessException){cleanupDeferred=true;}
+            Report(progress,new(InstallationPhase.Completed,manifest.Files.Sum(f=>f.Length),manifest.Files.Sum(f=>f.Length),manifest.Files.Count,manifest.Files.Count));
+            return new(paths.Destination,manifest.Version,manifest.Files.Count,manifest.Files.Sum(f=>f.Length),previous){CleanupDeferred=cleanupDeferred};
+        }
+        catch(MetadataWriteConflictException error)
+        {
+            Save(paths,journal with{State="MetadataConflict"});
+            throw new InstallationRecoveryException("Un temporal de metadatos ya existía. Se conservan todas las copias para revisión explícita.",error);
+        }
+        catch(Exception error)when(!committed)
+        {
+            try{Report(progress,new(InstallationPhase.RollingBack,0,0,0,0));await RecoverLocked(paths,null,CancellationToken.None).ConfigureAwait(false);}
+            catch(Exception recovery){throw new InstallationRecoveryException("La preparación se detuvo. Se conservaron el journal y las copias para recuperar sin borrar datos inesperados.",new AggregateException(error,recovery));}
+            throw;
+        }
+    }
+    public async Task<bool> RecoverAsync(string destination,IProgress<InstallationProgress>? progress=null,CancellationToken token=default)
+    {token.ThrowIfCancellationRequested();var paths=Locations(destination);using var ownership=Lock(paths);return await RecoverLocked(paths,progress,token).ConfigureAwait(false);}
+    async Task RequireIdle(string destination,CancellationToken token)
+    {if(await host.IsInstallationInUseAsync(destination,token).ConfigureAwait(false))throw new InstallationBusyException();}
+    static string HashManifest(PackageManifest manifest)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(manifest.ValidatedCopy())));
+    static void Save(Paths paths,Journal journal)=>DurableFile.WriteJson(paths.Journal,journal);
+    static void Report(IProgress<InstallationProgress>? progress,InstallationProgress value)
+    {try{progress?.Report(value);}catch{/* Presentation cannot interrupt a durable filesystem transaction. */}}
+    static void WriteInstalled(string directory,Installed value)=>DurableFile.WriteJson(Path.Combine(directory,PathPolicy.Marker),value,value.InstallationId);
+    static Installed ReadInstalled(string directory)
+    {
+        PathPolicy.RequireDirectory(directory);string marker=Path.Combine(directory,PathPolicy.Marker);PathPolicy.RequireRegularFile(marker);
+        if(new FileInfo(marker).Length>8*1024*1024)throw new InstallationRecoveryException("Marcador de instalación inválido.");
+        var result=JsonSerializer.Deserialize<Installed>(File.ReadAllBytes(marker))??throw new InstallationRecoveryException("El destino no es una instalación administrada de Scout.");
+        if(result.SchemaVersion!=1||result.Product!="Scout"||!Guid.TryParseExact(result.InstallationId,"N",out _)||result.State is not ("staging" or "installed" or "committed"))throw new InstallationRecoveryException("Marcador de instalación incompatible.");
+        return result with{Manifest=result.Manifest.ValidatedCopy()};
+    }
+    static void ValidatePayload(string root,PackageManifest manifest)
+    {
+        var expected=manifest.Files.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);int count=0;
+        foreach(string path in PathPolicy.EnumerateFiles(root))
+        {
+            string relative=Path.GetRelativePath(root,path).Replace('\\','/');if(relative.Equals(PackageManifest.FileName,StringComparison.OrdinalIgnoreCase))continue;
+            relative=PathPolicy.Relative(relative);if(!expected.Contains(relative))throw new InvalidDataException("El paquete contiene archivos no declarados: "+relative);count++;
+        }
+        if(count!=expected.Count)throw new InvalidDataException("El paquete está incompleto.");
+    }
+    static void ValidateTree(string root,PackageManifest manifest)
+    {
+        var expected=manifest.Files.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);expected.Add(PathPolicy.Marker);int count=0;
+        foreach(string path in PathPolicy.EnumerateFiles(root))
+        {
+            string relative=Path.GetRelativePath(root,path).Replace('\\','/');
+            if(!expected.Contains(relative))throw new InstallationRecoveryException("Se encontró un archivo ajeno a la instalación; se conserva: "+relative);count++;
+        }
+        if(count!=expected.Count)throw new InstallationRecoveryException("La instalación administrada está incompleta.");
+    }
+    static async Task Copy(string payload,string stage,PackageManifest manifest,IProgress<InstallationProgress>? progress,CancellationToken token)
+    {
+        long done=0,total=manifest.Files.Sum(f=>f.Length);int files=0;var buffer=new byte[128*1024];
+        foreach(var file in manifest.Files)
+        {
+            token.ThrowIfCancellationRequested();string source=PathPolicy.Inside(payload,file.Path),target=PathPolicy.Inside(stage,file.Path);PathPolicy.RequireRegularFile(source);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);PathPolicy.CheckAncestors(target);
+            using var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read,buffer.Length,FileOptions.Asynchronous|FileOptions.SequentialScan);
+            if(input.Length!=file.Length)throw new InvalidDataException("Longitud de paquete inesperada: "+file.Path);
+            using var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None,buffer.Length,FileOptions.Asynchronous|FileOptions.WriteThrough);
+            long copied=0;int read;
+            while((read=await input.ReadAsync(buffer,token).ConfigureAwait(false))!=0)
+            {
+                copied=checked(copied+read);if(copied>file.Length)throw new InvalidDataException("El paquete cambió durante la copia.");
+                await output.WriteAsync(buffer.AsMemory(0,read),token).ConfigureAwait(false);done+=read;
+                Report(progress,new(InstallationPhase.Copying,done,total,files,manifest.Files.Count,file.Path));
+            }
+            if(copied!=file.Length)throw new InvalidDataException("Copia incompleta: "+file.Path);output.Flush(true);files++;
+        }
+    }
+    static async Task Verify(string root,PackageManifest manifest,IProgress<InstallationProgress>? progress,CancellationToken token)
+    {
+        long done=0,total=manifest.Files.Sum(f=>f.Length);int files=0;
+        foreach(var file in manifest.Files)
+        {
+            token.ThrowIfCancellationRequested();string path=PathPolicy.Inside(root,file.Path);PathPolicy.RequireRegularFile(path);
+            using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128*1024,FileOptions.Asynchronous|FileOptions.SequentialScan);
+            if(stream.Length!=file.Length)throw new InvalidDataException("Longitud verificada incorrecta: "+file.Path);
+            string actual=Convert.ToHexString(await SHA256.HashDataAsync(stream,token).ConfigureAwait(false));
+            if(!actual.Equals(file.Sha256,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("SHA-256 incorrecto: "+file.Path);
+            done+=file.Length;files++;Report(progress,new(InstallationPhase.Verifying,done,total,files,manifest.Files.Count,file.Path));
+        }
+    }
+    static void ValidatePrevious(string root,Journal journal)
+    {
+        PathPolicy.RequireDirectory(root);
+        if(journal.PreviousId is null){if(Directory.EnumerateFileSystemEntries(root).Any())throw new InstallationRecoveryException("El destino vacío fue modificado.");return;}
+        var previous=ReadInstalled(root);if(previous.State!="committed"||previous.InstallationId!=journal.PreviousId||HashManifest(previous.Manifest)!=journal.PreviousManifestHash)throw new InstallationRecoveryException("Cambió el dueño de la instalación anterior.");ValidateTree(root,previous.Manifest);
+    }
+    static void DeleteOwned(string root,string id,bool requireComplete,string? manifestHash=null,bool verifyRemaining=false)
+    {
+        if(!Directory.Exists(root))return;
+        if(!File.Exists(Path.Combine(root,PathPolicy.Marker)))
+        {DeleteEmptyTree(root);return;}
+        var installed=ReadInstalled(root);if(installed.InstallationId!=id||manifestHash is not null&&HashManifest(installed.Manifest)!=manifestHash)throw new InstallationRecoveryException("La carpeta no pertenece a esta transacción.");
+        if(requireComplete)ValidateTree(root,installed.Manifest);
+        else
+        {
+            var allowed=installed.Manifest.Files.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);allowed.Add(PathPolicy.Marker);
+            foreach(string path in PathPolicy.EnumerateFiles(root))if(!allowed.Contains(Path.GetRelativePath(root,path).Replace('\\','/')))throw new InstallationRecoveryException("La carpeta temporal contiene archivos ajenos; se conserva.");
+        }
+        if(verifyRemaining)
+            foreach(var expected in installed.Manifest.Files)
+            {
+                string path=PathPolicy.Inside(root,expected.Path);if(!File.Exists(path))continue;
+                using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+                if(input.Length!=expected.Length||!Convert.ToHexString(SHA256.HashData(input)).Equals(expected.Sha256,StringComparison.OrdinalIgnoreCase))
+                    throw new InstallationRecoveryException("La copia anterior cambió después de su captura; se conserva.");
+            }
+        foreach(string file in PathPolicy.EnumerateFiles(root).OrderBy(f=>Path.GetFileName(f)==PathPolicy.Marker?1:0).ToArray()){PathPolicy.CheckAncestors(file);File.Delete(file);}
+        var directories=new List<string>();var pending=new Stack<string>();pending.Push(root);
+        while(pending.TryPop(out var directory)){PathPolicy.CheckAncestors(directory);directories.Add(directory);foreach(string child in Directory.EnumerateDirectories(directory)){PathPolicy.CheckAncestors(child);pending.Push(child);}}
+        foreach(string directory in directories.OrderByDescending(d=>d.Length))Directory.Delete(directory);
+    }
+    static void DeleteEmptyTree(string root)
+    {
+        if(PathPolicy.EnumerateFiles(root).Any())throw new InstallationRecoveryException("Una carpeta sin marcador contiene archivos; se conserva.");
+        var directories=new List<string>();var pending=new Stack<string>();pending.Push(root);
+        while(pending.TryPop(out var current))
+        {PathPolicy.CheckAncestors(current);directories.Add(current);foreach(string child in Directory.EnumerateDirectories(current)){PathPolicy.CheckAncestors(child);pending.Push(child);}}
+        foreach(string directory in directories.OrderByDescending(d=>d.Length))Directory.Delete(directory);
+    }
+    static void CleanupPrevious(Journal journal)
+    {
+        if(!Directory.Exists(journal.Backup))return;
+        PathPolicy.RequireDirectory(journal.Backup);
+        if(journal.PreviousId is null)
+        {if(Directory.EnumerateFileSystemEntries(journal.Backup).Any())throw new InstallationRecoveryException("La copia anterior vacía contiene archivos ajenos.");Directory.Delete(journal.Backup);}
+        else DeleteOwned(journal.Backup,journal.PreviousId,false,journal.PreviousManifestHash,true);
+    }
+    static void RemoveInterruptedMarkerWrite(string root,string id)
+    {
+        if(!Directory.Exists(root))return;
+        string temporary=Path.Combine(root,PathPolicy.Marker+".writing-"+id);
+        PathPolicy.CheckAncestors(temporary);
+        if(File.Exists(temporary))File.Delete(temporary);
+    }
+    async Task<bool> RecoverLocked(Paths paths,IProgress<InstallationProgress>? progress,CancellationToken token)
+    {
+        if(!File.Exists(paths.Journal))return false;
+        PathPolicy.RequireRegularFile(paths.Journal);if(new FileInfo(paths.Journal).Length>65536)throw new InstallationRecoveryException("Journal de preparación inválido.");
+        var journal=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(paths.Journal))??throw new InstallationRecoveryException("Journal vacío.");
+        if(journal.State=="MetadataConflict")throw new InstallationRecoveryException("La transacción conserva un conflicto de metadatos; no se elimina nada automáticamente.");
+        if(journal.SchemaVersion!=1||journal.Product!="Scout"||!Guid.TryParseExact(journal.Id,"N",out _)||!PathPolicy.Same(journal.Destination,paths.Destination)
+            ||journal.Stage!=paths.Prefix+"stage-"+journal.Id||journal.Backup!=paths.Prefix+"backup-"+journal.Id
+            ||journal.ManifestHash is not {Length:64}||!journal.ManifestHash.All(Uri.IsHexDigit)
+            ||journal.PreviousId is not null&&(journal.PreviousManifestHash is not {Length:64}||!journal.PreviousManifestHash.All(Uri.IsHexDigit))
+            ||journal.State is not ("Copying" or "ReadyToCommit" or "MovingPrevious" or "PreviousMoved" or "Publishing" or "Published" or "Committed"))
+            throw new InstallationRecoveryException("Journal fuera de su ámbito de propiedad.");
+        PathPolicy.CheckAncestors(journal.Stage);PathPolicy.CheckAncestors(journal.Backup);await RequireIdle(paths.Destination,token).ConfigureAwait(false);
+        if(Directory.Exists(paths.Destination)&&File.Exists(Path.Combine(paths.Destination,PathPolicy.Marker)))
+        {
+            var receipt=ReadInstalled(paths.Destination);
+            if(receipt.InstallationId==journal.Id&&receipt.State=="committed"&&journal.State!="Committed")
+                throw new InstallationRecoveryException("El journal contradice un commit confirmado; no se modifica la instalación.");
+        }
+        // Only metadata writes whose exact nonce is recorded in this journal
+        // are ours. Never wildcard-delete a user-created .writing-* file.
+        RemoveInterruptedMarkerWrite(journal.Stage,journal.Id);
+        if(Directory.Exists(paths.Destination)&&(journal.State is "Publishing" or "Published" or "Committed"))
+        {
+            string marker=Path.Combine(paths.Destination,PathPolicy.Marker);
+            if(File.Exists(marker)&&ReadInstalled(paths.Destination).InstallationId==journal.Id)RemoveInterruptedMarkerWrite(paths.Destination,journal.Id);
+        }
+        Report(progress,new(InstallationPhase.Recovering,0,0,0,0));
+        if(journal.State=="Committed")
+        {
+            var current=ReadInstalled(paths.Destination);if(current.InstallationId!=journal.Id||HashManifest(current.Manifest)!=journal.ManifestHash)throw new InstallationRecoveryException("No coincide la instalación confirmada.");
+            ValidateTree(paths.Destination,current.Manifest);await Verify(paths.Destination,current.Manifest,null,token).ConfigureAwait(false);
+            WriteInstalled(paths.Destination,current with{State="committed"});
+            CleanupPrevious(journal);
+        }
+        else
+        {
+            if(Directory.Exists(paths.Destination))
+            {
+                bool isNew=File.Exists(Path.Combine(paths.Destination,PathPolicy.Marker))&&ReadInstalled(paths.Destination).InstallationId==journal.Id;
+                if(isNew)
+                {
+                    if(ReadInstalled(paths.Destination).State=="committed")throw new InstallationRecoveryException("El journal contradice un commit confirmado; no se elimina la instalación.");
+                    DeleteOwned(paths.Destination,journal.Id,true,journal.ManifestHash);
+                }
+                else if(journal.PreviousExisted)ValidatePrevious(paths.Destination,journal);
+                else throw new InstallationRecoveryException("Apareció un destino ajeno; no se elimina.");
+            }
+            if(Directory.Exists(journal.Backup))
+            {
+                if(Directory.Exists(paths.Destination))throw new InstallationRecoveryException("Hay dos conjuntos anteriores; se requiere revisión.");
+                ValidatePrevious(journal.Backup,journal);Directory.Move(journal.Backup,paths.Destination);
+            }
+            else if(journal.PreviousExisted&&!Directory.Exists(paths.Destination))throw new InstallationRecoveryException("Falta la instalación anterior para revertir.");
+        }
+        if(Directory.Exists(journal.Stage))DeleteOwned(journal.Stage,journal.Id,false,journal.ManifestHash);
+        File.Delete(paths.Journal);return true;
+    }
+}

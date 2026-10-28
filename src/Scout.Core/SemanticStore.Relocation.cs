@@ -6,6 +6,10 @@ public sealed record SemanticRelocationReport(int MovedDocuments,int ReusedChunk
 {
     public int PendingDocuments {get;init;}
     public int PendingChunks {get;init;}
+    public int Pages {get;init;}
+    public int ExaminedCandidates {get;init;}
+    public int MaxPageSize {get;init;}
+    public double Milliseconds {get;init;}
 }
 
 public sealed partial class SemanticStore
@@ -19,47 +23,68 @@ public sealed partial class SemanticStore
     }
     // Preserve the actual model input title separately from the current display name.
     // Physical identity and exact completed chunk text are required for relocation.
+    public SemanticRelocationReport? LastRelocation {get;private set;}
     public SemanticRelocationReport RelocateExactMoves(IndexStore index,string profile,int dimension,CancellationToken token=default)
+        =>RelocatePagedAsync(index,profile,dimension,null,token,false).GetAwaiter().GetResult();
+    public async Task<SemanticRelocationReport> RelocateExactMovesAsync(IndexStore index,string profile,int dimension,DurableWorkGraph? graph=null,CancellationToken token=default)
+        =>await RelocatePagedAsync(index,profile,dimension,graph,token,true).ConfigureAwait(false);
+    async Task<SemanticRelocationReport> RelocatePagedAsync(IndexStore index,string profile,int dimension,DurableWorkGraph? graph,CancellationToken token,bool admit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profile);ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dimension);
-        moveGate.Wait(token);
+        await moveGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            var generation=index.MoveGeneration();var access=index.MoveAccessIdentity;
-            var semantic=SearchGeneration();
+            var watch=System.Diagnostics.Stopwatch.StartNew();var generation=index.MoveGeneration();var access=index.MoveAccessIdentity;var semantic=SearchGeneration();
             var key=(generation.Identity,generation.Revision,semantic.Identity,semantic.Revision,profile,dimension,access);
-            if(lastMoveCheck==key)return new(0,0,0,true);
-            var live=index.Documents().ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
-            int moved=0,chunks=0,skipped=0,pendingDocuments=0,pendingChunks=0;bool retryNeeded=false;
-            using var sourceDb=Open();
-            using var sourceCommand=sourceDb.CreateCommand();
-            sourceCommand.CommandText="SELECT path FROM semantic_documents WHERE profile=$profile UNION SELECT path FROM semantic_pending_input WHERE profile=$profile";
-            sourceCommand.Parameters.AddWithValue("$profile",profile);
-            var sources=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using(var rows=sourceCommand.ExecuteReader())while(rows.Read())sources.Add(rows.GetString(0));
-            var candidates=index.SemanticMoves(token).Where(m=>sources.Contains(m.OldPath)).ToList();
-            var unique=candidates.GroupBy(m=>m.NewPath,StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()==1).Select(g=>g.Single());
-            foreach(var move in unique)
+            if(lastMoveCheck==key)return LastRelocation=new(0,0,0,true){Milliseconds=watch.Elapsed.TotalMilliseconds};
+            if(admit)graph??=new(index.WorkGraphPath);string source="text-relocation/"+Guid.NewGuid().ToString("N"),after="";
+            int moved=0,chunks=0,skipped=0,pendingDocuments=0,pendingChunks=0,pages=0,examined=0,maxPage=0;bool retryNeeded=false;
+            while(true)
             {
                 token.ThrowIfCancellationRequested();
-                if(live.ContainsKey(move.OldPath)||!live.TryGetValue(move.NewPath,out var doc)){skipped++;continue;}
-                int reused=TryRelocate(index,move,doc,profile,dimension,token,out var retry);
-                retryNeeded|=retry;
-                if(reused==0)
+                using var turn=admit?await DomainWorkTurn.EnterAsync(graph!,WorkDispatchRoute.Catalog,source,"text.relocate",token,BackendWorkKind.Discovery).ConfigureAwait(false):null;
+                var page=await Task.Run(()=>ReadMovePage(index,profile,after,token),token).ConfigureAwait(false);if(page.Count==0)break;
+                pages++;examined+=page.Count;maxPage=Math.Max(maxPage,page.Count);
+                await Task.Run(()=>
                 {
-                    reused=TryRelocatePending(index,move,doc,profile,dimension,token,out var pendingRetry);
-                    retryNeeded|=pendingRetry;
-                    if(reused>0){pendingDocuments++;pendingChunks+=reused;}
-                }
-                if(reused>0){moved++;chunks+=reused;}else skipped++;
+                    var live=index.CatalogMetadataForPaths(page.Select(p=>p.NewPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),true,token).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
+                    foreach(var move in page)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if(index.CatalogPathExists(move.OldPath)||!live.TryGetValue(move.NewPath,out var doc)){skipped++;retryNeeded=true;continue;}
+                        int reused=TryRelocate(index,move,doc,profile,dimension,token,out var retry);retryNeeded|=retry;
+                        if(reused==0){reused=TryRelocatePending(index,move,doc,profile,dimension,token,out var pendingRetry);retryNeeded|=pendingRetry;if(reused>0){pendingDocuments++;pendingChunks+=reused;}}
+                        if(reused>0){moved++;chunks+=reused;}else skipped++;
+                    }
+                },token).ConfigureAwait(false);
+                after=page[^1].OldPath;
             }
-            // Catalog may advance while checking a move. Retry next time in that case.
-            if(!retryNeeded&&index.MoveGeneration()==generation&&index.MoveAccessIdentity==access&&SearchGeneration()==semantic)
-                lastMoveCheck=key;
-            else lastMoveCheck=null;
-            return new(moved,chunks,skipped,false){PendingDocuments=pendingDocuments,PendingChunks=pendingChunks};
+            if(!retryNeeded&&index.MoveGeneration()==generation&&index.MoveAccessIdentity==access&&SearchGeneration()==semantic)lastMoveCheck=key;else lastMoveCheck=null;
+            return LastRelocation=new(moved,chunks,skipped,false){PendingDocuments=pendingDocuments,PendingChunks=pendingChunks,Pages=pages,ExaminedCandidates=examined,MaxPageSize=maxPage,Milliseconds=watch.Elapsed.TotalMilliseconds};
         }
+        catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
         finally{moveGate.Release();}
+    }
+    IReadOnlyList<SemanticMove> ReadMovePage(IndexStore index,string profile,string after,CancellationToken token)
+    {
+        using var db=Open();using var attachment=new CatalogAttachment(db,index.DatabasePath);using var c=db.CreateCommand();
+        // Competing histories count only when this profile has derived input there,
+        // just as in the original policy. Empty histories from earlier renames must
+        // not prevent a subsequent unambiguous move of the surviving source.
+        c.CommandText="""
+            SELECT old.path,now.path,old.file_id,old.revision_id FROM source_catalog.catalog_location old
+            JOIN source_catalog.catalog_instance i ON i.id=old.file_id AND i.provider='win32_file_id'
+            JOIN source_catalog.catalog_location now ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
+            WHERE old.availability='missing' AND old.path COLLATE NOCASE>$after COLLATE NOCASE AND old.path<>now.path COLLATE NOCASE
+              AND (EXISTS(SELECT 1 FROM semantic_documents d WHERE d.path=old.path AND d.profile=$profile)
+                OR EXISTS(SELECT 1 FROM semantic_pending_input p WHERE p.path=old.path AND p.profile=$profile))
+              AND NOT EXISTS(SELECT 1 FROM source_catalog.catalog_location alternate WHERE alternate.file_id=old.file_id AND alternate.revision_id=old.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
+              AND NOT EXISTS(SELECT 1 FROM source_catalog.catalog_location competing WHERE competing.file_id=old.file_id AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE
+                AND (EXISTS(SELECT 1 FROM semantic_documents d WHERE d.path=competing.path AND d.profile=$profile)
+                  OR EXISTS(SELECT 1 FROM semantic_pending_input p WHERE p.path=competing.path AND p.profile=$profile)))
+            ORDER BY old.path COLLATE NOCASE LIMIT 128
+            """;
+        c.Parameters.AddWithValue("$after",after);c.Parameters.AddWithValue("$profile",profile);using var cancel=token.Register(c.Cancel);using var rows=c.ExecuteReader();var result=new List<SemanticMove>();while(rows.Read()){token.ThrowIfCancellationRequested();result.Add(new(rows.GetString(0),rows.GetString(1),rows.GetString(2),rows.GetString(3)));}return result;
     }
     int TryRelocate(IndexStore index,SemanticMove move,IndexedDocument doc,string profile,int dimension,CancellationToken token,out bool retry)
     {

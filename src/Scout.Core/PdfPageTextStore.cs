@@ -19,6 +19,7 @@ public sealed partial class PdfPageTextStore
         using var db=Open();using var c=db.CreateCommand();c.CommandText="""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS pdf_sources(path TEXT COLLATE NOCASE PRIMARY KEY,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,total INTEGER,completed INTEGER,error TEXT,retry_ms INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS pdf_text_continuation(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS pdf_pages(id INTEGER PRIMARY KEY,path TEXT COLLATE NOCASE,page INTEGER,body TEXT,UNIQUE(path,page));
         CREATE VIRTUAL TABLE IF NOT EXISTS pdf_fts USING fts5(body,content='pdf_pages',content_rowid='id',tokenize='unicode61 remove_diacritics 2');
         CREATE TRIGGER IF NOT EXISTS pdf_pages_ai AFTER INSERT ON pdf_pages BEGIN INSERT INTO pdf_fts(rowid,body) VALUES(new.id,new.body); END;
@@ -33,20 +34,25 @@ public sealed partial class PdfPageTextStore
         Bind(c,doc);using var r=c.ExecuteReader();return r.Read()?new(r.GetInt32(0),r.GetInt32(1)):new(0,0);
     }
     static void Bind(SqliteCommand c,IndexedDocument d){c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);}
-    public IndexedDocument? Next(IReadOnlyList<IndexedDocument> documents)
+    public IndexedDocument? Next(IReadOnlyList<IndexedDocument> documents,bool preferUnseen=true)
     {
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT s.path,s.stamp,s.bytes,total,completed,retry_ms,coalesce(d.epoch,0) FROM pdf_sources s LEFT JOIN derived_revision d ON d.path=s.path";
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT s.path,s.stamp,s.bytes,total,completed,retry_ms,coalesce(d.epoch,0) FROM pdf_sources s LEFT JOIN derived_revision d ON d.path=s.path WHERE s.path IN (SELECT value FROM json_each($paths))";c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(documents.Select(d=>d.Path)));
         var states=new Dictionary<string,(long Stamp,long Bytes,int Total,int Done,long Retry,long Epoch)>(StringComparer.OrdinalIgnoreCase);
         using(var r=c.ExecuteReader())while(r.Read())states[r.GetString(0)]=(r.GetInt64(1),r.GetInt64(2),r.GetInt32(3),r.GetInt32(4),r.GetInt64(5),r.GetInt64(6));
         // New documents get a first batch before continuing an already sampled one.
-        return documents.Where(d=>d.Bytes>0&&d.Bytes<=2L*1024*1024*1024).Where(d=>!states.TryGetValue(d.Path,out var s)||s.Stamp!=d.Stamp||s.Bytes!=d.Bytes||s.Epoch!=d.RevisionEpoch||((s.Total==0||s.Done<s.Total)&&s.Retry<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
-          .OrderBy(d=>states.TryGetValue(d.Path,out var s)&&s.Stamp==d.Stamp&&s.Bytes==d.Bytes&&s.Epoch==d.RevisionEpoch?s.Done:0).FirstOrDefault();
+        var eligible=documents.Where(d=>d.Bytes>0&&d.Bytes<=2L*1024*1024*1024).Where(d=>!states.TryGetValue(d.Path,out var s)||s.Stamp!=d.Stamp||s.Bytes!=d.Bytes||s.Epoch!=d.RevisionEpoch||((s.Total==0||s.Done<s.Total)&&s.Retry<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
+          ;
+        return preferUnseen?eligible.OrderBy(d=>states.TryGetValue(d.Path,out var s)&&s.Stamp==d.Stamp&&s.Bytes==d.Bytes&&s.Epoch==d.RevisionEpoch?s.Done:0).FirstOrDefault():eligible.FirstOrDefault();
     }
-    public void Commit(IndexedDocument doc,int expected,PdfTextBatch batch,Func<bool> current)
+    /// <summary>Call outside job/checkpoint locks; a full read is cancellable.
+    /// The returned proof is persisted atomically with a successful publication.</summary>
+    public PreparedSourceProof? PrepareSourceProof(IndexedDocument document,CancellationToken token)
+    {using var db=Open();return DerivedSourceProof.Prepare(db,document,token);}
+    public void Commit(IndexedDocument doc,int expected,PdfTextBatch batch,Func<bool> current,PreparedSourceProof? proof=null)
     {
         if(batch.TotalPages<1||batch.Pages.Count==0||batch.Pages.Any((p)=>p.Page<1||p.Page>batch.TotalPages)||!batch.Pages.Select(p=>p.Page).SequenceEqual(Enumerable.Range(expected+1,batch.Pages.Count)))throw new InvalidDataException("Lote de páginas PDF incompleto o fuera de orden.");
         if(!current())throw new IOException("El PDF cambió antes de guardar texto.");
-        using var db=Open();DerivedSourceProof.Capture(db,doc);using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+        using var db=Open();using var tx=db.BeginTransaction();DerivedSourceProof.Persist(db,tx,doc,proof);using var c=db.CreateCommand();c.Transaction=tx;
         c.CommandText="SELECT stamp,bytes,completed,total FROM pdf_sources WHERE path=$p";c.Parameters.AddWithValue("$p",doc.Path);
         bool same=false;int old=0,oldTotal=0;using(var r=c.ExecuteReader())if(r.Read()){same=r.GetInt64(0)==doc.Stamp&&r.GetInt64(1)==doc.Bytes;old=r.GetInt32(2);oldTotal=r.GetInt32(3);}
         same&=DerivedRevision.Matches(db,doc,tx);

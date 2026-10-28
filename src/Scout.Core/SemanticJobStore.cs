@@ -55,9 +55,10 @@ public sealed partial class SemanticJobStore : IDisposable
         set{lock(gate){using var db=Open();Exec(db,"UPDATE semantic_scheduler SET paused=$p WHERE id=1",("$p",value?1:0));}}
     }
     public static string Revision(IndexedDocument d)=>JsonSerializer.Serialize(new{d.Stamp,d.Bytes,d.Title,d.Root,d.ContentVersion,d.Characters,d.RevisionEpoch});
+    static string JobKey(IndexedDocument doc,string profile,string revision)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]{"embed-text-v1",doc.Path.ToUpperInvariant(),revision,profile}))));
     public string Enqueue(IndexedDocument doc,string profile,bool rebuildMissing=false)
     {
-        var revision=Revision(doc);var key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]{"embed-text-v1",doc.Path.ToUpperInvariant(),revision,profile}))));
+        var revision=Revision(doc);var key=JobKey(doc,profile,revision);
         var contract=SemanticWorkContract.For(doc,profile);string json=JsonSerializer.Serialize(contract);
         lock(gate)
         {

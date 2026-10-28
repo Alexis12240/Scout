@@ -36,7 +36,7 @@ public static class ScoutActions
         new("scout-identity","Identidad de Scout","Scout","\uE790","Color e identidad visual de la mascota.","identidad mascota color colores acento icono scout"),
         new("scout-semantic-settings","Ajustes de semántica de Scout","Scout","\uE713","Dispositivo, alcance y procesamiento local.","configuracion semantica ajustes busqueda significado scout"),
         new("scout-favorites","Gestionar favoritos","Scout","\uE734","Fijados y frecuentes.","favoritos frecuentes fijados scout"),
-        new("scout-ntfs","Instalar indexación rápida NTFS","Scout","\uE72E","Instala el auxiliar permanente de metadatos; Scout conserva permisos normales.","ntfs usn mft instalar auxiliar permisos acceso volumen"),
+        new("scout-ntfs","Núcleo de indexación NTFS","Scout","\uE72E","Consulta el estado de MFT/USN y completa la preparación de Scout cuando haga falta.","ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen"),
         new("scout-storage","Almacenamiento de Scout","Scout","\uE7F1","Aplicación, índices y modelos.","almacenamiento espacio disco scout"),
         new("scout-center","Centrar ventana de Scout","Scout","\uE8A7","Centrar Scout en el área disponible de la pantalla actual.","centrar centro ventana posicion scout"),
         new("scout-resume","Reanudar indexación local","Scout","\uE768","Continuar el índice de archivos y sus actualizaciones automáticas.","reanudar continuar indice indexacion local archivos scout"),
