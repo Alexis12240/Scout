@@ -25,6 +25,7 @@ public sealed record PackageManifest(int SchemaVersion,string Product,string Ver
             string relative=PathPolicy.Relative(file.Path);
             if(!seen.Add(relative)||file.Length<0||file.Length>8L*1024*1024*1024||file.Sha256 is not {Length:64}||!file.Sha256.All(Uri.IsHexDigit))
                 throw new InvalidDataException("Entrada de paquete inválida o duplicada.");
+            BundledRuntimePolicy.Validate(file with{Path=relative});
             metadata=checked(metadata+relative.Length*6L+256);if(metadata>7*1024*1024)throw new InvalidDataException("Manifiesto fuera del presupuesto de metadatos.");
             total=checked(total+file.Length);if(total>64L*1024*1024*1024)throw new InvalidDataException("Paquete fuera del presupuesto permitido.");
             files.Add(file with{Path=relative,Sha256=file.Sha256.ToUpperInvariant()});

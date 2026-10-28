@@ -1,5 +1,20 @@
 # Retomar Scout en Codex local — 28 de octubre de 2026
 
+## Continuación local realizada
+
+Actualización de consolidación: [INSTALACION_LIMPIA_SCOUT](docs/INSTALACION_LIMPIA_SCOUT.md).
+Entrega unificada: `C:\Work\active\Scout\entrega\Scout_0.12.0_Windows_x64`.
+Incluye runtime y dependencias fijados; el paquete anterior sin modelos es histórico.
+El otro chat «Depurar archivos obsoletos de Scout» lleva la limpieza general y
+conserva las carpetas de este bloque por coordinación autorizada por el usuario.
+
+Leer también [CONTINUIDAD_WINDOWS_2026-10-28](docs/CONTINUIDAD_WINDOWS_2026-10-28.md):
+registra las comprobaciones físicas, correcciones y límites de esta continuación.
+Fuentes activas: `C:\Work\active\Scout\continuidad-2026-10-28\Scout_Fuentes`.
+Candidata publicada sin instalar: `C:\ScoutBuilds\candidata-local-20261028-01`.
+La instalación limpia sigue pendiente; conservar datos y la entrada de inicio
+personalizada hasta resolver su destino. El punto de partida de abajo es histórico.
+
 Esta carpeta contiene las fuentes completas y actualizadas de la sesión de nube.
 Abrir **esta carpeta**, donde están AGENTS.md y src, como proyecto de Codex local.
 Extraerla en una carpeta de desarrollo nueva, fuera de la instalación y de los datos

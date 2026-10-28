@@ -20,10 +20,12 @@ internal static class PathPolicy
                 throw new InvalidDataException("Ruta reservada o fuera del ámbito de binarios Scout.");
         }
         string name=parts[^1],extension=System.IO.Path.GetExtension(name);
+        bool bundledWeight=BundledRuntimePolicy.IsWeightPath(normalized);
         if(name.Equals(Marker,StringComparison.OrdinalIgnoreCase)||name.Equals(PackageManifest.FileName,StringComparison.OrdinalIgnoreCase)
             ||name.Equals("settings.json",StringComparison.OrdinalIgnoreCase)||name.Equals("preferences.json",StringComparison.OrdinalIgnoreCase)
             ||name.StartsWith("settings.",StringComparison.OrdinalIgnoreCase)||name.StartsWith("scout-settings",StringComparison.OrdinalIgnoreCase)
-            ||new[]{".db",".db3",".db-wal",".db-shm",".sqlite",".sqlite3",".gguf",".safetensors",".onnx",".pt",".pth"}.Contains(extension,StringComparer.OrdinalIgnoreCase)
+            ||new[]{".db",".db3",".db-wal",".db-shm",".sqlite",".sqlite3",".safetensors",".onnx",".pt",".pth"}.Contains(extension,StringComparer.OrdinalIgnoreCase)
+            ||(!bundledWeight&&(extension.Equals(".gguf",StringComparison.OrdinalIgnoreCase)||BundledRuntimePolicy.IsReservedWeightPath(normalized)))
             ||extension.StartsWith(".sqlite",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("El paquete incluye datos, preferencias o modelos.");
         return normalized;
     }

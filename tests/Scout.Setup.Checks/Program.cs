@@ -44,11 +44,13 @@ async Task<Process> Crash(string fixture,string boundary)
 }
 try
 {
+    await BundledRuntimeChecks.Run(root,Check);
     string payload=Path.Combine(root,"payload"),active=Path.Combine(root,"active");var manifest=await Payload(payload,"1.0");var restored=PackageManifest.Load(Path.Combine(payload,PackageManifest.FileName));
     Check(restored.Files.Count==3&&restored.Product=="Scout","real candidate manifest round-trips lengths hashes and payload paths");
     var progress=new List<InstallationProgress>();var installed=await installer.InstallAsync(new(payload,active,manifest),new InlineProgress(progress.Add));
     Check(installed is{Version:"1.0",Files:3,ReplacedExisting:false}&&Hash(Path.Combine(payload,"Scout.dll"))==Hash(Path.Combine(active,"Scout.dll")),"first installation copies and verifies actual source bytes rather than generating demo files");
     Check(progress.First().Percent==0&&progress.Last() is{Phase:InstallationPhase.Completed,Percent:100}&&progress.Where(p=>p.Phase==InstallationPhase.Copying).All(p=>p.Percent<=45),"progress uses real bytes and verification before reporting completed installation");
+    Check(progress.Single(p=>p.Phase==InstallationPhase.Committing) is var commit&&commit.CompletedBytes==installed.Bytes&&commit.CompletedBytes==commit.TotalBytes&&commit.CompletedFiles==commit.TotalFiles,"commit retains the verified byte and file totals before durable completion");
     var upgraded=await Fixture("upgrade");string target=Path.Combine(upgraded.Root,"active");string before=Hash(Path.Combine(target,"Scout.dll"));
     await installer.InstallAsync(new(Path.Combine(upgraded.Root,"new"),target,upgraded.New));
     Check(before!=Hash(Path.Combine(target,"Scout.dll"))&&!Directory.EnumerateFileSystemEntries(upgraded.Root,".active.scout-backup-*").Any(),"verified replacement commits the new payload and cleans only its owned previous binaries");
@@ -159,6 +161,11 @@ try
         await Reject<IOException>(()=>installer.InstallAsync(new(payload,linkDestination,manifest)),"destination reparse or symbolic-link escape is rejected before any write");
     }
     var callbacks=new Queue<Action>();var displayed=new List<InstallationProgress>();
+    var startupNotice=Scout.Setup.SetupNotice.FromException(new Scout.Setup.SetupIntegrationException("Se conservó la entrada personalizada.","The custom entry was preserved."),"Integración pendiente: ","Integration pending: ");
+    Check(startupNotice.Text(true)=="Integration pending: The custom entry was preserved."&&startupNotice.Text(false)=="Integración pendiente: Se conservó la entrada personalizada.","retained host warnings follow language changes without losing their original reason");
+    var runtimeNotice=new Scout.Setup.SetupNotice("Falta runtime","Runtime missing",true);
+    Check(runtimeNotice.BlocksLaunch&&runtimeNotice.Text(true)=="Runtime missing"&&runtimeNotice.Text(false)=="Falta runtime","runtime launch blocking is typed and independent of translated text");
+    Check(Scout.Setup.SetupNotice.FromException(new IOException("OS diagnostic 123")).Text(true)=="OS diagnostic 123","unknown system diagnostics remain visible rather than being hidden by localization");
     using(var coalescing=new Scout.Setup.CoalescingInstallationProgress(callbacks.Enqueue,displayed.Add))
     {
         for(int i=0;i<100000;i++)coalescing.Report(new(InstallationPhase.Copying,i,100000,0,1));

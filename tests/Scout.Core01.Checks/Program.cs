@@ -81,10 +81,13 @@ try
     string retry=graph.Enqueue(group,"retry");var old=graph.Claim(retry)!;
     using(var db=new SqliteConnection("Data Source="+store.WorkGraphPath)){db.Open();using var command=db.CreateCommand();command.CommandText="UPDATE work_node SET lease_until=0 WHERE id=$id";command.Parameters.AddWithValue("$id",retry);command.ExecuteNonQuery();}
     var recovered=new DurableWorkGraph(store.WorkGraphPath).Claim(retry);Check(recovered is not null&&recovered.Fence>old.Fence,"expired work is reclaimed with a new fence");
+    graph.Complete(recovered!,"recovery-check-finished",()=>true);
     string crashed=graph.Enqueue(group,"crashed");var abandoned=graph.Claim(crashed)!;
     using(var db=new SqliteConnection("Data Source="+store.WorkGraphPath))
     {db.Open();using var command=db.CreateCommand();command.CommandText="UPDATE work_owner SET started=0 WHERE owner=$owner";command.Parameters.AddWithValue("$owner",abandoned.Owner);command.ExecuteNonQuery();}
-    Check(new DurableWorkGraph(store.WorkGraphPath).Claim(crashed) is {} next&&next.Fence>abandoned.Fence,"dead process identity reclaims work without waiting ten minutes");
+    var next=new DurableWorkGraph(store.WorkGraphPath).Claim(crashed);
+    Check(next is not null&&next.Fence>abandoned.Fence,"dead process identity reclaims work without waiting ten minutes");
+    graph.Complete(next!,"crash-check-finished",()=>true);
     var bound=doc with{ContentVersion=42};string binding=DurableWorkGraph.Source(bound,"binding");graph.Bind(binding,bound,"binding");graph.Enqueue(binding,"publish");
     Check(new DurableWorkGraph(store.WorkGraphPath).PendingBindings("binding").Single().Document.ContentVersion==42,"recovery preserves the full source version");
     await using(var derived=await DerivedWorkSession.BeginAsync(store,doc,"media-check",CancellationToken.None))

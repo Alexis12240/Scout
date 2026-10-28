@@ -5,6 +5,7 @@ using System.Management;
 using Scout.Core;
 
 if(args is ["--probe-ntfs",var probeReport]){NtfsProbe.Run(probeReport);return;}
+if(args is ["--probe-ntfs-service",var serviceReport,var fixtureParent]){NtfsServiceProbe.Run(serviceReport,fixtureParent);return;}
 
 if(args is ["--self-test"])
 {

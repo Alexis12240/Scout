@@ -1,8 +1,10 @@
 param(
     [string]$OutputDirectory,
-    [string]$Version='0.12.0-integration',
+    [string]$Version='0.12.0',
     [switch]$FrameworkDependent,
-    [string]$NativeLibrary
+    [string]$NativeLibrary,
+    [string]$RuntimeBundle,
+    [string]$ThirdPartyLicenses
 )
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -27,17 +29,39 @@ try {
     }
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'scout_identity.dll')
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'ntfs-service/scout_identity.dll')
+    if ($RuntimeBundle) {
+        $runtime=[IO.Path]::GetFullPath($RuntimeBundle)
+        & python (Join-Path $PSScriptRoot 'Prepare-Core01Runtime.py') verify $runtime
+        if ($LASTEXITCODE -ne 0) { throw 'El runtime no coincide con su inventario verificado.' }
+        $inventory=Get-Content -LiteralPath (Join-Path $runtime 'runtime-inventory.json') -Raw | ConvertFrom-Json
+        $runtimeLock=Get-Content -LiteralPath (Join-Path $root 'semantic/runtime-lock.json') -Raw | ConvertFrom-Json
+        foreach($asset in $inventory.Sources.PSObject.Properties) {
+            $pinned=$runtimeLock.Assets.($asset.Name)
+            if (-not $pinned -or $asset.Value.Sha256 -ne $pinned.Sha256 -or $asset.Value.File -ne $pinned.File) { throw ('Runtime distinto del lock: '+$asset.Name) }
+        }
+        foreach($required in @('llama','model','projector','ffmpeg','ffprobe','poppler','whisper','speech_model')) {
+            if (-not $inventory.Sources.$required) { throw ('Falta una dependencia de la instalación completa: '+$required) }
+        }
+        New-Item -ItemType Directory -Path (Join-Path $payload 'runtime') | Out-Null
+        Get-ChildItem -LiteralPath $runtime -Force | Copy-Item -Destination (Join-Path $payload 'runtime') -Recurse
+        Copy-Item -LiteralPath (Join-Path $root 'semantic/runtime-lock.json') -Destination (Join-Path $payload 'runtime-lock.json')
+    }
+    if ($ThirdPartyLicenses) {
+        New-Item -ItemType Directory -Path (Join-Path $payload 'licenses') | Out-Null
+        Get-ChildItem -LiteralPath $ThirdPartyLicenses -Force | Copy-Item -Destination (Join-Path $payload 'licenses') -Recurse
+    }
     & dotnet run --project tools/Scout.Package -c Release -- create $payload $Version
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el manifiesto del paquete.' }
     & dotnet run --project tools/Scout.Package -c Release -- verify $payload
     if ($LASTEXITCODE -ne 0) { throw 'Falló la verificación completa del paquete.' }
     '@echo off', 'start "" "%~dp0setup\Scout.Setup.exe" --payload "%~dp0payload"' | Set-Content -LiteralPath (Join-Path $out 'INSTALAR.cmd') -Encoding Ascii
     @'
-Scout — candidata de integración Windows x64
+Scout — Windows x64
 Abrir INSTALAR.cmd. El panel utiliza el payload verificado de esta carpeta.
 La instalación conserva índices, modelos y preferencias en la carpeta de datos de Scout.
 La preparación NTFS puede solicitar UAC; la interfaz de Scout no se eleva.
 Los modelos y motores semánticos existentes se conservan; no se descargan automáticamente.
+Si este paquete incluye payload/runtime, sus modelos y motores fijados se instalan con Scout.
 No es una release firmada ni una aceptación Windows: comprobar UAC, accesos, reinicio y uso real.
 '@ | Set-Content -LiteralPath (Join-Path $out 'LEEME.txt') -Encoding UTF8
     Write-Output ('Panel y payload verificado: '+$out)

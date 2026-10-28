@@ -49,7 +49,8 @@ public partial class MainWindow
             ReleaseWorker();
         });
         menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem{Header=$"Versión 0.11.1 · {indexCount:N0} archivos",IsEnabled=false,FontSize=11});
+        string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
+        menu.Items.Add(new MenuItem{Header=$"Scout {version} · {indexCount:N0} archivos",IsEnabled=false,FontSize=11});
         Add("Acerca de Scout","InfoIcon",()=>OpenDialog(ShowScoutInformation));
         Add("Salir de Scout","ExitIcon",ExitScout);
         popup.Closed+=(_,_)=>{if(ReferenceEquals(trayMenu,popup))trayMenu=null;};

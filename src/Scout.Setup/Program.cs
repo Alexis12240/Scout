@@ -20,8 +20,8 @@ internal sealed record SetupArguments(string ManifestPath,string Destination)
         if(destination is null)
         {
             destination=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout");
-            if(Directory.Exists(destination)&&Directory.GetFileSystemEntries(destination).Length>0&&!File.Exists(Path.Combine(destination,".scout-installation.json")))
-                destination=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native");
+            // Keep one product destination. A legacy/unmanaged directory must be
+            // reviewed explicitly; never silently create a second Scout installation.
         }
         return new(manifest,Path.GetFullPath(destination));
     }

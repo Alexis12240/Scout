@@ -34,7 +34,9 @@ internal sealed class InstallerController:IDisposable
     double textScale=1;
     bool english,isClosing,running,closeRequested,installed,ntfsPrepared,ntfsAttempted;
     bool launchAllowed=true;
-    string color="Violet",destination="",configurationWarning="";
+    string color="Violet",destination="";
+    readonly List<SetupNotice> configurationWarnings=new();
+    string ConfigurationWarning=>string.Join("\n",configurationWarnings.Select(w=>w.Text(english)));
     int percent;
     ViewState current;
     CancellationTokenSource cancellation;
@@ -50,7 +52,6 @@ internal sealed class InstallerController:IDisposable
         {
             Get<CheckBox>("StartWithWindows").IsChecked=WindowsIntegration.ExistingStartup();
             Get<CheckBox>("StartWithWindows").IsEnabled=false;
-            Get<CheckBox>("StartWithWindows").ToolTip="Se conservará la preferencia de la instalación existente.";
             foreach(string candidate in colors.Keys)Get<RadioButton>("Color"+candidate).IsEnabled=false;
         }
         themeTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1300)};
@@ -93,6 +94,7 @@ internal sealed class InstallerController:IDisposable
     }
     void SetLanguage()
     {
+        if(!Get<CheckBox>("StartWithWindows").IsEnabled)Get<CheckBox>("StartWithWindows").ToolTip=Tr("Se conservará la preferencia de la instalación existente.","The existing installation's preference will be preserved.");
         Text("InstallerLabel","Instalador","Installer");Text("WelcomeTitle","Bienvenido a\nScout","Welcome to\nScout");
         Text("WelcomeSubtitle","Tu búsqueda, a un instante de distancia.","Your search, just a moment away.");Text("WelcomeContinueText","Continuar","Continue");Content("WelcomeCancel","Cancelar","Cancel");
         Text("ConfigTitle","Personaliza Scout","Personalize Scout");Text("ConfigSubtitle","Vamos a dejar todo listo para ti.","Let's get everything ready.");
@@ -111,7 +113,7 @@ internal sealed class InstallerController:IDisposable
     async Task InstallAsync()
     {
         if(running)return;
-        running=true;installed=false;ntfsPrepared=false;ntfsAttempted=false;configurationWarning="";cancellation?.Dispose();cancellation=new();
+        running=true;installed=false;ntfsPrepared=false;ntfsAttempted=false;configurationWarnings.Clear();cancellation?.Dispose();cancellation=new();
         try
         {
             using var ownership=WindowsIntegration.AcquireApplicationOwnership();
@@ -126,16 +128,16 @@ internal sealed class InstallerController:IDisposable
             progress.Dispose();
             OnProgress(new(InstallationPhase.Completed,result.Bytes,result.Bytes,result.Files,result.Files));
             installed=true;
-            if(result.CleanupDeferred)configurationWarning=Tr("La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.","The version is verified; removing the previous transaction backup remains pending.");
-            if(closeRequested||cancellation.IsCancellationRequested){configurationWarning=Tr("La configuración adicional sigue pendiente.","Additional configuration remains pending.");Show(ViewState.Permission,true);return;}
+            if(result.CleanupDeferred)configurationWarnings.Add(new("La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.","The version is verified; removing the previous transaction backup remains pending."));
+            if(closeRequested||cancellation.IsCancellationRequested){configurationWarnings.Add(new("La configuración adicional sigue pendiente.","Additional configuration remains pending."));Show(ViewState.Permission,true);return;}
             Get<Button>("ProgressCancel").IsEnabled=false;
             Text("StageText","Configurando integración con Windows","Configuring Windows integration");
             var requirements=WindowsIntegration.Requirements(destination);
-            if(requirements.Count>0)configurationWarning+=(configurationWarning.Length>0?"\n":"")+string.Join("\n",requirements);
-            launchAllowed=!requirements.Any(r=>r.StartsWith("Falta .NET",StringComparison.Ordinal)||r.StartsWith("No se pudo comprobar el runtime",StringComparison.Ordinal));
+            configurationWarnings.AddRange(requirements);
+            launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
             if(launchAllowed)await PrepareNtfsAsync();
             try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted);}
-            catch(Exception error){configurationWarning+=(configurationWarning.Length>0?"\n":"")+Tr("Integración de Windows pendiente: ","Windows integration pending: ")+error.Message;}
+            catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
             percent=100;UpdateProgressWidth();Get<TextBlock>("PercentText").Text="100%";
             Show(ntfsPrepared?ViewState.Finish:ViewState.Permission,true);
         }
@@ -146,7 +148,7 @@ internal sealed class InstallerController:IDisposable
         catch(Exception error)
         {
             Text("CancelTitle",installed?"Scout instalado; configuración pendiente":"No se completó la instalación",installed?"Scout installed; configuration pending":"Installation did not complete");
-            Get<TextBlock>("CancelDescription").Text=error.Message+"\n\n"+Tr("No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar.","Indexes and models were not deleted. Pending transactions are checked before retrying.");Show(ViewState.Canceled,true);
+            Get<TextBlock>("CancelDescription").Text=SetupNotice.FromException(error).Text(english)+"\n\n"+Tr("No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar.","Indexes and models were not deleted. Pending transactions are checked before retrying.");Show(ViewState.Canceled,true);
         }
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
     }
@@ -167,7 +169,7 @@ internal sealed class InstallerController:IDisposable
         Text("StageText","Preparando el núcleo NTFS","Preparing NTFS component");
         Text("ProgressDescription","Los archivos están verificados. Windows solicitará autorización para el componente NTFS.","Files are verified. Windows will request authorization for the NTFS component.");
         try{ntfsPrepared=await WindowsIntegration.PrepareNtfsAsync(destination);}
-        catch(Exception error){ntfsPrepared=false;configurationWarning+=(configurationWarning.Length>0?"\n":"")+"NTFS: "+error.Message;}
+        catch(Exception error){ntfsPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,"NTFS: ","NTFS: "));}
         finally{ntfsAttempted|=WindowsIntegration.NtfsAuthorizationAttempted;}
     }
     async Task RetryNtfsAsync()
@@ -191,10 +193,10 @@ internal sealed class InstallerController:IDisposable
     }
     void ShowPreparationDetails()
     {
-        var details=new Window{Owner=window,Title="Scout — Preparación",Width=640,Height=420,MinWidth=360,MinHeight=280,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=window.FontFamily,Background=(Brush)Application.Current.Resources["WindowSurface"]};
+        var details=new Window{Owner=window,Title=Tr("Scout — Preparación","Scout — Preparation"),Width=640,Height=420,MinWidth=360,MinHeight=280,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=window.FontFamily,Background=(Brush)Application.Current.Resources["WindowSurface"]};
         var panel=new StackPanel{Margin=new Thickness(24)};
         panel.Children.Add(new TextBlock{Text=Tr("Scout ya está instalado y sus archivos están verificados. El núcleo NTFS requiere autorización de Windows. No se elevó esta interfaz ni se borraron datos.","Scout files are installed and verified. The NTFS component needs Windows authorization. This interface was not elevated and no user data was deleted."),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],FontSize=15});
-        if(configurationWarning.Length>0)panel.Children.Add(new TextBlock{Text=configurationWarning,TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],Margin=new Thickness(0,16,0,16)});
+        if(configurationWarnings.Count>0)panel.Children.Add(new TextBlock{Text=ConfigurationWarning,TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],Margin=new Thickness(0,16,0,16)});
         foreach(var item in new[]{(".NET 10 Desktop Runtime","https://dotnet.microsoft.com/download/dotnet/10.0"),("Microsoft Edge WebView2","https://developer.microsoft.com/microsoft-edge/webview2/")})
         {
             var button=new Button{Content=Tr("Abrir sitio oficial: ","Open official website: ")+item.Item1,Margin=new Thickness(0,8,0,0),Padding=new Thickness(12,8,12,8)};
@@ -203,7 +205,7 @@ internal sealed class InstallerController:IDisposable
         details.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};details.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(details);details.ShowDialog();
     }
     void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr("Archivos instalados y verificados. Tus índices y modelos se conservan.\n","Files installed and verified. Your indexes and models are preserved.\n")+
-        (ntfsPrepared?Tr("Componente NTFS preparado; Scout comprobará el journal de tus carpetas al abrir.","NTFS component prepared; Scout checks your folders' journal access on launch."):Tr("Preparación NTFS pendiente; puedes completarla desde Scout.","NTFS preparation is pending; complete it from Scout."))+(configurationWarning.Length>0?"\n"+configurationWarning:"");
+        (ntfsPrepared?Tr("Componente NTFS preparado; Scout comprobará el journal de tus carpetas al abrir.","NTFS component prepared; Scout checks your folders' journal access on launch."):Tr("Preparación NTFS pendiente; puedes completarla desde Scout.","NTFS preparation is pending; complete it from Scout."))+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
     static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
     internal static void AnimateBlink(ScaleTransform target)
     {

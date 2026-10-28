@@ -97,7 +97,8 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
             WriteInstalled(journal.Stage,new(1,"Scout",id,"installed",manifest));
             journal=journal with{State="ReadyToCommit"};Save(paths,journal);await host.OnCheckpointAsync("staged",token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();await RequireIdle(paths.Destination,token).ConfigureAwait(false);
-            Report(progress,new(InstallationPhase.Committing,0,manifest.Files.Sum(f=>f.Length),manifest.Files.Count,manifest.Files.Count));
+            long verifiedBytes=manifest.Files.Sum(f=>f.Length);
+            Report(progress,new(InstallationPhase.Committing,verifiedBytes,verifiedBytes,manifest.Files.Count,manifest.Files.Count));
             if(previous)
             {
                 ValidatePrevious(paths.Destination,journal);journal=journal with{State="MovingPrevious"};Save(paths,journal);

@@ -2,6 +2,10 @@
 
 ## Continuidad actual — 28 de octubre de 2026
 
+La consolidación local prepara Scout 0.12.0 con dependencias completas y nombre
+unificado. Leer [instalación limpia y límites](docs/INSTALACION_LIMPIA_SCOUT.md).
+La desinstalación y sustitución de la aplicación actual siguen pendientes.
+
 Para retomar desarrollo y aceptación en Windows, leer primero
 [RETOMAR_EN_CODEX.md](RETOMAR_EN_CODEX.md) y [AGENTS.md](AGENTS.md).
 La candidata con panel nativo y mejoras de búsqueda ya se entregó; las 39 etapas

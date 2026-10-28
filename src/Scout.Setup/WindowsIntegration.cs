@@ -39,7 +39,7 @@ internal static class WindowsIntegration
         try
         {
             if(!owned)try{owned=mutex.WaitOne(0);}catch(AbandonedMutexException){owned=true;}
-            if(!owned)throw new IOException("Cierra Scout desde su bandeja antes de instalar o reparar. No se cerrará automáticamente ni se borrarán sus datos.");
+            if(!owned)throw new SetupIntegrationException("Cierra Scout desde su bandeja antes de instalar o reparar. No se cerrará automáticamente ni se borrarán sus datos.","Exit Scout from its tray before installing or repairing. Scout will not be closed automatically and its data will not be deleted.");
             return new Ownership(mutex);
         }
         catch{mutex.Dispose();throw;}
@@ -53,9 +53,9 @@ internal static class WindowsIntegration
     {
         string full=Path.GetFullPath(path);
         if(full.StartsWith(@"\\",StringComparison.Ordinal)||!Within(full,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
-            throw new InvalidOperationException("Elige una carpeta local dedicada a Scout dentro de tu perfil de usuario. La interfaz no solicita privilegios de administrador para copiar la aplicación.");
+            throw new SetupIntegrationException("Elige una carpeta local dedicada a Scout dentro de tu perfil de usuario. La interfaz no solicita privilegios de administrador para copiar la aplicación.","Choose a dedicated local Scout folder within your user profile. The interface does not request administrator privileges to copy the application.");
         if(Within(full,Path.GetDirectoryName(SettingsPath))||Within(SettingsPath,full))
-            throw new InvalidOperationException("La aplicación debe instalarse separada de la carpeta de datos de Scout.");
+            throw new SetupIntegrationException("La aplicación debe instalarse separada de la carpeta de datos de Scout.","Install the application separately from Scout's data folder.");
         return full;
     }
     internal static string ExistingColor()
@@ -106,7 +106,7 @@ internal static class WindowsIntegration
             object previous=run.GetValue("Scout");
             if(auto)
             {
-                if(previous is not null&&!OwnedRunEntry(previous,destination))throw new IOException("Se conservó una entrada de inicio personalizada llamada Scout. Configura el inicio automático desde Scout para cambiarla explícitamente.");
+                if(previous is not null&&!OwnedRunEntry(previous,destination))throw new SetupIntegrationException("Se conservó una entrada de inicio personalizada llamada Scout. Configura el inicio automático desde Scout para cambiarla explícitamente.","A custom startup entry named Scout was preserved. Change startup explicitly from Scout to replace it.");
                 run.SetValue("Scout","\""+Path.Combine(destination,"Scout.exe")+"\""+(ntfsAttempted?" --ntfs-preparation-attempted":""),RegistryValueKind.String);
             }
             else if(previous is not null&&OwnedRunEntry(previous,destination))run.DeleteValue("Scout",false);
@@ -127,9 +127,9 @@ internal static class WindowsIntegration
                 // Never overwrite an existing shortcut, including a customized
                 // or unrelated link named Scout. Publish a unique new link.
                 for(int attempt=1;File.Exists(path);attempt++)
-                {if(attempt>99)throw new IOException("No hay un nombre libre para el acceso directo.");path=Path.Combine(desktop,attempt==1?"Scout.Native.lnk":"Scout.Native ("+attempt+").lnk");NoLinks(path);}
+                {if(attempt>99)throw new SetupIntegrationException("No hay un nombre libre para el acceso directo.","No unused shortcut name is available.");path=Path.Combine(desktop,"Scout ("+(attempt+1)+").lnk");NoLinks(path);}
                 temporary=Path.Combine(desktop,".scout-shortcut-"+Guid.NewGuid().ToString("N")+".lnk");NoLinks(temporary);
-                var type=Type.GetTypeFromProgID("WScript.Shell")??throw new InvalidOperationException("Windows no ofrece el creador de accesos directos.");
+                var type=Type.GetTypeFromProgID("WScript.Shell")??throw new SetupIntegrationException("Windows no ofrece el creador de accesos directos.","The Windows shortcut creator is unavailable.");
                 shell=Activator.CreateInstance(type);dynamic writer=shell;link=writer.CreateShortcut(temporary);dynamic shortcut=link;
                 shortcut.TargetPath=Path.Combine(destination,"Scout.exe");shortcut.Arguments=ntfsAttempted?"--ntfs-preparation-attempted":"";shortcut.WorkingDirectory=destination;shortcut.Description="Scout — búsqueda local";shortcut.IconLocation=Path.Combine(destination,"Scout.exe")+",0";shortcut.Save();File.Move(temporary,path,false);
             }
@@ -147,18 +147,18 @@ internal static class WindowsIntegration
     {
         NtfsAuthorizationAttempted=false;
         string executable=Path.Combine(destination,"Scout.exe"),component=Path.Combine(destination,"ntfs-service","Scout.Ntfs.Service.exe");
-        if(!File.Exists(executable)||!File.Exists(component))throw new FileNotFoundException("Falta el componente NTFS en el paquete. Los archivos instalados se conservan; prepara un paquete completo para reparar esta parte.");
+        if(!File.Exists(executable)||!File.Exists(component))throw new SetupIntegrationException("Falta el componente NTFS en el paquete. Los archivos instalados se conservan; prepara un paquete completo para reparar esta parte.","The package is missing the NTFS component. Installed files are preserved; use a complete package to repair this component.");
         // Existing preferences belong to Scout. The setup does not read/modify/
         // replace them to record authorization, avoiding lost concurrent settings.
         var start=new ProcessStartInfo(executable){UseShellExecute=false,WorkingDirectory=destination,CreateNoWindow=true};start.ArgumentList.Add("--install-ntfs");
-        using var process=await Task.Run(()=>Process.Start(start)??throw new IOException("No se pudo preparar el núcleo NTFS."));
+        using var process=await Task.Run(()=>Process.Start(start)??throw new SetupIntegrationException("No se pudo preparar el núcleo NTFS.","The NTFS component could not be prepared."));
         // Child Scout invokes UAC only for its service preparer. Never kill a
         // privileged transaction in the middle; closing the panel drains it.
         await process.WaitForExitAsync(CancellationToken.None);
         NtfsAuthorizationAttempted=process.ExitCode is 0 or 1223;
         if(NtfsAuthorizationAttempted)await WriteNtfsReceiptAsync(process.ExitCode==0);
         if(process.ExitCode==1223)return false;
-        if(process.ExitCode!=0)throw new IOException("Preparación NTFS pendiente ("+process.ExitCode+").");
+        if(process.ExitCode!=0)throw new SetupIntegrationException("Preparación NTFS pendiente ("+process.ExitCode+").","NTFS preparation pending ("+process.ExitCode+").");
         return true;
     }
     static Task WriteNtfsReceiptAsync(bool prepared)=>Task.Run(()=>
@@ -171,9 +171,9 @@ internal static class WindowsIntegration
         {using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)){JsonSerializer.Serialize(stream,value);stream.Flush(true);}File.Move(temporary,receipt,true);}
         finally{if(File.Exists(temporary))File.Delete(temporary);}
     });
-    internal static IReadOnlyList<string> Requirements(string destination)
+    internal static IReadOnlyList<SetupNotice> Requirements(string destination)
     {
-        var result=new List<string>();
+        var result=new List<SetupNotice>();
         try
         {
             using var config=JsonDocument.Parse(File.ReadAllText(Path.Combine(destination,"Scout.runtimeconfig.json")));
@@ -183,10 +183,10 @@ internal static class WindowsIntegration
             {
                 using var registry=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64);
                 using var desktop=registry.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App");
-                if(desktop is null||!desktop.GetValueNames().Any(v=>v.StartsWith("10.",StringComparison.Ordinal)))result.Add("Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0");
+                if(desktop is null||!desktop.GetValueNames().Any(v=>v.StartsWith("10.",StringComparison.Ordinal)))result.Add(new("Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0",".NET 10 Desktop Runtime x64 is missing: https://dotnet.microsoft.com/download/dotnet/10.0",true));
             }
         }
-        catch(Exception error){result.Add("No se pudo comprobar el runtime de Scout: "+error.GetType().Name);}
+        catch(Exception error){result.Add(new("No se pudo comprobar el runtime de Scout: "+error.GetType().Name,"Scout runtime could not be checked: "+error.GetType().Name,true));}
         bool webview=false;
         foreach(var hive in new[]{RegistryHive.LocalMachine,RegistryHive.CurrentUser})
         foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64})
@@ -197,7 +197,7 @@ internal static class WindowsIntegration
             foreach(string name in clients.GetSubKeyNames())
             {using var client=clients.OpenSubKey(name);if((client?.GetValue("name") as string)?.Contains("WebView2",StringComparison.OrdinalIgnoreCase)==true&&Version.TryParse(client.GetValue("pv") as string,out var version)&&version.Major>0)webview=true;}
         }
-        if(!webview)result.Add("WebView2 no detectado; el navegador integrado puede requerir preparación: https://developer.microsoft.com/microsoft-edge/webview2/");
+        if(!webview)result.Add(new("WebView2 no detectado; el navegador integrado puede requerir preparación: https://developer.microsoft.com/microsoft-edge/webview2/","WebView2 was not detected; the integrated browser may require preparation: https://developer.microsoft.com/microsoft-edge/webview2/"));
         return result;
     }
     static void NoLinks(string path)
@@ -207,7 +207,7 @@ internal static class WindowsIntegration
                 bool linked;
                 try{linked=new FileInfo(current).LinkTarget is not null||new DirectoryInfo(current).LinkTarget is not null;}
                 catch(FileNotFoundException){linked=false;}catch(DirectoryNotFoundException){linked=false;}
-                if(linked||((File.Exists(current)||Directory.Exists(current))&&(File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0))throw new IOException("No se escriben preferencias o accesos directos a través de enlaces.");
+                if(linked||((File.Exists(current)||Directory.Exists(current))&&(File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0))throw new SetupIntegrationException("No se escriben preferencias o accesos directos a través de enlaces.","Preferences and shortcuts cannot be written through links.");
             }
     }
 }
