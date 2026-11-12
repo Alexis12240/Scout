@@ -31,7 +31,7 @@ internal static partial class Program
                 var reopened=ScoutSettings.Load();
                 Check(settings.Media.OcrEnabled==desiredOcr&&settings.Media.AsrEnabled==desiredAudio&&
                     reopened.Media.OcrEnabled==desiredOcr&&reopened.Media.AsrEnabled==desiredAudio,
-                    "OCR and audio persist immediately while "+flag);
+                    "OCR and audio persist immediately while "+flag+" ["+((TextBlock)Get(page,"saveStatus")!).Text+"; "+((TextBlock)Get(page,"saveError")!).Text+"]");
                 Check(ocr.IsChecked==desiredOcr&&audio.IsChecked==desiredAudio&&((TextBlock)Get(page,"saveStatus")!).Text=="✓ Guardado · próximas tareas",
                     "busy save retains switches and explains next-task application: "+flag);
                 var reopenedPage=new PreferencesWindow(reopened,"Semántica");

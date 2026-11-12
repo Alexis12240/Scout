@@ -4,7 +4,7 @@ namespace Scout.Core;
 
 // Product chrome only. File contents, paths, Windows-provided names and engine
 // diagnostics are never passed through an automatic translation mechanism.
-public static class ScoutLocalization
+public static partial class ScoutLocalization
 {
     public static string NormalizeLanguage(string? value)=>value is "en" or "en-US"?"en-US":"es-MX";
     public static string DisplayName(string? value)=>NormalizeLanguage(value)=="en-US"?"English (US)":"Español (México)";
@@ -117,6 +117,8 @@ public static class ScoutLocalization
         ["Settings.ProcessingHint"]=("Se aplica a las siguientes tareas. Máximo rendimiento calibra los lotes de FP32; llama.cpp conserva su límite de tokens por entrada.","Applies to subsequent tasks. Maximum performance calibrates FP32 batches; llama.cpp retains its per-input token limit."),
         ["Settings.ColorHint"]=("Se aplica a la mascota, las ventanas, la bandeja y los accesos.","Applies to the mascot, windows, tray, and shortcuts."),["Settings.MascotHint"]=("El mismo símbolo en toda la aplicación.","The same symbol throughout the application."),
     };
+    static ScoutLocalization() => AddSurfaceStrings(catalog);
+    static partial void AddSurfaceStrings(Dictionary<string,(string Es,string En)> strings);
     public static IReadOnlyDictionary<string,string> Strings(string? language)
     {bool english=NormalizeLanguage(language)=="en-US";return catalog.ToDictionary(pair=>pair.Key,pair=>english?pair.Value.En:pair.Value.Es,StringComparer.Ordinal);}
     public static string Get(string key,string? language,params object[] arguments)
@@ -128,6 +130,7 @@ public static class ScoutLocalization
     public static string TranslateLabel(string label,string? language)
     {
         if(NormalizeLanguage(language)!="en-US")return label;
+        if(label.StartsWith("Windows · ",StringComparison.Ordinal))return "Windows · "+TranslateLabel(label[10..],language);
         foreach(var entry in catalog.Values)if(entry.Es==label)return entry.En;
         return label;
     }

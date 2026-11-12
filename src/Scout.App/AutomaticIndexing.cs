@@ -59,13 +59,13 @@ public partial class MainWindow
         catch(Exception ex){automaticSemanticFailed=true;semanticError=ex.Message;automaticSemanticState="Automático detenido por error · revisa el diagnóstico y reintenta";}
         finally{if(automaticSemanticRunning)automaticWork.Complete();automaticSemanticRunning=false;}
     }
-    string AutomaticSummary()=>!settings.SemanticEnabled?"Automático desactivado en Preferencias":settings.SemanticAutomaticPaused?"Automático detenido por ti · usa Indexar / reanudar":automaticSemanticState;
-    static string Percentage(int done,int total)=>total<=0?"sin archivos en este lote":$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";
-    static string CoveragePercent(double done,double total)=>total<=0?"total aún desconocido":$"{Math.Clamp(100*done/total,0,done<total?99.9:100):F1}%";
-    string SemanticPercentages()=>(semanticTotal>mediaPlanned?"Texto: "+Percentage(Math.Max(0,semanticDone-mediaProcessed),semanticTotal-mediaPlanned)+" archivos revisados del lote":"Texto: sin archivos en el lote actual")+
-        (mediaPlanned>0?"\nMultimedia vigente del catálogo: "+Percentage(mediaCurrent,mediaPlanned)+" archivos guardados · revisión del lote: "+Percentage(mediaProcessed,mediaPlanned):"")+
-        (mediaEmpty>0?$"\nSin contenido: {mediaEmpty:N0} archivos de 0 bytes · fuera de la cola hasta que cambien":"")+
-        (fragmentTotal>0?"\nFragmentos de texto: "+Percentage(fragmentDone,fragmentTotal):"")+
-        $"\nCon error en este lote: {semanticErrors:N0} · aplazados para otra pasada: {semanticDeferred:N0}"+
-        (indexingBusy?"\nEl barrido sigue descubriendo cambios; los siguientes lotes se incorporan automáticamente.":"");
+    string AutomaticSummary()=>!settings.SemanticEnabled?UiText.TranslateLabel("Automático desactivado en Preferencias"):settings.SemanticAutomaticPaused?UiText.TranslateLabel("Automático detenido por ti · usa Indexar / reanudar"):UiText.TranslateLabel(automaticSemanticState);
+    static string Percentage(int done,int total)=>total<=0?UiText.TranslateLabel("sin archivos en este lote"):$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";
+    static string CoveragePercent(double done,double total)=>total<=0?UiText.TranslateLabel("total aún desconocido"):$"{Math.Clamp(100*done/total,0,done<total?99.9:100):F1}%";
+    string SemanticPercentages()=>(semanticTotal>mediaPlanned?UiText.TranslateLabel("Texto: ")+Percentage(Math.Max(0,semanticDone-mediaProcessed),semanticTotal-mediaPlanned)+UiText.TranslateLabel(" archivos revisados del lote"):UiText.TranslateLabel("Texto: sin archivos en el lote actual"))+
+        (mediaPlanned>0?UiText.TranslateLabel("\nMultimedia vigente del catálogo: ")+Percentage(mediaCurrent,mediaPlanned)+UiText.TranslateLabel(" archivos guardados · revisión del lote: ")+Percentage(mediaProcessed,mediaPlanned):"")+
+        (mediaEmpty>0?UiText.Format($"\nSin contenido: {mediaEmpty:N0} archivos de 0 bytes · fuera de la cola hasta que cambien"):"")+
+        (fragmentTotal>0?UiText.TranslateLabel("\nFragmentos de texto: ")+Percentage(fragmentDone,fragmentTotal):"")+
+        UiText.Format($"\nCon error en este lote: {semanticErrors:N0} · aplazados para otra pasada: {semanticDeferred:N0}")+
+        (indexingBusy?UiText.TranslateLabel("\nEl barrido sigue descubriendo cambios; los siguientes lotes se incorporan automáticamente."):"");
 }

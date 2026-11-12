@@ -20,6 +20,7 @@ internal static partial class Program
         if(Scout.MediaOcrWorker.TryRun(command) is int ocrExit)return ocrExit;
         if(command.FirstOrDefault()=="--media-visual-worker")return (int)typeof(Scout.App).Assembly.GetType("Scout.MediaVisualWorker")!.GetMethod("TryRun",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new object[]{command})!;
         if(command.FirstOrDefault()=="--image-preview")return RunImagePreviewChecks(command);
+        if(command.FirstOrDefault()=="--language-surfaces")return RunLanguageSurfaces(command);
         if(command.FirstOrDefault()=="--personal-search")return RunPersonalSearch(command);
         if(command.FirstOrDefault()=="--latency-readonly")return RunReadOnlyLatency(command);
         if(command.FirstOrDefault()=="--repairs")return RunRepairs(command);
@@ -89,6 +90,8 @@ internal static partial class Program
                 Set(window,"semanticBusy",false);
                 if(command.Contains("--preferences-busy"))await RunPreferencesBusyChecks(window,root);
                 if(command.Contains("--themes"))await RunThemeModeChecks(window,root);
+                if(command.Contains("--theme-transition"))await RunThemeTransitionChecks(window,root);
+                if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);

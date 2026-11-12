@@ -57,15 +57,15 @@ public partial class MainWindow
     readonly NtfsRuntimeCoordinator ntfsRuntime=new(new WindowsNtfsRuntimeHost());
     string NtfsRuntimeSummary()=>ntfsRuntime.Snapshot.State switch
     {
-        NtfsRuntimeState.Ready=>"Núcleo NTFS conectado · MFT/USN verificado",
-        NtfsRuntimeState.NoRoots=>"Núcleo NTFS · sin carpetas seleccionadas",
-        NtfsRuntimeState.Compatible=>"Las carpetas seleccionadas requieren acceso compatible",
-        NtfsRuntimeState.AuthorizationRequired=>"Núcleo NTFS pendiente de autorización · funcionamiento limitado",
-        NtfsRuntimeState.ComponentMissing=>"Falta el componente NTFS de Scout · preparación incompleta",
-        NtfsRuntimeState.Checking=>"Comprobando el núcleo NTFS",
-        NtfsRuntimeState.Preparing=>"Preparando el núcleo NTFS",
-        NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted=>"Núcleo NTFS requiere atención · funcionamiento limitado",
-        _=>"Núcleo NTFS pendiente de comprobar"
+        NtfsRuntimeState.Ready=>UiText.TranslateLabel("Núcleo NTFS conectado · MFT/USN verificado"),
+        NtfsRuntimeState.NoRoots=>UiText.TranslateLabel("Núcleo NTFS · sin carpetas seleccionadas"),
+        NtfsRuntimeState.Compatible=>UiText.TranslateLabel("Las carpetas seleccionadas requieren acceso compatible"),
+        NtfsRuntimeState.AuthorizationRequired=>UiText.TranslateLabel("Núcleo NTFS pendiente de autorización · funcionamiento limitado"),
+        NtfsRuntimeState.ComponentMissing=>UiText.TranslateLabel("Falta el componente NTFS de Scout · preparación incompleta"),
+        NtfsRuntimeState.Checking=>UiText.TranslateLabel("Comprobando el núcleo NTFS"),
+        NtfsRuntimeState.Preparing=>UiText.TranslateLabel("Preparando el núcleo NTFS"),
+        NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted=>UiText.TranslateLabel("Núcleo NTFS requiere atención · funcionamiento limitado"),
+        _=>UiText.TranslateLabel("Núcleo NTFS pendiente de comprobar")
     };
     bool preparingNtfs;
     async Task PrepareNtfsRuntimeAtStartup()

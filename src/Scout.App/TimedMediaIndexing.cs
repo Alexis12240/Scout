@@ -34,11 +34,11 @@ public partial class MainWindow
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.EmbedMilliseconds;
                 if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;
-                semanticStatus=$"Multimedia · {doc.Title} · {activity.Start:F1} s · {activity.Channel}";UpdateStatus();
+                semanticStatus=UiText.Format($"Multimedia · {doc.Title} · {activity.Start:F1} s · {activity.Channel}");UpdateStatus();
             })
         },token);
-        
-        SemanticUi(()=>{semanticStatus=$"Multimedia · {doc.Title} · {100*result.Completed/result.Duration:F1}% · {result.Completed:F1}/{result.Duration:F1} s guardados";
+
+        SemanticUi(()=>{semanticStatus=UiText.Format($"Multimedia · {doc.Title} · {100*result.Completed/result.Duration:F1}% · {result.Completed:F1}/{result.Duration:F1} s guardados");
         UpdateStatus();});return result.Complete;
     }
 }

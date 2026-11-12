@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,19 +23,19 @@ public partial class MainWindow
         trayMenu=popup;
         var brand=new DockPanel{Margin=new Thickness(10,8,10,10)};
         var image=new Image{Source=BrandImage.Source,Width=28,Height=28,Margin=new Thickness(0,0,10,0)};brand.Children.Add(image);
-        var description=new StackPanel();description.Children.Add(new TextBlock{Text="Scout",FontSize=15,Foreground=ThemePalette.Brush("Ink")});description.Children.Add(new TextBlock{Text=UiText.Get("Tray.Description"),FontSize=11,Foreground=ThemePalette.Brush("Muted")});brand.Children.Add(description);
+        var description=new StackPanel();description.Children.Add(new TextBlock{Text="Scout",FontSize=15}.UseTheme(TextBlock.ForegroundProperty,"Ink"));description.Children.Add(new TextBlock{Text=UiText.Get("Tray.Description"),FontSize=11}.UseTheme(TextBlock.ForegroundProperty,"Muted"));brand.Children.Add(description);
         menu.Items.Add(new MenuItem{Header=brand,IsHitTestVisible=false,Focusable=false,Padding=new Thickness(0)});
         void Add(string label,string iconKey,Action action)
         {
             var panel=new DockPanel();
-            var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,Stroke=ThemePalette.Brush("Muted"),StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)};
+            var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)}.UseTheme(Path.StrokeProperty,"Muted");
             panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),VerticalAlignment=VerticalAlignment.Center});
             var item=new MenuItem{Header=panel};item.Click+=(_,_)=>{popup.Dismiss();action();};menu.Items.Add(item);
         }
         void OpenDialog(Action action){ShowScout();action();}
         Add("Abrir Scout","LauncherIcon",ShowScout);
         Add("Progreso y diagnóstico","InfoIcon",()=>OpenDialog(ShowDiagnostics));
-        Add("Almacenamiento","MemoryIcon",()=>OpenDialog(()=>ShowInternalPage("Almacenamiento",new StorageView())));
+        Add("Almacenamiento","MemoryIcon",()=>OpenDialog(()=>OpenPreferences("Almacenamiento")));
         Add("Gestionar favoritos…","PaintIcon",()=>OpenDialog(async()=>await ManageFavorites()));
         Add("Apariencia y atajo…","SettingsIcon",()=>OpenDialog(Preferences));
         Add("Carpetas de proyectos…","FolderIcon",()=>OpenDialog(async()=>await ChooseFolders()));

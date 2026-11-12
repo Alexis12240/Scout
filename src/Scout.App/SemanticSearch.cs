@@ -45,7 +45,7 @@ public partial class MainWindow
     }
     volatile bool semanticSuspended;
     DateTime semanticLastUse=DateTime.UtcNow,lastSemanticActivity=DateTime.UtcNow;
-    string semanticStatus="Sin tarea semántica",semanticError="";
+    string semanticStatus=UiText.TranslateLabel("Sin tarea semántica"),semanticError="";
     int semanticDone,semanticTotal,fragmentDone,fragmentTotal,semanticErrors,semanticAlreadySaved,fragmentRestored,semanticDeferred;
     double secondsPerFragment;int measuredBatches;
     int fragmentEncoded,fragmentReused,fragmentGlobalReused,fragmentBatchReused,semanticProgressiveWaiting,semanticLastMicrobatch;double semanticReadMs,semanticLoadMs,semanticEncodeMs,semanticSaveMs;
@@ -88,7 +88,7 @@ public partial class MainWindow
             // the worker waits for a search gate, and its new state must survive.
             legacySearchStores.Clear();recentQueryVectors.Clear();
             try{await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores)cached.ClearSearchCache();}));}
-            catch(Exception ex){semanticError="No se pudo liberar la caché de búsqueda: "+ex.Message;}
+            catch(Exception ex){semanticError=UiText.TranslateLabel("No se pudo liberar la caché de búsqueda: ")+ex.Message;}
             finally{clearingIdleSearchCaches=false;}
         }
     }
@@ -111,7 +111,7 @@ public partial class MainWindow
         semanticVerifiedProfile=session.ActiveProfile;
         return await StoreForAsync(session.StorePath??throw new InvalidOperationException("Falta verificar el perfil nativo antes de abrir su índice."),session.Options.Key);
     }
-    bool SemanticEnabled(){if(settings.SemanticEnabled)return true;Notify("Activa la búsqueda semántica en Preferencias > Semántica.");return false;}
+    bool SemanticEnabled(){if(settings.SemanticEnabled)return true;Notify(UiText.TranslateLabel("Activa la búsqueda semántica en Preferencias > Semántica."));return false;}
     static int ChunkCount(int characters)=>SemanticScopePolicy.EstimateChunks(characters);
     Task PersistSemanticPause(SemanticJobStore jobs,bool paused)
     {
@@ -123,7 +123,7 @@ public partial class MainWindow
         semanticPauseRevision++;semanticPaused=!semanticPaused;var paused=semanticPaused;var jobs=semanticJobs;
         UpdateSemanticResourceMode();semanticLastUse=DateTime.UtcNow;UpdateStatus();
         if(jobs is not null)try{await PersistSemanticPause(jobs,paused);}
-        catch(Exception ex){semanticError="No se pudo persistir la pausa: "+ex.Message;}
+        catch(Exception ex){semanticError=UiText.TranslateLabel("No se pudo persistir la pausa: ")+ex.Message;}
     }
     IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,foregroundSearches,searchTimer.IsEnabled,Stopwatch.GetElapsedTime(searchInputTimestamp));
     void UpdateSemanticResourceMode()=>semanticResources?.Transition(CaptureIndexActivity().Mode);
@@ -139,7 +139,7 @@ public partial class MainWindow
     Task IndexSemantic()=>backendActivities.RunAsync(IndexSemanticCore);
     async Task IndexSemanticCore()
     {
-        if(!SemanticEnabled())return;if(semanticBusy||queryBusy||checkingSemanticProfile){Notify("Ya hay una tarea de índice, consulta o verificación activa.");return;}
+        if(!SemanticEnabled())return;if(semanticBusy||queryBusy||checkingSemanticProfile){Notify(UiText.TranslateLabel("Ya hay una tarea de índice, consulta o verificación activa."));return;}
         if(!await EnsureIndexReady())return;if(exiting||semanticBusy||queryBusy||checkingSemanticProfile)return;
         using var engineScope=engineContext.Begin(SemanticEngineOperation.Index,ConfiguredEngineOptions);
         string passScope=settings.SemanticScope;bool passAutomatic=automaticSemanticRunning,passEconomic=settings.SemanticMode=="Economico";
@@ -147,7 +147,7 @@ public partial class MainWindow
         settings.SemanticAutomaticPaused=false;settings.Save();automaticSemanticFailed=false;
         mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;mediaProcessing=false;semanticPassFailed=false;
         semanticBusy=true;semanticPaused=false;semanticTotal=0;semanticCancellation=new();var token=semanticCancellation.Token;
-        semanticDone=fragmentDone=fragmentTotal=semanticErrors=measuredBatches=semanticAlreadySaved=fragmentRestored=semanticDeferred=0;secondsPerFragment=0;fragmentEncoded=fragmentReused=fragmentGlobalReused=fragmentBatchReused=semanticProgressiveWaiting=semanticLastMicrobatch=0;semanticReadMs=semanticLoadMs=semanticEncodeMs=semanticSaveMs=0;semanticError="";semanticElapsed.Restart();semanticStatus="Preparando plan de archivos…";UpdateStatus();
+        semanticDone=fragmentDone=fragmentTotal=semanticErrors=measuredBatches=semanticAlreadySaved=fragmentRestored=semanticDeferred=0;secondsPerFragment=0;fragmentEncoded=fragmentReused=fragmentGlobalReused=fragmentBatchReused=semanticProgressiveWaiting=semanticLastMicrobatch=0;semanticReadMs=semanticLoadMs=semanticEncodeMs=semanticSaveMs=0;semanticError="";semanticElapsed.Restart();semanticStatus=UiText.TranslateLabel("Preparando plan de archivos…");UpdateStatus();
         Microsoft.Win32.PowerModeChangedEventHandler powerChanged=(_,args)=>
         {
             if(args.Mode==Microsoft.Win32.PowerModes.Suspend)semanticSuspended=true;
@@ -177,7 +177,7 @@ public partial class MainWindow
             semanticTotal=preparation.Documents;semanticDone=preparation.Current+preparation.Unavailable;semanticDeferred=preparation.Unavailable;
             semanticAlreadySaved=preparation.Current;fragmentTotal=preparation.Fragments;fragmentRestored=preparation.Restored;
             semanticJobReport=await Task.Run(semanticJobs.Report);
-            semanticStatus=preparation.Pending==0?"Índice guardado al día · no se generarán embeddings":$"Continuando pendiente · {semanticAlreadySaved:N0} archivos ya guardados · {fragmentRestored:N0} fragmentos recuperables";UpdateStatus();
+            semanticStatus=preparation.Pending==0?UiText.TranslateLabel("Índice guardado al día · no se generarán embeddings"):UiText.Format($"Continuando pendiente · {semanticAlreadySaved:N0} archivos ya guardados · {fragmentRestored:N0} fragmentos recuperables");UpdateStatus();
             NativeMediaPass? mediaPass = null;
             bool mediaPreparationPending = false;
             try
@@ -248,7 +248,7 @@ public partial class MainWindow
                             if(measuredBatches++>0&&!p.Calibration){double rate=p.BatchSeconds/inputs;secondsPerFragment=secondsPerFragment==0?rate:secondsPerFragment*.75+rate*.25;}
                             lastEncoded=p.Encoded;
                         }
-                        semanticStatus=p.Phase=="publishing"?"Guardando · "+doc.Title:$"Procesando · {doc.Title} · fragmento {Math.Min(p.Completed+1,p.Total)}/{p.Total}";
+                        semanticStatus=p.Phase=="publishing"?UiText.TranslateLabel("Guardando · ")+doc.Title:UiText.Format($"Procesando · {doc.Title} · fragmento {Math.Min(p.Completed+1,p.Total)}/{p.Total}");
                         lastSemanticActivity=semanticLastUse=DateTime.UtcNow;UpdateStatus();
                     })
                 };
@@ -258,14 +258,14 @@ public partial class MainWindow
                 if(execution.Failure is {} error)
                 {
                     semanticErrors++;semanticDone++;semanticError=error.Message;
-                    semanticStatus="Archivo pendiente por error · "+doc.Title;UpdateStatus();return execution.Outcome;
+                    semanticStatus=UiText.TranslateLabel("Archivo pendiente por error · ")+doc.Title;UpdateStatus();return execution.Outcome;
                 }
                 if(execution.Result is {State:SemanticDocumentState.Partial} partial)
                 {
-                    semanticStatus=$"Avance guardado · {doc.Title} · primeros {partial.Completed} fragmentos; completará después de otros archivos (aún no disponible por significado)";UpdateStatus();return execution.Outcome;
+                    semanticStatus=UiText.Format($"Avance guardado · {doc.Title} · primeros {partial.Completed} fragmentos; completará después de otros archivos (aún no disponible por significado)");UpdateStatus();return execution.Outcome;
                 }
                 if(execution.Outcome.State is WorkUnitState.Changed or WorkUnitState.Deferred)
-                {semanticStatus="Archivo modificado, diferido o sin texto · pendiente en la siguiente pasada: "+doc.Title;semanticDeferred++;}
+                {semanticStatus=UiText.TranslateLabel("Archivo modificado, diferido o sin texto · pendiente en la siguiente pasada: ")+doc.Title;semanticDeferred++;}
                 semanticJobReport=await Task.Run(semanticJobs.Report,unitToken);semanticDone++;UpdateStatus();return execution.Outcome;
             }
             var passCoordinator=new WorkPassCoordinator(graph,dispatcher,automaticWork);
@@ -279,10 +279,10 @@ public partial class MainWindow
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();
             if (mediaPass is not null) UpdateNativeMediaPass(mediaPass);
-            semanticStatus=mediaPreparationPending?$"Pasada terminada · {semanticDone-semanticDeferred-semanticErrors:N0} archivos guardados · multimedia pendiente; consulta su estado de procesamiento":automaticSemanticRunning&&automaticSemanticRequested?$"Lote guardado · {Percentage(semanticDone,semanticTotal)} tareas de archivo revisadas · continuará automáticamente":semanticDeferred>0?$"Pasada terminada · {semanticDone-semanticErrors-semanticDeferred:N0} guardados · {semanticDeferred:N0} archivos pendientes por cambios, disponibilidad o presupuesto; se conservará el avance":$"Índice semántico listo · {semanticDone:N0}/{semanticTotal:N0} archivos · {semanticErrors} con error";if(!automaticSemanticRunning)Notify(semanticStatus);
+            semanticStatus=mediaPreparationPending?UiText.Format($"Pasada terminada · {semanticDone-semanticDeferred-semanticErrors:N0} archivos guardados · multimedia pendiente; consulta su estado de procesamiento"):automaticSemanticRunning&&automaticSemanticRequested?UiText.Format($"Lote guardado · {Percentage(semanticDone,semanticTotal)} tareas de archivo revisadas · continuará automáticamente"):semanticDeferred>0?UiText.Format($"Pasada terminada · {semanticDone-semanticErrors-semanticDeferred:N0} guardados · {semanticDeferred:N0} archivos pendientes por cambios, disponibilidad o presupuesto; se conservará el avance"):UiText.Format($"Índice semántico listo · {semanticDone:N0}/{semanticTotal:N0} archivos · {semanticErrors} con error");if(!automaticSemanticRunning)Notify(semanticStatus);
         }
-        catch(OperationCanceledException){semanticStatus="Tarea detenida · se conservan documentos y fragmentos guardados. Reanuda con Indexar por significado.";Notify(semanticStatus);}
-        catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;semanticStatus="Error semántico · consulta el diagnóstico";Notify(ex.Message);}
+        catch(OperationCanceledException){semanticStatus=UiText.TranslateLabel("Tarea detenida · se conservan documentos y fragmentos guardados. Reanuda con Indexar por significado.");Notify(semanticStatus);}
+        catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;semanticStatus=UiText.TranslateLabel("Error semántico · consulta el diagnóstico");Notify(ex.Message);}
         finally
         {
             if(powerSubscribed)Microsoft.Win32.SystemEvents.PowerModeChanged-=powerChanged;
@@ -290,7 +290,7 @@ public partial class MainWindow
             var closedJobs=semanticJobs;semanticJobs=null;
             try
             {
-                try{await semanticPausePersistence;}catch(Exception ex){semanticError="No se pudo persistir la pausa: "+ex.Message;}
+                try{await semanticPausePersistence;}catch(Exception ex){semanticError=UiText.TranslateLabel("No se pudo persistir la pausa: ")+ex.Message;}
                 if(semanticResources is not null){await semanticResources.DisposeAsync();semanticResourceReport=semanticResources.Report();}
                 if(closedJobs is not null)semanticJobReport=await Task.Run(closedJobs.Report);
             }
@@ -306,7 +306,7 @@ public partial class MainWindow
     }
     async Task SemanticSearch(string query)
     {
-        if(!SemanticEnabled())return;if(queryBusy){Notify("Ya hay una consulta semántica activa.");return;}
+        if(!SemanticEnabled())return;if(queryBusy){Notify(UiText.TranslateLabel("Ya hay una consulta semántica activa."));return;}
         using var session=searchCoordinator.Begin();searchRevision=session.Revision;
         var root=RootFilter.SelectedIndex>0?RootFilter.SelectedItem as string:null;
         var queryPlan=SearchQuery.Parse(QueryBox.Text.Trim());var callerToken=session.Token;
@@ -329,7 +329,7 @@ public partial class MainWindow
             });
             session.Complete(SearchOutcome.Completed);
         }
-        catch(OperationCanceledException){if(!exiting&&session.IsCurrent)Notify("Consulta cancelada.");}
+        catch(OperationCanceledException){if(!exiting&&session.IsCurrent)Notify(UiText.TranslateLabel("Consulta cancelada."));}
         catch(Exception ex){if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);semanticError=ex.Message;Notify(ex.Message);}
     }
     // Kept for the existing nonvisual Windows acceptance probes. A probe does

@@ -27,7 +27,9 @@ internal static class Program
         int checks=0;void Check(bool ok,string message){if(!ok)throw new Exception(message);checks++;Console.WriteLine("PASS "+message);}
         var settings=new ScoutSettings{Typeface="Arial",SemanticDevice="CUDA",SemanticScope="Documentos",SemanticMode="Máximo rendimiento",MonitorMode="Anterior",IconPack="Tabler",BrandColor="Coral",UseWindowsKey=true,StartWithWindows=true,CompactLauncher=false,AutomaticFavorites=false,SmoothScrolling=false,SemanticEnabled=true,UseBackdrop=true,UseAnimations=false,BackdropTint=47,HotkeyModifiers=6,HotkeyKey=0x50};
         settings.SemanticBackend="LlamaCpp";settings.SemanticNativeDevice="Integrada";settings.SemanticNativeRuntimePath="C:/native/llama-server.exe";settings.SemanticNativeModelPath="C:/native/model.gguf";
-        var page=new PreferencesWindow(settings,"Apariencia");var content=(FrameworkElement)page.Content;page.Content=null;var host=new Grid{Background=(Brush)app.Resources["SurfaceBrush"]};host.SetResourceReference(TextBlock.ForegroundProperty,"Ink");host.SetResourceReference(TextBlock.FontFamilyProperty,"UiFont");host.Children.Add(content);
+        int storageCreated=0;
+        var page=new PreferencesWindow(settings,"Apariencia",storageContentFactory:()=>{storageCreated++;return new TextBlock{Text="storage-fixture"};});var content=(FrameworkElement)page.Content;page.Content=null;var host=new Grid{Background=(Brush)app.Resources["SurfaceBrush"]};host.SetResourceReference(TextBlock.ForegroundProperty,"Ink");host.SetResourceReference(TextBlock.FontFamilyProperty,"UiFont");host.Children.Add(content);
+        Check(storageCreated==0,"Opening preferences does not start a storage measurement");
         Check(page.Typeface=="Arial"&&page.Device=="CUDA"&&page.Scope=="Documentos"&&page.SemanticMode=="Máximo rendimiento"&&page.BrandColor=="Coral"&&page.MonitorMode=="Anterior"&&page.IconPack=="Tabler"&&page.Tint==47&&!page.Animations&&!page.Smooth&&page.Modifiers==6&&page.VirtualKey==0x50,"All sections snapshot stored preferences before editing");
         int saves=0;page.Changed=()=>saves++;
         page.CaptureStarted=()=>{};page.CaptureEnded=()=>{};
@@ -37,6 +39,13 @@ internal static class Program
         var backendChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Motor");
         page.SetEngineBusy(true);Check(backendChoice.IsEnabled&&backendChoice.ToolTip?.ToString()?.Contains("guardar este cambio ahora")==true,"Active semantic work permits saving a backend choice for later tasks");Check(controls.OfType<ComboBox>().Where(c=>AutomationProperties.GetName(c) is "Alcance del siguiente plan" or "Procesamiento").All(c=>c.IsEnabled),"Scope and processing stay editable while semantic work is active");page.SetEngineBusy(false);
         var referenceChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Dispositivo FP32");
+        var processingChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Procesamiento");
+        Check(((Border)((Grid)referenceChoice.Parent).Parent).Visibility==Visibility.Collapsed&&((Border)((Grid)processingChoice.Parent).Parent).Visibility==Visibility.Collapsed,"Native edition hides inactive FP32 and processing controls without changing their saved values");
+        Check(!Walk(content).OfType<Expander>().Single().IsExpanded,"Custom engine paths are collapsed under advanced configuration");
+        page.SetBackdropStatus(true,false,"fixture: rejected native material");
+        Check(page.Backdrop&&Walk(content).OfType<TextBlock>().Any(t=>t.Text.StartsWith("Windows está usando un fondo sólido")),"Requested transparency is distinguished from Windows actually applying a solid fallback");
+        page.SetBackdropStatus(true,true,"fixture: accepted native material");
+        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text.StartsWith("Material de Windows activo")),"Preferences report the effective material separately from the switch");
         Check(!referenceChoice.IsEnabled&&referenceChoice.ToolTip?.ToString()?.Contains("PyTorch FP32")==true&&ToolTipService.GetShowOnDisabled(referenceChoice),"Inactive engine control explains its dependency even while disabled");
         page.Backend="Pytorch";page.NativeDevice="CPU";page.RestoreEngineSettings(settings);
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&backendChoice.SelectedItem?.ToString()=="llama.cpp Q8 · experimental"&&saves==0,"Rejected backend change restores controls without another save");
@@ -87,6 +96,7 @@ internal static class Program
         foreach(string title in new[]{"Atajo alternativo","Ejecutable nativo","Modelo nativo"})
         {
             filter.Text=title;Layout(host,730,550);var field=controls.OfType<TextBox>().Single(c=>AutomationProperties.GetName(c)==title);field.CaretIndex=0;field.ScrollToHome();Layout(host,730,550);
+            if(title!="Atajo alternativo")Check(Walk(content).OfType<Expander>().Single().IsExpanded,"Settings search reveals the advanced path field "+title);
             var first=field.GetRectFromCharacterIndex(0);double expected=field.Padding.Left+field.BorderThickness.Left+2;
             Check(!first.IsEmpty&&Math.Abs(first.X-expected)<=1,$"Ordinary {title} input applies padding once (native text x{first.X:F1}, expected {expected:F1} DIP)");
         }
@@ -121,9 +131,23 @@ internal static class Program
         Check(VisualLabels(theme).Contains("Light")&&theme.SelectedItem as string=="Claro","Selected theme displays English while its stored value stays canonical");
         filter.Text="theme";Layout(host,730,550);Check(((Border)((Grid)theme.Parent).Parent).Visibility==Visibility.Visible,"English settings search finds the theme control");
         filter.Text="";page.SetSaveStatus(true);Render(host,730,550,Path.Combine(output,"preferences-light-en.png"));
+        controls.OfType<Button>().Single(b=>Equals(b.Content,"Storage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
+        Check(storageCreated==1&&Walk(content).OfType<TextBlock>().Any(t=>t.Text=="storage-fixture"&&t.Visibility==Visibility.Visible),"Storage is hosted inside preferences and created on first navigation");
+        controls.OfType<Button>().Single(b=>Equals(b.Content,"Appearance")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        controls.OfType<Button>().Single(b=>Equals(b.Content,"Storage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(storageCreated==1&&page.Typeface=="Inter","Switching settings sections preserves edits and the storage view");
         page.Completed=_=>{};page.Close();languageHost.Close();Console.WriteLine($"{checks} preferences checks passed.");app.Shutdown();
     }
-    static IEnumerable<DependencyObject> Walk(DependencyObject node){yield return node;for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)foreach(var child in Walk(VisualTreeHelper.GetChild(node,i)))yield return child;}
+    static IEnumerable<DependencyObject> Walk(DependencyObject node)
+    {
+        var seen=new HashSet<DependencyObject>();return Visit(node);
+        IEnumerable<DependencyObject> Visit(DependencyObject current)
+        {
+            if(!seen.Add(current))yield break;yield return current;
+            if(current is Visual)for(int i=0;i<VisualTreeHelper.GetChildrenCount(current);i++)foreach(var child in Visit(VisualTreeHelper.GetChild(current,i)))yield return child;
+            foreach(object child in LogicalTreeHelper.GetChildren(current))if(child is DependencyObject dependency)foreach(var item in Visit(dependency))yield return item;
+        }
+    }
     static FrameworkElement MakeHeader(FrameworkElement content,string root)
     {
         XNamespace w="http://schemas.microsoft.com/winfx/2006/xaml/presentation",x="http://schemas.microsoft.com/winfx/2006/xaml";

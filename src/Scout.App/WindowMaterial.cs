@@ -40,16 +40,27 @@ internal static class WindowMaterial
         }
         else enabled=false;
         int actual=0,nc=0;
-        if(source is not null&&supported){DwmGetWindowAttribute(source.Handle,38,out actual,4);DwmGetWindowAttribute(source.Handle,1,out nc,4);}
-        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":ThemePalette.HighContrast?"Alto contraste activo":$"Fondo sólido · DWM 0x{result:X8}";
+        if(source is not null&&supported)
+        {
+            DwmGetWindowAttribute(source.Handle,38,out actual,4);DwmGetWindowAttribute(source.Handle,1,out nc,4);
+            // A successful request is not proof that the compositor retained it.
+            // Publish the actual fallback and use the same solid client surface.
+            if(enabled&&(actual!=3||nc!=1))
+            {
+                enabled=false;int none=1;DwmSetWindowAttribute(source.Handle,38,ref none,4);
+                var reset=new Margins();DwmExtendFrameIntoClientArea(source.Handle,ref reset);
+                source.CompositionTarget.BackgroundColor=ThemePalette.SurfaceColor;
+            }
+        }
+        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":ThemePalette.HighContrast?"Alto contraste activo":window.AllowsTransparency?"Fondo sólido · esta ventana no admite material DWM":$"Fondo sólido · DWM tipo {actual} · composición NC {nc} · 0x{result:X8}";
         return enabled;
     }
     internal static Brush Tint(bool enabled,int tint)
     {
         var surface=ThemePalette.SurfaceColor;
-        // A low-opacity light/dark tint cannot guarantee text contrast over an
-        // arbitrary desktop. Keep sufficient opacity while DWM supplies depth.
-        byte alpha=enabled?(byte)(Math.Max(ThemePalette.IsDark?80:88,Math.Clamp(tint,30,85))*255/100):byte.MaxValue;
+        // This is the user's tint opacity, not total material opacity. DWM owns
+        // the blurred backdrop below it; never silently replace the slider value.
+        byte alpha=enabled?(byte)(Math.Clamp(tint,30,85)*255/100):byte.MaxValue;
         return new SolidColorBrush(Color.FromArgb(alpha,surface.R,surface.G,surface.B));
     }
 }

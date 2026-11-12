@@ -19,12 +19,13 @@ internal static class ThemePalette
     internal static SolidColorBrush Brush(string key)=>(SolidColorBrush)Application.Current.FindResource(key);
     internal static Color SurfaceColor=>Application.Current?.TryFindResource("SurfaceBrush") is SolidColorBrush surface?surface.Color:Color.FromRgb(32,32,36);
     internal static System.Drawing.Color DrawingSurfaceColor=>System.Drawing.Color.FromArgb(SurfaceColor.R,SurfaceColor.G,SurfaceColor.B);
+    // Resource replacement invalidates the effective property, including cached
+    // text glyph runs. Views must retain resource expressions, not brush values.
+    internal static T UseTheme<T>(this T element,DependencyProperty property,string key) where T:FrameworkElement
+    {element.SetResourceReference(property,key);return element;}
     internal static void Put(ResourceDictionary resources,string name,Color color)
     {
-        // Existing code-built views hold these brush instances. Mutating a mutable
-        // semantic brush updates them as well as DynamicResource-based templates.
-        if(resources[name] is SolidColorBrush existing&&!existing.IsFrozen)existing.Color=color;
-        else resources[name]=new SolidColorBrush(color);
+        var brush=new SolidColorBrush(color);brush.Freeze();resources[name]=brush;
     }
     internal static void Apply(ResourceDictionary resources,string mode,string brandColor,ThemeEnvironment environment)
     {

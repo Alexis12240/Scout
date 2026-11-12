@@ -16,13 +16,17 @@ public partial class MainWindow
             Closed+=(_,_)=>{SystemEvents.UserPreferenceChanged-=SystemThemeChanged;SystemParameters.StaticPropertyChanged-=SystemThemeParameterChanged;};
         }
         ThemePalette.Apply(Application.Current.Resources,settings.ThemeMode,settings.BrandColor,ThemePalette.Capture());
-        ApplyBackdrop();
-        foreach(Window window in Application.Current.Windows)if(window!=this)DialogTheme.Apply(window);
+        ApplyWindowMaterials();
         if(browser is not null)
         {
             browser.DefaultBackgroundColor=ThemePalette.DrawingSurfaceColor;
             if(browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.IsDark?Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark:Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Light;
         }
+    }
+    void ApplyWindowMaterials()
+    {
+        ApplyBackdrop();
+        foreach(Window window in Application.Current.Windows)if(window!=this)DialogTheme.Apply(window);
     }
     void SystemThemeChanged(object sender,UserPreferenceChangedEventArgs args)=>QueueThemeRefresh();
     void SystemThemeParameterChanged(object? sender,PropertyChangedEventArgs args)=>QueueThemeRefresh();

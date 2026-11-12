@@ -73,7 +73,8 @@ public partial class MainWindow
             if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();}
             if(appearanceChanged)ApplyAppearance();
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
-            if(glassChanged)ApplyBackdrop();
+            if(glassChanged)ApplyWindowMaterials();
+            dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus);
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}
             if(scroller is not null){scroller.Stop();scroller.Enabled=dialog.Smooth;}

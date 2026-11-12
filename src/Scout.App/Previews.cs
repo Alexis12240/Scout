@@ -30,10 +30,10 @@ public partial class MainWindow
     async Task ShowPreview()
     {
         if(previewOpen){ClosePreview();return;}
-        if(Results.SelectedItem is not ResultItem item||item.Hit.Kind is not ("Archivo" or "App" or "Carpeta")){Notify("Selecciona una aplicación o un archivo para ver sus detalles.");return;}
+        if(Results.SelectedItem is not ResultItem item||item.Hit.Kind is not ("Archivo" or "App" or "Carpeta")){Notify(UiText.TranslateLabel("Selecciona una aplicación o un archivo para ver sus detalles."));return;}
         if(item.Hit.Kind!="Archivo"){ShowResultDetails(item);return;}
         if(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Hit.Path)))
-        {Notify("Este archivo ya no está disponible o está fuera de las carpetas permitidas.");return;}
+        {Notify(UiText.TranslateLabel("Este archivo ya no está disponible o está fuera de las carpetas permitidas."));return;}
         string requested=PreviewSignature(item);
         if((!LocalHtmlDocument.Supports(item.Hit.Path)&&!await EnsureIndexReady())||!IsVisible||Results.SelectedItem is not ResultItem current||PreviewSignature(current)!=requested)return;
         previewCardCancellation?.Cancel();previewOpen=true;OpenPreviewPanel();
@@ -87,40 +87,40 @@ public partial class MainWindow
         var panel=new StackPanel{Margin=new Thickness(16,18,12,12)};
         var image=new Image{Height=item.Hit.Kind=="Archivo"?138:72,Stretch=Stretch.Uniform,Margin=new Thickness(0,0,0,14),HorizontalAlignment=HorizontalAlignment.Stretch};
         image.SetBinding(Image.SourceProperty,new Binding(nameof(ResultItem.Icon)){Source=item});panel.Children.Add(image);
-        if(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase))panel.Children.Add(new TextBlock{Text="Miniatura · primera página",FontSize=11,Foreground=(Brush)FindResource("Muted"),HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,-8,0,12)});
+        if(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase))panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel("Miniatura · primera página"),FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,-8,0,12)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         panel.Children.Add(new TextBlock{Text=item.Title,FontSize=17,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
-        void Line(string value,bool muted=false){if(!string.IsNullOrWhiteSpace(value))panel.Children.Add(new TextBlock{Text=value,TextWrapping=TextWrapping.Wrap,Foreground=(Brush)FindResource(muted?"Muted":"Ink"),FontSize=12,Margin=new Thickness(0,10,0,0)});}
+        void Line(string value,bool muted=false){if(!string.IsNullOrWhiteSpace(value))panel.Children.Add(new TextBlock{Text=value,TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,10,0,0)}.UseTheme(TextBlock.ForegroundProperty,muted?"Muted":"Ink"));}
         Line(item.Hit.Path,true);
         if(evidence is not null&&item.Hit.Media is null)
         {
             var coverage=evidence.State switch
             {
-                "changed"=>"El archivo cambió; texto pendiente de actualizar.",
-                "needs_refresh"=>"Texto anterior; pendiente de actualizar la extracción.",
-                "legacy"=>"Texto heredado; cobertura sin registrar.",
-                "evidence_invalid"=>"Ubicación de la coincidencia no disponible.",
-                "current" when evidence.Coverage=="Partial"=>"Contenido analizado parcialmente.",
-                "current" when evidence.Coverage is "Skipped" or "Unsupported"=>"Contenido aún sin analizar; disponible por nombre.",
-                "current" when evidence.Coverage=="Empty"=>"No se encontró texto en el canal analizado.",
+                "changed"=>UiText.TranslateLabel("El archivo cambió; texto pendiente de actualizar."),
+                "needs_refresh"=>UiText.TranslateLabel("Texto anterior; pendiente de actualizar la extracción."),
+                "legacy"=>UiText.TranslateLabel("Texto heredado; cobertura sin registrar."),
+                "evidence_invalid"=>UiText.TranslateLabel("Ubicación de la coincidencia no disponible."),
+                "current" when evidence.Coverage=="Partial"=>UiText.TranslateLabel("Contenido analizado parcialmente."),
+                "current" when evidence.Coverage is "Skipped" or "Unsupported"=>UiText.TranslateLabel("Contenido aún sin analizar; disponible por nombre."),
+                "current" when evidence.Coverage=="Empty"=>UiText.TranslateLabel("No se encontró texto en el canal analizado."),
                 _=>""
             };
             Line(coverage,true);
             var pages=evidence.Units.Where(u=>u.Page.HasValue).Select(u=>u.Page!.Value).Distinct().Take(3).ToArray();
-            if(pages.Length>0)Line("Página "+string.Join(", ",pages),true);
+            if(pages.Length>0)Line(UiText.TranslateLabel("Página ")+string.Join(", ",pages),true);
             var timed=evidence.Media.FirstOrDefault(m=>m.StartSeconds.HasValue);
-            if(timed is not null)Line("Coincidencia en audio: "+TimeSpan.FromSeconds(timed.StartSeconds!.Value).ToString(@"hh\:mm\:ss"),true);
+            if(timed is not null)Line(UiText.TranslateLabel("Coincidencia en audio: ")+TimeSpan.FromSeconds(timed.StartSeconds!.Value).ToString(@"hh\:mm\:ss"),true);
         }
         if(item.Hit.Kind=="Archivo")
         {
             try{var info=new FileInfo(item.Hit.Path);Line($"{info.Extension.TrimStart('.').ToUpperInvariant()} · {FormatPreviewSize(info.Length)} · {info.LastWriteTime:g}",true);}catch{}
-            Line(string.IsNullOrWhiteSpace(item.Hit.Preview)?"Amplía para leer el contenido del archivo.":item.Hit.Preview.Length>900?item.Hit.Preview[..900]+"…":item.Hit.Preview);
+            Line(string.IsNullOrWhiteSpace(item.Hit.Preview)?UiText.TranslateLabel("Amplía para leer el contenido del archivo."):item.Hit.Preview.Length>900?item.Hit.Preview[..900]+"…":item.Hit.Preview);
         }
         else Line(item.Hit.Kind,true);
         var buttons=new WrapPanel{Margin=new Thickness(0,18,0,0)};
-        var expand=new Button{Content=item.Hit.Kind=="Archivo"?"Ampliar · Espacio":"Información",Margin=new Thickness(0,0,6,6)};expand.Click+=async(_,_)=>await ShowPreview();buttons.Children.Add(expand);
-        var open=new Button{Content="Abrir",Margin=new Thickness(0,0,6,6)};open.Click+=async(_,_)=>await ExecuteItem(item);buttons.Children.Add(open);
+        var expand=new Button{Content=item.Hit.Kind=="Archivo"?UiText.TranslateLabel("Ampliar · Espacio"):"Información",Margin=new Thickness(0,0,6,6)};expand.Click+=async(_,_)=>await ShowPreview();buttons.Children.Add(expand);
+        var open=new Button{Content=UiText.TranslateLabel("Abrir"),Margin=new Thickness(0,0,6,6)};open.Click+=async(_,_)=>await ExecuteItem(item);buttons.Children.Add(open);
         if(File.Exists(item.Hit.Path)||Directory.Exists(item.Hit.Path))
-        {var location=new Button{Content="Ver ubicación",Margin=new Thickness(0,0,6,6)};location.Click+=(_,_)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe",$"/select,\"{item.Hit.Path}\""){UseShellExecute=true});}catch(Exception ex){Notify(ex.Message);}};buttons.Children.Add(location);}
+        {var location=new Button{Content=UiText.TranslateLabel("Ver ubicación"),Margin=new Thickness(0,0,6,6)};location.Click+=(_,_)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe",$"/select,\"{item.Hit.Path}\""){UseShellExecute=true});}catch(Exception ex){Notify(ex.Message);}};buttons.Children.Add(location);}
         panel.Children.Add(buttons);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         if(item.Hit.Kind!="Archivo")return;
@@ -137,14 +137,14 @@ public partial class MainWindow
     {
         previewCardCancellation?.Cancel();preview?.Dispose();preview=null;previewPath=item.Hit.Path;previewSignature=PreviewSignature(item);previewOpen=true;PreviewHost.Children.Clear();OpenPreviewPanel();
         var panel=new StackPanel{Margin=new Thickness(24)};
-        var close=new Button{Content="Volver · Esc",HorizontalAlignment=HorizontalAlignment.Right};close.Click+=(_,_)=>ClosePreview();panel.Children.Add(close);
+        var close=new Button{Content=UiText.TranslateLabel("Volver · Esc"),HorizontalAlignment=HorizontalAlignment.Right};close.Click+=(_,_)=>ClosePreview();panel.Children.Add(close);
         var icon=new Image{Width=72,Height=72,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,18,0,16)};icon.SetBinding(Image.SourceProperty,new Binding(nameof(ResultItem.Icon)){Source=item});panel.Children.Add(icon);
         panel.Children.Add(new TextBlock{Text=item.Title,FontSize=22,TextWrapping=TextWrapping.Wrap});
-        void Detail(string label,string value){if(string.IsNullOrWhiteSpace(value))return;panel.Children.Add(new TextBlock{Text=label,Foreground=(Brush)FindResource("Muted"),FontSize=11,Margin=new Thickness(0,16,0,5)});panel.Children.Add(new TextBox{Text=value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Padding=new Thickness(0),BorderThickness=new Thickness(0)});}
-        Detail("Tipo",item.Hit.Kind);Detail("Ubicación",item.Hit.Path);
+        void Detail(string label,string value){if(string.IsNullOrWhiteSpace(value))return;panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),FontSize=11,Margin=new Thickness(0,16,0,5)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));panel.Children.Add(new TextBox{Text=value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Padding=new Thickness(0),BorderThickness=new Thickness(0)});}
+        Detail("Tipo",item.Kind);Detail(UiText.TranslateLabel("Ubicación"),item.Hit.Path);
         if(item.Hit.Kind=="App"){try{var metadata=ShortcutMetadata.Read(item.Hit.Path);if(!string.Equals(metadata.Target,item.Hit.Path,StringComparison.OrdinalIgnoreCase))Detail("Destino",metadata.Target);}catch{}}
         Detail("Información",item.Hit.Preview);
-        var open=new Button{Content="Abrir",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,20,0,0)};open.Click+=async(_,_)=>await ExecuteItem(item);panel.Children.Add(open);
+        var open=new Button{Content=UiText.TranslateLabel("Abrir"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,20,0,0)};open.Click+=async(_,_)=>await ExecuteItem(item);panel.Children.Add(open);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
     }
     void ClosePreview()

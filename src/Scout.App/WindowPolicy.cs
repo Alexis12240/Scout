@@ -8,7 +8,7 @@ namespace Scout;
 public partial class MainWindow
 {
     WindowsKey? windowsKey;
-    string PrimaryShortcut=>windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey);
+    string PrimaryShortcut=>windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
     void ApplyWindowsKey()
     {
         windowsKey?.Dispose();windowsKey=null;

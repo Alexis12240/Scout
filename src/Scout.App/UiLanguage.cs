@@ -9,6 +9,7 @@ public partial class MainWindow
     {
         UiText.Configure(settings.UILanguage);
         Language=XmlLanguage.GetLanguage(UiText.Language);
+        if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
         trayMenu?.Dismiss();actionPanel?.Close();
         if(RootFilter.Items.Count>0)RootFilter.Items[0]=UiText.Get("Search.AllFolders");
         foreach(var item in visibleResults)item.RefreshLanguage();
