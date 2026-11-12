@@ -1,6 +1,6 @@
 param(
     [string]$OutputDirectory,
-    [string]$Version='0.12.0',
+    [string]$Version='0.12.2-alpha.20261112',
     [switch]$FrameworkDependent,
     [string]$NativeLibrary,
     [string]$RuntimeBundle,
@@ -29,6 +29,11 @@ try {
     }
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'scout_identity.dll')
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'ntfs-service/scout_identity.dll')
+    # Keep the uninstaller with the verified application, independent of the
+    # downloaded ZIP. It relocates itself before removing owned binaries.
+    $uninstall=Join-Path $payload 'uninstall'
+    New-Item -ItemType Directory -Path $uninstall | Out-Null
+    Get-ChildItem -LiteralPath $setup -Force | Copy-Item -Destination $uninstall -Recurse
     if ($RuntimeBundle) {
         $runtime=[IO.Path]::GetFullPath($RuntimeBundle)
         & python (Join-Path $PSScriptRoot 'Prepare-Core01Runtime.py') verify $runtime

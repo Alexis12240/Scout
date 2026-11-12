@@ -4,6 +4,20 @@ using Scout.Core;
 
 internal static class LiveLexicalProbe
 {
+    internal static void RunName(string[] args)
+    {
+        if(args.Length!=4)throw new ArgumentException("--live-name-readonly <Scout data> <query> <new report.json>");
+        string data=Path.GetFullPath(args[1]),report=Path.GetFullPath(args[3]);
+        string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Scout");
+        if(!data.Equals(expected,StringComparison.OrdinalIgnoreCase)||File.Exists(report))throw new InvalidOperationException("Existing Scout data and new report required.");
+        var settings=JsonSerializer.Deserialize<ScoutSettings>(File.ReadAllText(Path.Combine(data,"settings.json")))!;
+        var store=new IndexStore(Path.Combine(data,"index.sqlite"),readOnly:true);store.ConfigureAccess(settings.Roots,settings.ExcludedFolders);
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var clock=Stopwatch.StartNew();var names=store.SearchNames(args[2],token:deadline.Token);clock.Stop();
+        var result=new{scope="Live read-only filename retrieval; no document bodies, model or UI",query=args[2],elapsed_ms=clock.Elapsed.TotalMilliseconds,
+            results=names.Take(5).Select((hit,i)=>new{rank=i+1,hit.Title,hit.Path,exact=DocumentNameRanking.Exact(hit.Title,args[2])})};
+        File.WriteAllText(report,JsonSerializer.Serialize(result,new JsonSerializerOptions{WriteIndented=true}));Console.WriteLine(File.ReadAllText(report));
+    }
     internal static void Run(string[] args)
     {
         if(args.Length!=3)throw new ArgumentException("--live-lexical-readonly <Scout data> <new report.json>");

@@ -20,7 +20,7 @@ internal static class SystemActions
             {PowerShellLauncher.Open();return "Windows Terminal no está disponible; se abrió PowerShell.";}
             if(!File.Exists(tool!.FileName)||tool.Arguments.Any(argument=>!File.Exists(argument)))
                 throw new InvalidOperationException("Esta herramienta no está disponible en la instalación actual de Windows.");
-            var start=new ProcessStartInfo(tool.FileName){UseShellExecute=tool.UseShellExecute};
+            var start=Launcher.OpenInfo(tool.FileName);start.UseShellExecute=tool.UseShellExecute;
             foreach(string argument in tool.Arguments)start.ArgumentList.Add(argument);
             // No runas verb: Windows owns any authorization requested by its tool.
             // Shell execution can reuse an existing tool window and return no process handle.

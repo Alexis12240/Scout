@@ -9,6 +9,13 @@ public static class WindowsSystemCommands
     sealed record Tool(CommandSpec Command,string Executable,string? Console=null,bool UserAlias=false);
     static readonly Tool[] tools=
     [
+        new(new("magnifier","Lupa","Herramientas","\uE71E","Abre la Lupa de Windows para ampliar la pantalla.","lupa magnifier magnify magnify.exe ampliar zoom abrir open"),"Magnify.exe"),
+        new(new("on-screen-keyboard","Teclado en pantalla","Herramientas","\uE765","Abre el teclado en pantalla de Windows.","teclado pantalla virtual on screen keyboard onscreen keyboard osk osk.exe abrir open"),"osk.exe"),
+        new(new("narrator","Narrador","Herramientas","\uE8D4","Abre el lector de pantalla Narrador de Windows.","narrador narrator narrator.exe lector pantalla screen reader abrir open"),"Narrator.exe"),
+        new(new("character-map","Mapa de caracteres","Herramientas","\uE8D2","Abre el mapa de caracteres de Windows para consultar y copiar símbolos.","mapa caracteres character map charmap charmap.exe simbolos symbols abrir open"),"charmap.exe"),
+        new(new("windows-calculator","Calculadora de Windows","Herramientas","\uE8EF","Abre la aplicación Calculadora de Windows.","calculadora calculator calc calc.exe abrir open"),"calc.exe"),
+        new(new("notepad","Bloc de notas","Herramientas","\uE70B","Abre el Bloc de notas de Windows.","bloc notas bloc de notas notepad notepad.exe abrir open"),"notepad.exe"),
+        new(new("disk-cleanup","Liberador de espacio en disco","Herramientas","\uE7F1","Abre la herramienta de Windows; tú eliges qué revisar o eliminar.","liberador espacio disco limpieza disk cleanup cleanmgr cleanmgr.exe abrir open"),"cleanmgr.exe"),
         new(new("device-manager","Administrador de dispositivos","Herramientas","\uE772","Consulta dispositivos, controladores y su estado en Windows.","device manager device mgr devmgmt devmgmt.msc dispositivos controladores drivers hardware abrir open show"),"mmc.exe","devmgmt.msc"),
         new(new("disk-management","Administración de discos","Herramientas","\uEDA2","Abre las unidades y particiones. Windows controla los permisos para modificarlas.","disk management disk manager diskmgmt diskmgmt.msc particiones partition partitions discos abrir open show"),"mmc.exe","diskmgmt.msc"),
         new(new("event-viewer","Visor de eventos","Herramientas","\uE9D9","Consulta los registros y eventos de Windows.","event viewer event logs eventvwr eventvwr.msc registros eventos logs abrir open show"),"mmc.exe","eventvwr.msc"),
@@ -22,6 +29,13 @@ public static class WindowsSystemCommands
     public static IReadOnlyList<CommandSpec> Commands {get;}=Array.AsReadOnly(tools.Select(t=>t.Command).ToArray());
     static readonly (string Id,string[] Queries)[] exactQueries=
     [
+        ("magnifier",["lupa","magnifier","magnify","magnify.exe"]),
+        ("on-screen-keyboard",["teclado en pantalla","teclado virtual","on screen keyboard","on-screen keyboard","osk","osk.exe"]),
+        ("narrator",["narrador","narrator","narrator.exe","lector de pantalla","screen reader"]),
+        ("character-map",["mapa de caracteres","character map","charmap","charmap.exe"]),
+        ("windows-calculator",["calculadora","calculadora de Windows","calculator","calc","calc.exe"]),
+        ("notepad",["bloc de notas","notepad","notepad.exe"]),
+        ("disk-cleanup",["liberador de espacio en disco","disk cleanup","cleanmgr","cleanmgr.exe"]),
         ("device-manager",["device manager","device mgr","administrador de dispositivos","devmgmt","devmgmt.msc"]),
         ("disk-management",["disk management","disk manager","administración de discos","diskmgmt","diskmgmt.msc"]),
         ("event-viewer",["event viewer","visor de eventos","eventvwr","eventvwr.msc"]),
@@ -39,12 +53,16 @@ public static class WindowsSystemCommands
     public static string? ExactIntent(string query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        // Explicit configuration queries must keep their Settings destination.
+        if(IsSettingsIntent(query))return null;
         string subject=Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
         if(subject.Length==0)return null;
         foreach(var entry in exactQueries)
             if(entry.Queries.Any(alias=>Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim()==subject))return entry.Id;
         return null;
     }
+    public static bool IsSettingsIntent(string query)=>System.Text.RegularExpressions.Regex.IsMatch(
+        Ranking.Normalize(query),@"\b(configurar|configuracion|configuraciones|ajuste|ajustes|settings|setting|configure|configuration|preferences|preferencias)\b");
     public static bool TryCreateLaunch(string id,string systemDirectory,string localAppData,out WindowsCommandLaunch? launch)
     {
         launch=null;

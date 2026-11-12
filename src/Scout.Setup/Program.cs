@@ -36,6 +36,7 @@ internal static class Program
         AssetLifetime assets=null;
         try
         {
+            if(args.Length>0&&args[0]=="--uninstall")return WindowsUninstaller.Run(args);
             var options=SetupArguments.Parse(args);
             assets=new AssetLifetime();assets.Prepare();
             var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};

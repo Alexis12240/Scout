@@ -11,7 +11,8 @@ public static class MediaLocalAsr
     {
         string profile = "whisper-local-v1:" + options.WhisperModel?.Sha256;
         ContentExtraction Empty(string reason) => new("", profile, options.Version(path), ExtractionCoverage.Skipped, reason, []);
-        if (!options.AsrEnabled || !options.AllowExternalProcesses) return Empty("asr_disabled");
+        if (!options.AsrEnabled) return Empty("asr_disabled");
+        if (!options.AllowExternalProcesses) return Empty("asr_engine_not_configured");
         if (!options.IsValid) return Empty("media_invalid_options");
         if (!MediaFormats.IsAudioVideo(path)) return Empty("format_unsupported");
         var source = new FileInfo(path);
@@ -23,21 +24,20 @@ public static class MediaLocalAsr
         deadline.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
         try
         {
-            var ffmpeg=options.Ffmpeg;var whisper=options.Whisper;var model=options.WhisperModel;
-            if (ffmpeg is null || whisper is null || model is null || !await ffmpeg.VerifyAsync(deadline.Token) || !await whisper.VerifyAsync(deadline.Token) || !await model.VerifyAsync(deadline.Token))
-                return Empty("media_artifact_missing_or_mismatch");
-            string wave = System.IO.Path.Combine(directory, "audio.wav"), prefix = System.IO.Path.Combine(directory, "transcript");
+            var ffmpeg=options.Ffmpeg;
+            if (ffmpeg is null || !await ffmpeg.VerifyAsync(deadline.Token))return Empty("media_artifact_missing_or_mismatch");
+            // Share the verified, read-locked speech adapter with timeline ASR;
+            // executable, model and declared DLL hashes are all checked.
+            await using var speech=await WhisperWindowSession.CreateAsync(options,deadline.Token);
+            if(speech is null)return Empty("asr_engine_not_configured");
+            string wave = System.IO.Path.Combine(directory, "audio.wav");
             // A protocol allowlist prevents network URLs or playlists from opening remote resources.
             // Only the first bounded window of the first audio track is processed.
             await RunAsync(ffmpeg.Path,
                 ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-format_whitelist", "wav,mp3,mov,matroska,webm,flac,ogg,aac,asf", "-threads", "2", "-i", System.IO.Path.GetFullPath(path),
                  "-map", "0:a:0", "-vn", "-t", options.MaxSeconds.ToString(CultureInfo.InvariantCulture), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-fs", "20000000", "-y", wave], directory, deadline.Token);
             if (!File.Exists(wave) || new FileInfo(wave).Length > 20_000_000) return Empty("audio_output_limit");
-            await RunAsync(whisper.Path,
-                ["-m", model.Path, "-f", wave, "-l", options.AsrLanguage, "-t", "2", "-ng", "-oj", "-of", prefix, "-nth", "0.6"], directory, deadline.Token);
-            string jsonPath = prefix + ".json";
-            if (!File.Exists(jsonPath) || new FileInfo(jsonPath).Length > 8_000_000) return Empty("asr_output_missing_or_limit");
-            var text = MediaTranscript.ParseWhisperJson(await File.ReadAllTextAsync(jsonPath, deadline.Token), options.MaxSeconds);
+            var text=await speech.TranscribeAsync(await File.ReadAllBytesAsync(wave,deadline.Token),0,options.MaxSeconds,deadline.Token);
             source.Refresh();
             if (!source.Exists || source.Length != expectedSize || source.LastWriteTimeUtc != expectedStamp) return Empty("source_changed");
             return new(text.Text, profile, options.Version(path), string.IsNullOrWhiteSpace(text.Text) ? ExtractionCoverage.Empty : ExtractionCoverage.Partial,

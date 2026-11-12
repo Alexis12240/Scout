@@ -80,8 +80,10 @@ public static class HybridSearch
                 // item.Score is deliberately unused: it belongs to another scale.
             }
         }
-        bool exactNameIntent=!natural&&terms.Length==1||Regex.IsMatch(query.Trim(),@"^[^\\/]+\.[a-zA-Z0-9]{1,12}$");
-        bool Exact(Candidate c)=>exactNameIntent&&c.NameRank.HasValue&&DocumentNameRanking.Exact(c.Hit.Title,query);
+        // Literal filename/stem equality is direct evidence even when punctuation
+        // splits the name into several tokens (music-library-respaldo), or the
+        // filename contains spaces. Natural-language inference must not erase it.
+        bool Exact(Candidate c)=>c.NameRank.HasValue&&DocumentNameRanking.Exact(c.Hit.Title,query);
         var evidenceTerms=terms.Where(t=>!StopWords.Contains(t)).Distinct(StringComparer.Ordinal).ToArray();
         (string Text,string Source) Preview(Candidate c)
         {

@@ -14,6 +14,14 @@ static class IntegrityChecks
         string root=Path.Combine(directory,"integrity-library");Directory.CreateDirectory(root);string changed=Path.Combine(root,"changed.txt"),stable=Path.Combine(root,"stable.txt");File.WriteAllText(changed,"alpha");File.WriteAllText(stable,"stable");
         var observer=new Observer();observer.Tokens[changed]="native-before";observer.Tokens[stable]="native-stable";
         string db=Path.Combine(directory,"integrity-catalog.sqlite");var store=new IndexStore(db,false,null,observer);store.ConfigureAccess([root]);await using var catalog=new CatalogCoordinator(store);await catalog.ScanAsync([root],null);
+        async Task ExtractPending()
+        {
+            // Discovery now confirms names independently; the production
+            // maintenance lane must still materialize every pending body.
+            for(int turn=0;turn<8&&store.State().Pending>0;turn++)await catalog.ContinueExtractionAsync([root]);
+            if(store.State().Pending>0)throw new Exception("Independent extraction did not drain the two-file fixture.");
+        }
+        await ExtractPending();
         var old=store.Documents().Single(d=>d.Path==changed);var untouched=store.Documents().Single(d=>d.Path==stable);
         check(Count(db,"SELECT count(*) FROM catalog_source_revision WHERE token IS NOT NULL")==2,"successful extraction commits its source-revision observation with the body");
         await using var journal=new ChangeJournal(Path.Combine(directory,"integrity-journal.sqlite"));await using var maintenance=new MaintenanceCoordinator(store,journal);
@@ -25,6 +33,7 @@ static class IntegrityChecks
             check(!store.IsCurrent(old)&&store.IsCurrent(untouched)&&store.SearchNames("changed").Count==1,"integrity repair invalidates stale body before namespace scan while preserving useful names and unchanged content");
             await catalog.ScanAsync([root],null,ct);
         });
+        await ExtractPending();
         var fresh=store.Documents().Single(d=>d.Path==changed);
         check(fresh.RevisionEpoch==old.RevisionEpoch+1&&store.SearchContent("bravo").Count==1&&store.SearchContent("alpha").Count==0,"lost same-size same-timestamp write is reconstructed under a new epoch through actual reconciliation");
         check(store.IsCurrent(untouched)&&store.IntegrityRecovery is {Active:false,Invalidated:1,Preserved:1},"matching native observations preserve unchanged derivatives without reconstructing the whole root");
@@ -43,6 +52,7 @@ static class IntegrityChecks
         await journal.CommitNtfsAsync(null,new("volume","journal-replaced",100),[],[root]);var replaced=await journal.SnapshotAsync(512,[root]);
         check(replaced.Gaps.Single().RevisionDomainChanged,"new USN revision domain remains a distinct sticky recovery requirement");
         await maintenance.ReconcileAsync([root],ct=>catalog.ScanAsync([root],null,ct));
+        await ExtractPending();
         var replacement=store.Documents().Single(d=>d.Path==changed);
         check(replacement.RevisionEpoch==fresh.RevisionEpoch+1&&store.IntegrityRecovery.Invalidated==2,"journal replacement conservatively rejects old per-file markers even when their values compare equal");
         bytes.Position=0;var pending=hashes.Advance(changed,"local-user",bytes,()=>"same-usn-domain",completedOnly:true);

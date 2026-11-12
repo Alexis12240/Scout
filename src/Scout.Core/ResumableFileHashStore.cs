@@ -66,7 +66,14 @@ public sealed class ResumableFileHashStore
         using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
         c.CommandText="DELETE FROM file_hash_publication WHERE key IN (SELECT key FROM file_hash_checkpoint WHERE path=$p); UPDATE file_hash_checkpoint SET generation=generation+1,offset=0,state=$state,hash=NULL,updated=$now WHERE path=$p";
         c.Parameters.Add("$p",SqliteType.Text);c.Parameters.AddWithValue("$state",new CheckpointSha256().Export());c.Parameters.AddWithValue("$now",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        foreach(string path in paths){token.ThrowIfCancellationRequested();c.Parameters["$p"].Value=Path.GetFullPath(path);c.ExecuteNonQuery();}
+        foreach(string path in paths)
+        {
+            token.ThrowIfCancellationRequested();string canonical=Path.GetFullPath(path);
+            // Advance stores Windows keys/paths in uppercase. Use the same
+            // canonical path here so a journal gap actually fences its hashes.
+            if(OperatingSystem.IsWindows())canonical=canonical.ToUpperInvariant();
+            c.Parameters["$p"].Value=canonical;c.ExecuteNonQuery();
+        }
         token.ThrowIfCancellationRequested();tx.Commit();
     }
     public FileHashProgress Advance(string path,string scope,Stream source,Func<string?> revision,int quantumBytes=16*1024*1024,CancellationToken token=default,Action<int,CancellationToken>? pace=null,bool completedOnly=false)

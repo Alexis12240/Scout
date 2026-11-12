@@ -52,7 +52,7 @@ public static class SettingsCatalog
         new("update","Windows Update","Actualizaciones","windowsupdate","update actualizaciones actualizar windows"),
         new("recovery","Recuperación de Windows","Sistema","recovery","recovery restaurar recuperar restablecer"),
         new("textsize","Tamaño del texto","Accesibilidad","easeofaccess-display","text size texto letras tamano"),
-        new("magnifier","Lupa","Accesibilidad","easeofaccess-magnifier","magnifier zoom lupa"),
+        new("magnifier","Configuración de la Lupa","Accesibilidad","easeofaccess-magnifier","magnifier zoom lupa"),
         new("contrast","Temas de contraste","Accesibilidad","easeofaccess-highcontrast","contrast alto contraste"),
         new("keyboard","Teclado y accesibilidad","Accesibilidad","easeofaccess-keyboard","keyboard teclado teclas especiales"),
         new("captions","Subtítulos","Accesibilidad","easeofaccess-closedcaptioning","captions subtitles subtitulos"),

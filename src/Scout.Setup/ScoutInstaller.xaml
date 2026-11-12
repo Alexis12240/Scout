@@ -177,19 +177,19 @@
             </Grid>
 
             <Grid x:Name="ConfigScreen" Visibility="Collapsed">
-              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="64" /></Grid.RowDefinitions>
-              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,24,0">
-              <StackPanel VerticalAlignment="Top" Margin="0,24,9,0">
-                <TextBlock x:Name="ConfigTitle" Style="{StaticResource Heading}" Text="Personaliza Scout" FontSize="42" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
+              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,8,0">
+              <StackPanel VerticalAlignment="Top" Margin="0,6,9,12">
+                <TextBlock x:Name="ConfigTitle" Style="{StaticResource Heading}" Text="Personaliza Scout" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="ConfigSubtitle" Text="Vamos a dejar todo listo para ti." Margin="2,9,0,0" FontSize="16" Foreground="{DynamicResource BodyBrush}" TextWrapping="Wrap" />
-                <TextBlock x:Name="PathCaption" Text="Ubicación de instalación" Margin="2,32,0,10" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
+                <TextBlock x:Name="PathCaption" Text="Ubicación de instalación" Margin="2,18,0,8" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
                 <Border x:Name="PathInputBorder" Height="50" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="10">
                   <DockPanel LastChildFill="True">
                     <Button x:Name="ChangePathButton" DockPanel.Dock="Right" Content="Cambiar" Width="83" FontSize="12" FontWeight="SemiBold" Style="{StaticResource Secondary}" BorderThickness="0" />
                     <TextBox x:Name="InstallPathText" Text="" IsReadOnly="True" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" Margin="11,0,0,0" FontSize="12" Foreground="{DynamicResource InputText}" />
                   </DockPanel>
                 </Border>
-                <TextBlock x:Name="ColorCaption" Text="Elige tu color" Margin="2,25,0,9" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
+                <TextBlock x:Name="ColorCaption" Text="Elige tu color" Margin="2,16,0,8" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
                 <StackPanel Orientation="Horizontal">
                   <RadioButton x:Name="ColorViolet" Style="{StaticResource ColorChoice}" IsChecked="True" ToolTip="Violeta"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#B98AFF" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
                   <RadioButton x:Name="ColorCyan" Style="{StaticResource ColorChoice}" ToolTip="Cian"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#46D9EE" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
@@ -197,9 +197,9 @@
                   <RadioButton x:Name="ColorAmber" Style="{StaticResource ColorChoice}" ToolTip="Ámbar"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#FFC05A" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
                 </StackPanel>
                 <TextBlock x:Name="ColorHint" Text="Puedes cambiarlo después desde Ajustes." FontSize="12" Foreground="{DynamicResource SmallMutedBrush}" Margin="2,10,0,0" TextWrapping="Wrap" />
-                <CheckBox x:Name="CreateShortcut" Content="Crear acceso directo en el escritorio" IsChecked="True" Foreground="{DynamicResource CaptionBrush}" Margin="2,18,0,0" FontSize="13" />
+                <CheckBox x:Name="CreateShortcut" Content="Crear acceso directo en el escritorio" IsChecked="True" Foreground="{DynamicResource CaptionBrush}" Margin="2,14,0,0" FontSize="13" />
                 <CheckBox x:Name="StartWithWindows" Content="Iniciar Scout con Windows" Foreground="{DynamicResource CaptionBrush}" Margin="2,10,0,0" FontSize="13" />
-                <Border Margin="0,25,0,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                <Border Margin="0,18,0,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
                   <DockPanel LastChildFill="True">
                     <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="0,5,10,0" VerticalAlignment="Top" />
                     <StackPanel>
@@ -210,9 +210,9 @@
                 </Border>
               </StackPanel>
               </ScrollViewer>
-              <Grid Grid.Row="1" Height="52" VerticalAlignment="Bottom" Margin="0,0,33,3"><Grid.ColumnDefinitions><ColumnDefinition Width="127" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Button x:Name="ConfigBack" Grid.Column="0" Content="Atrás" FontSize="16" Style="{StaticResource Secondary}" />
-                <Button x:Name="ConfigInstall" Grid.Column="2" Content="Instalar" FontSize="17" Style="{StaticResource Primary}" />
+              <Grid Grid.Row="1" MinHeight="52" VerticalAlignment="Bottom" Margin="0,8,17,3"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Button x:Name="ConfigBack" Grid.Column="0" MinWidth="110" Height="52" Content="Atrás" FontSize="16" Style="{StaticResource Secondary}" />
+                <Button x:Name="ConfigInstall" Grid.Column="2" Height="52" Content="Instalar" FontSize="17" Style="{StaticResource Primary}" />
               </Grid>
             </Grid>
 

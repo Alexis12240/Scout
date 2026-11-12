@@ -1,4 +1,11 @@
 {
+  "magnifier": {"es":"lupa ampliar pantalla","en":"magnifier magnify zoom"},
+  "on-screen-keyboard": {"es":"teclado pantalla virtual","en":"on screen keyboard onscreen keyboard"},
+  "narrator": {"es":"narrador lector pantalla","en":"narrator screen reader"},
+  "character-map": {"es":"mapa caracteres simbolos","en":"character map symbols"},
+  "windows-calculator": {"es":"calculadora windows","en":"windows calculator"},
+  "notepad": {"es":"bloc notas","en":"notepad"},
+  "disk-cleanup": {"es":"liberador espacio disco limpieza","en":"disk cleanup"},
   "win:network": {"es":"red redes internet conexion conexiones conectividad","en":"network internet connectivity connections","fr":"reseau reseaux internet connexion connexions","de":"netzwerk internet verbindung verbindungen","pt":"rede redes internet conexao conexoes","it":"rete reti internet connessione connessioni"},
   "win:wifi": {"es":"red inalambrica wifi wi fi","en":"wireless wifi wi fi","fr":"sans fil wifi","de":"drahtlos wlan wifi","pt":"sem fio wifi","it":"senza fili wifi"},
   "win:ethernet": {"es":"ethernet cable lan","en":"ethernet wired lan","fr":"ethernet filaire","de":"ethernet kabel","pt":"ethernet cabo","it":"ethernet cavo"},

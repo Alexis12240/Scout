@@ -43,3 +43,27 @@ no se promete cierre instantáneo con ese diálogo abierto.
 La compilación cruzada comprueba C#/referencias, no una sesión gráfica WPF, COM .lnk,
 Registro, elevación, DPI entre monitores ni instalación real Windows. Esas pruebas
 requieren el equipo de aceptación y una copia separada de los datos.
+# Reparación de producto — 12 de noviembre de 2026
+
+El panel permite cambiar color e inicio también cuando ya hay preferencias. Sólo
+guarda esos dos campos elegidos; conserva el resto del JSON y falla si está
+ilegible o bloqueado. Los accesos directos equivalentes se reutilizan.
+
+El paquete actual incluye `uninstall/Scout.Setup.exe`, registrado por usuario en
+Aplicaciones instaladas después del commit. El desinstalador pide confirmación,
+verifica identidad, rutas y hashes antes de retirar binarios, y rechaza archivos
+ajenos o modificados. Conserva siempre el perfil y modelos personales, documentos
+y servicio NTFS externo. No ofrece todavía eliminación opcional del perfil.
+
+Para liberar los binarios en uso se ejecuta una copia temporal verificada. Esta
+versión conserva esa copia en `%TEMP%/Scout-Uninstall-<id>` para recuperación y
+registra `uninstall-result.json` con `CleanupDeferred=true`; el mensaje final
+muestra la ubicación. La limpieza automática de esa copia está pendiente y no se
+afirma que la desinstalación libere todos los temporales. Un fallo conserva además
+la entrada Windows apuntando a la copia para reintentar. No usar ese temporal
+para instalar otra versión ni borrar carpetas temporales por nombre solamente.
+
+Validación específica: `Scout.Setup.Checks` prueba el motor con archivos temporales;
+`Scout.Setup.Ui.Checks` comprueba ES/EN, controles, acceso directo real COM en una
+carpeta de prueba y renders con áreas DIP/escala de texto simuladas 100/125/150%.
+No equivale a cambiar el DPI del escritorio o desinstalar la instalación habitual.

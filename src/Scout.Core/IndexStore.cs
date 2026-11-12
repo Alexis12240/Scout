@@ -290,7 +290,7 @@ public sealed partial class IndexStore
                 // bodies for losing rows. Only admitted candidates need text.
                 snippet.Parameters["$id"].Value=row.Id;using var cancelSnippet=token.Register(snippet.Cancel);
                 var preview=snippet.ExecuteScalar() as string??"";
-                hits.Add(new(row.Name,row.Path,System.IO.Path.GetFileName(row.Root),preview,"Archivo"){PhraseMatch=exact});
+                hits.Add(new(row.Name,row.Path,System.IO.Path.GetFileName(row.Root),preview,"Archivo"){PhraseMatch=exact,Media=ReadContentMediaEvidence(db,row.Id,text,token)});
             }
         }
         if(phrase is not null)Read(phrase,true);
@@ -486,12 +486,16 @@ public sealed partial class IndexStore
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
     }
     public Task IndexAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
+        =>IndexAsync(selectedRoots,progress,token,true);
+    public Task IndexMetadataAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
+        =>IndexAsync(selectedRoots,progress,token,false);
+    Task IndexAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token,bool extractContent)
         =>Task.Run(()=>
         {
-            try{Index(selectedRoots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),progress,token);}
+            try{Index(selectedRoots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),progress,token,extractContent);}
             catch(SqliteException) when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
         },token);
-    void Index(string[] roots,IProgress<IndexProgress>? progress,CancellationToken token)
+    void Index(string[] roots,IProgress<IndexProgress>? progress,CancellationToken token,bool extractContent)
     {
         token.ThrowIfCancellationRequested();
         DomainWorkTurn? scanAdmission=null;
@@ -515,6 +519,9 @@ public sealed partial class IndexStore
         }
         void ExtractAvailable(int limit)
         {
+        // Production discovery only publishes names/identities. The existing
+        // resumable extraction maintenance lane consumes pending bodies separately.
+        if(!extractContent)return;
         db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
             System.IO.Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
             (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:extractor.Reader.Version(path));

@@ -1,4 +1,22 @@
-# Estado vigente — 11 de noviembre de 2026
+# Estado vigente — reparación del 12 de noviembre de 2026
+
+Scout **0.12.2-alpha.20261112** está instalado en
+`C:\Users\alexis\AppData\Local\Programs\Scout`, con 1796 archivos verificados.
+La transacción conservó los 19 archivos de bases/sidecars/preferencias del perfil,
+inicio automático y accesos. Modelos y servicio NTFS externo conservados.
+Se registró el desinstalador nuevo, que preserva el perfil.
+
+Fuentes locales: rama `fix/2026-11-12-incidencias`; ver
+[CORRECCIONES_INCIDENCIAS_2026-11-12](docs/CORRECCIONES_INCIDENCIAS_2026-11-12.md).
+Evidencia y respaldo consistente:
+`C:\Work\active\Scout\consolidacion-2026-10-28\reparacion-2026-11-12`.
+`installed.json` confirma instalación y preservación; no repetir `ApplyRepair`.
+Paquete local: `C:\ScoutBuilds\reparacion-20261112-01`. No publicado ni subido.
+Quedan pendientes revisión visual de esta instalación, reinicio y uso prolongado.
+El control de pantalla devolvió detención incluso tras la autorización de retomar.
+El otro chat está coordinando almacenamiento: no generar más respaldos completos.
+
+## Antecedente — 11 de noviembre de 2026
 
 Scout 0.12.1-alpha.20261111 quedó instalado mediante el motor transaccional en
 `%LOCALAPPDATA%\Programs\Scout`, con 1.387 archivos verificados por SHA-256.

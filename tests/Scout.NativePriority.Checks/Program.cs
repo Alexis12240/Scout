@@ -6,13 +6,21 @@ int checks=0;void Check(bool value,string name){if(!value)throw new Exception(na
 string directory=Path.Combine(Path.GetTempPath(),"Scout-native-first-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
 try
 {
-    await RuntimeChecks.Run(Check);
-    PreparationReceiptChecks.Run(directory,Check);
+    if(!args.Contains("--catalog-only"))
+    {
+        await RuntimeChecks.Run(Check);
+        PreparationReceiptChecks.Run(directory,Check);
+    }
     string root=Path.Combine(directory,"library");Directory.CreateDirectory(root);string file=Path.Combine(root,"sample.txt");File.WriteAllText(file,"original body");
     var clock=new Clock();var policy=new CatalogRefreshPolicy(clock);var clean=new ChangeSnapshot(0,[],[]);
     CatalogScanEvidence[] evidence=[new(root,"scan-1","complete",0)];
     NtfsRootHealth[] Native()=>[new(root,true,clock.GetUtcNow(),"continuous")];
     Check(policy.Decide([root],Native(),clean,evidence).Reconcile,"new session establishes catalog coverage before trusting native continuity");
+    var persisted=evidence.Select(e=>e with{ObservedAt=clock.GetUtcNow().AddMinutes(-1)}).ToArray();
+    for(int restart=0;restart<3;restart++)
+        Check(new CatalogRefreshPolicy(clock).Decide([root],Native(),clean,persisted) is {Reconcile:false,NativePreferred:true},"restart reuses recent persisted catalogue only with continuous USN: "+restart);
+    Check(new CatalogRefreshPolicy(clock).Decide([root],[],clean,persisted).Reconcile,"restart without continuous USN still reconciles offline changes");
+    Check(new CatalogRefreshPolicy(clock).Decide([root],Native(),clean,evidence.Select(e=>e with{ObservedAt=clock.GetUtcNow().AddHours(-25)}).ToArray()).Reconcile,"persisted baseline older than a day still schedules coverage audit");
     policy.Started();policy.Finished(true);clock.Advance(TimeSpan.FromMinutes(6));
     Check(policy.Decide([root],Native(),clean,evidence) is {Reconcile:false,NativePreferred:true},"fresh continuous NTFS avoids the old five-minute full sweep");
     Check(policy.Decide([root],[],clean,evidence) is {Reconcile:true,NativePreferred:false},"missing native source keeps periodic Win32 fallback");
@@ -48,7 +56,12 @@ try
     source.Records=[new(42,1,150,1,0,"sample.txt")];source.State=new(10,0,200,0);clock.Advance(TimeSpan.FromSeconds(6));
     var sameMetadata=await catalog.ApplyChangesAsync([root],journal);
     Check(sameMetadata.Applied==1&&!store.IsCurrent(priorDoc),"USN data-write invalidates old content even when size timestamp and file identity are unchanged");
-    Check(await catalog.ContinueExtractionAsync([root])&&store.Documents().Single().RevisionEpoch>priorDoc.RevisionEpoch,"same-metadata write publishes a fresh source epoch and extraction");
+    bool refreshed=await catalog.ContinueExtractionAsync([root]);
+    // Windows strong-hash verification may discover the changed bytes after the
+    // USN invalidation and advance the epoch again. The old CAS must then defer;
+    // a bounded following maintenance turn captures the verified revision.
+    if(!refreshed&&OperatingSystem.IsWindows())refreshed=await catalog.ContinueExtractionAsync([root]);
+    Check(refreshed&&store.Documents().Single().RevisionEpoch>priorDoc.RevisionEpoch,"same-metadata write publishes a fresh source epoch and extraction");
     source.Records=[];
     journal.TryRecord(root,file);await journal.FlushAsync();var duplicate=await catalog.ApplyChangesAsync([root],journal);
     Check(duplicate.Applied==0&&duplicate.Changes.Events.Count==0,"duplicate unchanged notifications are acknowledged without requesting semantic work");
@@ -74,6 +87,7 @@ try
     source.State=new(11,0,300,0);clock.Advance(TimeSpan.FromSeconds(6));await pump.PollAsync([root],journal);
     Check(pump.Health.All(h=>!h.Healthy)&&(await journal.SnapshotAsync(512,[root])).Gaps.Any(g=>g.Reason=="usn-baseline-or-gap"),"journal replacement resets native health and records a coverage gap");
     await MetadataDispatchChecks.Run(directory,root,store,Check);
+    await SessionAndDiscoveryChecks.Run(directory,Check);
     Console.WriteLine($"{checks} native-priority contracts passed; NTFS source is synthetic, live Windows remains pending.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(directory,true);}

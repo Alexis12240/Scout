@@ -45,7 +45,7 @@ internal class MaterialWindow : Window
         {
             // Full client area: do not leave a native opaque caption above acrylic.
             if(message==0x83){handled=true;return IntPtr.Zero;}
-            if(message==0x86){handled=true;return DefWindowProc(hwnd,message,wParam,new IntPtr(-1));}
+            if(message==0x86){handled=true;return DefWindowProc(hwnd,message,requested?new IntPtr(1):wParam,new IntPtr(-1));}
             if(message==0x1A||message==0x31A||message==0x320)RefreshMaterial();
             return IntPtr.Zero;
         });

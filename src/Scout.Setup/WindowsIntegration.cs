@@ -67,34 +67,14 @@ internal static class WindowsIntegration
     {try{NoLinks(SettingsPath);return JsonNode.Parse(File.ReadAllText(SettingsPath))?["StartWithWindows"]?.GetValue<bool>()==true;}catch{return false;}}
     internal static async Task ConfigureAsync(string destination,string color,bool shortcut,bool startWithWindows,bool ntfsAttempted)
     {
-        bool created=false;
         await SetupIntegrationOperations.RunAsync(()=>Task.Run(()=>
         {
-            string data=Path.GetDirectoryName(SettingsPath);NoLinks(data);Directory.CreateDirectory(data);NoLinks(SettingsPath);
-            if(!File.Exists(SettingsPath))
-            {
-                var settings=new JsonObject{["SemanticBackend"]="LlamaCpp",["IdentityVersion"]=1,["BrandShape"]="Scout",["BrandColor"]=color,["StartWithWindows"]=startWithWindows,["NtfsRuntimeAuthorizationAttempted"]=ntfsAttempted};
-                string temporary=SettingsPath+".setup-"+Guid.NewGuid().ToString("N");
-                try
-                {
-                    using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                    {JsonSerializer.Serialize(stream,settings);stream.Flush(true);}
-                    // Never overwrite settings created by another Scout process.
-                    File.Move(temporary,SettingsPath,false);created=true;
-                }
-                finally{if(File.Exists(temporary))File.Delete(temporary);}
-            }
-            bool auto=created&&startWithWindows;
-            if(!created)
-            {
-                // Existing preferences are read, never replaced with installer choices.
-                var saved=JsonNode.Parse(File.ReadAllText(SettingsPath));auto=saved?["StartWithWindows"]?.GetValue<bool>()==true;
-            }
+            SetupPreferences.SaveSelection(SettingsPath,color,startWithWindows,ntfsAttempted);
             using var run=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
             var known=new[]{Path.Combine(destination,"Scout.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native","Scout.exe")};
-            var plan=ScoutStartupRegistration.Plan(run.GetValue("Scout"),auto,Path.Combine(destination,"Scout.exe"),
+            var plan=ScoutStartupRegistration.Plan(run.GetValue("Scout"),startWithWindows,Path.Combine(destination,"Scout.exe"),
                 ntfsAttempted:ntfsAttempted,recognizedExecutables:known);
             switch(plan.Action)
             {
@@ -106,7 +86,7 @@ internal static class WindowsIntegration
             }
         }),shortcut?()=>CreateShortcutAsync(destination,ntfsAttempted):null);
     }
-    static Task CreateShortcutAsync(string destination,bool ntfsAttempted)
+    internal static Task CreateShortcutAsync(string destination,bool ntfsAttempted,string desktopOverride=null)
     {
         // WScript.Shell's COM shortcut writer is hosted on an explicit STA. No
         // shell script, PowerShell, download or elevated process is involved.
@@ -116,15 +96,25 @@ internal static class WindowsIntegration
             object shell=null,link=null;string temporary=null;Exception failure=null;
             try
             {
-                string desktop=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),path=Path.Combine(desktop,"Scout.lnk");NoLinks(path);
-                // Never overwrite an existing shortcut, including a customized
-                // or unrelated link named Scout. Publish a unique new link.
-                for(int attempt=1;File.Exists(path);attempt++)
-                {if(attempt>99)throw new SetupIntegrationException("No hay un nombre libre para el acceso directo.","No unused shortcut name is available.");path=Path.Combine(desktop,"Scout ("+(attempt+1)+").lnk");NoLinks(path);}
-                temporary=Path.Combine(desktop,".scout-shortcut-"+Guid.NewGuid().ToString("N")+".lnk");NoLinks(temporary);
+                string desktop=desktopOverride??Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),path=Path.Combine(desktop,"Scout.lnk");NoLinks(path);
                 var type=Type.GetTypeFromProgID("WScript.Shell")??throw new SetupIntegrationException("Windows no ofrece el creador de accesos directos.","The Windows shortcut creator is unavailable.");
-                shell=Activator.CreateInstance(type);dynamic writer=shell;link=writer.CreateShortcut(temporary);dynamic shortcut=link;
+                shell=Activator.CreateInstance(type);dynamic writer=shell;bool existingOwned=false;
+                // Reuse an equivalent shortcut. Preserve customized/unrelated
+                // links and choose a free name only when no owned link exists.
+                for(int attempt=1;File.Exists(path);attempt++)
+                {
+                    link=writer.CreateShortcut(path);dynamic previous=link;
+                    existingOwned=ScoutStartupRegistration.IsOwnedCommand("\""+(string)previous.TargetPath+"\" "+(string)previous.Arguments,new[]{Path.Combine(destination,"Scout.exe")});
+                    Marshal.FinalReleaseComObject(link);link=null;
+                    if(existingOwned)break;
+                    if(attempt>99)throw new SetupIntegrationException("No hay un nombre libre para el acceso directo.","No unused shortcut name is available.");path=Path.Combine(desktop,"Scout ("+(attempt+1)+").lnk");NoLinks(path);
+                }
+                if(!existingOwned)
+                {
+                temporary=Path.Combine(desktop,".scout-shortcut-"+Guid.NewGuid().ToString("N")+".lnk");NoLinks(temporary);
+                link=writer.CreateShortcut(temporary);dynamic shortcut=link;
                 shortcut.TargetPath=Path.Combine(destination,"Scout.exe");shortcut.Arguments=ntfsAttempted?"--ntfs-preparation-attempted":"";shortcut.WorkingDirectory=destination;shortcut.Description="Scout — búsqueda local";shortcut.IconLocation=Path.Combine(destination,"Scout.exe")+",0";shortcut.Save();File.Move(temporary,path,false);
+                }
             }
             catch(Exception error){failure=error;}
             finally

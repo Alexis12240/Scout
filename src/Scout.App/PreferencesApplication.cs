@@ -1,0 +1,98 @@
+using System;
+using System.Threading;
+using System.Windows;
+using Scout.Core;
+
+namespace Scout;
+
+public partial class MainWindow
+{
+    void UpdatePreferencesEnginePaths(PreferencesWindow dialog)
+    {
+        try
+        {
+            var options=new SemanticEngineOptions(dialog.Backend,dialog.Device,dialog.NativeDevice,dialog.NativeRuntimePath,dialog.NativeModelPath,dialog.SemanticMode);
+            var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(options,AppContext.BaseDirectory);
+            dialog.SetResolvedEnginePaths(paths.RuntimePath,paths.ModelPath);
+        }
+        catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {dialog.SetResolvedEnginePaths("","","Motor pendiente: "+error.Message+"\nNombres y texto guardado siguen disponibles.");}
+    }
+    void ApplyPreferences(PreferencesWindow dialog)
+    {
+        bool keyApplied=false,startupApplied=false,persisted=false;
+        bool previousStartup=settings.StartWithWindows;
+        uint previousModifiers=settings.HotkeyModifiers,previousKey=settings.HotkeyKey;
+        try
+        {
+            if(source is null){dialog.SetSaveStatus(false,"La ventana todavía no está preparada para aplicar cambios.");return;}
+            bool mediaRuntimeChanged=settings.SemanticNativeRuntimePath!=dialog.NativeRuntimePath||settings.SemanticNativeModelPath!=dialog.NativeModelPath;
+            bool mediaChanged=System.Text.Json.JsonSerializer.Serialize(settings.Media)!=System.Text.Json.JsonSerializer.Serialize(dialog.Media);
+            if((mediaChanged||mediaRuntimeChanged)&&(indexingBusy||applyingFileChanges||semanticBusy||queryBusy))
+            {dialog.RestoreMediaSettings(settings);if(mediaRuntimeChanged)dialog.RestoreEngineSettings(settings);dialog.SetSaveStatus(false,"Lectura de imágenes y audio sin cambios: espera a que termine la tarea para modificarlos.");return;}
+            bool nativeChanged=settings.SemanticBackend!=dialog.Backend||settings.SemanticNativeDevice!=dialog.NativeDevice||settings.SemanticNativeRuntimePath!=dialog.NativeRuntimePath||settings.SemanticNativeModelPath!=dialog.NativeModelPath;
+            if((nativeChanged||settings.SemanticDevice!=dialog.Device||settings.SemanticMode!=dialog.SemanticMode||settings.SemanticScope!=dialog.Scope)&&(semanticBusy||queryBusy))
+            {dialog.RestoreEngineSettings(settings);dialog.SetEngineBusy(true);dialog.SetSaveStatus(false,"Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.");return;}
+            bool keyChanged=dialog.Modifiers!=settings.HotkeyModifiers||dialog.VirtualKey!=settings.HotkeyKey;
+            bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
+            bool startupChanged=settings.StartWithWindows!=dialog.Startup;
+            bool engineChanged=settings.SemanticMode!=dialog.SemanticMode||settings.SemanticDevice!=dialog.Device||nativeChanged;
+            bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack;
+            bool glassChanged=settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint;
+            bool fontChanged=settings.Typeface!=dialog.Typeface;
+            bool animationsChanged=settings.UseAnimations!=dialog.Animations;
+            bool disablingSemantics=settings.SemanticEnabled&&!dialog.Semantic;
+            bool forgettingQueryLearning=settings.QueryLearningEnabled&&!dialog.QueryLearning;
+            if(keyChanged)
+            {
+                Native.UnregisterHotKey(source.Handle,1);
+                if(!Native.RegisterHotKey(source.Handle,1,0x4000|dialog.Modifiers,dialog.VirtualKey))
+                {
+                    if(!hotkeyCapture)hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|previousModifiers,previousKey);
+                    dialog.RestoreHotkey(previousModifiers,previousKey);
+                    dialog.SetSaveStatus(false,"La combinación está ocupada. Se conserva el atajo anterior.");return;
+                }
+                keyApplied=true;hotkeyAvailable=true;
+                if(hotkeyCapture){Native.UnregisterHotKey(source.Handle,1);hotkeyAvailable=false;}
+            }
+            if(startupChanged)
+            {
+                // The shared registry contract can reject a foreign entry. Keep
+                // the live preferences unchanged until the durable write succeeds.
+                settings.StartWithWindows=dialog.Startup;
+                try{ApplyStartup();startupApplied=true;}
+                finally{settings.StartWithWindows=previousStartup;}
+            }
+            dialog.SaveTo(settings);persisted=true;UpdatePreferencesEnginePaths(dialog);
+            if(mediaChanged||mediaRuntimeChanged)
+            {ConfigureMediaExtraction();Interlocked.Exchange(ref dirty,1);changedAt=DateTime.UtcNow;}
+            if(forgettingQueryLearning)_ = ForgetQueryPreferencesAsync();
+            if(windowsKeyChanged&&!hotkeyCapture)ApplyWindowsKey();
+            if(engineChanged&&!semanticBusy&&!queryBusy)ReleaseWorker();
+            if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy)ReleaseWorker();}
+            if(appearanceChanged)ApplyAppearance();
+            if(glassChanged)ApplyBackdrop();
+            if(fontChanged)ApplyTypeface();
+            if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}
+            if(scroller is not null){scroller.Stop();scroller.Enabled=dialog.Smooth;}
+            foreach(var scroll in pageScrollers){scroll.Stop();scroll.Enabled=dialog.Smooth;}
+            automaticSemanticFailed=false;RequestAutomaticSemantics();UpdateLauncherLayout();UpdateStatus();dialog.SetSaveStatus(true);
+        }
+        catch(Exception ex)
+        {
+            if(persisted){dialog.SetApplyError("Los ajustes se guardaron, pero no pudieron aplicarse por completo. Reinicia Scout. "+ex.Message);return;}
+            string rollbackError="";
+            if(startupApplied)
+            {
+                try{ApplyStartup();}
+                catch(Exception rollback){rollbackError=" No se pudo restaurar el inicio de Windows: "+rollback.Message;}
+            }
+            if(keyApplied&&source is not null)
+            {
+                Native.UnregisterHotKey(source.Handle,1);
+                hotkeyAvailable=!hotkeyCapture&&Native.RegisterHotKey(source.Handle,1,0x4000|previousModifiers,previousKey);
+            }
+            dialog.SetSaveStatus(false,"No se guardaron los cambios: "+ex.Message+rollbackError);
+        }
+    }
+}

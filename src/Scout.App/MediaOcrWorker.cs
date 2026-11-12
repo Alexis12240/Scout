@@ -21,6 +21,7 @@ public sealed class MediaOcrWorker
         this.options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(options))!;
         this.executable = executable ?? Environment.ProcessPath ?? throw new InvalidOperationException("worker_executable_missing");
     }
+    public bool SpeechConfigured=>options.AllowExternalProcesses&&options.Ffmpeg.IsConfigured&&options.Whisper.IsConfigured&&options.WhisperModel.IsConfigured;
     public int Version(string path) => options.Version(path);
     ContentExtraction Empty(string path, string reason) => new("", "windows-ocr-isolated-v1", Version(path), ExtractionCoverage.Skipped, reason, []);
     public ContentExtraction? ReadDetailed(string path, CancellationToken token)

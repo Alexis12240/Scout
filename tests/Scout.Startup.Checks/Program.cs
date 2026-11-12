@@ -87,6 +87,7 @@ internal static partial class Program
                 Check(Hits(window).Any(h=>h.Path==file),"actual UI retrieves indexed file with semantic task state active");
                 Check(FileIdentityBackend.RustReads>0,"UI index and search execute Rust identity");
                 Set(window,"semanticBusy",false);
+                if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(Environment.GetCommandLineArgs().Contains("--retrieval-lifetime"))await RunRetrievalLifetime(window,store,root);
                 if(Environment.GetCommandLineArgs().Contains("--progressive-query"))await RunProgressiveQuery(window,store,root);
                 if(Environment.GetCommandLineArgs().Contains("--status-panel"))await RunStatusPanelChecks(window);

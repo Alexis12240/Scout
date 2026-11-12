@@ -12,10 +12,11 @@ public partial class MainWindow
     IntPtr FrameMessage(int message,IntPtr wParam,IntPtr lParam,ref bool handled)
     {
         if(message==0x0083){handled=true;return IntPtr.Zero;} // WM_NCCALCSIZE
-        // Preserve activation semantics without painting Windows' inactive caption
-        // over our client-drawn border when a modal dialog disables its owner.
+        // WM_NCACTIVATE controls frame appearance, not keyboard activation (WM_ACTIVATE).
+        // Keep the client-drawn acrylic frame visually active when focus moves away.
+        // Do not call Activate/SetForegroundWindow: the other application keeps focus.
         if(message==0x0086&&source is not null&&WindowState!=WindowState.Minimized)
-        {handled=true;return FrameDefWindowProc(source.Handle,message,wParam,new IntPtr(-1));}
+        {handled=true;return FrameDefWindowProc(source.Handle,message,UseGlass?new IntPtr(1):wParam,new IntPtr(-1));}
         if(message!=0x0084||WindowState!=WindowState.Normal||ResizeMode!=ResizeMode.CanResize)return IntPtr.Zero;
         long packed=lParam.ToInt64();var point=PointFromScreen(new Point((short)(packed&0xFFFF),(short)((packed>>16)&0xFFFF)));
         const double edge=6;bool left=point.X<edge,right=point.X>=ActualWidth-edge,top=point.Y<edge,bottom=point.Y>=ActualHeight-edge;

@@ -51,8 +51,6 @@ internal sealed class InstallerController:IDisposable
         if(File.Exists(WindowsIntegration.SettingsPath))
         {
             Get<CheckBox>("StartWithWindows").IsChecked=WindowsIntegration.ExistingStartup();
-            Get<CheckBox>("StartWithWindows").IsEnabled=false;
-            foreach(string candidate in colors.Keys)Get<RadioButton>("Color"+candidate).IsEnabled=false;
         }
         themeTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1300)};
         themeTimer.Tick+=(_,_)=>
@@ -94,13 +92,14 @@ internal sealed class InstallerController:IDisposable
     }
     void SetLanguage()
     {
-        if(!Get<CheckBox>("StartWithWindows").IsEnabled)Get<CheckBox>("StartWithWindows").ToolTip=Tr("Se conservará la preferencia de la instalación existente.","The existing installation's preference will be preserved.");
+        Get<CheckBox>("StartWithWindows").ToolTip=Tr("Se guardará tu elección; puedes cambiarla después desde Ajustes.","Your choice will be saved; you can change it later in Settings.");
         Text("InstallerLabel","Instalador","Installer");Text("WelcomeTitle","Bienvenido a\nScout","Welcome to\nScout");
         Text("WelcomeSubtitle","Tu búsqueda, a un instante de distancia.","Your search, just a moment away.");Text("WelcomeContinueText","Continuar","Continue");Content("WelcomeCancel","Cancelar","Cancel");
         Text("ConfigTitle","Personaliza Scout","Personalize Scout");Text("ConfigSubtitle","Vamos a dejar todo listo para ti.","Let's get everything ready.");
         Text("PathCaption","Ubicación por usuario","User installation location");Content("ChangePathButton","Cambiar","Change");Text("ColorCaption","Elige tu color","Choose your color");
-        Text("ColorHint",File.Exists(WindowsIntegration.SettingsPath)?"Se conservarán tus preferencias existentes.":"Puedes cambiarlo después desde Ajustes.",File.Exists(WindowsIntegration.SettingsPath)?"Existing preferences will be preserved.":"You can change it later in Settings.");
-        Get<CheckBox>("CreateShortcut").Content=Tr("Crear acceso directo en el escritorio","Create a desktop shortcut");Get<CheckBox>("StartWithWindows").Content=Tr("Iniciar Scout con Windows","Start Scout with Windows");
+        Text("ColorHint","Se guardarán el color y el inicio elegidos. Tus demás ajustes se conservan.","Your color and startup choices will be saved. Other settings are preserved.");
+        Get<CheckBox>("CreateShortcut").Content=new TextBlock{Text=Tr("Crear acceso directo en el escritorio","Create a desktop shortcut"),TextWrapping=TextWrapping.Wrap};
+        Get<CheckBox>("StartWithWindows").Content=new TextBlock{Text=Tr("Iniciar Scout con Windows","Start Scout with Windows"),TextWrapping=TextWrapping.Wrap};
         Text("IndexTitle","Núcleo NTFS integrado","Integrated NTFS component");Text("IndexHint","Windows solicitará autorización. Elegirás tus carpetas desde Scout.","Windows authorization is required. Choose your search folders in Scout.");
         Content("ConfigBack","Atrás","Back");Content("ConfigInstall","Instalar","Install");Text("ProgressTitle","Instalando Scout","Installing Scout");Content("ProgressCancel","Cancelar","Cancel");
         Text("PermissionTitle","Scout instalado;\nNTFS pendiente","Scout installed;\nNTFS pending");Text("PermissionDescription","Los archivos de Scout están verificados. Falta completar o comprobar la preparación del núcleo NTFS.","Scout files are verified. NTFS preparation still needs to be completed or checked.");
@@ -128,6 +127,8 @@ internal sealed class InstallerController:IDisposable
             progress.Dispose();
             OnProgress(new(InstallationPhase.Completed,result.Bytes,result.Bytes,result.Files,result.Files));
             installed=true;
+            try{WindowsUninstaller.Register(destination,manifest.Version);}
+            catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Desinstalación en Windows pendiente: ","Windows uninstall registration pending: "));}
             if(result.CleanupDeferred)configurationWarnings.Add(new("La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.","The version is verified; removing the previous transaction backup remains pending."));
             if(closeRequested||cancellation.IsCancellationRequested){configurationWarnings.Add(new("La configuración adicional sigue pendiente.","Additional configuration remains pending."));Show(ViewState.Permission,true);return;}
             Get<Button>("ProgressCancel").IsEnabled=false;
@@ -250,8 +251,9 @@ internal sealed class InstallerController:IDisposable
 
             bool compact = surface.ActualWidth < 940 || surface.ActualHeight < 565 ||
                 (textScale >= 1.55 && surface.ActualWidth < 1200);
-            surface.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : 610, GridUnitType.Star);
-            surface.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : 470, GridUnitType.Star);
+            bool configuring = current == ViewState.Config;
+            surface.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : configuring ? 470 : 610, GridUnitType.Star);
+            surface.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : configuring ? 610 : 470, GridUnitType.Star);
             Get<Viewbox>("MascotArea").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
 
             Grid pages = Get<Grid>("PageHost");
@@ -273,7 +275,7 @@ internal sealed class InstallerController:IDisposable
                 pages.MaxWidth = surface.ActualWidth >= 1350 ? 620 : 520;
                 pages.Margin = new Thickness(0,
                     surface.ActualHeight > 790 ? 112 : 91,
-                    surface.ActualWidth >= 1350 ? 70 : 79, 29);
+                    configuring ? 40 : surface.ActualWidth >= 1350 ? 70 : 79, 29);
             }
             // El selector conserva espacio para sus textos cuando la escala
             // de accesibilidad crece; la forma del avatar permanece vectorial.
@@ -303,6 +305,7 @@ internal sealed class InstallerController:IDisposable
             foreach (string screen in screens) Get<Grid>(screen).Visibility = Visibility.Collapsed;
             Grid panel = Get<Grid>(screens[(int)page]);
             panel.Visibility = Visibility.Visible;
+            UpdateResponsiveLayout();
             if (animate)
             {
                 DoubleAnimation fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260));

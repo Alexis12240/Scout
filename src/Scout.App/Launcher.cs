@@ -89,17 +89,16 @@ internal static class Launcher
         catch(Exception){}
         finally{foreach(var value in new[]{items,folder,shell})if(value is not null&&Marshal.IsComObject(value))Marshal.ReleaseComObject(value);}
     }
-    internal static void Open(string path)
-    {
-        var info=new ProcessStartInfo(path){UseShellExecute=true};
-        if(!Queries.IsWeb(path)&&PowerShellLauncher.IsShell(path))info.WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Process.Start(info);
-    }
+    // Child applications must not inherit Scout's replaceable installation as
+    // their current directory; a long-lived child can otherwise lock upgrades.
+    internal static ProcessStartInfo OpenInfo(string path)=>new(path)
+        {UseShellExecute=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)};
+    internal static void Open(string path)=>Process.Start(OpenInfo(path));
     internal static void Reveal(string path)
     {
         if (Directory.Exists(path)) { Open(path); return; }
         if (!File.Exists(path)) throw new FileNotFoundException("El archivo ya no existe. Actualiza el índice.",path);
-        var info = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+        var info = OpenInfo("explorer.exe");
         info.Arguments = "/select,\"" + path + "\"";
         Process.Start(info);
     }

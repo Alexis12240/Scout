@@ -10,6 +10,19 @@ using Microsoft.Data.Sqlite;
 var workerExit = MediaOcrWorker.TryRun(args);
 if (workerExit.HasValue) return workerExit.Value;
 
+if(args is ["--verify-reopened",var reopenedDb,var reopenedQuery,var expectedPath,var evidenceKind])
+{
+    var hit=new IndexStore(reopenedDb,true).SearchContent(reopenedQuery).SingleOrDefault(h=>h.Path==expectedPath);
+    bool ok=evidenceKind switch {"image"=>hit?.Media?.Region is not null,"pdf"=>hit?.Media?.Page==1,"speech"=>hit?.Media?.StartSeconds is not null,_=>false};
+    Console.WriteLine(ok?"PASS separate process persisted "+evidenceKind:"FAIL separate process "+evidenceKind);return ok?0:1;
+}
+async Task VerifyInNewProcess(string db,string query,string path,string kind)
+{
+    var start=new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false,CreateNoWindow=true,WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true};
+    foreach(var value in new[]{"--verify-reopened",db,query,path,kind})start.ArgumentList.Add(value);
+    using var child=System.Diagnostics.Process.Start(start)!;var output=child.StandardOutput.ReadToEndAsync();var error=child.StandardError.ReadToEndAsync();
+    await child.WaitForExitAsync();Console.Write(await output);if(child.ExitCode!=0)throw new Exception("Reopened retrieval failed: "+await error);
+}
 int checks = 0;
 void Check(bool condition, string message) { if (!condition) throw new Exception(message); checks++; }
 var transcript = MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":100,"to":1250},"text":" Documento científico "},{"offsets":{"from":1300,"to":2000},"text":"SCOUT 123"}]}""", 60);
@@ -43,6 +56,11 @@ try
     Check(!await artifact.VerifyAsync(default), "tampered artifact rejected");
     var skipped = await MediaLocalAsr.ExtractAsync(Path.Combine(directory, "audio.wav"), options, default);
     Check(skipped.Coverage == ExtractionCoverage.Skipped && skipped.Reason == "asr_disabled", "ASR disabled does not launch process");
+    var missingAsr=new MediaOptions{AsrEnabled=true};
+    var missing=await MediaLocalAsr.ExtractAsync(Path.Combine(directory,"audio.wav"),missingAsr,default);
+    Check(missing.Reason=="asr_engine_not_configured","Enabled ASR without engines reports unavailable, not disabled");
+    var independent=SpeechTools.ResolveLexical(new MediaOptions{AsrEnabled=true,TimelineManagedAsr=true},directory,"");
+    Check(!independent.TimelineManagedAsr,"Literal transcription never waits for semantic timeline jobs");
     string image = Path.Combine(directory, "ocr.png");
     byte[] jpeg;
     using (var bitmap = new Bitmap(1800, 250))
@@ -81,10 +99,15 @@ try
         {
         string corpus = Path.Combine(directory, "corpus"); Directory.CreateDirectory(corpus);
         string indexedImage = Path.Combine(corpus, "scan.png"); File.Copy(image, indexedImage);
+        string indexedPdf=Path.Combine(corpus,"scan.pdf");File.Copy(pdf,indexedPdf);
         string database = Path.Combine(directory, "index.sqlite");
         var index = new IndexStore(database);
         await index.IndexAsync([corpus], null, default);
         Check(index.SearchContent("SCOUT").Any(hit => hit.Path == indexedImage), "OCR reaches production FTS search");
+        await VerifyInNewProcess(database,"SCOUT",indexedImage,"image");await VerifyInNewProcess(database,"SCOUT",indexedPdf,"pdf");
+        var reopened=new IndexStore(database);
+        Check(reopened.SearchContent("SCOUT").Any(hit=>hit.Path==indexedImage&&hit.Media?.Region is not null),"Reopened index retrieves image OCR with region");
+        Check(reopened.SearchContent("SCOUT").Any(hit=>hit.Path==indexedPdf&&hit.Media?.Page==1),"Reopened index retrieves scanned PDF OCR with page");
         using var connection = new SqliteConnection("Data Source=" + database); connection.Open();
         using var command = connection.CreateCommand(); command.CommandText = "SELECT media_json FROM catalog_extraction WHERE path=$path"; command.Parameters.AddWithValue("$path", indexedImage);
         Check((command.ExecuteScalar()?.ToString() ?? "").Contains("ocr"), "bbox evidence persisted with extraction");
@@ -97,9 +120,23 @@ try
     }
     else Check(recognized.Reason == "ocr_language_not_installed", "missing language reported explicitly");
     if (args.Contains("--repeat-ocr")) { options.OcrLanguage = "en-US"; ConfigureReader(); for (int i = 0; i < 3; i++) ContentReader.ReadDetailed(image); }
+    int speechArg=Array.IndexOf(args,"--speech-runtime");
+    if(speechArg>=0)
+    {
+        string appBase=Path.GetFullPath(args[speechArg+1]),sourceWave=Path.GetFullPath(args[speechArg+2]);
+        var speech=SpeechTools.ResolveLexical(new MediaOptions{AsrEnabled=true,TimelineManagedAsr=true,AsrLanguage="en"},appBase,"");
+        Check(speech.AllowExternalProcesses&&speech.Whisper.IsConfigured&&!speech.TimelineManagedAsr,"Installed speech manifest resolves without loading a semantic model");
+        string corpus=Path.Combine(directory,"speech");Directory.CreateDirectory(corpus);string wave=Path.Combine(corpus,"voice.wav");File.Copy(sourceWave,wave);
+        var reader=new MediaOcrWorker(speech);ContentReader.ConfigureMedia(reader.ReadDetailed,reader.Version);
+        string db=Path.Combine(directory,"speech.sqlite");var index=new IndexStore(db);await index.IndexAsync([corpus],null,default);
+        await VerifyInNewProcess(db,"purple telescope",wave,"speech");
+        var hits=new IndexStore(db).SearchContent("purple telescope");
+        Check(hits.Any(hit=>hit.Path==wave&&hit.Media?.StartSeconds is not null),"Real local speech is searchable with timestamp after reopening the index");
+        Console.WriteLine("PASS real speech extraction + persisted retrieval: purple telescope");
+    }
     options.MaxPixels = 1024; ConfigureReader();
     Check(ContentReader.ReadDetailed(image).Coverage == ExtractionCoverage.Skipped, "pixel bomb rejected before decoding");
-    Console.WriteLine($"PASS {checks} checks; only synthetic files used; no external engines executed.");
+    Console.WriteLine($"PASS {checks} checks; only synthetic files used; "+(speechArg>=0?"verified local FFmpeg/whisper executed.":"no speech engines executed."));
 }
 finally
 {

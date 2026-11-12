@@ -20,20 +20,26 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal MediaOptions Media;
     readonly List<Control> engineControls=new();
     readonly List<Action> restoreEngineControls=new();
+    readonly List<Action> restoreMediaControls=new();
+    readonly Dictionary<Control,object?> engineTooltips=new();
+    bool engineBusy;
+    ComboBox? referenceDeviceChoice;
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
     internal int Tint;
     readonly DispatcherTimer saveTimer=new(){Interval=TimeSpan.FromMilliseconds(200)};
+    readonly Button retrySave=new(){Content="Reintentar",Margin=new Thickness(8,0,0,0),Visibility=Visibility.Collapsed};
     readonly TextBlock saveStatus=new(){Text="Cambios automáticos",FontSize=11,VerticalAlignment=VerticalAlignment.Center};
     readonly TextBlock empty=new(){Text="No hay ajustes que coincidan.",Margin=new Thickness(4,24,4,24)};
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
+    readonly TextBlock nativePathStatus=new(){Text="Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita.",TextWrapping=TextWrapping.Wrap,MaxWidth=235,FontSize=11};
     readonly TextBox filter=new(){Name="SettingsFilter",ToolTip="Buscar en ajustes",Margin=new Thickness(0,4,0,12)};
     readonly StackPanel rows=new();
     readonly List<(string Section,string Search,FrameworkElement Row)> entries=new();
     readonly Dictionary<string,Button> sections=new();
     Action? updateMascot;
     TextBox? shortcutEditor;
-    string section;bool pending;
+    string section;bool pending,lastSaveSucceeded=true;
     internal PreferencesWindow(ScoutSettings settings,string initialSection="General",string[]? ocrLanguages=null)
     {
         // Snapshot all sections before creating controls. An edit must never
@@ -68,6 +74,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // two-DIP editing inset, rather than compensating with duplicate padding.
         var hint=new TextBlock{Name="SettingsFilterHint",Text="Buscar en ajustes…",Margin=new Thickness(37,4,10,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(hint);filter.TextChanged+=(_,_)=>hint.Visibility=filter.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         saveError.SetResourceReference(TextBlock.ForegroundProperty,"Ink");top.Children.Add(saveError);
+        retrySave.Click+=(_,_)=>{pending=true;Flush();};state.Children.Add(retrySave);
         root.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         Choice("Apariencia","Tipografía","Fuente para la interfaz de Scout.","Aa",new[]{"Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle("Apariencia","Transparencia","Cristal y efectos de transparencia en Windows 11.","\uE790",Backdrop,value=>Backdrop=value);
@@ -118,14 +125,16 @@ internal sealed class PreferencesWindow : InternalPageWindow
             input.TextChanged+=(_,_)=>{assign(input.Text.Trim());MarkChanged(true);};
             restoreEngineControls.Add(()=>input.Text=title=="Ejecutable nativo"?NativeRuntimePath:NativeModelPath);return input;
         }
-        EnginePath("Ejecutable nativo","Vacío: detectar el runtime de evaluación preparado en este proyecto.",NativeRuntimePath,value=>NativeRuntimePath=value);
-        EnginePath("Modelo nativo","Vacío: detectar el GGUF Q8 fijado. No se descarga automáticamente.",NativeModelPath,value=>NativeModelPath=value);
-        var referenceDevice=Choice("Semántica","Dispositivo FP32","Auto: NVIDIA con corriente, CPU en batería. CUDA fuerza NVIDIA. Para AMD elige el motor nativo experimental.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
+        EnginePath("Ejecutable nativo","Vacío: detectar el runtime instalado. Si no está instalado, indica su ruta absoluta; la búsqueda de nombres y texto sigue disponible.",NativeRuntimePath,value=>NativeRuntimePath=value);
+        EnginePath("Modelo nativo","Vacío: detectar el modelo GGUF Q8 instalado. No se descarga automáticamente; no es necesario para buscar nombres y texto.",NativeModelPath,value=>NativeModelPath=value);
+        Row("Semántica","Rutas efectivas del motor","Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.","\uE945",nativePathStatus);
+        var referenceDevice=Choice("Semántica","Dispositivo FP32","Auto: NVIDIA con corriente, CPU en batería. CUDA fuerza NVIDIA. Para AMD elige el motor nativo experimental.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
         var scopeChoice=Choice("Semántica","Alcance del siguiente plan","Documentos omite código y datos. Detén la tarea antes de cambiarlo.","\uE8B7",new[]{"Todo","Documentos"},Scope,value=>Scope=value);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
         var modeChoice=Choice("Semántica","Procesamiento","Máximo rendimiento calibra los lotes de FP32. El nativo conserva su límite de tokens por entrada.","\uE945",new[]{"Economico","Equilibrado","Máximo rendimiento"},SemanticMode,value=>SemanticMode=value);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
         Choice("Identidad","Color de Scout","Se aplica a la mascota, las ventanas, la bandeja y los accesos.","\uE790",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},BrandColor,value=>BrandColor=value);
         var mascot=new Image{Source=BrandArt.Vector(BrandColor),Width=56,Height=56,HorizontalAlignment=HorizontalAlignment.Right};Row("Identidad","Mascota de Scout","El mismo símbolo en toda la aplicación.","\uE734",mascot);
         updateMascot=()=>mascot.Source=BrandArt.Vector(BrandColor);
+        foreach(var control in engineControls)engineTooltips[control]=control.ToolTip;UpdateEngineAvailability();
         rows.Children.Add(empty);empty.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         filter.TextChanged+=(_,_)=>ApplyFilter();saveTimer.Tick+=(_,_)=>Flush();Closed+=(_,_)=>{Flush();CaptureEnded?.Invoke();};SelectSection(section,false);
     }
@@ -143,11 +152,14 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         var check=new CheckBox{IsChecked=value,Content="",HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};check.SetResourceReference(StyleProperty,"SettingsToggle");Row(group,title,detail,icon,check);
         check.Checked+=(_,_)=>{assign(true);MarkChanged();};check.Unchecked+=(_,_)=>{assign(false);MarkChanged();};
+        if(group=="Semántica"&&title!="Búsqueda por significado")restoreMediaControls.Add(()=>check.IsChecked=title switch
+        {"Leer texto de imágenes"=>Media.OcrEnabled,"OCR selectivo de páginas PDF"=>Media.PdfSelectiveOcrEnabled,"Contenido multimedia"=>Media.NativeMultimodalEnabled,"Transcribir audio"=>Media.AsrEnabled,_=>check.IsChecked});
     }
     ComboBox Choice(string group,string title,string detail,string icon,string[] options,string value,Action<string> assign)
     {
         var choice=new ComboBox{MinWidth=190,MaxWidth=235,VerticalContentAlignment=VerticalAlignment.Center};foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
-        Row(group,title,detail,icon,choice);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();MarkChanged();};
+        Row(group,title,detail,icon,choice);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
+        if(title=="Idioma del texto en imágenes")restoreMediaControls.Add(()=>choice.SelectedItem=Media.OcrLanguage.Length==0?"Automático":Media.OcrLanguage);
         return choice;
     }
     void SelectSection(string value,bool notify=true)
@@ -164,10 +176,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void MarkChanged(bool debounce=false)
     {
         if(restoringEngine)return;
-        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text="Aplicando…";saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
+        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=debounce?"Pendiente de aplicar":"Aplicando…";retrySave.Visibility=Visibility.Collapsed;saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
     }
     internal void SetSaveStatus(bool saved,string? error=null)
     {
+        lastSaveSucceeded=saved;retrySave.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
         saveStatus.Text=saved?"✓ Guardado":"No se pudo guardar";saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
         saveError.Text=error??"No se pudieron guardar los cambios. Revisa los ajustes e inténtalo de nuevo.";saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
     }
@@ -176,7 +189,53 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Modifiers=modifiers;VirtualKey=virtualKey;
         if(shortcutEditor is not null)shortcutEditor.Text=Hotkeys.Describe(modifiers,virtualKey);
     }
-    internal void SetEngineBusy(bool busy){foreach(var control in engineControls){control.IsEnabled=!busy;if(busy)control.ToolTip="Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.";}}
+    internal void SetResolvedEnginePaths(string runtime,string model,string? error=null)
+    {
+        nativePathStatus.Text=error??("Runtime: "+(System.IO.File.Exists(runtime)?runtime:"no disponible")+"\nModelo: "+(System.IO.File.Exists(model)?model:"no disponible")+"\nNombres y texto guardado siguen disponibles.");
+        AutomationProperties.SetName(nativePathStatus,"Rutas efectivas del motor");AutomationProperties.SetHelpText(nativePathStatus,nativePathStatus.Text);
+    }
+    internal void SetApplyError(string error)
+    {
+        SetSaveStatus(false,error);saveStatus.Text="Guardado · aplicación pendiente";retrySave.Visibility=Visibility.Collapsed;
+    }
+    internal void SetEngineBusy(bool busy){engineBusy=busy;UpdateEngineAvailability();}
+    void UpdateEngineAvailability()
+    {
+        foreach(var control in engineControls)
+        {
+            bool referenceInactive=ReferenceEquals(control,referenceDeviceChoice)&&Backend=="LlamaCpp";
+            control.IsEnabled=!engineBusy&&!referenceInactive;
+            control.ToolTip=engineBusy?"Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.":referenceInactive?"Este ajuste sólo se usa con PyTorch FP32. El motor seleccionado usa Dispositivo del motor nativo.":engineTooltips.GetValueOrDefault(control);
+            ToolTipService.SetShowOnDisabled(control,true);
+            AutomationProperties.SetHelpText(control,control.ToolTip?.ToString()??"");
+        }
+    }
+    internal void RestoreMediaSettings(ScoutSettings settings)
+    {
+        Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
+        restoringEngine=true;try{foreach(var restore in restoreMediaControls)restore();}finally{restoringEngine=false;}
+    }
+    // Persist a complete independent candidate first. A failed disk write must
+    // never leak edited settings into SaveBounds or another later save.
+    internal void SaveTo(ScoutSettings settings,Action<ScoutSettings>? persist=null)
+    {
+        var candidate=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
+        CopyTo(candidate);(persist??(value=>value.Save()))(candidate);CopyTo(settings);
+    }
+    void CopyTo(ScoutSettings settings)
+    {
+        settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;
+        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;
+        settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
+        settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;
+        settings.SemanticScope=Scope;settings.SemanticDevice=Device;
+        settings.SemanticBackend=Backend;settings.SemanticNativeDevice=NativeDevice;
+        settings.SemanticNativeRuntimePath=NativeRuntimePath;settings.SemanticNativeModelPath=NativeModelPath;
+        settings.Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(Media))??new();
+        settings.QueryLearningEnabled=QueryLearning;settings.AutomaticFavorites=AutoFavorites;settings.CompactLauncher=Compact;
+        settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.IconPack=IconPack;
+        settings.BrandShape="Scout";settings.BrandColor=BrandColor;settings.SemanticEnabled=Semantic;
+    }
     internal void RestoreEngineSettings(ScoutSettings settings)
     {
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
@@ -184,6 +243,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
         restoringEngine=true;try{foreach(var restore in restoreEngineControls)restore();}finally{restoringEngine=false;}
     }
     internal void Flush(){saveTimer.Stop();if(!pending)return;pending=false;Changed?.Invoke();}
-    void Finish(){Flush();CaptureEnded?.Invoke();Complete(true);}
-    internal override bool GoBack(){Flush();CaptureEnded?.Invoke();return false;}
+    void Finish(){bool saving=pending;Flush();if(saving&&!lastSaveSucceeded)return;CaptureEnded?.Invoke();Complete(true);}
+    internal override bool GoBack(){bool saving=pending;Flush();if(saving&&!lastSaveSucceeded)return true;CaptureEnded?.Invoke();return false;}
 }

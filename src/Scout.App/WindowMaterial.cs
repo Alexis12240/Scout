@@ -41,7 +41,7 @@ internal static class WindowMaterial
         else enabled=false;
         int actual=0,nc=0;
         if(source is not null&&supported){DwmGetWindowAttribute(source.Handle,38,out actual,4);DwmGetWindowAttribute(source.Handle,1,out nc,4);}
-        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows controla el aspecto al perder foco)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":SystemParameters.HighContrast?"Alto contraste activo":$"Fondo sólido · DWM 0x{result:X8}";
+        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":SystemParameters.HighContrast?"Alto contraste activo":$"Fondo sólido · DWM 0x{result:X8}";
         return enabled;
     }
     internal static Brush Tint(bool enabled,int tint)=>new SolidColorBrush(enabled?Color.FromArgb((byte)(Math.Clamp(tint,30,85)*255/100),24,25,31):Color.FromRgb(32,32,36));

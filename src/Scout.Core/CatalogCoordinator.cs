@@ -175,6 +175,12 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         return Submit(Operation.PollChanges, roots, [], null, token, journal: journal);
     }
 
+    public Task InitializeSessionAsync(IEnumerable<string> roots,ChangeJournal journal,CancellationToken token=default)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        return Submit(Operation.InitializeSession,roots,[],null,token,journal:journal);
+    }
+
     public Task RetryNativeAsync(IEnumerable<string> roots, CancellationToken token = default)
         => Submit(Operation.RetryNative, roots, [], null, token);
 
@@ -216,7 +222,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
             retired = SelectScope(roots);
             request = new(operation, scope!, paths, progress, token, maintenance, journal,changeResult,force);
             scope!.Pending++;
-            accepted = (operation is Operation.Update or Operation.ApplyChanges or Operation.PollChanges or Operation.RetryNative ? metadata : discovery).Writer.TryWrite(request);
+            accepted = (operation is Operation.Update or Operation.ApplyChanges or Operation.PollChanges or Operation.RetryNative or Operation.InitializeSession ? metadata : discovery).Writer.TryWrite(request);
             if (accepted) queued++;
             else { rejected++; scope.Finished(); }
         }
@@ -256,6 +262,12 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 if(request.Operation is Operation.Scan or Operation.Reconcile)request.Scope.Refresh.Started();
                 switch (request.Operation)
                 {
+                    case Operation.InitializeSession:
+                        await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph).ConfigureAwait(false);
+                        foreach(var root in request.Scope.Roots)
+                            if(!CatalogRefreshPolicy.Continuous(root,nativeChanges.Health,clock.GetUtcNow()))request.Journal!.TryGap(root,"startup-recovery");
+                        await request.Journal!.FlushAsync().ConfigureAwait(false);
+                        break;
                     case Operation.ApplyChanges:
                         await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph).ConfigureAwait(false);
                         var before=await request.Journal!.SnapshotAsync(512,request.Scope.Roots).ConfigureAwait(false);
@@ -388,7 +400,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     public async ValueTask DisposeAsync()
     { await DrainAsync().ConfigureAwait(false); }
 
-    enum Operation { Scan, Update, Seed, ContinueMft, Reconcile, PollChanges, RetryNative, ContinueContentHash, ContinuePdfText, ApplyChanges, ContinueExtraction }
+    enum Operation { Scan, Update, Seed, ContinueMft, Reconcile, PollChanges, RetryNative, ContinueContentHash, ContinuePdfText, ApplyChanges, ContinueExtraction, InitializeSession }
     sealed class Request(Operation operation, Scope scope, string[] paths, IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance, ChangeJournal? journal,Action<CatalogChangeResult>? changeResult,bool force)
     {
         public Action<CatalogChangeResult>? ChangeResult {get;}=changeResult;
@@ -442,7 +454,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public void ConfigureAccess(IReadOnlyList<string> roots, IReadOnlyList<string> exclusions)
             => store.ConfigureAccess(roots, exclusions);
         public Task ScanAsync(IReadOnlyList<string> roots, IProgress<IndexProgress>? progress, CancellationToken token)
-            => store.IndexAsync(roots, progress, token);
+            => store.IndexMetadataAsync(roots, progress, token);
         public Task UpdatePathsAsync(IReadOnlyList<string> paths, IReadOnlyList<string> roots, CancellationToken token)
             => store.UpdatePathsAsync(paths, roots, token);
         public Task SeedAsync(IReadOnlyList<string> seedRoots, IReadOnlyList<string> selectedRoots, CancellationToken token)

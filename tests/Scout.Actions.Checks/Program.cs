@@ -4,6 +4,11 @@ void Check(bool result,string name){if(!result)throw new Exception(name);checks+
 var activity=new LauncherActivity(false,false,false,false,false,false,"Economico");
 var uses=new Dictionary<string,int>();
 foreach(var (query,id) in new[]{
+    ("lupa","magnifier"),("lup","magnifier"),("abrir lupa","magnifier"),("magnifier","magnifier"),("magnify.exe","magnifier"),
+    ("teclado en pantalla","on-screen-keyboard"),("on screen keyboard","on-screen-keyboard"),("osk.exe","on-screen-keyboard"),
+    ("narrador","narrator"),("narrator","narrator"),("mapa de caracteres","character-map"),("character map","character-map"),
+    ("calculadora","windows-calculator"),("calculator","windows-calculator"),("bloc de notas","notepad"),("notepad","notepad"),
+    ("liberador de espacio en disco","disk-cleanup"),("disk cleanup","disk-cleanup"),
     ("device manager","device-manager"),("administrador de dispositivos","device-manager"),("devmgmt","device-manager"),("devmgmt.msc","device-manager"),
     ("open device manager","device-manager"),("abrir administrador de dispositivos","device-manager"),("gestionnaire peripheriques","device-manager"),
     ("disk management","disk-management"),("administración de discos","disk-management"),("diskmgmt.msc","disk-management"),
@@ -20,6 +25,9 @@ foreach(var (query,id) in new[]{
     Check(matches.FirstOrDefault()?.Id==id,$"launcher resolves '{query}' to '{id}' without an application scan");
 }
 Check(CommandCatalog.All.Select(c=>c.Id).Distinct(StringComparer.Ordinal).Count()==CommandCatalog.All.Count,"Windows tools keep unique stable IDs across system Scout and settings catalogues");
+foreach(string query in new[]{"configurar lupa","ajustes de lupa","magnifier settings"})
+    Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id=="win:magnifier","explicit settings intent remains separate from launching Magnifier: "+query);
+Check(LauncherSelection.Commands("lupa","Todo",false,activity,new Dictionary<string,int>{{"cmd:win:magnifier",999}}).First().Id=="magnifier","prior settings usage cannot outrank an exact tool request");
 Check(LauncherSelection.Commands("device manager","Archivos",false,activity,uses).Count==0,"file-only mode does not become a system-tool invocation");
 Check(LauncherSelection.Commands("no abrir administrador de dispositivos","Todo",false,activity,uses).All(c=>c.Id!="device-manager"),"negated tool phrase does not turn into an execution intent");
 string system=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-system-fixture")),local=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-local-fixture"));
@@ -31,6 +39,8 @@ foreach(var id in new[]{"disk-management","event-viewer","services","computer-ma
         &&console.Arguments.Count==1&&Path.GetDirectoryName(console.Arguments[0])==system&&Path.GetExtension(console.Arguments[0])==".msc",id+" stays inside the fixed MMC console allowlist");
 }
 Check(WindowsSystemCommands.TryCreateLaunch("taskmgr",system,local,out var task)&&task!.FileName==Path.Combine(system,"taskmgr.exe")&&task.Arguments.Count==0,"existing task manager uses system path instead of PATH or the working directory");
+foreach(var (id,executable) in new[]{("magnifier","Magnify.exe"),("on-screen-keyboard","osk.exe"),("narrator","Narrator.exe"),("character-map","charmap.exe"),("windows-calculator","calc.exe"),("notepad","notepad.exe"),("disk-cleanup","cleanmgr.exe")})
+    Check(WindowsSystemCommands.TryCreateLaunch(id,system,local,out var utility)&&utility!.FileName==Path.Combine(system,executable)&&utility.Arguments.Count==0,"utility resolves to fixed local executable with no query arguments: "+id);
 Check(WindowsSystemCommands.TryCreateLaunch("windows-terminal",system,local,out var terminal)&&terminal!.FileName==Path.Combine(local,"Microsoft","WindowsApps","wt.exe")&&terminal.Arguments.Count==0,"Windows Terminal uses the fixed per-user execution alias without commands");
 foreach(string untrusted in new[]{"devmgmt.msc;shutdown /s","device-manager --runas","mmc.exe","../device-manager","Device-Manager","cmd /c whoami","powershell -command anything"})
     Check(!WindowsSystemCommands.TryCreateLaunch(untrusted,system,local,out _),"unregistered executable or injected tool ID is rejected: "+untrusted);

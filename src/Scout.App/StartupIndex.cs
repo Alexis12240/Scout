@@ -53,10 +53,16 @@ public partial class MainWindow
         if(await EnsureIndexReady())
         {
             await PrepareNtfsRuntimeAtStartup();if(exiting)return;
-            try{await InitializeChangeJournalAsync();}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
+            bool journalSessionInitialized=false;
+            try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
-            ResetWatchers();fileChangesTimer.Start();updateTimer.Start();
-            await RefreshResults();RequestAutomaticSemantics();_ = RunAutomaticSemantics();if(settings.Roots.Count>0)await IndexNow();
+            ResetWatchers(recordGap:!journalSessionInitialized);fileChangesTimer.Start();updateTimer.Start();
+            await RefreshResults();RequestAutomaticSemantics();_ = RunAutomaticSemantics();
+            if(settings.Roots.Count>0)
+            {
+                await ApplyJournalChangesAsync();
+                if(changeJournal is null||catalogRefreshRequested)await IndexNow();
+            }
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }

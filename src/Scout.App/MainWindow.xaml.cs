@@ -184,6 +184,7 @@ public partial class MainWindow : Window
     {
         if(source is null)return;
         var dialog=new PreferencesWindow(settings,section,ReadOcrLanguages()){Owner=this};
+        UpdatePreferencesEnginePaths(dialog);
         dialog.SetEngineBusy(semanticBusy||queryBusy);
         dialog.CaptureStarted=()=>SetHotkeyCapture(true);
         dialog.CaptureEnded=()=>SetHotkeyCapture(false);
@@ -194,71 +195,8 @@ public partial class MainWindow : Window
         ShowInternalWindow(dialog,_=>
         {
             dialog.Changed=null;dialog.SectionChanged=null;
-            SetHotkeyCapture(false);ApplyPreferences(dialog);
+            SetHotkeyCapture(false);
         });
-    }
-    void ApplyPreferences(PreferencesWindow dialog)
-    {
-        try
-        {
-            if(source is null)return;
-            bool mediaChanged=System.Text.Json.JsonSerializer.Serialize(settings.Media)!=System.Text.Json.JsonSerializer.Serialize(dialog.Media);
-            if(mediaChanged&&(indexingBusy||applyingFileChanges||semanticBusy||queryBusy))
-            {dialog.SetSaveStatus(false,"Espera a que termine la tarea antes de cambiar la lectura de imágenes o audio.");return;}
-            bool nativeChanged=settings.SemanticBackend!=dialog.Backend||settings.SemanticNativeDevice!=dialog.NativeDevice||settings.SemanticNativeRuntimePath!=dialog.NativeRuntimePath||settings.SemanticNativeModelPath!=dialog.NativeModelPath;
-            if((nativeChanged||settings.SemanticDevice!=dialog.Device||settings.SemanticMode!=dialog.SemanticMode||settings.SemanticScope!=dialog.Scope)&&(semanticBusy||queryBusy))
-            {dialog.RestoreEngineSettings(settings);dialog.SetEngineBusy(true);dialog.SetSaveStatus(false,"Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.");return;}
-            bool keyChanged=dialog.Modifiers!=settings.HotkeyModifiers||dialog.VirtualKey!=settings.HotkeyKey;
-            if(keyChanged)
-            {
-                Native.UnregisterHotKey(source.Handle,1);
-                if(!Native.RegisterHotKey(source.Handle,1,0x4000|dialog.Modifiers,dialog.VirtualKey))
-                {
-                    if(!hotkeyCapture)hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);
-                    dialog.RestoreHotkey(settings.HotkeyModifiers,settings.HotkeyKey);
-                    dialog.SetSaveStatus(false,"La combinación está ocupada. Se conserva el atajo anterior.");return;
-                }
-                settings.HotkeyModifiers=dialog.Modifiers;settings.HotkeyKey=dialog.VirtualKey;hotkeyAvailable=true;
-                if(hotkeyCapture){Native.UnregisterHotKey(source.Handle,1);hotkeyAvailable=false;}
-            }
-            bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
-            bool startupChanged=settings.StartWithWindows!=dialog.Startup;
-            bool previousStartup=settings.StartWithWindows;
-            bool engineChanged=settings.SemanticMode!=dialog.SemanticMode||settings.SemanticDevice!=dialog.Device||nativeChanged;
-            bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack;
-            bool glassChanged=settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint;
-            bool fontChanged=settings.Typeface!=dialog.Typeface;
-            bool animationsChanged=settings.UseAnimations!=dialog.Animations;
-            bool disablingSemantics=settings.SemanticEnabled&&!dialog.Semantic;
-            settings.Typeface=dialog.Typeface;settings.SmoothScrolling=dialog.Smooth;settings.UseAnimations=dialog.Animations;
-            settings.UseWindowsKey=dialog.UseWindowsKey;settings.StartWithWindows=dialog.Startup;
-            settings.SemanticMode=dialog.SemanticMode;settings.MonitorMode=dialog.MonitorMode;
-            settings.SemanticScope=dialog.Scope;settings.SemanticDevice=dialog.Device;
-            settings.SemanticBackend=dialog.Backend;settings.SemanticNativeDevice=dialog.NativeDevice;settings.SemanticNativeRuntimePath=dialog.NativeRuntimePath;settings.SemanticNativeModelPath=dialog.NativeModelPath;
-            if(mediaChanged){settings.Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(dialog.Media))??new();ConfigureMediaExtraction();Interlocked.Exchange(ref dirty,1);changedAt=DateTime.UtcNow;}
-            bool forgettingQueryLearning=settings.QueryLearningEnabled&&!dialog.QueryLearning;
-            settings.QueryLearningEnabled=dialog.QueryLearning;
-            if(forgettingQueryLearning)_ = ForgetQueryPreferencesAsync();
-            settings.AutomaticFavorites=dialog.AutoFavorites;settings.CompactLauncher=dialog.Compact;
-            settings.BackdropTint=dialog.Tint;settings.UseBackdrop=dialog.Backdrop;
-            settings.IconPack=dialog.IconPack;settings.BrandShape="Scout";settings.BrandColor=dialog.BrandColor;settings.SemanticEnabled=dialog.Semantic;
-            if(windowsKeyChanged&&!hotkeyCapture)ApplyWindowsKey();
-            if(startupChanged)
-            {
-                try{ApplyStartup();}
-                catch{settings.StartWithWindows=previousStartup;throw;}
-            }
-            if(engineChanged&&!semanticBusy&&!queryBusy)ReleaseWorker();
-            if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy)ReleaseWorker();}
-            if(appearanceChanged)ApplyAppearance();
-            if(glassChanged)ApplyBackdrop();
-            if(fontChanged)ApplyTypeface();
-            if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}
-            if(scroller is not null){scroller.Stop();scroller.Enabled=dialog.Smooth;}
-            foreach(var scroll in pageScrollers){scroll.Stop();scroll.Enabled=dialog.Smooth;}
-            settings.Save();automaticSemanticFailed=false;RequestAutomaticSemantics();UpdateLauncherLayout();UpdateStatus();dialog.SetSaveStatus(true);
-        }
-        catch(Exception ex){dialog.SetSaveStatus(false,"No se pudo aplicar el cambio: "+ex.Message);}
     }
     void Hide_Click(object sender,RoutedEventArgs e)=>Hide();
     void UpdateRoots()
@@ -340,7 +278,8 @@ public partial class MainWindow : Window
                 {
                     // Apps and commands are usable before a disk/content query completes.
                     if(!background&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;
-                    if(!await EnsureIndexReady())return;
+                    if(!await EnsureIndexReady())
+                    {searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true));return;}
                     if(!searchSession.IsCurrent)return;
                     void Documents(IEnumerable<Hit> documents)
                     {
@@ -376,7 +315,7 @@ public partial class MainWindow : Window
             }
             if(!calculation.IsExpression&&selectedMode=="Todo" && query.Length>0)hits.Add(new(new("Buscar «"+query+"» en Google",Queries.Google(query),"Internet","","Web"),"Internet"));
         }
-        if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query)))return;
+        if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
         observationCandidates=hits.Count(h=>h.Hit.Kind=="Archivo");observationOutcome=SearchOutcome.Completed;
         }
@@ -397,7 +336,7 @@ public partial class MainWindow : Window
             }
         }
     }
-    void PublishResults(List<ResultItem> hits,string selectedMode,string query)
+    void PublishResults(List<ResultItem> hits,string selectedMode,string query,bool complete=false)
     {
         var queryKey=selectedMode+"|"+RootFilter.SelectedIndex+"|"+query;
         bool queryChanged=queryKey!=lastQueryKey;
@@ -439,7 +378,18 @@ public partial class MainWindow : Window
             var publishedRevision=searchRevision;
             Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&lastQueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
         }
-        EmptyState.Visibility=hits.Count==0 ? Visibility.Visible : Visibility.Collapsed;UpdateStatus();
+        bool noLocal=query.Length>0&&selectedMode is not ("Internet" or "Semántica")&&!hits.Any(h=>h.Hit.Kind is not ("Web" or "Semántica"));
+        EmptyState.Visibility=noLocal?Visibility.Visible:Visibility.Collapsed;
+        EmptyWebButton.Visibility=hits.Any(h=>h.Hit.Kind=="Web")?Visibility.Collapsed:Visibility.Visible;
+        EmptyStateTitle.Text=!indexReady&&startupError.Length>0?"Índice local no disponible":complete?"No se encontraron coincidencias locales":"Buscando coincidencias locales…";
+        EmptyStateDetail.Text=!indexReady?"El índice local aún no está disponible. Puedes buscar en Internet.":indexingBusy||mediaProcessing?
+            "Hay contenido pendiente de comprobar. Puedes buscar por nombre, revisar las carpetas incluidas en Estado o buscar en Internet.":
+            "Prueba otro término, revisa las carpetas incluidas en Estado o busca en Internet.";
+        UpdateStatus();
+    }
+    void EmptyWeb_Click(object sender,RoutedEventArgs e)
+    {
+        ModeChoice.SelectedIndex=5;
     }
     void Result_Changed(object sender,SelectionChangedEventArgs e){if(!reconcilingResults){userSelectedResult=true;UpdateResultSelection();}}
     void UpdateResultSelection()
@@ -454,8 +404,9 @@ public partial class MainWindow : Window
     void UpdateStatus()
     {
         if(Status is null)return;UpdateProgressChip();
-        Status.ToolTip=NtfsRuntimeSummary();
-        Status.Text=(semanticBusy||queryBusy) ? SemanticSummary() : webVisible ? "Internet integrado" : indexingBusy ? indexPhase : paused ? "Indexación pausada" : !indexReady ? indexPhase : $"{indexCount:N0} archivos · {(windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : "Atajo ocupado: usa la bandeja")}";
+        Status.ToolTip="Progreso y diagnóstico: doble clic.\n"+indexPhase+"\n"+NtfsRuntimeSummary();
+        // Routine background work belongs in Estado; keep the search surface stable.
+        Status.Text=queryBusy ? "Consultando por significado…" : webVisible ? "Internet integrado" : paused ? "Indexación pausada · detalles en Estado" : !indexReady ? indexPhase : $"{indexCount:N0} archivos · {(windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : "Atajo ocupado: usa la bandeja")}";
         if(indexReady&&!indexingBusy&&!semanticBusy&&!queryBusy&&(ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted))
             Status.Text+=" · NTFS pendiente";
     }
@@ -491,11 +442,11 @@ public partial class MainWindow : Window
                 if(p.Current=="Nombres disponibles"||(p.Updated>0&&DateTime.UtcNow-lastPublish>TimeSpan.FromSeconds(1)))
                 {lastPublish=DateTime.UtcNow;_ = RefreshIndexedResults();}
             }),token);
-            lastScan=DateTime.UtcNow;indexCount=store.Count();if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=$"Comprobación 100% · {scanOmitted} con error · índice actualizado";fileProgressPercent=100;
+            lastScan=DateTime.UtcNow;indexCount=store.Count();if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?$"Catálogo de nombres al día con incidencias · {scanOmitted} con error · contenido en su propia cola":"Catálogo de nombres al día · contenido en su propia cola";fileProgressPercent=100;
         }
         catch(OperationCanceledException){lastScan=DateTime.UtcNow;indexPhase="Actualización pausada · índice guardado disponible";Notify("Actualización pausada. Tus resultados ya guardados siguen disponibles.");}
         catch(Exception ex){indexPhase="No se pudo comprobar el índice";Notify("No se pudo actualizar: "+ex.Message);}
-        finally{catalogRefreshRequested=false;indexingBusy=false;fileScanElapsed.Stop();indexing.Dispose();indexing=null;UpdateStatus();}
+        finally{catalogRefreshRequested=false;indexingBusy=false;fileScanElapsed.Stop();indexing.Dispose();indexing=null;backgroundMaintenance.Wake(BackgroundMaintenanceKind.ContentExtraction);UpdateStatus();}
         if(!exiting)await RefreshIndexedResults();
     }
     Task ApplyFileChanges()=>backendActivities.RunAsync(ApplyFileChangesCore);
@@ -512,10 +463,10 @@ public partial class MainWindow : Window
         catch(Exception ex){if(!exiting){Interlocked.Exchange(ref dirty,1);indexPhase="Pendiente de comprobar cambios · "+ex.Message;}}
         finally{applyingFileChanges=false;}
     }
-    void ResetWatchers()
+    void ResetWatchers(bool recordGap=true)
     {
         foreach(var watcher in watchers)watcher.Dispose();watchers.Clear();changedPaths.Clear();
-        foreach(var root in settings.Roots)QueueJournalGap(root,"watcher-reset");
+        if(recordGap)foreach(var root in settings.Roots)QueueJournalGap(root,"watcher-reset");
         foreach(var root in settings.Roots.Where(Directory.Exists))
         {
             try

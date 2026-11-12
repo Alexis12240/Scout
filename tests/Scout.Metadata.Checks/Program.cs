@@ -12,6 +12,7 @@ var fixture=Path.Combine(Directory.GetCurrentDirectory(),".evaluation","metadata
 Directory.CreateDirectory(fixture);var root=Path.Combine(fixture,"library");Directory.CreateDirectory(root);
 var path=Path.Combine(root,"planet.txt");File.WriteAllText(path,"planeta observado");
 var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);
+await MetadataRingChecks.Run(fixture,Check);
 await store.IndexAsync([root],null,CancellationToken.None);
 var doc=store.Documents().Single();var scope=store.CreateSemanticEligibility();
 Check(scope.Documents.Single()==doc&&scope.CanAdmit(path),"query snapshot preserves exact document signature and validates live path");

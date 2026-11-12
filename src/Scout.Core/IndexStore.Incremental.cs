@@ -56,19 +56,30 @@ public sealed partial class IndexStore
     {
         var reader=ContentReader.Capture();
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
+        db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
+            Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
+            (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:reader.Version(path));
         c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL)";c.ExecuteNonQuery();
         c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
-        string? path=null;
+        string? path=null;bool repair=false;
         for(int attempt=0;attempt<2&&path is null;attempt++)
         {
-            c.CommandText="SELECT path FROM files WHERE body_stamp!=stamp AND path COLLATE NOCASE>$after COLLATE NOCASE AND scout_access(path,root)=1 ORDER BY path COLLATE NOCASE LIMIT 1";
-            c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);using(var cancelled=token.Register(c.Cancel))path=c.ExecuteScalar() as string;
+            c.CommandText="""
+                SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1
+                FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path
+                WHERE (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
+                  AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
+                  AND f.path COLLATE NOCASE>$after COLLATE NOCASE AND scout_access(f.path,f.root)=1
+                ORDER BY f.path COLLATE NOCASE LIMIT 1
+                """;
+            c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);
+            using(var cancelled=token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read()){path=row.GetString(0);repair=row.GetBoolean(1);}
             if(path is null)after="";
         }
         token.ThrowIfCancellationRequested();c.Parameters.Clear();c.CommandText="INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";c.Parameters.AddWithValue("$p",path??"");c.ExecuteNonQuery();
         if(path is null)return false;
         await using var extractor=new ExtractionCoordinator(this,reader);
-        var revision=CaptureExtractionRevision(path,reader.Version(path),false);if(revision is null)return false;
+        var revision=CaptureExtractionRevision(path,reader.Version(path),repair);if(revision is null)return false;
         var result=await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
         return result.State is ExtractionCommitState.Published or ExtractionCommitState.AlreadyCurrent;
     }

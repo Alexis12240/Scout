@@ -36,6 +36,8 @@ internal static class Program
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&page.NativeRuntimePath==settings.SemanticNativeRuntimePath&&page.NativeModelPath==settings.SemanticNativeModelPath,"Appearance editing preserves native backend, device and artifact paths");
         var backendChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Motor");
         page.SetEngineBusy(true);Check(!backendChoice.IsEnabled,"Active semantic work disables backend selection");page.SetEngineBusy(false);
+        var referenceChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Dispositivo FP32");
+        Check(!referenceChoice.IsEnabled&&referenceChoice.ToolTip?.ToString()?.Contains("PyTorch FP32")==true&&ToolTipService.GetShowOnDisabled(referenceChoice),"Inactive engine control explains its dependency even while disabled");
         page.Backend="Pytorch";page.NativeDevice="CPU";page.RestoreEngineSettings(settings);
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&backendChoice.SelectedItem?.ToString()=="llama.cpp Q8 · experimental"&&saves==0,"Rejected backend change restores controls without another save");
         page.Modifiers=2;page.VirtualKey=0x41;page.RestoreHotkey(settings.HotkeyModifiers,settings.HotkeyKey);
@@ -47,7 +49,18 @@ internal static class Program
         page.SetSaveStatus(true);Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="✓ Guardado"),"Host confirms durable save");
         page.SetSaveStatus(false,"Disco no disponible");Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="No se pudo guardar"&&Equals(t.ToolTip,"Disco no disponible")),"Save failure remains visible with its reason");
         Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Disco no disponible"&&t.Visibility==Visibility.Visible)&&!page.GoBack(),"Save failure has a visible reason while keeping navigation available");
+        page.SetApplyError("Reinicio requerido");Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Guardado · aplicación pendiente"),"Persisted setting with runtime failure is distinct from a failed write");
         page.SetSaveStatus(true);
+        bool savedAnimations=settings.UseAnimations;
+        try{page.SaveTo(settings,_=>throw new IOException("simulated disk failure"));throw new Exception("Failed save accepted");}catch(IOException){}
+        Check(settings.UseAnimations==savedAnimations,"Failed durable write cannot mutate live preferences or leak through a later unrelated save");
+        string isolated=Path.Combine(Path.GetTempPath(),"Scout-preference-checks-"+Guid.NewGuid().ToString("N"));
+        page.SaveTo(settings,value=>value.Save(isolated));
+        Check(ScoutSettings.Load(isolated).UseAnimations&&settings.UseAnimations,"Successful durable write updates both reopened profile and live settings");
+        var ocr=controls.OfType<CheckBox>().Single(c=>AutomationProperties.GetName(c)=="Leer texto de imágenes");
+        ocr.IsChecked=!settings.Media.OcrEnabled;int beforeRestore=saves;page.RestoreMediaSettings(settings);
+        Check(page.Media.OcrEnabled==settings.Media.OcrEnabled&&ocr.IsChecked==settings.Media.OcrEnabled&&saves==beforeRestore,"Rejected media change restores controls without recursively saving or blocking unrelated changes");
+        saves=1;
         var slider=controls.OfType<Slider>().Single();slider.Value=50;slider.Value=51;slider.Value=52;
         Check(saves==1&&page.Tint==52,"Slider snapshots latest value without saving every drag tick");
         Pump(280);Check(saves==2,"Slider coalesces changes into one save after 200 ms");
@@ -86,6 +99,10 @@ internal static class Program
         font.SelectedItem="Inter";slider.Value=35;page.Flush();page.SetSaveStatus(true);Render(host,730,470,Path.Combine(output,"preferences-appearance.png"));Render(host,570,550,Path.Combine(output,"preferences-appearance-narrow.png"));
         var full=MakeHeader(host,root);Render(full,760,540,Path.Combine(output,"preferences-appearance-header.png"));Render(full,680,540,Path.Combine(output,"preferences-appearance-header-680.png"));
         Check(controls.Where(c=>c is ComboBox or CheckBox or Slider).All(c=>!string.IsNullOrWhiteSpace(AutomationProperties.GetName(c))),"Preference controls have accessible names");
+        page.Changed=()=>page.SetSaveStatus(false,"simulated final flush failure");slider.Value=36;
+        Check(page.GoBack(),"Navigation keeps the editor visible when its final pending save fails");
+        page.SetResolvedEnginePaths("missing-runtime","missing-model");
+        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text.Contains("Runtime: no disponible")&&t.Text.Contains("Nombres y texto guardado siguen disponibles")),"Missing semantic artifacts are explicit without disabling base search");
         page.Completed=_=>{};page.Close();Console.WriteLine($"{checks} preferences checks passed.");app.Shutdown();
     }
     static IEnumerable<DependencyObject> Walk(DependencyObject node){yield return node;for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)foreach(var child in Walk(VisualTreeHelper.GetChild(node,i)))yield return child;}
@@ -115,6 +132,7 @@ namespace Scout
 {
     // The editor is hosted as content in production. This test shell deliberately
     // excludes MainWindow, native hooks, settings writes and semantic processes.
+    internal static class SemanticEngineSession { internal static bool ReferenceAvailable=>false; }
     internal class InternalPageWindow:Window
     {
         internal Action<bool>? Completed;

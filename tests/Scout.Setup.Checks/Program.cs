@@ -45,6 +45,7 @@ async Task<Process> Crash(string fixture,string boundary)
 try
 {
     await BundledRuntimeChecks.Run(root,Check);
+    await ProductRepairChecks.Run(root,Check);
     string payload=Path.Combine(root,"payload"),active=Path.Combine(root,"active");var manifest=await Payload(payload,"1.0");var restored=PackageManifest.Load(Path.Combine(payload,PackageManifest.FileName));
     Check(restored.Files.Count==3&&restored.Product=="Scout","real candidate manifest round-trips lengths hashes and payload paths");
     var progress=new List<InstallationProgress>();var installed=await installer.InstallAsync(new(payload,active,manifest),new InlineProgress(progress.Add));

@@ -134,6 +134,44 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
     }
     public async Task<bool> RecoverAsync(string destination,IProgress<InstallationProgress>? progress=null,CancellationToken token=default)
     {token.ThrowIfCancellationRequested();var paths=Locations(destination);using var ownership=Lock(paths);return await RecoverLocked(paths,progress,token).ConfigureAwait(false);}
+    public async Task UninstallAsync(string destination,string expectedInstallationId,CancellationToken token=default)
+    {
+        if(!Guid.TryParseExact(expectedInstallationId,"N",out _))throw new ArgumentException("Identidad de instalación inválida.");
+        var paths=Locations(destination);using var ownership=Lock(paths);
+        await RecoverLocked(paths,null,token).ConfigureAwait(false);
+        var installed=ReadInstalled(paths.Destination);
+        if(installed.State!="committed"||installed.InstallationId!=expectedInstallationId)
+            throw new InstallationRecoveryException("La instalación cambió; vuelve a abrir su desinstalador.");
+        await RequireIdle(paths.Destination,token).ConfigureAwait(false);token.ThrowIfCancellationRequested();
+        // All remaining files are checked before deleting any. Unknown files,
+        // modified binaries and links stop removal. The marker is removed last,
+        // allowing a retry after interruption without broad recursive deletion.
+        DeleteOwned(paths.Destination,expectedInstallationId,false,verifyRemaining:true);
+    }
+    public static string InstalledIdentity(string destination)=>ReadInstalled(destination) is {State:"committed"} value
+        ?value.InstallationId:throw new InstallationRecoveryException("La instalación no está confirmada.");
+    public static async Task<string> CopyUninstallerAsync(string destination,string temporary,CancellationToken token=default)
+    {
+        var installed=ReadInstalled(destination);
+        if(installed.State!="committed")throw new InstallationRecoveryException("La instalación no está confirmada.");
+        if(!Path.IsPathFullyQualified(temporary)||PathPolicy.Same(temporary,destination)||PathPolicy.IsWithin(temporary,destination)||PathPolicy.IsWithin(destination,temporary))
+            throw new ArgumentException("La copia del desinstalador requiere una carpeta absoluta separada.");
+        PathPolicy.CheckAncestors(temporary);
+        if(Directory.Exists(temporary)||File.Exists(temporary))throw new IOException("La carpeta temporal ya existe.");
+        var files=installed.Manifest.Files.Where(f=>f.Path.StartsWith("uninstall/",StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(!files.Any(f=>f.Path.Equals("uninstall/Scout.Setup.exe",StringComparison.OrdinalIgnoreCase)))throw new IOException("Falta el desinstalador administrado.");
+        Directory.CreateDirectory(temporary);
+        foreach(var file in files)
+        {
+            token.ThrowIfCancellationRequested();
+            string source=PathPolicy.Inside(destination,file.Path),target=PathPolicy.Inside(temporary,file.Path["uninstall/".Length..]);
+            PathPolicy.RequireRegularFile(source);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(source,target,false);
+            using var stream=new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.Read);
+            if(stream.Length!=file.Length||!Convert.ToHexString(await SHA256.HashDataAsync(stream,token).ConfigureAwait(false)).Equals(file.Sha256,StringComparison.OrdinalIgnoreCase))
+                throw new InstallationRecoveryException("El desinstalador no coincide con su manifiesto; no se ejecutará la copia.");
+        }
+        return installed.InstallationId;
+    }
     async Task RequireIdle(string destination,CancellationToken token)
     {if(await host.IsInstallationInUseAsync(destination,token).ConfigureAwait(false))throw new InstallationBusyException();}
     static string HashManifest(PackageManifest manifest)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(manifest.ValidatedCopy())));

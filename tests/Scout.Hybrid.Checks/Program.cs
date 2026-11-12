@@ -1,6 +1,7 @@
 using Scout.Core;
 
 if(args.FirstOrDefault()=="--live-lexical-readonly"){LiveLexicalProbe.Run(args);return;}
+if(args.FirstOrDefault()=="--live-name-readonly"){LiveLexicalProbe.RunName(args);return;}
 if(args.Length>0){LexicalEvaluation.Run(args);return;}
 int checks=0;
 void Check(bool pass,string name){if(!pass)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
@@ -25,6 +26,12 @@ var tie=HybridSearch.Fuse("qué es control",[H("C:/z.md")],[],[new(H("C:/a.md"),
 Check(tie[0].Hit.Path=="C:/a.md","equal rank evidence uses deterministic path tie break");
 var exact=H("C:/notes/control.md");
 Check(HybridSearch.Fuse("control",[content],[exact],[new(content,1)]).First().Hit.Path==exact.Path,"single-word exact filename intent remains discoverable");
+foreach(string stem in new[]{"music-library-respaldo","music_library_respaldo","respaldo de música"})
+{
+    var named=H("C:/downloads/"+stem+".json");
+    var mention=content with{Preview=stem,PhraseMatch=true};
+    Check(HybridSearch.Fuse(stem,[mention],[named],[new(mention,1)]).First().Hit.Path==named.Path,"exact multi-token filename precedes a content-only phrase: "+stem);
+}
 var library=H("C:/env/site-packages/relevant.md");
 var moderate=HybridSearch.Fuse("qué es control",[library],[],[new(library,0),new(content,0)]);
 Check(moderate[0].Hit.Path==library.Path,"strong library evidence outranks weaker ordinary evidence");
