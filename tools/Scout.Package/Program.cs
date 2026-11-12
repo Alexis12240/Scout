@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Scout.Setup.Core;
-if(args.Length is <2 or >3||args[0] is not ("create" or "verify" or "exercise")
-    ||args[0]=="verify"&&args.Length!=2||args[0] is "create" or "exercise"&&args.Length!=3)
-{Console.Error.WriteLine("Scout.Package create <payload> <version> | verify <payload> | exercise <payload> <absolute-new-destination>");return 2;}
+if(args.Length is <2 or >3||args[0] is not ("create" or "verify" or "exercise" or "install")
+    ||args[0]=="verify"&&args.Length!=2||args[0] is "create" or "exercise" or "install"&&args.Length!=3)
+{Console.Error.WriteLine("Scout.Package create <payload> <version> | verify <payload> | exercise <payload> <absolute-new-destination> | install <payload> <absolute-new-destination>");return 2;}
 try
 {
     string root=Path.GetFullPath(args[1]),manifestPath=Path.Combine(root,PackageManifest.FileName);
@@ -26,12 +26,42 @@ try
         if(!expected.Files.SequenceEqual(actual.Files))throw new InvalidDataException("El contenido no coincide con el manifiesto o incluye archivos ajenos.");
         Console.WriteLine($"Scout {expected.Version}: {expected.Files.Count} archivos verificados; manifiesto SHA-256 {Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifestPath)))}");
     }
+    else if(args[0]=="install")return InstallOnce(root,manifestPath,args[2]);
     else return await ExerciseAsync(root,manifestPath,args[2]);
     return 0;
 }
 catch(Exception error)when(error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
 {Console.Error.WriteLine(error.Message);return 1;}
 
+static int InstallOnce(string payload,string manifestPath,string destinationArgument)
+{
+    if(!Path.IsPathFullyQualified(destinationArgument))throw new ArgumentException("La instalación requiere un destino nuevo absoluto.");
+    string destination=Path.GetFullPath(destinationArgument).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+    string evidence=destination+".installation-verification.json";
+    RequireNoLinks(destination);RequireNoLinks(evidence);
+    if(Path.Exists(destination)||Path.Exists(evidence))throw new IOException("El destino y el informe deben ser nuevos. No se adoptan ni reemplazan carpetas existentes.");
+    // This command installs files only. Windows startup/shortcuts remain an
+    // explicit migration step, never an incidental mutation of user settings.
+    using var ownership=new Mutex(true,@"Local\Scout.Desktop.v01",out bool created);
+    bool acquired=created;
+    try
+    {
+        if(!acquired)try{acquired=ownership.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
+        if(!acquired)throw new IOException("Cierra Scout desde su menú antes de instalar.");
+        var running=System.Diagnostics.Process.GetProcessesByName("Scout");
+        try{if(running.Length!=0)throw new IOException("Scout o su worker siguen activos; espera su cierre normal.");}
+        finally{foreach(var process in running)process.Dispose();}
+        var manifest=PackageManifest.Load(manifestPath);
+        var progress=new ExerciseProgressSink(value=>Console.WriteLine($"install: {value.Phase} · {value.CompletedBytes}/{value.TotalBytes} bytes"));
+        // Keep mutex ownership on this OS thread throughout the transaction.
+        var result=new TransactionalInstaller(new LocalInstallationHost()).InstallAsync(new(payload,destination,manifest),progress).GetAwaiter().GetResult();
+        var verification=VerifyInstalledAsync(destination,manifest).GetAwaiter().GetResult();
+        using var output=new FileStream(evidence,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        JsonSerializer.Serialize(output,new{Installed=true,Scope="Production transactional file installation; startup and shortcuts require explicit migration",Destination=destination,Version=manifest.Version,Result=result,Verification=verification},new JsonSerializerOptions{WriteIndented=true});
+        Console.WriteLine("Instalación verificada: "+destination);return 0;
+    }
+    finally{if(acquired)ownership.ReleaseMutex();}
+}
 static async Task<int> ExerciseAsync(string payload,string manifestPath,string destinationArgument)
 {
     if(!Path.IsPathFullyQualified(destinationArgument))throw new ArgumentException("La comprobación requiere un destino nuevo con ruta absoluta.");

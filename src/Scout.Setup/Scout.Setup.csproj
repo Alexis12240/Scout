@@ -6,6 +6,7 @@
     <AssemblyName>Scout.Setup</AssemblyName><RootNamespace>Scout.Setup</RootNamespace><ApplicationManifest>Scout.Setup.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/ScoutStartupRegistration.cs" Link="ScoutStartupRegistration.cs" />
     <ProjectReference Include="../Scout.Setup.Core/Scout.Setup.Core.csproj" />
     <EmbeddedResource Include="ScoutInstaller.xaml" LogicalName="ScoutInstaller.xaml" />
     <EmbeddedResource Include="ScoutBrand.xaml" LogicalName="ScoutBrand.xaml" />

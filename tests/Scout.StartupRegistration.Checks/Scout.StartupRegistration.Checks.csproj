@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Shared/ScoutStartupRegistration.cs" Link="ScoutStartupRegistration.cs" />
+    <Compile Include="../../src/Scout.Setup/SetupIntegrationOperations.cs" Link="SetupIntegrationOperations.cs" />
+    <Compile Include="../../src/Scout.Setup/SetupNotice.cs" Link="SetupNotice.cs" />
+  </ItemGroup>
+</Project>

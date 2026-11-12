@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 using Scout.Setup.Core;
+using Scout.Shell;
 
 namespace Scout.Setup;
 
@@ -64,23 +65,10 @@ internal static class WindowsIntegration
     }
     internal static bool ExistingStartup()
     {try{NoLinks(SettingsPath);return JsonNode.Parse(File.ReadAllText(SettingsPath))?["StartWithWindows"]?.GetValue<bool>()==true;}catch{return false;}}
-    static bool OwnedRunEntry(object value,string destination)
-    {
-        if(value is not string entry)return false;
-        string executable;
-        if(entry.StartsWith('"')){int close=entry.IndexOf('"',1);if(close<0)return false;executable=entry[1..close];}
-        else executable=entry.Split(' ',2)[0];
-        try
-        {
-            var candidates=new[]{destination,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout"),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native")};
-            return candidates.Any(folder=>Path.GetFullPath(executable).Equals(Path.Combine(folder,"Scout.exe"),StringComparison.OrdinalIgnoreCase));
-        }
-        catch(ArgumentException){return false;}
-    }
     internal static async Task ConfigureAsync(string destination,string color,bool shortcut,bool startWithWindows,bool ntfsAttempted)
     {
         bool created=false;
-        await Task.Run(()=>
+        await SetupIntegrationOperations.RunAsync(()=>Task.Run(()=>
         {
             string data=Path.GetDirectoryName(SettingsPath);NoLinks(data);Directory.CreateDirectory(data);NoLinks(SettingsPath);
             if(!File.Exists(SettingsPath))
@@ -103,15 +91,20 @@ internal static class WindowsIntegration
                 var saved=JsonNode.Parse(File.ReadAllText(SettingsPath));auto=saved?["StartWithWindows"]?.GetValue<bool>()==true;
             }
             using var run=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-            object previous=run.GetValue("Scout");
-            if(auto)
+            var known=new[]{Path.Combine(destination,"Scout.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native","Scout.exe")};
+            var plan=ScoutStartupRegistration.Plan(run.GetValue("Scout"),auto,Path.Combine(destination,"Scout.exe"),
+                ntfsAttempted:ntfsAttempted,recognizedExecutables:known);
+            switch(plan.Action)
             {
-                if(previous is not null&&!OwnedRunEntry(previous,destination))throw new SetupIntegrationException("Se conservó una entrada de inicio personalizada llamada Scout. Configura el inicio automático desde Scout para cambiarla explícitamente.","A custom startup entry named Scout was preserved. Change startup explicitly from Scout to replace it.");
-                run.SetValue("Scout","\""+Path.Combine(destination,"Scout.exe")+"\""+(ntfsAttempted?" --ntfs-preparation-attempted":""),RegistryValueKind.String);
+                case StartupRegistrationAction.Write:run.SetValue("Scout",plan.Command,RegistryValueKind.String);break;
+                case StartupRegistrationAction.Delete:run.DeleteValue("Scout",false);break;
+                case StartupRegistrationAction.Conflict:throw new SetupIntegrationException(
+                    "Se conservó una entrada de inicio personalizada llamada Scout. Su destino, perfil o argumentos requieren una transición explícita.",
+                    "A custom startup entry named Scout was preserved. Its destination, profile or arguments require an explicit transition.");
             }
-            else if(previous is not null&&OwnedRunEntry(previous,destination))run.DeleteValue("Scout",false);
-        });
-        if(shortcut)await CreateShortcutAsync(destination,ntfsAttempted);
+        }),shortcut?()=>CreateShortcutAsync(destination,ntfsAttempted):null);
     }
     static Task CreateShortcutAsync(string destination,bool ntfsAttempted)
     {

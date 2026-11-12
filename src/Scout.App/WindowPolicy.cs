@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Scout.Shell;
 namespace Scout;
 public partial class MainWindow
 {
@@ -18,19 +19,16 @@ public partial class MainWindow
     void ApplyStartup()
     {
         using var run=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        string executable="\""+Path.Combine(AppContext.BaseDirectory,"Scout.exe")+"\"";
-        string directory=Scout.Core.ScoutSettings.DataDirectory;
-        // Double trailing backslashes before the closing quote, including drive
-        // roots, so Windows receives the same absolute path after a reboot.
-        string profile=Scout.Core.ScoutSettings.UsesCustomDataDirectory?" --data-directory \""+directory+new string('\\',directory.Length-directory.TrimEnd('\\').Length)+"\"":"";
-        string command=executable+profile+" --background";
-        if(settings.StartWithWindows)run.SetValue("Scout",command);
-        else
+        string executable=Path.Combine(AppContext.BaseDirectory,"Scout.exe");
+        string? profile=Scout.Core.ScoutSettings.UsesCustomDataDirectory?Scout.Core.ScoutSettings.DataDirectory:null;
+        var plan=ScoutStartupRegistration.Plan(run.GetValue("Scout"),settings.StartWithWindows,executable,profile,
+            settings.NtfsRuntimeAuthorizationAttempted);
+        switch(plan.Action)
         {
-            // Disabling an isolated trial must not remove the habitual profile's
-            // startup registration. Only remove this profile's own command.
-            string existing=run.GetValue("Scout") as string??"";
-            if(string.Equals(existing,command,StringComparison.OrdinalIgnoreCase))run.DeleteValue("Scout",false);
+            case StartupRegistrationAction.Write:run.SetValue("Scout",plan.Command,Microsoft.Win32.RegistryValueKind.String);break;
+            case StartupRegistrationAction.Delete:run.DeleteValue("Scout",false);break;
+            case StartupRegistrationAction.Conflict:throw new InvalidOperationException(
+                "Se conservó otra entrada de inicio de Scout con un destino, perfil o argumentos distintos. Revisa esa entrada antes de cambiar el inicio automático.");
         }
     }
     void RestoreWindow()

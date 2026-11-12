@@ -24,7 +24,7 @@ try {
     }
     if (-not (Test-Path -LiteralPath $NativeLibrary)) { throw 'Falta scout_identity.dll de esta compilación.' }
     foreach ($entry in @(@('src/Scout.App/Scout.App.csproj',$payload),@('src/Scout.Ntfs.Service/Scout.Ntfs.Service.csproj',(Join-Path $payload 'ntfs-service')),@('src/Scout.Setup/Scout.Setup.csproj',$setup))) {
-        & dotnet publish $entry[0] -c Release -r win-x64 --self-contained $selfContained -p:ScoutNativeEnabled=false -p:EnableWindowsTargeting=true -o $entry[1]
+        & dotnet publish $entry[0] -c Release -r win-x64 --self-contained $selfContained -p:ScoutNativeEnabled=false -p:EnableWindowsTargeting=true "-p:Version=$Version" -o $entry[1]
         if ($LASTEXITCODE -ne 0) { throw ('Falló la publicación de '+$entry[0]) }
     }
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'scout_identity.dll')
