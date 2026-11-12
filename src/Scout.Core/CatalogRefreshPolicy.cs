@@ -22,7 +22,7 @@ public sealed class CatalogRefreshPolicy(TimeProvider? timeProvider=null)
         {
             if(roots.Count==0)return new(false,false,"no-roots");var now=clock.GetUtcNow();
             bool native=roots.All(root=>Continuous(root,health,now));
-            bool baseline=roots.All(root=>evidence.Any(e=>e.Root.Equals(root,StringComparison.OrdinalIgnoreCase)&&e.State=="complete"&&e.Errors==0&&!string.IsNullOrEmpty(e.RunId)));
+            bool baseline=roots.All(root=>evidence.Any(e=>e.Root.Equals(root,StringComparison.OrdinalIgnoreCase)&&e.State=="complete"&&e.Errors==0&&e.FoldersReady&&!string.IsNullOrEmpty(e.RunId)));
             // The durable receipt survives process restarts. It is useful only
             // with continuous USN coverage; fallback must still reconcile offline changes.
             if(native&&baseline&&lastSuccess==DateTimeOffset.MinValue)

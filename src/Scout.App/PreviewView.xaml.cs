@@ -28,6 +28,12 @@ public partial class PreviewView : UserControl,IDisposable
         Heading.Text=hit.Title;Note.Text=hit.Path;var ext=Path.GetExtension(hit.Path).ToLowerInvariant();
         try
         {
+            if(hit.Kind=="Carpeta")
+            {
+                if(!await Task.Run(()=>store.CanAccessDirectory(hit.Path),cancellation.Token))throw new IOException("La carpeta ya no está disponible dentro de las carpetas permitidas.");
+                Text.Text="Carpeta\n\n"+hit.Path+"\n\nPulsa Enter desde los resultados para abrirla en el Explorador.";
+                Note.Text="Carpeta local";return;
+            }
             if(!File.Exists(hit.Path))throw new IOException("El archivo no está disponible.");
             if(!await Task.Run(()=>store.CanAccessPath(hit.Path),cancellation.Token))throw new IOException("El archivo ya no está disponible dentro de las carpetas permitidas.");
             if(LocalHtmlDocument.Supports(hit.Path))

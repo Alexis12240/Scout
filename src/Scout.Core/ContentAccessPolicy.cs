@@ -19,8 +19,11 @@ public sealed class ContentAccessPolicy
         =>path.Equals(root,StringComparison.OrdinalIgnoreCase)||path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
     public bool IsAllowed(string path)=>Check(path).Allowed;
     public ContentAccessDecision Check(string path)=>Check(path,out _);
+    public ContentAccessDecision CheckDirectory(string path)=>CheckEntry(path,true,out _);
     // Query eligibility can compare identity on the same authorized handle.
     internal ContentAccessDecision Check(string path,out FileIdentity? observed)
+        =>CheckEntry(path,false,out observed);
+    ContentAccessDecision CheckEntry(string path,bool directory,out FileIdentity? observed)
     {
         observed=null;
         try
@@ -37,11 +40,11 @@ public sealed class ContentAccessPolicy
                 if((attributes&FileAttributes.ReparsePoint)!=0)return new(false,"reparse_point");
                 if((attributes&(FileAttributes.Offline|(FileAttributes)0x400000|(FileAttributes)0x40000))!=0)return new(false,"not_hydrated");
             }
-            if(Directory.Exists(path))return new(false,"not_file");
+            if(Directory.Exists(path)!=directory)return new(false,directory?"not_directory":"not_file");
             if(OperatingSystem.IsWindows())
             {
                 // Request ordinary read permission without reading any file bytes.
-                using var handle=CreateFileW(path,1,7,IntPtr.Zero,3,0x00300000,IntPtr.Zero);
+                using var handle=CreateFileW(path,1,7,IntPtr.Zero,3,directory?0x02300000u:0x00300000u,IntPtr.Zero);
                 if(handle.IsInvalid)return new(false,"denied_or_unavailable");
                 var final=new StringBuilder(32768);
                 var length=GetFinalPathNameByHandleW(handle,final,(uint)final.Capacity,0);
@@ -55,7 +58,8 @@ public sealed class ContentAccessPolicy
             }
             else
             {
-                using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                if(directory){using var entries=Directory.EnumerateFileSystemEntries(path).GetEnumerator();entries.MoveNext();}
+                else {using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);}
             }
             return new(true,"allowed");
         }

@@ -63,6 +63,14 @@ public static class WindowsSystemCommands
     }
     public static bool IsSettingsIntent(string query)=>System.Text.RegularExpressions.Regex.IsMatch(
         Ranking.Normalize(query),@"\b(configurar|configuracion|configuraciones|ajuste|ajustes|settings|setting|configure|configuration|preferences|preferencias)\b");
+    // While typing a known utility, avoid loading a model for an unfinished name.
+    // This is a search hint only; execution still requires selecting a command.
+    public static bool IsToolQuery(string query)
+    {
+        if(IsSettingsIntent(query))return false;
+        string subject=Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
+        return subject.Length>=3&&exactQueries.Any(entry=>entry.Queries.Any(alias=>Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim().StartsWith(subject,StringComparison.Ordinal)));
+    }
     public static bool TryCreateLaunch(string id,string systemDirectory,string localAppData,out WindowsCommandLaunch? launch)
     {
         launch=null;

@@ -28,11 +28,11 @@ public partial class MainWindow
             if(source is null){dialog.SetSaveStatus(false,"La ventana todavía no está preparada para aplicar cambios.");return;}
             bool mediaRuntimeChanged=settings.SemanticNativeRuntimePath!=dialog.NativeRuntimePath||settings.SemanticNativeModelPath!=dialog.NativeModelPath;
             bool mediaChanged=System.Text.Json.JsonSerializer.Serialize(settings.Media)!=System.Text.Json.JsonSerializer.Serialize(dialog.Media);
-            if((mediaChanged||mediaRuntimeChanged)&&(indexingBusy||applyingFileChanges||semanticBusy||queryBusy))
-            {dialog.RestoreMediaSettings(settings);if(mediaRuntimeChanged)dialog.RestoreEngineSettings(settings);dialog.SetSaveStatus(false,"Lectura de imágenes y audio sin cambios: espera a que termine la tarea para modificarlos.");return;}
-            bool nativeChanged=settings.SemanticBackend!=dialog.Backend||settings.SemanticNativeDevice!=dialog.NativeDevice||settings.SemanticNativeRuntimePath!=dialog.NativeRuntimePath||settings.SemanticNativeModelPath!=dialog.NativeModelPath;
-            if((nativeChanged||settings.SemanticDevice!=dialog.Device||settings.SemanticMode!=dialog.SemanticMode||settings.SemanticScope!=dialog.Scope)&&(semanticBusy||queryBusy))
-            {dialog.RestoreEngineSettings(settings);dialog.SetEngineBusy(true);dialog.SetSaveStatus(false,"Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.");return;}
+            bool nativeChanged=settings.SemanticBackend!=dialog.Backend||settings.SemanticNativeDevice!=dialog.NativeDevice||mediaRuntimeChanged;
+            bool scopeChanged=settings.SemanticScope!=dialog.Scope;
+            // Active work owns immutable ContentReader / semantic snapshots.
+            // Persist now; later work captures the new options at its boundary.
+            bool busy=indexingBusy||applyingFileChanges||semanticBusy||queryBusy||checkingSemanticProfile;
             bool keyChanged=dialog.Modifiers!=settings.HotkeyModifiers||dialog.VirtualKey!=settings.HotkeyKey;
             bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
             bool startupChanged=settings.StartWithWindows!=dialog.Startup;
@@ -68,15 +68,17 @@ public partial class MainWindow
             {ConfigureMediaExtraction();Interlocked.Exchange(ref dirty,1);changedAt=DateTime.UtcNow;}
             if(forgettingQueryLearning)_ = ForgetQueryPreferencesAsync();
             if(windowsKeyChanged&&!hotkeyCapture)ApplyWindowsKey();
-            if(engineChanged&&!semanticBusy&&!queryBusy)ReleaseWorker();
-            if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy)ReleaseWorker();}
+            if(engineChanged&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();
+            if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();}
             if(appearanceChanged)ApplyAppearance();
             if(glassChanged)ApplyBackdrop();
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}
             if(scroller is not null){scroller.Stop();scroller.Enabled=dialog.Smooth;}
             foreach(var scroll in pageScrollers){scroll.Stop();scroll.Enabled=dialog.Smooth;}
-            automaticSemanticFailed=false;RequestAutomaticSemantics();UpdateLauncherLayout();UpdateStatus();dialog.SetSaveStatus(true);
+            automaticSemanticFailed=false;RequestAutomaticSemantics();UpdateLauncherLayout();UpdateStatus();
+            if(busy&&(mediaChanged||mediaRuntimeChanged||engineChanged||scopeChanged))dialog.SetSavedForNextTasks();
+            else dialog.SetSaveStatus(true);
         }
         catch(Exception ex)
         {

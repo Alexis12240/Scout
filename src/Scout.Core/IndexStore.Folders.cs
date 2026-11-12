@@ -1,0 +1,105 @@
+using Microsoft.Data.Sqlite;
+namespace Scout.Core;
+
+public sealed partial class IndexStore
+{
+    bool foldersAvailable;
+    static bool HasFolderSchema(SqliteConnection db)
+    {using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('catalog_folders','folder_search','catalog_folder_coverage')";return Convert.ToInt64(c.ExecuteScalar())==3;}
+    void InitializeFolders(SqliteConnection db)
+    {
+        using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="""
+            CREATE TABLE IF NOT EXISTS catalog_folders(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL,root TEXT NOT NULL,stamp INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS catalog_folders_root ON catalog_folders(root,path);
+            CREATE TABLE IF NOT EXISTS catalog_folder_coverage(root TEXT PRIMARY KEY COLLATE NOCASE,complete INTEGER NOT NULL);
+            CREATE VIRTUAL TABLE IF NOT EXISTS folder_search USING fts5(name,path,content='catalog_folders',content_rowid='id',tokenize='unicode61 remove_diacritics 2');
+            CREATE TRIGGER IF NOT EXISTS folders_ai AFTER INSERT ON catalog_folders BEGIN INSERT INTO folder_search(rowid,name,path) VALUES(new.id,new.name,new.path); END;
+            CREATE TRIGGER IF NOT EXISTS folders_ad AFTER DELETE ON catalog_folders BEGIN INSERT INTO folder_search(folder_search,rowid,name,path) VALUES('delete',old.id,old.name,old.path); END;
+            CREATE TRIGGER IF NOT EXISTS folders_au AFTER UPDATE OF name,path ON catalog_folders BEGIN
+                INSERT INTO folder_search(folder_search,rowid,name,path) VALUES('delete',old.id,old.name,old.path);
+                INSERT INTO folder_search(rowid,name,path) VALUES(new.id,new.name,new.path); END;
+            """;c.ExecuteNonQuery();tx.Commit();foldersAvailable=true;
+    }
+    public bool CanAccessDirectory(string path)
+    {
+        if(!foldersAvailable)return false;
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT root FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);
+        return c.ExecuteScalar() is string root&&CanAccessDirectory(path,root);
+    }
+    bool CanAccessDirectory(string path,string root)
+    {
+        try{return !Excluded(path,root)&&(File.GetAttributes(path)&FileAttributes.Hidden)==0&&new ContentAccessPolicy(accessRoots??[root],ExcludedFolders).CheckDirectory(path).Allowed;}
+        catch(Exception error)when(error is IOException or UnauthorizedAccessException or ArgumentException){return false;}
+    }
+    bool IsObservedFolderCurrent(string path)
+    {
+        if(!foldersAvailable)return false;
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT root,stamp FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);
+        using var row=c.ExecuteReader();
+        return row.Read()&&CanAccessDirectory(path,row.GetString(0))&&Directory.GetLastWriteTimeUtc(path).Ticks==row.GetInt64(1);
+    }
+    bool FolderCatalogPathExists(string path)
+    {if(!foldersAvailable)return false;using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);return c.ExecuteScalar() is not null;}
+    bool WriteFolderMetadata(SqliteConnection db,string path,string root,CancellationToken token)
+    {
+        if(!CanAccessDirectory(path,root))return false;
+        var info=new DirectoryInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)return false;
+        writer.Wait(token);try
+        {
+            using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+            // A folder replacing a file must not leave that path in extraction.
+            c.CommandText="UPDATE catalog_location SET availability='missing' WHERE path=$p AND availability!='missing'; DELETE FROM files WHERE path=$p; INSERT INTO catalog_folders(path,name,root,stamp) VALUES($p,$n,$r,$s) ON CONFLICT(path) DO UPDATE SET path=excluded.path,name=excluded.name,root=excluded.root,stamp=excluded.stamp WHERE catalog_folders.path!=excluded.path COLLATE BINARY OR catalog_folders.name!=excluded.name OR catalog_folders.root!=excluded.root OR catalog_folders.stamp!=excluded.stamp";
+            c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$n",info.Name);c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$s",info.LastWriteTimeUtc.Ticks);
+            bool changed=c.ExecuteNonQuery()>0;tx.Commit();return changed;
+        }finally{writer.Release();}
+    }
+    List<Hit> SearchFolderNames(string text,string? root,CancellationToken token,SearchQuery? filter)
+    {
+        if(!foldersAvailable||filter?.Filters.Any(f=>f.Kind is "type" or "ext"||f.Kind.StartsWith("size-",StringComparison.Ordinal))==true)return [];
+        string? query=Queries.ToFts(text);if(query is null)return [];
+        using var db=Open();RegisterStructuredFilter(db,filter);using var c=db.CreateCommand();
+        db.CreateFunction<string,int>("scout_name_score",name=>DocumentNameRanking.Score(name,text));
+        c.CommandText="SELECT f.name,f.path,f.root FROM folder_search JOIN catalog_folders f ON f.id=folder_search.rowid WHERE folder_search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,0)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM folder_search WHERE folder_search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+        c.Parameters.AddWithValue("$q","{name path} : ("+query+")");c.Parameters.AddWithValue("$name","name : ("+query+")");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
+        using var cancel=token.Register(c.Cancel);using var rows=c.ExecuteReader();var hits=new List<Hit>();
+        while(hits.Count<80&&rows.Read())
+        {
+            token.ThrowIfCancellationRequested();string path=rows.GetString(1),selected=rows.GetString(2);
+            if(filter?.Matches(path)==false||!CanAccessDirectory(path,selected))continue;
+            hits.Add(new(rows.GetString(0),path,Path.GetFileName(selected),"","Carpeta"));
+        }
+        return hits;
+    }
+    List<Hit> MergeFolderNames(List<Hit> files,string text,string? root,CancellationToken token,SearchQuery? filter)
+        =>files.Concat(SearchFolderNames(text,root,token,filter)).Select((hit,index)=>(hit,index))
+            .OrderByDescending(x=>Ranking.Normalize(x.hit.Title)==Ranking.Normalize(text.Trim()))
+            .ThenByDescending(x=>DocumentNameRanking.Exact(x.hit.Title,text))
+            .ThenByDescending(x=>DocumentNameRanking.Score(x.hit.Title,text)).ThenBy(x=>x.index)
+            .Take(80).Select(x=>x.hit).ToList();
+    void CompleteFolderScan(SqliteConnection db,string root,bool complete)
+    {
+        using var c=db.CreateCommand();c.CommandText="INSERT INTO catalog_folder_coverage VALUES($r,$c) ON CONFLICT(root) DO UPDATE SET complete=excluded.complete";
+        c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$c",complete?1:0);c.ExecuteNonQuery();
+    }
+    void PruneFolders(SqliteConnection db,string root,HashSet<string> seen,CancellationToken token)
+    {
+        string after="";
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();var page=new List<string>();using(var c=db.CreateCommand())
+            {c.CommandText="SELECT path FROM catalog_folders WHERE root=$r AND path>$after COLLATE NOCASE ORDER BY path COLLATE NOCASE LIMIT 128";c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$after",after);using var rows=c.ExecuteReader();while(rows.Read())page.Add(rows.GetString(0));}
+            if(page.Count==0)return;after=page[^1];
+            writer.Wait(token);try
+            {
+                using var tx=db.BeginTransaction();
+                foreach(var path in page)
+                {
+                    token.ThrowIfCancellationRequested();if(seen.Contains(path)||Directory.Exists(path)&&!Excluded(path,root))continue;
+                    using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();
+                }
+                if(!Directory.Exists(root))return;tx.Commit();
+            }finally{writer.Release();}
+            if(page.Count<128)return;
+        }
+    }
+}

@@ -58,7 +58,7 @@ public static class MftDiscovery
                     if((item.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.Offline))!=0)continue;
                     var path=Path.Combine(parent.Path,item.Name);
                     if((item.Attributes&FileAttributes.Directory)!=0)queue.Enqueue((item.File,path));
-                    else if(result.Count<100_000)result.Add(path);
+                    if(result.Count<100_000)result.Add(path);
                 }
             }
             report=$"Rust MFT: {records.Count} registros examinados, {result.Count} candidatos; reconciliación Win32 obligatoria";

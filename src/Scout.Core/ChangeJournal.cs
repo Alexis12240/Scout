@@ -40,12 +40,14 @@ public sealed partial class ChangeJournal : IAsyncDisposable
                 CREATE TABLE IF NOT EXISTS change_content_events(root TEXT COLLATE NOCASE,path TEXT COLLATE NOCASE,generation INTEGER NOT NULL,PRIMARY KEY(root,path));
                 CREATE TABLE IF NOT EXISTS change_gaps(root TEXT PRIMARY KEY COLLATE NOCASE,reason TEXT NOT NULL,generation INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS change_event_generation ON change_events(generation,root,path);
+                CREATE INDEX IF NOT EXISTS change_event_root_generation ON change_events(root,generation,path);
                 CREATE TABLE IF NOT EXISTS change_cursor(root TEXT PRIMARY KEY COLLATE NOCASE,confirmed INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS change_integrity_gaps(root TEXT PRIMARY KEY COLLATE NOCASE,generation INTEGER NOT NULL);
                 INSERT OR IGNORE INTO change_integrity_gaps(root,generation) SELECT root,generation FROM change_gaps WHERE reason NOT IN ('incremental-update-unverified','usn-namespace-change');
                 CREATE TABLE IF NOT EXISTS change_identity(id INTEGER PRIMARY KEY CHECK(id=1),identity TEXT NOT NULL);
                 INSERT OR IGNORE INTO change_identity VALUES(1,lower(hex(randomblob(16))));
                 CREATE TABLE IF NOT EXISTS ntfs_cursor(volume TEXT PRIMARY KEY COLLATE NOCASE,journal TEXT NOT NULL,next_usn INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS change_dispatch_cursor(scope TEXT PRIMARY KEY,generation INTEGER NOT NULL);
                 """;c.ExecuteNonQuery();
             c.CommandText="PRAGMA table_info(change_integrity_gaps)";bool domain=false;using(var r=c.ExecuteReader())while(r.Read())domain|=r.GetString(1)=="revision_domain_changed";
             if(!domain){c.CommandText="ALTER TABLE change_integrity_gaps ADD COLUMN revision_domain_changed INTEGER NOT NULL DEFAULT 0";c.ExecuteNonQuery();}

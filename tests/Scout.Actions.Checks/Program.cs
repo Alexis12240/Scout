@@ -29,6 +29,10 @@ foreach(string query in new[]{"configurar lupa","ajustes de lupa","magnifier set
     Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id=="win:magnifier","explicit settings intent remains separate from launching Magnifier: "+query);
 Check(LauncherSelection.Commands("lupa","Todo",false,activity,new Dictionary<string,int>{{"cmd:win:magnifier",999}}).First().Id=="magnifier","prior settings usage cannot outrank an exact tool request");
 Check(LauncherSelection.Commands("device manager","Archivos",false,activity,uses).Count==0,"file-only mode does not become a system-tool invocation");
+foreach(string query in new[]{"device man","administrador de dis","magnifi","lupa"})
+    Check(WindowsSystemCommands.IsToolQuery(query),"unfinished local utility name avoids model inference: "+query);
+foreach(string query in new[]{"device manager documentation","configurar lupa","no abrir administrador de dispositivos","devuelve mis archivos"})
+    Check(!WindowsSystemCommands.IsToolQuery(query),"prose/configuration does not become a utility prefix: "+query);
 Check(LauncherSelection.Commands("no abrir administrador de dispositivos","Todo",false,activity,uses).All(c=>c.Id!="device-manager"),"negated tool phrase does not turn into an execution intent");
 string system=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-system-fixture")),local=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-local-fixture"));
 Check(WindowsSystemCommands.TryCreateLaunch("device-manager",system,local,out var device)

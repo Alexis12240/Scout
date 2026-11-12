@@ -35,7 +35,7 @@ internal static class Program
         var controls=Walk(content).OfType<Control>().ToArray();
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&page.NativeRuntimePath==settings.SemanticNativeRuntimePath&&page.NativeModelPath==settings.SemanticNativeModelPath,"Appearance editing preserves native backend, device and artifact paths");
         var backendChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Motor");
-        page.SetEngineBusy(true);Check(!backendChoice.IsEnabled,"Active semantic work disables backend selection");page.SetEngineBusy(false);
+        page.SetEngineBusy(true);Check(backendChoice.IsEnabled&&backendChoice.ToolTip?.ToString()?.Contains("guardar este cambio ahora")==true,"Active semantic work permits saving a backend choice for later tasks");Check(controls.OfType<ComboBox>().Where(c=>AutomationProperties.GetName(c) is "Alcance del siguiente plan" or "Procesamiento").All(c=>c.IsEnabled),"Scope and processing stay editable while semantic work is active");page.SetEngineBusy(false);
         var referenceChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Dispositivo FP32");
         Check(!referenceChoice.IsEnabled&&referenceChoice.ToolTip?.ToString()?.Contains("PyTorch FP32")==true&&ToolTipService.GetShowOnDisabled(referenceChoice),"Inactive engine control explains its dependency even while disabled");
         page.Backend="Pytorch";page.NativeDevice="CPU";page.RestoreEngineSettings(settings);
@@ -49,6 +49,7 @@ internal static class Program
         page.SetSaveStatus(true);Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="✓ Guardado"),"Host confirms durable save");
         page.SetSaveStatus(false,"Disco no disponible");Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="No se pudo guardar"&&Equals(t.ToolTip,"Disco no disponible")),"Save failure remains visible with its reason");
         Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Disco no disponible"&&t.Visibility==Visibility.Visible)&&!page.GoBack(),"Save failure has a visible reason while keeping navigation available");
+        page.SetSavedForNextTasks();Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="✓ Guardado · próximas tareas")&&Walk(content).OfType<Button>().Single(b=>Equals(b.Content,"Reintentar")).Visibility==Visibility.Collapsed,"Deferred application confirms durable save without an error or retry action");
         page.SetApplyError("Reinicio requerido");Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Guardado · aplicación pendiente"),"Persisted setting with runtime failure is distinct from a failed write");
         page.SetSaveStatus(true);
         bool savedAnimations=settings.UseAnimations;

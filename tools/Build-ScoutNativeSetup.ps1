@@ -1,6 +1,6 @@
 param(
     [string]$OutputDirectory,
-    [string]$Version='0.12.2-alpha.20261112',
+    [string]$Version='0.12.4-alpha.20261112',
     [switch]$FrameworkDependent,
     [string]$NativeLibrary,
     [string]$RuntimeBundle,

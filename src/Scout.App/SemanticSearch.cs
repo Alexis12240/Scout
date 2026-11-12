@@ -308,6 +308,8 @@ public partial class MainWindow
         await semanticQueryGate.WaitAsync(caller);
         using var cancellation=CancellationTokenSource.CreateLinkedTokenSource(caller);
         using var engineScope=engineContext.Begin(SemanticEngineOperation.Query,ConfiguredEngineOptions);
+        var queryMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
+        string queryScope=settings.SemanticScope;
         queryCancellation=cancellation;var token=cancellation.Token;queryBusy=true;UpdateStatus();
         try
         {
@@ -333,7 +335,7 @@ public partial class MainWindow
             Stage("embedding");semanticQueryEncodeMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var eligibility=await Task.Run(()=>store.CreateSemanticEligibility(token),token);Stage("eligibility");
             ReportRelocation(await Task.Run(()=>vectorStore.RelocateExactMoves(store,profile,info.Dimension,token),token));Stage("relocation");
-            var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
+            var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
             var current=await Task.Run(()=>vectorStore.CurrentPaths(live.Values,profile),token);
             Stage("current");var hits=await Task.Run(()=>vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:100,canAdmit:eligibility.CanAdmit),token);Stage("text_search");
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
@@ -360,7 +362,7 @@ public partial class MainWindow
             // multimodal contract. The asymmetric document-search prompt is a
             // different query representation and must not be reused here.
             var mediaVector=vector;
-            if(CurrentEngineOptions.Native&&settings.Media.NativeMultimodalEnabled)
+            if(CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled)
             {
                 string mediaKey=profile+"\nmedia-similarity-v1\n"+query;
                 if(!recentQueryVectors.TryGetValue(mediaKey,out mediaVector))
@@ -371,12 +373,12 @@ public partial class MainWindow
                 }
             }
             long repairVersion=mediaRepairVersion;
-            Stage("media_embedding");var mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,MediaQuery.WantsAudio(query),vector,queryPlan),token);Stage("media_search");
+            Stage("media_embedding");var mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan),token);Stage("media_search");
             hits=MediaQuery.Interleave(hits,mediaHits);
             token.ThrowIfCancellationRequested();
-            if(session is {IsCurrent:true}&&CurrentEngineOptions.Native&&settings.Media.NativeMultimodalEnabled&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
+            if(session is {IsCurrent:true}&&CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
                 semanticViewRefresh=new(session,new SavedSemanticQuery(new(query,root,queryPlan),profile,info.Dimension,vector,
-                    NativeMediaProfile(profile,settings.Media,replayTools),mediaVector),vectorStore,CurrentEngineOptions.Key,
+                    NativeMediaProfile(profile,queryMedia,replayTools),mediaVector),vectorStore,CurrentEngineOptions.Key,
                     QueryBox.Text.Trim(),mode,RootFilter.SelectedIndex,repairVersion,legacyPath,legacyProfile);
             semanticQueryScanMs=watch.Elapsed.TotalMilliseconds;
             var cacheState=vectorStore.SearchCacheState;semanticSnapshotBytes=cacheState.SnapshotBytes;semanticSnapshotBuilds=cacheState.SnapshotBuilds;semanticSnapshotHits=cacheState.CacheHits;semanticSnapshotRefreshes=vectorStore.SearchSnapshotRefreshes;

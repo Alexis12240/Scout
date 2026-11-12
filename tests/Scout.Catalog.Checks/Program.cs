@@ -7,6 +7,9 @@ async Task Reject<T>(Task task, string name) where T : Exception
 string rootA = Path.GetFullPath("catalog-A"), rootB = Path.GetFullPath("catalog-B");
 TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+await CatalogProgressChecks.RunAsync(Check);
+if(args.Contains("--progress-only")){Console.WriteLine($"Catalog progress checks passed: {checks}");return;}
+
 // Metadata must publish while discovery is blocked in extraction; bounded queue
 // rejection must preserve an explicit retry signal rather than silently dropping.
 {
@@ -246,6 +249,10 @@ sealed class Clock : TimeProvider
 }
 sealed class Fake : ICatalogBackend
 {
+    public Func<CancellationToken,Task<bool>> Extraction = _=>Task.FromResult(false);
+    public Task<bool> ContinueExtractionAsync(CancellationToken token)=>Extraction(token);
+    public Func<IReadOnlyList<string>,CancellationToken,Task<IReadOnlyList<CatalogPathReceipt>>> Verified = (_,_)=>Task.FromResult<IReadOnlyList<CatalogPathReceipt>>([]);
+    public Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token,IReadOnlySet<string>? contentChanges=null)=>Verified(paths,token);
     public Func<CancellationToken,Task<bool>> Hash = _=>Task.FromResult(false);
     public Task<bool> ContinueContentHashAsync(CancellationToken token)=>Hash(token);
     public Func<IReadOnlyList<string>, IProgress<IndexProgress>?, CancellationToken, Task> Scan = (_, _, _) => Task.CompletedTask;

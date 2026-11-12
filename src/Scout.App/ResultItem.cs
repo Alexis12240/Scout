@@ -38,7 +38,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     public ResultItem(Hit hit,string group,CommandSpec? command=null)
     {
         Hit=hit;Group=group;Command=command;
-        subtitle=command?.Category=="Scout"?"Scout · "+command.Detail:command?.Category ?? (hit.Kind=="Archivo" ? hit.Path : hit.Kind=="Web" ? "Google" : "");
+        subtitle=command?.Category=="Scout"?"Scout · "+command.Detail:command?.Category ?? (hit.Kind is "Archivo" or "Carpeta" ? hit.Path : hit.Kind=="Web" ? "Google" : "");
         if(hit.Media is not null)
         {
             int detail=hit.Preview.IndexOf(" · cobertura ",StringComparison.Ordinal);

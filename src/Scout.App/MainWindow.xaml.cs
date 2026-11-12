@@ -224,7 +224,7 @@ public partial class MainWindow : Window
         SearchCoordinator.SearchSession? searchSession=null;
         try
         {
-        semanticResultsVisible=false;semanticViewRefresh=null;
+        semanticResultsVisible=false;semanticViewRefresh=null;refreshCurrentDocuments=null;
         searchSession=searchCoordinator.Begin();searchRevision=searchSession.Revision;var token=searchSession.Token;
         var requested=System.Threading.Interlocked.Exchange(ref searchInputTimestamp,0L);
         var debounceMs=requested>0?System.Diagnostics.Stopwatch.GetElapsedTime(requested).TotalMilliseconds:0;
@@ -241,7 +241,7 @@ public partial class MainWindow : Window
         var hits=new List<ResultItem>();
         var calculation=selectedMode is "Todo" or "Sistema"?QuickCalculator.Evaluate(query):QuickCalculator.Evaluate(null);
         if(CreateQuickCalculationItem(calculation) is {} calculationItem)hits.Add(calculationItem);
-        bool localUtility=calculation.IsExpression||!queryPlan.HasFilters&&WindowsSystemCommands.ExactIntent(query) is not null;
+        bool localUtility=calculation.IsExpression||!queryPlan.HasFilters&&WindowsSystemCommands.IsToolQuery(query);
         if(selectedMode is "Todo" or "Favoritos")
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
@@ -283,9 +283,9 @@ public partial class MainWindow : Window
                     if(!searchSession.IsCurrent)return;
                     void Documents(IEnumerable<Hit> documents)
                     {
-                        hits.RemoveAll(h=>h.Hit.Kind=="Archivo");
+                        hits.RemoveAll(h=>h.Hit.Kind is "Archivo" or "Carpeta");
                         hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?"Audio y video":"Coincidencias de texto":"Documentos")));
-                        if(hits.Any(h=>h.Hit.Kind=="Archivo"))searchLocalFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;
+                        if(hits.Any(h=>h.Hit.Kind is "Archivo" or "Carpeta"))searchLocalFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
                     {
@@ -298,13 +298,16 @@ public partial class MainWindow : Window
                         });
                         if(Dispatcher.CheckAccess())Apply();else Dispatcher.BeginInvoke(new Action(Apply));
                     }
+                    var documentRequest=new SearchDocumentRequest(query,root,queryPlan,background);
+                    var documentSources=new WindowSearchSources(this,searchSession);
                     var documents=await searchCoordinator.SearchDocumentsAsync(searchSession,
-                        new SearchDocumentRequest(query,root,queryPlan,background),new WindowSearchSources(this,searchSession),
+                        documentRequest,documentSources,
                         new SearchDocumentOptions(settings.SemanticEnabled&&!localUtility,hits.Any(h=>h.Hit.Kind=="App"||h.Command is not null),TimeSpan.FromMilliseconds(300)),Progress);
                     if(!searchSession.IsCurrent)return;
                     var personalized=await ApplyQueryAffinityAsync(query,documents.Documents,token);
                     if(!searchSession.IsCurrent)return;
                     Documents(personalized);semanticResultsVisible=documents.Semantic;
+                    RegisterDocumentRefresh(searchSession,documentRequest,documentSources,documents.Semantic,updated=>{Documents(updated);PublishResults(hits,selectedMode,query);});
                     if(documents.Semantic)RegisterSemanticViewRefresh(searchSession,false,updated=>
                     {Documents(updated);semanticResultsVisible=true;PublishResults(hits,selectedMode,query);});
                     if(documents.SemanticError is {} semanticFailure)
@@ -317,7 +320,7 @@ public partial class MainWindow : Window
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
-        observationCandidates=hits.Count(h=>h.Hit.Kind=="Archivo");observationOutcome=SearchOutcome.Completed;
+        observationCandidates=hits.Count(h=>h.Hit.Kind is "Archivo" or "Carpeta");observationOutcome=SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
         catch { observationOutcome=SearchOutcome.Failed;throw; }
@@ -414,11 +417,13 @@ public partial class MainWindow : Window
     {if(exiting)return;Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
     async Task RefreshIndexedResults()
     {
-        bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!semanticResultsVisible&&!searchTimer.IsEnabled&&(mode is "Todo" or "Archivos");
-        if(exiting||!IsVisible||compact||actionPanelOpen||internalPageOpen||webVisible||previewOpen||queryBusy||semanticResultsVisible||mode is not ("Todo" or "Archivos")){backgroundResultsPending=false;return;}
+        bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!searchTimer.IsEnabled&&(mode is "Todo" or "Archivos");
+        if(exiting||!IsVisible||compact||actionPanelOpen||internalPageOpen||webVisible||previewOpen||mode is not ("Todo" or "Archivos")){backgroundResultsPending=false;return;}
         backgroundResultsPending=true;if(backgroundResultsRunning||!CanRefresh())return;
         backgroundResultsRunning=true;
-        try{while(backgroundResultsPending&&CanRefresh()){backgroundResultsPending=false;await RefreshResults(background:true);}}
+        try{while(backgroundResultsPending&&CanRefresh()){backgroundResultsPending=false;if(refreshCurrentDocuments is not {} refresh||!await refresh())await RefreshResults(background:true);}}
+        catch(OperationCanceledException){}
+        catch(Exception ex){changeJournalError="Resultados pendientes: "+ex.Message;}
         finally{backgroundResultsRunning=false;}
     }
     Task IndexNow()=>backendActivities.RunAsync(IndexNowCore);
@@ -509,6 +514,8 @@ public partial class MainWindow : Window
         {
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
+            if(item.Hit.Kind=="Carpeta"&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path))))
+            {Notify("Esta carpeta ya no está disponible o está fuera de las carpetas permitidas.");return;}
             if(item.Hit.Kind=="Archivo"&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Hit.Path))))
             {Notify("Este archivo ya no está disponible o está fuera de las carpetas permitidas.");return;}
             if(item.Hit.Path.StartsWith("cmd:")&&item.Command is null){Notify("Este comando ya no está disponible.");return;}

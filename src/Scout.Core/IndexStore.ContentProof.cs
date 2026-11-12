@@ -14,7 +14,9 @@ public sealed partial class IndexStore
             var result=await Task.Run(()=>{var files=MftDiscovery.Seed(root,token,out var report,WorkGraphPath+".mft.sqlite");return(Files:files,Report:report);},token).ConfigureAwait(false);
             candidates.AddRange(result.Files);reports.Add(result.Report);
         }
-        if (candidates.Count > 0) await UpdatePathsAsync(candidates, selectedRoots ?? roots, token).ConfigureAwait(false);
+        // Scoped MFT already enumerates descendants. Publish its file/folder
+        // candidates without recursively scanning every directory again.
+        if (candidates.Count > 0) await UpdateMetadataPathsAsync(candidates, selectedRoots ?? roots,false, token).ConfigureAwait(false);
         DiscoveryReport = string.Join("; ", reports);
     }
 

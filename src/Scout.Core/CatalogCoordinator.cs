@@ -25,9 +25,9 @@ public sealed class CatalogScopeChangedException() : OperationCanceledException(
 public sealed class CatalogQueueFullException() : InvalidOperationException("La cola del catálogo está llena; conserva el cambio para reconciliarlo.");
 
 /// <summary>
-/// Owns bounded discovery and metadata mailboxes. Metadata does not wait for a long
-/// scan/extraction. A root change cancels the old scope and waits for its physical
-/// drain before either lane can mutate the store with a new access-root snapshot.
+/// Owns bounded discovery, metadata and derived-work mailboxes. Discovery and
+/// metadata do not queue behind a slow parser/hash. A root change cancels the old
+/// scope and waits for every lane's physical drain before changing access policy.
 /// The existing backend owns identities, transactions, native cursors and fallback.
 /// </summary>
 public sealed class CatalogCoordinator : IAsyncDisposable
@@ -35,8 +35,8 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     readonly object gate = new();
     readonly ICatalogBackend backend;
     readonly NtfsChangePump nativeChanges;
-    readonly Channel<Request> discovery, metadata;
-    readonly Task discoveryLoop, metadataLoop;
+    readonly Channel<Request> discovery, metadata, derived;
+    readonly Task discoveryLoop, metadataLoop, derivedLoop;
     readonly TimeProvider clock;
     readonly Func<int> discoveryDelay;
     readonly CancellationTokenSource lifetime = new();
@@ -58,9 +58,10 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         this.discoveryDelay = discoveryDelay ?? (() => ResourceGovernor.Process.Policy.DelayMilliseconds);
         Channel<Request> Mailbox() => Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity)
         { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait, AllowSynchronousContinuations = false });
-        discovery = Mailbox(); metadata = Mailbox();
+        discovery = Mailbox(); metadata = Mailbox(); derived=Mailbox();
         discoveryLoop = Task.Run(() => RunAsync(discovery.Reader));
         metadataLoop = Task.Run(() => RunAsync(metadata.Reader));
+        derivedLoop = Task.Run(() => RunAsync(derived.Reader));
     }
 
     public CatalogCoordinator(IndexStore store, int capacity = 64, PdfTextCoordinator? pdfText=null) : this(new StoreBackend(store,pdfText), capacity) { }
@@ -222,7 +223,9 @@ public sealed class CatalogCoordinator : IAsyncDisposable
             retired = SelectScope(roots);
             request = new(operation, scope!, paths, progress, token, maintenance, journal,changeResult,force);
             scope!.Pending++;
-            accepted = (operation is Operation.Update or Operation.ApplyChanges or Operation.PollChanges or Operation.RetryNative or Operation.InitializeSession ? metadata : discovery).Writer.TryWrite(request);
+            var lane=operation is Operation.Update or Operation.ApplyChanges or Operation.PollChanges or Operation.RetryNative or Operation.InitializeSession ? metadata
+                :operation is Operation.ContinueExtraction or Operation.ContinueContentHash or Operation.ContinuePdfText?derived:discovery;
+            accepted = lane.Writer.TryWrite(request);
             if (accepted) queued++;
             else { rejected++; scope.Finished(); }
         }
@@ -270,7 +273,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         break;
                     case Operation.ApplyChanges:
                         await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph).ConfigureAwait(false);
-                        var before=await request.Journal!.SnapshotAsync(512,request.Scope.Roots).ConfigureAwait(false);
+                        var before=await request.Journal!.IncrementalSnapshotAsync(512,request.Scope.Roots,token).ConfigureAwait(false);
                         var paths=before.Events.Select(e=>e.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                         var receipts=paths.Length==0?Array.Empty<CatalogPathReceipt>():await backend.UpdateVerifiedPathsAsync(paths,request.Scope.Roots,token,before.Events.Where(e=>e.ContentChanged).Select(e=>e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
                         var verified=receipts.Where(r=>r.Confirmed).Select(r=>r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -280,7 +283,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         var after=await request.Journal.SnapshotAsync(512,request.Scope.Roots).ConfigureAwait(false);
                         var evidence=await backend.EvidenceAsync(request.Scope.Roots,token).ConfigureAwait(false);
                         var refresh=request.Scope.Refresh.Decide(request.Scope.Roots,nativeChanges.Health,after,evidence,request.Force);
-                        request.ChangeResult?.Invoke(new(before.Events.Count(e=>receipts.Any(r=>r.Confirmed&&r.Changed&&r.Path.Equals(e.Path,StringComparison.OrdinalIgnoreCase))),after,refresh));
+                        request.ChangeResult?.Invoke(new(before.Events.Count(e=>receipts.Any(r=>r.Changed&&r.Path.Equals(e.Path,StringComparison.OrdinalIgnoreCase))),after,refresh));
                         break;
                     case Operation.ContinueExtraction:
                         result=await backend.ContinueExtractionAsync(token).ConfigureAwait(false);break;
@@ -373,8 +376,8 @@ public sealed class CatalogCoordinator : IAsyncDisposable
             closing = true;
             retired = scope;
             retired?.Retire();
-            discovery.Writer.TryComplete(); metadata.Writer.TryComplete();
-            result = drain = Task.WhenAll(discoveryLoop, metadataLoop, retired?.Drain ?? Task.CompletedTask);
+            discovery.Writer.TryComplete(); metadata.Writer.TryComplete(); derived.Writer.TryComplete();
+            result = drain = Task.WhenAll(discoveryLoop, metadataLoop, derivedLoop, retired?.Drain ?? Task.CompletedTask);
         }
         Cancel(lifetime);
         if (retired is not null) RetireScope(retired);

@@ -11,7 +11,7 @@ public sealed partial class IndexStore
         var changedContent=contentChanges?.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var old=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         var existed=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
-        await UpdateMetadataPathsAsync(captured,selected,false,token,path=>{old[path]=IsObservedPathCurrent(path);existed[path]=CatalogPathExists(path);}).ConfigureAwait(false);
+        await UpdateMetadataPathsAsync(captured,selected,false,token,path=>{old[path]=IsObservedPathCurrent(path)||IsObservedFolderCurrent(path);existed[path]=CatalogPathExists(path)||FolderCatalogPathExists(path);}).ConfigureAwait(false);
         return await Task.Run<IReadOnlyList<CatalogPathReceipt>>(async()=>
         {
             var results=new List<CatalogPathReceipt>();var invalidated=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -40,13 +40,16 @@ public sealed partial class IndexStore
                             }
                             else if(!Directory.Exists(path)&&Directory.Exists(root)&&ConfirmedMissing(path))
                             {
-                                using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE";
+                                using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT (SELECT count(*) FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE)+(SELECT count(*) FROM catalog_folders WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE)";
                                 c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+Path.DirectorySeparatorChar);confirmed=Convert.ToInt64(c.ExecuteScalar())==0;
                             }
                         }
                     }
                     catch(Exception e)when(e is IOException or UnauthorizedAccessException){confirmed=false;}
-                    results.Add(new(path,confirmed,confirmed&&root is not null&&!Excluded(path,root)&&(invalidated.Contains(path)||!old[path]&&(File.Exists(path)||existed[path]))));
+                    bool folderPublished=!old.GetValueOrDefault(path)&&IsObservedFolderCurrent(path);
+                    // A directory name is publishable immediately, but its event
+                    // remains unconfirmed until descendants are reconciled.
+                    results.Add(new(path,confirmed,root is not null&&!Excluded(path,root)&&(folderPublished||confirmed&&(invalidated.Contains(path)||!old[path]&&(File.Exists(path)||existed[path])))));
                 }
             }
             return results;

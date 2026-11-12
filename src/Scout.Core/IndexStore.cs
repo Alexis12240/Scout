@@ -80,7 +80,7 @@ public sealed partial class IndexStore
         IssueReportPath=System.IO.Path.GetFullPath(database)+".issues.jsonl";
         if(!readOnly)Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(database))!);
         connectionString = new SqliteConnectionStringBuilder { DataSource = database, ForeignKeys = true, DefaultTimeout = 10, Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate }.ToString();
-        if(readOnly)return;
+        if(readOnly){using var existing=Open();foldersAvailable=HasFolderSchema(existing);return;}
         using var db = Open();
         using var command = db.CreateCommand();
         command.CommandText = """
@@ -136,7 +136,7 @@ public sealed partial class IndexStore
         EnsureBodyMetadata(db);
         using(var history=db.CreateCommand()){history.CommandText="CREATE TABLE IF NOT EXISTS catalog_body_history(revision_id TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL,body_version INTEGER NOT NULL,content_epoch INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(revision_id,path))";history.ExecuteNonQuery();}
         using(var index=db.CreateCommand()){index.CommandText="CREATE INDEX IF NOT EXISTS files_extension ON files(extension COLLATE NOCASE,name)";index.ExecuteNonQuery();}
-        FileCatalog.Migrate(db);InitializeIntegrityRecovery(db);
+        FileCatalog.Migrate(db);InitializeIntegrityRecovery(db);InitializeFolders(db);
         InitializeRepairAttempts(db);
         bool hasMedia=false;
         using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(catalog_extraction)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="media_json")hasMedia=true;}
@@ -237,7 +237,7 @@ public sealed partial class IndexStore
             if(DocumentNameRanking.Exact(hit.Title,text)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
             else if(repeated.Count<80)repeated.Add(hit);
         }
-        hits.AddRange(repeated.Take(80-hits.Count));return hits;
+        hits.AddRange(repeated.Take(80-hits.Count));return MergeFolderNames(hits,text,root,token,filter);
     }
     // Content is its own ranked retrieval source. A name/path hit must not
     // consume the document budget before the content source gets a chance.
@@ -420,7 +420,9 @@ public sealed partial class IndexStore
                             }
                             else if(Directory.Exists(path))
                             {
-                                if(!descend||(File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
+                                if((File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
+                                WriteFolderMetadata(db,path,root,token);
+                                if(!descend)continue;
                                 // Keep only one live enumerator per depth, rather than
                                 // enqueueing an entire directory before yielding.
                                 pending.Push(Directory.EnumerateFileSystemEntries(path).GetEnumerator());
@@ -428,7 +430,7 @@ public sealed partial class IndexStore
                             else
                             {
                                 if(!Directory.Exists(root)||!ConfirmedMissing(path))continue;
-                                writer.Wait(token);try{using var tx=db.BeginTransaction();FileCatalog.MarkMissing(db,tx,path);using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE";c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+System.IO.Path.DirectorySeparatorChar);c.ExecuteNonQuery();tx.Commit();}finally{writer.Release();}
+                                writer.Wait(token);try{using var tx=db.BeginTransaction();FileCatalog.MarkMissing(db,tx,path);using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE; DELETE FROM catalog_folders WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE";c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+System.IO.Path.DirectorySeparatorChar);c.ExecuteNonQuery();tx.Commit();}finally{writer.Release();}
                             }
                         }
                         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){ /* Durable event/reconciliation retains unverifiable paths. */ }
@@ -463,6 +465,7 @@ public sealed partial class IndexStore
         try
         {
             using var tx=db.BeginTransaction();
+            using(var folder=db.CreateCommand()){folder.Transaction=tx;folder.CommandText="DELETE FROM catalog_folders WHERE path=$p";folder.Parameters.AddWithValue("$p",path);folder.ExecuteNonQuery();}
             var replaced=FileCatalog.Observe(db,tx,path,root,stamp,bytes,native);
             using var c=db.CreateCommand();c.Transaction=tx;
             c.CommandText="""
@@ -585,7 +588,7 @@ public sealed partial class IndexStore
             token.ThrowIfCancellationRequested();
             if(!Directory.Exists(root)){errors++;ScanIssue(root,"carpeta no disponible","La raíz no está disponible; se conserva su índice.");writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",1);}finally{writer.Release();}continue;}
             var rootErrors=metadataErrors;
-            writer.Wait(token);try{FileCatalog.ScanState(db,root,"running",0);}finally{writer.Release();}
+            writer.Wait(token);try{FileCatalog.ScanState(db,root,"running",0);CompleteFolderScan(db,root,false);}finally{writer.Release();}
             var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var failed=new List<string>();var directories=new Stack<string>();directories.Push(root);
             // Seed a new catalog or resume an unfinished scoped MFT cursor.
             // Hints never authorize deletion or bypass content access checks.
@@ -596,7 +599,7 @@ public sealed partial class IndexStore
                 {
                     RotateDiscovery();token.ThrowIfCancellationRequested();
                     if(Excluded(path,root)||roots.Any(other=>!other.Equals(root,StringComparison.OrdinalIgnoreCase)&&Inside(path,other)))continue;
-                    try { var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;if(WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token))updated++; }
+                    try { var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;if((info.Attributes&FileAttributes.Directory)!=0){WriteFolderMetadata(db,path,root,token);}else if(WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token))updated++; }
                     catch(Exception error) when(error is IOException or UnauthorizedAccessException){/* Win32 sweep retries; a seed cannot prove absence. */}
                 }
                 if(seeds.Count>0)progress?.Report(new(scanned,updated,errors,"Nombres MFT disponibles",scanned,knownTotal,true));
@@ -604,6 +607,11 @@ public sealed partial class IndexStore
             while(directories.TryPop(out var directory))
             {
                 RotateDiscovery();token.ThrowIfCancellationRequested();if(Excluded(directory,root)||(!directory.Equals(root,StringComparison.OrdinalIgnoreCase)&&roots.Contains(directory,StringComparer.OrdinalIgnoreCase)))continue;
+                seen.Add(directory);
+                // Existing scan counters describe files/content; directories
+                // publish names without pretending they need extraction work.
+                try{WriteFolderMetadata(db,directory,root,token);}
+                catch(Exception ex)when(ex is not OperationCanceledException){errors++;metadataErrors++;ScanIssue(directory,"metadatos de carpeta",ex.Message);}
                 var entries=EnumerateCatalogEntries(directory,token,ex=>{failed.Add(directory);errors++;metadataErrors++;ScanIssue(directory,"enumeración",ex.Message);});
                 foreach(var path in entries)
                 {
@@ -672,7 +680,9 @@ public sealed partial class IndexStore
                 writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",metadataErrors-rootErrors);}finally{writer.Release();}
                 continue;
             }
-            writer.Wait(token);try{FileCatalog.ScanState(db,root,metadataErrors==rootErrors?"complete":"incomplete",metadataErrors-rootErrors);}finally{writer.Release();}
+            if(metadataErrors==rootErrors)PruneFolders(db,root,seen,token);
+            if(!Directory.Exists(root)){errors++;metadataErrors++;}
+            writer.Wait(token);try{FileCatalog.ScanState(db,root,metadataErrors==rootErrors?"complete":"incomplete",metadataErrors-rootErrors);CompleteFolderScan(db,root,metadataErrors==rootErrors);}finally{writer.Release();}
         }
         // Discovery is complete; drain content not handled by the bounded early batches.
         progress?.Report(new(scanned,updated,errors,"Nombres disponibles"));
@@ -684,6 +694,8 @@ public sealed partial class IndexStore
             using var c=db.CreateCommand();c.CommandText="SELECT DISTINCT root FROM files";
             var removed=new List<string>();using(var rows=c.ExecuteReader())while(rows.Read())if(!roots.Contains(rows.GetString(0),StringComparer.OrdinalIgnoreCase))removed.Add(rows.GetString(0));
             foreach(var root in removed){using var delete=db.CreateCommand();delete.CommandText="DELETE FROM files WHERE root=$r";delete.Parameters.AddWithValue("$r",root);delete.ExecuteNonQuery();}
+            using var folders=db.CreateCommand();folders.CommandText="SELECT DISTINCT root FROM catalog_folders";var staleRoots=new List<string>();using(var rows=folders.ExecuteReader())while(rows.Read())if(!roots.Contains(rows.GetString(0),StringComparer.OrdinalIgnoreCase))staleRoots.Add(rows.GetString(0));
+            foreach(var root in staleRoots){using var delete=db.CreateCommand();delete.CommandText="DELETE FROM catalog_folders WHERE root=$r; DELETE FROM catalog_folder_coverage WHERE root=$r";delete.Parameters.AddWithValue("$r",root);delete.ExecuteNonQuery();}
         }
         finally{writer.Release();}
         // Audit a bounded family page even when no parser work was needed. This

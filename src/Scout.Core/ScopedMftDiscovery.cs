@@ -51,7 +51,7 @@ internal static class ScopedMftDiscovery
             while(rows.Read()&&files.Count<100_000)
             {
                 var attrs=(FileAttributes)rows.GetInt64(2);if((attrs&(FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.Offline))!=0)continue;
-                string path=Path.Combine(parent.Path,rows.GetString(1));if((attrs&FileAttributes.Directory)!=0)queue.Enqueue((rows.GetString(0),path));else files.Add(path);
+                string path=Path.Combine(parent.Path,rows.GetString(1));if((attrs&FileAttributes.Directory)!=0)queue.Enqueue((rows.GetString(0),path));files.Add(path);
             }
         }
         report=$"MFT por servicio: {(complete?"exploración completada":"continuación guardada")} · cursor {next:X16} · {files.Count} candidatos; Win32 reconcilia";

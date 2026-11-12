@@ -128,9 +128,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         EnginePath("Ejecutable nativo","Vacío: detectar el runtime instalado. Si no está instalado, indica su ruta absoluta; la búsqueda de nombres y texto sigue disponible.",NativeRuntimePath,value=>NativeRuntimePath=value);
         EnginePath("Modelo nativo","Vacío: detectar el modelo GGUF Q8 instalado. No se descarga automáticamente; no es necesario para buscar nombres y texto.",NativeModelPath,value=>NativeModelPath=value);
         Row("Semántica","Rutas efectivas del motor","Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.","\uE945",nativePathStatus);
-        var referenceDevice=Choice("Semántica","Dispositivo FP32","Auto: NVIDIA con corriente, CPU en batería. CUDA fuerza NVIDIA. Para AMD elige el motor nativo experimental.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
-        var scopeChoice=Choice("Semántica","Alcance del siguiente plan","Documentos omite código y datos. Detén la tarea antes de cambiarlo.","\uE8B7",new[]{"Todo","Documentos"},Scope,value=>Scope=value);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
-        var modeChoice=Choice("Semántica","Procesamiento","Máximo rendimiento calibra los lotes de FP32. El nativo conserva su límite de tokens por entrada.","\uE945",new[]{"Economico","Equilibrado","Máximo rendimiento"},SemanticMode,value=>SemanticMode=value);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
+        var referenceDevice=Choice("Semántica","Dispositivo FP32","Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
+        var scopeChoice=Choice("Semántica","Alcance del siguiente plan","Documentos omite código y datos. Los cambios se guardan para las siguientes tareas.","\uE8B7",new[]{"Todo","Documentos"},Scope,value=>Scope=value);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
+        var modeChoice=Choice("Semántica","Procesamiento","Se aplica a las siguientes tareas. Máximo rendimiento calibra los lotes de FP32; llama.cpp conserva su límite de tokens por entrada.","\uE945",new[]{"Economico","Equilibrado","Máximo rendimiento"},SemanticMode,value=>SemanticMode=value);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
         Choice("Identidad","Color de Scout","Se aplica a la mascota, las ventanas, la bandeja y los accesos.","\uE790",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},BrandColor,value=>BrandColor=value);
         var mascot=new Image{Source=BrandArt.Vector(BrandColor),Width=56,Height=56,HorizontalAlignment=HorizontalAlignment.Right};Row("Identidad","Mascota de Scout","El mismo símbolo en toda la aplicación.","\uE734",mascot);
         updateMascot=()=>mascot.Source=BrandArt.Vector(BrandColor);
@@ -198,14 +198,21 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         SetSaveStatus(false,error);saveStatus.Text="Guardado · aplicación pendiente";retrySave.Visibility=Visibility.Collapsed;
     }
+    internal void SetSavedForNextTasks()
+    {
+        const string detail="Los cambios están guardados. El trabajo en curso conserva su configuración; las siguientes tareas usarán los nuevos ajustes.";
+        SetSaveStatus(true);saveStatus.Text="✓ Guardado · próximas tareas";saveStatus.ToolTip=detail;
+        saveError.Text=detail;saveError.Visibility=Visibility.Visible;
+        AutomationProperties.SetHelpText(saveStatus,detail);AutomationProperties.SetHelpText(saveError,detail);
+    }
     internal void SetEngineBusy(bool busy){engineBusy=busy;UpdateEngineAvailability();}
     void UpdateEngineAvailability()
     {
         foreach(var control in engineControls)
         {
             bool referenceInactive=ReferenceEquals(control,referenceDeviceChoice)&&Backend=="LlamaCpp";
-            control.IsEnabled=!engineBusy&&!referenceInactive;
-            control.ToolTip=engineBusy?"Detén la tarea o espera a que termine antes de cambiar el motor o su dispositivo.":referenceInactive?"Este ajuste sólo se usa con PyTorch FP32. El motor seleccionado usa Dispositivo del motor nativo.":engineTooltips.GetValueOrDefault(control);
+            control.IsEnabled=!referenceInactive;
+            control.ToolTip=referenceInactive?"Este ajuste sólo se usa con PyTorch FP32. El motor seleccionado usa Dispositivo del motor nativo.":engineBusy?"Puedes guardar este cambio ahora. El trabajo en curso conserva su configuración; las siguientes tareas usarán la nueva.":engineTooltips.GetValueOrDefault(control);
             ToolTipService.SetShowOnDisabled(control,true);
             AutomationProperties.SetHelpText(control,control.ToolTip?.ToString()??"");
         }

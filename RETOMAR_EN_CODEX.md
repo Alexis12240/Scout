@@ -1,4 +1,22 @@
-# Estado vigente — reparación del 12 de noviembre de 2026
+# Estado vigente — 0.12.4, guardado y carpetas
+
+Scout **0.12.4-alpha.20261112** está instalado y arrancó en el destino habitual.
+Corrige guardado durante tareas, carpetas y actualización de la vista. Consulta
+real al perfil encuentra ZoomIt carpeta primero, junto al ZIP y ejecutables:
+61,9 ms para nombres (no mide UI ni inferencia). Se conservó la cola de eventos.
+Ver [CORRECCIONES_GUARDADO_CARPETAS_2026-11-12](docs/CORRECCIONES_GUARDADO_CARPETAS_2026-11-12.md).
+Evidencia: `C:\Work\active\Scout\consolidacion-2026-10-28\reparacion-2026-11-12c`.
+Identidad: `a067390464264fff8eae6b629b83ea31`; 1796 archivos verificados.
+Bases, WAL y preferencias conservaron hashes durante instalación. Sólo un SHM
+cambió durante una consulta paralela propia; el informe documenta la verificación.
+No repetir ApplyRepair ni crear otro respaldo completo de bases/modelos.
+Se reutilizó `.evaluation/repair-0123`. La revisión automática bloqueó limpiar
+`published` y `payload`; siguen presentes. No intentar eludir ese bloqueo.
+Desinstalador registrado en Windows; conserva perfil/modelos/servicio NTFS externo.
+No hay detector/actualizador automático de versiones. Falta aceptación visual,
+reinicio y estabilidad prolongada. Las pruebas no cierran todo CORE01.
+
+## Antecedente — 0.12.2, primera reparación del 12 de noviembre
 
 Scout **0.12.2-alpha.20261112** está instalado en
 `C:\Users\alexis\AppData\Local\Programs\Scout`, con 1796 archivos verificados.

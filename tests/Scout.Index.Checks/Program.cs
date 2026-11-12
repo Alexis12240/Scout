@@ -2,6 +2,7 @@ using Scout.Core;
 using Microsoft.Data.Sqlite;
 using System.Diagnostics;
 if(args.Contains("--repair-empty")){await RepairAttemptChecks.Run();return;}
+if(args.Contains("--folders")){await FolderChecks.Run();return;}
 var temporary=Path.Combine(Path.GetTempPath(),"ScoutIncremental-"+Guid.NewGuid());Directory.CreateDirectory(temporary);
 var root=Path.Combine(temporary,"watched");Directory.CreateDirectory(root);var db=Path.Combine(temporary,"index.sqlite");int checks=0;
 void Check(bool condition,string message){if(!condition)throw new Exception(message);Console.WriteLine("PASS "+message);checks++;}
