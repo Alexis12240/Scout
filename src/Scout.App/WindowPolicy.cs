@@ -18,18 +18,9 @@ public partial class MainWindow
     }
     void ApplyStartup()
     {
-        using var run=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         string executable=Path.Combine(AppContext.BaseDirectory,"Scout.exe");
         string? profile=Scout.Core.ScoutSettings.UsesCustomDataDirectory?Scout.Core.ScoutSettings.DataDirectory:null;
-        var plan=ScoutStartupRegistration.Plan(run.GetValue("Scout"),settings.StartWithWindows,executable,profile,
-            settings.NtfsRuntimeAuthorizationAttempted);
-        switch(plan.Action)
-        {
-            case StartupRegistrationAction.Write:run.SetValue("Scout",plan.Command,Microsoft.Win32.RegistryValueKind.String);break;
-            case StartupRegistrationAction.Delete:run.DeleteValue("Scout",false);break;
-            case StartupRegistrationAction.Conflict:throw new InvalidOperationException(
-                "Se conservó otra entrada de inicio de Scout con un destino, perfil o argumentos distintos. Revisa esa entrada antes de cambiar el inicio automático.");
-        }
+        ScoutWindowsStartup.Apply(settings.StartWithWindows,executable,profile,settings.NtfsRuntimeAuthorizationAttempted);
     }
     void RestoreWindow()
     {

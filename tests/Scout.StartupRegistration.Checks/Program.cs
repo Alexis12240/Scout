@@ -62,4 +62,5 @@ catch(SetupIntegrationException error){failure=error;}
 Check(startupCalled&&failure is not null&&failure.Notice.English.Contains("shortcut only",StringComparison.Ordinal),"shortcut failure is reported after successful startup integration");
 await SetupIntegrationOperations.RunAsync(()=>Task.CompletedTask,null);
 Check(true,"no shortcut operation is invoked when the option is absent");
-Console.WriteLine($"{checks} startup-registration checks passed; no registry, shortcuts, profiles or processes were changed.");
+TaskContractChecks.Run(Check,executable,legacy,profile,args is ["--task-xml",var actualTaskXml]?actualTaskXml:null);
+Console.WriteLine($"{checks} startup-registration checks passed; no registry, tasks, shortcuts, profiles or processes were changed.");

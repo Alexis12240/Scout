@@ -91,6 +91,7 @@ internal static partial class Program
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);
+                if(command.Contains("--startup-receipts"))await RunStartupReceiptChecks(root);
                 if(command.Contains("--ui-freeze"))await RunSemanticUiIoChecks(window,store,root);
                 if(command.Contains("--ui-freeze"))await RunCacheUiChecks(window,root);
                 if(Environment.GetCommandLineArgs().Contains("--retrieval-lifetime"))await RunRetrievalLifetime(window,store,root);

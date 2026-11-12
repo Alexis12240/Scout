@@ -69,21 +69,12 @@ internal static class WindowsIntegration
     {
         await SetupIntegrationOperations.RunAsync(()=>Task.Run(()=>
         {
-            SetupPreferences.SaveSelection(SettingsPath,color,startWithWindows,ntfsAttempted);
-            using var run=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
             var known=new[]{Path.Combine(destination,"Scout.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native","Scout.exe")};
-            var plan=ScoutStartupRegistration.Plan(run.GetValue("Scout"),startWithWindows,Path.Combine(destination,"Scout.exe"),
-                ntfsAttempted:ntfsAttempted,recognizedExecutables:known);
-            switch(plan.Action)
-            {
-                case StartupRegistrationAction.Write:run.SetValue("Scout",plan.Command,RegistryValueKind.String);break;
-                case StartupRegistrationAction.Delete:run.DeleteValue("Scout",false);break;
-                case StartupRegistrationAction.Conflict:throw new SetupIntegrationException(
-                    "Se conservó una entrada de inicio personalizada llamada Scout. Su destino, perfil o argumentos requieren una transición explícita.",
-                    "A custom startup entry named Scout was preserved. Its destination, profile or arguments require an explicit transition.");
-            }
+            ScoutWindowsStartup.Apply(startWithWindows,Path.Combine(destination,"Scout.exe"),
+                ntfsAttempted:ntfsAttempted,recognizedExecutables:known,
+                persist:()=>SetupPreferences.SaveSelection(SettingsPath,color,startWithWindows,ntfsAttempted));
         }),shortcut?()=>CreateShortcutAsync(destination,ntfsAttempted):null);
     }
     internal static Task CreateShortcutAsync(string destination,bool ntfsAttempted,string desktopOverride=null)

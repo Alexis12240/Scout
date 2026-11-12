@@ -1,4 +1,20 @@
-# Estado vigente — 0.12.5, congelamientos
+# Estado vigente — 0.12.6, arranque de sesión
+
+Scout **0.12.6-alpha.20261112** instalado y ejecutándose desde la tarea real de
+Windows, sin apertura manual. Recibos started/window-loaded/local-index-ready;
+un solo proceso principal. Duplicado --background sale sin activar una ventana.
+El usuario pidió «Sólo Scout al iniciar»: Raycast Disabled, Scout tarea por SID
+Limited/InteractiveToken y prioridad normal; Run compatible conservado. App/Setup
+y desinstalador gestionan ambos registros con propiedad exacta y rollback.
+Ver [ARRANQUE_WINDOWS_2026-11-12](docs/ARRANQUE_WINDOWS_2026-11-12.md).
+Evidencias: `consolidacion-2026-10-28\inicio-2026-11-12` y `reparacion-2026-11-12e`
+bajo la raíz Scout. Identidad: `92d3114c0b044e77a04910c1a8517a19`; 1796 archivos
+verificados, 20 persistentes del perfil conservados. No repetir runners.
+Se reutilizó staging; no hay otro respaldo de bases/modelos. Los temporales
+bloqueados por revisión automática siguen protegidos. Falta próximo reinicio real;
+una prueba de tarea a demanda no se presenta como reinicio de Windows.
+
+## Antecedente — 0.12.5, congelamientos
 
 Scout **0.12.5-alpha.20261112** está instalado y arrancó. Se trasladaron escrituras
 y constructores SQLite fuera de WPF, se eliminó IO bajo el candado del dispatcher

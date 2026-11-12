@@ -26,10 +26,12 @@ public partial class MainWindow
             if(exiting)return;
             store=opened.Store;indexCount=opened.Count;indexReady=true;indexOpenMs=watch.Elapsed.TotalMilliseconds;
             indexPhase="Índice guardado disponible";UpdateStatus();
+            if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("local-index-ready");
         }
         catch(Exception ex)
         {
             startupError=ex.Message;indexPhase="No se pudo abrir el índice guardado";UpdateStatus();
+            if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("local-index-failed",ex.GetType().Name);
             if(!exiting)Notify("Las aplicaciones siguen disponibles. No se pudo abrir el índice: "+ex.Message);
         }
     }

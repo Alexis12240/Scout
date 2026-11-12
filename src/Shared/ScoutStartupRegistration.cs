@@ -24,10 +24,12 @@ internal static class ScoutStartupRegistration
     }
 
     internal static string CreateCommand(string executable,string? profile=null,bool ntfsAttempted=false)
+        =>Quote(NormalizePath(executable))+" "+CreateArguments(profile,ntfsAttempted);
+    internal static string CreateArguments(string? profile=null,bool ntfsAttempted=false)
     {
-        var result=new StringBuilder(Quote(NormalizePath(executable)));
-        if(profile is not null)result.Append(" --data-directory ").Append(Quote(NormalizePath(profile)));
-        result.Append(" --background");
+        var result=new StringBuilder();
+        if(profile is not null)result.Append("--data-directory ").Append(Quote(NormalizePath(profile))).Append(' ');
+        result.Append("--background");
         if(ntfsAttempted)result.Append(" --ntfs-preparation-attempted");
         return result.ToString();
     }

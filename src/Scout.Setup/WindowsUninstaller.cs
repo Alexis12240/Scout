@@ -106,8 +106,7 @@ internal static class WindowsUninstaller
     static void RemoveIntegration(string destination)
     {
         string executable=Path.Combine(destination,"Scout.exe");
-        using(var run=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true))
-            if(run?.GetValue("Scout") is string command&&ScoutStartupRegistration.IsOwnedCommand(command,new[]{executable}))run.DeleteValue("Scout",false);
+        ScoutWindowsStartup.RemoveOwned(executable);
         foreach(string directory in new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.Programs)})
         {
             NoLinks(directory);if(!Directory.Exists(directory))continue;
