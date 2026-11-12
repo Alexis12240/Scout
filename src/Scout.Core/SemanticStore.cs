@@ -69,7 +69,9 @@ public sealed partial class SemanticStore
     SearchSnapshot? searchSnapshot;
     long snapshotBuilds,snapshotHits;
     public (long SnapshotBuilds,long SnapshotBytes,long CacheHits) SearchCacheState
-    {get{searchGate.Wait();try{return(snapshotBuilds,searchSnapshot?.Bytes??0,snapshotHits);}finally{searchGate.Release();}}}
+        // Diagnostics must not wait behind an entire vector scan. The published
+        // snapshot is immutable; counters are telemetry, not a transaction fence.
+        =>(Interlocked.Read(ref snapshotBuilds),Volatile.Read(ref searchSnapshot)?.Bytes??0,Interlocked.Read(ref snapshotHits));
     public void ClearSearchCache(){searchGate.Wait();try{searchSnapshot=null;}finally{searchGate.Release();}}
     public SemanticSearchTiming? LastSearchTiming {get;private set;}
     public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}

@@ -22,23 +22,23 @@ public partial class MainWindow
         var result=await processor.RunAsync(doc,profile,options,lease,new TimelineExecution
         {
             Read=Read,State=()=>new(reader.CompletedSeconds,reader.Duration,reader.Coverage,reader.Detail),
-            Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=graphCheckpoint,
+            Wait=WaitForMediaTurn,CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),GraphCheckpoint=graphCheckpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await ReadyWorker(ct);
+                var session=await SemanticUiAsync(()=>ReadyWorker(ct));
                 var batch=await session.EmbedMedia(piece.Bytes,piece.Kind==InferenceMediaKind.Audio?NativeMediaKind.Audio:NativeMediaKind.Image,ct);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores temporal incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
-            Progress=activity=>
+            Progress=activity=>SemanticUi(()=>
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.EmbedMilliseconds;
                 if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;
                 semanticStatus=$"Multimedia · {doc.Title} · {activity.Start:F1} s · {activity.Channel}";UpdateStatus();
-            }
+            })
         },token);
         
-        semanticStatus=$"Multimedia · {doc.Title} · {100*result.Completed/result.Duration:F1}% · {result.Completed:F1}/{result.Duration:F1} s guardados";
-        UpdateStatus();return result.Complete;
+        SemanticUi(()=>{semanticStatus=$"Multimedia · {doc.Title} · {100*result.Completed/result.Duration:F1}% · {result.Completed:F1}/{result.Duration:F1} s guardados";
+        UpdateStatus();});return result.Complete;
     }
 }

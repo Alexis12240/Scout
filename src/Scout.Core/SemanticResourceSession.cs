@@ -1,17 +1,33 @@
 using System;
 using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
 namespace Scout.Core;
 
 public sealed class SemanticResourceSession : IAsyncDisposable
 {
     readonly SemanticSessionClock clock;
     readonly Timer timer;
+    readonly Channel<SemanticSessionSnapshot> snapshots=Channel.CreateBounded<SemanticSessionSnapshot>(new BoundedChannelOptions(1){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.DropOldest,AllowSynchronousContinuations=false});
+    readonly Task writer;
+    Exception? persistenceFailure;
     string? error;
     int flushing;
     public SemanticResourceBudget Budget {get;}
     public SemanticResourceSession(SemanticJobStore jobs)
     {
-        Budget=SemanticResourceBudget.FromEnvironment();clock=jobs.StartSession();
+        Budget=SemanticResourceBudget.FromEnvironment();
+        // Only immutable snapshots cross this mailbox. SQLite must never hold the
+        // clock gate used by WPF pause, power notifications and diagnostics.
+        clock=jobs.StartSession(save:snapshot=>snapshots.Writer.TryWrite(snapshot));
+        writer=Task.Run(async()=>
+        {
+            await foreach(var snapshot in snapshots.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try{jobs.SaveSession(snapshot);Volatile.Write(ref persistenceFailure,null);Volatile.Write(ref error,null);}
+                catch(Exception ex){Volatile.Write(ref persistenceFailure,ex);Volatile.Write(ref error,ex.Message);}
+            }
+        });
         timer=new Timer(_=>
         {
             if(Interlocked.Exchange(ref flushing,1)!=0)return;
@@ -27,5 +43,11 @@ public sealed class SemanticResourceSession : IAsyncDisposable
         var s=clock.Snapshot;
         return $"Sesión durable: calendario {s.CalendarMs/1000:F1} s · activo observado {s.ActiveMs/1000:F1} s · pausa {s.PausedMs/1000:F1} s · suspensión {s.SuspendedMs/1000:F1} s · espera de consulta/cola {s.QueueMs/1000:F1} s · sin observar {s.UnobservedMs/1000:F1} s · saltos de reloj {s.ClockAnomalies}\nPayloads máximos UTF-16: cuerpo {s.PeakBodyBytes:N0} bytes · lote {s.PeakBatchBytes:N0}/{Budget.BatchBytes:N0} bytes · vectores por lote {s.PeakVectorBytes:N0} bytes\nLímites: cuerpo {SemanticResourceBudget.MaxBodyBytes:N0} bytes · cuerpo + adelanto {SemanticResourceBudget.MaxReadAheadBytes:N0} bytes · {SemanticResourceBudget.MaxBatchInputs} inputs/lote · {SemanticResourceBudget.MaxCheckpointWriters} escritor; tokens exactos comprobados por backend nativo\nPersistencia de sesión: {(error is null?"cada 5 s y al cambiar estado":error)}";
     }
-    public async System.Threading.Tasks.ValueTask DisposeAsync(){await timer.DisposeAsync().ConfigureAwait(false);clock.Transition(SemanticSessionMode.Ended);}
+    public async ValueTask DisposeAsync()
+    {
+        await timer.DisposeAsync().ConfigureAwait(false);
+        clock.Transition(SemanticSessionMode.Ended);snapshots.Writer.TryComplete();
+        await writer.ConfigureAwait(false);
+        if(Volatile.Read(ref persistenceFailure) is {} failure)throw new InvalidOperationException("No se pudo guardar el cierre de sesión.",failure);
+    }
 }

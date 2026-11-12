@@ -20,7 +20,7 @@ static class CrossDomainChecks
                 graph.Enqueue(source,"observe");
                 return new(new(source+"/observe",source,"observe","fixture",priority,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),new()),route);
             }
-            using var dispatcher=new CrossDomainDispatcher(graph,Budget);
+            await using var dispatcher=new CrossDomainDispatcher(graph,Budget);
             var held=await dispatcher.EnterAsync(Work("held",WorkDispatchRoute.Text));
             var text=dispatcher.EnterAsync(Work("text",WorkDispatchRoute.Text));
             var extraction=dispatcher.EnterAsync(Work("extract",WorkDispatchRoute.Extraction,20));
@@ -61,7 +61,7 @@ static class CrossDomainChecks
                 check(actual is not null,"ordering turn introduces no second graph lease or resource reservation");
                 graph.Complete(actual!,"actual-work",()=>true);
             }
-            var fairClock=new Clock();using(var fair=new CrossDomainDispatcher(graph,Budget,clock:fairClock))
+            var fairClock=new Clock();await using(var fair=new CrossDomainDispatcher(graph,Budget,clock:fairClock))
             {
                 var heldModel=await fair.EnterAsync(Work("fair-held",WorkDispatchRoute.Text));
                 var lane=new DurableWorkDispatcher(graph);lane.Register("fair-a",WorkDispatchRoute.Text);lane.Defer("fair-a");lane.Register("fair-b",WorkDispatchRoute.Text);lane.Defer("fair-b");
@@ -93,7 +93,7 @@ static class CrossDomainChecks
             using(var zero=await dispatcher.EnterAsync(Work("metadata-zero-background",WorkDispatchRoute.Metadata)).WaitAsync(TimeSpan.FromSeconds(2)))
                 check(dispatcher.Snapshot.MetadataActive==1,"zero background slots still allow the reserved metadata lane");
             slots=1;
-            using var full=new CrossDomainDispatcher(graph,Budget,1);
+            await using var full=new CrossDomainDispatcher(graph,Budget,1);
             using var current=await full.EnterAsync(Work("full",WorkDispatchRoute.Text));bool rejected=false;
             try{await full.EnterAsync(Work("overflow",WorkDispatchRoute.Extraction));}catch(InvalidOperationException){rejected=true;}
             check(rejected,"queue bound includes already granted scheduling turns");

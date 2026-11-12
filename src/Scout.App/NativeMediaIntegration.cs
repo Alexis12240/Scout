@@ -24,10 +24,10 @@ public partial class MainWindow
         nativeMediaSummarySampling=true;nativeMediaSummaryAt=DateTime.UtcNow;
         try
         {
-            if(File.Exists(NativeMediaStorePath))
+            if(await Task.Run(()=>File.Exists(NativeMediaStorePath)))
             {
-                string? textProfile=semanticVerifiedProfile;var options=settings.Media;var tools=FindMediaTools();
-                var snapshot=await Task.Run(()=>{var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
+                string? textProfile=semanticVerifiedProfile;var options=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;var engine=CurrentEngineOptions;
+                var snapshot=await Task.Run(()=>{var tools=FindMediaTools(engine);var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
                 var s=snapshot.State;var p=snapshot.Pages;var t=snapshot.Timeline;
                 nativeMediaStoredSummary=$"Multimedia guardada: {s.Documents:N0} archivos · {s.Units:N0} unidades visuales/texto/audio · {s.Partial:N0} coberturas parciales (vigencia y acceso se verifican al buscar)"+
                     (p.Total>0?$"\nPDF visual y semántico por páginas: {CoveragePercent(p.Completed,p.Total)} · {p.Completed:N0}/{p.Total:N0} páginas registradas · {p.Pending:N0} documentos por continuar":"")+
@@ -43,9 +43,10 @@ public partial class MainWindow
         SampleNativeMediaSummary();
         return nativeMediaStoredSummary+"\n"+nativeMediaReport;
     }
-    NativeMediaTools? FindMediaTools()
+    NativeMediaTools? FindMediaTools()=>FindMediaTools(CurrentEngineOptions);
+    static NativeMediaTools? FindMediaTools(SemanticEngineOptions engine)
     {
-        var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(CurrentEngineOptions,AppContext.BaseDirectory);
+        var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(engine,AppContext.BaseDirectory);
         return NativeMediaTools.Load(paths.ModelPath);
     }
     static string CompatibleMediaTextProfile(string profile)=>profile.Contains("|ipc-b11671-v1",StringComparison.Ordinal)?profile[..profile.IndexOf("|ipc-b11671-v1",StringComparison.Ordinal)]:profile;
@@ -70,14 +71,15 @@ public partial class MainWindow
     async Task<NativeMediaPreparation> PrepareNativeMedia(string textProfile, DurableWorkGraph graph, DurableWorkDispatcher dispatcher, MediaOptions configured,string scope,bool automatic,CancellationToken token)
     {
         if (!CurrentEngineOptions.Native || !configured.NativeMultimodalEnabled) return new(null, false);
-        var paths = NativeSemanticEngineAdapter.ResolveRuntimePaths(CurrentEngineOptions, AppContext.BaseDirectory);
+        var engine=CurrentEngineOptions;
+        var paths = await Task.Run(()=>NativeSemanticEngineAdapter.ResolveRuntimePaths(engine, AppContext.BaseDirectory),token);
         string projector = Path.Combine(Path.GetDirectoryName(paths.ModelPath)!, "mmproj-embeddinggemma-2-Q8_0.gguf");
-        if (!File.Exists(projector)) { nativeMediaReport = "Medios pendientes: falta instalar el proyector multimodal emparejado"; return new(null, true); }
-        var tools = FindMediaTools();
+        if (!await Task.Run(()=>File.Exists(projector),token)) { nativeMediaReport = "Medios pendientes: falta instalar el proyector multimodal emparejado"; return new(null, true); }
+        var tools = await Task.Run(()=>FindMediaTools(engine),token);
         if (tools is null) { nativeMediaReport = "Medios pendientes: falta el manifiesto verificado de FFmpeg/ffprobe"; return new(null, true); }
-        var options = SpeechTools.Resolve(configured, paths.ModelPath, tools.Ffmpeg);
+        var options = await Task.Run(()=>SpeechTools.Resolve(configured, paths.ModelPath, tools.Ffmpeg),token);
         string profile = NativeMediaProfile(textProfile, options, tools);
-        var sidecar = new MultimodalStore(NativeMediaStorePath,coordinatorHealth);
+        var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
         var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope=="Documentos");
         var planner=new MediaWorkPlanner(store,semanticJobs!,sidecar,graph,NativeMediaStorePath);
         var plan=await planner.PrepareAsync(definition,dispatcher,token);
@@ -100,17 +102,17 @@ public partial class MainWindow
     async Task<MediaUnitState> IndexNativeMediaUnit(NativeMediaPass pass,IndexedDocument doc,CancellationToken token)
     {
         var executor=new MediaUnitExecutor(store,semanticJobs!,pass.Sidecar,pass.Graph);
-        var result=await executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
+        var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
             Wait=ct=>WaitForMediaTurn(ct),
-            Preparing=()=>{semanticStatus="Preparando multimedia · "+doc.Title;UpdateStatus();},
+            Preparing=()=>SemanticUi(()=>{semanticStatus="Preparando multimedia · "+doc.Title;UpdateStatus();}),
             Run=async(kind,lease,check,ct)=>kind switch
             {
                 MediaQuantumKind.Pdf=>await IndexPdfMedia(doc,pass.TextProfile,pass.Profile,pass.Tools,pass.Options,pass.Sidecar,lease,ct,check),
                 MediaQuantumKind.Timeline=>await IndexTimedMedia(doc,pass.Profile,pass.Tools,pass.Options,pass.Sidecar,lease,ct,check),
                 _=>await IndexImageMedia(pass,doc,lease,check,ct)
             }
-        },token);
+        },token),token);
         if(result.PublishedNow){pass.Saved++;mediaCurrent++;}
         if(result.State==MediaUnitState.Committed&&nativeMediaWarningPath==doc.Path){nativeMediaWarning="";nativeMediaWarningPath="";}
         if(result.State==MediaUnitState.Failed)
@@ -129,18 +131,18 @@ public partial class MainWindow
         var processor=new ImageMediaProcessor(pass.Sidecar,semanticJobs!,store.IsMediaCurrent);
         await processor.RunAsync(doc,pass.Profile,lease,new ImageExecution
         {
-            Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=checkpoint,
+            Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),GraphCheckpoint=checkpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await ReadyWorker(ct);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct);
+                var session=await SemanticUiAsync(()=>ReadyWorker(ct));var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de imagen incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
-            Progress=activity=>
+            Progress=activity=>SemanticUi(()=>
             {
                 pass.Encoded+=activity.Encoded;pass.Reused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
                 semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus="Imagen · "+doc.Title;UpdateNativeMediaPass(pass);UpdateStatus();
-            }
+            })
         },token);return true;
     }
     List<SemanticHit> FindNativeMedia(float[] vector,string textProfile,string? root,CancellationToken token,MediaOptions options,string scope,bool audioOnly=false,float[]? textQuery=null,SearchQuery? queryPlan=null)

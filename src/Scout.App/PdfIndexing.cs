@@ -13,18 +13,19 @@ public partial class MainWindow
 {
     readonly CancellationTokenSource pdfTextLifetime=new();
     PdfTextCoordinator? pdfTextCoordinator;
-    PdfTextCoordinator PdfText=>pdfTextCoordinator??=new(store,new PdfTextProcessReader(),mediaDatabase:NativeMediaStorePath);
+    readonly object pdfTextGate=new();
+    PdfTextCoordinator PdfText{get{lock(pdfTextGate)return pdfTextCoordinator??=new(store,new PdfTextProcessReader(),mediaDatabase:NativeMediaStorePath);}}
     int pdfEncoded,pdfReused;
     string pdfTextStatus="Texto PDF por páginas: pendiente de comprobar";
     async Task UpdatePdfTextCoverage()
     {
-        var state=await Task.Run(PdfText.Coverage);
-        pdfTextStatus=$"Texto PDF por páginas: {CoveragePercent(state.Pages,state.Total)} · {state.Pages:N0}/{state.Total:N0} páginas registradas · {state.Pending:N0} documentos incompletos"+(state.Unknown>0?$" · {state.Unknown:N0} totales aún desconocidos":"")+" · totales de PDF abiertos hasta ahora";
+        var state=await Task.Run(()=>PdfText.Coverage());
+        SemanticUi(()=>pdfTextStatus=$"Texto PDF por páginas: {CoveragePercent(state.Pages,state.Total)} · {state.Pages:N0}/{state.Total:N0} páginas registradas · {state.Pending:N0} documentos incompletos"+(state.Unknown>0?$" · {state.Unknown:N0} totales aún desconocidos":"")+" · totales de PDF abiertos hasta ahora");
     }
     async Task<PdfTextProgress> ExtractPdfTextBatch(IndexedDocument doc,int count,CancellationToken token)
     {
-        pdfTextStatus=$"Texto PDF · {doc.Title}";
-        var progress=await PdfText.ExtractAsync(doc,count,token);await UpdatePdfTextCoverage();return progress;
+        SemanticUi(()=>pdfTextStatus=$"Texto PDF · {doc.Title}");
+        var progress=await Task.Run(()=>PdfText.ExtractAsync(doc,count,token),token);await UpdatePdfTextCoverage();return progress;
     }
     Task RunPdfTextMaintenance()=>backendActivities.RunAsync(RunPdfTextMaintenanceCore);
     async Task RunPdfTextMaintenanceCore()
@@ -55,31 +56,31 @@ public partial class MainWindow
         var result=await processor.RunAsync(doc,textProfile,profile,options,lease,new PdfMediaExecution
         {
             Read=Read,EnsureText=(count,ct)=>ExtractPdfTextBatch(doc,count,ct),
-            Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=graphCheckpoint,
+            Wait=WaitForMediaTurn,CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),GraphCheckpoint=graphCheckpoint,
             Ocr=(page,image,captured,ct)=>RunPdfPageOcr(doc,page,image,captured,ct),
             EncodeVisual=async(page,ct)=>
             {
-                var session=await ReadyWorker(ct);var batch=await session.EmbedMedia(page.Bytes,NativeMediaKind.Image,ct);
+                var session=await SemanticUiAsync(()=>ReadyWorker(ct));var batch=await session.EmbedMedia(page.Bytes,NativeMediaKind.Image,ct);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores visual PDF incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
             EncodeText=async(input,ct)=>
             {
-                var session=await ReadyWorker(ct);long started=System.Diagnostics.Stopwatch.GetTimestamp();
+                var session=await SemanticUiAsync(()=>ReadyWorker(ct));long started=System.Diagnostics.Stopwatch.GetTimestamp();
                 var vectors=await session.Embed(new[]{input},"document",ct);
                 if(vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de texto PDF incompatible.");
                 return new(session.ActiveProfile??"",vectors[0],System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             },
-            Progress=activity=>
+            Progress=activity=>SemanticUi(()=>
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
                 if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;
                 string stage=activity.Stage switch{"visual"=>"imagen","ocr"=>"OCR selectivo","pdf_text"=>"texto","pdf_ocr"=>"texto reconocido",_=>"página"};
                 semanticStatus=activity.Stage=="published"?$"PDF · {doc.Title} · {Percentage(activity.Page,activity.Total)} páginas guardadas":$"PDF · {doc.Title} · página {activity.Page:N0}/{activity.Total:N0} · {stage}";
                 UpdateStatus();
-            }
+            })
         },token);
-        if(!result.Complete&&result.Completed==result.Total){semanticStatus=$"PDF · {doc.Title} · páginas disponibles · OCR pendiente de reintento";UpdateStatus();}
+        if(!result.Complete&&result.Completed==result.Total)SemanticUi(()=>{semanticStatus=$"PDF · {doc.Title} · páginas disponibles · OCR pendiente de reintento";UpdateStatus();});
         return result.Complete;
     }
 }

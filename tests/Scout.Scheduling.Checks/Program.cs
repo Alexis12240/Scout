@@ -61,6 +61,7 @@ AutomaticWorkChecks.Run(Check);
 await OwnerChecks.Run(Check);
 await PassChecks.Run(Check);
 await CrossDomainChecks.Run(Check);
+await CrossDomainContentionChecks.Run(Check);
 await DerivedAdmissionChecks.Run(Check);
 Console.WriteLine($"{passed} checks passed");
 

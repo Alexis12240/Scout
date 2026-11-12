@@ -1,4 +1,18 @@
-# Estado vigente — 0.12.4, guardado y carpetas
+# Estado vigente — 0.12.5, congelamientos
+
+Scout **0.12.5-alpha.20261112** está instalado y arrancó. Se trasladaron escrituras
+y constructores SQLite fuera de WPF, se eliminó IO bajo el candado del dispatcher
+y se agruparon notificaciones del watcher sin perder eventos durables. Persistir
+sesión y liberar caché no bloquea la interfaz. 90 pruebas WPF: writer retenido 1 s,
+baseline 1131 ms de intervalo máximo entre pulsos; corregido, 32–47 ms.
+Ver [CORRECCION_CONGELAMIENTOS_2026-11-12](docs/CORRECCION_CONGELAMIENTOS_2026-11-12.md).
+Evidencia: `C:\Work\active\Scout\consolidacion-2026-10-28\reparacion-2026-11-12d`.
+Identidad: `0a110099bda341149419571b1f63dd35`; 1796 archivos verificados,
+25 archivos persistentes del perfil conservados; SHM volátil excluido. Inicio y
+accesos conservados. No repetir runners ni crear otro respaldo completo de datos.
+La prueba de contención no equivale a aceptación de estabilidad prolongada.
+
+## Antecedente — 0.12.4, guardado y carpetas
 
 Scout **0.12.4-alpha.20261112** está instalado y arrancó en el destino habitual.
 Corrige guardado durante tareas, carpetas y actualización de la vista. Consulta

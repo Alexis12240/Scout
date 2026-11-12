@@ -193,10 +193,10 @@ public sealed partial class SemanticJobStore : IDisposable
         lock(gate){using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT snapshot_json FROM semantic_session ORDER BY started_ms DESC LIMIT 100";
             using var r=c.ExecuteReader();var result=new List<SemanticSessionSnapshot>();while(r.Read())result.Add(JsonSerializer.Deserialize<SemanticSessionSnapshot>(r.GetString(0))!);return result;}
     }
-    public SemanticSessionClock StartSession(TimeProvider? time=null)
+    public SemanticSessionClock StartSession(TimeProvider? time=null,Action<SemanticSessionSnapshot>? save=null)
     {
         foreach(var old in Sessions().Where(s=>s.State is not ("Ended" or "Interrupted")))SaveSession(SemanticSessionClock.Interrupted(old,(time??TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds()));
-        return new SemanticSessionClock(SaveSession,time);
+        return new SemanticSessionClock(save??SaveSession,time);
     }
     public void Dispose(){lock(gate){if(disposed)return;disposed=true;coordinator.Dispose();}}
 }

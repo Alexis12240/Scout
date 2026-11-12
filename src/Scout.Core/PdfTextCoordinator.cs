@@ -18,14 +18,15 @@ public sealed record PdfTextBatchResult(string State,IndexedDocument? Document,P
 /// Never acquire another shared turn while this mailbox holds an admitted request.</summary>
 public sealed class PdfTextCoordinator:IAsyncDisposable
 {
-    readonly object gate=new();readonly IndexStore store;readonly PdfPageTextStore pages;readonly IPdfTextBatchReader reader;
+    readonly object gate=new();readonly IndexStore store;readonly Lazy<PdfPageTextStore> pageStore;
+    PdfPageTextStore pages=>pageStore.Value;readonly IPdfTextBatchReader reader;
     readonly Channel<Request> requests;readonly int capacity;readonly CancellationTokenSource lifetime=new();
     readonly TaskCompletionSource cancellationSent=new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Task loop;readonly string mediaDatabase;int pending,active;long completed,cancelled,failed,rejected;bool closing;string? lastFailure;
     public PdfTextCoordinator(IndexStore store,IPdfTextBatchReader reader,int capacity=16,string? mediaDatabase=null)
     {
         ArgumentNullException.ThrowIfNull(store);ArgumentNullException.ThrowIfNull(reader);ArgumentOutOfRangeException.ThrowIfLessThan(capacity,1);
-        this.store=store;this.reader=reader;this.capacity=capacity;pages=new(store.PdfTextPath);
+        this.store=store;this.reader=reader;this.capacity=capacity;pageStore=new(()=>new PdfPageTextStore(store.PdfTextPath),LazyThreadSafetyMode.PublicationOnly);
         this.mediaDatabase=mediaDatabase??Path.Combine(Path.GetDirectoryName(store.PdfTextPath)!,"semantic-multimodal.sqlite");
         requests=Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait,AllowSynchronousContinuations=false});
         loop=Task.Run(RunAsync);

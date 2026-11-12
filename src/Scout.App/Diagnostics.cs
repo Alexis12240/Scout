@@ -19,7 +19,7 @@ public partial class MainWindow
             var session=await ReadyWorker(System.Threading.CancellationToken.None);
             await session.Info(System.Threading.CancellationToken.None);
             await CheckResourceBudget(System.Threading.CancellationToken.None);
-            SessionVectors(session);
+            await SessionVectorsAsync(session);
         }
         catch(Exception ex){semanticError="No se pudo verificar el motor: "+ex.Message;}
         finally{engineScope.Dispose();checkingSemanticProfile=false;if(!semanticBusy&&!queryBusy)ReleaseWorker();}

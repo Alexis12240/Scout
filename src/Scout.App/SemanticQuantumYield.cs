@@ -9,6 +9,6 @@ public partial class MainWindow
     {
         await WaitForIndexTurn(token,check,yieldOnPause:true);
         token.ThrowIfCancellationRequested();
-        if(semanticPaused||semanticSuspended)throw new SemanticQuantumYieldException();
+        if(SemanticUi(()=>semanticPaused||semanticSuspended))throw new SemanticQuantumYieldException();
     }
 }

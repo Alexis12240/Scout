@@ -479,9 +479,7 @@ public partial class MainWindow : Window
                 var watcher=new FileSystemWatcher(root){IncludeSubdirectories=true,InternalBufferSize=32*1024,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Size};
                 void Changed(string? path=null,bool contentChanged=false)
                 {
-                    if(path is not null)QueueJournalChange(root,path,contentChanged);else QueueJournalGap(root,"watcher-overflow");
-                    if(path is not null&&changeJournal is null)changedPaths[path]=0;
-                    Dispatcher.BeginInvoke(new Action(()=>{changedAt=DateTime.UtcNow;if(changeJournal is null)Interlocked.Exchange(ref dirty,1);}));
+                    QueueWatcherChange(root,path,contentChanged);
                 }
                 watcher.Changed+=(_,e)=>Changed(e.FullPath,true);watcher.Created+=(_,e)=>Changed(e.FullPath);watcher.Deleted+=(_,e)=>Changed(e.FullPath);
                 watcher.Renamed+=(_,e)=>{Changed(e.OldFullPath);Changed(e.FullPath);};watcher.Error+=(_,_)=>Changed();

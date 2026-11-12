@@ -87,13 +87,13 @@ public sealed class WorkPassCoordinator
                 if(outcome.State==WorkUnitState.Replaced)
                 {
                     if(string.IsNullOrWhiteSpace(outcome.Replacement)||outcome.Replacement==source)throw new InvalidDataException("Replanificación sin una fuente nueva.");
-                    dispatcher.Register(outcome.Replacement,selected.Route);dispatcher.Defer(source);continued.Remove(source);
+                    await Task.Run(()=>{dispatcher.Register(outcome.Replacement,selected.Route);dispatcher.Defer(source);},token);continued.Remove(source);
                 }
                 else if(outcome.State==WorkUnitState.Partial)
-                {continued[source]=selected.Route;dispatcher.Yield(source);}
+                {continued[source]=selected.Route;await Task.Run(()=>dispatcher.Yield(source),token);}
                 else
                 {
-                    dispatcher.Defer(source);continued.Remove(source);finished++;
+                    await Task.Run(()=>dispatcher.Defer(source),token);continued.Remove(source);finished++;
                     if(outcome.State is WorkUnitState.Deferred or WorkUnitState.Changed){deferred++;wakeups.Blocked();}
                     if(outcome.State==WorkUnitState.Failed){failed++;wakeups.Retry(outcome.RetryAfter??TimeSpan.FromMinutes(30));}
                 }
