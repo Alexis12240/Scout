@@ -47,7 +47,7 @@ internal static class ScoutStartupTask
         var document=new XDocument(new XDeclaration("1.0","UTF-16",null),
             E("Task",new XAttribute("version","1.2"),
                 E("RegistrationInfo",E("Description","Scout: inicio en segundo plano del usuario actual. Gestionado por la preferencia Iniciar con Windows."),E("Source",Source),E("URI",Uri(userSid,profile))),
-                E("Triggers",E("LogonTrigger",E("Enabled","true"),E("Delay","PT10S"),E("UserId",userSid))),
+                E("Triggers",E("LogonTrigger",E("Enabled","true"),E("Delay","PT0S"),E("UserId",userSid))),
                 E("Principals",E("Principal",new XAttribute("id","ScoutUser"),E("UserId",userSid),E("LogonType","InteractiveToken"),E("RunLevel","LeastPrivilege"))),
                 E("Settings",E("MultipleInstancesPolicy","IgnoreNew"),E("DisallowStartIfOnBatteries","false"),E("StopIfGoingOnBatteries","false"),E("AllowHardTerminate","false"),E("StartWhenAvailable","true"),E("RunOnlyIfNetworkAvailable","false"),E("IdleSettings",E("StopOnIdleEnd","false"),E("RestartOnIdle","false")),E("AllowStartOnDemand","true"),E("Enabled","true"),E("Hidden","false"),E("RunOnlyIfIdle","false"),E("WakeToRun","false"),E("ExecutionTimeLimit","PT0S"),E("Priority","5")),
                 E("Actions",new XAttribute("Context","ScoutUser"),E("Exec",E("Command",full),E("Arguments",arguments),E("WorkingDirectory",Path.GetDirectoryName(full)!)))));

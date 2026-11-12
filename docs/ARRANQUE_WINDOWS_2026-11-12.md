@@ -30,7 +30,7 @@ exclusivamente su inicio; la aplicación sigue instalada. Evidencia fuera de Git
 ## Integración
 
 - App, Setup y desinstalador comparten registro Run+tarea de sesión por SID/perfil.
-- Token interactivo del mismo usuario y LeastPrivilege, retraso 10 s, prioridad
+- Token interactivo del mismo usuario y LeastPrivilege, sin demora fija, prioridad
   normal, sin condiciones de batería/idle/red y sin límite de ejecución. El
   registro real se hizo sin elevación ni contraseña.
 - La preferencia OFF y el desinstalador retiran sólo los registros propios.
@@ -79,3 +79,21 @@ Un segundo proceso con --background salió con código cero; se conservó un sol
 proceso principal y no aparecieron eventos activated-existing. Evidencia:
 `inicio-2026-11-12/task-launch-probe.json` y `startup-status-after-task.json`.
 La tarea Raycast sigue Disabled. No se reinició Windows para esta comprobación.
+
+## Inicio inmediato solicitado después
+
+Alexis aclaró que busca en cuanto entra a Windows: se retiró la espera artificial
+de 10 s de la tarea real, sin detener Scout ni tocar índices/modelos. El scheduler
+normaliza PT0S omitiendo Delay; tarea Enabled/Running con la misma acción verificada.
+Evidencia `inicio-2026-11-12/startup-no-delay.json` y XML registrado actualizado.
+El constructor compartido también usa PT0S. Se publicó e instaló 0.12.7, incluyendo
+App/Setup/desinstalador, para que recrear el inicio tampoco restaure los 10 s.
+Identidad `1ecbc8ad36ee4de49831dc0e722e40aa`: 1796 archivos verificados, 21 archivos
+persistentes del perfil conservados y sin limpieza diferida. Se reutilizó staging;
+12 archivos distintos (7.729.702 bytes), sin otro respaldo completo de bases/modelos.
+Evidencia `consolidacion-2026-10-28/reparacion-2026-11-12f/installed.json`.
+
+La tarea real, sin Delay, arrancó PID24400 con 0.12.7; recibos started,
+window-loaded/local-index-ready. Raycast Disabled. Ver `startup-no-delay-probe.json`
+en esa misma carpeta. Los 116 contratos de arranque aprobaron con PT0S. Sigue
+pendiente medir el próximo inicio real y el tiempo de carga propio del programa.

@@ -1,4 +1,15 @@
-# Estado vigente — 0.12.6, arranque de sesión
+# Estado vigente — 0.12.7, inicio sin espera artificial
+
+Scout **0.12.7-alpha.20261112** instalado y arrancado desde la tarea real, sin
+Delay (PT0S normalizado por Windows), con índice disponible. App/Setup también
+generan cero espera al recrear inicio. Raycast permanece Disabled por petición.
+Identidad `1ecbc8ad36ee4de49831dc0e722e40aa`, 1796 archivos y 21 persistentes del
+perfil verificados; inicio/accesos conservados. Evidencia `reparacion-2026-11-12f`
+bajo consolidacion-2026-10-28 y `startup-no-delay-probe.json`. No repetir runners.
+Los 116 contratos de inicio pasan con PT0S. Falta medir el próximo reinicio real;
+cero demora programada no elimina el tiempo de carga de Windows y del programa.
+
+## Antecedente — 0.12.6, arranque de sesión
 
 Scout **0.12.6-alpha.20261112** instalado y ejecutándose desde la tarea real de
 Windows, sin apertura manual. Recibos started/window-loaded/local-index-ready;

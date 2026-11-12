@@ -14,7 +14,7 @@ internal static class TaskContractChecks
         var document=XDocument.Parse(xml);
         var principal=document.Descendants(ns+"Principal").Single();
         check(principal.Element(ns+"UserId")!.Value==sid&&principal.Element(ns+"LogonType")!.Value=="InteractiveToken"&&principal.Element(ns+"RunLevel")!.Value=="LeastPrivilege","logon task uses own interactive user with limited privileges and no password");
-        check(document.Descendants(ns+"LogonTrigger").Single().Element(ns+"UserId")!.Value==sid&&document.Descendants(ns+"Delay").Single().Value=="PT10S","logon trigger names the same user instead of requiring a global logon trigger");
+        check(document.Descendants(ns+"LogonTrigger").Single().Element(ns+"UserId")!.Value==sid&&document.Descendants(ns+"Delay").Single().Value=="PT0S","logon trigger names the same user and has no artificial delay");
         check(document.Descendants(ns+"ExecutionTimeLimit").Single().Value=="PT0S"&&document.Descendants(ns+"AllowHardTerminate").Single().Value=="false","scheduler cannot terminate a long-running Scout after its default runtime limit");
         foreach(string setting in new[]{"DisallowStartIfOnBatteries","StopIfGoingOnBatteries","RunOnlyIfIdle","RunOnlyIfNetworkAvailable","WakeToRun"})
             check(document.Descendants(ns+setting).Single().Value=="false","logon startup has no unintended power/network/idle gate: "+setting);
