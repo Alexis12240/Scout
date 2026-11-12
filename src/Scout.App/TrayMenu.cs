@@ -15,7 +15,7 @@ public partial class MainWindow
         if(exiting)return;
         trayMenu?.Dismiss();
         // A composed HWND supports DWM acrylic; WPF's layered Popup does not.
-        var popup=new TrayPopup{Title="Scout · Bandeja",Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        var popup=new TrayPopup{Title=UiText.Get("Tray.Title"),Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent};
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
         popup.Surface.Padding=new Thickness(5);
@@ -23,13 +23,13 @@ public partial class MainWindow
         trayMenu=popup;
         var brand=new DockPanel{Margin=new Thickness(10,8,10,10)};
         var image=new Image{Source=BrandImage.Source,Width=28,Height=28,Margin=new Thickness(0,0,10,0)};brand.Children.Add(image);
-        var description=new StackPanel();description.Children.Add(new TextBlock{Text="Scout",FontSize=15,Foreground=Brushes.White});description.Children.Add(new TextBlock{Text="Lanzador y búsqueda local",FontSize=11,Foreground=Brushes.LightGray});brand.Children.Add(description);
+        var description=new StackPanel();description.Children.Add(new TextBlock{Text="Scout",FontSize=15,Foreground=ThemePalette.Brush("Ink")});description.Children.Add(new TextBlock{Text=UiText.Get("Tray.Description"),FontSize=11,Foreground=ThemePalette.Brush("Muted")});brand.Children.Add(description);
         menu.Items.Add(new MenuItem{Header=brand,IsHitTestVisible=false,Focusable=false,Padding=new Thickness(0)});
         void Add(string label,string iconKey,Action action)
         {
             var panel=new DockPanel();
-            var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,Stroke=Brushes.LightGray,StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)};
-            panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center});
+            var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,Stroke=ThemePalette.Brush("Muted"),StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)};
+            panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),VerticalAlignment=VerticalAlignment.Center});
             var item=new MenuItem{Header=panel};item.Click+=(_,_)=>{popup.Dismiss();action();};menu.Items.Add(item);
         }
         void OpenDialog(Action action){ShowScout();action();}
@@ -45,12 +45,12 @@ public partial class MainWindow
         Add("Cancelar tarea semántica","StopIcon",StopSemanticIndexing);
         Add("Liberar modelo de memoria","MemoryIcon",()=>
         {
-            if(semanticBusy||queryBusy){OpenDialog(()=>Notify("Cancela o espera la tarea semántica antes de liberar el modelo."));return;}
+            if(semanticBusy||queryBusy){OpenDialog(()=>Notify(UiText.Get("Tray.ModelBusy")));return;}
             ReleaseWorker();
         });
         menu.Items.Add(new Separator());
         string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
-        menu.Items.Add(new MenuItem{Header=$"Scout {version} · {indexCount:N0} archivos",IsEnabled=false,FontSize=11});
+        menu.Items.Add(new MenuItem{Header=UiText.Get("Tray.Count",version,indexCount),IsEnabled=false,FontSize=11});
         Add("Acerca de Scout","InfoIcon",()=>OpenDialog(ShowScoutInformation));
         Add("Salir de Scout","ExitIcon",ExitScout);
         popup.Closed+=(_,_)=>{if(ReferenceEquals(trayMenu,popup))trayMenu=null;};

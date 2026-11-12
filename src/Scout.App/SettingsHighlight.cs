@@ -31,8 +31,8 @@ internal sealed class SettingsHighlight : Window
         Background=Brushes.Transparent;ShowActivated=false;ShowInTaskbar=false;Topmost=true;
         IsHitTestVisible=false;Focusable=false;
         bool found=result.State=="found";
-        Content=found?new Border{BorderBrush=new SolidColorBrush(Color.FromRgb(163,143,255)),BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(7),Background=Brushes.Transparent}
-            :new Border{Background=new SolidColorBrush(Color.FromRgb(35,39,48)),CornerRadius=new CornerRadius(8),Padding=new Thickness(14),Child=new TextBlock{Text="Scout: página abierta. Windows no expuso un control único para resaltar.",Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap}};
+        Content=found?new Border{BorderBrush=ThemePalette.Brush("FocusBrush"),BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(7),Background=Brushes.Transparent}
+            :new Border{Background=ThemePalette.Brush("RaisedBrush"),CornerRadius=new CornerRadius(8),Padding=new Thickness(14),Child=new TextBlock{Text="Scout: página abierta. Windows no expuso un control único para resaltar.",Foreground=ThemePalette.Brush("Ink"),TextWrapping=TextWrapping.Wrap}};
         SourceInitialized+=(_,_)=>
         {
             var handle=new WindowInteropHelper(this).Handle;

@@ -21,8 +21,14 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     readonly Button sourceToggle=new(){Content="Ver código"};
     LocalHtmlDocument? document;bool disposed,showingSource,mutedBeforePause,paused;
     readonly CancellationTokenSource lifetime=new();
+    void UpdateTheme()
+    {
+        if(disposed)return;Browser.DefaultBackgroundColor=ThemePalette.DrawingSurfaceColor;
+        if(Browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.IsDark?CoreWebView2PreferredColorScheme.Dark:CoreWebView2PreferredColorScheme.Light;
+    }
     internal HtmlPreview()
     {
+        ThemePalette.Changed+=UpdateTheme;UpdateTheme();
         var panel=new Grid();panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new());panel.RowDefinitions.Add(new(){Height=GridLength.Auto});Content=panel;
         var tools=new WrapPanel{Margin=new Thickness(0,0,0,8)};panel.Children.Add(tools);
         tools.Children.Add(back);tools.Children.Add(forward);
@@ -47,6 +53,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         try{await Browser.EnsureCoreWebView2Async(environment).WaitAsync(lifetime.Token);}
         catch(OperationCanceledException) when(disposed){return;}
         if(disposed)return;
+        UpdateTheme();
         var core=Browser.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.Settings.AreDefaultScriptDialogsEnabled=false;core.Settings.AreDevToolsEnabled=false;
@@ -83,5 +90,5 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     }
     async Task SuspendAsync(CoreWebView2 core){try{await core.TrySuspendAsync();if(!disposed&&!paused)core.Resume();}catch(System.Runtime.InteropServices.COMException){}catch(ObjectDisposedException){}catch(InvalidOperationException){}}
     internal void Resume(){if(!disposed&&Browser.CoreWebView2 is not null){Browser.CoreWebView2.Resume();if(paused)Browser.CoreWebView2.IsMuted=mutedBeforePause;paused=false;if(!showingSource)Browser.Visibility=Visibility.Visible;}}
-    public void Dispose(){if(disposed)return;disposed=true;lifetime.Cancel();Browser.Dispose();lifetime.Dispose();}
+    public void Dispose(){if(disposed)return;disposed=true;ThemePalette.Changed-=UpdateTheme;lifetime.Cancel();Browser.Dispose();lifetime.Dispose();}
 }

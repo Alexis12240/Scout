@@ -26,7 +26,7 @@ internal sealed class FavoritesWindow : InternalPageWindow
         var note=new TextBlock{Text="Fijados conserva tu orden. Frecuentes aprende de las aperturas realizadas desde Scout.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
         var saveRow=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(saveRow,Dock.Bottom);panel.Children.Add(saveRow);
         var save=new Button{Content="Guardar cambios"};save.Click+=(_,_)=>Complete(true);saveRow.Children.Add(save);
-        var notice=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Salmon,Margin=new Thickness(0,8,0,0)};DockPanel.SetDock(notice,Dock.Bottom);panel.Children.Add(notice);
+        var notice=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=ThemePalette.Brush("WarningBrush"),Margin=new Thickness(0,8,0,0)};DockPanel.SetDock(notice,Dock.Bottom);panel.Children.Add(notice);
         var tabs=new TabControl();panel.Children.Add(tabs);
         var pinnedPage=new DockPanel{Margin=new Thickness(0,12,0,0)};tabs.Items.Add(new TabItem{Header="Fijados",Content=pinnedPage});
         var buttons=new WrapPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(buttons,Dock.Bottom);pinnedPage.Children.Add(buttons);

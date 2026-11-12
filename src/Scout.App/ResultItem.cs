@@ -11,14 +11,15 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
 {
     public Hit Hit { get; }
     public string Title=>Hit.Title;
-    public string Kind=>Command?.Id.StartsWith("win:")==true ? "Configuración" : Hit.Kind=="App" ? "Aplicación" : Hit.Kind=="Sistema" ? "Comando" : Hit.Kind;
+    public string Kind=>UiText.TranslateLabel(Command?.Id.StartsWith("win:")==true ? "Configuración" : Hit.Kind=="App" ? "Aplicación" : Hit.Kind=="Sistema" ? "Comando" : Hit.Kind);
+    internal void RefreshLanguage()=>PropertyChanged?.Invoke(this,new(nameof(Kind)));
     public string Group { get; }
     readonly string subtitle;
     string? feedback;
     public string Subtitle=>feedback??subtitle;
     internal void SetFeedback(string value){feedback=value;PropertyChanged?.Invoke(this,new(nameof(Subtitle)));}
     public string Glyph { get; }
-    public string IconBackground { get; }
+    public Brush IconBackground { get; }
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     ImageSource? icon;
     public ImageSource? Icon => icon;
@@ -47,7 +48,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         // A result row has two lines. Embedded PDF newlines must not push its title outside the row.
         subtitle=System.Text.RegularExpressions.Regex.Replace(subtitle,@"\s+"," ").Trim();
         Glyph=command?.Glyph ?? (hit.Kind=="Carpeta" ? "\uE8B7" : hit.Kind=="Archivo" ? "\uE8A5" : hit.Kind=="Web" ? "\uE774" : "\uE71D");
-        IconBackground=hit.Kind is "App" or "Archivo" ? "Transparent" : hit.Kind=="Web" ? "#2A3B37" : "#34343A";
+        IconBackground=hit.Kind is "App" or "Archivo" ? Brushes.Transparent : ThemePalette.Brush("IconSurfaceBrush");
         if(hit.Kind=="App")IsRunning=Running?.Invoke(hit.Path)==true;
         if(hit.Kind=="App" || hit.Kind=="Archivo" || hit.Kind=="Carpeta")LoadIcon();
     }

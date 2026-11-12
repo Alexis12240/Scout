@@ -104,7 +104,24 @@ internal static class Program
         Check(page.GoBack(),"Navigation keeps the editor visible when its final pending save fails");
         page.SetResolvedEnginePaths("missing-runtime","missing-model");
         Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text.Contains("Runtime: no disponible")&&t.Text.Contains("Nombres y texto guardado siguen disponibles")),"Missing semantic artifacts are explicit without disabling base search");
-        page.Completed=_=>{};page.Close();Console.WriteLine($"{checks} preferences checks passed.");app.Shutdown();
+        page.Changed=null;
+        var theme=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Tema");
+        var language=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Idioma de la interfaz");
+        theme.SelectedItem="Claro";language.SelectedItem="English (US)";
+        page.SaveTo(settings,value=>value.Save(isolated));
+        Check(ScoutSettings.Load(isolated).ThemeMode=="Claro"&&ScoutSettings.Load(isolated).UILanguage=="en-US","Theme and chosen interface language persist through the real preference controls");
+        Check(page.SemanticMode=="Máximo rendimiento"&&page.Scope=="Documentos","Translated presentation preserves canonical engine option values");
+        UiText.Configure("en-US");page.RefreshLanguage();ThemePalette.Apply(app.Resources,"Claro","ShellCyan",new(true,false));
+        // Application resources invalidate through the window tree. The earlier
+        // detached layout fixture deliberately has no presentation host.
+        var languageHost=new Window{Content=host,Width=730,Height=550,ShowInTaskbar=false,ShowActivated=false};
+        host.SetResourceReference(Panel.BackgroundProperty,"SurfaceBrush");UiText.Configure("en-US");page.RefreshLanguage();
+        Layout(host,730,550);Pump(20);
+        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Theme")&&Walk(content).OfType<Button>().Any(b=>Equals(b.Content,"Appearance")),"Open preferences update translated labels without replacing control values");
+        Check(VisualLabels(theme).Contains("Light")&&theme.SelectedItem as string=="Claro","Selected theme displays English while its stored value stays canonical");
+        filter.Text="theme";Layout(host,730,550);Check(((Border)((Grid)theme.Parent).Parent).Visibility==Visibility.Visible,"English settings search finds the theme control");
+        filter.Text="";page.SetSaveStatus(true);Render(host,730,550,Path.Combine(output,"preferences-light-en.png"));
+        page.Completed=_=>{};page.Close();languageHost.Close();Console.WriteLine($"{checks} preferences checks passed.");app.Shutdown();
     }
     static IEnumerable<DependencyObject> Walk(DependencyObject node){yield return node;for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)foreach(var child in Walk(VisualTreeHelper.GetChild(node,i)))yield return child;}
     static FrameworkElement MakeHeader(FrameworkElement content,string root)
@@ -128,6 +145,8 @@ internal static class Program
         var crop=new CroppedBitmap(image,new Int32Rect(left,top,(int)Math.Ceiling(bounds.Right*scale)-left,(int)Math.Ceiling(bounds.Bottom*scale)-top));var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(crop));using var stream=File.Create(path);encoder.Save(stream);
     }
     static void Pump(int milliseconds){var frame=new DispatcherFrame();var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(milliseconds)};timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();Dispatcher.PushFrame(frame);}
+    static IEnumerable<string> VisualLabels(DependencyObject root)
+    {if(root is TextBlock text)yield return text.Text;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)foreach(string label in VisualLabels(VisualTreeHelper.GetChild(root,i)))yield return label;}
 }
 namespace Scout
 {

@@ -8,6 +8,20 @@ internal static class ProductRepairChecks
         async Task Reject<T>(Func<Task> action,string label)where T:Exception
         {bool failed=false;try{await action();}catch(T){failed=true;}check(failed,label);}
         string profile=Path.Combine(root,"repair-profile"),settings=Path.Combine(profile,"settings.json");
+        var priorCulture=System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach(string language in new[]{"es-MX","en-US"})
+            {
+                System.Globalization.CultureInfo.CurrentUICulture=System.Globalization.CultureInfo.GetCultureInfo(language=="es-MX"?"en-US":"es-MX");
+                string fresh=Path.Combine(root,"first-install-"+language,"settings.json");
+                SetupPreferences.SaveSelection(fresh,"Violet",false,false,language);
+                check(JsonNode.Parse(File.ReadAllText(fresh))!["UILanguage"]!.GetValue<string>()==language,"first installation persists explicit "+language+" despite opposite Windows UI culture");
+                SetupPreferences.SaveSelection(fresh,"Amber",true,false,language=="es-MX"?"en-US":"es-MX");
+                check(JsonNode.Parse(File.ReadAllText(fresh))!["UILanguage"]!.GetValue<string>()==language,"repair preserves the saved app language "+language+" instead of replacing it with installer language");
+            }
+        }
+        finally{System.Globalization.CultureInfo.CurrentUICulture=priorCulture;}
         Directory.CreateDirectory(profile);
         File.WriteAllText(settings,"{\"BrandColor\":\"Violet\",\"StartWithWindows\":false,\"SearchFolders\":[\"D:/Personal\"],\"FutureOption\":{\"value\":42},\"SemanticModel\":\"preserved\"}");
         foreach(string color in new[]{"Violet","Cyan","Coral","Amber"})
@@ -18,6 +32,7 @@ internal static class ProductRepairChecks
             check(saved["SearchFolders"]![0]!.GetValue<string>()=="D:/Personal"&&saved["FutureOption"]!["value"]!.GetValue<int>()==42&&saved["SemanticModel"]!.GetValue<string>()=="preserved","repair preserves unknown and unrelated preferences for "+color);
         }
         SetupPreferences.SaveSelection(settings,"Cyan",false,false);
+        check(JsonNode.Parse(File.ReadAllText(settings))!["UILanguage"] is null,"repair preserves legacy implicit Spanish instead of silently adopting Windows language");
         check(JsonNode.Parse(File.ReadAllText(settings))!["StartWithWindows"]!.GetValue<bool>()==false,"repair persists explicit startup opt out");
         File.WriteAllText(settings,"{broken");
         await Reject<System.Text.Json.JsonException>(()=>{SetupPreferences.SaveSelection(settings,"Amber",true,false);return Task.CompletedTask;},"malformed settings fail without being replaced by defaults");

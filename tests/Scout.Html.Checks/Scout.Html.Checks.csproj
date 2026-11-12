@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
  <ItemGroup><ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj"/><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40"/><Compile Include="../../src/Scout.App/HtmlPreview.cs" Link="HtmlPreview.cs"/><Compile Include="../../src/Scout.App/LocalHtmlDocument.cs" Link="LocalHtmlDocument.cs"/></ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.App/ThemePalette.cs" Link="ThemePalette.cs"/><Compile Include="../../src/Scout.App/AccentTheme.cs" Link="AccentTheme.cs"/><Compile Include="../../src/Scout.App/BrandArt.cs" Link="BrandArt.cs"/></ItemGroup>
 </Project>

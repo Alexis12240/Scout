@@ -37,7 +37,8 @@ public partial class MainWindow
             bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
             bool startupChanged=settings.StartWithWindows!=dialog.Startup;
             bool engineChanged=settings.SemanticMode!=dialog.SemanticMode||settings.SemanticDevice!=dialog.Device||nativeChanged;
-            bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack;
+            bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack||settings.ThemeMode!=dialog.SelectedTheme;
+            bool languageChanged=ScoutLocalization.NormalizeLanguage(settings.UILanguage)!=dialog.UILanguage;
             bool glassChanged=settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint;
             bool fontChanged=settings.Typeface!=dialog.Typeface;
             bool animationsChanged=settings.UseAnimations!=dialog.Animations;
@@ -71,6 +72,7 @@ public partial class MainWindow
             if(engineChanged&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();
             if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();}
             if(appearanceChanged)ApplyAppearance();
+            if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyBackdrop();
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}

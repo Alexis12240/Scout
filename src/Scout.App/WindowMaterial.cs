@@ -15,7 +15,7 @@ internal static class WindowMaterial
         bool transparency=true;
         try{using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");transparency=key?.GetValue("EnableTransparency") is not int value||value!=0;}catch{}
         bool supported=OperatingSystem.IsWindowsVersionAtLeast(10,0,22621);
-        bool enabled=requested&&supported&&transparency&&!SystemParameters.HighContrast&&!window.AllowsTransparency;
+        bool enabled=requested&&supported&&transparency&&!ThemePalette.HighContrast&&!window.AllowsTransparency;
         var handle=new WindowInteropHelper(window).Handle;
         var source=handle==IntPtr.Zero?null:HwndSource.FromHwnd(handle);
         int result=-1;
@@ -24,25 +24,32 @@ internal static class WindowMaterial
             // WPF borderless windows can disable non-client composition.
             // Enable it before glass, and clear the render target before DWM runs.
             int policy=2;DwmSetWindowAttribute(source.Handle,2,ref policy,4);
-            int dark=1;DwmSetWindowAttribute(source.Handle,20,ref dark,4);
+            int dark=ThemePalette.IsDark?1:0;DwmSetWindowAttribute(source.Handle,20,ref dark,4);
             // Reset a caption color previously supplied by a theme. It paints
             // an opaque strip even when WM_NCCALCSIZE exposes the full client.
             int caption=-1;DwmSetWindowAttribute(source.Handle,35,ref caption,4);
             int corners=2;DwmSetWindowAttribute(source.Handle,33,ref corners,4);
             int border=-2;DwmSetWindowAttribute(source.Handle,34,ref border,4);
-            source.CompositionTarget.BackgroundColor=enabled?Colors.Transparent:Color.FromRgb(32,32,36);
+            source.CompositionTarget.BackgroundColor=enabled?Colors.Transparent:ThemePalette.SurfaceColor;
             var margins=enabled?new Margins{Left=-1,Right=-1,Top=-1,Bottom=-1}:new Margins();
             int frame=DwmExtendFrameIntoClientArea(source.Handle,ref margins);
             int kind=enabled&&frame==0?3:1;
             result=DwmSetWindowAttribute(source.Handle,38,ref kind,4);
             enabled=enabled&&frame==0&&result==0;
-            if(!enabled){kind=1;DwmSetWindowAttribute(source.Handle,38,ref kind,4);source.CompositionTarget.BackgroundColor=Color.FromRgb(32,32,36);}
+            if(!enabled){kind=1;DwmSetWindowAttribute(source.Handle,38,ref kind,4);source.CompositionTarget.BackgroundColor=ThemePalette.SurfaceColor;}
         }
         else enabled=false;
         int actual=0,nc=0;
         if(source is not null&&supported){DwmGetWindowAttribute(source.Handle,38,out actual,4);DwmGetWindowAttribute(source.Handle,1,out nc,4);}
-        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":SystemParameters.HighContrast?"Alto contraste activo":$"Fondo sólido · DWM 0x{result:X8}";
+        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":ThemePalette.HighContrast?"Alto contraste activo":$"Fondo sólido · DWM 0x{result:X8}";
         return enabled;
     }
-    internal static Brush Tint(bool enabled,int tint)=>new SolidColorBrush(enabled?Color.FromArgb((byte)(Math.Clamp(tint,30,85)*255/100),24,25,31):Color.FromRgb(32,32,36));
+    internal static Brush Tint(bool enabled,int tint)
+    {
+        var surface=ThemePalette.SurfaceColor;
+        // A low-opacity light/dark tint cannot guarantee text contrast over an
+        // arbitrary desktop. Keep sufficient opacity while DWM supplies depth.
+        byte alpha=enabled?(byte)(Math.Max(ThemePalette.IsDark?80:88,Math.Clamp(tint,30,85))*255/100):byte.MaxValue;
+        return new SolidColorBrush(Color.FromArgb(alpha,surface.R,surface.G,surface.B));
+    }
 }

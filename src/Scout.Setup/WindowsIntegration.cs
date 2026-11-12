@@ -65,7 +65,9 @@ internal static class WindowsIntegration
     }
     internal static bool ExistingStartup()
     {try{NoLinks(SettingsPath);return JsonNode.Parse(File.ReadAllText(SettingsPath))?["StartWithWindows"]?.GetValue<bool>()==true;}catch{return false;}}
-    internal static async Task ConfigureAsync(string destination,string color,bool shortcut,bool startWithWindows,bool ntfsAttempted)
+    internal static string ExistingLanguage()
+    {try{NoLinks(SettingsPath);string language=JsonNode.Parse(File.ReadAllText(SettingsPath))?["UILanguage"]?.GetValue<string>();return language is "es-MX" or "en-US"?language:null;}catch{return null;}}
+    internal static async Task ConfigureAsync(string destination,string color,bool shortcut,bool startWithWindows,bool ntfsAttempted,string uiLanguage="es-MX")
     {
         await SetupIntegrationOperations.RunAsync(()=>Task.Run(()=>
         {
@@ -74,7 +76,7 @@ internal static class WindowsIntegration
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout.Native","Scout.exe")};
             ScoutWindowsStartup.Apply(startWithWindows,Path.Combine(destination,"Scout.exe"),
                 ntfsAttempted:ntfsAttempted,recognizedExecutables:known,
-                persist:()=>SetupPreferences.SaveSelection(SettingsPath,color,startWithWindows,ntfsAttempted));
+                persist:()=>SetupPreferences.SaveSelection(SettingsPath,color,startWithWindows,ntfsAttempted,uiLanguage));
         }),shortcut?()=>CreateShortcutAsync(destination,ntfsAttempted):null);
     }
     internal static Task CreateShortcutAsync(string destination,bool ntfsAttempted,string desktopOverride=null)

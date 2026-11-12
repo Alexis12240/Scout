@@ -26,7 +26,7 @@ internal sealed class FavoriteEditor : UserControl
         };
         panel.Children.Add(new TextBlock{Text="Borrar el atajo: Retroceso o Suprimir.",Foreground=(Brush)FindResource("Muted"),FontSize=11,Margin=new Thickness(0,6,0,0)});
         panel.Children.Add(new TextBlock{Text=value.Target,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,12,0,8)});
-        var error=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Salmon};panel.Children.Add(error);
+        var error=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=ThemePalette.Brush("WarningBrush")};panel.Children.Add(error);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(buttons);
         var cancel=new Button{Content="Volver"};cancel.Click+=(_,_)=>Cancelled?.Invoke();buttons.Children.Add(cancel);
         var save=new Button{Content="Guardar favorito"};buttons.Children.Add(save);

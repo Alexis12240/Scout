@@ -12,7 +12,7 @@ internal static class DialogTheme
         var work=SystemParameters.WorkArea;window.MaxWidth=work.Width;window.MaxHeight=work.Height;
         window.Width=Math.Min(window.Width,work.Width);window.Height=Math.Min(window.Height,work.Height);
         var handle=new WindowInteropHelper(window).Handle;if(handle==IntPtr.Zero)return;
-        int dark=1;DwmSetWindowAttribute(handle,20,ref dark,4);
+        int dark=ThemePalette.IsDark?1:0;DwmSetWindowAttribute(handle,20,ref dark,4);
         // A fixed caption color also paints a solid band on a full-client HWND.
         // Leave caption policy to DWM; Scout confirmations draw their own header.
         if(OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)){int caption=-1;DwmSetWindowAttribute(handle,35,ref caption,4);}

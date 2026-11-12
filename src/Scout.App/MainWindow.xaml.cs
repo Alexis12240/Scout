@@ -64,15 +64,17 @@ public partial class MainWindow : Window
         searchCoordinator=new(coordinatorHealth);
         previous=Native.Capture();
         settings=ScoutSettings.Load();
+        UiText.Configure(settings.UILanguage);
         ConfigureMediaExtraction();
         Application.Current.Resources["UseAnimations"]=settings.UseAnimations;
-        InitializeComponent();ApplyTypeface();
+        InitializeComponent();Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiText.Language);ApplyTypeface();
         ResultItem.OverridePath=null;
         ResultItem.Running=path=>runningApps.ContainsKey(ShortcutMetadata.CachedTarget(path));
         using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
         tray=new(){Text="Scout · "+PrimaryShortcut,Icon=trayIcon,Visible=true};
         tray.MouseUp+=(_,e)=>{if(e.Button==System.Windows.Forms.MouseButtons.Right)Dispatcher.BeginInvoke(new Action(ShowTrayMenu));};
         ApplyAppearance();
+        if(!App.SuppressAutomaticStartup)InitializeReleaseUpdates();
         runningTimer.Tick+=async(_,_)=>await RefreshRunning();
         tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowScout);
         searchTimer.Tick+=async(_,_)=>{searchTimer.Stop();await RefreshResults();};
@@ -129,6 +131,7 @@ public partial class MainWindow : Window
     {
         if(exiting)return;
         SaveBounds();exiting=true;
+        await StopReleaseUpdates();
         ntfsAccessLifetime.Cancel();
         pdfTextLifetime.Cancel();StopAppDiscovery();windowsKey?.Dispose();preview?.Dispose();preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
@@ -190,8 +193,9 @@ public partial class MainWindow : Window
         dialog.CaptureEnded=()=>SetHotkeyCapture(false);
         dialog.Changed=()=>ApplyPreferences(dialog);
         dialog.OpenNtfs=ShowNtfsSettings;
+        dialog.OpenUpdates=ShowReleaseUpdates;
         dialog.ForgetQueryPreferences=()=>{_ = ForgetQueryPreferencesAsync();};
-        dialog.SectionChanged=title=>{if(internalPageOpen)PageTitle.Text=title;};
+        dialog.SectionChanged=title=>{if(internalPageOpen)PageTitle.Text=UiText.TranslateLabel(title);};
         ShowInternalWindow(dialog,_=>
         {
             dialog.Changed=null;dialog.SectionChanged=null;
@@ -200,7 +204,7 @@ public partial class MainWindow : Window
     }
     void Hide_Click(object sender,RoutedEventArgs e)=>Hide();
     void UpdateRoots()
-    {RootFilter.Items.Clear();RootFilter.Items.Add("Todas las carpetas");foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
+    {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get("Search.AllFolders"));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void Query_Changed(object sender,TextChangedEventArgs e)
     {if(Placeholder is null||internalPageOpen)return;BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
     void ScheduleSearch(){ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;userSelectedResult=false;searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
@@ -208,7 +212,7 @@ public partial class MainWindow : Window
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
         if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
-        mode=item.Content.ToString()??"Todo";if(previewOpen)ClosePreview();
+        mode=item.Tag?.ToString()??"Todo";if(previewOpen)ClosePreview();
         FilterBar.Visibility=mode is "Archivos" or "Semántica" ? Visibility.Visible : Visibility.Collapsed;
         if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
     }
@@ -352,7 +356,7 @@ public partial class MainWindow : Window
         {
             // Local results remain first, including natural-language questions.
             var url=Queries.Google(query);hits.RemoveAll(h=>h.Hit.Kind=="Web"&&h.Hit.Path==url);
-            var web=new ResultItem(new("Buscar «"+query+"» en Google",url,"Internet","","Web"),"Internet");
+            var web=new ResultItem(new(UiText.Get("Search.Google",query),url,"Internet","","Web"),"Internet");
             hits.Add(web);
         }
 
@@ -384,10 +388,8 @@ public partial class MainWindow : Window
         bool noLocal=query.Length>0&&selectedMode is not ("Internet" or "Semántica")&&!hits.Any(h=>h.Hit.Kind is not ("Web" or "Semántica"));
         EmptyState.Visibility=noLocal?Visibility.Visible:Visibility.Collapsed;
         EmptyWebButton.Visibility=hits.Any(h=>h.Hit.Kind=="Web")?Visibility.Collapsed:Visibility.Visible;
-        EmptyStateTitle.Text=!indexReady&&startupError.Length>0?"Índice local no disponible":complete?"No se encontraron coincidencias locales":"Buscando coincidencias locales…";
-        EmptyStateDetail.Text=!indexReady?"El índice local aún no está disponible. Puedes buscar en Internet.":indexingBusy||mediaProcessing?
-            "Hay contenido pendiente de comprobar. Puedes buscar por nombre, revisar las carpetas incluidas en Estado o buscar en Internet.":
-            "Prueba otro término, revisa las carpetas incluidas en Estado o busca en Internet.";
+        EmptyStateTitle.Text=UiText.Get(!indexReady&&startupError.Length>0?"Empty.IndexUnavailable":complete?"Empty.Title":"Empty.Searching");
+        EmptyStateDetail.Text=UiText.Get(!indexReady?"Empty.IndexHint":indexingBusy||mediaProcessing?"Empty.PendingHint":"Empty.ScopeHint");
         UpdateStatus();
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
@@ -399,19 +401,19 @@ public partial class MainWindow : Window
     {
         if(OpenButton is null)return;
         var item=Results.SelectedItem as ResultItem;
-        var label=item?.Command is not null ? "Ejecutar" : item?.Hit.Kind is "Web" or "Semántica" ? "Buscar" : "Abrir";
+        var label=UiText.Get(item?.Command is not null ? "Action.Run" : item?.Hit.Kind is "Web" or "Semántica" ? "Action.Search" : "Action.Open");
         var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-        footer.Children.Add(new Border{BorderBrush=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85,87,96)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(3),Padding=new Thickness(4,1,4,1),Child=new TextBlock{Text="↵",FontSize=10,Foreground=System.Windows.Media.Brushes.LightGray}});OpenButton.Content=footer;
+        footer.Children.Add(new Border{BorderBrush=(System.Windows.Media.Brush)FindResource("BorderBrush"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(3),Padding=new Thickness(4,1,4,1),Child=new TextBlock{Text="↵",FontSize=10,Foreground=(System.Windows.Media.Brush)FindResource("Muted")}});OpenButton.Content=footer;
         OpenButton.IsEnabled=item is not null;UpdateStatus();RefreshSelectionPreview();
     }
     void UpdateStatus()
     {
         if(Status is null)return;UpdateProgressChip();
-        Status.ToolTip="Progreso y diagnóstico: doble clic.\n"+indexPhase+"\n"+NtfsRuntimeSummary();
+        Status.ToolTip=UiText.Get("Footer.DiagnosticsHint")+"\n"+indexPhase+"\n"+NtfsRuntimeSummary();
         // Routine background work belongs in Estado; keep the search surface stable.
-        Status.Text=queryBusy ? "Consultando por significado…" : webVisible ? "Internet integrado" : paused ? "Indexación pausada · detalles en Estado" : !indexReady ? indexPhase : $"{indexCount:N0} archivos · {(windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : "Atajo ocupado: usa la bandeja")}";
+        Status.Text=queryBusy ? UiText.Get("Footer.Searching") : webVisible ? UiText.Get("Footer.Web") : paused ? UiText.Get("Footer.Paused") : !indexReady ? UiText.Get("Footer.Preparing") : UiText.Get("Footer.Count",indexCount,windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : UiText.Get("Footer.ShortcutBusy"));
         if(indexReady&&!indexingBusy&&!semanticBusy&&!queryBusy&&(ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted))
-            Status.Text+=" · NTFS pendiente";
+            Status.Text+=" · "+UiText.Get("Footer.NtfsPending");
     }
     void Notify(string message)
     {if(exiting)return;Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
@@ -546,7 +548,7 @@ public partial class MainWindow : Window
     {
         if(actionPanel?.IsOpen==true){actionPanel.Close();return;}
         var entries=new List<PanelAction>();
-        void Add(string title,string group,string icon,Action run,string shortcut="")=>entries.Add(new(title,group,icon,run,shortcut));
+        void Add(string title,string group,string icon,Action run,string shortcut="")=>entries.Add(new(UiText.TranslateLabel(title),UiText.TranslateLabel(group),icon,run,shortcut));
         if(!settingsOnly && !compact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem result)
         {
             Add(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase))?"Editar favorito…":"Fijar en favoritos…","Personalizar","PaintIcon",async()=>await PinSelected(result));
@@ -587,7 +589,7 @@ public partial class MainWindow : Window
             Add("Acerca de Scout","Aplicación","InfoIcon",ShowScoutInformation);
             Add("Salir de Scout","Aplicación","ExitIcon",ExitScout);
         }
-        actionPanel=new ActionPanel(settingsOnly||compact ? SettingsButton : ActionsButton,settingsOnly ? "Scout · Opciones" : !compact&&Results.SelectedItem is ResultItem selected ? selected.Title : "Scout · Acciones",entries,settingsOnly);
+        actionPanel=new ActionPanel(settingsOnly||compact ? SettingsButton : ActionsButton,settingsOnly ? UiText.Get("Menu.OptionsTitle") : !compact&&Results.SelectedItem is ResultItem selected ? selected.Title : UiText.Get("Menu.ActionsTitle"),entries,settingsOnly);
     }
     async void Window_KeyDown(object sender,KeyEventArgs e)
     {
@@ -638,9 +640,9 @@ public partial class MainWindow : Window
         browser.CoreWebView2.SourceChanged+=(_,_)=>Address.Text=browser.Source?.ToString()??"";
         browser.CoreWebView2.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=browser.CanGoBack;
         browser.CoreWebView2.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+browser.CoreWebView2.DocumentTitle;};
-        browser.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text="Enlace externo bloqueado. Usa Mi navegador si necesitas abrir otra aplicación.";}};
+        browser.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text=UiText.Get("Browser.Blocked");}};
         browser.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))browser.CoreWebView2.Navigate(e.Uri);};
-        browser.CoreWebView2.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? "Google integrado · El acceso a tu cuenta requiere tu navegador habitual." : "No se pudo cargar la página: "+e.WebErrorStatus;
+        browser.CoreWebView2.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get("Browser.Ready") : UiText.Get("Browser.LoadError",e.WebErrorStatus);
         browser.CoreWebView2.FaviconChanged+=async(_,_)=>
         {
             try{using var stream=await browser.CoreWebView2.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
@@ -654,7 +656,7 @@ public partial class MainWindow : Window
         // Navigation preserves the window bounds; only the user changes the size.
         webVisible=true;UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;UpdateStatus();ClampWindow();
         try{browserInitialization??=EnsureBrowser();await browserInitialization;if(!exiting)browser!.CoreWebView2.Navigate(url);}
-        catch(Exception ex){browserInitialization=null;browser?.Dispose();BrowserHost.Children.Clear();browser=null;WebStatus.Text="No se pudo iniciar WebView2: "+ex.Message;}
+        catch(Exception ex){browserInitialization=null;browser?.Dispose();BrowserHost.Children.Clear();browser=null;WebStatus.Text=UiText.Get("Browser.InitError",ex.Message);}
     }
     void Browser_Return(object sender,RoutedEventArgs e)=>ReturnToLauncher();
     void Browser_Back(object sender,RoutedEventArgs e){if(browser?.CanGoBack==true)browser.GoBack();}

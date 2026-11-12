@@ -1,4 +1,25 @@
-# Estado vigente — 0.12.7, inicio sin espera artificial
+# Estado vigente — 0.13.0, temas e idioma
+
+Scout **0.13.0-alpha.20261112** instalado mediante transacción local. 1796 archivos
+y 21 archivos persistentes del perfil verificados; inicio y accesos conservados.
+Identidad `85bd7aae24104eb5811ca4fe12249558`. Evidencia y respaldo de 12 binarios
+cambiados: `consolidacion-2026-10-28/reparacion-2026-11-12g`. No repetir runner.
+Arrancó desde la tarea real en segundo plano y registró local-index-ready.
+
+Ajustes ofrece Claro/Oscuro/Sistema y Español/English. Nueva instalación conserva
+la elección explícita de idioma; reparaciones respetan el perfil existente.
+Ver [TEMA_IDIOMA_2026-11-12](docs/TEMA_IDIOMA_2026-11-12.md).
+Actualizaciones: avisar y pedir confirmación. Instalador público/código privado.
+Preparación conectada a Ajustes y Acerca de; canal público y firma pendientes,
+por lo que informa SourceNotConfigured y no descarga ni instala versiones.
+Ver [SCOUT_ACTUALIZACIONES](docs/SCOUT_ACTUALIZACIONES.md).
+
+54 checks WPF integrados, 40 preferencias, 12 combinaciones tema/color, 144 setup,
+51 contratos de actualización y comprobaciones de acciones/material/HTML/hooks.
+Esto no acredita aceptación general CORE01, uso prolongado ni próximo reinicio.
+Raycast permanece Disabled; la tarea conserva prioridad normal y cero demora.
+
+## Antecedente — 0.12.7, inicio sin espera artificial
 
 Scout **0.12.7-alpha.20261112** instalado y arrancado desde la tarea real, sin
 Delay (PT0S normalizado por Windows), con índice disponible. App/Setup también

@@ -47,6 +47,7 @@ internal sealed class InstallerController:IDisposable
         window=win;options=arguments;
         motion=new(Get<ScaleTransform>("EyeBlink"),Get<TranslateTransform>("EyeGaze"),Get<RotateTransform>("BodyRotation"),Get<TranslateTransform>("BodyMove"));
         english=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en";
+        if(WindowsIntegration.ExistingLanguage() is string existingLanguage)english=existingLanguage=="en-US";
         Get<TextBox>("InstallPathText").Text=options.Destination;
         if(File.Exists(WindowsIntegration.SettingsPath))
         {
@@ -137,7 +138,7 @@ internal sealed class InstallerController:IDisposable
             configurationWarnings.AddRange(requirements);
             launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
             if(launchAllowed)await PrepareNtfsAsync();
-            try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted);}
+            try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX");}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
             percent=100;UpdateProgressWidth();Get<TextBlock>("PercentText").Text="100%";
             Show(ntfsPrepared?ViewState.Finish:ViewState.Permission,true);

@@ -41,6 +41,10 @@ public sealed class ScoutSettings
     public string BrandShape { get; set; } = "Scout";
     public int IdentityVersion { get; set; }
     public string BrandColor { get; set; } = "ShellCyan";
+    public string ThemeMode { get; set; } = "Sistema";
+    public string UILanguage { get; set; } = "";
+    public string UpdateCheckMode { get; set; } = "Notify";
+    public string LastNotifiedUpdateOffer { get; set; } = "";
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;
     public bool QueryLearningEnabled { get; set; } = false;

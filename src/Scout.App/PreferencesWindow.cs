@@ -12,10 +12,10 @@ namespace Scout;
 internal sealed class PreferencesWindow : InternalPageWindow
 {
     internal Action? CaptureStarted,CaptureEnded,Changed;
-    internal Action? OpenNtfs,ForgetQueryPreferences;
+    internal Action? OpenNtfs,ForgetQueryPreferences,OpenUpdates;
     internal Action<string>? SectionChanged;
     internal uint Modifiers,VirtualKey;
-    internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor;
+    internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor,SelectedTheme,UILanguage,UpdateMode;
     internal string Backend,NativeDevice,NativeRuntimePath,NativeModelPath;
     internal MediaOptions Media;
     readonly List<Control> engineControls=new();
@@ -37,6 +37,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly StackPanel rows=new();
     readonly List<(string Section,string Search,FrameworkElement Row)> entries=new();
     readonly Dictionary<string,Button> sections=new();
+    readonly List<ComboBox> choices=new();
     Action? updateMascot;
     TextBox? shortcutEditor;
     string section;bool pending,lastSaveSucceeded=true;
@@ -46,7 +47,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // overwrite another section with an uninitialized field's default.
         Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
         Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=settings.SemanticMode;
-        MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;
+        MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;SelectedTheme=settings.ThemeMode;UILanguage=ScoutLocalization.NormalizeLanguage(settings.UILanguage);UpdateMode=settings.UpdateCheckMode;
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;UseWindowsKey=settings.UseWindowsKey;
@@ -76,6 +77,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
         saveError.SetResourceReference(TextBlock.ForegroundProperty,"Ink");top.Children.Add(saveError);
         retrySave.Click+=(_,_)=>{pending=true;Flush();};state.Children.Add(retrySave);
         root.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+        Choice("General","Idioma de la interfaz","El idioma elegido se conserva al actualizar Scout.","\uE774",new[]{"Español (México)","English (US)"},UILanguage=="en-US"?"English (US)":"Español (México)",value=>UILanguage=value=="English (US)"?"en-US":"es-MX");
+        Choice("Apariencia","Tema","Elige claro, oscuro o el tema de Windows.","\uE790",new[]{"Sistema","Claro","Oscuro"},SelectedTheme,value=>SelectedTheme=value);
+        Choice("General","Actualizaciones","Scout avisa; tú decides cuándo instalar.","\uE895",new[]{"Avisar","Manual"},UpdateMode=="Manual"?"Manual":"Avisar",value=>UpdateMode=value=="Manual"?"Manual":"Notify");
+        var updates=new Button{Content=UiText.TranslateLabel("Comprobar ahora"),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row("General","Buscar actualizaciones","Instalador público; tus archivos permanecen en tu PC.","\uE895",updates);
         Choice("Apariencia","Tipografía","Fuente para la interfaz de Scout.","Aa",new[]{"Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle("Apariencia","Transparencia","Cristal y efectos de transparencia en Windows 11.","\uE790",Backdrop,value=>Backdrop=value);
         var tintPanel=new Grid{Width=300};tintPanel.ColumnDefinitions.Add(new());tintPanel.ColumnDefinitions.Add(new(){Width=new GridLength(45)});
@@ -137,6 +142,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
         foreach(var control in engineControls)engineTooltips[control]=control.ToolTip;UpdateEngineAvailability();
         rows.Children.Add(empty);empty.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         filter.TextChanged+=(_,_)=>ApplyFilter();saveTimer.Tick+=(_,_)=>Flush();Closed+=(_,_)=>{Flush();CaptureEnded?.Invoke();};SelectSection(section,false);
+        foreach(var pair in sections)UiText.BindLabel(pair.Value,ContentControl.ContentProperty,pair.Key);
+        UiText.BindLabel(back,ContentControl.ContentProperty,"Volver");UiText.BindLabel(done,ContentControl.ContentProperty,"Listo  ↵");
+        UiText.BindLabel(retrySave,ContentControl.ContentProperty,"Reintentar");UiText.BindLabel(empty,TextBlock.TextProperty,"No hay ajustes que coincidan.");
+        UiText.BindLabel(hint,TextBlock.TextProperty,"Buscar en ajustes…");UiText.BindLabel(saveStatus,TextBlock.TextProperty,"Cambios automáticos");
+        UiText.BindLabel(ntfs,ContentControl.ContentProperty,"Configurar…");UiText.BindLabel(forgetQueries,ContentControl.ContentProperty,"Olvidar aprendizaje");UiText.BindLabel(updates,ContentControl.ContentProperty,"Comprobar ahora");
     }
     FrameworkElement Row(string group,string title,string detail,string icon,FrameworkElement control,string aliases="")
     {
@@ -144,9 +154,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var grid=new Grid();grid.ColumnDefinitions.Add(new(){Width=new GridLength(36)});grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});border.Child=grid;
         var glyph=new TextBlock{Text=icon,FontSize=22,VerticalAlignment=VerticalAlignment.Center};if(icon!="Aa")glyph.FontFamily=new FontFamily("Segoe MDL2 Assets");glyph.SetResourceReference(TextBlock.ForegroundProperty,"Ink");grid.Children.Add(glyph);
         var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,18,0)};Grid.SetColumn(text,1);grid.Children.Add(text);
-        text.Children.Add(new TextBlock{Text=title,FontSize=15,TextWrapping=TextWrapping.Wrap});var note=new TextBlock{Text=detail,FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
+        var label=new TextBlock{FontSize=15,TextWrapping=TextWrapping.Wrap};UiText.BindLabel(label,TextBlock.TextProperty,title);text.Children.Add(label);var note=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};UiText.BindLabel(note,TextBlock.TextProperty,detail);note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
         control.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(control,2);grid.Children.Add(control);AutomationProperties.SetName(control,title);
-        entries.Add((group,Ranking.Normalize(group+" "+title+" "+detail+" "+aliases),border));rows.Children.Add(border);return border;
+        entries.Add((group,Ranking.Normalize(group+" "+title+" "+detail+" "+aliases+" "+ScoutLocalization.TranslateLabel(title,"en-US")+" "+ScoutLocalization.TranslateLabel(detail,"en-US")),border));rows.Children.Add(border);return border;
     }
     void Toggle(string group,string title,string detail,string icon,bool value,Action<bool> assign)
     {
@@ -157,15 +167,27 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     ComboBox Choice(string group,string title,string detail,string icon,string[] options,string value,Action<string> assign)
     {
-        var choice=new ComboBox{MinWidth=190,MaxWidth=235,VerticalContentAlignment=VerticalAlignment.Center};foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
+        var choice=new ComboBox{MinWidth=190,MaxWidth=235,VerticalContentAlignment=VerticalAlignment.Center};
+        choice.ItemTemplate=ChoiceLabelTemplate();
+        foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
+        choices.Add(choice);
         Row(group,title,detail,icon,choice);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
         if(title=="Idioma del texto en imágenes")restoreMediaControls.Add(()=>choice.SelectedItem=Media.OcrLanguage.Length==0?"Automático":Media.OcrLanguage);
         return choice;
     }
     void SelectSection(string value,bool notify=true)
     {
-        section=value;Title="Scout · "+value;foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"AccentSoft");else entry.Value.Background=Brushes.Transparent;}
+        section=value;Title="Scout · "+UiText.TranslateLabel(value);foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"AccentSoft");else entry.Value.Background=Brushes.Transparent;}
         ApplyFilter();if(notify)SectionChanged?.Invoke(value);
+    }
+    internal void RefreshLanguage()
+    {
+        foreach(var choice in choices){choice.ItemTemplate=ChoiceLabelTemplate();choice.Items.Refresh();}
+        Title="Scout · "+UiText.TranslateLabel(section);SectionChanged?.Invoke(section);
+    }
+    static DataTemplate ChoiceLabelTemplate()
+    {
+        var label=new FrameworkElementFactory(typeof(TextBlock));label.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding{Converter=new UiLabelConverter()});return new DataTemplate{VisualTree=label};
     }
     void ApplyFilter()
     {
@@ -181,7 +203,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal void SetSaveStatus(bool saved,string? error=null)
     {
         lastSaveSucceeded=saved;retrySave.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
-        saveStatus.Text=saved?"✓ Guardado":"No se pudo guardar";saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
+        saveStatus.Text=UiText.TranslateLabel(saved?"✓ Guardado":"No se pudo guardar");saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
         saveError.Text=error??"No se pudieron guardar los cambios. Revisa los ajustes e inténtalo de nuevo.";saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
     }
     internal void RestoreHotkey(uint modifiers,uint virtualKey)
@@ -232,7 +254,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void CopyTo(ScoutSettings settings)
     {
         settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;
-        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;
+        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;
         settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;
         settings.SemanticScope=Scope;settings.SemanticDevice=Device;

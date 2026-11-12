@@ -29,16 +29,17 @@ internal static class Program
   var combo=new ComboBox{Margin=new Thickness(0,12,0,12)};combo.Items.Add("Inter");combo.Items.Add("Segoe UI");combo.SelectedIndex=0;panel.Children.Add(combo);
   var input=new TextBox{Text="Buscar en ajustes…",Margin=new Thickness(0,12,0,12)};panel.Children.Add(input);
   var disabled=new Button{Content="Opción no disponible",IsEnabled=false,Style=(Style)app.Resources["PrimaryButton"],HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,12)};panel.Children.Add(disabled);
-  var surface=new Border{Background=new SolidColorBrush(Color.FromRgb(32,32,38)),Child=panel};
+  var surface=new Border{Child=panel};surface.SetResourceReference(Border.BackgroundProperty,"SurfaceBrush");
   // Resource changes are broadcast to application Windows. Attach the controls
   // to a real, hidden HWND instead of testing an unattached visual tree.
   var host=new Window{Content=surface,Width=508,Height=600,WindowStyle=WindowStyle.None};new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
   var colors=new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"};
-  foreach(var color in colors)
+  foreach(var mode in new[]{"Oscuro","Claro"})foreach(var color in colors)
   {
-   Scout.AccentTheme.Apply(app.Resources,color);heading.Text="Controles · "+color;Layout(surface);
+   Scout.ThemePalette.Apply(app.Resources,mode,color,new(false,false));heading.Text="Controles · "+mode+" · "+color;Layout(surface);
    Color accent=Paint("Accent"),ink=Paint("AccentInk");
-   if(accent!=((SolidColorBrush)Scout.BrandArt.Paint(color)).Color)throw new Exception(color+": no usa BrandArt.");
+   if(Scout.AccentTheme.Contrast(accent,Paint("SurfaceBrush"))<4.5)throw new Exception(mode+color+": acento ilegible sobre superficie.");
+   foreach(var text in new[]{"Ink","Muted"})foreach(var background in new[]{"SurfaceBrush","RaisedBrush","SelectionBrush","HoverBrush"})if(Scout.AccentTheme.Contrast(Paint(text),Paint(background))<4.5)throw new Exception(mode+color+": contraste insuficiente en "+text+"/"+background);
    foreach(var key in new[]{"Accent","AccentHover","AccentPressed"})if(Scout.AccentTheme.Contrast(Paint(key),ink)<4.5)throw new Exception(color+": contraste insuficiente en "+key);
    if(((SolidColorBrush)primary.Background).Color!=accent||((SolidColorBrush)primary.Foreground).Color!=ink)throw new Exception(color+": botón existente no se actualiza.");
    var track=(Border)toggle.Template.FindName("Track",toggle);
@@ -54,12 +55,12 @@ internal static class Program
    var inputOrigin=input.TransformToAncestor(surface).Transform(new Point());
    var selected=new CroppedBitmap(selectedSurface,new Int32Rect((int)Math.Ceiling(inputOrigin.X),(int)Math.Ceiling(inputOrigin.Y),(int)Math.Floor(input.ActualWidth),(int)Math.Floor(input.ActualHeight)));
    var pixels=new byte[selected.PixelWidth*selected.PixelHeight*4];selected.CopyPixels(pixels,selected.PixelWidth*4,0);int glyphPixels=0;
-   for(int p=0;p<pixels.Length;p+=4)if(pixels[p]>180&&pixels[p+1]>180&&pixels[p+2]>180&&pixels[p+3]>200)glyphPixels++;
-   var selectedEncoder=new PngBitmapEncoder();selectedEncoder.Frames.Add(BitmapFrame.Create(selected));using(var selectedFile=File.Create(Path.Combine(AppContext.BaseDirectory,"selection-"+color+".png")))selectedEncoder.Save(selectedFile);
+   for(int p=0;p<pixels.Length;p+=4)if((mode=="Oscuro"?pixels[p]>180&&pixels[p+1]>180&&pixels[p+2]>180:pixels[p]<110&&pixels[p+1]<110&&pixels[p+2]<110)&&pixels[p+3]>200)glyphPixels++;
+   var selectedEncoder=new PngBitmapEncoder();selectedEncoder.Frames.Add(BitmapFrame.Create(selected));using(var selectedFile=File.Create(Path.Combine(AppContext.BaseDirectory,"selection-"+mode+"-"+color+".png")))selectedEncoder.Save(selectedFile);
    if(glyphPixels<50)throw new Exception(color+": texto seleccionado no legible en render ("+glyphPixels+" píxeles claros).");
    input.Select(input.Text.Length,0);input.IsInactiveSelectionHighlightEnabled=false;
-   var bitmap=new RenderTargetBitmap(508,600,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"theme-"+color+".png"));encoder.Save(stream);
-   Console.WriteLine($"PASS {color}: recursos dinámicos en controles existentes, contraste >=4.5 en normal/hover/pressed, switch, slider, selección y disabled.");
+   var bitmap=new RenderTargetBitmap(508,600,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"theme-"+mode+"-"+color+".png"));encoder.Save(stream);
+   Console.WriteLine($"PASS {mode} {color}: recursos dinámicos en controles existentes, contraste >=4.5 en normal/hover/pressed, switch, slider, selección y disabled.");
   }
   if(((SolidColorBrush)primary.Background).Color!=Paint("Accent"))throw new Exception("Se perdió actualización dinámica.");
   host.Close();app.Shutdown();

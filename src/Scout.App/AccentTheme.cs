@@ -9,20 +9,26 @@ internal static class AccentTheme
     internal static void Apply(ResourceDictionary resources,string brandColor)
     {
         var accent=((SolidColorBrush)BrandArt.Paint(brandColor)).Color;
-        var surface=Color.FromRgb(32,32,38);
-        Put("Accent",accent);
-        Put("AccentInk",Contrast(accent,Color.FromRgb(20,20,27))>=4.5?Color.FromRgb(20,20,27):Colors.White);
-        Put("AccentSoft",Mix(surface,accent,.16));
-        Put("AccentHover",Mix(accent,Colors.White,.12));
-        Put("AccentPressed",Mix(accent,surface,.12));
-        Put("SelectionBrush",Mix(surface,accent,.26));
-        Put("HoverBrush",Mix(surface,accent,.10));
-        Put("BorderBrush",Mix(Color.FromRgb(65,68,77),accent,.12));
-        Put("FocusBrush",accent);
-        void Put(string name,Color color)
+        var surface=((SolidColorBrush)resources["SurfaceBrush"]).Color;
+        if(ThemePalette.HighContrast)
         {
-            var brush=new SolidColorBrush(color);brush.Freeze();resources[name]=brush;
+            Put("Accent",SystemColors.HighlightColor);Put("AccentInk",SystemColors.HighlightTextColor);
+            Put("AccentHover",SystemColors.HighlightColor);Put("AccentPressed",SystemColors.HighlightColor);
+            // Keep secondary text and icons legible: selection adds a system
+            // highlight outline rather than replacing the whole row's ink color.
+            Put("AccentSoft",SystemColors.WindowColor);Put("SelectionBrush",SystemColors.WindowColor);Put("HoverBrush",SystemColors.WindowColor);
+            Put("FocusBrush",SystemColors.HighlightColor);return;
         }
+        // Accent is also used as small text and focus ink, so both palettes need
+        // a readable tonal variant. The mascot keeps the selected brand artwork.
+        var target=ThemePalette.IsDark?Colors.White:Colors.Black;
+        while(Contrast(accent,surface)<4.5&&accent!=target)accent=Mix(accent,target,.08);
+        var hover=Mix(accent,target,.12);var pressed=Mix(accent,target,.20);
+        Put("Accent",accent);Put("AccentHover",hover);Put("AccentPressed",pressed);
+        Put("AccentInk",Contrast(accent,Color.FromRgb(20,20,27))>=4.5?Color.FromRgb(20,20,27):Colors.White);
+        Put("AccentSoft",Mix(surface,accent,.12));Put("SelectionBrush",Mix(surface,accent,.20));Put("HoverBrush",Mix(surface,accent,.08));
+        Put("FocusBrush",accent);
+        void Put(string name,Color color)=>ThemePalette.Put(resources,name,color);
     }
     static Color Mix(Color from,Color to,double amount)=>Color.FromRgb(
         (byte)Math.Round(from.R+(to.R-from.R)*amount),

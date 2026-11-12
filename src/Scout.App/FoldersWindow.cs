@@ -7,8 +7,8 @@ using Microsoft.Win32;
 namespace Scout;
 internal sealed class FoldersWindow : InternalPageWindow
 {
-    readonly ListBox list=new() { Margin=new Thickness(12), Background=System.Windows.Media.Brushes.Transparent, Foreground=System.Windows.Media.Brushes.White, BorderThickness=new Thickness(0) };
-    readonly ListBox excluded=new(){Background=System.Windows.Media.Brushes.Transparent,Foreground=System.Windows.Media.Brushes.White,BorderThickness=new Thickness(0)};
+    readonly ListBox list=new() { Margin=new Thickness(12), Background=System.Windows.Media.Brushes.Transparent, Foreground=ThemePalette.Brush("Ink"), BorderThickness=new Thickness(0) };
+    readonly ListBox excluded=new(){Background=System.Windows.Media.Brushes.Transparent,Foreground=ThemePalette.Brush("Ink"),BorderThickness=new Thickness(0)};
     internal List<string> Excluded=>excluded.Items.Cast<string>().ToList();
     internal List<string> Roots => list.Items.Cast<string>().ToList();
     internal FoldersWindow(IEnumerable<string> roots,IEnumerable<string> exclusions)

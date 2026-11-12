@@ -56,8 +56,9 @@ public partial class MainWindow
         var panel=new StackPanel{Margin=new Thickness(18,8,18,18)};
         panel.Children.Add(new Image{Source=BrandArt.Vector(settings.BrandColor),Width=64,Height=64,Margin=new Thickness(0,12,0,16)});
         panel.Children.Add(new TextBlock{Text="Scout",FontSize=24,HorizontalAlignment=HorizontalAlignment.Center});
-        var detail=new TextBlock{Text="Lanzador y búsqueda local para Windows.\n\nArchivos, aplicaciones y acciones en un mismo buscador.\nBúsqueda por significado con EmbeddingGemma 2 opcional.\n\nVersión "+(typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"de desarrollo")+" · desarrollo sin firma de editor.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");panel.Children.Add(detail);
-        var done=new Button{Content="Listo",MinWidth=108,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,24,0,0)};done.SetResourceReference(StyleProperty,"PrimaryButton");done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
+        var detail=new TextBlock{Text=UiText.Get("About.Description",typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");panel.Children.Add(detail);
+        var updates=new Button{Content=UiText.Get("Updates.Check"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,18,0,0)};updates.Click+=(_,_)=>ShowReleaseUpdates();panel.Children.Add(updates);
+        var done=new Button{Content=UiText.Get("About.Done"),MinWidth=108,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,24,0,0)};done.SetResourceReference(StyleProperty,"PrimaryButton");done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
         // About is an internal page, never a file preview layered underneath an
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage("Acerca de Scout",new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
@@ -71,7 +72,7 @@ public partial class MainWindow
         pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
         var root=new DockPanel{Margin=new Thickness(12,4,12,12)};
         SearchHeader.Visibility=Visibility.Collapsed;QueryBox.IsEnabled=false;
-        PageTitle.Text=title;PageHeader.Visibility=Visibility.Visible;
+        PageTitle.Text=UiText.TranslateLabel(title);PageHeader.Visibility=Visibility.Visible;
         root.Children.Add(content);InternalPageHost.Child=root;InternalPageHost.Visibility=Visibility.Visible;ScoutMotion.Reveal(root);
         Dispatcher.BeginInvoke(new Action(()=>{if(!ReferenceEquals(InternalPageHost.Child,root))return;AttachPageScrollers(root);root.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}),System.Windows.Threading.DispatcherPriority.Input);
     }
