@@ -1,19 +1,19 @@
-# Candidata 0.13.1 lista — pendiente de cierre normal
+# Instalación vigente — 0.13.1
 
-Paquete 0.13.1-alpha.20261112 compilado; corrige transición real claro/oscuro,
+Scout 0.13.1-alpha.20261112 instalado; corrige transición real claro/oscuro,
 tinte efectivo 30–85%, idioma en superficies propias, semántica limpia y pestaña
 Almacenamiento con disco general y desglose Scout. 102 checks integrados, 565
 idioma, 49 preferencias y 103 contratos de acciones aprobados. Ver
 [REVISION_UI_0.13.1](docs/REVISION_UI_0.13.1_2026-11-12.md).
 
-Preparación `consolidacion-2026-10-28/reparacion-2026-11-12h`: 1796 archivos
-instalados verificados; 12 cambian (7,995,582 bytes). Payload reutilizado en
-`.evaluation/repair-0123/payload` con manifest 0.13.1. ApplyRepair compilado;
-NO ejecutarlo mientras Scout siga abierto. Se pidió cierre desde bandeja.
-La instalación activa sigue en 0.13.0, identidad `85bd7aae24104eb5811ca4fe12249558`.
-Después de una transición exitosa, no repetir runner; conservar evidencias.
+Evidencia `consolidacion-2026-10-28/reparacion-2026-11-12h`: 1796 archivos
+instalados y 21 persistentes del perfil verificados; inicio y accesos conservados.
+Identidad `da5dcdcb0ee9424bb58e4c148f10b8e0`; respaldo pequeño de 12 binarios
+cambiados (7,995,582 bytes). ApplyRepair aplicado con éxito: NO repetir runner.
+Arrancó desde la tarea real en segundo plano y registró local-index-ready sin
+error. Falta la aceptación visual del usuario en sus monitores y uso prolongado.
 
-## Instalación activa — 0.13.0, temas e idioma
+## Antecedente — 0.13.0, temas e idioma
 
 Scout **0.13.0-alpha.20261112** instalado mediante transacción local. 1796 archivos
 y 21 archivos persistentes del perfil verificados; inicio y accesos conservados.

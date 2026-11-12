@@ -1,7 +1,9 @@
 # Revisión de interfaz 0.13.1 — 12 de noviembre de 2026
 
-Estado: candidata compilada y verificada; pendiente de cerrar la instancia activa
-para aplicar la transacción local. La instalación actual sigue siendo 0.13.0.
+Estado: instalada tras cierre normal del usuario. Se verificaron los 1796 archivos
+del paquete y los 21 persistentes del perfil, con inicio y accesos conservados.
+Identidad `da5dcdcb0ee9424bb58e4c148f10b8e0`. Arrancó desde su tarea de Windows
+y registró índice disponible. Falta aceptación visual del usuario en sus monitores.
 
 ## Correcciones conectadas a producción
 
