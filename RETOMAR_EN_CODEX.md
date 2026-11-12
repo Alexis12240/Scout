@@ -1,3 +1,25 @@
+# Estado vigente — 11 de noviembre de 2026
+
+Scout 0.12.1-alpha.20261111 quedó instalado mediante el motor transaccional en
+`%LOCALAPPDATA%\Programs\Scout`, con 1.387 archivos verificados por SHA-256.
+El perfil habitual permanece en `%LOCALAPPDATA%\Scout`; las bases y sidecars
+coincidieron con el respaldo consistente previo al arranque. La única preferencia
+modificada durante la integración fue `StartWithWindows=true`, por autorización
+expresa del usuario. Escritorio, Inicio y HKCU Run apuntan al destino único.
+
+Las instalaciones anteriores Programs/Scout y Programs/Scout.Native se archivaron
+con hashes en `C:\Work\active\Scout\archivo\instalaciones-2026-11-11` para reversión.
+Se exportó y retiró el registro de desinstalación antiguo 0.11.1: su comando apuntaba
+al destino ahora ocupado por la versión nueva. El panel nuevo aún no registra un
+desinstalador general; no ejecutar el Desinstalar.exe archivado contra la instalación nueva.
+El servicio NTFS existente se conserva; no se reemplazó ni se elevó Scout.
+
+La rama privada vigente es `alpha/2026-11-11-inicio-unificado`. Ver
+[CORRECCION_INICIO_2026-11-11](docs/CORRECCION_INICIO_2026-11-11.md).
+Se probó el comando exacto registrado para inicio, sin reiniciar Windows.
+La aceptación del siguiente reinicio y de uso prolongado sigue pendiente.
+Las secciones fechadas en octubre a continuación son antecedentes históricos.
+
 # Retomar Scout en Codex local — 28 de octubre de 2026
 
 ## Continuación local realizada
