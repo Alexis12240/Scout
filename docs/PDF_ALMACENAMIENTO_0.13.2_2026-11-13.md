@@ -1,7 +1,7 @@
 # PDF, almacenamiento general y canal público — 0.13.2
 
-Estado: candidata compilada y verificada, en transición local tras el cierre
-normal indicado por el usuario. Trabajo realizado sin subagentes.
+Estado: instalada y verificada tras el cierre normal indicado por el usuario.
+Trabajo realizado sin subagentes.
 
 Este bloque conecta WPF, extracción y una interfaz verificable (capítulos 11–13
 del plan). No declara completado el supervisor ni la aceptación general CORE01.
@@ -78,3 +78,9 @@ Evidencia: `.evaluation/ui-0132/package-selection`, `final-integration.log` y
 logs de suites bajo `.evaluation/ui-0132`. La preparación de instalación usa
 `consolidacion-2026-10-28/reparacion-2026-11-13a`: 1796 archivos verificados,
 12 binarios cambiados (8,095,278 bytes), con respaldo pequeño de los anteriores.
+
+Instalación final: identidad ecec45e9a9a945038ea9908babe5cc8b, 1796 archivos
+y 20 archivos persistentes del perfil verificados; inicio y accesos conservados.
+Arranque real --background con window-loaded y local-index-ready sin fallo.
+Evidencia: installed.json y startup-0132-probe.json en el directorio anterior.
+Raycast estaba habilitado otra vez y quedó Disabled; Scout conserva cero demora.

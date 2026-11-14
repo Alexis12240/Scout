@@ -1,4 +1,20 @@
-# Instalación vigente — 0.13.1
+# Instalación vigente — 0.13.2
+
+Scout 0.13.2-alpha.20261113 instalado y arrancado desde la tarea real, en segundo
+plano: window-loaded y local-index-ready sin errores registrados. Selección y
+copia PDF, OCR explícito por página, almacenamiento por categorías con matriz
+y programas instalados; canal público firmado conectado, aún sin instalador
+publicado. Ver docs/PDF_ALMACENAMIENTO_0.13.2_2026-11-13.md y
+ docs/CANAL_PUBLICO_2026-11-13.md.
+
+1796 archivos instalados y 20 archivos del perfil verificados; inicio y accesos
+conservados. Identidad ecec45e9a9a945038ea9908babe5cc8b. Evidencia y respaldo
+pequeño: consolidacion-2026-10-28/reparacion-2026-11-13a. NO repetir ApplyRepair.
+Un proceso principal --background; tarea sin demora, prioridad 5. Raycast se
+encontró habilitado nuevamente y se desactivó conforme a la elección del usuario.
+Falta aceptación interactiva en sus monitores y uso prolongado; no es CORE01.
+
+## Antecedente — 0.13.1
 
 Scout 0.13.1-alpha.20261112 instalado; corrige transición real claro/oscuro,
 tinte efectivo 30–85%, idioma en superficies propias, semántica limpia y pestaña

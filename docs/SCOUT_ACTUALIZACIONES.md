@@ -91,8 +91,9 @@ La futura descarga se hará a una carpeta separada de la instalación. El adapta
 debe validar `Scout.Setup.Core.PackageManifest`, verificar todos los archivos y
 construir `ScoutVerifiedUpdatePayload` únicamente después de esas comprobaciones.
 Los hashes de un descriptor descargado prueban consistencia, pero por sí solos
-no prueban quién publicó el paquete. Falta decidir y configurar la firma o clave
-de confianza; `IScoutUpdateAuthenticityVerifier` es una puerta obligatoria para
+no prueban quién publicó el paquete. El canal ya verifica metadatos firmados
+con la clave pública fijada; falta integrar la autenticidad del instalador y
+el adaptador de descarga/aplicación; `IScoutUpdateAuthenticityVerifier` es una puerta obligatoria para
 preparar la aplicación, no una implementación ficticia que acepte cualquier SHA.
 
 `ScoutUpdateApplyPlanner` exige consentimiento vigente para la oferta exacta,
