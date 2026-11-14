@@ -1,6 +1,8 @@
 # Actualizaciones de Scout
 
-Estado: preparación implementada; distribución y firma de producción pendientes.
+Estado desde 0.13.2: canales públicos estable/preview configurados y verificados,
+con metadatos firmados. Aún no hay instalador ofrecido públicamente. Ver
+[CANAL_PUBLICO_2026-11-13](CANAL_PUBLICO_2026-11-13.md).
 
 ## Distribución pública y código privado
 
@@ -16,11 +18,10 @@ inicial se agenda cuando el dispatcher queda libre; no forma parte de la carga
 del índice ni bloquea el atajo. El temporizador revisa cada 30 minutos si vence
 el plazo de 24 horas. La página pública se abre sólo por acción del usuario.
 
-Todavía se deben crear o elegir el canal público y sus direcciones reales,
-configurar los hosts permitidos y establecer la identidad del publicador. Hasta
-entonces la comprobación devuelve `SourceNotConfigured`; este estado significa
-que no hay una fuente configurada, no que se comprobó que la versión es reciente.
-No se publica nada al compilar o ejecutar las comprobaciones.
+El canal público real es `Alexis12240/Scout-releases`; el código permanece en el
+repositorio privado. `PublicUpdateChannel` fija direcciones y clave pública.
+Sólo los hosts de pruebas aisladas desactivan red y usan SourceNotConfigured.
+Compilar o ejecutar las comprobaciones no publica artefactos ni instala nada.
 
 Antes de publicar: revisar licencias de redistribución de componentes y modelos,
 retirar símbolos/evidencias/configuración personal del artefacto de distribución,

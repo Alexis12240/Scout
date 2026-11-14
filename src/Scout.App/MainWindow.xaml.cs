@@ -133,7 +133,7 @@ public partial class MainWindow : Window
         SaveBounds();exiting=true;
         await StopReleaseUpdates();
         ntfsAccessLifetime.Cancel();
-        pdfTextLifetime.Cancel();StopAppDiscovery();windowsKey?.Dispose();preview?.Dispose();preview=null;
+        pdfTextLifetime.Cancel();StopAppDiscovery();windowsKey?.Dispose();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
         runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();
         foreach(var watcher in watchers)watcher.Dispose();
@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         var pdfTextDrained=pdfTextCoordinator?.DisposeAsync().AsTask()??Task.CompletedTask;
         var drained=backendActivities.DrainAsync();ReleaseWorker();
         var modelsDrained=modelSessions?.CloseAsync()??Task.CompletedTask;
-        await catalogDrained;await pdfTextDrained;await maintenanceDrained;await backgroundDrained;await drained;await semanticRelease;await modelsDrained;
+        await catalogDrained;await pdfTextDrained;await maintenanceDrained;await backgroundDrained;await drained;await semanticRelease;await modelsDrained;await previewDrained;
         if(changeJournal is not null)
         {
             try{await changeJournal.DisposeAsync();}

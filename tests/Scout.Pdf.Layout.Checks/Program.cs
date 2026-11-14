@@ -17,6 +17,7 @@ internal static class Program
   foreach(var source in resources.Descendants().Attributes("Source"))source.Value=new Uri(Path.Combine(root,source.Value)).AbsoluteUri;
   app.Resources=(ResourceDictionary)XamlReader.Parse(resources.ToString());
   var xml=XDocument.Load(Path.Combine(root,"PreviewView.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
+  xml.Root.SetAttributeValue(XNamespace.Xmlns+"local","clr-namespace:Scout;assembly=Scout.Pdf.Layout.Checks");
   var events=new[]{"Click","KeyDown","SizeChanged","ScrollChanged","SelectionChanged","MediaOpened","MediaFailed","MediaEnded","ValueChanged"};
   foreach(var attr in xml.Descendants().Attributes().Where(a=>events.Contains(a.Name.LocalName.Split('.').Last())).ToArray())attr.Remove();
   var preview=(UserControl)XamlReader.Parse(xml.ToString());

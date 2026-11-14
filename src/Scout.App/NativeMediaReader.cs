@@ -140,6 +140,15 @@ internal sealed class NativeMediaReader
             if(!Convert.ToHexString(await SHA256.HashDataAsync(stream,token)).Equals(library.Value,StringComparison.OrdinalIgnoreCase))throw new IOException("Biblioteca PDF no coincide con su hash: "+library.Key);
         }
     }
+    internal async Task<MediaVisualWorker.Reply> RenderWindowsPdfPreview(string path,int page,string work,int width,CancellationToken token)
+    {
+        var file=new FileInfo(path);string request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");
+        await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaVisualWorker.Request(path,file.Length,file.LastWriteTimeUtc.Ticks,page,options.MaxPixels,Math.Clamp(width,112,4800))),token);
+        await Run(executable,new[]{"--media-visual-worker",request,response},work,token);
+        var reply=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(await File.ReadAllTextAsync(response,token))??throw new InvalidDataException("Missing PDF worker reply.");
+        if(reply.Width<1||reply.Height<1||(long)reply.Width*reply.Height>options.MaxPixels||reply.Total<=page)throw new InvalidDataException("Invalid PDF worker dimensions.");
+        return reply;
+    }
     internal async Task<MediaVisualWorker.Reply> RenderPdfPage(string path,int page,string work,int? knownPages,CancellationToken token,int maxSide=1280,bool preview=false,double aspect=1)
     {
         var tools=pdfTools!;int total;

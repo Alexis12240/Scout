@@ -21,6 +21,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--media-visual-worker")return (int)typeof(Scout.App).Assembly.GetType("Scout.MediaVisualWorker")!.GetMethod("TryRun",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new object[]{command})!;
         if(command.FirstOrDefault()=="--image-preview")return RunImagePreviewChecks(command);
         if(command.FirstOrDefault()=="--language-surfaces")return RunLanguageSurfaces(command);
+        if(command.FirstOrDefault()=="--pdf-selection")return RunPdfSelectionChecks(command);
         if(command.FirstOrDefault()=="--personal-search")return RunPersonalSearch(command);
         if(command.FirstOrDefault()=="--latency-readonly")return RunReadOnlyLatency(command);
         if(command.FirstOrDefault()=="--repairs")return RunRepairs(command);

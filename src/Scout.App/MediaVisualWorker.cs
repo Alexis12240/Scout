@@ -12,7 +12,7 @@ namespace Scout;
 // Runs only in a disposable child; Windows codecs never decode media in the UI process.
 internal static class MediaVisualWorker
 {
-    internal sealed record Request(string Path,long Bytes,long Stamp,int Page,int MaxPixels);
+    internal sealed record Request(string Path,long Bytes,long Stamp,int Page,int MaxPixels,int? PreviewWidth=null);
     internal sealed record Reply(int Total,int Width,int Height,bool Normalized=false);
     internal static int? TryRun(string[] args)
     {
@@ -27,7 +27,7 @@ internal static class MediaVisualWorker
     {
         var input=new FileInfo(requestPath);if(input.Length>32768)return 4;
         var request=JsonSerializer.Deserialize<Request>(await File.ReadAllTextAsync(requestPath))??throw new InvalidDataException();
-        if(!Path.IsPathFullyQualified(request.Path)||request.Page<0||request.MaxPixels is <1024 or >40_000_000)return 4;
+        if(!Path.IsPathFullyQualified(request.Path)||request.Page<0||request.MaxPixels is <1024 or >40_000_000||request.PreviewWidth is <112 or >4800)return 4;
         bool Current(){var f=new FileInfo(request.Path);return f.Exists&&f.Length==request.Bytes&&f.LastWriteTimeUtc.Ticks==request.Stamp;}
         if(!Current())return 5;
         var file=await StorageFile.GetFileFromPathAsync(request.Path);int total;SoftwareBitmap bitmap;bool normalizedPage=false;
@@ -48,7 +48,7 @@ internal static class MediaVisualWorker
                 compatible.Seek(0);pdf=await PdfDocument.LoadFromStreamAsync(compatible);normalizedPage=true;
             }
             if(request.Page>=total)return 4;using var page=pdf.GetPage(normalizedPage?0u:(uint)request.Page);using var rendered=new InMemoryRandomAccessStream();
-            double scale=Math.Min(1280/Math.Max(page.Size.Width,page.Size.Height),Math.Sqrt(request.MaxPixels/(page.Size.Width*page.Size.Height)));
+            double scale=Math.Min(request.PreviewWidth is int width?width/Math.Max(1,page.Size.Width):1280/Math.Max(page.Size.Width,page.Size.Height),Math.Sqrt(request.MaxPixels/(page.Size.Width*page.Size.Height)));
             if(!double.IsFinite(scale)||scale<=0)return 4;
             await page.RenderToStreamAsync(rendered,new PdfPageRenderOptions{DestinationWidth=(uint)Math.Max(1,page.Size.Width*scale),DestinationHeight=(uint)Math.Max(1,page.Size.Height*scale)});
             rendered.Seek(0);var decoder=await BitmapDecoder.CreateAsync(rendered);bitmap=await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Ignore);

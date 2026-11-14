@@ -51,7 +51,7 @@ internal static partial class Program
             }
             Call(window,"InitializeReleaseUpdates");
             var checker=(ScoutUpdateChecker)Get(window,"releaseChecker")!;
-            Check(checker.Snapshot.State==ScoutUpdateState.SourceNotConfigured,"Unpublished public update source is explicit and causes no network check");
+            Check(checker.Snapshot.State==ScoutUpdateState.SourceNotConfigured,"Isolated WPF test host suppresses automatic update network requests");
             Call(window,"ShowReleaseUpdates");
             var updateContent=(FrameworkElement)((Border)Get(window,"InternalPageHost")!).Child;
             Check(UpdateText(updateContent).Any(text=>text.Contains("todavía no está configurado")),"Production update page explains the missing public channel");

@@ -13,40 +13,53 @@ namespace Scout;
 
 internal sealed class StorageView : UserControl
 {
-    readonly StackPanel rows=new(){Margin=new Thickness(0,16,0,0)},legend=new(){Margin=new Thickness(0,8,0,16)};
-    readonly TextBlock summary=new(){FontSize=22,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
+    readonly StackPanel rows=new(){Margin=new Thickness(0,16,0,0)};
+    readonly System.Windows.Controls.Primitives.UniformGrid legend=new(){Columns=3,Margin=new Thickness(0,8,0,10)};
+    readonly TextBlock summary=new(){FontSize=19,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,20,0,0)};
+    readonly StorageMap map=new(){Height=132,Margin=new Thickness(0,12,0,12)};
+    readonly StackPanel categoryDetails=new();
+    readonly StackPanel programs=new();
     readonly TextBlock note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,16),FontSize=12};
     readonly TextBlock diskSummary=new(){Margin=new Thickness(0,8,0,10),TextWrapping=TextWrapping.Wrap};
     readonly ComboBox volumes=new(){MinWidth=150,HorizontalAlignment=HorizontalAlignment.Left};
     readonly Grid segments=new(){Height=16};
     readonly Button refresh=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,18)};
+    readonly Button expandedScan=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(10,0,0,18)};
+    bool expandedAnalysis;
     readonly Func<CancellationToken,StorageSnapshot> measure;
     StorageSnapshot? snapshot;
     CancellationTokenSource? scan;
 
     internal StorageView(Func<CancellationToken,StorageSnapshot>? measure=null)
     {
-        this.measure=measure??Measure;
+        this.measure=measure??(token=>Measure(token,count=>Dispatcher.BeginInvoke(new Action(()=>{if(!token.IsCancellationRequested)note.Text=UiText.Get("Storage.Analyzing",count);})),expandedAnalysis));
         var panel=new StackPanel{Margin=new Thickness(20)};
-        panel.Children.Add(summary);panel.Children.Add(note);panel.Children.Add(refresh);
-        panel.Children.Add(volumes);panel.Children.Add(diskSummary);panel.Children.Add(segments);panel.Children.Add(legend);panel.Children.Add(rows);
+        var overview=new StackPanel();overview.Children.Add(volumes);overview.Children.Add(diskSummary);overview.Children.Add(map);overview.Children.Add(legend);overview.Children.Add(categoryDetails);
+        var card=new Border{Padding=new Thickness(16),CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Child=overview};card.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");card.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
+        var scanActions=new WrapPanel();scanActions.Children.Add(refresh);scanActions.Children.Add(expandedScan);
+        panel.Children.Add(card);panel.Children.Add(note);panel.Children.Add(scanActions);panel.Children.Add(programs);panel.Children.Add(summary);panel.Children.Add(rows);
+        diskSummary.FontSize=23;diskSummary.FontWeight=FontWeights.SemiBold;segments.Visibility=Visibility.Collapsed;
+        map.Selected+=ShowCategory;
         Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         refresh.Click+=async(_,_)=>await Refresh();
+        expandedScan.Click+=async(_,_)=>{expandedAnalysis=true;try{await Refresh();}finally{expandedAnalysis=false;}};
         volumes.SelectionChanged+=(_,_)=>RenderVolume();
         Loaded+=async(_,_)=>{UiText.Changed-=LanguageChanged;UiText.Changed+=LanguageChanged;if(snapshot is not null)Render();else if(scan is null)await Refresh();};
         Unloaded+=(_,_)=>{UiText.Changed-=LanguageChanged;scan?.Cancel();};
         IsVisibleChanged+=async(_,_)=>{if(!IsVisible)scan?.Cancel();else if(snapshot is not null)Render();else if(IsLoaded&&scan is null)await Refresh();};
         UiText.BindLabel(refresh,ContentControl.ContentProperty,"Actualizar medición");
+        expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
         AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
     }
 
     void LanguageChanged()
     {
+        expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
         if(snapshot is not null)Render();
         else{refresh.Content=UiText.Get("Storage.Refresh");summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");}
     }
 
-    static StorageSnapshot Measure(CancellationToken token)
+    static StorageSnapshot Measure(CancellationToken token,Action<int>? progress=null,bool expanded=false)
     {
         // Reading settings here is deliberately not ScoutSettings.Load: that API
         // can repair a malformed profile. Storage inspection never writes it.
@@ -64,14 +77,16 @@ internal sealed class StorageView : UserControl
             }
         }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){}
-        return StorageUsage.Measure(AppContext.BaseDirectory,ScoutSettings.DataDirectory,StorageUsage.ModelCacheDirectory(),token,
+        var own=StorageUsage.Measure(AppContext.BaseDirectory,ScoutSettings.DataDirectory,StorageUsage.ModelCacheDirectory(),token,
             externalFiles:files,nativeService:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Scout NTFS"));
+        var general=DiskStorageUsage.Measure(DiskStorageUsage.DefaultRoots(),new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)},new[]{AppContext.BaseDirectory,ScoutSettings.DataDirectory},token,maxEntries:expanded?2_000_000:200_000,timeLimit:TimeSpan.FromSeconds(expanded?120:25),progress:progress);
+        return own with{General=general};
     }
 
     async Task Refresh()
     {
         scan?.Cancel();var current=scan=new CancellationTokenSource();
-        refresh.IsEnabled=false;summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");
+        refresh.IsEnabled=false;expandedScan.IsEnabled=false;summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");
         try
         {
             var result=await Task.Run(()=>measure(current.Token),current.Token);
@@ -83,7 +98,7 @@ internal sealed class StorageView : UserControl
         finally
         {
             bool resume=ReferenceEquals(scan,current)&&current.IsCancellationRequested&&IsLoaded&&IsVisible&&snapshot is null;
-            if(ReferenceEquals(scan,current)){refresh.IsEnabled=true;scan=null;}
+            if(ReferenceEquals(scan,current)){refresh.IsEnabled=true;expandedScan.IsEnabled=true;scan=null;}
             current.Dispose();if(resume)_=Refresh();
         }
     }
@@ -91,9 +106,12 @@ internal sealed class StorageView : UserControl
     void Render()
     {
         if(snapshot is not {} result)return;
+        expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
         summary.Text=UiText.Get("Storage.Total",StorageUsage.FormatBytes(result.ExclusiveBytes));
         note.Text=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+
             UiText.Get("Storage.Note")+(result.Incomplete?" "+UiText.Get("Storage.Partial"):"");
+        if(result.General is {} analysis)note.Text=UiText.Get("Storage.AnalysisScope",analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?" "+UiText.Get("Storage.AnalysisLimited"):"");
+        summary.ToolTip=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+UiText.Get("Storage.Note");
         refresh.Content=UiText.Get("Storage.Refresh");AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
         string? selected=volumes.SelectedItem as string;
         volumes.ItemsSource=result.Volumes.Select(v=>v.Root).ToArray();
@@ -128,19 +146,61 @@ internal sealed class StorageView : UserControl
         segments.Children.Clear();segments.ColumnDefinitions.Clear();legend.Children.Clear();
         var volume=snapshot?.Volumes.FirstOrDefault(v=>v.Root==(volumes.SelectedItem as string))??snapshot?.Volumes.FirstOrDefault();
         if(volume?.TotalBytes is not {} total||volume.FreeBytes is not {} free||volume.UsedBytes is not {} used)
-        {diskSummary.Text=UiText.Get("Storage.Drive")+" · "+UiText.Get("Storage.Unknown");return;}
-        diskSummary.Text=volume.Root+" · "+UiText.Get("Storage.DriveSummary",StorageUsage.FormatBytes(used),StorageUsage.FormatBytes(total),StorageUsage.FormatBytes(free));
-        var parts=new[]{(Key:"Storage.DiskScout",Bytes:volume.AttributedBytes,Brush:"Accent"),(Key:"Storage.Other",Bytes:volume.OtherBytes??0,Brush:"Muted"),(Key:"Storage.Free",Bytes:free,Brush:"BorderBrush")};
-        for(int i=0;i<parts.Length;i++)
+        {diskSummary.Text=UiText.Get("Storage.Drive")+" · "+UiText.Get("Storage.Unknown");map.SetParts([]);return;}
+        diskSummary.Text=UiText.Get("Storage.DriveHeading",StorageUsage.FormatBytes(used),StorageUsage.FormatBytes(total))+"\n"+volume.Root+" · "+UiText.Get("Storage.Free")+" "+StorageUsage.FormatBytes(free);
+        // Keep measured logical bytes distinct from physical drive occupancy.
+        // The map is bounded to actual used space; labels retain measured values.
+        var categories=snapshot?.General?.Categories.Where(c=>string.Equals(c.Root,volume.Root,StringComparison.OrdinalIgnoreCase)).ToArray();
+        var parts=new List<StorageMapPart>();
+        if(categories is {Length:>0})
         {
-            var part=parts[i];string description=UiText.Get(part.Key)+" · "+StorageUsage.FormatBytes(part.Bytes);
-            segments.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(total>0?(double)part.Bytes/total:0,GridUnitType.Star)});
-            var bar=new Border{ToolTip=description};bar.SetResourceReference(Border.BackgroundProperty,part.Brush);Grid.SetColumn(bar,i);segments.Children.Add(bar);
-            var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,3,0,0)};
-            var marker=new Border{Width=10,Height=10,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center};marker.SetResourceReference(Border.BackgroundProperty,part.Brush);
-            row.Children.Add(marker);row.Children.Add(Label(description,12));legend.Children.Add(row);
+            long measured=categories.Sum(c=>c.Bytes);double factor=measured>used&&measured>0?(double)used/measured:1;
+            foreach(var category in categories){long display=(long)(category.Bytes*factor);parts.Add(new(category.Key,UiText.Get("Storage.Category."+category.Key)+" · "+StorageUsage.FormatBytes(category.Bytes),display));}
+            long remainder=Math.Max(0,used-parts.Sum(p=>p.Bytes));parts.Add(new("Other",UiText.Get("Storage.Other")+" · "+StorageUsage.FormatBytes(remainder),remainder));
         }
-        AutomationProperties.SetName(segments,string.Join("; ",parts.Select(p=>UiText.Get(p.Key)+" "+StorageUsage.FormatBytes(p.Bytes))));
+        else
+        {
+            parts.Add(new("Scout",UiText.Get("Storage.DiskScout")+" · "+StorageUsage.FormatBytes(volume.AttributedBytes),volume.AttributedBytes));
+            parts.Add(new("Other",UiText.Get("Storage.Other")+" · "+StorageUsage.FormatBytes(volume.OtherBytes??0),volume.OtherBytes??0));
+        }
+        parts.Add(new("Free",UiText.Get("Storage.Free")+" · "+StorageUsage.FormatBytes(free),free));map.SetParts(parts);
+        for(int i=0;i<parts.Count;i++)
+        {
+            var part=parts[i];segments.ColumnDefinitions.Add(new(){Width=new GridLength(total>0?(double)part.Bytes/total:0,GridUnitType.Star)});
+            var row=new Grid();row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});row.ColumnDefinitions.Add(new());
+            row.Children.Add(new Border{Width=9,Height=9,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,7,0),Background=StorageMap.Paint(part.Key),VerticalAlignment=VerticalAlignment.Center});
+            var caption=Label(part.Label,11);Grid.SetColumn(caption,1);row.Children.Add(caption);
+            var button=new Button{Content=row,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(3,4,3,4),Margin=new Thickness(0,0,8,0)};button.Click+=(_,_)=>map.Select(part.Key);legend.Children.Add(button);
+        }
+        AutomationProperties.SetName(segments,string.Join("; ",parts.Select(p=>p.Label)));AutomationProperties.SetName(map,string.Join("; ",parts.Select(p=>p.Label)));
+        ShowCategory(null);RenderPrograms();
+    }
+    void ShowCategory(string? key)
+    {
+        categoryDetails.Children.Clear();
+        if(snapshot?.General is not {} analysis)return;
+        if(key is null){categoryDetails.Children.Add(Label(UiText.Get("Storage.SelectCategory"),12));return;}
+        string? selectedRoot=volumes.SelectedItem as string;
+        var selected=analysis.Categories.Where(c=>c.Key==key&&(selectedRoot is null||string.Equals(c.Root,selectedRoot,StringComparison.OrdinalIgnoreCase))).ToArray();
+        if(selected.Length==0)return;
+        categoryDetails.Children.Add(Label(UiText.Get("Storage.Category."+key)+" · "+StorageUsage.FormatBytes(selected.Sum(c=>c.Bytes)),14,true));
+        categoryDetails.Children.Add(Label(UiText.Get("Storage.MeasuredFiles",selected.Sum(c=>c.Files)),11));
+        foreach(var file in analysis.LargestFiles.Where(f=>f.Category==key&&(selectedRoot is null||string.Equals(Path.GetPathRoot(f.Path),selectedRoot,StringComparison.OrdinalIgnoreCase))).Take(6))
+        {
+            var item=Label(System.IO.Path.GetFileName(file.Path)+" · "+StorageUsage.FormatBytes(file.Bytes),11);item.ToolTip=file.Path;categoryDetails.Children.Add(item);
+        }
+    }
+    sealed record ProgramRow(string Name,string Detail);
+    void RenderPrograms()
+    {
+        programs.Children.Clear();if(snapshot?.General is not {} analysis)return;
+        var items=analysis.Programs.Select(p=>new ProgramRow(p.Name,string.Join(" · ",new[]{p.Publisher,p.Version,p.ReportedBytes is {} size?UiText.Get("Storage.ReportedSize",StorageUsage.FormatBytes(size)):UiText.Get("Storage.UnreportedSize")}.Where(v=>v.Length>0)))).ToArray();
+        var list=new ListBox{ItemsSource=items,MaxHeight=300,Background=System.Windows.Media.Brushes.Transparent,BorderThickness=new Thickness(0),HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
+        var row=new FrameworkElementFactory(typeof(StackPanel));var name=new FrameworkElementFactory(typeof(TextBlock));name.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Name)));row.AppendChild(name);
+        var detail=new FrameworkElementFactory(typeof(TextBlock));detail.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Detail)));detail.SetValue(TextBlock.FontSizeProperty,11d);detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");detail.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);row.AppendChild(detail);list.ItemTemplate=new DataTemplate{VisualTree=row};
+        var body=new StackPanel();body.Children.Add(Label(UiText.Get("Storage.RegistryNote"),11));body.Children.Add(list);
+        programs.Children.Add(new Expander{Header=UiText.Get("Storage.ProgramCount",items.Length),Content=body,Margin=new Thickness(0,12,0,4)});
     }
     static TextBlock Label(string text,double size,bool strong=false)=>new(){Text=text,FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};
 }

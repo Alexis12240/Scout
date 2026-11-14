@@ -14,16 +14,13 @@ public partial class MainWindow
     ScoutUpdateChecker? releaseChecker;
     ScoutHttpsUpdateFeed? releaseFeed;
     readonly DispatcherTimer releaseTimer=new(){Interval=TimeSpan.FromMinutes(30)};
-    // Populated only by a distribution build after the public feed and publisher
-    // verification have been provisioned. Never derive a trust source from user
-    // data, a downloaded descriptor, or the private source repository's token.
-    static ScoutUpdateSource? PublicUpdateSource()=>null;
     void InitializeReleaseUpdates()
     {
-        var source=PublicUpdateSource();
-        if(source is not null)releaseFeed=new(source);
         string version=typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion??"0.0.0";
         var channel=ScoutUpdateVersion.Parse(version).IsPrerelease?ScoutUpdateChannel.Preview:ScoutUpdateChannel.Stable;
+        // Isolated test hosts do not make automatic network requests.
+        ScoutUpdateSource? source=App.SuppressAutomaticStartup?null:PublicUpdateChannel.Source(channel);
+        if(source is not null)releaseFeed=new(source,PublicUpdateChannel.PublisherKey);
         releaseChecker=new(version,channel,source,releaseFeed);
         releaseTimer.Tick+=async(_,_)=>await CheckReleaseUpdates(false);
         releaseTimer.Start();

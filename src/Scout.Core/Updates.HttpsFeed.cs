@@ -11,6 +11,8 @@ public sealed class ScoutHttpsUpdateFeed : IScoutUpdateFeed, IDisposable
 {
     readonly ScoutUpdateSource source;
     readonly HttpClient client;
+    readonly string? publisherKey;
+    public ScoutHttpsUpdateFeed(ScoutUpdateSource source,string publisherKey):this(source){this.publisherKey=publisherKey;}
 
     public ScoutHttpsUpdateFeed(ScoutUpdateSource source) : this(source, new SocketsHttpHandler
     {
@@ -41,7 +43,7 @@ public sealed class ScoutHttpsUpdateFeed : IScoutUpdateFeed, IDisposable
             throw new InvalidDataException("Scout update feeds must not redirect.");
         if(response.RequestMessage?.RequestUri is {} finalUri&&(!source.Allows(finalUri)||finalUri!=source.FeedUri))
             throw new InvalidDataException("Scout update response origin differs from its configured source.");
-        if(response.StatusCode==HttpStatusCode.NoContent)return null;
+        if(response.StatusCode==HttpStatusCode.NoContent){if(publisherKey is not null)throw new InvalidDataException("Signed Scout channel metadata is required.");return null;}
         response.EnsureSuccessStatusCode();
         if(response.Content.Headers.ContentLength>ScoutUpdateRelease.MaximumDescriptorBytes)
             throw new InvalidDataException("Scout update descriptor exceeds its budget.");
@@ -57,7 +59,7 @@ public sealed class ScoutHttpsUpdateFeed : IScoutUpdateFeed, IDisposable
         }
         if(used>ScoutUpdateRelease.MaximumDescriptorBytes)
             throw new InvalidDataException("Scout update descriptor exceeds its budget.");
-        return ScoutUpdateRelease.Parse(bytes.AsSpan(0,used),source);
+        return publisherKey is null?ScoutUpdateRelease.Parse(bytes.AsSpan(0,used),source):ScoutSignedFeed.Decode(bytes.AsSpan(0,used),source,channel,publisherKey,DateTimeOffset.UtcNow);
     }
 
     public void Dispose()=>client.Dispose();

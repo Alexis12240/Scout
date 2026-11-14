@@ -19,6 +19,7 @@ public sealed record StorageMeasurementLimits(int MaxEntries=100_000,TimeSpan? M
 public sealed record StorageSnapshot(IReadOnlyList<StorageBucket> Buckets,IReadOnlyList<StorageIndexFile>? IndexFiles=null)
 {
     public IReadOnlyList<StorageVolume> Volumes {get;init;}=[];
+    public DiskStorageAnalysis? General {get;init;}
     public bool LimitReached {get;init;}
     public int UnverifiedIdentities {get;init;}
     public long ExclusiveBytes=>Buckets.Where(x=>!x.Shared).Sum(x=>x.Bytes);
