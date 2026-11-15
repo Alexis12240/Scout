@@ -32,3 +32,16 @@ Publicación win-x64 y paquete completo se verifican por hash antes de solicitar
 - [CreateFile: OPEN_NO_RECALL y OPEN_REPARSE_POINT](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
 - [Atributos de archivos y recuperación](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants).
 - [Tamaño de un archivo disperso](https://learn.microsoft.com/en-us/windows/win32/fileio/obtaining-the-size-of-a-sparse-file).
+
+## Instalación verificada
+
+Aplicada tras cierre normal confirmado por el usuario. `installed.json` confirma
+1796 archivos por hash, 21 archivos persistentes de perfil idénticos, inicio y
+accesos conservados, identidad `7d00f50db3ef42ffa663bfd3260b68fe`. Respaldo pequeño
+en `consolidacion-2026-10-28/reparacion-2026-11-15c/binarios-anteriores`.
+`startup-0135-probe.json` confirma tarea Running sin Delay, prioridad 5, proceso
+principal `--background` y recibos started/window-loaded/local-index-ready de
+0.13.5 sin fallos. El build conserva el sufijo informativo del commit previo de
+compilación incremental; la identidad reproducible de esta instalación es el
+manifiesto SHA-256 `8963C782B61BCE131DE1C8ADD76309FC4A1AE206C5DE7340730965629B3535DD`.
+Aceptación física de Windows sola solicitada; no confirmada todavía.

@@ -1,21 +1,26 @@
-# Candidata preparada — 0.13.5; pendiente de cierre e instalación
+# Instalación vigente — 0.13.5
+
+Scout 0.13.5-alpha.20261115 instalada y arrancada desde la tarea real, en segundo
+plano, con window-loaded y local-index-ready sin fallos registrados. 1796 archivos
+y 21 archivos persistentes del perfil verificados; inicio y accesos conservados.
+Identidad 7d00f50db3ef42ffa663bfd3260b68fe. Evidencia y respaldo pequeño de seis
+binarios: consolidacion-2026-10-28/reparacion-2026-11-15c. NO repetir ApplyRepair
+ni prepare.py. Tarea Running, sin demora programada, prioridad 5.
 
 Código e7f7a0f; docs/USABILIDAD_0.13.5_2026-11-15.md. Paquete completo verificado,
-1796 archivos, SHA-256 de manifiesto 8963C782B61BCE131DE1C8ADD76309FC4A1AE206C5DE7340730965629B3535DD.
-Payload .evaluation/repair-0135/payload; evidencia consolidacion-2026-10-28/reparacion-2026-11-15c.
-ApplyRepair compilado en esa evidencia. NO ejecutar hasta cierre normal del usuario;
-se acaba de solicitar por async. Instalación vigente sigue 0.13.4, identidad abajo.
-No repetir prepare.py. Cambian 6 binarios, respaldo pequeño preparado para aplicar.
-
+SHA-256 de manifiesto 8963C782B61BCE131DE1C8ADD76309FC4A1AE206C5DE7340730965629B3535DD.
 Incluye 100/200/245 resultados, catálogo de 34 preferencias, asignación física local
 sin hidratación, mascota reactiva y máscara Win candidata. 122 contratos de acciones,
 81 coordinador, 30 datos y 34 WPF pasaron; hooks sin generar entrada. CUA no detecta
-la ventana flotante aun abierta por el usuario, no insistir en lanzar procesos.
-Después de instalar y arrancar tarea real, pedir prueba FÍSICA de Windows sola;
-leer %LOCALAPPDATA%/Scout/shortcut-last-tap.json. No afirmar que Inicio está resuelto
-hasta aceptación. No usar SendInput simulado como sustituto. Sin subagentes.
+la ventana flotante aun abierta por el usuario; no insistir en lanzar procesos.
 
-# Instalación vigente — 0.13.4
+Pendiente aceptación FÍSICA de Windows sola, solicitada tras instalación por async.
+Leer %LOCALAPPDATA%/Scout/shortcut-last-tap.json cuando el usuario pulse la tecla.
+No afirmar que Inicio está resuelto hasta aceptación. No usar entrada simulada como
+sustituto. Falta aceptación visual de mascota/almacenamiento y uso prolongado.
+Voz/panel de procesos siguen sólo investigados; sin subagentes ni publicación pública.
+
+# Antecedente — 0.13.4
 
 Scout 0.13.4-alpha.20261115 instalada y arrancada desde la tarea real, en segundo
 plano, con window-loaded y local-index-ready sin errores registrados. Almacenamiento
