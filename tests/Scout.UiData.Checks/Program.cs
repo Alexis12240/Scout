@@ -7,6 +7,31 @@ using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 int checks=0;void Check(bool condition,string reason){if(!condition)throw new Exception(reason);checks++;Console.WriteLine("PASS "+reason);}
 string root=Path.GetFullPath(Path.Combine(".evaluation","ui-data-"+Guid.NewGuid().ToString("N")));Directory.CreateDirectory(root);
+if(OperatingSystem.IsWindows())
+{
+    string cleanupRoot=Path.Combine(Path.GetTempPath(),"CodexCleanupFixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(cleanupRoot);
+    string old=Path.Combine(cleanupRoot,"old.tmp"),recent=Path.Combine(cleanupRoot,"recent.tmp"),model=Path.Combine(cleanupRoot,"model.gguf"),protectedRoot=Path.Combine(cleanupRoot,"protected");
+    Directory.CreateDirectory(protectedRoot);File.WriteAllText(old,"old fixture");File.SetLastWriteTimeUtc(old,DateTime.UtcNow.AddDays(-10));File.WriteAllText(recent,"recent fixture");File.WriteAllText(model,"model fixture");
+    var policy=new StorageCleanupPolicy([cleanupRoot],[protectedRoot]);var captured=policy.Capture(old)??throw new Exception("Fixture file must be eligible for review.");
+    Check(policy.Unchanged(captured),"cleanup review captures and revalidates actual local file identity and stamp");
+    Check(policy.Capture(cleanupRoot) is null&&policy.Capture(model) is null&&policy.Capture(old+":stream") is null,"cleanup excludes folders models and alternate streams");
+    string protectedFile=Path.Combine(protectedRoot,"keep.txt");File.WriteAllText(protectedFile,"keep");
+    Check(policy.Capture(protectedFile) is null,"cleanup protected roots win over an allowed parent");
+    var temporary=policy.TemporaryFiles(cleanupRoot,DateTime.UtcNow,CancellationToken.None);
+    Check(temporary.Files.Count==1&&temporary.Files[0].Path==old,"temporary cleanup offers only aged eligible files, never recent temporary files or models");
+    Check(policy.Review([old,old],CancellationToken.None).Files.Count==1,"cleanup review deduplicates repeated paths");
+    File.AppendAllText(old," changed");Check(!policy.Unchanged(captured),"cleanup rejects a file modified after review");
+    string replaced=Path.Combine(cleanupRoot,"replace.txt");File.WriteAllText(replaced,"original");var original=policy.Capture(replaced)!;
+    File.Move(replaced,replaced+".old");File.WriteAllText(replaced,"original");File.SetLastWriteTimeUtc(replaced,new DateTime(original.Stamp,DateTimeKind.Utc));
+    Check(!policy.Unchanged(original),"cleanup rejects replacement identity even when byte size and modified time match");
+    Check(!policy.Unchanged(captured with{Path=protectedFile}),"cleanup cannot retarget a captured identity into a protected path");
+    using var cancelled=new CancellationTokenSource();cancelled.Cancel();bool stopped=false;try{policy.Review([recent],cancelled.Token);}catch(OperationCanceledException){stopped=true;}
+    Check(stopped,"cleanup review honors cancellation before reading selected files");
+    string link=Path.Combine(cleanupRoot,"linked");
+    try{Directory.CreateSymbolicLink(link,protectedRoot);Check(policy.Capture(Path.Combine(link,"keep.txt")) is null,"cleanup refuses files beneath linked directories");}
+    catch(UnauthorizedAccessException){Console.WriteLine("SKIP cleanup junction fixture: symlink privilege unavailable; no elevation attempted.");}
+    catch(IOException error) when((error.HResult&0xffff)==1314){Console.WriteLine("SKIP cleanup junction fixture: Windows requires symlink privilege; no elevation attempted.");}
+}
 var builder=new PdfDocumentBuilder();var font=builder.AddStandard14Font(Standard14Font.Helvetica);
 var page=builder.AddPage(PageSize.A4);page.AddText("Scout selectable text",14,new PdfPoint(50,700),font);page.AddText("Second line copied exactly.",14,new PdfPoint(50,670),font);
 builder.AddPage(PageSize.A4);string pdf=Path.Combine(root,"selection.pdf");File.WriteAllBytes(pdf,builder.Build());
