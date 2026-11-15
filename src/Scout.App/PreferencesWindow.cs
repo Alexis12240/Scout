@@ -228,6 +228,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     static FrameworkElement EngineRow(FrameworkElement control)=>(FrameworkElement)((FrameworkElement)control.Parent).Parent;
     void HideEngineRow(FrameworkElement control){var row=EngineRow(control);hiddenRows.Add(row);row.Visibility=Visibility.Collapsed;}
+    internal void FocusSetting(string title){filter.Text=title;ApplyFilter();}
     void ApplyFilter()
     {
         var tokens=Ranking.Normalize(filter.Text.Trim()).Split(' ',StringSplitOptions.RemoveEmptyEntries);int count=0;

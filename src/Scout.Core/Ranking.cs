@@ -90,6 +90,7 @@ public static class CommandCatalog
         list.AddRange(WindowsSystemCommands.Commands);
         list.AddRange(SettingsCatalog.Commands);
         list.AddRange(ScoutActions.All);
+        list.AddRange(ScoutPreferenceCatalog.All.Select(entry=>entry.Command));
         return list.Select(c=>c with{Aliases=c.Aliases+" "+ActionLanguageCatalog.Aliases(c.Id)+" "+CommandLocalization.Title(c,"en-US")}).ToList();
     }
 }

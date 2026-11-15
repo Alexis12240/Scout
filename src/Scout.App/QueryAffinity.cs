@@ -26,7 +26,8 @@ public partial class MainWindow
             {
                 if(!settings.QueryLearningEnabled||revision!=Interlocked.Read(ref queryAffinityPolicyRevision))return hits;
                 queryAffinity??=new QueryAffinityStore(QueryAffinityPath);
-                return queryAffinity.Reorder(query,store,hits,token);
+                var head=queryAffinity.Reorder(query,store,hits.Take(HybridSearch.MaximumResults).ToArray(),token);
+                return (IReadOnlyList<Hit>)head.Concat(hits.Skip(HybridSearch.MaximumResults)).ToArray();
             },token);
             queryAffinityError="";return result;
         }

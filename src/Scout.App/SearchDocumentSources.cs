@@ -16,7 +16,7 @@ public partial class MainWindow
         internal IReadOnlyList<SemanticHit> RetainedSemanticHits {get;private set;}=[];
         public async Task<IReadOnlyList<Hit>> NamesAsync(SearchDocumentRequest request, CancellationToken token) =>
             await window.MeasureSearch(SearchStage.Names,
-                () => Task.Run(() => window.store.SearchNames(request.Query, request.Root, token, request.Filter), token)).ConfigureAwait(false);
+                () => Task.Run(() => window.store.SearchNames(request.Query, request.Root, token, request.Filter,request.ResultLimit), token)).ConfigureAwait(false);
 
         public async Task<IReadOnlyList<Hit>> LexicalAsync(SearchDocumentRequest request,
             Action<IReadOnlyList<Hit>> phraseReady, CancellationToken token)
@@ -27,7 +27,7 @@ public partial class MainWindow
                 {
                     window.searchTelemetry.Record(SearchStage.LexicalFirst, timer.Elapsed.TotalMilliseconds, partial.Count);
                     phraseReady(partial);
-                }, request.Filter), token)).ConfigureAwait(false);
+                }, request.Filter,request.ResultLimit), token)).ConfigureAwait(false);
         }
 
         public async Task<IReadOnlyList<SemanticHit>> SemanticAsync(SearchDocumentRequest request,
@@ -36,7 +36,7 @@ public partial class MainWindow
             // Existing model status/lifetime still belongs to the WPF shell. Enter
             // it on its dispatcher; the coordinator itself has no control dependency.
             var result=await window.Dispatcher.InvokeAsync(() => window.MeasureSearch(SearchStage.Semantic,
-                () => saved is null ? window.FindSemanticHitsProgressive(request.Query, request.Root, token, request.Filter, hits=>{RetainedSemanticHits=System.Linq.Enumerable.ToArray(hits);textReady(hits);},session) : window.ReadSavedSemanticHits(saved,token)),
+                () => saved is null ? window.FindSemanticHitsProgressive(request.Query, request.Root, token, request.Filter, hits=>{RetainedSemanticHits=System.Linq.Enumerable.ToArray(hits);textReady(hits);},session,request.ResultLimit) : window.ReadSavedSemanticHits(saved,token)),
                 System.Windows.Threading.DispatcherPriority.Normal, token)
                 .Task.Unwrap().ConfigureAwait(false);
             RetainedSemanticHits=System.Linq.Enumerable.ToArray(result);return result;

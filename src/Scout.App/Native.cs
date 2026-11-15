@@ -20,7 +20,7 @@ internal static class Native
     delegate bool EnumProc(IntPtr window,IntPtr parameter);
     [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wParam,IntPtr lParam);
     [DllImport("user32.dll")] internal static extern bool DestroyIcon(IntPtr icon);
-    [DllImport("user32.dll")] static extern uint SendInput(uint count,Input[] inputs,int size);
+    [DllImport("user32.dll",SetLastError=true)] static extern uint SendInput(uint count,Input[] inputs,int size);
     [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public InputUnion Data; }
     [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public KeyboardInput Keyboard; [FieldOffset(0)] public MouseInput Mouse; }
     [StructLayout(LayoutKind.Sequential)] struct KeyboardInput { public ushort VirtualKey,Scan; public uint Flags,Time; public UIntPtr Extra; }
@@ -59,10 +59,14 @@ internal static class Native
         // The physical Win-up is swallowed by the hook. Submit the mask and
         // replacement release in one ordered batch, so Start cannot see the
         // release before the mask. Never hold or replay Win-down.
+        // VK_FF key-up is the menu-mask used by Microsoft's PowerToys. A Win
+        // release must also retain the physical key's extended/scancode form.
         var inputs=new[]{
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xE8}}},
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xE8,Flags=2}}},
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key,Flags=2}}}};
-        if(SendInput(3,inputs,Marshal.SizeOf<Input>())!=3)throw new InvalidOperationException("Windows no aceptó la liberación protegida de Win.");
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xFF,Flags=2}}},
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key,Scan=key,Flags=3}}}};
+        uint accepted=SendInput(2,inputs,Marshal.SizeOf<Input>());
+        LastWindowsMaskError=accepted==2?0:Marshal.GetLastPInvokeError();
+        if(accepted!=2)throw new InvalidOperationException("Windows no aceptó la liberación protegida de Win.");
     }
+    internal static int LastWindowsMaskError{get;private set;}
 }

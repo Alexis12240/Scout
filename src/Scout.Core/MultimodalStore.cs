@@ -151,7 +151,7 @@ public sealed partial class MultimodalStore
     }
     public List<SemanticHit> Search(float[] query, string profile, string? root,
         Func<MediaDocumentState, bool> canAdmit, CancellationToken token,
-        bool audioOnly = false, float[]? textQuery = null)
+        bool audioOnly = false, float[]? textQuery = null,int limit=100)
     {
         ArgumentNullException.ThrowIfNull(canAdmit);
         query = SemanticMath.Normalize(query, 256);
@@ -196,7 +196,7 @@ public sealed partial class MultimodalStore
         foreach (var match in best.Values.OrderByDescending(x => x.Score))
         {
             token.ThrowIfCancellationRequested();
-            if (results.Count == 100) break;
+            if (results.Count >= limit) break;
             if (!canAdmit(match.Doc)) continue;
             var unit = JsonSerializer.Deserialize<MediaVectorUnit>(match.Json)
                 ?? throw new InvalidDataException("Unidad multimedia inválida.");

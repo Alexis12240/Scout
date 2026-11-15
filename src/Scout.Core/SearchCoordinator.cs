@@ -3,6 +3,7 @@ namespace Scout.Core;
 public enum SearchPublicationStage { Launcher, Names, LexicalFirst, Lexical, SemanticText, Semantic, Complete }
 public sealed record SearchDocumentRequest(string Query, string? Root, SearchQuery Filter, bool Background = false)
 {
+    public int ResultLimit {get;init;}=100;
     public string EmbeddingKind => Filter.CodeOnly ? "code" : "query";
     // Code uses a different native prompt. Root/extension restrictions select
     // documents, but do not change the query representation within that prompt.
@@ -145,10 +146,10 @@ public sealed class SearchCoordinator : IDisposable
         {
             if (request.Background || !session.IsCurrent) return;
             // Copy at the source boundary: a source may reuse/mutate its lists after returning.
-            publish(new(stage, hits.Take(HybridSearch.MaximumResults).ToArray(), semantic));
+            publish(new(stage, hits.Take(request.ResultLimit).ToArray(), semantic));
         }
         var names = (await RunSource(namesGate,ScoutComponent.SearchNames, session, token => sources.NamesAsync(request, token)).ConfigureAwait(false))
-            .Take(HybridSearch.MaximumResults).ToArray();
+            .Take(request.ResultLimit).ToArray();
         if (names.Length > 0) Progress(SearchPublicationStage.Names, names);
         int lexicalFinished = 0;
         IReadOnlyList<Hit> lexical;
@@ -157,11 +158,11 @@ public sealed class SearchCoordinator : IDisposable
             lexical = (await RunSource(lexicalGate,ScoutComponent.SearchLexical, session, token => sources.LexicalAsync(request, partial =>
             {
                 if (Volatile.Read(ref lexicalFinished) != 0 || !session.IsCurrent) return;
-                Progress(SearchPublicationStage.LexicalFirst, HybridSearch.Fuse(request.Query, partial.Take(HybridSearch.MaximumResults).ToArray(), names).Select(h => h.Hit));
-            }, token)).ConfigureAwait(false)).Take(HybridSearch.MaximumResults).ToArray();
+                Progress(SearchPublicationStage.LexicalFirst, HybridSearch.Fuse(request.Query, partial.Take(request.ResultLimit).ToArray(), names,limit:request.ResultLimit).Select(h => h.Hit));
+            }, token)).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
         }
         finally { Volatile.Write(ref lexicalFinished, 1); }
-        IReadOnlyList<Hit> documents = HybridSearch.Fuse(request.Query, lexical, names).Select(h => h.Hit).ToArray();
+        IReadOnlyList<Hit> documents = HybridSearch.Fuse(request.Query, lexical, names,limit:request.ResultLimit).Select(h => h.Hit).ToArray();
         Progress(SearchPublicationStage.Lexical, documents);
         bool phrase = System.Text.RegularExpressions.Regex.Matches(request.Query, @"[\p{L}\p{N}]+").Count > 1;
         bool semantic = !request.Background && options.SemanticEnabled && HybridSearch.ShouldUseSemantic(request.Query)
@@ -180,7 +181,7 @@ public sealed class SearchCoordinator : IDisposable
                 {
                     if (Volatile.Read(ref semanticFinished) || text.Count == 0 || !session.IsCurrent) return;
                     var enriched = HybridSearch.Fuse(request.Query, lexical, names,
-                        text.Take(HybridSearch.MaximumResults).ToArray()).Select(h => h.Hit).ToArray();
+                        text.Take(request.ResultLimit).ToArray(),limit:request.ResultLimit).Select(h => h.Hit).ToArray();
                     // A source may finish while its earlier callback is still
                     // enumerating. Commit only before phase closure; never share
                     // a variable with the immutable final result.
@@ -194,7 +195,7 @@ public sealed class SearchCoordinator : IDisposable
             }
             finally { lock (semanticProgressSync) Volatile.Write(ref semanticFinished, true); }
             var finalDocuments = HybridSearch.Fuse(request.Query, lexical, names,
-                meaning.Take(HybridSearch.MaximumResults).ToArray()).Select(h => h.Hit).ToArray();
+                meaning.Take(request.ResultLimit).ToArray(),limit:request.ResultLimit).Select(h => h.Hit).ToArray();
             Progress(SearchPublicationStage.Semantic, finalDocuments, true);
             return new(finalDocuments, true);
         }
@@ -225,12 +226,12 @@ public sealed class SearchCoordinator : IDisposable
             IReadOnlyList<Hit> names=[],lexical=[];
             if(!semanticOnly)
             {
-                names=(await RunSource(namesGate,ScoutComponent.SearchNames,session,ct=>sources.NamesAsync(request,ct),token).ConfigureAwait(false)).Take(HybridSearch.MaximumResults).ToArray();
-                lexical=(await RunSource(lexicalGate,ScoutComponent.SearchLexical,session,ct=>sources.LexicalAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(HybridSearch.MaximumResults).ToArray();
+                names=(await RunSource(namesGate,ScoutComponent.SearchNames,session,ct=>sources.NamesAsync(request,ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
+                lexical=(await RunSource(lexicalGate,ScoutComponent.SearchLexical,session,ct=>sources.LexicalAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
             }
-            var meaning=(await RunSource(semanticGate,ScoutComponent.SearchSemantic,session,ct=>sources.SemanticAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(HybridSearch.MaximumResults).ToArray();
+            var meaning=(await RunSource(semanticGate,ScoutComponent.SearchSemantic,session,ct=>sources.SemanticAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
             token.ThrowIfCancellationRequested();session.ThrowIfObsolete();
-            return new(semanticOnly?meaning.Select(h=>h.Hit).ToArray():HybridSearch.Fuse(request.Query,lexical,names,meaning).Select(h=>h.Hit).ToArray(),true);
+            return new(semanticOnly?meaning.Select(h=>h.Hit).ToArray():HybridSearch.Fuse(request.Query,lexical,names,meaning,limit:request.ResultLimit).Select(h=>h.Hit).ToArray(),true);
         }
         finally{Volatile.Write(ref session.refreshActive,0);}
     }

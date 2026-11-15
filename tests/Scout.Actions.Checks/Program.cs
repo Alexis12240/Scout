@@ -3,6 +3,9 @@ int checks=0;
 void Check(bool result,string name){if(!result)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 var activity=new LauncherActivity(false,false,false,false,false,false,"Economico");
 var uses=new Dictionary<string,int>();
+foreach(var (query,title) in new[]{("idioma","Idioma de la interfaz"),("language","Idioma de la interfaz"),("idiomas","Idioma de la interfaz"),("tipografia","Tipografía"),("oscurecimiento","Oscurecimiento"),("monitor de apertura","Monitor de apertura"),("modelo nativo","Modelo nativo")})
+    Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id==ScoutPreferenceCatalog.All.Single(entry=>entry.Title==title).Id,"Scout's own setting is directly discoverable: "+query);
+Check(LauncherSelection.Commands("idioma windows","Todo",false,activity,uses).All(command=>!command.Id.StartsWith("scout-pref-")),"an explicit Windows language request is not claimed by Scout preferences");
 foreach(var (query,id) in new[]{
     ("lupa","magnifier"),("lup","magnifier"),("abrir lupa","magnifier"),("magnifier","magnifier"),("magnify.exe","magnifier"),
     ("teclado en pantalla","on-screen-keyboard"),("on screen keyboard","on-screen-keyboard"),("osk.exe","on-screen-keyboard"),

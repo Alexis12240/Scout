@@ -136,6 +136,7 @@ public static class CommandLocalization
     };
     public static string Title(CommandSpec command,string? language)
     {
+        if(ScoutPreferenceCatalog.Find(command.Id) is {} preference)return ScoutLocalization.TranslateLabel(preference.Title,language)+" · Scout";
         if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return command.Title;
         if(english.TryGetValue(command.Id,out var value))return value.Title;
         if(command.Id.StartsWith("volume-",StringComparison.Ordinal)&&int.TryParse(command.Id[7..],out int volume))return $"Volume at {volume}%";
@@ -145,6 +146,7 @@ public static class CommandLocalization
     public static string Category(CommandSpec command,string? language)=>ScoutLocalization.TranslateLabel(command.Category,language);
     public static string Detail(CommandSpec command,string? language)
     {
+        if(ScoutPreferenceCatalog.Find(command.Id) is not null)return ScoutLocalization.NormalizeLanguage(language)=="en-US"?"Open this Scout setting.":"Abrir este ajuste de Scout.";
         if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return command.Detail;
         if(command.Id=="win:network-properties")return "Open the available connection's properties to view its IP address and DNS; with multiple connections, you may need to select one.";
         if(command.Id.StartsWith("win:",StringComparison.Ordinal))return "Open Windows Settings > "+Category(command,language).Replace("Windows · ","")+" > "+Title(command,language)+".";

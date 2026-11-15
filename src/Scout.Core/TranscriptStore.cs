@@ -45,7 +45,7 @@ public sealed partial class TranscriptStore
         c.CommandText="INSERT INTO transcript_window(path,signature,profile,start,end,text,evidence,validated_origin) VALUES($p,$s,$profile,$start,$end,$text,$evidence,1) ON CONFLICT(path,signature,profile,start) DO UPDATE SET end=excluded.end,text=excluded.text,evidence=excluded.evidence,validated_origin=1 WHERE transcript_window.validated_origin=0";c.ExecuteNonQuery();
         if (!current()) throw new SemanticSourceChangedException("Audio modificado durante publicación.");DerivedRevision.Mark(db,tx,doc.Path,doc.RevisionEpoch); tx.Commit();
     }
-    public List<Hit> Search(string query, Func<string, IndexedDocument?> eligible, CancellationToken token)
+    public List<Hit> Search(string query, Func<string, IndexedDocument?> eligible, CancellationToken token,int limit=100)
     {
         string? fts = Queries.ToDocumentFts(query); if (fts is null) return [];
         using var db = Open(); using var c = db.CreateCommand(); c.CommandText = """
@@ -54,7 +54,7 @@ public sealed partial class TranscriptStore
             ORDER BY bm25(transcript_fts),w.path,w.start
             """; c.Parameters.AddWithValue("$q", fts); using var cancel = token.Register(c.Cancel); using var rows = c.ExecuteReader();
         var hits = new List<Hit>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while (hits.Count < 100 && rows.Read())
+        while (hits.Count < limit && rows.Read())
         {
             token.ThrowIfCancellationRequested(); string path = rows.GetString(0); if (seen.Contains(path)) continue;
             var doc = eligible(path); if (doc is null || rows.GetString(1) != Signature(doc)) continue;

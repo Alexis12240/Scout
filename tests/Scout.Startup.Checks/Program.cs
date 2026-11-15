@@ -93,6 +93,7 @@ internal static partial class Program
                 if(command.Contains("--themes"))await RunThemeModeChecks(window,root);
                 if(command.Contains("--theme-transition"))await RunThemeTransitionChecks(window,root);
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
+                if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);

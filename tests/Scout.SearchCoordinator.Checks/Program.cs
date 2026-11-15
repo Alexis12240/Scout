@@ -290,6 +290,32 @@ using (var coordinator = new SearchCoordinator())
     Check(rejected && !session.IsCurrent, "disposed coordinator cannot admit a new query or retain publication authority");
 }
 
+// Expanded pages must survive every fusion/publication boundary, including saved refresh.
+using (var coordinator = new SearchCoordinator())
+{
+    var many = Enumerable.Range(0, 245).Select(i => H("expanded-" + i)).ToArray();
+    var meaning = many.Select((hit,i) => new SemanticHit(hit, 1.0f-i/1000.0f)).ToArray();
+    var source = new Sources {
+        Names = (_, _) => Task.FromResult<IReadOnlyList<Hit>>(many),
+        Lexical = (_, ready, _) => { ready(many); return Task.FromResult<IReadOnlyList<Hit>>(many); },
+        Semantic = (_, ready, _) => { ready(meaning); return Task.FromResult<IReadOnlyList<SemanticHit>>(meaning); }
+    };
+    foreach (int limit in new[] { 100, 200, 300 })
+    {
+        using var session = coordinator.Begin();
+        var request = Request() with { ResultLimit = limit };
+        var result = await coordinator.SearchDocumentsAsync(session,request,source,Options(),snapshot =>
+            Check(snapshot.Documents.Count <= limit,"expanded publication respects requested page size"));
+        Check(result.Documents.Count == Math.Min(limit,245),"semantic fusion retains the expanded page: " + limit);
+        session.Complete(SearchOutcome.Completed);
+        var refreshed = await coordinator.RefreshDocumentsAsync(session,request,source);
+        Check(refreshed?.Documents.Count == Math.Min(limit,245),"saved refresh retains the expanded page: " + limit);
+        var semanticOnly = await coordinator.RefreshDocumentsAsync(session,request,source,true);
+        Check(semanticOnly?.Documents.Count == Math.Min(limit,245),"semantic-only refresh retains the expanded page: " + limit);
+        session.Complete(SearchOutcome.Completed);
+    }
+}
+
 await RefreshChecks.Run(Check);
 Console.WriteLine($"{checks}/{checks} search coordinator checks passed; synthetic sources only, no Windows or model acceptance.");
 

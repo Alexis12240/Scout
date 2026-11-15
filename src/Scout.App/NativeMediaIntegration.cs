@@ -145,12 +145,12 @@ public partial class MainWindow
             })
         },token);return true;
     }
-    List<SemanticHit> FindNativeMedia(float[] vector,string textProfile,string? root,CancellationToken token,MediaOptions options,string scope,bool audioOnly=false,float[]? textQuery=null,SearchQuery? queryPlan=null)
+    List<SemanticHit> FindNativeMedia(float[] vector,string textProfile,string? root,CancellationToken token,MediaOptions options,string scope,bool audioOnly=false,float[]? textQuery=null,SearchQuery? queryPlan=null,int resultLimit=100)
     {
         if(!CurrentEngineOptions.Native||!options.NativeMultimodalEnabled||!File.Exists(NativeMediaStorePath))return [];
         var tools=FindMediaTools();if(tools is null)return [];
         // Route repair is independently supervised; an interactive lookup never hashes originals.
         var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);string profile=NativeMediaProfile(textProfile,options,tools);
-        return sidecar.Search(vector,profile,root,d=>queryPlan?.Matches(d.Path,d.Stamp,d.Bytes)!=false&&InSemanticScope(d.Path,scope)&&store.IsMediaCurrent(new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch)),token,audioOnly,textQuery);
+        return sidecar.Search(vector,profile,root,d=>queryPlan?.Matches(d.Path,d.Stamp,d.Bytes)!=false&&InSemanticScope(d.Path,scope)&&store.IsMediaCurrent(new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch)),token,audioOnly,textQuery,resultLimit);
     }
 }

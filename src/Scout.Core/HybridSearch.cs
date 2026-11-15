@@ -129,7 +129,7 @@ public static class HybridSearch
             candidate.EvidenceTier=Exact(candidate)?3:natural&&candidate.Hit.PhraseMatch?2:
                 natural&&evidenceTerms.Length>=2&&candidate.LexicalRank.HasValue&&ContainsAllTerms(candidate.LexicalPreview,evidenceTerms)?1:0;
         var ordered=new List<Candidate>();
-        while(remaining.Count>0&&ordered.Count<Math.Min(limit,MaximumResults))
+        while(remaining.Count>0&&ordered.Count<limit)
         {
             double DiverseScore(Candidate c)
             {

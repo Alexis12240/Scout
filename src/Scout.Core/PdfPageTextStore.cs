@@ -83,7 +83,7 @@ public sealed partial class PdfPageTextStore
         Bind(c,doc);c.Parameters.AddWithValue("$first",first);c.Parameters.AddWithValue("$end",first+count);var pages=new List<PdfTextPage>();int total=0;
         using var r=c.ExecuteReader();while(r.Read()){pages.Add(new(r.GetInt32(0),r.GetString(1),r.GetInt32(3)!=0));total=r.GetInt32(2);}return new(total,pages);
     }
-    public List<Hit> Search(string query,string? root,Func<IndexedDocument,bool> current,CancellationToken token)
+    public List<Hit> Search(string query,string? root,Func<IndexedDocument,bool> current,CancellationToken token,int limit=100)
     {
         string? fts=Queries.ToDocumentFts(query);if(fts is null)return [];
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT s.path,s.title,s.root,s.stamp,s.bytes,p.page,snippet(pdf_fts,0,'[',']',' … ',40),coalesce(d.epoch,0) FROM pdf_fts JOIN pdf_pages p ON p.id=pdf_fts.rowid JOIN pdf_sources s ON s.path=p.path LEFT JOIN derived_revision d ON d.path=s.path WHERE pdf_fts MATCH $q AND ($r IS NULL OR s.root=$r) ORDER BY bm25(pdf_fts),s.path,p.page";
@@ -92,7 +92,7 @@ public sealed partial class PdfPageTextStore
         void Read(string expression,bool phrase)
         {
             c.Parameters["$q"].Value=expression;using var rows=c.ExecuteReader();
-            while(hits.Count<30&&rows.Read())
+            while(hits.Count<limit&&rows.Read())
             {
                 token.ThrowIfCancellationRequested();string path=rows.GetString(0);if(seen.Contains(path))continue;
                 if(!current(new(path,rows.GetString(1),rows.GetString(2),rows.GetInt64(3),rows.GetInt64(4),RevisionEpoch:rows.GetInt32(7))))continue;seen.Add(path);
@@ -100,8 +100,8 @@ public sealed partial class PdfPageTextStore
             }
         }
         if(ContentCandidateFusion.PhraseQuery(query) is {} exact)Read(exact,true);
-        if(hits.Count<30)Read(fts,false);
-        foreach(var hit in SearchOcr(query,root,current,token))if(seen.Add(hit.Path))hits.Add(hit);
-        return hits.Take(30).ToList();
+        if(hits.Count<limit)Read(fts,false);
+        foreach(var hit in SearchOcr(query,root,current,token,limit))if(seen.Add(hit.Path))hits.Add(hit);
+        return hits.Take(limit).ToList();
     }
 }

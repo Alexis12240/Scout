@@ -184,9 +184,12 @@ public partial class MainWindow : Window
     }
     void Preferences()=>OpenPreferences("General");
     void OpenPreferences(string section)
+        =>OpenPreferenceTarget(section,null);
+    void OpenPreferenceTarget(string section,string? settingTitle)
     {
         if(source is null)return;
         var dialog=new PreferencesWindow(settings,section,ReadOcrLanguages(),()=>new StorageView()){Owner=this};
+        if(settingTitle is not null)dialog.FocusSetting(settingTitle);
         UpdatePreferencesEnginePaths(dialog);
         dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus);
         Action<bool,string> updateBackdrop=(active,status)=>dialog.SetBackdropStatus(settings.UseBackdrop,active,status);
@@ -210,11 +213,12 @@ public partial class MainWindow : Window
     void UpdateRoots()
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get("Search.AllFolders"));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void Query_Changed(object sender,TextChangedEventArgs e)
-    {if(Placeholder is null||internalPageOpen)return;BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
+    {if(Placeholder is null||internalPageOpen)return;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
     void ScheduleSearch(){ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;userSelectedResult=false;searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
-    void Root_Changed(object sender,SelectionChangedEventArgs e){if(IsLoaded)ScheduleSearch();}
+    void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
+        ResetResultPages();
         if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
         mode=item.Tag?.ToString()??"Todo";if(previewOpen)ClosePreview();
         FilterBar.Visibility=mode is "Archivos" or "Semántica" ? Visibility.Visible : Visibility.Collapsed;
@@ -240,6 +244,7 @@ public partial class MainWindow : Window
         searchTimingScope=requested>0?"Desde solicitud UI, incluye debounce":"Consulta interna, sin debounce";
         var watch=System.Diagnostics.Stopwatch.StartNew();searchFirstMs=searchLocalFirstMs=searchCompleteMs=null;
         var query=QueryBox.Text.Trim();var selectedMode=mode;
+        if(!background&&query.Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         var queryPlan=SearchQuery.Parse(query);query=queryPlan.Text;
         if(queryPlan.HasFilters)selectedMode=queryPlan.Target switch{"apps"=>"Apps","system"=>"Sistema","web"=>"Internet",_=>"Archivos"};
         observe=query.Length>0&&(selectedMode is "Todo" or "Archivos");
@@ -285,7 +290,7 @@ public partial class MainWindow : Window
                 try
                 {
                     // Apps and commands are usable before a disk/content query completes.
-                    if(!background&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;
+                    if(!background&&!ExpandingCurrentResults&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;
                     if(!await EnsureIndexReady())
                     {searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true));return;}
                     if(!searchSession.IsCurrent)return;
@@ -306,7 +311,7 @@ public partial class MainWindow : Window
                         });
                         if(Dispatcher.CheckAccess())Apply();else Dispatcher.BeginInvoke(new Action(Apply));
                     }
-                    var documentRequest=new SearchDocumentRequest(query,root,queryPlan,background);
+                    var documentRequest=new SearchDocumentRequest(query,root,queryPlan,background){ResultLimit=documentResultLimit};
                     var documentSources=new WindowSearchSources(this,searchSession);
                     var documents=await searchCoordinator.SearchDocumentsAsync(searchSession,
                         documentRequest,documentSources,
@@ -322,7 +327,7 @@ public partial class MainWindow : Window
                     {semanticError=semanticFailure.Message;Notify(UiText.TranslateLabel("La búsqueda por significado no está disponible. Se conservan los resultados de texto."));}
                 }
                 catch(OperationCanceledException){return;}
-                catch(Exception ex){if(!searchSession.IsCurrent)return;Notify(UiText.TranslateLabel("Error de búsqueda: ")+ex.Message);}
+                catch(Exception ex){if(!searchSession.IsCurrent)return;BrandMascot.SearchFailed(searchRevision);Notify(UiText.TranslateLabel("Error de búsqueda: ")+ex.Message);}
             }
             if(!calculation.IsExpression&&selectedMode=="Todo" && query.Length>0)hits.Add(new(new(UiText.Format($"Buscar «{query}» en Google"),Queries.Google(query),"Internet","","Web"),"Internet"));
         }
@@ -377,6 +382,8 @@ public partial class MainWindow : Window
         }
         finally{reconcilingResults=false;}
         resultPublications++;if(changed)resultChanges++;
+        BrandMascot.SearchPublished(searchRevision,hits.Count(item=>item.Hit.Kind is not ("Web" or "Semántica")),changed,complete);
+        UpdateMoreResults(hits.Count(item=>item.Hit.Kind is "Archivo" or "Carpeta"),complete);
         if(queryChanged)
         {
             var publishedRevision=searchRevision;

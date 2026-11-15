@@ -12,7 +12,7 @@ public partial class MainWindow
     void ApplyWindowsKey()
     {
         windowsKey?.Dispose();windowsKey=null;
-        try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{if(IsVisible&&IsActive)Hide();else ShowScout();})));}
+        try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{bool show=!(IsVisible&&IsActive);if(show)ShowScout();else Hide();QueueShortcutProbe(show);})));}
         catch(Exception ex){Notify(ex.Message);}
         finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }

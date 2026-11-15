@@ -54,7 +54,7 @@ internal sealed class StorageView : UserControl
         header.Children.Add(diskSummary);Grid.SetColumn(refresh,1);header.Children.Add(refresh);
         refresh.VerticalAlignment=VerticalAlignment.Top;refresh.Margin=new Thickness(12,5,0,0);refresh.Padding=new Thickness(8,4,8,4);
         var overview=new StackPanel();overview.Children.Add(volumes);overview.Children.Add(header);overview.Children.Add(categoryHint);overview.Children.Add(map);overview.Children.Add(legend);overview.Children.Add(categoryDetails);
-        card=new Border{Padding=new Thickness(16),CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Child=overview};card.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");card.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
+        card=new Border{Padding=new Thickness(0),Background=Brushes.Transparent,Child=overview};
         var scanActions=new WrapPanel();scanActions.Children.Add(cleanup);scanActions.Children.Add(expandedScan);
         panel.Children.Add(card);panel.Children.Add(note);panel.Children.Add(scanActions);panel.Children.Add(programs);panel.Children.Add(summary);panel.Children.Add(rows);
         diskSummary.FontSize=13;segments.Visibility=Visibility.Collapsed;
@@ -169,7 +169,7 @@ internal sealed class StorageView : UserControl
     {
         if(snapshot is not {} result)return;
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
-        card.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");card.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
+        card.Background=Brushes.Transparent;
         foreach(var button in new[]{refresh,expandedScan,cleanup})button.SetResourceReference(ForegroundProperty,"Ink");
         cleanup.Content=UiText.Get("Cleanup.ReviewTemp");
         expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
@@ -177,6 +177,7 @@ internal sealed class StorageView : UserControl
         note.Text=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+
             UiText.Get("Storage.Note")+(result.Incomplete?" "+UiText.Get("Storage.Partial"):"");
         if(result.General is {} analysis)note.Text=UiText.Get("Storage.AnalysisScope",analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?" "+UiText.Get("Storage.AnalysisLimited"):"");
+        if(result.General is {MeasuresAllocation:true} physical)note.Text=UiText.Get("Storage.LocalScope",physical.Files,physical.OnlineOnlySkipped,physical.AllocationUnavailable)+(physical.Limited?" "+UiText.Get("Storage.AnalysisLimited"):"");
         if(measuredAt is {} timestamp)note.Text+=" "+UiText.Get("Storage.MeasuredAt",timestamp.ToString("g"));
         summary.ToolTip=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+UiText.Get("Storage.Note");
         refresh.Content=UiText.Get("Storage.Refresh");AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));

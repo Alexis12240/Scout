@@ -26,6 +26,6 @@ public static class ContentCandidateFusion
         }
         return candidates.Values.OrderByDescending(c=>c.Hit.PhraseMatch).ThenByDescending(c=>c.Score)
             .ThenBy(c=>c.Hit.Path,StringComparer.OrdinalIgnoreCase).ThenBy(c=>c.Hit.Path,StringComparer.Ordinal)
-            .Take(Math.Min(limit,HybridSearch.MaximumResults)).Select(c=>c.Hit).ToList();
+            .Take(limit).Select(c=>c.Hit).ToList();
     }
 }

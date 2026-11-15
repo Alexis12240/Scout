@@ -5,7 +5,10 @@ public static partial class ScoutLocalization
     static partial void AddSurfaceStrings(Dictionary<string,(string Es,string En)> strings)
     {
         strings.Add("Storage.Refresh",("Actualizar medición","Refresh measurement"));
+        strings.Add("Search.ShowMore",("Mostrar más resultados","Show more results"));
+        strings.Add("Search.LoadingMore",("Cargando más resultados…","Loading more results…"));
         strings.Add("Storage.Measuring",("Midiendo almacenamiento…","Measuring storage…"));
+        strings.Add("Storage.LocalScope",("{0:N0} archivos medidos por espacio asignado en el disco local · {1:N0} elementos de nube no locales omitidos · {2:N0} tamaños no disponibles. No se descargan archivos para medirlos. El resto permanece sin clasificar; el desglose de Scout conserva tamaños lógicos.","{0:N0} files measured by space allocated on the local disk · {1:N0} non-local cloud entries skipped · {2:N0} unavailable sizes. Files are not downloaded for measurement. The remainder stays unclassified; Scout's own breakdown retains logical sizes."));
         strings.Add("Storage.MeasuringCategories",("Scout ya está medido; clasificando el resto del almacenamiento…","Scout is measured; classifying the remaining storage…"));
         strings.Add("Storage.MeasuredAt",("Medición: {0}. Actualiza para revisar cambios.","Measured: {0}. Refresh to check changes."));
         strings.Add("Storage.ReadOnly",("La búsqueda sigue disponible. Solo se leen tamaños de archivos.","Search remains available. Only file sizes are read."));

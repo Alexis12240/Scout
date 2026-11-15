@@ -7,6 +7,7 @@ public partial class MainWindow
 {
     async Task<bool> ExecuteScoutCommand(string id)
     {
+        if(ScoutPreferenceCatalog.Find(id) is {} preference){OpenPreferenceTarget(preference.Section,preference.Title);return true;}
         if(ScoutActions.Mode(id) is string selectedMode)
         {
             if(semanticBusy||queryBusy){Notify(UiText.TranslateLabel("Detén la tarea o espera a que termine antes de cambiar el modo."));return true;}

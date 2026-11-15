@@ -46,7 +46,24 @@ string media=Path.Combine(root,"personal"),app=Path.Combine(root,"programs"),sco
 void Put(string dir,string name,int size)=>File.WriteAllBytes(Path.Combine(dir,name),new byte[size]);
 Put(media,"clip.mp4",101);Put(media,"photo.jpg",103);Put(media,"track.flac",107);Put(media,"paper.pdf",109);Put(media,"archive.zip",113);Put(app,"icon.jpg",127);Put(scout,"index.sqlite",131);
 Put(media,"dataset.mat",117);
-var disk=DiskStorageUsage.Measure(new[]{root,media,app,scout},new[]{app},new[]{scout});
+var disk=DiskStorageUsage.Measure(new[]{root,media,app,scout},new[]{app},new[]{scout},footprint:path=>{long size=new FileInfo(path).Length;return new(size,size,false);});
+if(OperatingSystem.IsWindows())
+{
+    var resident=LocalStorageFootprint.Read(Path.Combine(media,"clip.mp4"));
+    Check(resident is {LogicalBytes:101}&&resident.AllocatedBytes>=101,"native footprint reads allocation metadata separately from logical length");
+    var cloud=DiskStorageUsage.Measure([media],[],[],footprint:path=>Path.GetExtension(path)==".mp4"?new(9_000_000,0,true):new(new FileInfo(path).Length,new FileInfo(path).Length,false));
+    Check(cloud.OnlineOnlySkipped==1&&cloud.Categories.All(category=>category.Key!="Video"),"an online-only placeholder contributes no logical cloud bytes to local storage categories");
+    string sparseRoot=Path.Combine(Path.GetTempPath(),"CodexFootprintFixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(sparseRoot);string sparse=Path.Combine(sparseRoot,"sparse-data.mat");
+    using(var stream=new FileStream(sparse,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
+    {
+        if(!FootprintNative.Sparse(stream.SafeFileHandle,0x900C4,IntPtr.Zero,0,IntPtr.Zero,0,out _,IntPtr.Zero))throw new Exception("NTFS sparse fixture could not be prepared.");
+        stream.SetLength(64L*1024*1024);stream.WriteByte(42);stream.Flush(true);
+    }
+    var actual=LocalStorageFootprint.Read(sparse)!;
+    Check(actual.LogicalBytes==64L*1024*1024&&actual.AllocatedBytes>0&&actual.AllocatedBytes<actual.LogicalBytes,$"real sparse-file metadata reports local allocation ({actual.AllocatedBytes}) instead of its 64 MiB logical length");
+    var physical=DiskStorageUsage.Measure([sparseRoot],[],[]);
+    Check(physical.MeasuresAllocation&&physical.Categories.Single().Bytes==actual.AllocatedBytes,"production disk scanner uses the native allocated byte count");
+}
 Check(disk.Categories.Single(c=>c.Key=="Video").Bytes==101&&disk.Categories.Single(c=>c.Key=="Images").Bytes==103&&disk.Categories.Single(c=>c.Key=="Audio").Bytes==107,"Media categories are measured separately");
 Check(disk.Categories.Single(c=>c.Key=="Programs").Bytes==127,"Program resources stay in Programs rather than inflating personal photos");
 Check(disk.Categories.Single(c=>c.Key=="Scout").Bytes==131&&disk.Categories.Single(c=>c.Key=="Archives").Bytes==113,"Scout and archives have distinct measured totals");
@@ -64,3 +81,9 @@ Check(Rejected(signed,ScoutUpdateChannel.Stable,pub),"A preview descriptor canno
 using(var other=RSA.Create(2048))Check(Rejected(signed,ScoutUpdateChannel.Preview,Convert.ToBase64String(other.ExportSubjectPublicKeyInfo())),"Wrong publisher key rejected");
 Check(Rejected(ScoutSignedFeed.Encode(channel with{GeneratedAt=now.AddDays(-2),ValidUntil=now.AddDays(-1)},signer),ScoutUpdateChannel.Preview,pub),"Expired signed metadata rejected");
 Console.WriteLine($"{checks} PDF, storage and signed-channel checks passed; fixture={root}");
+static class FootprintNative
+{
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",EntryPoint="DeviceIoControl",SetLastError=true)]
+    [return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    internal static extern bool Sparse(Microsoft.Win32.SafeHandles.SafeFileHandle handle,uint code,IntPtr input,uint inputSize,IntPtr output,uint outputSize,out uint bytes,IntPtr overlapped);
+}

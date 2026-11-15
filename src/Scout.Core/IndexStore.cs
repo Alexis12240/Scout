@@ -217,11 +217,11 @@ public sealed partial class IndexStore
         while (result.Count<80&&r.Read()) {token.ThrowIfCancellationRequested(); if(!CanAccessPath(r.GetString(1),r.GetString(2)))continue; result.Add(new(r.GetString(0), r.GetString(1), System.IO.Path.GetFileName(r.GetString(2)), r.GetString(3), "Archivo"));}
         return result;
     }
-    public List<Hit> SearchNames(string text,string? root=null,CancellationToken token=default,SearchQuery? filter=null)
+    public List<Hit> SearchNames(string text,string? root=null,CancellationToken token=default,SearchQuery? filter=null,int limit=100)
     {
         token.ThrowIfCancellationRequested();
-        if(string.IsNullOrWhiteSpace(text)&&filter?.HasFilters==true)return SearchExtension("",root,token,filter);
-        if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter);
+        if(string.IsNullOrWhiteSpace(text)&&filter?.HasFilters==true)return SearchExtension("",root,token,filter,limit);
+        if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter,limit);
         var query=Queries.ToFts(text);if(query is null)return [];
         using var db=Open();RegisterStructuredFilter(db,filter);using var c=db.CreateCommand();
         db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,text));
@@ -230,18 +230,18 @@ public sealed partial class IndexStore
         using var registration=token.Register(c.Cancel);var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);using var rows=c.ExecuteReader();
         // Admit distinct filenames before filling the bounded pool with other
         // locations of a repeated name. Exact filename/stem searches retain aliases.
-        while(hits.Count<80&&rows.Read())
+        while(hits.Count<limit&&rows.Read())
         {
             token.ThrowIfCancellationRequested();if(filter?.Matches(rows.GetString(1))==false||!CanAccessPath(rows.GetString(1),rows.GetString(2)))continue;
             var hit=new Hit(rows.GetString(0),rows.GetString(1),System.IO.Path.GetFileName(rows.GetString(2)),"","Archivo");
             if(DocumentNameRanking.Exact(hit.Title,text)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
-            else if(repeated.Count<80)repeated.Add(hit);
+            else if(repeated.Count<limit)repeated.Add(hit);
         }
-        hits.AddRange(repeated.Take(80-hits.Count));return MergeFolderNames(hits,text,root,token,filter);
+        hits.AddRange(repeated.Take(limit-hits.Count));return MergeFolderNames(hits,text,root,token,filter,limit);
     }
     // Content is its own ranked retrieval source. A name/path hit must not
     // consume the document budget before the content source gets a chance.
-    public List<Hit> SearchContent(string text,string? root=null,CancellationToken token=default,Action<IReadOnlyList<Hit>>? phraseReady=null,SearchQuery? filter=null)
+    public List<Hit> SearchContent(string text,string? root=null,CancellationToken token=default,Action<IReadOnlyList<Hit>>? phraseReady=null,SearchQuery? filter=null,int limit=100)
     {
         if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter);
         var query=Queries.ToDocumentFts(text);if(query is null)return [];
@@ -270,7 +270,7 @@ public sealed partial class IndexStore
             // Reserve recall for distinct names before filling the channel with
             // copies of one document. Fusion cannot diversify candidates which
             // were discarded before it saw them. Keep repeated paths eligible.
-            int budget=100-hits.Count;
+            int budget=limit-hits.Count;
             var families=hits.Select(h=>DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
             var selected=new List<(string Name,string Path,string Root,long Id)>();
             var repeated=new List<(string Name,string Path,string Root,long Id)>();
@@ -296,7 +296,7 @@ public sealed partial class IndexStore
         if(phrase is not null)Read(phrase,true);
         // Each source gets its own admission budget. Body matches must not
         // consume the page channel before cross-source ranking sees its head.
-        var pages=File.Exists(PdfTextPath)?new PdfPageTextStore(PdfTextPath,readOnly).Search(text,root,d=>filter?.Matches(d)!=false&&IsMediaCurrent(d),token):new List<Hit>();
+        var pages=File.Exists(PdfTextPath)?new PdfPageTextStore(PdfTextPath,readOnly).Search(text,root,d=>filter?.Matches(d)!=false&&IsMediaCurrent(d),token,limit):new List<Hit>();
         string transcriptPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WorkGraphPath)!,"transcripts.sqlite");
         if(File.Exists(transcriptPath))
         {
@@ -309,15 +309,15 @@ public sealed partial class IndexStore
                 using(var row=lookup.ExecuteReader())document=row.Read()?new(path,row.GetString(0),row.GetString(1),row.GetInt64(2),row.GetInt64(3),RevisionEpoch:row.GetInt32(4)):null;
                 return document is not null&&filter?.Matches(document)!=false&&IsMediaCurrent(document)?document:null;
             }
-            var speech=new TranscriptStore(transcriptPath).Search(text,EligibleSpeech,token);
-            pages=ContentCandidateFusion.Merge(pages,speech);
+            var speech=new TranscriptStore(transcriptPath).Search(text,EligibleSpeech,token,limit);
+            pages=ContentCandidateFusion.Merge(pages,speech,limit);
         }
-        var initial=ContentCandidateFusion.Merge(hits,pages.Where(h=>h.PhraseMatch).ToArray());
+        var initial=ContentCandidateFusion.Merge(hits,pages.Where(h=>h.PhraseMatch).ToArray(),limit);
         if(initial.Count>0){token.ThrowIfCancellationRequested();phraseReady?.Invoke(initial);}
-        if(hits.Count<100)Read("body : ("+query+")",false);
-        return ContentCandidateFusion.Merge(hits,pages);
+        if(hits.Count<limit)Read("body : ("+query+")",false);
+        return ContentCandidateFusion.Merge(hits,pages,limit);
     }
-    List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null)
+    List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null,int limit=100)
     {
         token.ThrowIfCancellationRequested();
         using var db=Open();RegisterAccess(db);RegisterStructuredFilter(db,filter);using var command=db.CreateCommand();
@@ -327,7 +327,7 @@ public sealed partial class IndexStore
         command.Parameters.AddWithValue("$ext",extension.ToLowerInvariant()+"%");command.Parameters.AddWithValue("$exact",extension.ToLowerInvariant());command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
         using var registration=token.Register(command.Cancel);
         var hits=new List<Hit>();using var reader=command.ExecuteReader();
-        while(hits.Count<80&&reader.Read()){token.ThrowIfCancellationRequested();if(filter?.Matches(reader.GetString(1))==false||!CanAccessPath(reader.GetString(1),reader.GetString(2)))continue;hits.Add(new(reader.GetString(0),reader.GetString(1),System.IO.Path.GetFileName(reader.GetString(2)),"","Archivo"));}return hits;
+        while(hits.Count<limit&&reader.Read()){token.ThrowIfCancellationRequested();if(filter?.Matches(reader.GetString(1))==false||!CanAccessPath(reader.GetString(1),reader.GetString(2)))continue;hits.Add(new(reader.GetString(0),reader.GetString(1),System.IO.Path.GetFileName(reader.GetString(2)),"","Archivo"));}return hits;
     }
     public List<IndexedDocument> Documents()=>ReadDocuments(textOnly:true);
     // Metadata membership is independent of extraction readiness. It preserves old

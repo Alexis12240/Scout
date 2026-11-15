@@ -32,7 +32,7 @@ public partial class MainWindow
     double semanticQueryLoadMs,semanticQueryEncodeMs,semanticQueryScanMs;
     readonly Dictionary<string,double> semanticQueryStages=new();
     long semanticSnapshotBytes,semanticSnapshotBuilds,semanticSnapshotHits,semanticSnapshotRefreshes;
-    string QueryRetrievalReport()=>$"Última consulta por significado: preparación {semanticQueryLoadMs:F0} ms · embedding {semanticQueryEncodeMs:F0} ms · recuperación y filtros {semanticQueryScanMs:F0} ms\nCaché de recuperación: {semanticSnapshotBytes/1048576.0:F1} MiB estimados · {semanticSnapshotBuilds} cargas · {semanticSnapshotRefreshes} actualizaciones parciales · {semanticSnapshotHits} reutilizaciones · máximo 100 documentos mostrados\nEtapas de la última consulta (ms, sin consultas ni rutas): "+string.Join(" · ",semanticQueryStages.Select(s=>$"{s.Key}: {s.Value:F0}"));
+    string QueryRetrievalReport()=>$"Última consulta por significado: preparación {semanticQueryLoadMs:F0} ms · embedding {semanticQueryEncodeMs:F0} ms · recuperación y filtros {semanticQueryScanMs:F0} ms\nCaché de recuperación: {semanticSnapshotBytes/1048576.0:F1} MiB estimados · {semanticSnapshotBuilds} cargas · {semanticSnapshotRefreshes} actualizaciones parciales · {semanticSnapshotHits} reutilizaciones · lotes ampliables de 100 documentos\nEtapas de la última consulta (ms, sin consultas ni rutas): "+string.Join(" · ",semanticQueryStages.Select(s=>$"{s.Key}: {s.Value:F0}"));
     bool semanticBusy,queryBusy,semanticPaused,semanticPassFailed;
     SemanticJobStore? semanticJobs;
     SemanticResourceSession? semanticResources;
@@ -307,17 +307,17 @@ public partial class MainWindow
     async Task SemanticSearch(string query)
     {
         if(!SemanticEnabled())return;if(queryBusy){Notify(UiText.TranslateLabel("Ya hay una consulta semántica activa."));return;}
-        using var session=searchCoordinator.Begin();searchRevision=session.Revision;
+        using var session=searchCoordinator.Begin();searchRevision=session.Revision;BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         var root=RootFilter.SelectedIndex>0?RootFilter.SelectedItem as string:null;
         var queryPlan=SearchQuery.Parse(QueryBox.Text.Trim());var callerToken=session.Token;
         try
         {
             if(!await EnsureIndexReady()||!session.IsCurrent)return;
-            var hits=await FindSemanticHitsForView(query,root,callerToken,queryPlan,session);
+            var hits=await FindSemanticHitsForView(query,root,callerToken,queryPlan,session,documentResultLimit);
             var personalized=await ApplyQueryAffinityAsync(query,hits.Select(h=>h.Hit).ToArray(),callerToken);
             if(exiting||!session.TryPublish(SearchPublicationStage.Complete,()=>
             {
-                semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(personalized.Select(h=>new ResultItem(h,"Por significado")).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(hits.Count>0)Results.SelectedIndex=0;EmptyState.Visibility=hits.Count==0?Visibility.Visible:Visibility.Collapsed;
+                BrandMascot.SearchPublished(session.Revision,hits.Count,true,true);semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(personalized.Select(h=>new ResultItem(h,"Por significado")).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(hits.Count>0)Results.SelectedIndex=0;UpdateMoreResults(hits.Count,true);EmptyState.Visibility=hits.Count==0?Visibility.Visible:Visibility.Collapsed;
             }))return;
             RegisterSemanticViewRefresh(session,true,documents=>
             {
@@ -330,15 +330,15 @@ public partial class MainWindow
             session.Complete(SearchOutcome.Completed);
         }
         catch(OperationCanceledException){if(!exiting&&session.IsCurrent)Notify(UiText.TranslateLabel("Consulta cancelada."));}
-        catch(Exception ex){if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);semanticError=ex.Message;Notify(ex.Message);}
+        catch(Exception ex){if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);BrandMascot.SearchFailed(session.Revision);semanticError=ex.Message;Notify(ex.Message);}
     }
     // Kept for the existing nonvisual Windows acceptance probes. A probe does
     // not acquire ownership of the visible query or retain a view continuation.
     Task<List<SemanticHit>> FindSemanticHits(string query,string? root,CancellationToken caller)
     {var plan=SearchQuery.Parse(query);return backendActivities.RunAsync(()=>FindSemanticHitsCore(plan.Text,root,caller,plan,null));}
-    Task<List<SemanticHit>> FindSemanticHitsForView(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession session)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session));
-    Task<List<SemanticHit>> FindSemanticHitsProgressive(string query,string? root,CancellationToken caller,SearchQuery queryPlan,Action<IReadOnlyList<SemanticHit>> textReady,SearchCoordinator.SearchSession session)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session,textReady));
-    async Task<List<SemanticHit>> FindSemanticHitsCore(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession? session,Action<IReadOnlyList<SemanticHit>>? textReady=null)
+    Task<List<SemanticHit>> FindSemanticHitsForView(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession session,int resultLimit=100)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session,resultLimit:resultLimit));
+    Task<List<SemanticHit>> FindSemanticHitsProgressive(string query,string? root,CancellationToken caller,SearchQuery queryPlan,Action<IReadOnlyList<SemanticHit>> textReady,SearchCoordinator.SearchSession session,int resultLimit=100)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session,textReady,resultLimit));
+    async Task<List<SemanticHit>> FindSemanticHitsCore(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession? session,Action<IReadOnlyList<SemanticHit>>? textReady=null,int resultLimit=100)
     {
         await semanticQueryGate.WaitAsync(caller);
         using var cancellation=CancellationTokenSource.CreateLinkedTokenSource(caller);
@@ -372,14 +372,14 @@ public partial class MainWindow
             ReportRelocation(await Task.Run(()=>vectorStore.RelocateExactMoves(store,profile,info.Dimension,token),token));Stage("relocation");
             var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
             var current=await Task.Run(()=>vectorStore.CurrentPaths(live.Values,profile),token);
-            Stage("current");var hits=await Task.Run(()=>vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:100,canAdmit:eligibility.CanAdmit),token);Stage("text_search");
+            Stage("current");var hits=await Task.Run(()=>vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);Stage("text_search");
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
             {
                 if(!legacySearchStores.TryGetValue(legacyPath,out var legacy)){legacy=await Task.Run(()=>new SemanticStore(legacyPath,searchCacheBytes:0,readOnly:true),token);legacySearchStores[legacyPath]=legacy;}
                 var legacyCurrent=await Task.Run(()=>legacy.CurrentPaths(live.Values,legacyProfile),token);
-                var oldHits=await Task.Run(()=>legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:100,canAdmit:eligibility.CanAdmit),token);
+                var oldHits=await Task.Run(()=>legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);
                 var preferred=hits.Select(h=>h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                hits=MediaQuery.Interleave(hits,oldHits.Where(h=>!preferred.Contains(h.Hit.Path)).ToArray());
+                hits=MediaQuery.Interleave(hits,oldHits.Where(h=>!preferred.Contains(h.Hit.Path)).ToArray(),resultLimit);
             }
             if(vectorStore.LastSearchTiming is {} detail)
             {
@@ -408,11 +408,11 @@ public partial class MainWindow
                 }
             }
             long repairVersion=mediaRepairVersion;
-            Stage("media_embedding");var mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan),token);Stage("media_search");
-            hits=MediaQuery.Interleave(hits,mediaHits);
+            Stage("media_embedding");var mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit),token);Stage("media_search");
+            hits=MediaQuery.Interleave(hits,mediaHits,resultLimit);
             token.ThrowIfCancellationRequested();
             if(session is {IsCurrent:true}&&CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
-                semanticViewRefresh=new(session,new SavedSemanticQuery(new(query,root,queryPlan),profile,info.Dimension,vector,
+                semanticViewRefresh=new(session,new SavedSemanticQuery(new SearchDocumentRequest(query,root,queryPlan){ResultLimit=resultLimit},profile,info.Dimension,vector,
                     NativeMediaProfile(profile,queryMedia,replayTools),mediaVector),vectorStore,CurrentEngineOptions.Key,
                     QueryBox.Text.Trim(),mode,RootFilter.SelectedIndex,repairVersion,legacyPath,legacyProfile);
             semanticQueryScanMs=watch.Elapsed.TotalMilliseconds;

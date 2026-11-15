@@ -27,7 +27,7 @@ public static class ScoutActions
         if(meaningful.All(w=>Match(w,preferences)))return "scout-preferences";
         return null;
     }
-    public static int Score(CommandSpec command,string query,int uses=0)=>command.Id==Intent(query)?3000+Math.Min(uses,20)*8:ActionLanguageCatalog.Score(command,query,uses);
+    public static int Score(CommandSpec command,string query,int uses=0)=>command.Id==Intent(query)?3000+Math.Min(uses,20)*8:command.Id.StartsWith("scout-pref-",StringComparison.Ordinal)?ScoutPreferenceCatalog.Score(command,query,uses):ActionLanguageCatalog.Score(command,query,uses);
     public static IReadOnlyList<CommandSpec> All {get;} = new CommandSpec[]
     {
         new("scout-updates","Buscar actualizaciones de Scout","Scout","\uE895","Comprobar nuevas versiones en el canal público firmado.","actualizar actualiza actualizaciones comprobar buscar version update updates check scout"),

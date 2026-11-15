@@ -53,7 +53,7 @@ public sealed partial class IndexStore
             bool changed=c.ExecuteNonQuery()>0;tx.Commit();return changed;
         }finally{writer.Release();}
     }
-    List<Hit> SearchFolderNames(string text,string? root,CancellationToken token,SearchQuery? filter)
+    List<Hit> SearchFolderNames(string text,string? root,CancellationToken token,SearchQuery? filter,int limit=100)
     {
         if(!foldersAvailable||filter?.Filters.Any(f=>f.Kind is "type" or "ext"||f.Kind.StartsWith("size-",StringComparison.Ordinal))==true)return [];
         string? query=Queries.ToFts(text);if(query is null)return [];
@@ -62,7 +62,7 @@ public sealed partial class IndexStore
         c.CommandText="SELECT f.name,f.path,f.root FROM folder_search JOIN catalog_folders f ON f.id=folder_search.rowid WHERE folder_search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,0)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM folder_search WHERE folder_search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
         c.Parameters.AddWithValue("$q","{name path} : ("+query+")");c.Parameters.AddWithValue("$name","name : ("+query+")");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
         using var cancel=token.Register(c.Cancel);using var rows=c.ExecuteReader();var hits=new List<Hit>();
-        while(hits.Count<80&&rows.Read())
+        while(hits.Count<limit&&rows.Read())
         {
             token.ThrowIfCancellationRequested();string path=rows.GetString(1),selected=rows.GetString(2);
             if(filter?.Matches(path)==false||!CanAccessDirectory(path,selected))continue;
@@ -70,12 +70,12 @@ public sealed partial class IndexStore
         }
         return hits;
     }
-    List<Hit> MergeFolderNames(List<Hit> files,string text,string? root,CancellationToken token,SearchQuery? filter)
-        =>files.Concat(SearchFolderNames(text,root,token,filter)).Select((hit,index)=>(hit,index))
+    List<Hit> MergeFolderNames(List<Hit> files,string text,string? root,CancellationToken token,SearchQuery? filter,int limit=100)
+        =>files.Concat(SearchFolderNames(text,root,token,filter,limit)).Select((hit,index)=>(hit,index))
             .OrderByDescending(x=>Ranking.Normalize(x.hit.Title)==Ranking.Normalize(text.Trim()))
             .ThenByDescending(x=>DocumentNameRanking.Exact(x.hit.Title,text))
             .ThenByDescending(x=>DocumentNameRanking.Score(x.hit.Title,text)).ThenBy(x=>x.index)
-            .Take(80).Select(x=>x.hit).ToList();
+            .Take(limit).Select(x=>x.hit).ToList();
     void CompleteFolderScan(SqliteConnection db,string root,bool complete)
     {
         using var c=db.CreateCommand();c.CommandText="INSERT INTO catalog_folder_coverage VALUES($r,$c) ON CONFLICT(root) DO UPDATE SET complete=excluded.complete";

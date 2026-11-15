@@ -44,12 +44,12 @@ public sealed partial class PdfPageTextStore
         c.CommandText="INSERT INTO pdf_page_ocr(path,page,stamp,bytes,contract,text,evidence,coverage,reason) VALUES($p,$page,$s,$b,$c,$text,$e,$coverage,$reason) ON CONFLICT(path,page) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,contract=excluded.contract,text=excluded.text,evidence=excluded.evidence,coverage=excluded.coverage,reason=excluded.reason";
         Bind(c,doc);c.Parameters.AddWithValue("$page",page);c.Parameters.AddWithValue("$c",ocr.Contract);c.Parameters.AddWithValue("$text",ocr.Text);c.Parameters.AddWithValue("$e",JsonSerializer.Serialize(ocr.Evidence));c.Parameters.AddWithValue("$coverage",(object?)ocr.Coverage?.ToString()??DBNull.Value);c.Parameters.AddWithValue("$reason",(object?)(ocr.Reason is {Length:>512} reason?reason[..512]:ocr.Reason)??DBNull.Value);c.ExecuteNonQuery();if(!current())throw new IOException("PDF cambiado al confirmar OCR.");tx.Commit();
     }
-    List<Hit> SearchOcr(string query,string? root,Func<IndexedDocument,bool> current,CancellationToken token)
+    List<Hit> SearchOcr(string query,string? root,Func<IndexedDocument,bool> current,CancellationToken token,int limit=100)
     {
         var hits=new List<Hit>();string? fts=Queries.ToDocumentFts(query);if(fts is null)return hits;using var db=Open();using var c=db.CreateCommand();
         c.CommandText="SELECT s.path,s.title,s.root,s.stamp,s.bytes,o.page,snippet(pdf_ocr_fts,0,'[',']',' … ',40),o.evidence,o.text,coalesce(d.epoch,0) FROM pdf_ocr_fts JOIN pdf_page_ocr o ON o.id=pdf_ocr_fts.rowid JOIN pdf_sources s ON s.path=o.path AND s.stamp=o.stamp AND s.bytes=o.bytes LEFT JOIN derived_revision d ON d.path=s.path WHERE pdf_ocr_fts MATCH $q AND ($r IS NULL OR s.root=$r) ORDER BY bm25(pdf_ocr_fts)";
         c.Parameters.AddWithValue("$q",fts);c.Parameters.AddWithValue("$r",(object?)root??DBNull.Value);using var cancel=token.Register(c.Cancel);using var r=c.ExecuteReader();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while(hits.Count<30&&r.Read())
+        while(hits.Count<limit&&r.Read())
         {
             token.ThrowIfCancellationRequested();var d=new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),RevisionEpoch:r.GetInt32(9));if(seen.Contains(d.Path)||!current(d))continue;seen.Add(d.Path);
             var evidence=JsonSerializer.Deserialize<MediaEvidence[]>(r.GetString(7))??[];
