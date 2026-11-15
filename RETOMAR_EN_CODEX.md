@@ -1,3 +1,19 @@
+# Contexto confirmado: fallo ante Administrador de tareas elevado
+
+El usuario precisó que Scout falla frente a aplicaciones como Task Manager,
+no de manera general. CUA confirmó integridad superior a su helper. Tokens leídos:
+shell RID 8192 (medio), Taskmgr PID 32532 RID 12288 (alto). Evidencia:
+.evaluation/winkey-0136/integrity-levels.json. Scout inicia con LeastPrivilege.
+
+PENDIENTE respuesta async autorizando una prueba temporal de captura elevada/UAC,
+máximo 10 minutos y sin cambios persistentes. No iniciar elevada sin respuesta.
+Scout cerrado. Primer probe no ejecutó por ruta TFM incorrecta: stderr conserva
+el error y su proceso terminó. Ejecutable REAL verificado:
+tests/Scout.Hook.Checks/bin/Release/net10.0-windows/Scout.Hook.Checks.exe
+con argumento --physical-probe. Verificar recibo antes de pedir prueba física
+frente a Task Manager. Después crear physical-probe.stop y verificar salida.
+No afirmar que la máscara temprana soluciona UIPI. No elevar todo Scout ni cambiar UAC.
+
 # Incidencia abierta — Inicio sigue apareciendo con 0.13.5
 
 El usuario rechazó la prueba física. No afirmar que Windows sola esté corregida.
@@ -7,7 +23,7 @@ VK_FF down/up sobre Win-down, dejando pasar todos los eventos físicos y sin
 reemplazar Win-up. Ver docs/WINDOWS_SOLA_0.13.6_2026-11-15.md. Hooks.Checks pasó.
 
 Se pidió cierre normal por async para probarla aisladamente ANTES de instalar:
-`tests/Scout.Hook.Checks/bin/Release/net10.0-windows10.0.19041.0/Scout.Hook.Checks.dll --physical-probe`.
+`tests/Scout.Hook.Checks/bin/Release/net10.0-windows/Scout.Hook.Checks.exe --physical-probe`.
 Ejecutar dotnet con Start-Process -WindowStyle Hidden, WorkingDirectory único bajo
 .evaluation/winkey-0136, redirigir logs; confirmar recibo physical-probe.json antes
 de pedir Windows sola físicamente. La prueba NO abre Scout: comprobar que Inicio

@@ -30,3 +30,25 @@ Se niega a iniciar mientras haya Scout; termina si reaparece Scout o se crea
 `physical-probe.stop` en su carpeta de trabajo. Sólo registra contadores sin valores
 de teclas ni texto. Para comprobar Inicio se necesita observación del usuario.
 Cierre normal de Scout solicitado; candidata aún no instalada.
+
+## Contexto corregido: aplicaciones elevadas
+
+El usuario precisó que Scout responde en aplicaciones normales y falla con
+Administrador de tareas al frente. La máscara temprana por sí sola no se acepta
+como solución. CUA confirmó que Task Manager tiene mayor integridad que el helper.
+La lectura de tokens dio RID 8192 (medio) para la shell y RID 12288 (alto) para
+Taskmgr PID 32532. Evidencia: `.evaluation/winkey-0136/integrity-levels.json`.
+Scout inicia con LeastPrivilege.
+
+[Microsoft: SendInput y UIPI](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+explica la restricción entre niveles y que GetLastError no identifica UIPI.
+La hipótesis de permisos necesita prueba física en ese contexto.
+
+La primera prueba aislada no llegó a ejecutar: la ruta TFM era incorrecta;
+stderr.log conserva el error. Su proceso terminó, sin resultado físico ni hooks
+simultáneos. Ruta real verificada: `tests/Scout.Hook.Checks/bin/Release/net10.0-windows/Scout.Hook.Checks.exe`.
+
+Se pidió autorización explícita para una prueba temporal del componente de captura
+elevado, con confirmación UAC y máximo diez minutos, sin cambios persistentes.
+La autorización está pendiente. Scout está cerrado; no instalar la candidata ni
+cambiar sus permisos de inicio basándose sólo en la máscara temprana.
