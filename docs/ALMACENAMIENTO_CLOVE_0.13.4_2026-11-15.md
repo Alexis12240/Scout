@@ -1,7 +1,6 @@
 # Almacenamiento: referencia Clove y limpieza revisada — 0.13.4
 
-Estado: candidata 0.13.4-alpha.20261115. No instalar hasta el cierre normal de
-Scout. La elección del usuario incluye limpieza con revisión y confirmación.
+Estado: 0.13.4-alpha.20261115 instalada tras el cierre normal del usuario. La elección del usuario incluye limpieza con revisión y confirmación.
 No se emplearon subagentes. Voz y panel de procesos siguen sólo investigados.
 
 ## Referencia observada
@@ -108,3 +107,18 @@ Faltan aceptación visual en la instalación final, uso prolongado y pruebas de
 todos los estados de Papelera (sin capacidad, políticas del equipo, etc.). No se
 declara un limpiador exhaustivo ni aceptación general CORE01. La entrega conecta
 los capítulos 11–13 del plan; no completa el supervisor y coordinadores pendientes.
+
+## Instalación final verificada
+
+Identidad 9bef633e6707431688442f7d5fefb1e0: 1796 archivos instalados y 20 archivos
+del perfil verificados; inicio y accesos conservados. Evidencia y respaldo
+pequeño en consolidacion-2026-10-28/reparacion-2026-11-15b. No repetir runner.
+startup-0134-probe.json confirma arranque real --background, ventana cargada e
+índice listo sin FailureClass. Tarea sin demora, prioridad 5; Raycast Disabled.
+
+Suite final: 106 comprobaciones WPF y 26 de datos. Un fixture de enlace declara
+SKIP por falta de privilegio. Renders finales y result.json en
+.evaluation/startup-b817b4dd3435471c9681b332bf98657e. Paquete verificado:
+1239CF7A2F9E993CA27C8130F922E87FACDE4823487CCE92EE3FBEA0CB256B8F.
+Se respaldaron los 6 archivos cambiados (6,434,381 bytes), sin copiar ni alterar
+modelos/índices como parte de la reparación. No se ejecutó limpieza personal.

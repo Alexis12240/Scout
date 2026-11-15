@@ -1,4 +1,25 @@
-# Instalación vigente — 0.13.3
+# Instalación vigente — 0.13.4
+
+Scout 0.13.4-alpha.20261115 instalada y arrancada desde la tarea real, en segundo
+plano, con window-loaded y local-index-ready sin errores registrados. Almacenamiento
+adaptado a la referencia explícita https://clove.kshv.me/#storage: bandas de puntos,
+foco/detalle, leyenda con iconos, papelera medida, carga por etapas, caché de sesión
+30 min y escaneo dedicado de baja prioridad. Limpieza autorizada por el usuario
+con revisión, selección y confirmación: temporales antiguos y archivos personales
+admitidos; sólo Papelera, con revalidación y sin vaciarla ni desinstalar apps.
+Ver docs/ALMACENAMIENTO_CLOVE_0.13.4_2026-11-15.md para alcance y limitaciones.
+
+1796 archivos y 20 archivos del perfil verificados; inicio y accesos conservados.
+Identidad 9bef633e6707431688442f7d5fefb1e0. Evidencia y respaldo pequeño de 6 archivos
+cambiados (6,434,381 bytes): consolidacion-2026-10-28/reparacion-2026-11-15b.
+NO repetir ApplyRepair. Inicio sin demora, prioridad 5; Raycast Disabled.
+106 comprobaciones WPF y 26 de datos pasaron; fixture de symlink declara SKIP por
+privilegio faltante. El reciclaje real se verificó sólo con archivos desechables
+creados para la prueba. No se ejecutó limpieza personal durante instalación.
+Falta aceptación visual en la instalación final y uso prolongado; no es CORE01.
+Voz/panel de procesos siguen sólo investigados, sin subagentes ni implementación.
+
+## Antecedente — 0.13.3
 
 Scout 0.13.3-alpha.20261115 instalada y arrancada desde la tarea real en segundo
 plano, con window-loaded y local-index-ready sin errores registrados. Almacenamiento
