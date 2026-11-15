@@ -54,19 +54,16 @@ internal static class Native
         for(var i=keys.Length-1;i>=0;i--)inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=keys[i],Flags=2}}});
         if(SendInput((uint)inputs.Count,inputs.ToArray(),Marshal.SizeOf<Input>())!=inputs.Count)throw new InvalidOperationException("Windows no aceptó la tecla de sistema.");
     }
-    internal static void MaskWindowsRelease(ushort key)
+    internal static void MaskWindowsPress()
     {
-        // The physical Win-up is swallowed by the hook. Submit the mask and
-        // replacement release in one ordered batch, so Start cannot see the
-        // release before the mask. Never hold or replay Win-down.
-        // VK_FF key-up is the menu-mask used by Microsoft's PowerToys. A Win
-        // release must also retain the physical key's extended/scancode form.
+        // Mask while Win is going down, before its physical release can open
+        // Start. Send a complete neutral key press, never replay a modifier.
         var inputs=new[]{
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xFF,Flags=2}}},
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key,Scan=key,Flags=3}}}};
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xFF}}},
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xFF,Flags=2}}}};
         uint accepted=SendInput(2,inputs,Marshal.SizeOf<Input>());
         LastWindowsMaskError=accepted==2?0:Marshal.GetLastPInvokeError();
-        if(accepted!=2)throw new InvalidOperationException("Windows no aceptó la liberación protegida de Win.");
+        if(accepted!=2)throw new InvalidOperationException("Windows no aceptó la máscara de Inicio.");
     }
     internal static int LastWindowsMaskError{get;private set;}
 }

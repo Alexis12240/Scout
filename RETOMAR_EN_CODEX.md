@@ -1,3 +1,21 @@
+# Incidencia abierta — Inicio sigue apareciendo con 0.13.5
+
+El usuario rechazó la prueba física. No afirmar que Windows sola esté corregida.
+Último recibo: 22 pulsaciones, máscara aceptada sin fallos; el recibo era de ocultar
+Scout, así que no demuestra el estado al mostrar. Candidata en fuente: neutral
+VK_FF down/up sobre Win-down, dejando pasar todos los eventos físicos y sin
+reemplazar Win-up. Ver docs/WINDOWS_SOLA_0.13.6_2026-11-15.md. Hooks.Checks pasó.
+
+Se pidió cierre normal por async para probarla aisladamente ANTES de instalar:
+`tests/Scout.Hook.Checks/bin/Release/net10.0-windows10.0.19041.0/Scout.Hook.Checks.dll --physical-probe`.
+Ejecutar dotnet con Start-Process -WindowStyle Hidden, WorkingDirectory único bajo
+.evaluation/winkey-0136, redirigir logs; confirmar recibo physical-probe.json antes
+de pedir Windows sola físicamente. La prueba NO abre Scout: comprobar que Inicio
+no aparezca y que Win+E siga funcionando. Termina a 10 min, al reaparecer Scout o
+con archivo physical-probe.stop en su carpeta. Nunca dos hooks de Scout simultáneos.
+Sólo después de aceptación preparar 0.13.6, paquete, delta y transición verificada;
+Scout .13.5 permanece instalado abajo. Sin subagentes.
+
 # Instalación vigente — 0.13.5
 
 Scout 0.13.5-alpha.20261115 instalada y arrancada desde la tarea real, en segundo

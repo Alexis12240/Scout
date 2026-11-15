@@ -16,7 +16,7 @@ internal sealed class WindowsKey : IDisposable
     [StructLayout(LayoutKind.Sequential)]struct LastInput{public uint Size,Time;}
     [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastInput input);
     readonly Microsoft.Win32.SessionSwitchEventHandler sessionChanged;
-    readonly Callback keyboard,mouse;readonly WinTap state=new();readonly Action toggle;readonly Action<ushort> menuMask;IntPtr hook,mouseHook;
+    readonly Callback keyboard,mouse;readonly WinTap state=new();readonly Action toggle;readonly Action menuMask;IntPtr hook,mouseHook;
     long keyboardEvents,windowsEvents,detectedTaps,maskFailures,toggleFailures,refreshes;
     DispatcherTimer? healthTimer;
     readonly Thread thread;Dispatcher? hookDispatcher;Exception? startupError;int disposed;
@@ -24,7 +24,7 @@ internal sealed class WindowsKey : IDisposable
     internal string Report=>$"Eventos de teclado observados: {Interlocked.Read(ref keyboardEvents)} · eventos Windows: {Interlocked.Read(ref windowsEvents)} · pulsaciones solas: {Interlocked.Read(ref detectedTaps)} · fallos al evitar Inicio: {Interlocked.Read(ref maskFailures)} · fallos al solicitar Scout: {Interlocked.Read(ref toggleFailures)} · renovaciones preventivas: {Interlocked.Read(ref refreshes)}. Hilo y handles presentes no certifican que Windows siga entregando eventos.";
     internal WindowsKey(Action toggle,Action? menuMask=null)
     {
-        this.toggle=toggle;this.menuMask=menuMask is null?Native.MaskWindowsRelease:_=>menuMask();keyboard=Keyboard;mouse=Mouse;
+        this.toggle=toggle;this.menuMask=menuMask??Native.MaskWindowsPress;keyboard=Keyboard;mouse=Mouse;
         sessionChanged=(_,_)=>{var dispatcher=hookDispatcher;if(dispatcher is not null&&!dispatcher.HasShutdownStarted)dispatcher.BeginInvoke(new Action(()=>{state.Reset();RemoveHooks();try{InstallHooks();}catch{/* Keep the alternate hotkey available after session changes. */}}));};
         using var ready=new ManualResetEventSlim();
         thread=new Thread(()=>
@@ -78,15 +78,22 @@ internal sealed class WindowsKey : IDisposable
         }
         return CallNextHookEx(hook,code,message,data);
     }
-    internal bool ProcessKey(int key,bool down,bool modifierHeld=false)=>state.Process(key,down,modifierHeld)&&HandleTap((ushort)key);
-    internal bool HandleTap(ushort key=0x5B)
+    internal bool ProcessKey(int key,bool down,bool modifierHeld=false)
+    {
+        // Keep every physical modifier/chord event in its original order. The
+        // neutral press happens on Win-down (also on repeat), not at Win-up.
+        if(down&&key is 0x5B or 0x5C)
+        {
+            try{menuMask();}catch{Interlocked.Increment(ref maskFailures);}
+        }
+        if(state.Process(key,down,modifierHeld))HandleTap();
+        return false;
+    }
+    internal bool HandleTap()
     {
         Interlocked.Increment(ref detectedTaps);
-        // Failure to mask the Start menu must not discard the Scout request.
-        // Keep both failures observable without retaining key values or queries.
-        bool masked=true;try{menuMask(key);}catch{masked=false;Interlocked.Increment(ref maskFailures);}
         try{toggle();}catch{Interlocked.Increment(ref toggleFailures);}
-        return masked;
+        return false;
     }
     IntPtr Mouse(int code,IntPtr message,IntPtr data){if(code>=0&&message.ToInt32() is 0x201 or 0x204 or 0x207 or 0x20B or 0x20A or 0x20E)state.MouseUsed();return CallNextHookEx(mouseHook,code,message,data);}
     public void Dispose(){if(Interlocked.Exchange(ref disposed,1)!=0)return;try{Microsoft.Win32.SystemEvents.SessionSwitch-=sessionChanged;}catch{}hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);if(Thread.CurrentThread!=thread)thread.Join(1000);}
