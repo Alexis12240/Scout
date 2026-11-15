@@ -45,7 +45,8 @@ public partial class MainWindow
     {
         releaseTimer.Stop();if(releaseChecker is not null)await releaseChecker.DisposeAsync();releaseFeed?.Dispose();
     }
-    void ShowReleaseUpdates()
+    void ShowReleaseUpdates()=>ShowReleaseUpdatesCore(false);
+    void ShowReleaseUpdatesCore(bool checkNow)
     {
         var panel=new StackPanel{Margin=new Thickness(20)};
         var state=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)};
@@ -77,5 +78,6 @@ public partial class MainWindow
         open.Click+=(_,_)=>{if(current is {} offer)try{Process.Start(new ProcessStartInfo(offer.ReleasePage.AbsoluteUri){UseShellExecute=true});}catch(Exception error){state.Text=UiText.Get("Updates.OpenFailed")+" "+error.Message;}};
         Render(releaseChecker?.Snapshot);
         ShowInternalPage(UiText.Get("Updates.Title"),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        if(checkNow)check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 }

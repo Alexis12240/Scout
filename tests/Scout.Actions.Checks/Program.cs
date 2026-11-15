@@ -19,7 +19,9 @@ foreach(var (query,id) in new[]{
     ("resource monitor","resource-monitor"),("resmon","resource-monitor"),
     ("control panel","control-panel"),("panel de control","control-panel"),
     ("windows terminal","windows-terminal"),("wt.exe","windows-terminal"),
-    ("task manager","taskmgr"),("administrador de tareas","taskmgr")})
+    ("task manager","taskmgr"),("administrador de tareas","taskmgr"),
+    ("administrados de tareas","taskmgr"),("administrador de tare","taskmgr"),("task managr","taskmgr"),
+    ("actualiza","scout-updates"),("buscar actualizaciones","scout-updates"),("check updates","scout-updates")})
 {
     var matches=LauncherSelection.Commands(query,"Todo",SettingsCatalog.IsCategoryQuery(query),activity,uses);
     Check(matches.FirstOrDefault()?.Id==id,$"launcher resolves '{query}' to '{id}' without an application scan");
@@ -33,6 +35,9 @@ foreach(string query in new[]{"device man","administrador de dis","magnifi","lup
     Check(WindowsSystemCommands.IsToolQuery(query),"unfinished local utility name avoids model inference: "+query);
 foreach(string query in new[]{"device manager documentation","configurar lupa","no abrir administrador de dispositivos","devuelve mis archivos"})
     Check(!WindowsSystemCommands.IsToolQuery(query),"prose/configuration does not become a utility prefix: "+query);
+foreach(string query in new[]{"administrados de tareas documento","no administrador de tareas","task manager manual","administrador de gatos"})
+    Check(WindowsSystemCommands.SuggestedIntent(query) is null,"typo tolerance retains complete subject and rejects prose: "+query);
+Check(ScoutActions.Intent("actualizar windows") is null&&ScoutActions.Intent("actualizar lista apps") is null,"Scout update intent does not claim Windows Update or app catalogue refresh");
 Check(LauncherSelection.Commands("no abrir administrador de dispositivos","Todo",false,activity,uses).All(c=>c.Id!="device-manager"),"negated tool phrase does not turn into an execution intent");
 string system=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-system-fixture")),local=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"scout-local-fixture"));
 Check(WindowsSystemCommands.TryCreateLaunch("device-manager",system,local,out var device)

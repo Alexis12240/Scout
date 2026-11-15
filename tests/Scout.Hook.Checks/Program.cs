@@ -21,6 +21,15 @@ internal static class Program
    if(thread.IsAlive||key.IsRunning)throw new Exception("Hook thread was not released.");
   }
   Console.WriteLine("PASS native hooks: 3 install/pump/dispose cycles on dedicated threads, without UI pumping or generated input.");
+  int taps=0,masks=0;
+  using(var key=new Scout.WindowsKey(()=>taps++,()=>masks++))
+  {
+   if(key.ProcessKey(0x5B,true)||!key.ProcessKey(0x5B,false)||taps!=1||masks!=1)throw new Exception("Lone Win release must be consumed after its ordered mask replacement.");
+   if(key.ProcessKey(0x5C,true)||!key.ProcessKey(0x5C,false)||taps!=2)throw new Exception("Right Win must use the same release policy.");
+   key.ProcessKey(0x5B,true);key.ProcessKey(0x45,true);key.ProcessKey(0x45,false);
+   if(key.ProcessKey(0x5B,false)||taps!=2||masks!=2)throw new Exception("Win+E must pass through without a tap or a replacement release.");
+   Console.WriteLine("PASS both lone Win releases consumed; Win+E preserved without generated input.");
+  }
   int requests=0;
   using(var key=new Scout.WindowsKey(()=>requests++,()=>throw new InvalidOperationException("controlled mask failure")))
   {

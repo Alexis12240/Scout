@@ -15,6 +15,7 @@ public static class ScoutActions
         bool Match(string word,string[] roots)=>word.Length>=4&&roots.Any(root=>word.StartsWith(root,StringComparison.Ordinal));
         string[] appearance={"aparien","aspect","interfaz","transpar","cristal","color","tema","tipograf","fuent","diseno","fondo"};
         string[] preferences={"config","ajust","opcio","preferenc"};
+        if(meaningful.All(w=>w.Length>=5&&("actualizaciones".StartsWith(w,StringComparison.Ordinal)||"actualizar".StartsWith(w,StringComparison.Ordinal))||w is "buscar" or "comprobar" or "updates" or "update" or "check")&&meaningful.Any(w=>w.StartsWith("actualiz",StringComparison.Ordinal)||w is "updates" or "update"))return "scout-updates";
         string[] about={"acerca","sobre","informacion","info","version","credito","about"};
         if(meaningful.All(w=>about.Any(a=>w==a||a.StartsWith(w,StringComparison.Ordinal)&&w.Length>=4)))return "scout-about";
         string[] identity={"identidad","mascota","icono","iconos","color","colores","acento"};
@@ -29,6 +30,7 @@ public static class ScoutActions
     public static int Score(CommandSpec command,string query,int uses=0)=>command.Id==Intent(query)?3000+Math.Min(uses,20)*8:ActionLanguageCatalog.Score(command,query,uses);
     public static IReadOnlyList<CommandSpec> All {get;} = new CommandSpec[]
     {
+        new("scout-updates","Buscar actualizaciones de Scout","Scout","\uE895","Comprobar nuevas versiones en el canal público firmado.","actualizar actualiza actualizaciones comprobar buscar version update updates check scout"),
         new("scout-about","Acerca de Scout","Scout","\uE946","Información y versión de la aplicación.","acerca sobre informacion info version creditos about scout"),
         new("scout-status","Estado y diagnóstico de Scout","Scout","\uE946","Progreso, dispositivo, memoria y detalles técnicos.","estado diagnostico progreso scout"),
         new("scout-preferences","Preferencias de Scout","Scout","\uE713","Atajo, apariencia y búsqueda local.","opciones ajustes configuracion scout preferencias atajo teclado inicio automatico arranque monitor barra compacta desplazamiento controles lucide tabler"),

@@ -63,13 +63,47 @@ public static class WindowsSystemCommands
     }
     public static bool IsSettingsIntent(string query)=>System.Text.RegularExpressions.Regex.IsMatch(
         Ranking.Normalize(query),@"\b(configurar|configuracion|configuraciones|ajuste|ajustes|settings|setting|configure|configuration|preferences|preferencias)\b");
+    // Typo tolerance belongs to the small tool vocabulary, not file ranking or
+    // arbitrary shell input. Every subject token must match; extra words and
+    // explicit Settings requests retain their ordinary search behavior.
+    public static string? SuggestedIntent(string query)
+    {
+        if(query.Length>120||IsSettingsIntent(query))return null;
+        if(ExactIntent(query) is {} exact)return exact;
+        var words=ActionLanguageCatalog.Subject(query).Split(' ',StringSplitOptions.RemoveEmptyEntries);
+        if(words.Length is 0 or >6)return null;
+        foreach(var entry in exactQueries)
+        foreach(var alias in entry.Queries)
+        {
+            var target=ActionLanguageCatalog.Subject(alias).Split(' ',StringSplitOptions.RemoveEmptyEntries);
+            if(target.Length!=words.Length)continue;
+            int errors=0;bool valid=true;
+            for(int i=0;i<words.Length;i++)
+            {
+                if(target[i].StartsWith(words[i],StringComparison.Ordinal)&&words[i].Length>=3)continue;
+                if(target[i]==words[i])continue;
+                int limit=words[i].Length>=9?2:words[i].Length>=5?1:0;
+                if(limit==0||Math.Abs(target[i].Length-words[i].Length)>limit){valid=false;break;}
+                int distance=EditDistance(words[i],target[i]);errors+=distance;
+                if(distance>limit||errors>2){valid=false;break;}
+            }
+            if(valid)return entry.Id;
+        }
+        return null;
+    }
+    static int EditDistance(string a,string b)
+    {
+        var previous=Enumerable.Range(0,b.Length+1).ToArray();var next=new int[b.Length+1];
+        for(int i=1;i<=a.Length;i++){next[0]=i;for(int j=1;j<=b.Length;j++)next[j]=Math.Min(Math.Min(next[j-1]+1,previous[j]+1),previous[j-1]+(a[i-1]==b[j-1]?0:1));(previous,next)=(next,previous);}
+        return previous[b.Length];
+    }
     // While typing a known utility, avoid loading a model for an unfinished name.
     // This is a search hint only; execution still requires selecting a command.
     public static bool IsToolQuery(string query)
     {
         if(IsSettingsIntent(query))return false;
         string subject=Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
-        return subject.Length>=3&&exactQueries.Any(entry=>entry.Queries.Any(alias=>Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim().StartsWith(subject,StringComparison.Ordinal)));
+        return subject.Length>=3&&(SuggestedIntent(query) is not null||exactQueries.Any(entry=>entry.Queries.Any(alias=>Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim().StartsWith(subject,StringComparison.Ordinal))));
     }
     public static bool TryCreateLaunch(string id,string systemDirectory,string localAppData,out WindowsCommandLaunch? launch)
     {

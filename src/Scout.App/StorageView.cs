@@ -26,13 +26,22 @@ internal sealed class StorageView : UserControl
     readonly Button refresh=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,18)};
     readonly Button expandedScan=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(10,0,0,18)};
     bool expandedAnalysis;
+    static (string Profile,StorageSnapshot Snapshot,DateTime Measured)? sessionCache;
+    readonly bool productionMeasurement;
+    DateTime? measuredAt;
     readonly Func<CancellationToken,StorageSnapshot> measure;
     StorageSnapshot? snapshot;
     CancellationTokenSource? scan;
 
     internal StorageView(Func<CancellationToken,StorageSnapshot>? measure=null)
     {
-        this.measure=measure??(token=>Measure(token,count=>Dispatcher.BeginInvoke(new Action(()=>{if(!token.IsCancellationRequested)note.Text=UiText.Get("Storage.Analyzing",count);})),expandedAnalysis));
+        productionMeasurement=measure is null;
+        if(productionMeasurement&&sessionCache is {} cached&&cached.Profile==ScoutSettings.DataDirectory){snapshot=cached.Snapshot;measuredAt=cached.Measured;}
+        this.measure=measure??(token=>Measure(token,count=>Dispatcher.BeginInvoke(new Action(()=>{if(!token.IsCancellationRequested)note.Text=UiText.Get("Storage.Analyzing",count);})),expandedAnalysis,partial=>Dispatcher.BeginInvoke(new Action(()=>
+        {
+            if(token.IsCancellationRequested||scan is null||measuredAt is not null)return;
+            snapshot=partial;Render();note.Text=UiText.Get("Storage.MeasuringCategories");
+        }))));
         var panel=new StackPanel{Margin=new Thickness(20)};
         var overview=new StackPanel();overview.Children.Add(volumes);overview.Children.Add(diskSummary);overview.Children.Add(map);overview.Children.Add(legend);overview.Children.Add(categoryDetails);
         var card=new Border{Padding=new Thickness(16),CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Child=overview};card.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");card.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
@@ -44,13 +53,15 @@ internal sealed class StorageView : UserControl
         refresh.Click+=async(_,_)=>await Refresh();
         expandedScan.Click+=async(_,_)=>{expandedAnalysis=true;try{await Refresh();}finally{expandedAnalysis=false;}};
         volumes.SelectionChanged+=(_,_)=>RenderVolume();
-        Loaded+=async(_,_)=>{UiText.Changed-=LanguageChanged;UiText.Changed+=LanguageChanged;if(snapshot is not null)Render();else if(scan is null)await Refresh();};
+        Loaded+=async(_,_)=>{UiText.Changed-=LanguageChanged;UiText.Changed+=LanguageChanged;if(snapshot is not null)Render();if(NeedsMeasurement&&scan is null)await Refresh();};
         Unloaded+=(_,_)=>{UiText.Changed-=LanguageChanged;scan?.Cancel();};
-        IsVisibleChanged+=async(_,_)=>{if(!IsVisible)scan?.Cancel();else if(snapshot is not null)Render();else if(IsLoaded&&scan is null)await Refresh();};
+        IsVisibleChanged+=async(_,_)=>{if(!IsVisible)scan?.Cancel();else{if(snapshot is not null)Render();if(IsLoaded&&NeedsMeasurement&&scan is null)await Refresh();}};
         UiText.BindLabel(refresh,ContentControl.ContentProperty,"Actualizar medición");
         expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
         AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
+        if(snapshot is not null)Render();else{diskSummary.Text=UiText.Get("Storage.Measuring");volumes.Visibility=Visibility.Collapsed;}
     }
+    bool NeedsMeasurement=>snapshot is null||productionMeasurement&&measuredAt is null;
 
     void LanguageChanged()
     {
@@ -59,7 +70,7 @@ internal sealed class StorageView : UserControl
         else{refresh.Content=UiText.Get("Storage.Refresh");summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");}
     }
 
-    static StorageSnapshot Measure(CancellationToken token,Action<int>? progress=null,bool expanded=false)
+    static StorageSnapshot Measure(CancellationToken token,Action<int>? progress=null,bool expanded=false,Action<StorageSnapshot>? partial=null)
     {
         // Reading settings here is deliberately not ScoutSettings.Load: that API
         // can repair a malformed profile. Storage inspection never writes it.
@@ -79,6 +90,7 @@ internal sealed class StorageView : UserControl
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){}
         var own=StorageUsage.Measure(AppContext.BaseDirectory,ScoutSettings.DataDirectory,StorageUsage.ModelCacheDirectory(),token,
             externalFiles:files,nativeService:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Scout NTFS"));
+        partial?.Invoke(own);
         var general=DiskStorageUsage.Measure(DiskStorageUsage.DefaultRoots(),new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)},new[]{AppContext.BaseDirectory,ScoutSettings.DataDirectory},token,maxEntries:expanded?2_000_000:200_000,timeLimit:TimeSpan.FromSeconds(expanded?120:25),progress:progress);
         return own with{General=general};
     }
@@ -89,18 +101,48 @@ internal sealed class StorageView : UserControl
         refresh.IsEnabled=false;expandedScan.IsEnabled=false;summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");
         try
         {
+            if(productionMeasurement&&snapshot is null)
+            {
+                // Drive totals need no directory traversal. Do not leave an
+                // empty card visible until both metadata scans finish.
+                var overview=await Task.Run(()=>ReadDriveOverview(current.Token),current.Token);
+                if(current.IsCancellationRequested)return;
+                snapshot=overview;SetVolumes(overview);RenderVolume();
+            }
             var result=await Task.Run(()=>measure(current.Token),current.Token);
             if(current.IsCancellationRequested||!ReferenceEquals(scan,current))return;
-            snapshot=result;Render();
+            snapshot=result;measuredAt=DateTime.Now;
+            if(productionMeasurement)sessionCache=(ScoutSettings.DataDirectory,result,measuredAt.Value);
+            Render();
         }
         catch(OperationCanceledException){}
         catch(Exception){if(ReferenceEquals(scan,current)){summary.Text=UiText.Get("Storage.Error");note.Text=UiText.Get("Storage.Unknown");}}
         finally
         {
-            bool resume=ReferenceEquals(scan,current)&&current.IsCancellationRequested&&IsLoaded&&IsVisible&&snapshot is null;
+            bool resume=ReferenceEquals(scan,current)&&current.IsCancellationRequested&&IsLoaded&&IsVisible&&NeedsMeasurement;
             if(ReferenceEquals(scan,current)){refresh.IsEnabled=true;expandedScan.IsEnabled=true;scan=null;}
             current.Dispose();if(resume)_=Refresh();
         }
+    }
+
+    static StorageSnapshot ReadDriveOverview(CancellationToken token)
+    {
+        var result=new List<StorageVolume>();
+        foreach(string root in new[]{Path.GetPathRoot(AppContext.BaseDirectory),Path.GetPathRoot(ScoutSettings.DataDirectory)}.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            token.ThrowIfCancellationRequested();
+            try{var drive=new DriveInfo(root);if(drive.IsReady)result.Add(new(root,drive.TotalSize,drive.TotalFreeSpace,0));}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){}
+        }
+        return new([]){Volumes=result};
+    }
+
+    void SetVolumes(StorageSnapshot result)
+    {
+        string? selected=volumes.SelectedItem as string;
+        volumes.ItemsSource=result.Volumes.Select(v=>v.Root).ToArray();
+        volumes.SelectedItem=selected is not null&&result.Volumes.Any(v=>v.Root==selected)?selected:result.Volumes.FirstOrDefault()?.Root;
+        volumes.Visibility=result.Volumes.Count>1?Visibility.Visible:Visibility.Collapsed;
     }
 
     void Render()
@@ -111,12 +153,10 @@ internal sealed class StorageView : UserControl
         note.Text=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+
             UiText.Get("Storage.Note")+(result.Incomplete?" "+UiText.Get("Storage.Partial"):"");
         if(result.General is {} analysis)note.Text=UiText.Get("Storage.AnalysisScope",analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?" "+UiText.Get("Storage.AnalysisLimited"):"");
+        if(measuredAt is {} timestamp)note.Text+=" "+UiText.Get("Storage.MeasuredAt",timestamp.ToString("g"));
         summary.ToolTip=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+UiText.Get("Storage.Note");
         refresh.Content=UiText.Get("Storage.Refresh");AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
-        string? selected=volumes.SelectedItem as string;
-        volumes.ItemsSource=result.Volumes.Select(v=>v.Root).ToArray();
-        volumes.SelectedItem=selected is not null&&result.Volumes.Any(v=>v.Root==selected)?selected:result.Volumes.FirstOrDefault()?.Root;
-        volumes.Visibility=result.Volumes.Count>1?Visibility.Visible:Visibility.Collapsed;RenderVolume();
+        SetVolumes(result);RenderVolume();
         rows.Children.Clear();
         rows.Children.Add(Label(UiText.Get("Storage.Breakdown"),16,true));
         foreach(var bucket in result.Buckets)
@@ -160,7 +200,7 @@ internal sealed class StorageView : UserControl
         }
         else
         {
-            parts.Add(new("Scout",UiText.Get("Storage.DiskScout")+" · "+StorageUsage.FormatBytes(volume.AttributedBytes),volume.AttributedBytes));
+            if(snapshot?.Buckets.Count>0)parts.Add(new("Scout",UiText.Get("Storage.DiskScout")+" · "+StorageUsage.FormatBytes(volume.AttributedBytes),volume.AttributedBytes));
             parts.Add(new("Other",UiText.Get("Storage.Other")+" · "+StorageUsage.FormatBytes(volume.OtherBytes??0),volume.OtherBytes??0));
         }
         parts.Add(new("Free",UiText.Get("Storage.Free")+" · "+StorageUsage.FormatBytes(free),free));map.SetParts(parts);

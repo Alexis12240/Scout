@@ -5,6 +5,7 @@ public static class CommandLocalization
 {
     static readonly Dictionary<string,(string Title,string Detail)> english = new(StringComparer.Ordinal)
     {
+        ["scout-updates"]=("Check for Scout updates","Check new versions on the signed public channel."),
         ["lock"]=("Lock computer","Lock your Windows session."),
         ["restart"]=("Restart computer","Save your work before continuing."),
         ["shutdown"]=("Shut down computer","Save your work before continuing."),

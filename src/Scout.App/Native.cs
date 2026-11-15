@@ -54,4 +54,15 @@ internal static class Native
         for(var i=keys.Length-1;i>=0;i--)inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=keys[i],Flags=2}}});
         if(SendInput((uint)inputs.Count,inputs.ToArray(),Marshal.SizeOf<Input>())!=inputs.Count)throw new InvalidOperationException("Windows no aceptó la tecla de sistema.");
     }
+    internal static void MaskWindowsRelease(ushort key)
+    {
+        // The physical Win-up is swallowed by the hook. Submit the mask and
+        // replacement release in one ordered batch, so Start cannot see the
+        // release before the mask. Never hold or replay Win-down.
+        var inputs=new[]{
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xE8}}},
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xE8,Flags=2}}},
+            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key,Flags=2}}}};
+        if(SendInput(3,inputs,Marshal.SizeOf<Input>())!=3)throw new InvalidOperationException("Windows no aceptó la liberación protegida de Win.");
+    }
 }

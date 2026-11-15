@@ -28,6 +28,7 @@ internal static partial class Program
         });
         try
         {
+            Check(!string.IsNullOrWhiteSpace(((TextBlock)Get(view,"diskSummary")!).Text)&&((ComboBox)Get(view,"volumes")!).Visibility==Visibility.Collapsed,"storage initially shows a loading explanation instead of an empty selector/card");
             var measurement=(Task)Call(view,"Refresh")!;
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             bool input=false;await window.Dispatcher.InvokeAsync(()=>input=true,DispatcherPriority.Input);
@@ -57,6 +58,18 @@ internal static partial class Program
             var pending=(Task)Call(cancellable,"Refresh")!;cancellable.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
             await pending.WaitAsync(TimeSpan.FromSeconds(5));
             Check(Get(cancellable,"snapshot") is null,"leaving storage cancels measurement without publishing a stale snapshot");
+            var cache=typeof(Scout.StorageView).GetField("sessionCache",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;
+            object? previousCache=cache.GetValue(null);
+            try
+            {
+                cache.SetValue(null,(ScoutSettings.DataDirectory,fixture,DateTime.Now));
+                var reopened=new Scout.StorageView();
+                Check(ReferenceEquals(fixture,Get(reopened,"snapshot"))&&Get(reopened,"scan") is null,"reopening storage immediately reuses the session measurement without starting a new scan");
+                Check(((TextBlock)Get(reopened,"note")!).Text.Contains(DateTime.Now.ToString("d")),"cached storage displays measurement time rather than claiming live category totals");
+            }
+            finally{cache.SetValue(null,previousCache);}
+            Check(await (Task<bool>)Call(window,"ExecuteScoutCommand","scout-updates")!,"Scout update search action is connected to production command execution");
+            Check(((TextBlock)Get(window,"PageTitle")!).Text==ScoutLocalization.Get("Updates.Title",settings.UILanguage),"Scout update command opens the updates page rather than the application catalogue");
             phases.Add(new{phase="storage-surface",reads,ui_responsive=input,segments=new[]{.3,.5,.2},renders=new[]{"storage-es-MX.png","storage-en-US.png"}});
         }
         finally

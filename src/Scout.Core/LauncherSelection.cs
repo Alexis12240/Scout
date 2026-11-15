@@ -29,12 +29,12 @@ public static class LauncherSelection
     public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses)
     {
         if(mode is not ("Todo" or "Sistema"))return [];
-        var exactTool=WindowsSystemCommands.ExactIntent(query);
+        var exactTool=WindowsSystemCommands.SuggestedIntent(query);
         var matches=CommandCatalog.All.Where(c=>ScoutActions.Available(c.Id,activity.SemanticBusy,activity.SemanticPaused,activity.Indexing,activity.Paused,activity.Querying,activity.ModelLoaded))
             .Select(c=>ScoutActions.Mode(c.Id)==activity.SemanticMode?c with{Detail="Seleccionado · "+c.Detail}:c)
             .Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category=="Scout")
             .Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id))
-            .Select(c=>(Command:c,Score:ScoutActions.Score(c,query,uses.GetValueOrDefault("cmd:"+c.Id))))
+            .Select(c=>(Command:c,Score:c.Id==exactTool?2500:ScoutActions.Score(c,query,uses.GetValueOrDefault("cmd:"+c.Id))))
             .Where(x=>x.Score!=int.MinValue)
             .OrderByDescending(x=>x.Command.Id==exactTool)
             .ThenByDescending(x=>WindowsSystemCommands.IsSettingsIntent(query)&&x.Command.Id.StartsWith("win:",StringComparison.Ordinal))

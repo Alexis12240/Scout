@@ -17,6 +17,7 @@ public partial class MainWindow
         }
         switch(id)
         {
+            case "scout-updates":ShowReleaseUpdatesCore(true);return true;
             case "scout-about":ShowScoutInformation();return true;
             case "scout-status":ShowDiagnostics();return true;
             case "scout-preferences":Preferences();return true;

@@ -6,6 +6,8 @@ public static partial class ScoutLocalization
     {
         strings.Add("Storage.Refresh",("Actualizar medición","Refresh measurement"));
         strings.Add("Storage.Measuring",("Midiendo almacenamiento…","Measuring storage…"));
+        strings.Add("Storage.MeasuringCategories",("Scout ya está medido; clasificando el resto del almacenamiento…","Scout is measured; classifying the remaining storage…"));
+        strings.Add("Storage.MeasuredAt",("Medición: {0}. Actualiza para revisar cambios.","Measured: {0}. Refresh to check changes."));
         strings.Add("Storage.ReadOnly",("La búsqueda sigue disponible. Solo se leen tamaños de archivos.","Search remains available. Only file sizes are read."));
         strings.Add("Storage.Total",("{0} de Scout","{0} used by Scout"));
         strings.Add("Storage.Shared",("Además: {0} de archivos compartidos del modelo o motor.","Plus {0} of shared model or engine files."));

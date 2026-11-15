@@ -249,7 +249,7 @@ public partial class MainWindow : Window
         var hits=new List<ResultItem>();
         var calculation=selectedMode is "Todo" or "Sistema"?QuickCalculator.Evaluate(query):QuickCalculator.Evaluate(null);
         if(CreateQuickCalculationItem(calculation) is {} calculationItem)hits.Add(calculationItem);
-        bool localUtility=calculation.IsExpression||!queryPlan.HasFilters&&WindowsSystemCommands.IsToolQuery(query);
+        bool localUtility=calculation.IsExpression||!queryPlan.HasFilters&&(WindowsSystemCommands.IsToolQuery(query)||ScoutActions.Intent(query)=="scout-updates");
         if(selectedMode is "Todo" or "Favoritos")
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
