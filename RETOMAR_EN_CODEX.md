@@ -1,4 +1,22 @@
-# Instalación vigente — 0.13.2
+# Instalación vigente — 0.13.3
+
+Scout 0.13.3-alpha.20261115 instalada y arrancada desde la tarea real en segundo
+plano, con window-loaded y local-index-ready sin errores registrados. Almacenamiento
+por etapas y caché de sesión con fecha; herramientas toleran errores de escritura;
+acción Buscar actualizaciones conectada al canal firmado; liberación de Win ordenada.
+Voz y panel de procesos sólo investigados por instrucción del usuario, sin activar
+micrófono ni implementar esas funciones. Ver docs/REVISION_RESPUESTA_0.13.3_2026-11-15.md
+ y docs/INVESTIGACION_VOZ_PROCESOS_2026-11-15.md.
+
+1796 archivos y 20 archivos del perfil verificados; inicio/accesos conservados.
+Identidad dafc9712312c49ab9a03e6a64cb1d3a5. Evidencia y respaldo de los 6 archivos
+cambiados: consolidacion-2026-10-28/reparacion-2026-11-15a. NO repetir ApplyRepair.
+Tarea sin demora, prioridad 5, un proceso principal --background. Raycast Disabled.
+114 contratos de acciones, fixture de hooks y 89 checks WPF pasaron. Falta prueba
+física de la tecla Win, aceptación visual, próximo reinicio y uso prolongado.
+No declara CORE01 completo ni instalador público de nueva versión publicado.
+
+## Antecedente — 0.13.2
 
 Scout 0.13.2-alpha.20261113 instalado y arrancado desde la tarea real, en segundo
 plano: window-loaded y local-index-ready sin errores registrados. Selección y

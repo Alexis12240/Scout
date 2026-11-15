@@ -1,6 +1,6 @@
 # Almacenamiento, comandos e Inicio — 0.13.3
 
-Estado: candidata 0.13.3-alpha.20261115 compilada y verificada; todavía no aplicada.
+Estado: 0.13.3-alpha.20261115 instalada y verificada tras el cierre del usuario.
 Trabajo sin subagentes. Voz y panel de procesos se investigaron, sin implementarlos
 por indicación del usuario. Ver INVESTIGACION_VOZ_PROCESOS_2026-11-15.md.
 
@@ -84,3 +84,8 @@ perfil, modelos e índices. No repetir el runner si existe installed.json.
 Conecta los capítulos 11–13 del plan (interacción WPF, integración, verificación).
 No completa el supervisor/coordinadores, la aceptación general CORE01, el próximo
 reinicio, la medición de latencia física ni el uso prolongado.
+
+Instalación final verificada: 1796 archivos, 20 archivos persistentes del perfil,
+inicio y accesos conservados; identidad dafc9712312c49ab9a03e6a64cb1d3a5.
+startup-0133-probe.json confirma tarea real --background, window-loaded e índice
+listo sin FailureClass; cero demora, prioridad 5 y Raycast Disabled.
