@@ -12,7 +12,10 @@ namespace Scout.Shell;
 // There are no paths, commands, key sequences or general privileged operations.
 internal static class ScoutKeyBridgeProtocol
 {
-    internal const int Ping=1,Ack=2,Tap=3,Stop=4;
+    internal const int Ping=1,Ack=2,Tap=3,Stop=4,Heartbeat=5,Delivered=6,Pending=7,ForegroundGrant=8,TapShow=9,TapHide=10,ActivationResult=11,ChannelFailures=12;
+    internal static IntPtr Packet(int operation,int value=0)=>new(unchecked((long)((uint)value<<8|(uint)operation)));
+    internal static int Operation(IntPtr packet)=>(int)((ulong)packet.ToInt64()&255);
+    internal static int Value(IntPtr packet)=>(int)(((ulong)packet.ToInt64()>>8)&0xFFFFFF);
     internal const string Source="Scout.KeyboardBridge/v1";
     internal static string Sid {get {using var identity=WindowsIdentity.GetCurrent();return identity.User!.Value;}}
     internal static string Scope(string sid)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sid)))[..16];
@@ -21,6 +24,8 @@ internal static class ScoutKeyBridgeProtocol
     internal static string Executable=>Path.Combine(DirectoryPath,"Scout.KeyBridge.exe");
     internal static string Launcher=>Path.Combine(DirectoryPath,"Scout.KeyBridge.Launch.exe");
     internal static string TaskName=>"Scout Keyboard Bridge ("+Sid+")";
+    internal static readonly uint ActivationContextMessage=RegisterWindowMessage("Scout.KeyboardBridge.ActivationContext.v1");
+    internal static readonly uint ActivationTargetMessage=RegisterWindowMessage("Scout.KeyboardBridge.ActivationTarget.v1");
     internal static readonly uint Message=RegisterWindowMessage("Scout.KeyboardBridge.Protocol.v1");
     internal static bool Peer(IntPtr window,string executable)
     {

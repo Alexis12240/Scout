@@ -35,7 +35,8 @@ internal static class WindowsUninstaller
 
     internal static int Run(string[] args)
     {
-        bool english=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en";
+        string language=WindowsIntegration.ExistingLanguage();
+        bool english=language is not null?language=="en-US":CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en";
         string Tr(string es,string en)=>english?en:es;
         string title=Tr("Scout — Desinstalar","Scout — Uninstall");
         string outcome="NotCompleted";
@@ -80,6 +81,7 @@ internal static class WindowsUninstaller
             }
             // The synchronous entry point stays on STA for COM shortcut cleanup;
             // the filesystem operation has no dependency on a UI dispatcher.
+            WindowsKeyboardComponent.RemoveAsync(destination).GetAwaiter().GetResult();
             new TransactionalInstaller(new WindowsInstallationHost()).UninstallAsync(destination,identity).GetAwaiter().GetResult();
             RemoveIntegration(destination);
             outcome="Completed";

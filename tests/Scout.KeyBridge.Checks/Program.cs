@@ -10,6 +10,13 @@ internal static class Program
 {
 int checks=0;
 void Check(bool pass,string name){if(!pass)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
+string fixtureRoot=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"ScoutBridgePathFixture");
+foreach(string invalid in new[]{"../escape.exe",@"C:\outside.exe","nested/../../escape.exe","file:stream","nested//file.exe"})
+{
+ bool rejected=false;try{Installer.PackagePath(fixtureRoot,invalid);}catch(System.IO.InvalidDataException){rejected=true;}Check(rejected,"bridge update rejects non-contained package path: "+invalid);
+}
+Check(Installer.PackagePath(fixtureRoot,"nested/file.dll").StartsWith(fixtureRoot+System.IO.Path.DirectorySeparatorChar),"bridge update accepts a contained relative runtime file");
+Check(ScoutKeyBridgeProtocol.Operation(ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Tap,0xFFFFFF))==ScoutKeyBridgeProtocol.Tap&&ScoutKeyBridgeProtocol.Value(ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Tap,0xFFFFFF))==0xFFFFFF,"tap timestamp survives packet encoding across the signed 32-bit boundary");
 var xml=Installer.TaskXml();var root=XDocument.Parse(xml).Root!;XNamespace ns=root.Name.Namespace;
 Check(Installer.Owned(xml),"task ownership binds source, current SID, protected executable and fixed run command");
 dynamic scheduler=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)!;scheduler.Connect();
@@ -27,6 +34,36 @@ using(var own=new HwndSource(new HwndSourceParameters("Scout.KeyBridge.Checks"){
 {
  Check(ScoutKeyBridgeProtocol.Peer(own.Handle,Environment.ProcessPath!),"peer validation accepts an actual same-session process at its exact path");
  Check(!ScoutKeyBridgeProtocol.Peer(own.Handle,ScoutKeyBridgeProtocol.Executable)&&!ScoutKeyBridgeProtocol.Peer(IntPtr.Zero,Environment.ProcessPath!),"ordinary test process and invalid window cannot impersonate protected helper");
+}
+using(var top=new HwndSource(new HwndSourceParameters("Scout.Activation.TopLevel"){WindowStyle=unchecked((int)0x80000000)}))
+using(var receiver=new HwndSource(new HwndSourceParameters("Scout.Activation.MessageOnly"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
+{
+ Check(ActivationTarget.Valid(top.Handle,(uint)Environment.ProcessId),"activation accepts a live top-level window of the validated client process");
+ Check(!ActivationTarget.Valid(top.Handle,(uint)Environment.ProcessId+1)&&!ActivationTarget.Valid(IntPtr.Zero,(uint)Environment.ProcessId),"activation rejects foreign process and missing targets");
+ Check(!ActivationTarget.Valid(receiver.Handle,(uint)Environment.ProcessId),"activation rejects a message-only receiver as a foreground target");
+}
+var wpf=new System.Windows.Window{WindowStyle=System.Windows.WindowStyle.None,ShowInTaskbar=false};
+try{Check(ActivationTarget.Valid(new System.Windows.Interop.WindowInteropHelper(wpf).EnsureHandle(),(uint)Environment.ProcessId),"direct activation accepts the real WPF window style used by Scout");}finally{wpf.Close();}
+foreach(int op in new[]{ScoutKeyBridgeProtocol.TapShow,ScoutKeyBridgeProtocol.TapHide,ScoutKeyBridgeProtocol.ActivationResult})
+ Check(ScoutKeyBridgeProtocol.Operation(ScoutKeyBridgeProtocol.Packet(op,0xFFFFFF))==op&&ScoutKeyBridgeProtocol.Value(ScoutKeyBridgeProtocol.Packet(op,0xFFFFFF))==0xFFFFFF,"explicit activation packet preserves directive and timestamp "+op);
+using(var channelWindow=new HwndSource(new HwndSourceParameters("Scout.RegisteredChannel.Fixture"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
+{
+ int delivered=0,emitted=0;uint accepted=2;
+ using(var channel=new ScoutRegisteredShortcut(channelWindow.Handle,13495,_=>delivered++,key=>{emitted++;return accepted;}))
+ {
+  IntPtr keyMessage=new((long)channel.Key<<16);
+  Check(channel.Receive(0x312,new IntPtr(13495),keyMessage)&&delivered==0,"unrelated private-key messages without a physical tap ticket cannot activate Scout");
+  channel.Dispatch();Check(channel.Pending==1&&emitted==1,"confirmed physical tap queues exactly one bounded registered-key dispatch");
+  Check(!channel.Receive(0x312,new IntPtr(13496),keyMessage)&&channel.Pending==1,"wrong hotkey id cannot consume a pending physical tap");
+  Check(channel.Receive(0x312,new IntPtr(13495),keyMessage)&&delivered==1&&channel.Pending==0,"OS hotkey receiver delivers and consumes one physical tap ticket");
+  using(var second=new ScoutRegisteredShortcut(channelWindow.Handle,13496,_=>{},_=>2))Check(second.Key!=channel.Key,"occupied registered key is preserved and another unused channel is selected");
+  accepted=0;bool failed=false;try{channel.Dispatch();}catch(InvalidOperationException){failed=true;}
+  Check(failed&&channel.Pending==0,"failed native input is reported and is not retained as an actionable tap");
+  accepted=2;channel.Dispatch();channel.Receive(0x312,new IntPtr(13495),keyMessage);Check(delivered==2&&channel.Pending==0,"next valid tap recovers after a failed dispatch without replaying it");
+  for(int i=0;i<32;i++)channel.Dispatch();bool bounded=false;try{channel.Dispatch();}catch(InvalidOperationException){bounded=true;}
+  Check(bounded&&channel.Pending==32,"private activation queue is bounded while receiver is unavailable");
+  channel.Dispose();int oldEmitted=emitted;channel.Dispatch();Check(emitted==oldEmitted&&channel.Pending==0,"shutdown cancels pending private activation and emits no further key");
+ }
 }
 using var identity=WindowsIdentity.GetCurrent();
 if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))

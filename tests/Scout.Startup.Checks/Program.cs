@@ -23,6 +23,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--language-surfaces")return RunLanguageSurfaces(command);
         if(command.FirstOrDefault()=="--pdf-selection")return RunPdfSelectionChecks(command);
         if(command.FirstOrDefault()=="--personal-search")return RunPersonalSearch(command);
+        if(command.FirstOrDefault()=="--search-readonly")return RunSearchReadOnly(command);
         if(command.FirstOrDefault()=="--latency-readonly")return RunReadOnlyLatency(command);
         if(command.FirstOrDefault()=="--repairs")return RunRepairs(command);
         if(command.FirstOrDefault()=="--pipeline")return RunPipeline(command);
@@ -92,6 +93,11 @@ internal static partial class Program
                 if(command.Contains("--preferences-busy"))await RunPreferencesBusyChecks(window,root);
                 if(command.Contains("--themes"))await RunThemeModeChecks(window,root);
                 if(command.Contains("--theme-transition"))await RunThemeTransitionChecks(window,root);
+                if(command.Contains("--render-recovery"))RunRenderRecoveryChecks(root);
+                if(command.Contains("--focus-0139"))await RunFocus0139Checks(window);
+                if(command.Contains("--integrated-0138"))await RunIntegrated0138Checks(window,store,root);
+                if(command.Contains("--storage-progress"))await RunStorageProgressChecks(window,root);
+                if(command.Contains("--search-reconcile"))RunSearchReconcileChecks(window,root);
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);

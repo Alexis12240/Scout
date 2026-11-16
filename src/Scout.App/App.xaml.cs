@@ -7,8 +7,8 @@ public partial class App : Application
     // The WPF integration host initializes resources and constructs its own window.
     internal static bool SuppressAutomaticStartup {get;set;}
     Mutex? instance;
-    EventWaitHandle? activation;
-    RegisteredWaitHandle? activationWait;
+    EventWaitHandle? activation,exitRequest;
+    RegisteredWaitHandle? activationWait,exitWait;
     internal StartupLaunchReceipt? StartupReceipt {get;private set;}
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -30,11 +30,18 @@ public partial class App : Application
         base.OnStartup(e);
         var mutexName=@"Local\Scout.Desktop.v01";
         if(dataArgument>=0)mutexName+="."+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Scout.Core.ScoutSettings.DataDirectory.ToUpperInvariant())));
+        if(Array.IndexOf(e.Args,"--exit")>=0)
+        {
+            try{using var request=EventWaitHandle.OpenExisting(mutexName+".Exit");request.Set();Shutdown(0);}
+            catch(WaitHandleCannotBeOpenedException){Shutdown(0);}
+            return;
+        }
         activation=new EventWaitHandle(false,EventResetMode.AutoReset,mutexName+".Activate");
         instance = new Mutex(true, mutexName, out var created);
-        // Logon task and the compatible Run entry may both fire. Background
+        // Older logon registrations and manual launches may overlap. Background
         // duplicates must not bring the existing launcher to the foreground.
         if (!created) { if(Array.IndexOf(e.Args,"--background")<0)activation.Set();Shutdown();return; }
+        exitRequest=new EventWaitHandle(false,EventResetMode.AutoReset,mutexName+".Exit");
         StartupReceipt=new(Scout.Core.ScoutSettings.DataDirectory,Array.IndexOf(e.Args,"--background")>=0);
         _=StartupReceipt.RecordAsync("started");
         try
@@ -48,11 +55,18 @@ public partial class App : Application
                 if(!preferences.NtfsRuntimeAuthorizationAttempted)
                 {preferences.NtfsRuntimeAuthorizationAttempted=true;preferences.Save();}
             }
+            RenderRecovery.ApplyCached();
             var window = new MainWindow();
             window.Loaded+=(_,_)=>{_=StartupReceipt.RecordAsync("window-loaded");};
             // Optional ordinary taskbar window for accessibility/desktop inspection.
             if(Array.IndexOf(e.Args,"--show-in-taskbar")>=0)window.ShowInTaskbar=true;
+            window.ShowActivated=Array.IndexOf(e.Args,"--background")<0;
             MainWindow = window; window.Show();
+            _=RenderRecovery.ObserveAsync();
+            exitWait=ThreadPool.RegisterWaitForSingleObject(exitRequest,(_,_)=>
+            {
+                if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(async()=>{try{await window.ExitScoutAsync();}catch(Exception ex){MessageBox.Show(ex.Message,"Scout");}}));
+            },null,Timeout.Infinite,false);
             activationWait=ThreadPool.RegisterWaitForSingleObject(activation,(_,_)=>
             {
                 if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,new Action(()=>{window.ActivateExisting();_=StartupReceipt.RecordAsync("activated-existing");}));
@@ -60,5 +74,5 @@ public partial class App : Application
         }
         catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);MessageBox.Show(ex.Message, "Scout no pudo iniciar"); Shutdown(1); }
     }
-    protected override void OnExit(ExitEventArgs e) { activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
 }

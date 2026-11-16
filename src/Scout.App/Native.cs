@@ -15,6 +15,7 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern bool LockWorkStation();
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] internal static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder text,int size);
@@ -81,6 +82,16 @@ internal static class Native
             if(releases.Count>0)SendInput((uint)releases.Count,releases.ToArray(),Marshal.SizeOf<Input>());
         }
         throw new InvalidOperationException("Windows no aceptó la combinación de teclas de Scout.");
+    }
+    internal static uint SendRegisteredShortcut(ushort key)
+    {
+        if(key is <0x7c or >0x87)throw new ArgumentOutOfRangeException(nameof(key));
+        var up=new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key,Flags=2}}};
+        var inputs=new[]{new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key}}},up};
+        uint accepted=SendInput(2,inputs,Marshal.SizeOf<Input>());
+        LastWindowsMaskError=accepted==2?0:Marshal.GetLastPInvokeError();
+        if(accepted==1)SendInput(1,new[]{up},Marshal.SizeOf<Input>());
+        return accepted;
     }
     internal static int LastWindowsMaskError{get;private set;}
 }

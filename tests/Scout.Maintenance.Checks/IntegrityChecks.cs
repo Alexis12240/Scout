@@ -51,10 +51,13 @@ static class IntegrityChecks
         string hashDb=Path.Combine(directory,"content-hashes.sqlite");var hashes=new ResumableFileHashStore(hashDb);using var bytes=new MemoryStream(Encoding.UTF8.GetBytes("bravo"));hashes.Advance(changed,"local-user",bytes,()=>"same-usn-domain");
         await journal.CommitNtfsAsync(null,new("volume","journal-replaced",100),[],[root]);var replaced=await journal.SnapshotAsync(512,[root]);
         check(replaced.Gaps.Single().RevisionDomainChanged,"new USN revision domain remains a distinct sticky recovery requirement");
+        calls=observer.Calls;await store.PrepareGapRecoveryAsync(replaced,[root]);
+        long forcedInvalidated=store.IntegrityRecovery.Invalidated;
+        check(observer.Calls==calls,"changed revision domain invalidates without redundant per-file observations");
         await maintenance.ReconcileAsync([root],ct=>catalog.ScanAsync([root],null,ct));
         await ExtractPending();
         var replacement=store.Documents().Single(d=>d.Path==changed);
-        check(replacement.RevisionEpoch==fresh.RevisionEpoch+1&&store.IntegrityRecovery.Invalidated==2,"journal replacement conservatively rejects old per-file markers even when their values compare equal");
+        check(replacement.RevisionEpoch==fresh.RevisionEpoch+1&&forcedInvalidated==2,"journal replacement conservatively rejects old per-file markers even when their values compare equal");
         bytes.Position=0;var pending=hashes.Advance(changed,"local-user",bytes,()=>"same-usn-domain",completedOnly:true);
         check(pending.State=="partial"&&pending.BytesRead==0,"journal-domain recovery fences and resets completed SHA checkpoints without trusting recycled native numbers");
         // New journal identity prevents generation reuse after its database is rebuilt.
@@ -73,8 +76,9 @@ static class IntegrityChecks
         using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="CREATE TRIGGER fail_audit BEFORE UPDATE OF content_epoch ON files WHEN NEW.path LIKE '%file-001.txt' BEGIN SELECT RAISE(ABORT,'fixture integrity failure'); END;";c.ExecuteNonQuery();}
         bool failed=false;try{await store.PrepareGapRecoveryAsync(snapshot,[root]);}catch(SqliteException){failed=true;}
         check(failed&&Count(path,"SELECT count(*) FROM files WHERE content_epoch<>0")==0&&Count(path,"SELECT count(*) FROM catalog_integrity_history")==0&&Count(path,"SELECT count(*) FROM catalog_integrity_recovery")==0,"failed recovery transaction rolls back epochs history and cursor together");
+        check(observer.Calls==0,"missing saved revision markers require no file observation even in a failed transaction");
         check(store.IntegrityRecovery is {Active:false,Invalidated:0,Pages:0},"failed recovery never reports rolled-back mutations as confirmed progress");
-        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="DROP TRIGGER fail_audit";c.ExecuteNonQuery();}observer.Calls=0;
+        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="DROP TRIGGER fail_audit; INSERT INTO catalog_source_revision SELECT path,stamp,bytes,content_epoch,'saved-revision' FROM files";c.ExecuteNonQuery();}observer.Calls=0;
         using var cancel=new CancellationTokenSource();observer.OnObserve=()=>{if(observer.Calls==129)cancel.Cancel();};bool stopped=false;
         try{await store.PrepareGapRecoveryAsync(snapshot,[root],cancel.Token);}catch(OperationCanceledException){stopped=true;}
         check(stopped&&Count(path,"SELECT count(*) FROM files WHERE content_epoch=1")==128&&Count(path,"SELECT count(*) FROM files WHERE content_epoch=0")==2,"cancelled audit commits only its first 128-entry quantum and retains the exact durable cursor");

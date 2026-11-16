@@ -82,8 +82,11 @@ public sealed partial class IndexStore
                             c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$after",after);using var rows=c.ExecuteReader();
                             while(rows.Read())batch.Add(new(rows.GetString(0),rows.GetInt64(1),rows.GetInt64(2),rows.GetInt32(3),rows.IsDBNull(4)?null:rows.GetString(4)));
                         }
+                        // Only observe a revision when it can preserve existing content. Missing
+                        // markers and changed journal domains require invalidation regardless
+                        // of current metadata; opening those paths adds no safety.
                         // Metadata only. Never read or hash document bodies here.
-                        var observations=batch.Select(file=>{token.ThrowIfCancellationRequested();return(File:file,Token:ObservePathRevision(file.Path));}).ToArray();
+                        var observations=batch.Select(file=>{token.ThrowIfCancellationRequested();return(File:file,Token:force.Contains(root)||file.Token is null?null:ObservePathRevision(file.Path));}).ToArray();
                         string hashes=ContentIdentity.CheckpointDatabase(new SqliteConnectionStringBuilder(connectionString).DataSource);
                         if(File.Exists(hashes))new ResumableFileHashStore(hashes).InvalidateRevisions(observations.Where(o=>force.Contains(root)||o.File.Token is null||o.File.Token!=o.Token).Select(o=>o.File.Path).ToArray(),token);
                         long batchExamined=0,batchInvalidated=0,batchPreserved=0;

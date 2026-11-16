@@ -3,17 +3,17 @@ using System.Windows.Data;
 namespace Scout;
 internal sealed class ResultGroupComparer : IComparer
 {
-    readonly bool question;
-    internal ResultGroupComparer(bool question=false){this.question=question;}
+    readonly bool question,home;
+    internal ResultGroupComparer(bool question=false,bool home=false){this.question=question;this.home=home;}
     int Rank(string name)=>name switch
     {
         "Calculadora"=>-2,
         "Internet"=>question?-1:90,
-        "Scout"=>0,
-        "Favoritos"=>1,
-        "Favoritos automáticos"=>2,
+        "Scout"=>home?4:0,
+        "Favoritos" or "Fijados"=>1,
+        "Favoritos automáticos" or "Frecuentes"=>2,
         "Aplicaciones" or "Sugerencias"=>3,
-        "Comandos"=>4,
+        "Comandos"=>home?5:4,
         "Audio y video"=>9,
         "Coincidencias de texto"=>20,
         "Documentos"=>10,

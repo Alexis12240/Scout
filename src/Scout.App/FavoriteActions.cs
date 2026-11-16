@@ -21,10 +21,12 @@ public partial class MainWindow
         try{settings.Favorites=next;settings.Save();return true;}
         catch(Exception ex){settings.Favorites=old;RegisterFavoriteKeys(old);Notify(UiText.TranslateLabel("No se guardaron los cambios de favoritos: ")+ex.Message);return false;}
     }
+    string ResolveFavoriteTarget(Favorite f)=>LauncherHistory.ReconcileApplications(new[]{new UsageItem(f.Title,f.Target,f.Kind,f.Project,1,DateTime.UnixEpoch)},apps,ShortcutMetadata.CachedTarget).FirstOrDefault()?.Target??f.Target;
     ResultItem FavoriteItem(Favorite f)
     {
         var command=f.Target.StartsWith("cmd:")?CommandCatalog.All.FirstOrDefault(c=>"cmd:"+c.Id==f.Target):null;
-        return new(new(f.Title,f.Target,f.Project,UiText.TranslateLabel("Favorito · ")+f.Alias,f.Kind),"Favoritos",command);
+        string target=ResolveFavoriteTarget(f);
+        return new(new(f.Title,target,f.Project,UiText.TranslateLabel("Favorito · ")+f.Alias,f.Kind),"Fijados",command);
     }
     async Task PinSelected(ResultItem result)
     {

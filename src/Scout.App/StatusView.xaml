@@ -7,16 +7,18 @@
  <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <ScrollViewer x:Name="StatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
    <StackPanel>
+    <TextBlock x:Name="Availability" Text="{DynamicResource Ui.Status.Available}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
     <TextBlock x:Name="Phase" FontSize="19" Margin="0,4,0,10" TextWrapping="Wrap"/>
     <ProgressBar x:Name="Progress" Height="3" Minimum="0" Maximum="100" Margin="0,0,0,14"/>
     <TextBlock x:Name="Issue" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Label.ARCHIVOS}" Style="{StaticResource Label}"/><TextBlock x:Name="FileState" Style="{StaticResource Value}"/></StackPanel></Border>
-    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Label.BÚSQUEDA POR SIGNIFICADO}" Style="{StaticResource Label}"/><TextBlock x:Name="SemanticState" Style="{StaticResource Value}"/></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.TextSemantic}" Style="{StaticResource Label}"/><TextBlock x:Name="SemanticState" Style="{StaticResource Value}"/></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.Multimedia}" Style="{StaticResource Label}"/><TextBlock x:Name="MultimediaState" Style="{StaticResource Value}"/></StackPanel></Border>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <Border Style="{StaticResource Card}" Margin="0,0,5,10"><StackPanel><TextBlock Text="{DynamicResource Ui.Label.MOTOR Y RECURSOS}" Style="{StaticResource Label}"/><TextBlock x:Name="EngineState" Style="{StaticResource Value}"/></StackPanel></Border>
      <Border Grid.Column="1" Style="{StaticResource Card}" Margin="5,0,0,10"><StackPanel><TextBlock Text="{DynamicResource Ui.Label.TIEMPOS}" Style="{StaticResource Label}"/><TextBlock x:Name="Timing" Style="{StaticResource Value}"/></StackPanel></Border>
     </Grid>
-    <Expander Header="{DynamicResource Ui.Label.Detalles técnicos}" Margin="0,4,0,8" Foreground="{DynamicResource Ink}" IsExpanded="False">
+    <Expander x:Name="TechnicalDetails" Header="{DynamicResource Ui.Label.Detalles técnicos}" Margin="0,4,0,8" Foreground="{DynamicResource Ink}" IsExpanded="False">
      <TextBox x:Name="Technical" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="260" FontSize="11" Background="Transparent" Margin="0,10,0,0" AutomationProperties.Name="{DynamicResource Ui.Label.Informe técnico completo}"/>
     </Expander>
    </StackPanel>

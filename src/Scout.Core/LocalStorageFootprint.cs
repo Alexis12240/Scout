@@ -2,7 +2,8 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 namespace Scout.Core;
 
-public sealed record LocalStorageSize(long LogicalBytes,long AllocatedBytes,bool OnlineOnly);
+public sealed record LocalStorageSize(long LogicalBytes,long AllocatedBytes,bool OnlineOnly)
+{public string? Identity {get;init;}}
 /// <summary>Reads attributes and allocation metadata, never a file data stream.
 /// Cloud placeholders are not hydrated to measure them.</summary>
 public static class LocalStorageFootprint
@@ -27,7 +28,8 @@ public static class LocalStorageFootprint
         if((attributes.Attributes&(uint)FileAttributes.ReparsePoint)!=0&&!IsCloudTag(attributes.Tag))return null;
         if(!GetStandard(handle,1,out var info,24)||info.Allocation<0||info.EndOfFile<0)return null;
         bool online=info.Allocation==0&&(RecallRequired((FileAttributes)attributes.Attributes)||IsCloudTag(attributes.Tag)&&info.EndOfFile>0);
-        return new(info.EndOfFile,info.Allocation,online);
+        var identity=FileIdentity.Read(handle);
+        return new(info.EndOfFile,info.Allocation,online){Identity=identity is null?null:identity.Volume+":"+identity.NativeId};
     }
     [StructLayout(LayoutKind.Sequential)]struct AttributeTag{public uint Attributes,Tag;}
     [StructLayout(LayoutKind.Sequential)]struct Standard{public long Allocation,EndOfFile;public uint Links;[MarshalAs(UnmanagedType.U1)]public bool DeletePending;[MarshalAs(UnmanagedType.U1)]public bool Directory;}

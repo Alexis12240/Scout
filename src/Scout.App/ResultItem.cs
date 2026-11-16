@@ -11,7 +11,8 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
 {
     public Hit Hit { get; }
     public string Title=>Command is null||Hit.Title!=Command.Title&&Hit.Title!=CommandLocalization.Title(Command,"en-US")?Hit.Title:CommandLocalization.Title(Command,UiText.Language);
-    public string Kind=>UiText.TranslateLabel(Command?.Id.StartsWith("win:")==true ? "Configuración" : Hit.Kind=="App" ? "Aplicación" : Hit.Kind=="Sistema" ? "Comando" : Hit.Kind);
+    bool ExecutableFile=>Hit.Kind=="Archivo"&&System.IO.Path.GetExtension(Hit.Path).ToLowerInvariant() is ".exe" or ".msi" or ".msix";
+    public string Kind=>ExecutableFile?UiText.Get("Search.ExecutableKind"):UiText.TranslateLabel(Command?.Id.StartsWith("win:")==true ? "Configuración" : Hit.Kind=="App" ? "Aplicación" : Hit.Kind=="Sistema" ? "Comando" : Hit.Kind);
     internal void RefreshLanguage(){foreach(var property in new[]{nameof(Title),nameof(Subtitle),nameof(Kind)})PropertyChanged?.Invoke(this,new(property));}
     public string Group { get; }
     readonly string subtitle;
@@ -23,9 +24,10 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     ImageSource? icon;
     public ImageSource? Icon => icon;
     public Visibility FallbackVisibility=>icon is null ? Visibility.Visible : Visibility.Collapsed;
+    internal void RefreshIcon()=>LoadIcon();
     async void LoadIcon()
     {
-        try { var custom=OverridePath?.Invoke(Hit.Path);icon=custom is not null ? FileIcons.Custom(custom) : await FileIcons.GetAsync(Hit.Path); }
+        try { var custom=OverridePath?.Invoke(Hit.Path);icon=custom is not null?FileIcons.Custom(custom):null;if(icon is null)icon=await FileIcons.GetAsync(Hit.Path); }
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException) { icon=null; }
         PropertyChanged?.Invoke(this,new(nameof(Icon)));PropertyChanged?.Invoke(this,new(nameof(FallbackVisibility)));
     }
@@ -46,6 +48,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         }
         // A result row has two lines. Embedded PDF newlines must not push its title outside the row.
         subtitle=System.Text.RegularExpressions.Regex.Replace(subtitle,@"\s+"," ").Trim();
+        if(ExecutableFile)subtitle=UiText.Get("Search.ExecutableFile",subtitle);
         Glyph=command?.Glyph ?? (hit.Kind=="Carpeta" ? "\uE8B7" : hit.Kind=="Archivo" ? "\uE8A5" : hit.Kind=="Web" ? "\uE774" : "\uE71D");
         if(hit.Kind=="App")IsRunning=Running?.Invoke(hit.Path)==true;
         if(hit.Kind=="App" || hit.Kind=="Archivo" || hit.Kind=="Carpeta")LoadIcon();

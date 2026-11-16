@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Scout.Setup.Ui.Checks" />
+    <Compile Include="../Shared/ScoutKeyBridgeProtocol.cs" Link="ScoutKeyBridgeProtocol.cs" />
     <Compile Include="../Shared/ScoutStartupRegistration.cs" Link="ScoutStartupRegistration.cs" />
     <Compile Include="../Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
     <Compile Include="../Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />

@@ -1,6 +1,6 @@
 namespace Scout.Core;
-public enum MascotPhase { Idle,Attention,Exploring,Found,Updated,Empty,Error,Cancelled }
-public readonly record struct MascotPose(double EyeX=0,double EyeY=0,double Tilt=0,double EyeHeight=48,double ScaleX=1,double ScaleY=1,MascotPhase Phase=MascotPhase.Idle)
+public enum MascotPhase { Idle,Attention,Exploring,Found,Updated,Empty,Error,Cancelled,Greeting,Typing,Selected,Launch,IdleGesture }
+public readonly record struct MascotPose(double EyeX=0,double EyeY=0,double Tilt=0,double EyeHeight=48,double ScaleX=1,double ScaleY=1,MascotPhase Phase=MascotPhase.Idle,double Bob=0,double Happy=0,double Curious=0)
 {public static MascotPose Neutral=>new(0,0,0,48,1,1);}
 
 /// <summary>Query-generation-bound visual state. No query text, I/O, delays or
@@ -36,7 +36,11 @@ public sealed class MascotReaction
     }
     public void Fail(long generation,long now){if(generation==revision){searching=false;pendingUpdate=false;React(MascotPhase.Error,now);}}
     public void Cancel(long generation,long now){if(generation==revision){searching=false;pendingUpdate=false;React(MascotPhase.Cancelled,now);}}
-    public void Greet(long now){if(!searching)React(MascotPhase.Attention,now);}
+    public void Greet(long now){if(!searching)React(MascotPhase.Greeting,now);}
+    public void Type(long now){if(!searching&&overlay!=MascotPhase.Typing)React(MascotPhase.Typing,now);}
+    public void Selection(long now)=>React(MascotPhase.Selected,now);
+    public void Launch(long now){searching=false;pendingUpdate=false;React(MascotPhase.Launch,now);}
+    public void IdleGesture(long now){if(!searching&&overlay==MascotPhase.Idle)React(MascotPhase.IdleGesture,now);}
     void React(MascotPhase phase,long now){from=Sample(now);overlay=phase;overlayAt=now;}
     public void Reset(){searching=found=pendingUpdate=false;overlay=MascotPhase.Idle;from=MascotPose.Neutral;}
     MascotPose Base(long now)
@@ -60,15 +64,20 @@ public sealed class MascotReaction
     public MascotPose Sample(long now)
     {
         var target=Base(now);if(overlay==MascotPhase.Idle)return target;
-        int duration=overlay switch{MascotPhase.Found=>480,MascotPhase.Updated=>320,MascotPhase.Empty=>840,MascotPhase.Error=>460,_=>360};
+        int duration=overlay switch{MascotPhase.Found=>480,MascotPhase.Updated=>320,MascotPhase.Empty=>1150,MascotPhase.Error=>460,MascotPhase.Greeting=>900,MascotPhase.Selected=>600,MascotPhase.Launch=>550,MascotPhase.IdleGesture=>1150,_=>360};
         double u=Math.Clamp((double)(now-overlayAt)/duration,0,1),blend=Smooth(u),pulse=Math.Pow(Math.Sin(Math.PI*u),2);
         var pose=new MascotPose(Mix(from.EyeX,target.EyeX,blend),Mix(from.EyeY,target.EyeY,blend),Mix(from.Tilt,target.Tilt,blend),Mix(from.EyeHeight,target.EyeHeight,blend),Mix(from.ScaleX,target.ScaleX,blend),Mix(from.ScaleY,target.ScaleY,blend),overlay);
         pose=overlay switch
         {
             MascotPhase.Attention=>pose with{EyeHeight=pose.EyeHeight+4*pulse,ScaleX=pose.ScaleX-.025*pulse,ScaleY=pose.ScaleY+.025*pulse},
-            MascotPhase.Found=>pose with{EyeX=pose.EyeX+6.4*pulse,EyeY=pose.EyeY+.9*pulse,EyeHeight=pose.EyeHeight+3*pulse,ScaleX=pose.ScaleX+.045*pulse,ScaleY=pose.ScaleY-.035*pulse},
+            MascotPhase.Found=>pose with{EyeX=pose.EyeX+6.4*pulse,EyeY=pose.EyeY+.9*pulse,EyeHeight=pose.EyeHeight+3*pulse,ScaleX=pose.ScaleX+.045*pulse,ScaleY=pose.ScaleY-.035*pulse,Bob=-7*pulse,Happy=pulse},
             MascotPhase.Updated=>pose with{EyeX=pose.EyeX+4.5*pulse,EyeY=pose.EyeY+1.5*pulse},
-            MascotPhase.Empty=>pose with{EyeX=pose.EyeX+Math.Sin(u*Math.PI*4)*6*pulse,Tilt=pose.Tilt+Math.Sin(u*Math.PI*4)*2*pulse,EyeHeight=pose.EyeHeight-5*pulse},
+            MascotPhase.Empty=>pose with{EyeX=pose.EyeX-8*pulse,EyeY=pose.EyeY-1.5*pulse,Tilt=pose.Tilt+7*pulse,EyeHeight=pose.EyeHeight-8*pulse,Curious=pulse},
+            MascotPhase.Greeting=>pose with{EyeX=pose.EyeX+7*pulse,Tilt=pose.Tilt+7*Math.Sin(u*Math.PI*3)*pulse,ScaleX=pose.ScaleX+.06*pulse,ScaleY=pose.ScaleY-.045*pulse,Bob=-8*pulse},
+            MascotPhase.Typing=>pose with{EyeX=pose.EyeX+9*pulse,EyeY=pose.EyeY+1*pulse,Tilt=pose.Tilt-2*pulse},
+            MascotPhase.Selected=>pose with{EyeX=pose.EyeX+10*pulse,Tilt=pose.Tilt+4*pulse,ScaleX=pose.ScaleX-.035*pulse,ScaleY=pose.ScaleY+.025*pulse},
+            MascotPhase.Launch=>pose with{ScaleX=pose.ScaleX-.07*pulse,ScaleY=pose.ScaleY+.055*pulse,Bob=-13*pulse,Happy=.85*pulse},
+            MascotPhase.IdleGesture=>pose with{EyeX=pose.EyeX+5*pulse,Tilt=pose.Tilt+2.5*pulse,ScaleX=pose.ScaleX+.009*pulse,ScaleY=pose.ScaleY-.006*pulse},
             MascotPhase.Error=>pose with{EyeY=pose.EyeY+6.2*pulse,EyeHeight=pose.EyeHeight-3*pulse},
             _=>pose
         };

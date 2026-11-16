@@ -27,10 +27,16 @@ internal static class FileIcons
         [PreserveSig]int Remove(int index);
         [PreserveSig]int GetIcon(int index,uint flags,out IntPtr icon);
     }
-    internal static Task<ImageSource?> GetAsync(string path)
+    internal static void Clear()=>cache.Clear();
+    static string Key(string path)
     {
         var special=path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)||System.IO.Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".exe" or ".ico";
-        var key=special ? path : System.IO.Path.GetExtension(path);
+        return special ? path : System.IO.Path.GetExtension(path);
+    }
+    internal static void Invalidate(string path)=>cache.Invalidate(Key(path));
+    internal static Task<ImageSource?> GetAsync(string path)
+    {
+        var key=Key(path);
         return cache.GetAsync(key,async()=>{await workers.WaitAsync().ConfigureAwait(false);try{return Read(path);}finally{workers.Release();}});
     }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint PrivateExtractIcons(string file,int index,int width,int height,IntPtr[] icons,uint[] ids,uint count,uint flags);

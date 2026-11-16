@@ -57,7 +57,10 @@ internal static class Installer
     static void NoLinks(string path)
     {
         for(var current=new DirectoryInfo(path);current is not null;current=current.Parent)
-            if(current.Exists&&(current.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("El auxiliar requiere una carpeta protegida sin enlaces.");
+            {
+                try{if((File.GetAttributes(current.FullName)&FileAttributes.ReparsePoint)!=0)throw new IOException("El auxiliar requiere una carpeta protegida sin enlaces.");}
+                catch(FileNotFoundException){}catch(DirectoryNotFoundException){}
+            }
     }
     static void Protect(string path)
     {
@@ -75,46 +78,111 @@ internal static class Installer
         foreach(var sid in new[]{new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null),administrators})acl.AddAccessRule(new(sid,FileSystemRights.FullControl,AccessControlType.Allow));
         acl.AddAccessRule(new(new SecurityIdentifier(ScoutKeyBridgeProtocol.Sid),FileSystemRights.ReadAndExecute,AccessControlType.Allow));new FileInfo(path).SetAccessControl(acl);
     }
-    internal static int Install()
+    internal static string PackagePath(string root,string relative)
     {
-        Program.RequireAdministrator();
-        string client=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe");
-        if(!File.Exists(client)||!File.Exists(Path.Combine(Path.GetDirectoryName(client)!,".scout-installation.json")))throw new IOException("No se encuentra la instalación de Scout del usuario actual.");
-        var manifest=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"bridge-files.json")))??throw new InvalidDataException();
-        if(!manifest.ContainsKey("Scout.KeyBridge.Launch.exe")||!manifest.ContainsKey("Scout.KeyBridge.exe"))throw new InvalidDataException("Falta el lanzador protegido del auxiliar.");
-        if(manifest.Keys.Any(path=>Path.IsPathFullyQualified(path)||path.Contains("..",StringComparison.Ordinal)))throw new InvalidDataException("Ruta de paquete inválida.");
-        if(File.Exists(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"owner.json"))&&manifest.Any(item=>!File.Exists(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,item.Key))||Hash(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,item.Key))!=item.Value))
-            throw new IOException("Ya existe otra versión del auxiliar. Se conserva hasta preparar una transición verificada.");
-        if(Directory.Exists(ScoutKeyBridgeProtocol.DirectoryPath)&&!File.Exists(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"owner.json"))&&Directory.EnumerateFileSystemEntries(ScoutKeyBridgeProtocol.DirectoryPath).Any())throw new IOException("La carpeta del auxiliar contiene archivos ajenos.");
-        dynamic service=Scheduler();dynamic folder=service.GetFolder(@"\");dynamic? previous=Existing(folder);
-        if(previous is not null&&!Owned((string)previous.Xml))throw new IOException("Existe una tarea ajena con ese nombre.");
-        if(previous is not null){previous.Stop(0);Thread.Sleep(1000);}
-        string parent=Path.GetDirectoryName(ScoutKeyBridgeProtocol.DirectoryPath)!;NoLinks(ScoutKeyBridgeProtocol.DirectoryPath);
-        Directory.CreateDirectory(parent);Protect(parent);Directory.CreateDirectory(ScoutKeyBridgeProtocol.DirectoryPath);Protect(ScoutKeyBridgeProtocol.DirectoryPath);
+        if(string.IsNullOrWhiteSpace(relative)||Path.IsPathFullyQualified(relative)||relative.Contains(":",StringComparison.Ordinal)||relative.Split('\\','/').Any(p=>p is ".." or "." or ""))throw new InvalidDataException("Ruta de paquete inválida.");
+        string full=Path.GetFullPath(Path.Combine(root,relative));
+        if(!full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Ruta fuera del paquete.");
+        return full;
+    }
+    static Dictionary<string,string> ReadManifest(string root)
+    {
+        var manifest=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(root,"bridge-files.json")))??throw new InvalidDataException();
+        if(manifest.Count is <2 or >2000||!manifest.ContainsKey("Scout.KeyBridge.Launch.exe")||!manifest.ContainsKey("Scout.KeyBridge.exe"))throw new InvalidDataException("Paquete del auxiliar incompleto.");
         foreach(var item in manifest)
         {
-            if(Path.IsPathFullyQualified(item.Key)||item.Key.Contains("..",StringComparison.Ordinal))throw new InvalidDataException("Ruta de paquete inválida.");
-            string source=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,item.Key)),target=Path.GetFullPath(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,item.Key));
-            if(!source.StartsWith(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||!target.StartsWith(ScoutKeyBridgeProtocol.DirectoryPath+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
-            if((File.GetAttributes(source)&FileAttributes.ReparsePoint)!=0||Hash(source)!=item.Value)throw new IOException("El paquete cambió: "+item.Key);
-            NoLinks(Path.GetDirectoryName(target)!);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(source,target,true);ProtectFile(target);
-            if(Hash(target)!=item.Value)throw new IOException("El auxiliar copiado no coincide: "+item.Key);
+            string file=PackagePath(root,item.Key);NoLinks(file);
+            if(item.Value.Length!=64||!item.Value.All(Uri.IsHexDigit)||Hash(file)!=item.Value)throw new IOException("El paquete cambió: "+item.Key);
         }
-        File.WriteAllText(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"owner.json"),JsonSerializer.Serialize(new Program.Configuration(ScoutKeyBridgeProtocol.Sid,client)));
-        File.WriteAllText(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"bridge-files.json"),JsonSerializer.Serialize(manifest));
-        ProtectFile(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"owner.json"));ProtectFile(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"bridge-files.json"));
-        dynamic task=folder.RegisterTask(ScoutKeyBridgeProtocol.TaskName,TaskXml(),6,ScoutKeyBridgeProtocol.Sid,null,3,TaskSecurity);
-        string registeredSecurity=(string)task.GetSecurityDescriptor(7);
-        if(!Owned((string)task.Xml)||!ProtectedTask(registeredSecurity)){task.Stop(0);folder.DeleteTask(ScoutKeyBridgeProtocol.TaskName,0);throw new UnauthorizedAccessException("No se pudo proteger la tarea del auxiliar.");}
-        using(var registration=Registry.CurrentUser.CreateSubKey(Entry))
+        return manifest;
+    }
+    // Backups and failed stages stay within the protected product parent.
+    // Never delete an old helper while replacing it.
+    static string Sibling(string suffix)
+    {
+        string parent=Path.GetDirectoryName(ScoutKeyBridgeProtocol.DirectoryPath)!;
+        string path=Path.GetFullPath(ScoutKeyBridgeProtocol.DirectoryPath+suffix+Guid.NewGuid().ToString("N"));
+        if(Path.GetDirectoryName(path)!=Path.GetFullPath(parent))throw new InvalidDataException();NoLinks(path);return path;
+    }
+    internal static int Install(string? requestedClient=null)
+    {
+        Program.RequireAdministrator();
+        string client=requestedClient is null?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe"):Path.GetFullPath(requestedClient),destination=ScoutKeyBridgeProtocol.DirectoryPath;
+        if(requestedClient is not null&&(!Path.IsPathFullyQualified(requestedClient)||!string.Equals(Path.GetFileName(client),"Scout.exe",StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException("Cliente Scout no valido.");
+        NoLinks(client);
+        if(!File.Exists(client)||!File.Exists(Path.Combine(Path.GetDirectoryName(client)!,".scout-installation.json")))throw new IOException("No se encuentra la instalación de Scout del usuario actual.");
+        if(Process.GetProcessesByName("Scout").Length>0)throw new IOException("Cierra Scout normalmente antes de actualizar el auxiliar.");
+        // Validate every incoming byte before stopping the installed helper.
+        var manifest=ReadManifest(AppContext.BaseDirectory);NoLinks(destination);
+        dynamic service=Scheduler();dynamic folder=service.GetFolder(@"\");dynamic? previous=Existing(folder);
+        string? previousXml=previous is null?null:(string)previous.Xml,previousSecurity=previous is null?null:(string)previous.GetSecurityDescriptor(7);
+        if(previous is not null&&(!Owned(previousXml!)||!ProtectedTask(previousSecurity!)))throw new IOException("La tarea existente no pertenece al auxiliar protegido.");
+        bool installed=File.Exists(Path.Combine(destination,"owner.json"));
+        if(previous is not null&&!installed)throw new IOException("La tarea existente no tiene un paquete verificable; se conserva.");
+        using var oldRegistration=Registry.CurrentUser.OpenSubKey(Entry);
+        var registryBefore=oldRegistration?.GetValueNames().ToDictionary(name=>name,name=>(Value:oldRegistration.GetValue(name),Kind:oldRegistration.GetValueKind(name)));
+        if(Directory.Exists(destination)&&!installed&&Directory.EnumerateFileSystemEntries(destination).Any())throw new IOException("La carpeta contiene archivos ajenos.");
+        if(installed)
         {
-            registration.SetValue("DisplayName","Scout — atajo en ventanas administrativas");registration.SetValue("Publisher","Scout");registration.SetValue("DisplayVersion","0.13.6");
-            registration.SetValue("InstallLocation",ScoutKeyBridgeProtocol.DirectoryPath);registration.SetValue("UninstallString","\""+ScoutKeyBridgeProtocol.Executable+"\" --remove");
-            registration.SetValue("NoModify",1);registration.SetValue("NoRepair",1);
+            var owner=JsonSerializer.Deserialize<Program.Configuration>(File.ReadAllText(Path.Combine(destination,"owner.json")));
+            if(owner is null||owner.Sid!=ScoutKeyBridgeProtocol.Sid||!string.Equals(owner.Client,client,StringComparison.OrdinalIgnoreCase))throw new IOException("Propietario del auxiliar no válido.");
+            var old=ReadManifest(destination);
+            // Reject unexpected data instead of moving another product's files.
+            var allowed=old.Keys.Select(p=>PackagePath(destination,p)).Concat(new[]{"owner.json","bridge-files.json","installation-receipt.json"}.Select(p=>Path.Combine(destination,p))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var dirs=new Queue<string>();dirs.Enqueue(destination);
+            while(dirs.TryDequeue(out var dir))foreach(var entry in Directory.EnumerateFileSystemEntries(dir))
+            {
+                NoLinks(entry);if(Directory.Exists(entry))dirs.Enqueue(entry);else if(!allowed.Contains(entry))throw new IOException("Archivo ajeno en el auxiliar: "+Path.GetFileName(entry));
+            }
         }
-        File.WriteAllText(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"installation-receipt.json"),JsonSerializer.Serialize(new{Version="0.13.6",User=ScoutKeyBridgeProtocol.Sid,Client=client,Task=ScoutKeyBridgeProtocol.TaskName,Files=manifest.Count,TaskSecurity=registeredSecurity,NoLogonTrigger=true,Verified=true}));
-        ProtectFile(Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"installation-receipt.json"));
-        return 0;
+        if(installed&&string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),Path.TrimEndingDirectorySeparator(destination),StringComparison.OrdinalIgnoreCase))return 0;
+        bool wasRunning=previous is not null&&(int)previous.State==4;
+        if(previous is not null)
+        {
+            previous.Stop(0);var watch=Stopwatch.StartNew();
+            while((int)previous.State==4&&watch.Elapsed<TimeSpan.FromSeconds(5))Thread.Sleep(50);
+            if((int)previous.State==4)throw new IOException("El auxiliar anterior no terminó; se conserva.");
+        }
+        string? backup=null;bool registered=false,registryTouched=false;
+        try
+        {
+            string parent=Path.GetDirectoryName(destination)!;Directory.CreateDirectory(parent);Protect(parent);
+            if(installed){backup=Sibling(".previous-");Directory.Move(destination,backup);}
+            Directory.CreateDirectory(destination);Protect(destination);
+            foreach(var item in manifest)
+            {
+                string source=PackagePath(AppContext.BaseDirectory,item.Key),target=PackagePath(destination,item.Key);NoLinks(source);NoLinks(target);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(source,target,false);ProtectFile(target);
+                if(Hash(target)!=item.Value)throw new IOException("El auxiliar copiado no coincide: "+item.Key);
+            }
+            File.WriteAllText(Path.Combine(destination,"owner.json"),JsonSerializer.Serialize(new Program.Configuration(ScoutKeyBridgeProtocol.Sid,client)));
+            File.WriteAllText(Path.Combine(destination,"bridge-files.json"),JsonSerializer.Serialize(manifest));
+            ProtectFile(Path.Combine(destination,"owner.json"));ProtectFile(Path.Combine(destination,"bridge-files.json"));
+            dynamic task=folder.RegisterTask(ScoutKeyBridgeProtocol.TaskName,TaskXml(),6,ScoutKeyBridgeProtocol.Sid,null,3,TaskSecurity);registered=true;
+            string security=(string)task.GetSecurityDescriptor(7);
+            if(!Owned((string)task.Xml)||!ProtectedTask(security))throw new UnauthorizedAccessException("No se pudo proteger la tarea del auxiliar.");
+            File.WriteAllText(Path.Combine(destination,"installation-receipt.json"),JsonSerializer.Serialize(new{Version="0.13.11",User=ScoutKeyBridgeProtocol.Sid,Client=client,Task=ScoutKeyBridgeProtocol.TaskName,Files=manifest.Count,TaskSecurity=security,NoLogonTrigger=true,Verified=true,PreviousDirectory=backup}));
+            ProtectFile(Path.Combine(destination,"installation-receipt.json"));
+            registryTouched=true;using var registration=Registry.CurrentUser.CreateSubKey(Entry);
+            registration.SetValue("DisplayName","Scout — atajo en ventanas administrativas");registration.SetValue("Publisher","Scout");registration.SetValue("DisplayVersion","0.13.11");
+            registration.SetValue("InstallLocation",destination);registration.SetValue("UninstallString","\""+ScoutKeyBridgeProtocol.Executable+"\" --remove");registration.SetValue("NoModify",1);registration.SetValue("NoRepair",1);
+            registration.SetValue("SystemComponent",1,RegistryValueKind.DWord);registration.SetValue("ParentKeyName","Scout");registration.SetValue("ParentDisplayName","Scout");
+            return 0;
+        }
+        catch
+        {
+            if(registered){try{folder.GetTask(ScoutKeyBridgeProtocol.TaskName).Stop(0);}catch{}}
+            if(backup is not null&&Directory.Exists(backup))
+            {
+                if(Directory.Exists(destination))Directory.Move(destination,Sibling(".failed-"));
+                Directory.Move(backup,destination);
+            }
+            if(previousXml is not null){dynamic restored=folder.RegisterTask(ScoutKeyBridgeProtocol.TaskName,previousXml,6,ScoutKeyBridgeProtocol.Sid,null,3,previousSecurity);if(wasRunning)restored.Run(null);}
+            else if(registered)folder.DeleteTask(ScoutKeyBridgeProtocol.TaskName,0);
+            if(registryBefore is null&&registryTouched)Registry.CurrentUser.DeleteSubKey(Entry,false);
+            if(registryBefore is not null){using var restoredRegistration=Registry.CurrentUser.CreateSubKey(Entry);foreach(string name in restoredRegistration.GetValueNames())restoredRegistration.DeleteValue(name,false);foreach(var value in registryBefore)if(value.Value.Value is not null)restoredRegistration.SetValue(value.Key,value.Value.Value,value.Value.Kind);}
+            throw;
+        }
     }
     internal static int Remove()
     {

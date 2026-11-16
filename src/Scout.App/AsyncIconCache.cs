@@ -19,6 +19,8 @@ internal sealed class AsyncIconCache<T> where T:class
     }
     internal AsyncIconCache(int capacity)
     {if(capacity<1)throw new ArgumentOutOfRangeException(nameof(capacity));this.capacity=capacity;}
+    internal void Clear(){lock(gate){entries.Clear();recent.Clear();}}
+    internal void Invalidate(string key){lock(gate)if(entries.Remove(key,out var entry))recent.Remove(entry.Node);}
     internal int Count {get{lock(gate)return entries.Count;}}
     internal Task<T?> GetAsync(string key,Func<Task<T?>> load)
     {

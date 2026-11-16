@@ -23,10 +23,14 @@ internal sealed class StorageMap:FrameworkElement
     void RefreshTheme()=>InvalidateVisual();
     internal event Action<string?>? Selected;
     internal event Action<string?>? Highlighted;
+    internal string? ActiveKey=>hover??selected;
+    internal string? SelectedKey=>selected;
     internal void SetParts(IReadOnlyList<StorageMapPart> values)
     {
         parts=values.Where(p=>p.Bytes>=0).ToArray();
-        selected=hover=null;InvalidateVisual();
+        if(!parts.Any(p=>p.Key==selected))selected=null;
+        if(!parts.Any(p=>p.Key==hover))hover=null;
+        ToolTip=parts.FirstOrDefault(p=>p.Key==ActiveKey)?.Label;InvalidateVisual();
     }
     internal void Select(string? key){selected=key;InvalidateVisual();Selected?.Invoke(key);}
     internal void Highlight(string? key){if(hover==key)return;hover=key;InvalidateVisual();Highlighted?.Invoke(key??selected);}
@@ -35,7 +39,11 @@ internal sealed class StorageMap:FrameworkElement
     {
         if(point.X<0||point.Y<0||point.X>=ActualWidth||point.Y>=ActualHeight)return null;
         double total=parts.Sum(p=>(double)p.Bytes);if(total<=0)return null;
-        double position=point.X/ActualWidth*total,cumulative=0;
+        const double inset=8;
+        if(point.X<inset||point.Y<inset||point.X>=ActualWidth-inset||point.Y>=ActualHeight-inset)return null;
+        int columns=Math.Max(1,(int)((ActualWidth-inset*2)/6)),rows=Math.Max(1,(int)((ActualHeight-inset*2)/10));
+        int col=Math.Min(columns-1,(int)((point.X-inset)/(ActualWidth-inset*2)*columns)),row=Math.Min(rows-1,(int)((point.Y-inset)/(ActualHeight-inset*2)*rows));
+        double position=(col*rows+row+.5)/(columns*(double)rows)*total,cumulative=0;
         foreach(var part in parts){cumulative+=part.Bytes;if(position<cumulative)return part.Key;}
         return null;
     }
@@ -45,30 +53,21 @@ internal sealed class StorageMap:FrameworkElement
         if(width<=0||height<=0)return;
         var outer=new Rect(0,0,width,height);dc.PushClip(new RectangleGeometry(outer,9,9));
         dc.DrawRectangle((Brush)FindResource("RaisedBrush"),null,outer);
-        // Continuous band widths encode bytes. Dots are decorative texture,
-        // never individual files or allocated/reclaimable storage claims.
-        double left=0;string? focus=hover??selected;
-        foreach(var part in parts)
+        // Cells approximate measured proportions; they do not represent individual files.
+        string? focus=hover??selected;
+        const double inset=8,pitchX=6,pitchY=10;
+        int columns=Math.Max(1,(int)((width-inset*2)/pitchX)),rows=Math.Max(1,(int)((height-inset*2)/pitchY));
+        double cellWidth=(width-inset*2)/columns,cellHeight=(height-inset*2)/rows;
+        for(int col=0;col<columns;col++)for(int row=0;row<rows;row++)
         {
-            double bandWidth=total>0?width*part.Bytes/total:0;
-            if(bandWidth<=0)continue;
+            double position=total*(col*rows+row+.5)/(columns*rows),sum=0;
+            var part=parts.FirstOrDefault(p=>{sum+=p.Bytes;return position<sum;});
+            if(part is null)continue;
             bool free=part.Key=="Free",dimmed=focus is not null&&focus!=part.Key;
             var color=ColorsByKey.GetValueOrDefault(part.Key,ColorsByKey["Other"]);
-            SolidColorBrush Tint(byte alpha){var brush=new SolidColorBrush(Color.FromArgb((byte)(dimmed?alpha*.23:alpha),color.R,color.G,color.B));brush.Freeze();return brush;}
-            var faint=Tint(free?(byte)40:(byte)47);var strong=Tint(free?(byte)40:(byte)220);
-            var rect=new Rect(left+.6,.6,Math.Max(0,bandWidth-1.2),Math.Max(0,height-1.2));
-            dc.DrawRoundedRectangle(Tint(free?(byte)0:(byte)15),new Pen(Tint(free?(byte)20:(byte)145),.8),rect,free?0:3,free?0:3);
-            dc.PushClip(new RectangleGeometry(rect,free?0:3,free?0:3));
-            const double pitch=3.5;
-            int first=(int)Math.Ceiling((left+1)/pitch),last=(int)((left+bandWidth-1)/pitch),rows=Math.Max(1,(int)(height/pitch));
-            for(int col=first;col<=last;col++)for(int row=0;row<rows;row++)
-            {
-                uint seed=unchecked((uint)(col*73856093)^((uint)row*19349663));
-                double density=.1+.85*Math.Pow(1-(double)row/rows,3);
-                bool bright=!free&&(seed%997)/997.0<density;
-                dc.DrawRectangle(bright?strong:faint,null,new Rect(col*pitch,row*pitch+1.5,1.9,1.9));
-            }
-            dc.Pop();left+=bandWidth;
+            byte alpha=free?(byte)24:dimmed?(byte)45:(byte)205;
+            var brush=new SolidColorBrush(Color.FromArgb(alpha,color.R,color.G,color.B));brush.Freeze();
+            dc.DrawRectangle(brush,null,new Rect(inset+col*cellWidth,inset+row*cellHeight,Math.Max(1,cellWidth-2),Math.Max(1,cellHeight-2)));
         }
         dc.Pop();dc.DrawRoundedRectangle(null,new Pen((Brush)FindResource("BorderBrush"),.6),outer,9,9);
     }

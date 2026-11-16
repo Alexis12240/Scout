@@ -32,7 +32,7 @@ internal sealed class InstallerController:IDisposable
         {"Amber",new[]{"#FFE4A2","#FFC25D","#ECA240","#DBA137","#FFC05A"}}};
     ScoutAccessibility accessibility;
     double textScale=1;
-    bool english,isClosing,running,closeRequested,installed,ntfsPrepared,ntfsAttempted;
+    bool english,isClosing,running,closeRequested,installed,ntfsPrepared,ntfsAttempted,keyboardPrepared;
     bool launchAllowed=true;
     string color="Violet",destination="";
     readonly List<SetupNotice> configurationWarnings=new();
@@ -103,7 +103,7 @@ internal sealed class InstallerController:IDisposable
         Get<CheckBox>("StartWithWindows").Content=new TextBlock{Text=Tr("Iniciar Scout con Windows","Start Scout with Windows"),TextWrapping=TextWrapping.Wrap};
         Text("IndexTitle","Núcleo NTFS integrado","Integrated NTFS component");Text("IndexHint","Windows solicitará autorización. Elegirás tus carpetas desde Scout.","Windows authorization is required. Choose your search folders in Scout.");
         Content("ConfigBack","Atrás","Back");Content("ConfigInstall","Instalar","Install");Text("ProgressTitle","Instalando Scout","Installing Scout");Content("ProgressCancel","Cancelar","Cancel");
-        Text("PermissionTitle","Scout instalado;\nNTFS pendiente","Scout installed;\nNTFS pending");Text("PermissionDescription","Los archivos de Scout están verificados. Falta completar o comprobar la preparación del núcleo NTFS.","Scout files are verified. NTFS preparation still needs to be completed or checked.");
+        Text("PermissionTitle","Scout instalado;\nintegración pendiente","Scout installed;\nintegration pending");Text("PermissionDescription","Los archivos de Scout están verificados. Falta preparar o comprobar su integración con Windows.","Scout files are verified. Windows integration still needs to be prepared or checked.");
         Text("PermissionFact1","• Tu índice y tus preferencias se conservan","• Your index and preferences are preserved");Text("PermissionFact2","• Completa la autorización desde Scout cuando estés listo","• Complete authorization from Scout when ready");
         Content("PermissionDetails","Ver detalles","Details");Content("PermissionQuit","Salir","Exit");Content("PermissionRetry","Reintentar","Retry");Content("PermissionStandard","Continuar","Continue");
         Text("FinishTitle","Scout está instalado","Scout is installed");Content("FinishRestart","Abrir Scout","Open Scout");Content("FinishClose","Cerrar","Close");Content("CanceledRestart","Volver a intentar","Try again");
@@ -141,7 +141,7 @@ internal sealed class InstallerController:IDisposable
             try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX");}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
             percent=100;UpdateProgressWidth();Get<TextBlock>("PercentText").Text="100%";
-            Show(ntfsPrepared?ViewState.Finish:ViewState.Permission,true);
+            Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
         }
         catch(OperationCanceledException)
         {
@@ -168,6 +168,9 @@ internal sealed class InstallerController:IDisposable
     static string FormatBytes(long bytes)=>bytes>=1048576?(bytes/1048576d).ToString("F1",CultureInfo.CurrentCulture)+" MiB":(bytes/1024d).ToString("F1",CultureInfo.CurrentCulture)+" KiB";
     async Task PrepareNtfsAsync()
     {
+        Text("StageText","Preparando la integración de Scout","Preparing Scout integration");
+        try{keyboardPrepared=await WindowsKeyboardComponent.PrepareAsync(destination);}
+        catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,"Teclado: ","Keyboard: "));}
         Text("StageText","Preparando el núcleo NTFS","Preparing NTFS component");
         Text("ProgressDescription","Los archivos están verificados. Windows solicitará autorización para el componente NTFS.","Files are verified. Windows will request authorization for the NTFS component.");
         try{ntfsPrepared=await WindowsIntegration.PrepareNtfsAsync(destination);}
@@ -177,7 +180,7 @@ internal sealed class InstallerController:IDisposable
     async Task RetryNtfsAsync()
     {
         if(running||!installed)return;running=true;
-        try{Show(ViewState.Progress,true);Get<Button>("ProgressCancel").IsEnabled=false;await PrepareNtfsAsync();Show(ntfsPrepared?ViewState.Finish:ViewState.Permission,true);}
+        try{Show(ViewState.Progress,true);Get<Button>("ProgressCancel").IsEnabled=false;await PrepareNtfsAsync();Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);}
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
     }
     void CancelOperation(){if(running){cancellation?.Cancel();Text("StageText","Cancelando · conservando el progreso confirmado","Cancelling · preserving committed progress");}else window.Close();}
@@ -207,7 +210,7 @@ internal sealed class InstallerController:IDisposable
         details.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};details.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(details);details.ShowDialog();
     }
     void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr("Archivos instalados y verificados. Tus índices y modelos se conservan.\n","Files installed and verified. Your indexes and models are preserved.\n")+
-        (ntfsPrepared?Tr("Componente NTFS preparado; Scout comprobará el journal de tus carpetas al abrir.","NTFS component prepared; Scout checks your folders' journal access on launch."):Tr("Preparación NTFS pendiente; puedes completarla desde Scout.","NTFS preparation is pending; complete it from Scout."))+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
+        (ntfsPrepared?Tr("Componente NTFS preparado; Scout comprobará el journal de tus carpetas al abrir.","NTFS component prepared; Scout checks your folders' journal access on launch."):Tr("Preparación NTFS pendiente; puedes completarla desde Scout.","NTFS preparation is pending; complete it from Scout."))+(!keyboardPrepared?Tr("\nIntegración de teclado pendiente.","\nKeyboard integration pending."):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
     static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
     internal static void AnimateBlink(ScaleTransform target)
     {

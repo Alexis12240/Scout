@@ -1,3 +1,247 @@
+## Actualizacion 16 noviembre: 0.13.12
+
+Ver docs/INTEGRACION_PUBLICA_0.13.12_2026-11-16.md. El usuario autoriza integrar Git privado y publicar instalador/canal de actualizacion publico. Se mantiene codigo privado, Preview para alpha y Avisar/Manual. No crear agentes en este chat. Para futuras actualizaciones el agente cierra Scout normalmente; --exit ya implementa solicitud al propietario del perfil. No matar el proceso ni tocar datos para acelerar el cierre.
+
+# Revision de reboot: version correcta, destelloInicio pendiente
+
+El usuario reinicioWindows16nov02:26:57Cancun. Inicio registrado de0.13.11 en
+backgroundPID12072,loaded02:27:33,index-ready02:27:37. Task/Run apuntan a la misma
+instalacion vigente sinDelay. Sesionmanual21084 posterior, mismo0.13.11. Usuario
+reporta Inicio deWindows fugaz antes deScout: dejar esta incidencia abierta, no
+confundir con aceptacion previa de reiniciar soloScout. Falta medirkeyboard-ready
+y traspaso local/protegido alinicio; no cambiar codigo a ciegas.
+
+MuestraCPU10.26s:host10.375s,worker0.0156s; pila host enPrepareGapRecoveryAsync/
+CanAccessPath/CheckEntry; WPFGetMessage. Candidatooptimizacion verificadodesource:
+ShowScout -> RefreshApps(true) -> limpia todaslas cachesiconos aun si no haycambios.
+Propuestas, rutas y limites:docs/ARRANQUE_RENDIMIENTO_PARALELO_2026-11-16.md.
+Fuentes completas enesta carpeta, rama fix/2026-11-12-incidencias. Cambios0.13.11
+SINCOMMIT: unworktreedesdeHEAD careceria deellos. No crear paralelo sinbasecomun;
+proteger AppData/instalacion/autoinicio y atajo global. Sin agentes ni cambios aqui.
+
+# 0.13.11 instalada y aceptada: arranque/Windows/Win+E/TaskManager
+
+Aceptacion fisica del usuario completada: Win sola aparece al frente desdePRIMERA
+pulsacion tras arranque sin bandeja; luego confirma Win+E y Win sobreTaskManager.
+Tap1: ForegroundGranttrue, Foregroundtrue,31ms de despacho. Ver evidencia
+reparacion-2026-11-16b/physical-acceptance-final.json. No inferir estabilidad
+prolongada ni reboot completo ni CORE01global a partir de esta ronda.
+
+Instalacioncd49679ec2c149d5ab321d0a8eb633b1,0.13.11-alpha.20261116:2198archivos y
+27deperfil verificados, inicio/accesos conservados. Preparacion integrada UACexit0.
+401hashes protegido,Administrators,sin escritura normal,registrohijoScout,sin trigger.
+Main12272desde tarea habitual, loaded/index-ready sinFailureClass; protocolo4,
+RegisteredHotkey, permiso y foco nativo verificados. Modelo/indices/dimensiones,
+idioma y recuperacion grafica WPF conservados. No repetir instalacion/prepare.py.
+
+AUTORIZACION: proximas actualizaciones el agente debe cerrar Scout normalmente,
+sin volver a pedirle ese paso. Esperar guardado y drenado; no matar la interfaz.
+No hay --exit implementado: usar salida normal de bandeja por UI o integrar IPC
+validado en proxima candidata; no suponerlo existente. No autoriza autoactualizador.
+
+Incidencia instalador resuelta: primerrollbackporcarpeta retenida porRecortes38044,
+huerfano deScout21220 muerto,ms-screenclip:,sinventana. UIinicialvacia cerrada;RMsin
+fuerza351. Soloesehuerfano terminado tras validaridentidad. Renameaccessverificado;
+segundointento termino con27perfil intactos. Pendienteproducto: launcher externo
+no debeheredarCWDdeinstalacion. No tocar datos/otrosprogramas para limpieza.
+
+45WPFchecks porcanalreal +36contratos. PruebaWin32clasePRODUCCION/ventanaOCULTA:
+ASFWfalseantes/truetrasWM_HOTKEY,clienteSFWtrue yForegroundtrue. Informe final
+ docs/FOCO_REGISTRADO_0.13.11_2026-11-16.md. Sin subagentes.
+
+## Historial anterior
+
+# 0.13.11 instalada; primera pulsacion fisica ACEPTADA
+
+El usuario autorizo: futuras veces el agente debe cerrar Scout normalmente, sin
+volver a pedirle ese paso. Guardar y drenar procesos; no matar la interfaz. No hay
+--exit implementado: usar salida normal por UI o agregar IPC validado en candidata.
+
+Instalada0.13.11-alpha.20261116. Identidadcd49679ec2c149d5ab321d0a8eb633b1:
+2198archivos y27archivos perfil porSHA, inicio/accesos conservados. NO repetir
+ApplyRepair ni prepare.py. Evidencia reparacion-2026-11-16b; install-retry.log final.
+Preparacion desde Scout.Setup instalado --prepare-keyboard exit0/UAC completada.
+401hashes protegido, propietarioAdministrators, usuario normal sin escritura,
+SystemComponent1/ParentKeyScout,cero triggers. Main12272 desde tarea habitual,
+window-loaded/local-index-ready sin FailureClass; protocolo4/RegisteredHotkey.
+
+Primera Win fisica desde arranque SIN bandeja aceptada por usuario. Tap1del16nov
+02:19:21Cancun: ForegroundGranttrue, Foregroundtrue, Visible/NativeVisibletrue,
+despacho31ms. Salud posterior: cero ChannelFailures, cero Pending, 4taps. Se pidio
+comprobar Win+E y Windows con TaskManager al frente; RESPUESTA AUN PENDIENTE.
+No declarar estabilidad prolongada ni CORE01 completo.
+
+Primer intento rollbackporRecortes38044,huerfano deScout21220,ms-screenclip:,sin
+ventana; retenia carpeta. UI inicial vacia cerrada normalmente, backend no termino;
+RM sin fuerza351. Se termino solamente huerfano trasvalidaridentidad y se verifico
+rename access antes delreintento.17destinos anteriores y27perfil se comprobaron
+intactos trasrollback. Pendienteposterior: launcher generico de herramientas no
+debe heredar directorio de instalacion. No tocar datos ni volver a instalar0.13.10.
+
+45checksWPF+36contratos; pruebasWin32 de dos procesos con clasePRODUCCION y ventana
+OCULTA: ASFWfalseantes/truetrasWM_HOTKEY, clienteSFWtrue yForegroundtrue. Modelos,
+dimensiones,indices,politicaRAM y recuperacionWPFgrafica conservados. Informe
+ docs/FOCO_REGISTRADO_0.13.11_2026-11-16.md. Sin subagentes.
+
+## Historial anterior
+
+## Reintento de instalacion tras bloqueo identificado
+
+Intento1 valido/copio/verifico, pero Directory.Move devolvio sharing violation.
+Rollback dejo d5d0850eda244e44bd66d0ab6eb16fb0/0.13.10 committed. Se comprobaron los
+17 destinos anteriores por SHA y los27archivos de perfil sin cambios.
+Handle de Microsoft, firma verificada, encontro SnippingTool.exe38044 con un
+handle de carpeta a LocalAppData/Programs/Scout; parent21220(Scout anterior muerto),
+comando ms-screenclip:, sin ventana. CUA abrio su pantalla inicial vacia y la cerro
+normalmente, pero siguio proceso de fondo. RestartManager SIN fuerza devolvio351;
+se llamo RmRestart/RmEndSession. Se termino exclusivamente ese huerfano, tras volver
+a comprobar PID, ruta, padre muerto, commandline y ausencia de ventana.
+CreateFile DELETE access comprobo carpeta libre sin mover archivos. Reintento
+ApplyRepair iniciado, aun pendiente; ver install-retry.log. No repetir mientras
+este activo. Capturas guardadas y otros programas no se modificaron.
+
+Pendiente de producto posterior: los procesos de herramientas externas lanzados
+por Scout no deben heredar la carpeta de instalacion como directorio de trabajo;
+ms-screenclip dejo abierto ese directorio. Auditar solucion generica de launcher,
+sin modificar a ciegas todas las rutas ni cambiar esta candidata ya verificada.
+
+## Instruccion del usuario: cierre automatico en las siguientes actualizaciones
+
+El 16 de noviembre el usuario confirmo que cerro Scout para instalar0.13.11 y
+pidio: "en las siguientes cierralo tu". Queda autorizado coordinar el cierre normal
+de Scout desde el propio agente antes de futuras actualizaciones, sin volver a
+pedir ese paso. Esperar a que guarde y termine sus procesos; no sustituirlo por
+Stop-Process/TerminateProcess ni confundir la X (ocultar) con Salir. Si hace falta,
+usar la salida de bandeja por UI o integrar una solicitud de salida autenticada
+en una proxima candidata. No dar por existente un parametro --exit no implementado.
+Esta preferencia se guarda en continuidad del proyecto, no en memorias globales.
+
+# 0.13.11 preparada, NO instalada; 0.13.10 sigue sin aceptar foco
+
+Primera prueba capturada de verdad: main25704, taps1-5 recibidos, Visible/Active
+true peroForegroundfalse y SetForegroundWindowfalse. Despues bandeja funciona,
+pero tambien hay fallos12/13. No solo arranque. Observador readonly guardado en
+.evaluation/focus-0140/first-start-01310-20261116b.json. No otra hipotesis sin medir.
+
+Se probo permiso nativo: proceso nuevo desde tarea temporal sin triggers rechazado
+al principio; WM_HOTKEY real le concede foco. Prueba de dos procesos con clase de
+PRODUCCION y ventana OCULTA: ASFWfalse antes, true en WM_HOTKEY, cliente SFWtrue y
+Foregroundtrue. Todas las tareas temporales retiradas. No se emitio Win/Win+E;
+solo tecla reservada por la propia prueba. Ningun servicio/software externo.
+
+0.13.11-alpha.20261116 lista, NO instalada: .evaluation/focus-01311/payload;
+evidencia y ApplyRepair compilado en reparacion-2026-11-16b. 2198 archivos;
+17 cambian(8605893bytes); ver package-verify.log. NO repetir prepare.py.
+Componente protegido posee su canal registrado F13-F24, solo un Win fisico crea
+ticket; WM_HOTKEY concede ASFW al cliente. Modo local usa mismo canal en UI.
+Cola32, sin acciones por mensaje sin ticket; registro ocupado se respeta; conteo
+de fallos separado. Tecla interna no global de macros podria quedar reservada
+mientras Windows sola esta activo; no ocultar ese limite. Sin Alt ni Attach.
+45checksWPF por canal real +36contratos. Recuperacion grafica previa conservada.
+Todavia falta cierre normal/UAC de Scout.Setup --prepare-keyboard. Luego verificar
+version4/rutaRegisteredHotkey/ForegroundGranttrue/fallos0 y hacer primera pulsacion
+SIN tocar bandeja. No llamar resuelto por pruebas aisladas. Ver
+ docs/FOCO_REGISTRADO_0.13.11_2026-11-16.md. Sin subagentes ni cambios de modelos/datos.
+
+## Respuesta fisica posterior: arranque sigue fallando
+
+El usuario confirma que tuvo que tocar la bandeja antes de poder usar Windows
+sola; luego parece funcionar. NO aceptado el arranque en 0.13.10. Los 40 taps
+registrados y las ultimas20muestras(10mostrarconForeground=true y10ocultar) son
+posteriores a ese clic, no prueban la primera pulsacion. Falta medir el primer tap
+de un nuevo arranque SIN usar bandeja. No otra actualizacion a ciegas.
+Observador readonly preparado en .evaluation/focus-0140/watch-first-tap.py; no
+instala hooks ni envia entrada. Coordinar cierre normal, observar antes de arrancar
+la tarea real y pedir una sola pulsacion; si falla, no tocar bandeja antes de guardar
+la primera muestra. No requiere UAC ni recompilar para esta prueba.
+
+# Instalada 0.13.10; prueba fisica y estabilidad pendientes
+
+App 0.13.10-alpha.20261116 instalada tras cierre normal; NO repetir prepare.py ni
+ApplyRepair. Identidad d5d0850eda244e44bd66d0ab6eb16fb0: 2198 archivos y 25 archivos
+del perfil verificados; inicio y accesos conservados. Evidencia reparacion-2026-11-16a.
+Componente preparado DESDE Scout.Setup instalado --prepare-keyboard: exit0/UAC
+completada. 401 hashes protegidos verificados, propietario Administrators, usuario
+normal sin escritura y cero triggers. Registro SystemComponent=1/ParentKeyName=Scout
+verificado: componente de producto, sin aplicacion independiente en la lista.
+Carpeta anterior protegida conservada. Interfaz normal 21220 --background desde
+su tarea real; window-loaded/local-index-ready sin FailureClass. Auxiliar 46624,
+protocolo3 conectado, directActivation true, inicialmente 0 taps/0 pendientes.
+Cache render-recovery.json creada por Scout para atidxx64.dll/evento28490; sigue
+pendiente estabilidad prolongada. Software solo UI; GPU semantica conservada.
+
+Se pidio prueba fisica SIN tocar bandeja: Windows sola abrir/cerrar y Win+E.
+No afirmar que foco esta resuelto hasta revisar respuesta y shortcut-recent-taps.json
+(nuevo anillo de veinte muestras, sin teclas escritas/consultas). No simular Windows.
+Antes de instalar: usuario confirmo foco fallido aun en 0.13.9. PID49788 cayo en
+atidxx64.dll el16nov00:41:56Cancun, antecedentes0.13.6/0.13.7; volcados conservados.
+Pico1085MiB RAM era worker nativo24804, no UI(pico467MiB). Sin fuga demostrada.
+
+Protocolo3 activa HWND validado desde hook, envia mostrar/ocultar explicito y
+conserva contexto previo. Sin Attach ni teclas artificiales para foco. 44 WPF checks,
+27 contratos,52 setup;2198 hashes de paquete. Informe
+ docs/ESTABILIDAD_TECLADO_0.13.10_2026-11-16.md. Sin subagentes. No acredita CORE01.
+
+## Estado anterior conservado
+
+# Instalación vigente — 0.13.8; respuesta, aplicaciones y auxiliar actualizado
+
+Scout 0.13.8-alpha.20261115 instalada después del cierre normal confirmado.
+Identidad 39759806e1a2408fa25d06f35b46cf0b: 1796 archivos y 23 archivos del perfil
+verificados; inicio y accesos conservados. Evidencia y respaldo pequeño de doce
+binarios (8,241,680 bytes): consolidacion-2026-10-28/reparacion-2026-11-15g.
+NO repetir prepare.py ni ApplyRepair. Arranque desde la tarea real, en segundo
+plano, con window-loaded y local-index-ready sin FailureClass.
+
+Auxiliar 0.13.8 actualizado mediante UAC aceptada; 401 archivos por hash verificados,
+ACL administrativa y escritura denegada al usuario normal. Cero triggers propios.
+El lanzador nativo conserva sus bytes anteriores. Carpeta previa protegida retenida
+como respaldo, indicada en helper-verified.json. Protocolo 2 conectado, latidos y
+renovaciones observados. La recepción física de Windows/Win+E queda PENDIENTE de
+la prueba solicitada al usuario en esta ronda; no sustituirla por latidos o entrada
+simulada. Interfaz sin elevar, auxiliar elevado; servicio NTFS conservado.
+
+Corrige Skip/Concat de personalización con 2–99 resultados y su contabilización;
+nombres antes de rutas; prioridad de interacción; Estado sin SQLite síncrono ni
+informe técnico oculto reconstruido; reparación genérica de aplicaciones/iconos,
+Fijados/Frecuentes/Aplicaciones, aro completo, reacciones del HTML y desinstalador
+con el idioma de Scout. No hay excepción de programa para Arduino.
+
+Suite combinada 80 checks WPF; final de integración 58; latidos 25; índice 37;
+acciones 122; coordinador 81; layout de setup 50; idiomas 705; auxiliar 20 contratos.
+Las suites se solapan. Trece consultas con índice personal readonly y aprendizaje
+activo sin excepción: primera publicación 12–56 ms, total 83–942 ms en esa ejecución
+sin inferencia; no es una garantía de arranque frío ni primer documento útil.
+Modelo real: carga 7,46 s y embedding de consulta válido de 256 dimensiones en
+409 ms. El índice textual de ese perfil está vacío: NO se declara aceptación de
+recuperación semántica textual ni se reindexó para ocultarlo; multimedia es aparte.
+
+Sin subagentes, sin cambio de modelo/dimensiones ni limpieza. Ver
+ docs/INTEGRACION_RESPUESTA_0.13.8_2026-11-15.md. No acredita CORE01 global.
+
+# Instalación vigente — 0.13.7; cuadrícula y almacenamiento progresivo
+
+Scout 0.13.7-alpha.20261115 instalada tras el cierre normal confirmado por el usuario.
+Identidad 8a170507c9264d27a1f4987a465808d3: 1796 archivos instalados y 22 archivos del perfil
+verificados; inicio y accesos conservados. Arranque desde la tarea real, en segundo
+plano: window-loaded y local-index-ready sin fallos. Evidencia y respaldo pequeño
+de seis binarios (6,499,053 bytes) en consolidacion-2026-10-28/reparacion-2026-11-15f.
+NO repetir prepare.py ni ApplyRepair. Auxiliar de teclado y servicio NTFS conservados.
+
+Matriz de celdas recuperada, publicaciones de categorías durante el escaneo,
+clasificación general antes del desglose interno, una apertura por archivo para
+asignación/identidad y caché persistente por perfil de 30 minutos. Primera categoría
+del disco real visible en aproximadamente 1 segundo en una comprobación acotada;
+no es el tiempo del escaneo completo. Sin animación temporal ni subagentes.
+75 comprobaciones WPF y 32 de datos aprobadas; fixture de symlink declara SKIP por
+privilegio ausente. Ver docs/ALMACENAMIENTO_PROGRESIVO_0.13.7_2026-11-15.md.
+
+La excepción de búsqueda original NO se reprodujo en nueve consultas WPF con el
+índice personal de solo lectura y semántica/aprendizaje desactivados. Aviso localizado
+y last-search-error.json (clase/parámetro/pila, sin consulta) preparados para identificar
+su causa si reaparece. No darla por resuelta sólo por cambiar el mensaje. Falta prueba
+del uso semántico habitual y aceptación visual instalada; no se declara CORE01 completo.
+
 # Instalación vigente — 0.13.6; Windows sola aceptada frente a Task Manager
 
 El usuario confirmó físicamente: Scout muestra/oculta su ventana frente a Task

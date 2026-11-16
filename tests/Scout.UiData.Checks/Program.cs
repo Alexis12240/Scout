@@ -61,8 +61,12 @@ if(OperatingSystem.IsWindows())
     }
     var actual=LocalStorageFootprint.Read(sparse)!;
     Check(actual.LogicalBytes==64L*1024*1024&&actual.AllocatedBytes>0&&actual.AllocatedBytes<actual.LogicalBytes,$"real sparse-file metadata reports local allocation ({actual.AllocatedBytes}) instead of its 64 MiB logical length");
+    string hardlink=Path.Combine(sparseRoot,"same-data.bin");
+    Check(FootprintNative.HardLink(hardlink,sparse,IntPtr.Zero),"hardlink fixture created without elevation");
+    var first=LocalStorageFootprint.Read(sparse)!;var second=LocalStorageFootprint.Read(hardlink)!;
+    Check(first.Identity is not null&&first.Identity==second.Identity,"one metadata handle returns matching identity and allocation for hardlinks");
     var physical=DiskStorageUsage.Measure([sparseRoot],[],[]);
-    Check(physical.MeasuresAllocation&&physical.Categories.Single().Bytes==actual.AllocatedBytes,"production disk scanner uses the native allocated byte count");
+    Check(physical.MeasuresAllocation&&physical.Categories.Single().Bytes==actual.AllocatedBytes&&physical.Files==1,"production disk scanner uses the native allocated byte count");
 }
 Check(disk.Categories.Single(c=>c.Key=="Video").Bytes==101&&disk.Categories.Single(c=>c.Key=="Images").Bytes==103&&disk.Categories.Single(c=>c.Key=="Audio").Bytes==107,"Media categories are measured separately");
 Check(disk.Categories.Single(c=>c.Key=="Programs").Bytes==127,"Program resources stay in Programs rather than inflating personal photos");
@@ -83,6 +87,9 @@ Check(Rejected(ScoutSignedFeed.Encode(channel with{GeneratedAt=now.AddDays(-2),V
 Console.WriteLine($"{checks} PDF, storage and signed-channel checks passed; fixture={root}");
 static class FootprintNative
 {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",EntryPoint="CreateHardLinkW",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
+    [return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    internal static extern bool HardLink(string path,string existing,IntPtr security);
     [System.Runtime.InteropServices.DllImport("kernel32.dll",EntryPoint="DeviceIoControl",SetLastError=true)]
     [return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     internal static extern bool Sparse(Microsoft.Win32.SafeHandles.SafeFileHandle handle,uint code,IntPtr input,uint inputSize,IntPtr output,uint outputSize,out uint bytes,IntPtr overlapped);

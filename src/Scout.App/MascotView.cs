@@ -31,7 +31,7 @@ public sealed class MascotView : FrameworkElement
     static readonly Brush eyeBrush=CreateEyes();
     static Geometry CreateBody(){var value=Geometry.Parse(BrandArt.Body);value.Freeze();return value;}
     static Brush CreateEyes(){var value=new SolidColorBrush(Color.FromRgb(23,35,51));value.Freeze();return value;}
-    readonly DispatcherTimer blinkTimer=new(),idleTimer=new(){Interval=TimeSpan.FromMilliseconds(1400)};
+    readonly DispatcherTimer blinkTimer=new(),idleTimer=new(){Interval=TimeSpan.FromMilliseconds(4900)};
     Brush bodyBrush=Brushes.DodgerBlue;
     readonly MascotReaction reaction=new();
     MascotPose pose=MascotPose.Neutral;
@@ -39,6 +39,7 @@ public sealed class MascotView : FrameworkElement
     public MascotView()
     {
         IsHitTestVisible=true;MouseEnter+=(_,_)=>Greet();
+        idleTimer.Tick+=(_,_)=>{if(IsVisible&&ScoutMotion.Enabled){reaction.IdleGesture(Environment.TickCount64);reactionTimer.Start();}};
         reactionTimer.Tick+=(_,_)=>AdvanceReaction();Loaded+=(_,_)=>{SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};Unloaded+=(_,_)=>{SystemParameters.StaticPropertyChanged-=MotionChanged;StopMotion();};
         blinkTimer.Tick+=(_,_)=>{blinkTimer.Stop();if(ScoutMotion.Enabled){var blink=new DoubleAnimationUsingKeyFrames();blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));blink.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));BeginAnimation(BlinkProperty,blink);}ScheduleBlink();};
         IsVisibleChanged+=(_,_)=>{if(IsVisible)ScheduleBlink();else{StopMotion();}};
@@ -47,9 +48,11 @@ public sealed class MascotView : FrameworkElement
     void StopMotion(){blinkTimer.Stop();idleTimer.Stop();reactionTimer.Stop();reaction.Reset();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
     internal void RefreshMotion(){StopMotion();ScheduleBlink();InvalidateVisual();}
     internal void SetColor(string name){bodyBrush=BrandArt.Paint(name);InvalidateVisual();}
-    void ScheduleBlink(){if(IsVisible&&ScoutMotion.Enabled){blinkTimer.Interval=TimeSpan.FromMilliseconds(Random.Shared.Next(2400,5200));blinkTimer.Start();}}
+    void ScheduleBlink(){if(IsVisible&&ScoutMotion.Enabled){idleTimer.Start();blinkTimer.Interval=TimeSpan.FromMilliseconds(Random.Shared.Next(2400,5200));blinkTimer.Start();}}
     internal void Greet(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Greet(Environment.TickCount64);reactionTimer.Start();}
-    internal void Typing(bool hasText){if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}if(hasText)Greet();else{reaction.Cancel(reaction.Revision,Environment.TickCount64);reactionTimer.Start();}}
+    internal void Typing(bool hasText){if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}if(hasText){reaction.Type(Environment.TickCount64);reactionTimer.Start();}else{reaction.Cancel(reaction.Revision,Environment.TickCount64);reactionTimer.Start();}}
+    internal void Selection(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Selection(Environment.TickCount64);reactionTimer.Start();}
+    internal void Launch(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Launch(Environment.TickCount64);reactionTimer.Start();}
     internal void SearchBegin(long revision,bool continuing=false){if(!IsVisible||!ScoutMotion.Enabled)return;if(continuing)reaction.Continue(revision,Environment.TickCount64);else reaction.Begin(revision,Environment.TickCount64);reactionTimer.Start();}
     internal void SearchPublished(long revision,int count,bool changed,bool complete){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Publish(revision,count,changed,complete,Environment.TickCount64);reactionTimer.Start();}
     internal void SearchFailed(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Fail(revision,Environment.TickCount64);reactionTimer.Start();}
@@ -61,11 +64,19 @@ public sealed class MascotView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);dc.PushTransform(new ScaleTransform(ActualWidth/256,ActualHeight/256));
-        dc.PushTransform(new RotateTransform(pose.Tilt,128,128));dc.PushTransform(new ScaleTransform(pose.ScaleX,pose.ScaleY,128,128));dc.DrawGeometry(bodyBrush,null,body);
+        dc.PushTransform(new TranslateTransform(0,pose.Bob));dc.PushTransform(new RotateTransform(pose.Tilt,128,128));dc.PushTransform(new ScaleTransform(pose.ScaleX,pose.ScaleY,128,128));dc.DrawGeometry(bodyBrush,null,body);
         dc.PushClip(body);
         var height=Math.Max(4,(ScoutMotion.Enabled?pose.EyeHeight*Blink:48));
-        dc.DrawRoundedRectangle(eyeBrush,null,new Rect(98+pose.EyeX,127+pose.EyeY-height/2,17,height),8.5,8.5);
-        dc.DrawRoundedRectangle(eyeBrush,null,new Rect(139+pose.EyeX,127+pose.EyeY-height/2,17,height),8.5,8.5);
-        dc.Pop();dc.Pop();dc.Pop();dc.Pop();
+        for(int i=0;i<2;i++)
+        {
+            double x=(i==0?106.5:147.5)+pose.EyeX,y=127+pose.EyeY-(i==1?4.8*pose.Curious:0);
+            dc.PushOpacity(1-pose.Happy);dc.DrawRoundedRectangle(eyeBrush,null,new Rect(x-8.5,y-height/2,17*(1-(i==1?.13:0)*pose.Curious),height),8.5,8.5);dc.Pop();
+            if(pose.Happy>0)
+            {
+                var smile=new StreamGeometry();using(var path=smile.Open()){path.BeginFigure(new Point(x-10,y+3),false,false);path.QuadraticBezierTo(new Point(x,y-10*Blink),new Point(x+10,y+3),true,false);}smile.Freeze();
+                dc.PushOpacity(pose.Happy);dc.DrawGeometry(null,new Pen(eyeBrush,5){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},smile);dc.Pop();
+            }
+        }
+        dc.Pop();dc.Pop();dc.Pop();dc.Pop();dc.Pop();
     }
 }

@@ -49,7 +49,10 @@ internal static class TaskContractChecks
 
         var store=new FakeStore();
         ScoutStartupIntegration.Apply(store,true,sid,executable);
-        check(store.Run is string&&store.Tasks.ContainsKey(name),"enable registers both task and compatible Run entry");
+        check(store.Run is null&&store.Tasks.ContainsKey(name),"enable registers one verified task without a duplicate Run entry");
+        store.Run=ScoutStartupRegistration.CreateCommand(executable);
+        ScoutStartupIntegration.Apply(store,true,sid,executable);
+        check(store.Run is null&&store.Tasks.Count==1,"upgrade removes the owned legacy Run entry after verifying its task");
         ScoutStartupIntegration.Apply(store,false,sid,executable);
         check(store.Run is null&&store.Tasks.Count==0,"disable clears task and Run together without a permanent fallback");
         store=new FakeStore{Run="foreign entry"};
@@ -64,9 +67,9 @@ internal static class TaskContractChecks
         store=new FakeStore{Run=ScoutStartupRegistration.CreateCommand(executable),DisabledByWindows=true};store.Tasks[name]=xml;
         ScoutStartupIntegration.Apply(store,false,sid,executable);
         check(store.Run is null&&store.Tasks.Count==0,"off still removes both owned paths when Windows approval is disabled");
-        store=new FakeStore{FailNextRun=true};
+        store=new FakeStore{Run=ScoutStartupRegistration.CreateCommand(executable),FailNextRun=true};
         Reject(()=>ScoutStartupIntegration.Apply(store,true,sid,executable));
-        check(store.Run is null&&store.Tasks.Count==0,"failed Run write rolls back the newly created scheduled task");
+        check(store.Run is string&&store.Tasks.Count==0,"failed legacy Run removal restores it and rolls back the newly created scheduled task");
         store=new FakeStore{FailNextTaskAfterWrite=true};
         Reject(()=>ScoutStartupIntegration.Apply(store,true,sid,executable));
         check(store.Run is null&&store.Tasks.Count==0,"failed task verification after registration removes the attempted task");

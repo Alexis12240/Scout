@@ -74,7 +74,7 @@ public static class CommandCatalog
             new("taskmgr","Administrador de tareas","Herramientas","\uE9D9","Procesos y rendimiento.","task manager"),
             new("explorer","Explorador de archivos","Herramientas","\uE8B7","Abre el Explorador.","file explorer"),
             new("terminal","Abrir terminal","Herramientas","\uE756","Abre PowerShell 7 si está instalado; si falta, Windows PowerShell.","terminal powershell"),
-            new("screenshot","Recorte de pantalla","Herramientas","\uE8A7","Abre la herramienta de recorte de Windows.","screenshot snip"),
+            new("screenshot","Recorte de pantalla","Herramientas","\uE8A7","Abre la herramienta de recorte de Windows.","screenshot snip captura de pantalla capturar pantalla herramienta recortes"),
             new("downloads","Descargas","Carpetas","\uE896","Abrir carpeta Descargas.","downloads"),
             new("documents","Documentos","Carpetas","\uE8A5","Abrir carpeta Documentos.","documents"),
             new("desktop-folder","Carpeta Escritorio","Carpetas","\uE8B7","Abrir carpeta Escritorio.","desktop folder"),

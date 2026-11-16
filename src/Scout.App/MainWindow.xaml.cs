@@ -26,7 +26,7 @@ public partial class MainWindow : Window
     readonly List<FileSystemWatcher> watchers=[];
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> changedPaths=new(StringComparer.OrdinalIgnoreCase);
     readonly DispatcherTimer fileChangesTimer=new(){Interval=TimeSpan.FromMilliseconds(300)};
-    bool applyingFileChanges;
+    bool applyingFileChanges,startupVisibilityRequested;
     readonly CoordinatorHealthSupervisor coordinatorHealth=new();
     readonly SearchCoordinator searchCoordinator;
     readonly System.Collections.ObjectModel.ObservableCollection<ResultItem> visibleResults=new();
@@ -73,7 +73,6 @@ public partial class MainWindow : Window
         using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
         tray=new(){Text="Scout · "+PrimaryShortcut,Icon=trayIcon,Visible=true};
         tray.MouseUp+=(_,e)=>{if(e.Button==System.Windows.Forms.MouseButtons.Right)Dispatcher.BeginInvoke(new Action(ShowTrayMenu));};
-        ApplyAppearance();
         if(!App.SuppressAutomaticStartup)InitializeReleaseUpdates();
         runningTimer.Tick+=async(_,_)=>await RefreshRunning();
         tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowScout);
@@ -93,15 +92,16 @@ public partial class MainWindow : Window
         };
         SourceInitialized+=(_,_)=>
         {
-            source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);ApplyAppearance();ApplyBackdrop();
-            if(ManualInitialization)return;
+            source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);
+            if(ManualInitialization){ApplyAppearance();ApplyBackdrop();return;}
             hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();UpdateStatus();
+            ApplyAppearance();ApplyBackdrop();
         };
         Loaded+=async(_,_)=>
         {
             var viewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
             RestoreWindow();_ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);ModeChoice.SelectedIndex=0;UpdateRoots();UpdateLauncherLayout();QueryBox.Focus();
-            if(Environment.GetCommandLineArgs().Contains("--background"))Hide();
+            if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
             if(!ManualInitialization)await InitializeAfterFirstFrame();
         };
         Activated+=(_,_)=>QueueBackdropRefresh();
@@ -114,26 +114,32 @@ public partial class MainWindow : Window
     void ShowScout()
     {
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
-        Show();WindowState=WindowState.Normal;MoveToPreferredMonitor();ClampWindow();ApplyBackdrop();Activate();ScoutMotion.Reveal(Surface);BrandMascot.Greet();_ = RefreshApps(true);
+        long activation=++shortcutActivationRevision;
+        startupVisibilityRequested=true;ShowActivated=true;Show();WindowState=WindowState.Normal;
+        // Use the foreground grant before monitor/backdrop/catalogue work can
+        // spend it. WPF IsActive may be true while another process is foreground.
+        TryActivateScout();MoveToPreferredMonitor();ClampWindow();QueueBackdropRefresh();
+        RetryScoutActivation(activation);ScoutMotion.Reveal(Surface);BrandMascot.Greet();_ = RefreshApps();
         if(internalPageOpen){InternalPageHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));return;}
         if(webVisible)ReturnToLauncher();if(previewOpen)ClosePreview();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();QueryBox.SelectAll();
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){_ = ExecuteFavorite(favorite);handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){if(IsVisible && IsActive)Hide();else ShowScout();handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){_ = ExecuteFavorite(favorite);handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
         try{await ExitScoutAsync();}
         catch(Exception error){MessageBox.Show("No se pudo completar el cierre: "+error.Message,"Scout");}
     }
-    Task ExitScoutAsync()=>scoutExit??=ExitScoutCore();
+    internal Task ExitScoutAsync()=>scoutExit??=ExitScoutCore();
     async Task ExitScoutCore()
     {
         if(exiting)return;
         SaveBounds();exiting=true;
+        if(Application.Current is App closingApp&&closingApp.StartupReceipt is {} closingReceipt)await closingReceipt.RecordAsync("closing");
         await StopReleaseUpdates();
         ntfsAccessLifetime.Cancel();
-        pdfTextLifetime.Cancel();StopAppDiscovery();StopKeyBridge();windowsKey?.Dispose();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
+        pdfTextLifetime.Cancel();StopAppDiscovery();StopKeyBridge();StopLocalWindowsKey();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
         runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();
         foreach(var watcher in watchers)watcher.Dispose();
@@ -214,7 +220,9 @@ public partial class MainWindow : Window
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get("Search.AllFolders"));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void Query_Changed(object sender,TextChangedEventArgs e)
     {if(Placeholder is null||internalPageOpen)return;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
-    void ScheduleSearch(){ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;userSelectedResult=false;searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
+    long lastSearchInput;
+    bool ForegroundRecentlyActive=>foregroundSearches>0||searchTimer.IsEnabled||lastSearchInput>0&&System.Diagnostics.Stopwatch.GetElapsedTime(lastSearchInput)<TimeSpan.FromMilliseconds(600);
+    void ScheduleSearch(){lastSearchInput=System.Diagnostics.Stopwatch.GetTimestamp();ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;userSelectedResult=false;searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
@@ -232,7 +240,7 @@ public partial class MainWindow : Window
         if(!background)foregroundSearches++;
         var observationWatch=System.Diagnostics.Stopwatch.StartNew();
         var observationOutcome=SearchOutcome.Cancelled;
-        double observationDebounce=0;int? observationCandidates=null;bool observe=false;
+        double observationDebounce=0;int? observationCandidates=null;bool observe=false,documentFailure=false;
         SearchCoordinator.SearchSession? searchSession=null;
         try
         {
@@ -261,7 +269,7 @@ public partial class MainWindow : Window
             hits.AddRange(matches.Select(FavoriteItem));
         }
         if(selectedMode is "Todo" or "Favoritos")
-            hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),"Favoritos automáticos")));
+            hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),"Frecuentes")));
         if(selectedMode=="Semántica")
         {
             if(query.Length>0)hits.Add(new(new(UiText.Format($"Buscar por significado: «{query}»"),query,"Semántica","","Semántica"),"Pulsa Enter para consultar el modelo local"));
@@ -276,7 +284,7 @@ public partial class MainWindow : Window
             if(selectedMode is "Todo" or "Apps")
             {
                 hits.AddRange(LauncherSelection.Applications(apps,query,selectedMode,settings.UseCounts,settings.RecentPaths)
-                    .Select(hit=>new ResultItem(hit,query.Length==0?"Sugerencias":"Aplicaciones")));
+                    .Select(hit=>new ResultItem(hit,"Aplicaciones")));
             }
             if(selectedMode is "Todo" or "Sistema")
             {
@@ -327,13 +335,13 @@ public partial class MainWindow : Window
                     {semanticError=semanticFailure.Message;Notify(UiText.TranslateLabel("La búsqueda por significado no está disponible. Se conservan los resultados de texto."));}
                 }
                 catch(OperationCanceledException){return;}
-                catch(Exception ex){if(!searchSession.IsCurrent)return;BrandMascot.SearchFailed(searchRevision);Notify(UiText.TranslateLabel("Error de búsqueda: ")+ex.Message);}
+                catch(Exception ex){if(!searchSession.IsCurrent)return;documentFailure=true;BrandMascot.SearchFailed(searchRevision);ReportSearchFailure(ex);}
             }
             if(!calculation.IsExpression&&selectedMode=="Todo" && query.Length>0)hits.Add(new(new(UiText.Format($"Buscar «{query}» en Google"),Queries.Google(query),"Internet","","Web"),"Internet"));
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
-        observationCandidates=hits.Count(h=>h.Hit.Kind is "Archivo" or "Carpeta");observationOutcome=SearchOutcome.Completed;
+        observationCandidates=hits.Count(h=>h.Hit.Kind is "Archivo" or "Carpeta");observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
         catch { observationOutcome=SearchOutcome.Failed;throw; }
@@ -359,7 +367,7 @@ public partial class MainWindow : Window
         var previousSelection=Results.SelectedItem;
         var prior=!queryChanged&&userSelectedResult ? previousSelection as ResultItem : null;lastQueryKey=queryKey;
         if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
-        var groupOrder=new ResultGroupComparer();
+        var groupOrder=new ResultGroupComparer(home:query.Length==0);
         hits=hits.OrderBy(h=>h.Group,System.Collections.Generic.Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b))).DistinctBy(h=>h.Hit.Path,StringComparer.OrdinalIgnoreCase).ToList();
         if(selectedMode=="Todo"&&query.Length>0)
         {
@@ -407,7 +415,7 @@ public partial class MainWindow : Window
     {
         ModeChoice.SelectedIndex=5;
     }
-    void Result_Changed(object sender,SelectionChangedEventArgs e){if(!reconcilingResults){userSelectedResult=true;UpdateResultSelection();}}
+    void Result_Changed(object sender,SelectionChangedEventArgs e){if(!reconcilingResults){userSelectedResult=true;if(Results.SelectedItem is not null)BrandMascot.Selection();UpdateResultSelection();}}
     void UpdateResultSelection()
     {
         if(OpenButton is null)return;
@@ -545,6 +553,7 @@ public partial class MainWindow : Window
                 return;
             }
             if(item.Hit.Kind=="Archivo"&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
+            BrandMascot.Launch();
             if(item.Hit.Kind!="App" || !runningApps.TryGetValue(ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
         }
         catch(Exception ex){Notify(ex.Message);}
@@ -563,7 +572,7 @@ public partial class MainWindow : Window
         if(!settingsOnly && !compact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem result)
         {
             Add(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase))?"Editar favorito…":"Fijar en favoritos…","Personalizar","PaintIcon",async()=>await PinSelected(result));
-            if(result.Group=="Favoritos automáticos")Add("Ocultar sugerencia automática","Personalizar","CloseIcon",async()=>{settings.HiddenSuggestions.Add(result.Hit.Path);settings.Save();await RefreshResults();});
+            if(result.Group=="Frecuentes")Add("Ocultar sugerencia automática","Personalizar","CloseIcon",async()=>{settings.HiddenSuggestions.Add(result.Hit.Path);settings.Save();await RefreshResults();});
             if(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase)))Add("Quitar de favoritos","Personalizar","CloseIcon",async()=>{if(CommitFavorites(settings.Favorites.Where(f=>!f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase)).ToList()))await RefreshResults();});
             if(result.Hit.Kind is "Archivo" or "App" or "Carpeta")Add("Vista previa","Resultado","SearchIcon",async()=>await ShowPreview(),"Ctrl Espacio");
             Add("Abrir / ejecutar","Resultado","ExternalIcon",async()=>await ExecuteSelected(),"↵");

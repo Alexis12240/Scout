@@ -8,12 +8,17 @@ namespace Scout;
 public partial class MainWindow
 {
     WindowsKey? windowsKey;
+    ScoutRegisteredShortcut? localRegisteredShortcut;
+    int localShortcutDispatchMilliseconds;
+    void StopLocalWindowsKey(){windowsKey?.Dispose();windowsKey=null;localRegisteredShortcut?.Dispose();localRegisteredShortcut=null;}
     string PrimaryShortcut=>keyBridgeActive||windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
     void ApplyWindowsKey()
     {
-        StopKeyBridge();windowsKey?.Dispose();windowsKey=null;
-        try{if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(ToggleFromWindowsKey)));PrepareKeyBridge();}}
-        catch(Exception ex){Notify(ex.Message);}
+        StopKeyBridge();StopLocalWindowsKey();
+        try{if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){var relay=new ScoutRegisteredShortcut(source!.Handle,2,tick=>{localShortcutDispatchMilliseconds=((Environment.TickCount&0xFFFFFF)-tick)&0xFFFFFF;ToggleFromWindowsKey();});localRegisteredShortcut=relay;windowsKey=new WindowsKey(relay.Dispatch);
+            if(Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-local-ready");
+            PrepareKeyBridge();}}
+        catch(Exception ex){StopLocalWindowsKey();Notify(ex.Message);}
         finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }
     void ApplyStartup()

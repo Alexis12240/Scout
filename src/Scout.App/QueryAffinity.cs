@@ -27,11 +27,17 @@ public partial class MainWindow
                 if(!settings.QueryLearningEnabled||revision!=Interlocked.Read(ref queryAffinityPolicyRevision))return hits;
                 queryAffinity??=new QueryAffinityStore(QueryAffinityPath);
                 var head=queryAffinity.Reorder(query,store,hits.Take(HybridSearch.MaximumResults).ToArray(),token);
-                return (IReadOnlyList<Hit>)head.Concat(hits.Skip(HybridSearch.MaximumResults)).ToArray();
+                // Some runtimes throw when Concat materializes Skip past the end
+                // of an IList. Copy the bounded head and optional tail explicitly.
+                if(hits.Count<=HybridSearch.MaximumResults)return head;
+                var combined=new Hit[hits.Count];
+                for(int i=0;i<head.Count;i++)combined[i]=head[i];
+                for(int i=head.Count;i<hits.Count;i++)combined[i]=hits[i];
+                return (IReadOnlyList<Hit>)combined;
             },token);
             queryAffinityError="";return result;
         }
-        catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException)
+        catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {queryAffinityError=error.GetType().Name;return hits;}
         finally{queryAffinityGate.Release();}
     }
@@ -51,7 +57,7 @@ public partial class MainWindow
             queryAffinityError="";
         }
         catch(OperationCanceledException)when(ntfsAccessLifetime.IsCancellationRequested){}
-        catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException)
+        catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {queryAffinityError=error.GetType().Name;}
         finally{queryAffinityGate.Release();}
     });
@@ -68,7 +74,7 @@ public partial class MainWindow
             });
             queryAffinityError="";if(!exiting)Notify("Preferencias de búsqueda olvidadas. Se aplicará a las próximas consultas.");
         }
-        catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException)
+        catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {queryAffinityError=error.GetType().Name;if(!exiting)Notify("No se pudieron borrar las preferencias de búsqueda: "+queryAffinityError);}
         finally{queryAffinityGate.Release();}
     });

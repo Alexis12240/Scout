@@ -225,18 +225,26 @@ public sealed partial class IndexStore
         var query=Queries.ToFts(text);if(query is null)return [];
         using var db=Open();RegisterStructuredFilter(db,filter);using var c=db.CreateCommand();
         db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,text));
-        c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM search WHERE search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
-        c.Parameters.AddWithValue("$q","{name path} : ("+query+")");c.Parameters.AddWithValue("$name","name : ("+query+")");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-        using var registration=token.Register(c.Cancel);var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);using var rows=c.ExecuteReader();
-        // Admit distinct filenames before filling the bounded pool with other
-        // locations of a repeated name. Exact filename/stem searches retain aliases.
-        while(hits.Count<limit&&rows.Read())
+        // Name matches precede path-only matches. Query them separately so a
+        // common parent-directory token does not force scoring the full subtree
+        // before the first eligible name can be returned.
+        c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+        c.Parameters.AddWithValue("$q","");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
+        using var registration=token.Register(c.Cancel);var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Read(string expression)
         {
-            token.ThrowIfCancellationRequested();if(filter?.Matches(rows.GetString(1))==false||!CanAccessPath(rows.GetString(1),rows.GetString(2)))continue;
-            var hit=new Hit(rows.GetString(0),rows.GetString(1),System.IO.Path.GetFileName(rows.GetString(2)),"","Archivo");
-            if(DocumentNameRanking.Exact(hit.Title,text)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
-            else if(repeated.Count<limit)repeated.Add(hit);
+            c.Parameters["$q"].Value=expression;using var rows=c.ExecuteReader();
+            while(hits.Count<limit&&rows.Read())
+            {
+                token.ThrowIfCancellationRequested();string path=rows.GetString(1);
+                if(!seen.Add(path)||filter?.Matches(path)==false||!CanAccessPath(path,rows.GetString(2)))continue;
+                var hit=new Hit(rows.GetString(0),path,System.IO.Path.GetFileName(rows.GetString(2)),"","Archivo");
+                if(DocumentNameRanking.Exact(hit.Title,text)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
+                else if(repeated.Count<limit)repeated.Add(hit);
+            }
         }
+        Read("name : ("+query+")");
+        if(hits.Count<limit)Read("{name path} : ("+query+")");
         hits.AddRange(repeated.Take(limit-hits.Count));return MergeFolderNames(hits,text,root,token,filter,limit);
     }
     // Content is its own ranked retrieval source. A name/path hit must not

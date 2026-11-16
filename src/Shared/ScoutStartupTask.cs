@@ -117,7 +117,7 @@ internal static class ScoutStartupIntegration
     {
         var known=(recognizedExecutables??new[]{executable}).ToArray();
         object? priorRun=store.ReadRun();string taskName=ScoutStartupTask.Name(userSid,profile);string? priorTask=store.ReadTask(taskName);
-        var run=ScoutStartupRegistration.Plan(priorRun,enabled,executable,profile,ntfsAttempted,known);
+        var run=ScoutStartupRegistration.Plan(priorRun,false,executable,profile,ntfsAttempted,known);
         var task=ScoutStartupTask.Plan(priorTask,enabled,userSid,executable,profile,ntfsAttempted,known);
         if(run.Action==StartupRegistrationAction.Conflict||task.Action==StartupRegistrationAction.Conflict)
             throw new InvalidOperationException("Se conservó otra entrada o tarea de inicio con destino, usuario, perfil o argumentos distintos. No se modificó el inicio automático.");

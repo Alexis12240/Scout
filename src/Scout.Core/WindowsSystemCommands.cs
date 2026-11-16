@@ -45,6 +45,7 @@ public static class WindowsSystemCommands
         ("resource-monitor",["resource monitor","monitor de recursos","resmon","resmon.exe"]),
         ("control-panel",["control panel","panel de control","control.exe"]),
         ("windows-terminal",["windows terminal","terminal Windows","wt","wt.exe"]),
+        ("screenshot",["captura de pantalla","recorte de pantalla","capturar pantalla","screenshot","snipping tool","screen capture"]),
         ("taskmgr",["task manager","administrador de tareas","taskmgr","taskmgr.exe"]),
         ("terminal",["powershell","powershell 7","pwsh","pwsh.exe"])
     ];

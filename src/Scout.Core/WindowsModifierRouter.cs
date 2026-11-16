@@ -15,6 +15,7 @@ public sealed class WindowsModifierRouter
     readonly HashSet<int> other=[];
     readonly HashSet<int> failedKeys=[];
     bool delivered,used,faulted;
+    public bool CanRenew(Func<int,bool> isPressed)=>!held.Concat(other).Concat(new[]{0x5B,0x5C,0x10,0x11,0x12}).Distinct().Any(isPressed);
     public void Reset(){held.Clear();other.Clear();failedKeys.Clear();delivered=used=faulted=false;}
     public WindowsKeyRoute Process(int key,bool down,bool modifierHeld=false)
     {

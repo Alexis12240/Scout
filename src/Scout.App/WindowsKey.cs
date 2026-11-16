@@ -21,6 +21,8 @@ internal sealed class WindowsKey : IDisposable
     long keyboardEvents,windowsEvents,detectedTaps,maskFailures,toggleFailures,refreshes;
     DispatcherTimer? healthTimer;
     readonly Thread thread;Dispatcher? hookDispatcher;Exception? startupError;int disposed;
+    internal long FailedTaps=>Interlocked.Read(ref toggleFailures);
+    internal long RefreshCount=>Interlocked.Read(ref refreshes);
     internal bool IsRunning=>thread.IsAlive&&hook!=IntPtr.Zero&&mouseHook!=IntPtr.Zero&&Volatile.Read(ref disposed)==0;
     internal string Report=>$"Eventos de teclado observados: {Interlocked.Read(ref keyboardEvents)} · eventos Windows: {Interlocked.Read(ref windowsEvents)} · pulsaciones solas: {Interlocked.Read(ref detectedTaps)} · fallos al evitar Inicio: {Interlocked.Read(ref maskFailures)} · fallos al solicitar Scout: {Interlocked.Read(ref toggleFailures)} · renovaciones preventivas: {Interlocked.Read(ref refreshes)}. Hilo y handles presentes no certifican que Windows siga entregando eventos.";
     internal WindowsKey(Action toggle,Action<WindowsReplay>? replay=null)
@@ -35,7 +37,7 @@ internal sealed class WindowsKey : IDisposable
                 hookDispatcher=Dispatcher.CurrentDispatcher;InstallHooks();
                 // Windows can remove low-level hooks silently after a timeout.
                 // Refresh only at an idle keyboard boundary, never in a chord.
-                healthTimer=new DispatcherTimer(DispatcherPriority.Background,hookDispatcher){Interval=TimeSpan.FromSeconds(15)};
+                healthTimer=new DispatcherTimer(DispatcherPriority.Background,hookDispatcher){Interval=TimeSpan.FromSeconds(5)};
                 healthTimer.Tick+=(_,_)=>RefreshAtIdle();healthTimer.Start();
             }
             catch(Exception ex){startupError=ex;}
@@ -56,11 +58,16 @@ internal sealed class WindowsKey : IDisposable
     void RemoveHooks(){if(hook!=IntPtr.Zero)UnhookWindowsHookEx(hook);if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);hook=mouseHook=IntPtr.Zero;}
     void RefreshAtIdle()
     {
-        var input=new LastInput{Size=8};
-        if(!GetLastInputInfo(ref input)||unchecked((uint)Environment.TickCount-input.Time)<1500)return;
-        foreach(int key in new[]{0x5B,0x5C,0x10,0x11,0x12})if((GetAsyncKeyState(key)&0x8000)!=0)return;
-        state.Reset();RemoveHooks();
-        try{InstallHooks();Interlocked.Increment(ref refreshes);}catch{/* Retry at the next idle boundary; alternate hotkey remains active. */}
+        // Renew at a physical key-up boundary, even during continuous mouse use.
+        // Install the replacement before removing old handles: a failed renewal
+        // must leave the existing capture available. All callbacks use this thread.
+        if(!state.CanRenew(key=>(GetAsyncKeyState(key)&0x8000)!=0))return;
+        IntPtr nextKeyboard=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0),nextMouse=IntPtr.Zero;
+        if(nextKeyboard!=IntPtr.Zero)nextMouse=SetWindowsHookEx(14,mouse,GetModuleHandle(null),0);
+        if(nextKeyboard==IntPtr.Zero||nextMouse==IntPtr.Zero){if(nextKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(nextKeyboard);if(nextMouse!=IntPtr.Zero)UnhookWindowsHookEx(nextMouse);return;}
+        var previousKeyboard=hook;var previousMouse=mouseHook;hook=nextKeyboard;mouseHook=nextMouse;state.Reset();
+        if(previousKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(previousKeyboard);if(previousMouse!=IntPtr.Zero)UnhookWindowsHookEx(previousMouse);
+        Interlocked.Increment(ref refreshes);
     }
     IntPtr Keyboard(int code,IntPtr message,IntPtr data)
     {

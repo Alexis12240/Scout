@@ -29,6 +29,13 @@ internal static class UiChecks
         WindowsIntegration.CreateShortcutAsync(fixtureDestination,false,foreign).GetAwaiter().GetResult();
         WindowsIntegration.CreateShortcutAsync(fixtureDestination,false,foreign).GetAwaiter().GetResult();
         Check(Directory.GetFiles(foreign,"*.lnk").Length==2&&foreignBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(foreign,"Scout.lnk"))),"repair preserves foreign link and reuses its previously created alternative");
+        bool missingKeyboard=false;
+        string missing=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout-Keyboard-Fixture-"+Guid.NewGuid().ToString("N"));
+        try{WindowsKeyboardComponent.PrepareAsync(missing).GetAwaiter().GetResult();}catch(SetupIntegrationException){missingKeyboard=true;}
+        Check(missingKeyboard&&!Directory.Exists(missing),"incomplete Scout package reports missing keyboard integration before any UAC or filesystem mutation");
+        bool profileRejected=false;
+        try{WindowsKeyboardComponent.PrepareAsync(Path.GetDirectoryName(WindowsIntegration.SettingsPath)!).GetAwaiter().GetResult();}catch(SetupIntegrationException){profileRejected=true;}
+        Check(profileRejected,"keyboard integration refuses to prepare from the personal data directory");
         foreach(string language in new[]{"Es","En"})
         foreach(double scale in new[]{1.0,1.25,1.5})
         {

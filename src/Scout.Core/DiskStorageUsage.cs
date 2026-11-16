@@ -66,7 +66,7 @@ public static class DiskStorageUsage
         };
     }
     public static DiskStorageAnalysis Measure(IReadOnlyList<string> roots,IReadOnlyList<string> applicationRoots,IReadOnlyList<string> scoutRoots,
-        CancellationToken cancellation=default,int maxEntries=200_000,TimeSpan? timeLimit=null,Action<int>? progress=null,Func<string,LocalStorageSize?>? footprint=null)
+        CancellationToken cancellation=default,int maxEntries=200_000,TimeSpan? timeLimit=null,Action<int>? progress=null,Func<string,LocalStorageSize?>? footprint=null,Action<DiskStorageAnalysis>? partial=null)
     {
         if(maxEntries<1)throw new ArgumentOutOfRangeException(nameof(maxEntries));
         var watch=Stopwatch.StartNew();var limit=timeLimit??TimeSpan.FromSeconds(25);
@@ -74,6 +74,10 @@ public static class DiskStorageUsage
         var largest=new Dictionary<string,PriorityQueue<DiskStorageFile,long>>();
         bool physical=footprint is null&&OperatingSystem.IsWindows();footprint??=LocalStorageFootprint.Read;
         int visited=0,files=0,unreadable=0,links=0,online=0,unknownAllocation=0;bool limited=false;
+        long lastPublication=0;
+        DiskStorageAnalysis Snapshot(IReadOnlyList<InstalledStorageProgram> programs)=>new(values.Select(p=>new DiskStorageCategory(p.Key.Key,p.Value.Bytes,p.Value.Files,p.Key.Root)).OrderByDescending(c=>c.Bytes).ToArray(),programs,roots,files,unreadable,links,limited)
+        {LargestFiles=largest.Values.SelectMany(q=>q.UnorderedItems.Select(p=>p.Element)).OrderByDescending(f=>f.Bytes).ToArray(),OnlineOnlySkipped=online,AllocationUnavailable=unknownAllocation,MeasuresAllocation=physical};
+        void Publish(){if(partial is null||watch.ElapsedMilliseconds-lastPublication<250)return;lastPublication=watch.ElapsedMilliseconds;partial(Snapshot([]));}
         bool Admit(){cancellation.ThrowIfCancellationRequested();if(visited++>=maxEntries||watch.Elapsed>=limit){limited=true;return false;}return true;}
         var queue=new Queue<string>();
         foreach(string root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -96,13 +100,13 @@ public static class DiskStorageUsage
                     {
                         foreach(var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
                         {
-                            if(!Admit())break;
+                            if(!Admit())break;Publish();
                             try
                             {
                                 if((entry.Attributes&FileAttributes.Directory)!=0){if(!LocalStorageFootprint.CanEnumerateDirectory(entry.FullName)){if(LocalStorageFootprint.RecallRequired(entry.Attributes))online++;else links++;continue;}queue.Enqueue(entry.FullName);continue;}
                                 if(!seenPaths.Add(entry.FullName))continue;
-                                var identity=FileIdentity.Read(entry.FullName);if(identity is not null&&!seenIds.Add(identity.Volume+":"+identity.NativeId))continue;
                                 var size=footprint(entry.FullName);if(size is null){if((entry.Attributes&FileAttributes.ReparsePoint)!=0)links++;else unknownAllocation++;continue;}if(size.OnlineOnly){online++;continue;}
+                                if(size.Identity is {} identity&&!seenIds.Add(identity))continue;
                                 string key=Category(entry.FullName,applicationRoots,scoutRoots);var group=(Path.GetPathRoot(entry.FullName)??"",key);var previous=values.GetValueOrDefault(group);long bytes=size.AllocatedBytes;
                                 values[group]=(previous.Bytes+bytes,previous.Files+1);files++;
                                 if(!largest.TryGetValue(key,out var top))largest[key]=top=new();top.Enqueue(new(key,entry.FullName,bytes),bytes);if(top.Count>6)top.Dequeue();
@@ -113,7 +117,7 @@ public static class DiskStorageUsage
                     }
                     catch(Exception error) when(error is IOException or UnauthorizedAccessException){unreadable++;}
         }
-        return new(values.Select(p=>new DiskStorageCategory(p.Key.Key,p.Value.Bytes,p.Value.Files,p.Key.Root)).OrderByDescending(c=>c.Bytes).ToArray(),InstalledPrograms(),roots,files,unreadable,links,limited)
-        {LargestFiles=largest.Values.SelectMany(q=>q.UnorderedItems.Select(p=>p.Element)).OrderByDescending(f=>f.Bytes).ToArray(),OnlineOnlySkipped=online,AllocationUnavailable=unknownAllocation,MeasuresAllocation=physical};
+        cancellation.ThrowIfCancellationRequested();
+        return Snapshot(InstalledPrograms());
     }
 }

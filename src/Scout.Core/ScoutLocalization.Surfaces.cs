@@ -4,12 +4,22 @@ public static partial class ScoutLocalization
 {
     static partial void AddSurfaceStrings(Dictionary<string,(string Es,string En)> strings)
     {
+        strings.Add("Search.ExecutableKind",("Ejecutable","Executable"));
+        strings.Add("Search.ExecutableFile",("Archivo ejecutable · {0}","Executable file · {0}"));
+        strings.Add("Shortcut.Bridge",("Principal: Windows (auxiliar protegido conectado)\nAlternativo: {0} ({1})","Primary: Windows (protected helper connected)\nAlternate: {0} ({1})"));
+        strings.Add("Shortcut.LegacyHelper",("Auxiliar anterior conectado; la próxima actualización incorpora comprobación de salud.","Previous helper connected; the next update adds health monitoring."));
+        strings.Add("Shortcut.Health",("Renovaciones del capturador: {0} · pulsaciones atendidas: {1} · pendientes: {2} · última entrega a interfaz: {3} ms.","Capture renewals: {0} · handled taps: {1} · pending: {2} · last UI delivery: {3} ms."));
+        strings.Add("Status.TextSemantic",("Texto · búsqueda por significado","Text · semantic search"));
+        strings.Add("Status.Multimedia",("Multimedia · imágenes, PDF, audio y vídeo","Media · images, PDF, audio and video"));
+        strings.Add("Status.Available",("La búsqueda está disponible mientras Scout actualiza los índices.","Search is available while Scout updates the indexes."));
+        strings.Add("Status.Preparing",("Preparando el índice local…","Preparing the local index…"));
+        strings.Add("Search.Failed",("No se pudo completar la búsqueda. Inténtalo de nuevo.","Search could not be completed. Please try again."));
         strings.Add("Storage.Refresh",("Actualizar medición","Refresh measurement"));
         strings.Add("Search.ShowMore",("Mostrar más resultados","Show more results"));
         strings.Add("Search.LoadingMore",("Cargando más resultados…","Loading more results…"));
         strings.Add("Storage.Measuring",("Midiendo almacenamiento…","Measuring storage…"));
         strings.Add("Storage.LocalScope",("{0:N0} archivos medidos por espacio asignado en el disco local · {1:N0} elementos de nube no locales omitidos · {2:N0} tamaños no disponibles. No se descargan archivos para medirlos. El resto permanece sin clasificar; el desglose de Scout conserva tamaños lógicos.","{0:N0} files measured by space allocated on the local disk · {1:N0} non-local cloud entries skipped · {2:N0} unavailable sizes. Files are not downloaded for measurement. The remainder stays unclassified; Scout's own breakdown retains logical sizes."));
-        strings.Add("Storage.MeasuringCategories",("Scout ya está medido; clasificando el resto del almacenamiento…","Scout is measured; classifying the remaining storage…"));
+        strings.Add("Storage.MeasuringCategories",("Clasificando el almacenamiento…","Classifying storage…"));
         strings.Add("Storage.MeasuredAt",("Medición: {0}. Actualiza para revisar cambios.","Measured: {0}. Refresh to check changes."));
         strings.Add("Storage.ReadOnly",("La búsqueda sigue disponible. Solo se leen tamaños de archivos.","Search remains available. Only file sizes are read."));
         strings.Add("Storage.Total",("{0} de Scout","{0} used by Scout"));

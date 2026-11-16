@@ -36,6 +36,7 @@ internal static class Program
         AssetLifetime assets=null;
         try
         {
+            if(args.Length==2&&args[0]=="--prepare-keyboard")return WindowsKeyboardComponent.PrepareAsync(args[1]).GetAwaiter().GetResult()?0:1223;
             if(args.Length>0&&args[0]=="--uninstall")return WindowsUninstaller.Run(args);
             var options=SetupArguments.Parse(args);
             assets=new AssetLifetime();assets.Prepare();

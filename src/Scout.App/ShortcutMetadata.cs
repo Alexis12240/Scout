@@ -7,6 +7,8 @@ internal record ShortcutInfo(string Target,string Icon,int Index);
 internal static class ShortcutMetadata
 {
     static readonly ConcurrentDictionary<string,ShortcutInfo> cache=new(StringComparer.OrdinalIgnoreCase);
+    internal static void Invalidate(string path)=>cache.TryRemove(path,out _);
+    internal static ShortcutInfo? Cached(string path)=>cache.TryGetValue(path,out var info)?info:null;
     internal static void Clear()=>cache.Clear();
     internal static string CachedTarget(string path)=>cache.TryGetValue(path,out var info)?info.Target:path;
     internal static ShortcutInfo Read(string path)=>cache.GetOrAdd(path,Resolve);
