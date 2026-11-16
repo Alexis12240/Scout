@@ -41,7 +41,7 @@ static class CatalogBenchmark
                 firstIndex = first,
                 unchangedSweep = unchanged,
                 onePercentChangedSweep = changed,
-                canAccessPath = new { calls = sample.Length, access.ElapsedMs, perCallUs = access.ElapsedMs * 1000 / sample.Length },
+                canAccessPath = new { calls = sample.Length, access.ElapsedMs, access.CpuMs, perCallUs = access.ElapsedMs * 1000 / sample.Length, cpuPerCallUs = access.CpuMs * 1000 / sample.Length },
                 runtime = Environment.Version.ToString(),
                 os = Environment.OSVersion.VersionString
             };
@@ -77,7 +77,10 @@ static class CatalogBenchmark
         return paths;
     }
 
-    public sealed record Measurement(double ElapsedMs, long PeakManagedBytes, long AllocatedBytes);
+    // CpuMs is process CPU time. Wall time also includes the background admission
+    // delay of ResourceGovernor (0/40/150 ms per discovery turn depending on user
+    // activity and machine load), so CPU time is the comparable cost figure.
+    public sealed record Measurement(double ElapsedMs, double CpuMs, long PeakManagedBytes, long AllocatedBytes, string GovernorPolicy);
 
     // Peak managed heap is sampled concurrently; the baseline is subtracted so the
     // figure reflects what the measured operation retained at its worst point.
@@ -99,11 +102,15 @@ static class CatalogBenchmark
             }
         });
         long allocated = GC.GetTotalAllocatedBytes(true);
+        string policy = ResourceGovernor.Process.Policy.Reason;
+        var cpu = Process.GetCurrentProcess().TotalProcessorTime;
         var watch = Stopwatch.StartNew();
         await action();
         watch.Stop();
+        cpu = Process.GetCurrentProcess().TotalProcessorTime - cpu;
         stop.Cancel();
         await sampler;
-        return new(watch.Elapsed.TotalMilliseconds, Math.Max(0, peak - baseline), GC.GetTotalAllocatedBytes(true) - allocated);
+        policy += " -> " + ResourceGovernor.Process.Policy.Reason;
+        return new(watch.Elapsed.TotalMilliseconds, cpu.TotalMilliseconds, Math.Max(0, peak - baseline), GC.GetTotalAllocatedBytes(true) - allocated, policy);
     }
 }
