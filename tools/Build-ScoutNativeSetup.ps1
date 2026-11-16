@@ -28,7 +28,7 @@ try {
         & dotnet publish $entry[0] --artifacts-path $artifacts -c Release -r win-x64 --self-contained $selfContained -p:ScoutNativeEnabled=false -p:EnableWindowsTargeting=true "-p:Version=$Version" -p:DebugType=None -o $entry[1]
         if ($LASTEXITCODE -ne 0) { throw ('FallÃ³ la publicaciÃ³n de '+$entry[0]) }
     }
-    & (Join-Path $PSScriptRoot 'Build-ScoutKeyBridge.ps1') -OutputDirectory (Join-Path $payload 'keyboard') -Version $Version
+    & (Join-Path $PSScriptRoot 'Build-ScoutKeyBridge.ps1') -OutputDirectory (Join-Path $payload 'keyboard') -Version $Version -ArtifactsPath (Join-Path $out 'keyboard-artifacts')
     if ($LASTEXITCODE -ne 0) { throw 'Fallo la integracion de teclado de Scout.' }
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'scout_identity.dll')
     Copy-Item -LiteralPath $NativeLibrary -Destination (Join-Path $payload 'ntfs-service/scout_identity.dll')
