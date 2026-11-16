@@ -72,7 +72,30 @@ static class RangeChecks
             check(details.Count > 0 && details.All(d => !d.StartsWith("SCAN", StringComparison.Ordinal)),
                 "Range: the predicate is answered from the path index (" + string.Join(" | ", details) + ")");
         }
+        UnchangedLookupSeeksIndex(check);
         return Task.CompletedTask;
+    }
+
+    // The sweep's per-file unchanged lookup must seek the path index of files
+    // instead of scanning the table once per observed file.
+    static void UnchangedLookupSeeksIndex(Action<bool, string> check)
+    {
+        using var fixture = new Fixture();
+        _ = new IndexStore(fixture.Database);
+        using var db = fixture.Raw();
+        using var plan = db.CreateCommand();
+        plan.CommandText = "EXPLAIN QUERY PLAN " + IndexStore.UnchangedMetadataSql;
+        foreach (var name in new[] { "$p", "$name", "$r" }) plan.Parameters.AddWithValue(name, "x");
+        foreach (var name in new[] { "$s", "$b" }) plan.Parameters.AddWithValue(name, 0L);
+        var details = new List<string>();
+        using (var reader = plan.ExecuteReader()) while (reader.Read()) details.Add(reader.GetString(3));
+        check(details.Count > 0 && details.All(d => !d.StartsWith("SCAN", StringComparison.Ordinal)),
+            "Range: the sweep's unchanged lookup seeks indexes (" + string.Join(" | ", details) + ")");
+        // Evidence for the report: the historical form without the NOCASE term.
+        plan.CommandText = "EXPLAIN QUERY PLAN " + IndexStore.UnchangedMetadataSql.Replace("f.path=$p AND f.path=$p COLLATE BINARY", "f.path=$p COLLATE BINARY");
+        var legacy = new List<string>();
+        using (var reader = plan.ExecuteReader()) while (reader.Read()) legacy.Add(reader.GetString(3));
+        Console.WriteLine("MEASURE historical unchanged lookup plan: " + string.Join(" | ", legacy));
     }
 
     static List<long> Select(SqliteConnection db, string sql, Action<SqliteCommand> bind)

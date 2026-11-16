@@ -416,6 +416,18 @@ public sealed partial class IndexStore
         finally{writer.Release();}
     }
 
+    // `f.path=$p COLLATE BINARY` alone cannot use the NOCASE path index, so every
+    // observed file scanned the whole files table (quadratic sweeps). The NOCASE
+    // equality is implied by the binary one and lets SQLite seek the index; the
+    // binary test still decides, so the selected row is unchanged.
+    internal const string UnchangedMetadataSql="""
+        SELECT i.native_id,i.created,v.native_serial FROM files f
+        JOIN catalog_location l ON l.path=f.path JOIN catalog_instance i ON i.id=l.file_id
+        LEFT JOIN catalog_volume v ON v.id=i.volume_id
+        WHERE f.path=$p AND f.path=$p COLLATE BINARY AND f.name=$name AND f.root=$r AND f.stamp=$s AND f.bytes=$b
+          AND l.availability='available' AND l.root=$r
+        """;
+
     // A file observation that differs from the catalogue and must be written.
     sealed record MetadataObservation(string Path,string Root,long Stamp,long Bytes,FileIdentity? Native);
 
@@ -431,13 +443,7 @@ public sealed partial class IndexStore
         using(var unchanged=db.CreateCommand())
         {
             unchanged.Transaction=tx;
-            unchanged.CommandText="""
-                SELECT i.native_id,i.created,v.native_serial FROM files f
-                JOIN catalog_location l ON l.path=f.path JOIN catalog_instance i ON i.id=l.file_id
-                LEFT JOIN catalog_volume v ON v.id=i.volume_id
-                WHERE f.path=$p COLLATE BINARY AND f.name=$name AND f.root=$r AND f.stamp=$s AND f.bytes=$b
-                  AND l.availability='available' AND l.root=$r
-                """;
+            unchanged.CommandText=UnchangedMetadataSql;
             unchanged.Parameters.AddWithValue("$p",path);unchanged.Parameters.AddWithValue("$name",System.IO.Path.GetFileName(path));
             unchanged.Parameters.AddWithValue("$r",root);unchanged.Parameters.AddWithValue("$s",stamp);unchanged.Parameters.AddWithValue("$b",bytes);
             using var row=unchanged.ExecuteReader();
