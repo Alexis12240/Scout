@@ -20,7 +20,7 @@ ni procesos de Scout en ejecución.
 dotnet build Scout.slnx -c Release
 ```
 
-`Scout.slnx` contiene los 85 proyectos en carpetas `src`, `tests` y `tools` y se
+`Scout.slnx` contiene los 86 proyectos en carpetas `src`, `tests` y `tools` y se
 abre en Visual Studio 2022 17.13+ o Rider. Compila todos.
 
 `Scout.Native.Checks` copia `native/scout_identity/target/release/scout_identity.dll`
@@ -55,6 +55,31 @@ y 2 × CS8602 en `IntegrationChecks.cs` de `Scout.PdfProcessor.Checks` y
   sus reglas son `suggestion`/`silent`: no generan avisos sobre el código denso
   existente. No hay `.gitattributes` para no renormalizar los archivos que hoy
   están en CRLF.
+
+## Textos de la interfaz
+
+Un solo mecanismo, por claves estables:
+
+- Cada texto es un campo de `Scout.Core.UiStrings` en `src/Scout.Core/UiStrings.cs`:
+  `S("Area.Nombre","texto es-MX","texto en-US")`. La clave no se muestra y no cambia;
+  el español y el inglés sólo viven en esa tabla.
+- C#: `UiText.Get(UiStrings.X)` o `UiText.Get(UiStrings.X,args)` (formato compuesto con la
+  cultura del idioma). Para que un control siga el cambio de idioma en vivo:
+  `UiText.Bind(control,propiedad,UiStrings.X)`. XAML: `{DynamicResource Ui.<clave>}`.
+  En `Scout.Core`: `ScoutLocalization.Text/Get(UiStrings.X,idioma)`.
+- Valores que se guardan o se intercambian como texto (tipo de resultado, modo de búsqueda,
+  grupo, categoría de comando, preferencias): constantes de `src/Scout.Core/UiIdentifiers.cs`
+  con su valor histórico en español. Nunca se traducen ni se renombran (están en
+  `settings.json`); el texto visible sale de su `Label`/`Display`.
+- Añadir un texto: una línea nueva en `UiStrings.cs` con ambos idiomas y usar el campo. Un
+  campo que no existe no compila; una clave XAML inexistente la detecta la suite.
+- Añadir un idioma: añadir el parámetro a `S`/`UiString`, la rama en
+  `ScoutLocalization.NormalizeLanguage`, `Text` y `DisplayName`, la opción de Preferencias
+  y el idioma en `languages` de la suite. El compilador señala cada texto sin traducir.
+- `tests/Scout.Localization.Checks` fija con `golden.tsv` (instantánea anterior a la
+  unificación: no se regenera) el texto de cada clave, etiqueta histórica y comando en cada
+  idioma, y comprueba completitud, marcadores de formato, recursos XAML, que no vuelvan las
+  búsquedas por texto español y que los identificadores guardados se lean igual.
 
 ## Ejecutar las pruebas
 
@@ -108,10 +133,10 @@ La tabla `$SuiteRules` de `tools/Run-ScoutChecks.ps1` recoge las excepciones;
 cualquier suite nueva en `tests/<Nombre>/<Nombre>.csproj` se descubre sola y se
 ejecuta sin argumentos.
 
-**Se ejecutan por defecto (57)**: Actions, Backend, Batch, Cache, Calculator,
+**Se ejecutan por defecto (58)**: Actions, Backend, Batch, Cache, Calculator,
 Catalog, Changes, Checks, Core01, Device, Distribution, DocumentInspection,
 Documents, Engine, Extraction, Filters, Hash, Health, Hybrid, IconCache,
-Identity (`--require-rust`), Index, Jobs, Llama (fixtures), Maintenance, Media,
+Identity (`--require-rust`), Index, Jobs, Llama (fixtures), Localization, Maintenance, Media,
 MediaExecution, MediaIsolation, MediaPlanning, Metadata, Native, NativePriority,
 Navigation (shell WPF sin mostrar ventanas), Observability, Orchestration,
 Pdf.Content, PdfProcessor, PdfTextCoordinator,
