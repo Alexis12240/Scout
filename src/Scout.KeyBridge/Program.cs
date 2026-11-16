@@ -40,7 +40,18 @@ internal static class Program
         }
         catch(Exception error)
         {
-            // No user profile or keyboard content is written by the auxiliary.
+            // Installer diagnostics use a new unpredictable file, never an
+            // overwrite of a caller-selected path. Runtime capture writes none.
+            if(args.SequenceEqual(new[]{"--install"})||args.SequenceEqual(new[]{"--remove"}))
+            {
+                try
+                {
+                    string path=Path.Combine(Path.GetTempPath(),"Scout-KeyBridge-Error-"+Guid.NewGuid().ToString("N")+".json");
+                    using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
+                    JsonSerializer.Serialize(file,new{AtUtc=DateTime.UtcNow,Operation=args[0],Error=error.ToString(),HResult=error.HResult});
+                }
+                catch(IOException){}catch(UnauthorizedAccessException){}
+            }
             Trace.TraceError("Scout key bridge: "+error.GetType().Name);return 1;
         }
     }
