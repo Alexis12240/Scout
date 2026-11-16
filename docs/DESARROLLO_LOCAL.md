@@ -1,0 +1,184 @@
+# Desarrollo local de Scout
+
+Cómo compilar, probar y mantener el repositorio en una máquina Windows sin CI.
+Nada de lo descrito aquí instala Scout, toca `%LOCALAPPDATA%\Scout`, servicios
+ni procesos de Scout en ejecución.
+
+## Requisitos
+
+- Windows 10/11 x64.
+- .NET SDK 10.0.402 o posterior dentro de 10.x (`global.json`, `rollForward: latestMinor`).
+- PowerShell 7 (`pwsh`) para el corredor.
+- Rust/Cargo con el toolchain `x86_64-pc-windows-msvc` y `rust-lld`: `Scout.Core`
+  compila `native/scout_identity` en Windows (`tools/Build-ScoutNative.ps1`,
+  `--offline --locked`). Sin Cargo, use `-p:ScoutNativeEnabled=false` (ver abajo).
+- Opcional: Python 3 en `PATH` para `Scout.Worker.Checks` y para `-IncludePython`.
+
+## Compilar
+
+```powershell
+dotnet build Scout.slnx -c Release
+```
+
+`Scout.slnx` contiene los 85 proyectos en carpetas `src`, `tests` y `tools` y se
+abre en Visual Studio 2022 17.13+ o Rider. Compila 84: `Scout.Navigation.Checks`
+aparece en la solución pero está marcado `<Build Project="false" />` porque **no
+compila en la base** (su stub de `MainWindow` no declara `UiText`,
+`ShowReleaseUpdates`, `StopKeyBridge` ni `StopLocalWindowsKey`, que ahora usa
+`src/Scout.App/InternalPages.cs`). Cuando se arregle la suite, basta con quitar esa
+línea de `Scout.slnx`.
+
+`Scout.Native.Checks` copia `native/scout_identity/target/release/scout_identity.dll`
+sin referenciar `Scout.Core`; la solución declara una `BuildDependency` para que
+la DLL exista antes. Con `-p:ScoutNativeEnabled=false` esa DLL debe existir de
+una compilación anterior o `Scout.Native.Checks` (y `tools/Scout.Maintenance`)
+fallan al copiarla.
+
+Resultado de referencia (SDK 10.0.402, compilación completa `--no-incremental`):
+0 errores y 5 avisos, todos en suites de prueba y previos a estos archivos:
+3 × CS0649 en `PreferencesWindow.cs` compilado dentro de `Scout.Preferences.Checks`
+y 2 × CS8602 en `IntegrationChecks.cs` de `Scout.PdfProcessor.Checks` y
+`Scout.Timeline.Checks`. Los proyectos de producto compilan con 0 avisos.
+
+### Ajustes comunes
+
+- `Directory.Build.props` solo fija `Deterministic=true`, que ya era el valor
+  efectivo. Versiones, nombres de ensamblado, salidas y publicación siguen en cada
+  `.csproj`; los binarios de producto salen idénticos byte a byte.
+- Modo estricto, desactivado por defecto:
+
+  ```powershell
+  dotnet build Scout.slnx -c Release -p:ScoutStrict=true
+  ```
+
+  Activa `AnalysisMode=Recommended`, `EnforceCodeStyleInBuild` y
+  `TreatWarningsAsErrors`. Hoy `Scout.Core` da ~150 errores con él (sobre todo
+  CA1305, CA1068, CA1310, CA1512, CA1822): sirve para medir y limpiar código nuevo,
+  no como requisito.
+- `.editorconfig` describe el estilo del código nuevo (Allman, una sentencia por
+  línea, espacios, `charset=utf-8`, LF como en la mayoría del repositorio). Todas
+  sus reglas son `suggestion`/`silent`: no generan avisos sobre el código denso
+  existente. No hay `.gitattributes` para no renormalizar los archivos que hoy
+  están en CRLF.
+
+## Ejecutar las pruebas
+
+```powershell
+pwsh tools/Run-ScoutChecks.ps1
+```
+
+El corredor compila `Scout.slnx` una vez (MSBuild construye `Scout.Core` una sola
+vez para todas las suites), compila aparte y en serie los proyectos excluidos de la
+solución, y ejecuta cada suite desde su binario con la raíz del repositorio como
+carpeta de trabajo. Las suites son programas de consola que imprimen `PASS <nombre>`
+y terminan con error en el primer fallo. Continúa tras un fallo, guarda un log por
+suite y `summary.json`, muestra una tabla (suite, tipo, estado, nº de PASS,
+duración) y sale con código 1 si algo falla o no compila. Un bloqueo en
+`.evaluation/checks/.runner.lock` impide dos corredores (y dos compilaciones) a la vez.
+
+| Parámetro | Efecto |
+| --- | --- |
+| `-Filter <patrón>` | Suites cuyo nombre coincide (`-like`; sin comodines, subcadena). |
+| `-BuildOnly` | Solo compila e informa qué compila. |
+| `-NoBuild` | Reutiliza la última compilación. |
+| `-IncludeDesktop` | Ejecuta también las suites que abren ventanas. |
+| `-IncludePython` | Ejecuta también `tests/test_*.py` (`unittest`). |
+| `-Configuration` | `Release` (por defecto) o `Debug`. |
+| `-StopOnFirstFailure` | No ejecuta más suites tras el primer fallo. |
+| `-LogDirectory <ruta>` | Por defecto `.evaluation/checks/<fecha>` (ignorado por git). |
+| `-TimeoutSeconds <n>` | Límite por suite (600 s por defecto); al agotarse se detiene solo el árbol lanzado. |
+
+Estados: `OK`, `FALLO`, `TIEMPO`, `NO COMPILA`, `OMITIDA`, `COMPILADA` (con `-BuildOnly`).
+
+Varias suites crean fixtures sintéticos en `.evaluation/` o en `%TEMP%` y los
+conservan para inspección; `.evaluation/` está en `.gitignore`.
+
+### Qué cubre cada modo
+
+- **Por defecto**: compilación completa y las suites sin interfaz que usan
+  fixtures sintéticos, incluidas las que en la validación portable de nube no se
+  ejecutaban en Windows real (`Scout.Core01.Checks`, `Scout.Native.Checks`,
+  `Scout.Identity.Checks --require-rust`, `Scout.Backend.Checks` completo con el
+  decodificador Rust y la sonda NTFS de solo lectura, OCR de Windows en
+  `Scout.Media.Checks`).
+- **`-IncludeDesktop`**: añade las suites WPF/Win32 que abren ventanas o
+  renderizan controles. Requiere sesión interactiva; mejor sin usar el equipo.
+- **No cubre**: biblioteca personal, modelos GGUF/llama-server, GPU, energía
+  física, elevación, instalación, NTFS/USN con privilegios, aceptación visual ni
+  recorridos con Scout instalado. Eso sigue siendo aceptación manual en Windows.
+
+## Suites por categoría
+
+La tabla `$SuiteRules` de `tools/Run-ScoutChecks.ps1` recoge las excepciones;
+cualquier suite nueva en `tests/<Nombre>/<Nombre>.csproj` se descubre sola y se
+ejecuta sin argumentos.
+
+**Se ejecutan por defecto (56)**: Actions, Backend, Batch, Cache, Calculator,
+Catalog, Changes, Checks, Core01, Device, Distribution, DocumentInspection,
+Documents, Engine, Extraction, Filters, Hash, Health, Hybrid, IconCache,
+Identity (`--require-rust`), Index, Jobs, Llama (fixtures), Maintenance, Media,
+MediaExecution, MediaIsolation, MediaPlanning, Metadata, Native, NativePriority,
+Observability, Orchestration, Pdf.Content, PdfProcessor, PdfTextCoordinator,
+Pipeline, Proof, QueryAffinity, Recovery, Relocation, Requirements, Retention,
+Retrieval, Scheduling, SearchCoordinator, Security, Setup, StartupRegistration,
+Storage, TextPlanning, Timeline, UiData, Updates y Worker (con la ruta de Python)
+— todas `Scout.<Nombre>.Checks`.
+
+**Escritorio, solo con `-IncludeDesktop` (10)**:
+
+| Suite | Motivo |
+| --- | --- |
+| Scout.ActionPanel.Checks | WPF: ventana para medir el panel de acciones. |
+| Scout.Html.Checks | WPF + WebView2: ventanas de vista previa. |
+| Scout.KeyBridge.Checks | Ventanas Win32 con los nombres del canal de activación de Scout. |
+| Scout.Layout.Checks | WPF: ventanas para medir el diseño. |
+| Scout.Material.Checks | WPF: ventanas con material de fondo. |
+| Scout.Navigation.Checks | WPF; hoy no compila (ver arriba). |
+| Scout.Pdf.Layout.Checks | WPF: vista PDF en ventana. |
+| Scout.Preferences.Checks | WPF: Preferencias; escribe capturas en `docs/qa-local-*` (ignorado). |
+| Scout.Setup.Ui.Checks | WPF: panel de instalación. |
+| Scout.Theme.Checks | WPF: ventanas por tema y color. |
+
+**Solo compilar (8)**: necesitan argumentos con datos o recursos externos, o no son suites.
+
+| Suite | Motivo |
+| --- | --- |
+| Scout.Backend.Benchmarks | Benchmark; exige ruta JSON de salida. |
+| Scout.KeyBridge.LauncherFixture | Fixture auxiliar. |
+| Scout.Migration.Checks | Copia de `index.sqlite` personal. |
+| Scout.Multimodal.Checks | Fixtures multimedia y `media-tools.json` del runtime. |
+| Scout.Pdf.Refresh.Checks | `--diagnose/--repair` sobre evaluación y modelo. |
+| Scout.Quality.Checks | `--evaluate` con datos personales y modelo. |
+| Scout.Section1.Checks | Hardware/energía real, llama-server y GGUF. |
+| Scout.Semantic.Checks | Python con el módulo semántico (ML); sin argumentos no comprueba nada. |
+
+**Manual, solo compilar (2)**: ejecutarlas puede interferir con el Scout del usuario.
+
+| Suite | Motivo |
+| --- | --- |
+| Scout.Hook.Checks | Instala un gancho de teclado global real. Con Scout cerrado: `dotnet run --project tests/Scout.Hook.Checks -c Release`. |
+| Scout.Startup.Checks | Arranca la app WPF completa con perfil aislado en `.evaluation/startup-*`. Con Scout cerrado: `dotnet run --project tests/Scout.Startup.Checks -c Release`. |
+
+Las variantes con argumentos de las suites ejecutables (`--benchmark`,
+`--native-windows`, `--live-*`, `--probe-live`, etc.) no las lanza el corredor;
+varias leen el perfil real y solo deben usarse a mano y con su guía propia.
+
+## Resultado de referencia
+
+Primera ejecución completa (16-11-2026, base `0aad2b6`, SDK 10.0.402, Windows 11
+sin elevación ni modo desarrollador): `pwsh tools/Run-ScoutChecks.ps1` tardó
+11 min 45 s (compilación incremental 24 s). 51 suites OK, 19 omitidas por
+categoría, 1 no compila y 5 fallan. Ninguno de estos fallos se debe a los archivos
+de compilación: se reproducen con `dotnet run` sin `Directory.Build.props`.
+
+| Suite | Causa observada |
+| --- | --- |
+| Scout.Navigation.Checks | No compila (stub desfasado frente a `InternalPages.cs`). |
+| Scout.DocumentInspection.Checks | `File.CreateSymbolicLink` exige privilegio de enlace simbólico (elevación o modo desarrollador). |
+| Scout.NativePriority.Checks | Igual: `CreateSymbolicLink` en `PreparationReceiptChecks.cs`. |
+| Scout.Extraction.Checks | Aserción: «empty repair preserves old body/version and records a retained attempt without a decoder error». |
+| Scout.Hash.Checks | Aserción: «corrupt checkpoint resets instead of certifying arbitrary hash state». |
+| Scout.Hybrid.Checks | Aserción: «maximum output capped at 100». |
+
+Con `-IncludePython`: 4 de 5 archivos OK; `test_real_corpus_tools` da 3 errores
+`PermissionError [WinError 32]` al borrar logs temporales aún abiertos en Windows.
