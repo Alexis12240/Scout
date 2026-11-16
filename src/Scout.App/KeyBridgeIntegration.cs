@@ -26,7 +26,7 @@ public partial class MainWindow
                 dynamic scheduler=Activator.CreateInstance(type)!;scheduler.Connect();
                 dynamic task=scheduler.GetFolder(@"\").GetTask(ScoutKeyBridgeProtocol.TaskName);task.Run(null);
             }
-            catch(COMException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}
+            catch(COMException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}catch(IOException){}
         }));
     }
     void CreateKeyBridgeTarget()

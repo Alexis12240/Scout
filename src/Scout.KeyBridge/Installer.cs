@@ -14,7 +14,12 @@ internal static class Installer
     static readonly XNamespace Ns="http://schemas.microsoft.com/windows/2004/02/mit/task";
     static string Entry=>@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Scout.Keyboard."+ScoutKeyBridgeProtocol.Scope(ScoutKeyBridgeProtocol.Sid);
     static dynamic Scheduler(){var type=Type.GetTypeFromProgID("Schedule.Service",true)!;dynamic service=Activator.CreateInstance(type)!;service.Connect();return service;}
-    static dynamic? Existing(dynamic folder){try{return folder.GetTask(ScoutKeyBridgeProtocol.TaskName);}catch(System.Runtime.InteropServices.COMException error)when(error.HResult==unchecked((int)0x80070002)){return null;}}
+    static dynamic? Existing(dynamic folder)
+    {
+        try{return folder.GetTask(ScoutKeyBridgeProtocol.TaskName);}
+        catch(FileNotFoundException){return null;}
+        catch(System.Runtime.InteropServices.COMException error)when(error.HResult==unchecked((int)0x80070002)){return null;}
+    }
     internal static bool Owned(string xml)
     {
         using var reader=System.Xml.XmlReader.Create(new StringReader(xml),new System.Xml.XmlReaderSettings{DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=131072});
