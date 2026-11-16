@@ -14,10 +14,15 @@ internal static class UiText
     {
         Language=ScoutLocalization.NormalizeLanguage(language);
         if(Application.Current is not {} app)return;
-        var spanish=ScoutLocalization.Strings("es-MX");
-        foreach(var entry in ScoutLocalization.Strings(Language)){app.Resources["Ui."+entry.Key]=entry.Value;app.Resources["Ui.Label."+spanish[entry.Key]]=TranslateLabel(spanish[entry.Key]);}
+        foreach(var entry in UiStrings.All){app.Resources["Ui."+entry.Key]=ScoutLocalization.Text(entry,Language);app.Resources["Ui.Label."+ScoutLocalization.Text(entry,"es-MX")]=TranslateLabel(ScoutLocalization.Text(entry,"es-MX"));}
         app.Resources["Ui.LabelConverter"]=new UiLabelConverter();
         Changed?.Invoke();
+    }
+    internal static string Get(UiString text,params object[] arguments)=>ScoutLocalization.Get(text,Language,arguments);
+    /// <summary>Binds <paramref name="property"/> to the live resource of <paramref name="text"/>, so it follows language changes.</summary>
+    internal static void Bind(FrameworkElement target,DependencyProperty property,UiString text)
+    {
+        string key="Ui."+text.Key;Application.Current.Resources[key]=Get(text);target.SetResourceReference(property,key);
     }
     internal static string Get(string key,params object[] arguments)=>ScoutLocalization.Get(key,Language,arguments);
     internal static string TranslateLabel(string label)=>ScoutLocalization.TranslateLabel(label,Language);
