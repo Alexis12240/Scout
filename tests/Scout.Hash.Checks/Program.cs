@@ -36,7 +36,9 @@ try
     using(var complete=new Probe(bytes))Check(new ResumableFileHashStore(dbPath).Advance(path,"scope",complete,()=>"r2",512) is {State:"complete",BytesRead:0}&&complete.FirstRead is null,"completed hash is reused only for the same revision token");
     using(var completeOnly=new Probe(bytes))Check(new ResumableFileHashStore(dbPath).Advance(path,"scope",completeOnly,()=>"r2",512,completedOnly:true) is {State:"complete",BytesRead:0}&&completeOnly.FirstRead is null,"completed-only publication uses the verified digest without rereading content");
     string corruptPath=Path.Combine(root,"corrupt");using(var stream=new MemoryStream(bytes,false))new ResumableFileHashStore(dbPath).Advance(corruptPath,"scope",stream,()=>"r1",512);
-    using(var db=new SqliteConnection("Data Source="+dbPath)){db.Open();using var c=db.CreateCommand();c.CommandText="UPDATE file_hash_checkpoint SET state=zeroblob(80) WHERE path=$path";c.Parameters.AddWithValue("$path",corruptPath);c.ExecuteNonQuery();}
+    // The store keeps Windows paths uppercased; the fixture must hit that row or it corrupts nothing.
+    string storedCorruptPath=OperatingSystem.IsWindows()?Path.GetFullPath(corruptPath).ToUpperInvariant():Path.GetFullPath(corruptPath);
+    using(var db=new SqliteConnection("Data Source="+dbPath)){db.Open();using var c=db.CreateCommand();c.CommandText="UPDATE file_hash_checkpoint SET state=zeroblob(80) WHERE path=$path";c.Parameters.AddWithValue("$path",storedCorruptPath);Check(c.ExecuteNonQuery()==1,"corrupt-checkpoint fixture overwrites the stored checkpoint row");}
     using(var corrupt=new Probe(bytes))Check(new ResumableFileHashStore(dbPath).Advance(corruptPath,"scope",corrupt,()=>"r1",512).Completed==512&&corrupt.FirstRead==0,"corrupt checkpoint resets instead of certifying arbitrary hash state");
     using(var cancel=new CancellationTokenSource())
     using(var interrupted=new Probe(bytes))
