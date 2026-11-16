@@ -7,7 +7,11 @@ using UglyToad.PdfPig.Writer;
 
 int checks = 0;
 void Check(bool pass, string name) { if (!pass) throw new Exception(name); checks++; Console.WriteLine("PASS " + name); }
-var root = Path.Combine(Path.GetTempPath(), "Scout-Extraction-Checks-" + Guid.NewGuid().ToString("N"));
+var workspace = Path.Combine(Path.GetTempPath(), "Scout-Extraction-Checks-" + Guid.NewGuid().ToString("N"));
+// The index store and its sidecars live beside the indexed corpus, as in production;
+// inside it, the sweep would try to extract its own locked SQLite files.
+var root = Path.Combine(workspace, "corpus");
+var indexDb = Path.Combine(workspace, "fixture.sqlite");
 Directory.CreateDirectory(root);
 string Write(string name, string content) { var path = Path.Combine(root, name); File.WriteAllText(path, content); return path; }
 try
@@ -76,7 +80,7 @@ try
     // Synthetic, explicitly fictional query regressions. No personal base/model is opened.
     var ignis = Write("ignis-note.htm", "<h1>Nota ficticia</h1><p>La contraseña de ignis está descrita en este ejemplo, sin credenciales reales.</p>");
     var library = Write("library.html", "<script>contraseña de ignis</script><p>Manual de biblioteca</p>");
-    var index = new IndexStore(Path.Combine(root, "fixture.sqlite"));
+    var index = new IndexStore(indexDb);
     await index.UpdatePathsAsync([pdfPath, html, ignis, library], [root]);
     await index.IndexAsync([root], null, CancellationToken.None);
     var lexical = index.SearchContent("contraseña de ignis");
@@ -84,7 +88,6 @@ try
     var merged = HybridSearch.Fuse("contraseña de ignis", lexical, index.SearchNames("contraseña de ignis"));
     Check(merged.First().Hit.Path == ignis && merged.First().Hit.Preview.Contains("ignis") && !merged.First().Hit.Preview.Contains("<p>"), "contraseña de ignis: fictional expected document first with readable evidence");
     Check(index.SearchContent("un error").Any(h => h.Path == pdfPath), "un error: PDF with independently positioned words enters content candidates");
-    var indexDb = Path.Combine(root, "fixture.sqlite");
     using (var db = new SqliteConnection("Data Source=" + indexDb))
     {
         db.Open(); using var seed = db.CreateCommand();
@@ -163,7 +166,7 @@ try
 finally
 {
     SqliteConnection.ClearAllPools();
-    string resolved = Path.GetFullPath(root), parent = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+    string resolved = Path.GetFullPath(workspace), parent = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
     if (Path.GetDirectoryName(resolved) == parent && Path.GetFileName(resolved).StartsWith("Scout-Extraction-Checks-", StringComparison.Ordinal)) Directory.Delete(resolved, true);
 }
 
