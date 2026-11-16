@@ -6,9 +6,10 @@ public sealed partial class IndexStore
     bool foldersAvailable;
     static bool HasFolderSchema(SqliteConnection db)
     {using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('catalog_folders','folder_search','catalog_folder_coverage')";return Convert.ToInt64(c.ExecuteScalar())==3;}
-    void InitializeFolders(SqliteConnection db)
+    // Runs inside the schema ladder's transaction (IndexStore.Schema.cs).
+    static void InitializeFolders(SqliteConnection db,SqliteTransaction tx)
     {
-        using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="""
+        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="""
             CREATE TABLE IF NOT EXISTS catalog_folders(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL,root TEXT NOT NULL,stamp INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS catalog_folders_root ON catalog_folders(root,path);
             CREATE TABLE IF NOT EXISTS catalog_folder_coverage(root TEXT PRIMARY KEY COLLATE NOCASE,complete INTEGER NOT NULL);
@@ -18,7 +19,7 @@ public sealed partial class IndexStore
             CREATE TRIGGER IF NOT EXISTS folders_au AFTER UPDATE OF name,path ON catalog_folders BEGIN
                 INSERT INTO folder_search(folder_search,rowid,name,path) VALUES('delete',old.id,old.name,old.path);
                 INSERT INTO folder_search(rowid,name,path) VALUES(new.id,new.name,new.path); END;
-            """;c.ExecuteNonQuery();tx.Commit();foldersAvailable=true;
+            """;c.ExecuteNonQuery();
     }
     public bool CanAccessDirectory(string path)
     {
@@ -28,7 +29,7 @@ public sealed partial class IndexStore
     }
     bool CanAccessDirectory(string path,string root)
     {
-        try{return !Excluded(path,root)&&(File.GetAttributes(path)&FileAttributes.Hidden)==0&&new ContentAccessPolicy(accessRoots??[root],ExcludedFolders).CheckDirectory(path).Allowed;}
+        try{return !Excluded(path,root)&&(File.GetAttributes(path)&FileAttributes.Hidden)==0&&AccessPolicy(root).CheckDirectory(path).Allowed;}
         catch(Exception error)when(error is IOException or UnauthorizedAccessException or ArgumentException){return false;}
     }
     bool IsObservedFolderCurrent(string path)
@@ -42,16 +43,59 @@ public sealed partial class IndexStore
     {if(!foldersAvailable)return false;using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);return c.ExecuteScalar() is not null;}
     bool WriteFolderMetadata(SqliteConnection db,string path,string root,CancellationToken token)
     {
-        if(!CanAccessDirectory(path,root))return false;
-        var info=new DirectoryInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)return false;
-        writer.Wait(token);try
+        var observation=ObserveFolderMetadata(db,null,path,root);
+        if(observation is null)return false;
+        writer.Wait(token);
+        try
         {
-            using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
-            // A folder replacing a file must not leave that path in extraction.
-            c.CommandText="UPDATE catalog_location SET availability='missing' WHERE path=$p AND availability!='missing'; DELETE FROM files WHERE path=$p; INSERT INTO catalog_folders(path,name,root,stamp) VALUES($p,$n,$r,$s) ON CONFLICT(path) DO UPDATE SET path=excluded.path,name=excluded.name,root=excluded.root,stamp=excluded.stamp WHERE catalog_folders.path!=excluded.path COLLATE BINARY OR catalog_folders.name!=excluded.name OR catalog_folders.root!=excluded.root OR catalog_folders.stamp!=excluded.stamp";
-            c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$n",info.Name);c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$s",info.LastWriteTimeUtc.Ticks);
-            bool changed=c.ExecuteNonQuery()>0;tx.Commit();return changed;
-        }finally{writer.Release();}
+            using var tx=db.BeginTransaction();
+            bool changed=ApplyFolderMetadata(db,tx,observation);
+            tx.Commit();
+            return changed;
+        }
+        finally{writer.Release();}
+    }
+
+    sealed record FolderObservation(string Path,string Name,string Root,long Stamp);
+
+    // Read-only half of a folder write; null when the folder is not admissible or
+    // when ApplyFolderMetadata would change nothing. The unchanged test mirrors
+    // the three statements exactly: no live location and no file row under the
+    // path (NOCASE, as the statements match), and a folder row that the upsert's
+    // WHERE clause would leave as it is. Skipping lets an unchanged sweep publish
+    // folders without taking the writer.
+    FolderObservation? ObserveFolderMetadata(SqliteConnection db,SqliteTransaction? tx,string path,string root)
+    {
+        if(!CanAccessDirectory(path,root))return null;
+        var info=new DirectoryInfo(path);
+        if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)return null;
+        var folder=new FolderObservation(path,info.Name,root,info.LastWriteTimeUtc.Ticks);
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        c.CommandText="""
+            SELECT NOT EXISTS(SELECT 1 FROM catalog_location WHERE path=$p AND availability!='missing')
+               AND NOT EXISTS(SELECT 1 FROM files WHERE path=$p)
+               AND EXISTS(SELECT 1 FROM catalog_folders WHERE path=$p AND path=$p COLLATE BINARY AND name=$n AND root=$r AND stamp=$s)
+            """;
+        c.Parameters.AddWithValue("$p",folder.Path);
+        c.Parameters.AddWithValue("$n",folder.Name);
+        c.Parameters.AddWithValue("$r",folder.Root);
+        c.Parameters.AddWithValue("$s",folder.Stamp);
+        return Convert.ToInt64(c.ExecuteScalar())==1?null:folder;
+    }
+
+    // The caller holds the writer and owns the transaction.
+    static bool ApplyFolderMetadata(SqliteConnection db,SqliteTransaction tx,FolderObservation folder)
+    {
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        // A folder replacing a file must not leave that path in extraction.
+        c.CommandText="UPDATE catalog_location SET availability='missing' WHERE path=$p AND availability!='missing'; DELETE FROM files WHERE path=$p; INSERT INTO catalog_folders(path,name,root,stamp) VALUES($p,$n,$r,$s) ON CONFLICT(path) DO UPDATE SET path=excluded.path,name=excluded.name,root=excluded.root,stamp=excluded.stamp WHERE catalog_folders.path!=excluded.path COLLATE BINARY OR catalog_folders.name!=excluded.name OR catalog_folders.root!=excluded.root OR catalog_folders.stamp!=excluded.stamp";
+        c.Parameters.AddWithValue("$p",folder.Path);
+        c.Parameters.AddWithValue("$n",folder.Name);
+        c.Parameters.AddWithValue("$r",folder.Root);
+        c.Parameters.AddWithValue("$s",folder.Stamp);
+        return c.ExecuteNonQuery()>0;
     }
     List<Hit> SearchFolderNames(string text,string? root,CancellationToken token,SearchQuery? filter,int limit=100)
     {
@@ -81,7 +125,7 @@ public sealed partial class IndexStore
         using var c=db.CreateCommand();c.CommandText="INSERT INTO catalog_folder_coverage VALUES($r,$c) ON CONFLICT(root) DO UPDATE SET complete=excluded.complete";
         c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$c",complete?1:0);c.ExecuteNonQuery();
     }
-    void PruneFolders(SqliteConnection db,string root,HashSet<string> seen,CancellationToken token)
+    void PruneFolders(SqliteConnection db,string root,SweepSeenSet seen,CancellationToken token)
     {
         string after="";
         while(true)

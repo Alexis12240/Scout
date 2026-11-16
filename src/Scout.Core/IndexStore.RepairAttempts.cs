@@ -2,9 +2,9 @@ using Microsoft.Data.Sqlite;
 namespace Scout.Core;
 public sealed partial class IndexStore
 {
-    static void InitializeRepairAttempts(SqliteConnection db)
+    static void InitializeRepairAttempts(SqliteConnection db,SqliteTransaction tx)
     {
-        using var c=db.CreateCommand();c.CommandText="CREATE TABLE IF NOT EXISTS catalog_repair_attempt(path TEXT COLLATE NOCASE PRIMARY KEY,stamp INTEGER NOT NULL,bytes INTEGER NOT NULL,epoch INTEGER NOT NULL,version INTEGER NOT NULL,reason TEXT NOT NULL)";c.ExecuteNonQuery();
+        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="CREATE TABLE IF NOT EXISTS catalog_repair_attempt(path TEXT COLLATE NOCASE PRIMARY KEY,stamp INTEGER NOT NULL,bytes INTEGER NOT NULL,epoch INTEGER NOT NULL,version INTEGER NOT NULL,reason TEXT NOT NULL)";c.ExecuteNonQuery();
     }
     void RetainEmptyRepair(SqliteConnection db,string path,long stamp,long bytes,int epoch,int version,string reason)
     {

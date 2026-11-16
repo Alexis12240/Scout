@@ -10,9 +10,9 @@ public sealed partial class IndexStore
     readonly IContentRevisionObserver? revisionObserver;
     volatile IntegrityRecoveryProgress integrityProgress=new(false,0,0,0,0,0);
     public IntegrityRecoveryProgress IntegrityRecovery=>integrityProgress;
-    static void InitializeIntegrityRecovery(SqliteConnection db)
+    static void InitializeIntegrityRecovery(SqliteConnection db,SqliteTransaction tx)
     {
-        using var c=db.CreateCommand();c.CommandText="""
+        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="""
             CREATE TABLE IF NOT EXISTS catalog_source_revision(path TEXT PRIMARY KEY COLLATE NOCASE,stamp INTEGER,bytes INTEGER,epoch INTEGER,token TEXT);
             CREATE TABLE IF NOT EXISTS catalog_integrity_recovery(root TEXT PRIMARY KEY COLLATE NOCASE,journal TEXT NOT NULL,generation INTEGER NOT NULL,last_path TEXT NOT NULL,state TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS catalog_integrity_history(path TEXT COLLATE NOCASE,epoch INTEGER,stamp INTEGER,bytes INTEGER,body TEXT,body_version INTEGER,PRIMARY KEY(path,epoch));

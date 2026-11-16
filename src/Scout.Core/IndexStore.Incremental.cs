@@ -40,8 +40,11 @@ public sealed partial class IndexStore
                             }
                             else if(!Directory.Exists(path)&&Directory.Exists(root)&&ConfirmedMissing(path))
                             {
-                                using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT (SELECT count(*) FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE)+(SELECT count(*) FROM catalog_folders WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE)";
-                                c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+Path.DirectorySeparatorChar);confirmed=Convert.ToInt64(c.ExecuteScalar())==0;
+                                using var db=Open();
+                                using var c=db.CreateCommand();
+                                c.CommandText=$"SELECT EXISTS(SELECT 1 FROM files WHERE {CatalogPathRange.Predicate("path")}) OR EXISTS(SELECT 1 FROM catalog_folders WHERE {CatalogPathRange.Predicate("path")})";
+                                CatalogPathRange.Bind(c,path);
+                                confirmed=Convert.ToInt64(c.ExecuteScalar())==0;
                             }
                         }
                     }

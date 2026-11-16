@@ -7,21 +7,23 @@ public sealed partial class IndexStore
     // Character counts preserve SQLite code-point/NUL semantics. Text eligibility
     // excludes all .NET Unicode whitespace, including newline-only documents.
     // Only the one-time upgrade reads bodies; steady-state queries use metadata.
-    static void EnsureBodyMetadata(SqliteConnection db)
+    internal const string BodyWhitespace="char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
+    // Runs inside the schema ladder's transaction (IndexStore.Schema.cs).
+    static void EnsureBodyMetadata(SqliteConnection db,SqliteTransaction tx)
     {
         var columns=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using(var c=db.CreateCommand())
         {
-            c.CommandText="PRAGMA table_info(files)";
+            c.Transaction=tx;c.CommandText="PRAGMA table_info(files)";
             using var r=c.ExecuteReader();while(r.Read())columns.Add(r.GetString(1));
         }
         // A built-in SQL expression also works for external SQL writers; no custom
         // connection function is required by the metadata triggers.
-        const string whitespace="char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
+        const string whitespace=BodyWhitespace;
         string hasText="CASE WHEN length(trim(body,"+whitespace+"))>0 THEN 1 ELSE 0 END";
         bool upgrade;
-        using(var check=db.CreateCommand()){check.CommandText="SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_body_metadata_ai'";upgrade=!(check.ExecuteScalar() as string??"").Contains(whitespace,StringComparison.Ordinal);}
-        using var tx=db.BeginTransaction();using var migration=db.CreateCommand();migration.Transaction=tx;
+        using(var check=db.CreateCommand()){check.Transaction=tx;check.CommandText="SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_body_metadata_ai'";upgrade=!(check.ExecuteScalar() as string??"").Contains(whitespace,StringComparison.Ordinal);}
+        using var migration=db.CreateCommand();migration.Transaction=tx;
         bool backfill=!columns.Contains("body_chars")||!columns.Contains("body_has_text");
         if(!columns.Contains("body_chars")){migration.CommandText="ALTER TABLE files ADD COLUMN body_chars INTEGER NOT NULL DEFAULT 0";migration.ExecuteNonQuery();}
         if(!columns.Contains("body_has_text")){migration.CommandText="ALTER TABLE files ADD COLUMN body_has_text INTEGER NOT NULL DEFAULT 0";migration.ExecuteNonQuery();}
@@ -46,6 +48,6 @@ public sealed partial class IndexStore
             END;
             CREATE INDEX IF NOT EXISTS files_body_metadata ON files(root,name,path,stamp,bytes,body_chars,body_version,content_epoch,body_stamp) WHERE body_has_text=1;
             """;
-        migration.ExecuteNonQuery();tx.Commit();
+        migration.ExecuteNonQuery();
     }
 }
