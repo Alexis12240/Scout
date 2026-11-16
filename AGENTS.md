@@ -7,10 +7,11 @@ mejoras de uso diario y la integración real del panel de instalación del ZIP v
 Estas instrucciones sustituyen las restricciones históricas de un solo agente y
 el aplazamiento de instalación. No rehacer el proyecto desde una entrega antigua.
 
-La candidata 0.12.0-integration-20261027 ya se entregó y el usuario mostró en
-Windows el panel finalizado y el comando Device Manager entre los resultados.
-Las capturas no acreditan aún MFT/USN operativo, ejecución del comando, rendimiento
-en reposo o aceptación completa del PDF. Esa comprobación continúa en Windows.
+La versión vigente es 0.13.12-alpha.20261116, instalada y publicada en el canal
+Preview. Su estado y pendientes están en RETOMAR_EN_CODEX.md. Siguen sin acreditar
+MFT/USN operativo de extremo a extremo, rendimiento en reposo, reinicio completo
+y la aceptación completa del PDF. Esa comprobación continúa en Windows.
+El material anterior a la línea 0.13 está en `historico/` y no es fuente de verdad.
 
 Las actualizaciones de releases siguen en fase conceptual: no implementar un
 actualizador automático. Conservar índices, modelos, preferencias y originales.
