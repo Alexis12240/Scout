@@ -1,0 +1,1 @@
+25 comprobaciones del instalador aprobadas. WPF nativo pendiente de verificar en Windows.

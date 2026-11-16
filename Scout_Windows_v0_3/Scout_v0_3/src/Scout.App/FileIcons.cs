@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+namespace Scout;
+internal static class FileIcons
+{
+    static readonly ConcurrentDictionary<string,Task<ImageSource?>> cache=new(StringComparer.OrdinalIgnoreCase);
+    static readonly SemaphoreSlim workers=new(2);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct ShellInfo
+    {public IntPtr Icon;public int Index;public uint Attributes;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string Name;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=80)]public string Type;}
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern IntPtr SHGetFileInfo(string path,uint attributes,out ShellInfo info,uint size,uint flags);
+    [DllImport("shell32.dll",EntryPoint="#727",PreserveSig=true)]static extern int SHGetImageList(int size,ref Guid iid,[MarshalAs(UnmanagedType.Interface)]out IImageList images);
+    [ComImport,Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]interface IImageList
+    {
+        [PreserveSig]int Add(IntPtr image,IntPtr mask,out int index);
+        [PreserveSig]int ReplaceIcon(int index,IntPtr icon,out int result);
+        [PreserveSig]int SetOverlayImage(int image,int overlay);
+        [PreserveSig]int Replace(int index,IntPtr image,IntPtr mask);
+        [PreserveSig]int AddMasked(IntPtr image,uint color,out int index);
+        [PreserveSig]int Draw(IntPtr parameters);
+        [PreserveSig]int Remove(int index);
+        [PreserveSig]int GetIcon(int index,uint flags,out IntPtr icon);
+    }
+    internal static Task<ImageSource?> GetAsync(string path)
+    {
+        var special=System.IO.Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".exe" or ".ico";
+        var key=special ? path : System.IO.Path.GetExtension(path);
+        if(cache.Count>1500 && !cache.ContainsKey(key))return Task.FromResult<ImageSource?>(null);
+        return cache.GetOrAdd(key,_=>Task.Run(async()=>{await workers.WaitAsync();try{return Read(path);}finally{workers.Release();}}));
+    }
+    static ImageSource? Read(string path)
+    {
+        IntPtr icon=IntPtr.Zero;IImageList? images=null;
+        try
+        {
+            // Image list returns the base icon, without the .lnk shortcut badge.
+            if(SHGetFileInfo(path,0,out var info,(uint)Marshal.SizeOf<ShellInfo>(),0x4000)==IntPtr.Zero)return null;
+            var iid=typeof(IImageList).GUID;
+            if(SHGetImageList(2,ref iid,out images)!=0 || images.GetIcon(info.Index,1,out icon)!=0 || icon==IntPtr.Zero)return null;
+            var bitmap=Imaging.CreateBitmapSourceFromHIcon(icon,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());bitmap.Freeze();return bitmap;
+        }
+        catch{return null;}
+        finally{if(icon!=IntPtr.Zero)Native.DestroyIcon(icon);if(images is not null)Marshal.ReleaseComObject(images);}
+    }
+}

@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Scout.Core;
+namespace Scout;
+public partial class MainWindow : Window
+{
+    readonly ScoutSettings settings;
+    readonly IndexStore store;
+    readonly DispatcherTimer searchTimer=new(){Interval=TimeSpan.FromMilliseconds(160)};
+    readonly DispatcherTimer updateTimer=new(){Interval=TimeSpan.FromSeconds(5)};
+    readonly DispatcherTimer toastTimer=new(){Interval=TimeSpan.FromSeconds(7)};
+    readonly List<FileSystemWatcher> watchers=[];
+    readonly System.Windows.Forms.NotifyIcon tray;
+    readonly System.Drawing.Icon trayIcon;
+    List<Hit> apps=[];
+    CancellationTokenSource? indexing;
+    string mode="Todo";
+    long searchRevision;
+    string lastQueryKey="";
+    bool exiting,indexingBusy,paused,hotkeyAvailable=true,webVisible;
+    int dirty,indexCount;
+    DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow;
+    HwndSource? source;
+    WindowTarget previous;
+    WebView2? browser;
+    Task? browserInitialization;
+    double compactWidth=750,compactHeight=510;
+    public MainWindow()
+    {
+        previous=Native.Capture();
+        settings=ScoutSettings.Load();
+        store=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"));
+        indexCount=store.Count();InitializeComponent();
+        using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
+        var menu=new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Abrir Scout",null,(_,_)=>Dispatcher.Invoke(ShowScout));
+        menu.Items.Add("Salir",null,(_,_)=>Dispatcher.Invoke(ExitScout));
+        tray=new(){Text="Scout · Ctrl+Alt+Espacio",Icon=trayIcon,Visible=true,ContextMenuStrip=menu};
+        tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowScout);
+        searchTimer.Tick+=async(_,_)=>{searchTimer.Stop();await RefreshResults();};
+        toastTimer.Tick+=(_,_)=>{toastTimer.Stop();Toast.Visibility=Visibility.Collapsed;};
+        updateTimer.Tick+=async(_,_)=>
+        {
+            if(!paused && !indexingBusy && ((Volatile.Read(ref dirty)!=0 && DateTime.UtcNow-changedAt>TimeSpan.FromSeconds(3)) || DateTime.UtcNow-lastScan>TimeSpan.FromMinutes(5)))await IndexNow();
+        };
+        SourceInitialized+=(_,_)=>
+        {
+            source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);
+            hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4003,0x20);UpdateStatus();
+        };
+        Loaded+=async(_,_)=>
+        {
+            ModeChoice.SelectedIndex=0;UpdateRoots();ResetWatchers();updateTimer.Start();
+            apps=await Task.Run(Launcher.Apps);await RefreshResults();QueryBox.Focus();
+            if(settings.Roots.Count>0)await IndexNow();
+        };
+        Closing+=(_,e)=>{if(!exiting){e.Cancel=true;Hide();}};
+    }
+    void ShowScout()
+    {
+        var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
+        Show();WindowState=WindowState.Normal;Activate();
+        if(webVisible)ReturnToLauncher();QueryBox.Focus();QueryBox.SelectAll();
+    }
+    IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
+    {if(message==0x0312 && wParam.ToInt32()==1){if(IsVisible && IsActive)Hide();else ShowScout();handled=true;}return IntPtr.Zero;}
+    void ExitScout()
+    {
+        exiting=true;indexing?.Cancel();searchTimer.Stop();updateTimer.Stop();toastTimer.Stop();
+        foreach(var watcher in watchers)watcher.Dispose();
+        if(source is not null){Native.UnregisterHotKey(source.Handle,1);source.RemoveHook(Hook);}
+        tray.Dispose();trayIcon.Dispose();browser?.Dispose();Application.Current.Shutdown();
+    }
+    void Header_Drag(object sender,MouseButtonEventArgs e)
+    {if(e.OriginalSource is Image && e.LeftButton==MouseButtonState.Pressed)DragMove();}
+    void Hide_Click(object sender,RoutedEventArgs e)=>Hide();
+    void UpdateRoots()
+    {RootFilter.Items.Clear();RootFilter.Items.Add("Todas las carpetas");foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
+    void Query_Changed(object sender,TextChangedEventArgs e)
+    {if(Placeholder is null)return;Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;ScheduleSearch();}
+    void ScheduleSearch(){searchRevision++;searchTimer.Stop();searchTimer.Start();}
+    void Root_Changed(object sender,SelectionChangedEventArgs e){if(IsLoaded)ScheduleSearch();}
+    async void Mode_Changed(object sender,SelectionChangedEventArgs e)
+    {
+        if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
+        mode=item.Content.ToString()??"Todo";
+        FilterBar.Visibility=mode=="Archivos" ? Visibility.Visible : Visibility.Collapsed;
+        if(webVisible)ReturnToLauncher();searchRevision++;await RefreshResults();QueryBox.Focus();
+    }
+    async Task RefreshResults()
+    {
+        var revision=++searchRevision;var query=QueryBox.Text.Trim();var selectedMode=mode;
+        if(query.StartsWith("web:",StringComparison.OrdinalIgnoreCase)){selectedMode="Internet";query=query[4..].Trim();}
+        var hits=new List<ResultItem>();
+        int Uses(string key)=>settings.UseCounts.GetValueOrDefault(key);
+        if(selectedMode=="Internet")
+        {
+            var url=query.Length==0 ? "https://www.google.com/" : Queries.Google(query);
+            hits.Add(new(new(query.Length==0 ? "Abrir Google" : "Buscar «"+query+"» en Google",url,"Internet","","Web"),"Internet"));
+        }
+        else
+        {
+            if(selectedMode is "Todo" or "Apps")
+            {
+                int Score(Hit h)
+                {
+                    var score=Ranking.Score(h.Title,query,Uses(h.Path));
+                    if(query.Length==0 && new[]{"chatgpt","matlab","arduino","notepad","bloc de notas","visual studio code"}.Any(n=>Ranking.Normalize(h.Title).StartsWith(n)))score+=150;
+                    if(query.Length==0 && settings.RecentPaths.Contains(h.Path))score+=250;
+                    return score;
+                }
+                hits.AddRange(apps.Select(h=>(Hit:h,Score:Score(h))).Where(x=>x.Score!=int.MinValue)
+                    .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(selectedMode=="Apps" ? 60 : query.Length==0 ? 7 : 10)
+                    .Select(x=>new ResultItem(x.Hit,query.Length==0 ? "Sugerencias" : "Aplicaciones")));
+            }
+            if(selectedMode is "Todo" or "Sistema")
+            {
+                var commands=CommandCatalog.All.Select(c=>(Command:c,Score:Ranking.Score(c.Title,query,Uses("cmd:"+c.Id),c.Aliases)))
+                    .Where(x=>x.Score!=int.MinValue).OrderByDescending(x=>x.Score).ThenBy(x=>x.Command.Title);
+                IEnumerable<CommandSpec> selected=commands.Select(x=>x.Command);
+                if(selectedMode=="Todo" && query.Length==0)
+                    selected=new[]{"restart","lock","desktop","play-pause","scout-folders"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id));
+                else if(selectedMode=="Todo")selected=selected.Take(8);
+                hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,"Sistema"),selectedMode=="Sistema" ? c.Category : "Comandos",c)));
+            }
+            if((selectedMode is "Todo" or "Archivos") && query.Length>0)
+            {
+                var root=RootFilter.SelectedIndex>0 ? RootFilter.SelectedItem as string : null;
+                try
+                {
+                    var files=await Task.Run(()=>store.Search(query,root));
+                    if(revision!=searchRevision)return;
+                    hits.AddRange(files.Take(selectedMode=="Todo" ? 16 : 80).Select(h=>new ResultItem(h,"Archivos")));
+                }
+                catch(Exception ex){Notify("Error de búsqueda: "+ex.Message);}
+            }
+            if(selectedMode=="Todo" && query.Length>0)hits.Add(new(new("Buscar «"+query+"» en Google",Queries.Google(query),"Internet","","Web"),"Internet"));
+        }
+        if(revision!=searchRevision || exiting)return;
+        var queryKey=selectedMode+"|"+RootFilter.SelectedIndex+"|"+query;
+        var prior=queryKey==lastQueryKey ? Results.SelectedItem as ResultItem : null;lastQueryKey=queryKey;
+        var view=new ListCollectionView(hits);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
+        Results.ItemsSource=view;
+        if(hits.Count>0){var index=hits.FindIndex(h=>h.Hit.Path==prior?.Hit.Path);Results.SelectedIndex=index>=0 ? index : 0;}
+        EmptyState.Visibility=hits.Count==0 ? Visibility.Visible : Visibility.Collapsed;UpdateStatus();
+    }
+    void Result_Changed(object sender,SelectionChangedEventArgs e)
+    {
+        if(OpenButton is null)return;
+        var item=Results.SelectedItem as ResultItem;
+        OpenButton.Content=item?.Command is not null ? "Ejecutar  ↵" : item?.Hit.Kind=="Web" ? "Buscar  ↵" : "Abrir  ↵";
+        OpenButton.IsEnabled=item is not null;UpdateStatus();
+    }
+    void UpdateStatus()
+    {
+        if(Status is null)return;
+        Status.Text=webVisible ? "Internet integrado" : indexingBusy ? "Actualizando índice…" : paused ? "Indexación pausada" : $"{indexCount:N0} archivos · {(hotkeyAvailable ? "Ctrl Alt Espacio" : "Atajo ocupado: usa la bandeja")}";
+    }
+    void Notify(string message)
+    {Toast.Text=message;Toast.Visibility=Visibility.Visible;toastTimer.Stop();toastTimer.Start();}
+    async Task IndexNow()
+    {
+        if(indexingBusy || exiting)return;
+        indexingBusy=true;Interlocked.Exchange(ref dirty,0);indexing=new();var token=indexing.Token;UpdateStatus();
+        try
+        {
+            await store.IndexAsync(settings.Roots.ToArray(),new Progress<IndexProgress>(p=>{if(!exiting)Status.Text=$"Índice · {p.Scanned:N0} revisados · {p.Updated:N0} nuevos/cambios · {p.Errors} omitidos";}),token);
+            lastScan=DateTime.UtcNow;indexCount=store.Count();
+        }
+        catch(OperationCanceledException){lastScan=DateTime.UtcNow;Notify("Indexación pausada. Tus resultados ya guardados siguen disponibles.");}
+        catch(Exception ex){Notify("No se pudo actualizar: "+ex.Message);}
+        finally{indexingBusy=false;indexing.Dispose();indexing=null;}
+        if(!exiting)await RefreshResults();
+    }
+    void ResetWatchers()
+    {
+        foreach(var watcher in watchers)watcher.Dispose();watchers.Clear();
+        foreach(var root in settings.Roots.Where(Directory.Exists))
+        {
+            try
+            {
+                var watcher=new FileSystemWatcher(root){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Size};
+                void Changed()=>Dispatcher.BeginInvoke(new Action(()=>{changedAt=DateTime.UtcNow;Interlocked.Exchange(ref dirty,1);}));
+                watcher.Changed+=(_,_)=>Changed();watcher.Created+=(_,_)=>Changed();watcher.Deleted+=(_,_)=>Changed();watcher.Renamed+=(_,_)=>Changed();watcher.Error+=(_,_)=>Changed();
+                watcher.EnableRaisingEvents=true;watchers.Add(watcher);
+            }
+            catch(Exception ex){Notify("No se pudo vigilar la carpeta: "+ex.Message);}
+        }
+    }
+    async Task ChooseFolders()
+    {
+        if(indexingBusy){Notify("Pausa la indexación y espera a que termine antes de cambiar carpetas.");return;}
+        var dialog=new FoldersWindow(settings.Roots){Owner=this};
+        if(dialog.ShowDialog()==true){paused=false;settings.Roots=dialog.Roots;settings.Save();UpdateRoots();ResetWatchers();await IndexNow();}
+    }
+    void Remember(ResultItem item)
+    {
+        if(item.Hit.Kind=="Web")return; // Web queries are not added to the launcher history.
+        var key=item.Hit.Path;settings.UseCounts[key]=Math.Min(1000,settings.UseCounts.GetValueOrDefault(key)+1);
+        settings.RecentPaths.Remove(key);settings.RecentPaths.Insert(0,key);settings.RecentPaths=settings.RecentPaths.Take(50).ToList();
+        try{settings.Save();}catch(Exception ex){Notify("No se pudo guardar el uso reciente: "+ex.Message);}
+    }
+    async Task ExecuteSelected()
+    {
+        if(Results.SelectedItem is not ResultItem item)return;
+        try
+        {
+            if(item.Hit.Kind=="Web"){await Navigate(item.Hit.Path);return;}
+            if(item.Command is { } command)
+            {
+                switch(command.Id)
+                {
+                    case "scout-folders":await ChooseFolders();return;
+                    case "scout-index":paused=false;await IndexNow();return;
+                    case "scout-pause":paused=true;indexing?.Cancel();UpdateStatus();return;
+                    case "scout-exit":if(MessageBox.Show(this,"¿Salir de Scout?","Scout",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)ExitScout();return;
+                }
+                var message=await SystemActions.Execute(command,this,previous);
+                if(message is not null){Remember(item);Notify(message);}
+                return;
+            }
+            Launcher.Open(item.Hit.Path);Remember(item);Hide();
+        }
+        catch(Exception ex){MessageBox.Show(this,ex.Message,"Scout");}
+    }
+    async void Open_Click(object sender,RoutedEventArgs e)=>await ExecuteSelected();
+    async void Results_Open(object sender,MouseButtonEventArgs e)=>await ExecuteSelected();
+    void Actions_Click(object sender,RoutedEventArgs e)=>ShowActions(false);
+    void Settings_Click(object sender,RoutedEventArgs e)=>ShowActions(true);
+    void ShowActions(bool settingsOnly)
+    {
+        var menu=new ContextMenu();
+        void Add(string title,Action action){var item=new MenuItem{Header=title};item.Click+=(_,_)=>action();menu.Items.Add(item);}
+        if(!settingsOnly && !webVisible && Results.SelectedItem is ResultItem result)
+        {
+            Add("Abrir / ejecutar  ↵",async()=>await ExecuteSelected());
+            if(result.Hit.Kind is "App" or "Archivo" or "Carpeta")
+            {
+                Add("Mostrar ubicación",()=>{try{Launcher.Reveal(result.Hit.Path);}catch(Exception ex){Notify(ex.Message);}});
+                Add("Copiar ruta",()=>{try{Clipboard.SetText(result.Hit.Path);Notify("Ruta copiada.");}catch(Exception ex){Notify(ex.Message);}});
+            }
+            menu.Items.Add(new Separator());
+        }
+        Add("Carpetas de proyectos",async()=>await ChooseFolders());
+        Add(indexingBusy ? "Actualizando índice…" : "Actualizar índice",async()=>{paused=false;await IndexNow();});
+        Add(paused ? "Reanudar indexación" : "Pausar indexación",async()=>{if(paused){paused=false;await IndexNow();}else{paused=true;indexing?.Cancel();UpdateStatus();}});
+        Add("Actualizar lista de apps",async()=>{apps=await Task.Run(Launcher.Apps);await RefreshResults();Notify("Lista de aplicaciones actualizada.");});
+        Add("Acerca de Scout 0.2",()=>MessageBox.Show(this,"Scout 0.2\nLanzador, búsqueda por texto y Google integrado.\nSin búsqueda semántica EmbeddingGemma todavía.\nGoogle puede bloquear el acceso a cuentas en el visor. Usa Mi navegador para esa sesión.","Scout"));
+        Add("Salir de Scout",ExitScout);
+        menu.PlacementTarget=settingsOnly ? ModeChoice : ActionsButton;menu.IsOpen=true;
+    }
+    async void Window_KeyDown(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.Escape){e.Handled=true;if(webVisible)ReturnToLauncher();else Hide();return;}
+        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions(false);return;}
+        if(webVisible)
+        {
+            if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin){e.Handled=true;var text=QueryBox.Text.Trim();if(text.StartsWith("web:",StringComparison.OrdinalIgnoreCase))text=text[4..].Trim();await Navigate(text.Length==0 ? "https://www.google.com/" : Queries.Google(text));}
+            else if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.L){e.Handled=true;Address.Focus();Address.SelectAll();}
+            return;
+        }
+        if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;searchTimer.Stop();await RefreshResults();await ExecuteSelected();}
+        else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
+        {var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
+    }
+    void ReturnToLauncher()
+    {
+        if(!webVisible)return;
+        webVisible=false;BrowserPanel.Visibility=Visibility.Collapsed;LauncherPanel.Visibility=Visibility.Visible;
+        OpenButton.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Visible;Title="Scout";
+        Width=Math.Min(compactWidth,SystemParameters.WorkArea.Width);Height=Math.Min(compactHeight,SystemParameters.WorkArea.Height);
+        ClampWindow();QueryBox.Focus();UpdateStatus();
+    }
+    void ClampWindow()
+    {var area=SystemParameters.WorkArea;Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));}
+    async Task EnsureBrowser()
+    {
+        browser=new WebView2{DefaultBackgroundColor=System.Drawing.Color.FromArgb(32,32,34)};BrowserHost.Children.Add(browser);
+        var environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
+        await browser.EnsureCoreWebView2Async(environment);
+        browser.CoreWebView2.Settings.AreHostObjectsAllowed=false;browser.CoreWebView2.Settings.IsWebMessageEnabled=false;
+        browser.CoreWebView2.SourceChanged+=(_,_)=>Address.Text=browser.Source?.ToString()??"";
+        browser.CoreWebView2.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+browser.CoreWebView2.DocumentTitle;};
+        browser.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text="Enlace externo bloqueado. Usa Mi navegador si necesitas abrir otra aplicación.";}};
+        browser.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))browser.CoreWebView2.Navigate(e.Uri);};
+        browser.CoreWebView2.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? "Google integrado · El acceso a tu cuenta requiere tu navegador habitual." : "No se pudo cargar la página: "+e.WebErrorStatus;
+        browser.CoreWebView2.FaviconChanged+=async(_,_)=>
+        {
+            try{using var stream=await browser.CoreWebView2.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
+        };
+        browser.PreviewKeyDown+=(_,e)=>
+        {if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();}};
+    }
+    async Task Navigate(string url)
+    {
+        if(!Queries.IsWeb(url))return;
+        if(!webVisible){compactWidth=Width;compactHeight=Height;Width=Math.Min(1050,SystemParameters.WorkArea.Width);Height=Math.Min(730,SystemParameters.WorkArea.Height);}
+        webVisible=true;LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;UpdateStatus();ClampWindow();
+        try{browserInitialization??=EnsureBrowser();await browserInitialization;if(!exiting)browser!.CoreWebView2.Navigate(url);}
+        catch(Exception ex){browserInitialization=null;browser?.Dispose();BrowserHost.Children.Clear();browser=null;WebStatus.Text="No se pudo iniciar WebView2: "+ex.Message;}
+    }
+    void Browser_Return(object sender,RoutedEventArgs e)=>ReturnToLauncher();
+    void Browser_Back(object sender,RoutedEventArgs e){if(browser?.CanGoBack==true)browser.GoBack();else ReturnToLauncher();}
+    void Browser_Reload(object sender,RoutedEventArgs e){if(browser?.CoreWebView2 is not null)browser.Reload();}
+    void Browser_External(object sender,RoutedEventArgs e)
+    {try{if(Queries.IsWeb(Address.Text))Launcher.Open(Address.Text);}catch(Exception ex){WebStatus.Text=ex.Message;}}
+    async void Address_KeyDown(object sender,KeyEventArgs e)
+    {if(e.Key==Key.Enter){e.Handled=true;var text=Address.Text.Trim();await Navigate(Queries.IsWeb(text) ? text : Queries.Google(text));}}
+}

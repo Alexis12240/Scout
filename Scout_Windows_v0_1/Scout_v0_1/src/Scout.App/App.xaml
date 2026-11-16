@@ -1,0 +1,7 @@
+<Application x:Class="Scout.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnExplicitShutdown">
+<Application.Resources>
+ <SolidColorBrush x:Key="Ink" Color="#EDF2F7"/>
+ <Style TargetType="Window"><Setter Property="Background" Value="#11151C"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FontFamily" Value="Segoe UI"/></Style>
+ <Style TargetType="Button"><Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="12,8"/><Setter Property="Background" Value="#273446"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/></Style>
+ <Style TargetType="TextBox"><Setter Property="Padding" Value="10"/><Setter Property="Background" Value="#1D2531"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="CaretBrush" Value="White"/><Setter Property="BorderBrush" Value="#34445A"/></Style>
+</Application.Resources></Application>

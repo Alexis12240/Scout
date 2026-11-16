@@ -1,0 +1,293 @@
+<Project>
+  <PropertyGroup>
+    <AssemblyName>Scout</AssemblyName>
+    <IntermediateOutputPath>obj/Release/net10.0-windows10.0.19041.0/win-x64/</IntermediateOutputPath>
+    <BaseIntermediateOutputPath>obj/</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/</MSBuildProjectExtensionsPath>
+    <_TargetAssemblyProjectName>Scout.App</_TargetAssemblyProjectName>
+    <RootNamespace>Scout.App</RootNamespace>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>0.10.0</Version>
+    <ApplicationIcon>Assets/scout.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Scout.Core/Scout.Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="System.Management" Version="10.0.13" />
+  </ItemGroup>
+  <ItemGroup>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../semantic/embedding_worker.py" Link="semantic/embedding_worker.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../semantic/model-lock.json" Link="semantic/model-lock.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/Accessibility.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/Microsoft.CSharp.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.data.sqlite.core/10.0.13/lib/net8.0/Microsoft.Data.Sqlite.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/Microsoft.VisualBasic.Core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/Microsoft.VisualBasic.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/Microsoft.VisualBasic.Forms.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.web.webview2/1.0.2903.40/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.web.webview2/1.0.2903.40/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.WinForms.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.web.webview2/1.0.2903.40/lib_manual/net5.0-windows10.0.17763.0/Microsoft.Web.WebView2.Wpf.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/Microsoft.Win32.Primitives.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/Microsoft.Win32.Registry.AccessControl.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/Microsoft.Win32.Registry.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/Microsoft.Win32.SystemEvents.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windows.sdk.net.ref/10.0.19041.57/lib/net8.0/Microsoft.Windows.SDK.NET.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/mscorlib.dll" />
+    <ReferencePath Include="/root/.nuget/packages/naudio.core/2.2.1/lib/netstandard2.0/NAudio.Core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/naudio.wasapi/2.2.1/lib/netstandard2.0/NAudio.Wasapi.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/netstandard.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationCore.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.Aero.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.Aero2.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.AeroLite.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.Classic.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.Luna.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationFramework.Royale.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/PresentationUI.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/ReachFramework.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.Core/bin/Release/net10.0/Scout.Core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/sqlitepclraw.config.e_sqlite3/3.0.5/lib/net8.0/SQLitePCLRaw.batteries_v2.dll" />
+    <ReferencePath Include="/root/.nuget/packages/sqlitepclraw.core/3.0.5/lib/net8.0/SQLitePCLRaw.core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/sqlitepclraw.provider.e_sqlite3/3.0.5/lib/net8.0-windows7.0/SQLitePCLRaw.provider.e_sqlite3.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.AppContext.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Buffers.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.CodeDom.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Collections.Concurrent.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Collections.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Collections.Immutable.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Collections.NonGeneric.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Collections.Specialized.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ComponentModel.Annotations.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ComponentModel.DataAnnotations.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ComponentModel.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ComponentModel.EventBasedAsync.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ComponentModel.Primitives.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ComponentModel.TypeConverter.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Configuration.ConfigurationManager.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Configuration.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Console.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Core.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Data.Common.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Data.DataSetExtensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Data.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Design.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.Contracts.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.Debug.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.DiagnosticSource.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Diagnostics.EventLog.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.FileVersionInfo.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Diagnostics.PerformanceCounter.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.Process.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.StackTrace.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.TextWriterTraceListener.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.Tools.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.TraceSource.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Diagnostics.Tracing.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.DirectoryServices.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Drawing.Common.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Drawing.Design.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Drawing.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Drawing.Primitives.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Dynamic.Runtime.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Formats.Asn1.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Formats.Nrbf.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Formats.Tar.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Globalization.Calendars.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Globalization.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Globalization.Extensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Compression.Brotli.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Compression.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Compression.FileSystem.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Compression.ZipFile.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.FileSystem.AccessControl.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.FileSystem.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.FileSystem.DriveInfo.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.FileSystem.Primitives.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.FileSystem.Watcher.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.IsolatedStorage.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.MemoryMappedFiles.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.IO.Packaging.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Pipelines.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Pipes.AccessControl.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.Pipes.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.IO.UnmanagedMemoryStream.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Linq.AsyncEnumerable.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Linq.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Linq.Expressions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Linq.Parallel.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Linq.Queryable.dll" />
+    <ReferencePath Include="/root/.nuget/packages/system.management/10.0.13/lib/net10.0/System.Management.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Memory.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Http.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Http.Json.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.HttpListener.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Mail.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.NameResolution.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.NetworkInformation.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Ping.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Primitives.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Quic.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Requests.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Security.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.ServerSentEvents.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.ServicePoint.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.Sockets.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.WebClient.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.WebHeaderCollection.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.WebProxy.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.WebSockets.Client.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Net.WebSockets.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Numerics.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Numerics.Vectors.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ObjectModel.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Printing.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Private.Windows.Core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Private.Windows.GdiPlus.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.DispatchProxy.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.Emit.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.Emit.ILGeneration.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.Emit.Lightweight.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.Extensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.Metadata.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.Primitives.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Reflection.TypeExtensions.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Resources.Extensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Resources.Reader.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Resources.ResourceManager.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Resources.Writer.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.CompilerServices.Unsafe.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.CompilerServices.VisualC.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Extensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Handles.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.InteropServices.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.InteropServices.JavaScript.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.InteropServices.RuntimeInformation.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Intrinsics.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Loader.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Numerics.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Serialization.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Serialization.Formatters.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Serialization.Json.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Serialization.Primitives.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Runtime.Serialization.Xml.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.AccessControl.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Claims.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.Algorithms.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.Cng.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.Csp.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.Encoding.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.OpenSsl.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Security.Cryptography.Pkcs.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.Primitives.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Security.Cryptography.ProtectedData.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Cryptography.X509Certificates.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Security.Cryptography.Xml.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Security.Permissions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Principal.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.Principal.Windows.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Security.SecureString.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ServiceModel.Web.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ServiceProcess.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Text.Encoding.CodePages.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Text.Encoding.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Text.Encoding.Extensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Text.Encodings.Web.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Text.Json.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Text.RegularExpressions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.AccessControl.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Channels.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Overlapped.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Tasks.Dataflow.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Tasks.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Tasks.Extensions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Tasks.Parallel.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Thread.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.ThreadPool.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Threading.Timer.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Transactions.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Transactions.Local.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.ValueTuple.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Web.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Web.HttpUtility.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Controls.Ribbon.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Windows.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Extensions.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Forms.Design.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Forms.Design.Editors.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Forms.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Forms.Primitives.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Input.Manipulations.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Presentation.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Windows.Primitives.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/System.Xaml.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.Linq.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.ReaderWriter.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.Serialization.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.XDocument.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.XmlDocument.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.XmlSerializer.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.XPath.dll" />
+    <ReferencePath Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/System.Xml.XPath.XDocument.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.Core.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.DocumentLayoutAnalysis.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.Fonts.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.Package.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.Tokenization.dll" />
+    <ReferencePath Include="/root/.nuget/packages/pdfpig/0.1.9/lib/net8.0/UglyToad.PdfPig.Tokens.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/UIAutomationClient.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/UIAutomationClientSideProviders.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/UIAutomationProvider.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/UIAutomationTypes.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/WindowsBase.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/ref/net10.0/WindowsFormsIntegration.dll" />
+    <ReferencePath Include="/root/.nuget/packages/microsoft.windows.sdk.net.ref/10.0.19041.57/lib/net8.0/WinRT.Runtime.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/Release/net10.0-windows10.0.19041.0/win-x64/ActionPanel.g.cs" />
+    <Compile Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/Release/net10.0-windows10.0.19041.0/win-x64/MainWindow.g.cs" />
+    <Compile Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/Release/net10.0-windows10.0.19041.0/win-x64/PreviewView.g.cs" />
+    <Compile Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/Release/net10.0-windows10.0.19041.0/win-x64/App.g.cs" />
+    <Compile Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/Release/net10.0-windows10.0.19041.0/win-x64/Scout_Content.g.cs" />
+    <Compile Include="/workspace/scratch/46ef9cd8f727/Scout/src/Scout.App/obj/Release/net10.0-windows10.0.19041.0/win-x64/GeneratedInternalTypeHelper.g.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/sdk/10.0.402/Sdks/Microsoft.NET.Sdk/targets/../analyzers/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/sdk/10.0.402/Sdks/Microsoft.NET.Sdk/targets/../analyzers/Microsoft.CodeAnalysis.NetAnalyzers.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/analyzers/dotnet/cs/Microsoft.Interop.ComInterfaceGenerator.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/analyzers/dotnet/cs/Microsoft.Interop.JavaScript.JSImportGenerator.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/analyzers/dotnet/cs/System.Text.Json.SourceGeneration.dll" />
+    <Analyzer Include="/workspace/scratch/46ef9cd8f727/.scout-sdk/packs/Microsoft.NETCore.App.Ref/10.0.13/analyzers/dotnet/cs/System.Text.RegularExpressions.Generator.dll" />
+    <Analyzer Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/analyzers/dotnet/System.Windows.Forms.Analyzers.dll" />
+    <Analyzer Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/analyzers/dotnet/cs/System.Windows.Forms.Analyzers.CSharp.dll" />
+    <Analyzer Include="/root/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.13/analyzers/dotnet/cs/System.Windows.Forms.Analyzers.CodeFixes.CSharp.dll" />
+    <Analyzer Include="/root/.nuget/packages/microsoft.windows.sdk.net.ref/10.0.19041.57/analyzers/dotnet/cs/WinRT.SourceGenerator.dll" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

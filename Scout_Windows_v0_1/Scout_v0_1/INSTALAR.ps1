@@ -1,0 +1,51 @@
+﻿# Instala Scout en el perfil actual; no modifica tus proyectos ni inicia con Windows.
+$ErrorActionPreference = 'Stop'
+try {
+    if (-not [Environment]::Is64BitOperatingSystem) { throw 'Este paquete requiere Windows de 64 bits.' }
+    $packageRoot = $PSScriptRoot
+    $appSource = Join-Path $packageRoot 'app'
+    if (-not (Test-Path (Join-Path $appSource 'Scout.exe'))) { throw 'Falta app\Scout.exe. Extrae todo el ZIP antes de instalar.' }
+    if (Get-Process -Name Scout -ErrorAction SilentlyContinue) { throw 'Cierra Scout desde su icono de bandeja antes de instalar.' }
+    $dotnetPath = Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'
+    $hasDesktopRuntime = $false
+    if (Test-Path $dotnetPath) {
+        $runtimeList = & $dotnetPath --list-runtimes
+        $hasDesktopRuntime = [bool]($runtimeList | Where-Object { $_ -match '^Microsoft.WindowsDesktop.App 10\.' })
+    }
+    if (-not $hasDesktopRuntime) {
+        if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw 'Instala .NET Desktop Runtime 10 x64 desde https://dotnet.microsoft.com/download/dotnet/10.0 y vuelve a ejecutar este archivo.' }
+        Write-Host 'Instalando .NET Desktop Runtime 10 x64...'
+        & winget.exe install --id Microsoft.DotNet.DesktopRuntime.10 --exact --architecture x64 --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar .NET. Usa el instalador oficial de Desktop Runtime 10 x64.' }
+    }
+    $hasWebView = $false
+    foreach ($registryRoot in @('HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients','HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients','HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients')) {
+        if (Test-Path $registryRoot) {
+            foreach ($entry in Get-ChildItem $registryRoot) {
+                $values = Get-ItemProperty $entry.PSPath
+                if ($values.name -like '*WebView2*' -and $values.pv -and $values.pv -ne '0.0.0.0') { $hasWebView = $true }
+            }
+        }
+    }
+    if (-not $hasWebView) {
+        if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw 'Instala WebView2 Evergreen Runtime desde https://developer.microsoft.com/microsoft-edge/webview2/ y vuelve a ejecutar este archivo.' }
+        Write-Host 'Instalando WebView2 Runtime...'
+        & winget.exe install --id Microsoft.EdgeWebView2Runtime --exact --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar WebView2. Usa el instalador oficial Evergreen Runtime.' }
+    }
+    $destination = Join-Path $env:LOCALAPPDATA 'Programs\Scout'
+    New-Item -ItemType Directory -Path $destination -Force | Out-Null
+    Copy-Item (Join-Path $appSource '*') $destination -Recurse -Force
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($shortcutPath in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Scout.lnk'),(Join-Path ([Environment]::GetFolderPath('Programs')) 'Scout.lnk'))) {
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        $shortcut.TargetPath = Join-Path $destination 'Scout.exe'
+        $shortcut.WorkingDirectory = $destination
+        $shortcut.Save()
+    }
+    Write-Host "Scout instalado en $destination"
+    Start-Process (Join-Path $destination 'Scout.exe')
+} catch {
+    Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}

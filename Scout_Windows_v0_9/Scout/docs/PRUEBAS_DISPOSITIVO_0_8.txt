@@ -1,0 +1,6 @@
+.{"event": "GPU no pudo codificar; reintentando este lote en CPU"}
+.......
+----------------------------------------------------------------------
+Ran 8 tests in 0.002s
+
+OK

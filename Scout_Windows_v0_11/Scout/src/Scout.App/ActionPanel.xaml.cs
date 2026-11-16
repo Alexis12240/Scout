@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Scout.Core;
+namespace Scout;
+internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="")
+{public Geometry Icon=>(Geometry)Application.Current.FindResource(IconKey);}
+public partial class ActionPanel : UserControl
+{
+    readonly List<PanelAction> actions;
+    readonly string panelTitle;
+    readonly MainWindow owner;
+    bool open;
+    internal bool IsOpen=>open;
+    internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below)
+    {
+        actions=entries;panelTitle=title;InitializeComponent();Heading.Text=title;Search.Text="";
+        owner=(MainWindow)Window.GetWindow(target);open=true;
+        MaxHeight=Math.Max(200,owner.ActualHeight-82);Choices.MaxHeight=Math.Max(100,MaxHeight-100);
+        owner.AttachActionPanel(this,below);
+        owner.PreviewMouseDown+=OutsideClick;
+        Dispatcher.BeginInvoke(new Action(()=>{if(open){Search.Focus();Keyboard.Focus(Search);}}),System.Windows.Threading.DispatcherPriority.Input);
+        Refresh();ScoutMotion.Reveal(this);
+    }
+    void OutsideClick(object sender,MouseButtonEventArgs e)
+    {
+        if(!IsMouseOver&&e.OriginalSource is DependencyObject node)
+        {
+            // Let the invoking button toggle the menu itself.
+            while(node is not null){if(node is Button button&&(button.Name=="ActionsButton"||button.Name=="SettingsButton"))return;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node);}
+            Close();
+        }
+    }
+    internal void Close(){if(!open)return;open=false;owner.PreviewMouseDown-=OutsideClick;owner.DetachActionPanel(this);owner.RestoreQueryFocus();}
+    void Refresh()
+    {
+        if(Choices is null)return;
+        var query=Search.Text.Trim();var filtered=actions.Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
+        var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
+        var view=new ListCollectionView(matches);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Choices.ItemsSource=view;if(matches.Count>0)Choices.SelectedIndex=0;
+        Heading.Text=matches.Count==0?"No hay acciones que coincidan":panelTitle;
+    }
+    static int ActionScore(PanelAction action,string query)
+    {
+        var score=Ranking.Score(action.Label,query,0,action.Group+" "+action.Shortcut);
+        if(score!=int.MinValue)return score;
+        var words=Ranking.Normalize(action.Label+" "+action.Group+" "+action.Shortcut).Split(new[]{' ','·','/','…','(',')'},StringSplitOptions.RemoveEmptyEntries);
+        return Ranking.Normalize(query).Split(' ',StringSplitOptions.RemoveEmptyEntries).All(term=>words.Any(word=>word.StartsWith(term,StringComparison.Ordinal)))?350:int.MinValue;
+    }
+    void Search_Changed(object sender,TextChangedEventArgs e)=>Refresh();
+    void Execute(){if(Choices.SelectedItem is PanelAction entry){Close();entry.Run();}}
+    void Choice_Click(object sender,MouseButtonEventArgs e)
+    {
+        DependencyObject? node=e.OriginalSource as DependencyObject;
+        while(node is not null&&node is not ListBoxItem)node=node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+        if(node is ListBoxItem)Execute();
+    }
+    void Panel_KeyDown(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.Escape||(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control)){e.Handled=true;Close();return;}
+        if(e.Key==Key.Enter){e.Handled=true;Execute();return;}
+        if(e.Key is Key.Down or Key.Up){e.Handled=true;if(Choices.Items.Count>0){Choices.SelectedIndex=Math.Clamp(Choices.SelectedIndex+(e.Key==Key.Down ? 1 : -1),0,Choices.Items.Count-1);Choices.ScrollIntoView(Choices.SelectedItem);}}
+    }
+}

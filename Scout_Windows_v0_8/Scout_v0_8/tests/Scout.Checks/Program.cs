@@ -1,0 +1,170 @@
+using Scout.Core;
+using System.IO.Compression;
+var temp=Path.Combine(Path.GetTempPath(),"ScoutChecks-"+Guid.NewGuid());
+Directory.CreateDirectory(temp);
+var root=Path.Combine(temp,"IGNIS"); Directory.CreateDirectory(root);
+var other=Path.Combine(temp,"SIMA"); Directory.CreateDirectory(other);
+var file=Path.Combine(root,"gateway.py");
+File.WriteAllText(file,"def reconnect_shome():\n    # reconexión temperatura emergencia\n    return True\n");
+Directory.CreateDirectory(Path.Combine(root,"node_modules"));
+File.WriteAllText(Path.Combine(root,"node_modules","noise.txt"),"secret_noise");
+File.WriteAllText(Path.Combine(root,".env"),"secret_noise");
+File.WriteAllText(Path.Combine(other,"clima.md"),"temperatura de cultivo");
+var checks=0;
+void Assert(bool ok,string message) { if(!ok)throw new Exception(message); checks++; Console.WriteLine("PASS "+message); }
+try
+{
+    Assert(SettingsCatalog.IsCategoryQuery("WINDOWS SETTINGS"),"English Windows settings category intent");
+    Assert(SettingsCatalog.IsCategoryQuery("  configuración de Windows  "),"Spanish settings category intent with accents");
+    Assert(!SettingsCatalog.IsCategoryQuery("windows settings.md"),"Specific file query stays in file search");
+    Assert(!SettingsCatalog.IsCategoryQuery("wifi settings"),"Specific setting remains a normal ranked query");
+    Assert(SettingsCatalog.Commands.All(c=>Ranking.Score(c.Title,"windows settings",0,c.Aliases)>int.MinValue),"All settings pages discoverable by category alias");
+    var migrated=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{\"UseBackdrop\":false,\"WindowHeight\":510}")!;
+    Assert(migrated.CompactLauncher&&migrated.BackdropTint==50&&!migrated.UseBackdrop&&migrated.WindowHeight==510,"Older settings gain compact mode and tint without changing backdrop choice or saved size");
+    Assert(Personalization.Duration(90061).StartsWith("1 d 01 h 01 min"),"ETA preserves days rather than wrapping after 24 hours");
+    Assert(Personalization.Duration(double.PositiveInfinity)=="Calculando","Invalid ETA is not displayed as a false duration");
+    var usage=new[]{new UsageItem("Editor","app.exe","App","",8,DateTime.UtcNow),new UsageItem("PDF","file.pdf","Archivo","",3,DateTime.UtcNow),new UsageItem("Unseen","once.exe","App","",1,DateTime.UtcNow),new UsageItem("Restart","cmd:restart","App","",100,DateTime.UtcNow)};
+    Assert(Personalization.Suggest(usage,Array.Empty<string>(),Array.Empty<string>(),DateTime.UtcNow).Count==2,"Automatic favorites require repeated usage and exclude system commands");
+    Assert(Personalization.Suggest(usage,new[]{"APP.EXE"},new[]{"file.pdf"},DateTime.UtcNow).Count==0,"Pinned and hidden suggestions are excluded case-insensitively");
+    Assert(Ranking.Score("Copiar ruta","ruta copiar",0,"Resultado")>int.MinValue,"Action search accepts words in reverse order");
+    Assert(Ranking.Score("Gestión de favoritos","gestion favoritos")>int.MinValue,"Action search is accent-insensitive and token based");
+    var fixture=Path.GetFullPath("Scout/tests/fixtures/evidence.pdf");
+    var evidence=PdfEvidence.Locate(fixture,"IGNIS disconnects power when reactor temperature is too high.","Temperature",default);
+    Assert(evidence.Page==2&&evidence.Boxes.Count>0,"PDF preview locates the result passage rather than an earlier query word");
+    Assert(evidence.Boxes.All(b=>b.X>=0&&b.Y>=0&&b.X+b.Width<=evidence.Width&&b.Y+b.Height<=evidence.Height),"PDF evidence boxes remain within page coordinates");
+    var absent=PdfEvidence.Locate(fixture,"not present at all in this PDF document","xyznonexistent",default);
+    Assert(absent.Boxes.Count==0,"PDF never invents highlight boxes when no text is found");
+    Assert(PdfEvidence.Locate(fixture,"","the and this",default).Boxes.Count==0,"PDF ignores common stop words when no actual passage is present");
+    var store=new IndexStore(Path.Combine(temp,"index.sqlite"));
+    await store.IndexAsync([root,other],null,default);
+    Assert(store.Count()==2,"Excludes dependencies and hidden secrets");
+    Assert(store.Search("reconexion").Single().Path==file,"Accent-insensitive content search");
+    Assert(store.Search("reconnect_sho").Single().Path==file,"Code prefix search");
+    Assert(store.Search("temperatura",other).Single().Project=="SIMA","Project filter");
+    Assert(store.Search("\" OR * NEAR( '). --").Count==0,"Punctuation safely converted to FTS tokens");
+    var reopened=new IndexStore(Path.Combine(temp,"index.sqlite"));
+    Assert(reopened.Search("emergencia").Count==1,"Persistent index across reopen");
+    var last=new IndexProgress(0,0,0,"");
+    await store.IndexAsync([root,other],new InlineProgress(p=>last=p),default);
+    Assert(last.Updated==0,"Unchanged files are not extracted again");
+    File.WriteAllText(file,"def changed():\n    return 'new_unique_content'\n");
+    await store.IndexAsync([root,other],null,default);
+    Assert(store.Search("emergencia").Count==0 && store.Search("new_unique_content").Count==1,"Updates remove stale FTS content");
+    File.Move(file,Path.Combine(root,"renamed.py"));
+    await store.IndexAsync([root,other],null,default);
+    Assert(store.Search("new_unique_content").Single().Title=="renamed.py" && store.Count()==2,"Rename reconciliation");
+    File.Delete(Path.Combine(root,"renamed.py"));
+    await store.IndexAsync([root,other],null,default);
+    Assert(store.Count()==1,"Deleted files removed from index");
+    using(var cancelled=new CancellationTokenSource())
+    { cancelled.Cancel(); try { await store.IndexAsync([root,other],null,cancelled.Token); throw new Exception("Cancellation ignored"); } catch(OperationCanceledException) { checks++; Console.WriteLine("PASS cancellation"); } }
+    await store.IndexAsync([root],null,default);
+    Assert(store.Count()==0 && File.Exists(Path.Combine(other,"clima.md")),"Removing root clears index without touching files");
+    var document=Path.Combine(root,"notes.docx");
+    using(var zip=ZipFile.Open(document,ZipArchiveMode.Create))
+    { var entry=zip.CreateEntry("word/document.xml"); using var writer=new StreamWriter(entry.Open()); writer.Write("<w:document xmlns:w='urn:w'><w:p><w:r><w:t>Proyecto documental</w:t></w:r></w:p></w:document>"); }
+    await store.IndexAsync([root],null,default);
+    Assert(store.Search("documental").Single().Title=="notes.docx","DOCX extraction");
+    File.WriteAllText(Path.Combine(root,"broken.docx"),"not a zip");
+    await store.IndexAsync([root],null,default);
+    Assert(store.Search("broken").Single().Title=="broken.docx","Unreadable document still searchable by filename");
+    var offline=Path.Combine(temp,"offline"); Directory.Move(root,offline);
+    await store.IndexAsync([root],null,default);
+    Assert(store.Search("documental").Count==1,"Offline root retains existing records");
+    Directory.Move(offline,root);
+    var pdfPath=Path.Combine(root,"reactor.pdf");
+    var objects=new[] {
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        "<< /Length 62 >>\nstream\nBT /F1 12 Tf 50 700 Td (reactor_temperature_unique) Tj ET\nendstream" };
+    var pdf=new System.Text.StringBuilder("%PDF-1.4\n"); var offsets=new List<int>();
+    for(int i=0;i<objects.Length;i++) { offsets.Add(pdf.Length); pdf.Append($"{i+1} 0 obj\n{objects[i]}\nendobj\n"); }
+    var xref=pdf.Length; pdf.Append($"xref\n0 {objects.Length+1}\n0000000000 65535 f \n");
+    foreach(var offset in offsets)pdf.Append($"{offset:0000000000} 00000 n \n");
+    pdf.Append($"trailer\n<< /Size {objects.Length+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF");
+    File.WriteAllText(pdfPath,pdf.ToString(),System.Text.Encoding.ASCII);
+    await store.IndexAsync([root],null,default);
+    Assert(store.Search("reactor_temperature_unique").Single().Title=="reactor.pdf","PDF text extraction");
+    var uri=new Uri(Queries.Google("PID & control # español"));
+    Assert(uri.Host=="www.google.com" && !uri.Fragment.Any(),"Google query encoded safely");
+    Assert(!Queries.IsWeb("file:///C:/windows") && !Queries.IsWeb("javascript:alert(1)") && Queries.IsWeb("https://google.com"),"Web scheme allowlist");
+    Assert(Ranking.Score("MATLAB R2025b","matlab")>Ranking.Score("Activate MATLAB R2025b","matlab"),"Main application ranks above activation utility");
+    Assert(Ranking.Score("MATLAB R2025b","matl")>Ranking.Score("Deactivate MATLAB R2025b","matl"),"Prefix ranks above deactivation utility");
+    Assert(Ranking.Score("MATLAB","matlab")>Ranking.Score("MATLAB R2025b","matlab"),"Exact title ranks above prefix");
+    Assert(Ranking.Score("Configuración","configuracion")>0,"Ranking ignores accents");
+    Assert(Ranking.Score("MATLAB","not a matching query")==int.MinValue,"Unrelated applications excluded");
+    Assert(Ranking.Score("MATLAB","",10)>Ranking.Score("MATLAB","",0),"Usage improves suggestions");
+    Assert(Ranking.Score("Reiniciar equipo","restart",0,"restart reboot")>0,"English command aliases");
+    Assert(CommandCatalog.All.Select(c=>c.Id).Distinct().Count()==CommandCatalog.All.Count,"Command IDs unique");
+    Assert(CommandCatalog.All.Count>=40,"Expanded system command catalog");
+    Assert(CommandCatalog.All.Where(c=>new[]{"close-active","close-all","close-others","restart","shutdown","signout"}.Contains(c.Id)).All(c=>c.Confirm),"Destructive or session actions require confirmation");
+    var legacySettings=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{\"Roots\":[\"C:/IGNIS\"]}")!;
+    Assert(legacySettings.Roots.Count==1 && legacySettings.RecentPaths.Count==0 && legacySettings.UseCounts.Count==0,"Version 0.1 settings compatible with new history fields");
+    File.WriteAllBytes(Path.Combine(root,"app.ICO"),new byte[]{0,1,2});
+    File.WriteAllText(Path.Combine(root,"mentions.txt"),"ico ico icon");
+    await store.IndexAsync([root],null,default);
+    Assert(store.Search(".ico").Count==1 && store.Search(".ICO").Single().Title=="app.ICO","Extension filter ignores content and letter case");
+    Assert(store.Search(".ico",other).Count==0,"Extension filter respects project root");
+    Assert(Hotkeys.Valid(3,32) && Hotkeys.Valid(9,32),"Hotkey modifiers accept classic and Windows combinations");
+    Assert(!Hotkeys.Valid(0,32) && !Hotkeys.Valid(8,91) && !Hotkeys.Valid(3,123),"Windows alone and reserved F12 rejected");
+    Assert(Hotkeys.Describe(3,32)=="Ctrl + Alt + Espacio" && Hotkeys.Describe(9,32)=="Alt + Win + Espacio","Hotkey display uses correct modifier mapping");
+    Assert(legacySettings.HotkeyModifiers==3 && legacySettings.HotkeyKey==32 && legacySettings.Typeface=="Inter","Existing settings migrate without losing default shortcut");
+    Assert(SemanticMath.Chunks(new string('x',7000)).Select(c=>c.Length).SequenceEqual(new[]{3000,3000,1700}),"Semantic chunks overlap without losing tail");
+    var semantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));
+    var doc=new IndexedDocument("/a.txt","a.txt",root,1,10);
+    semantic.Put(doc,"profile-a",new[]{"heat","water"},new[]{new float[]{1,0},new float[]{0,1}},2);
+    Assert(semantic.Current(doc,"profile-a") && !semantic.Current(doc with{Stamp=2},"profile-a"),"Semantic signature detects changes");
+    Assert(!semantic.Current(doc,"profile-b") && semantic.Search(new float[]{1,0},"profile-b",2,null,default).Count==0,"Model profiles cannot mix");
+    Assert(semantic.Search(new float[]{2,0},"profile-a",2,root,default).Single().Hit.Preview=="heat","Best matching chunk per file with normalization");
+    Assert(semantic.Search(new float[]{1,0},"profile-a",2,other,default).Count==0,"Semantic root filter");
+    bool invalid=false;try{semantic.Put(doc,"profile-a",new[]{"bad"},new[]{new float[]{float.NaN,0}},2);}catch(ArgumentException){invalid=true;}
+    Assert(invalid && semantic.Search(new float[]{1,0},"profile-a",2,null,default).Single().Hit.Preview=="heat","Invalid vectors rejected before atomic update");
+    semantic.Put(doc with{Stamp=2},"profile-a",new[]{"new"},new[]{new float[]{0,1}},2);
+    Assert(semantic.Count()==1 && semantic.Search(new float[]{1,0},"profile-a",2,null,default).Single().Hit.Preview=="new","Replacing document removes obsolete chunks");
+    semantic.Reconcile(Array.Empty<IndexedDocument>());
+    Assert(semantic.Count()==0 && semantic.Search(new float[]{1,0},"profile-a",2,null,default).Count==0,"Deleting documents cascades to semantic chunks");
+    Assert(legacySettings.IconPack=="Lucide" && !legacySettings.SemanticEnabled && legacySettings.IconOverrides.Count==0,"Existing settings preserve optional semantics disabled");
+    var tap=new WinTap();Assert(!tap.Process(0x5B,true)&&tap.Process(0x5B,false),"Windows tap toggles on release");
+    tap.Process(0x5B,true);tap.Process(0x45,true);tap.Process(0x45,false);Assert(!tap.Process(0x5B,false),"Win+E does not toggle Scout");
+    tap.Process(0x11,true);tap.Process(0x5B,true);tap.Process(0x11,false);Assert(!tap.Process(0x5B,false),"Modifier pressed before Windows suppresses tap");
+    tap.Process(0x5B,true);Assert(!tap.Process(0x5B,true)&&tap.Process(0x5B,false),"Windows repeat does not toggle repeatedly");
+    tap.Process(0x5B,true);tap.MouseUsed();Assert(!tap.Process(0x5B,false),"Win+mouse does not toggle Scout");
+    tap.Process(0x5B,true);tap.Process(0x5C,true);tap.Process(0x5B,false);Assert(!tap.Process(0x5C,false),"Both Windows keys are treated as a combination");
+    Assert(!tap.Process(0x5B,false),"Stray Windows release ignored");
+    tap.Process(0x5B,true);tap.Reset();tap.Process(0x5B,true);Assert(tap.Process(0x5B,false),"Windows state resets across session changes");
+    var favorite=new Favorite("one","IGNIS","/ignis","Carpeta",Alias:"ignís");FavoriteRules.Validate(favorite,Array.Empty<Favorite>());
+    bool aliasConflict=false;try{FavoriteRules.Validate(new("two","Other","/other","Carpeta",Alias:"IGNIS"),new[]{favorite});}catch(ArgumentException){aliasConflict=true;}Assert(aliasConflict,"Favorite aliases ignore case and accents");
+    bool shortcutConflict=false;try{FavoriteRules.Validate(new("two","Other","/other","Carpeta",Modifiers:3,Key:65),new[]{favorite with{Modifiers=3,Key=65}});}catch(ArgumentException){shortcutConflict=true;}Assert(shortcutConflict,"Favorite shortcut conflicts rejected");
+    Assert(FavoriteRules.Alias(" ignis   control ")=="ignis control","Favorite aliases normalize spacing");
+    var restoredSettings=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>(System.Text.Json.JsonSerializer.Serialize(new ScoutSettings{Favorites=new(){favorite},WindowLeft=-500,WindowTop=50}))!;
+    Assert(restoredSettings.Favorites.Single()==favorite&&restoredSettings.WindowLeft==-500,"Favorites and multi-monitor bounds survive settings roundtrip");
+    var checkpointDoc=new IndexedDocument("/checkpoint","test",root,1,100);
+    semantic.SavePending(checkpointDoc,"profile-a",0,new[]{new float[]{1,0},new float[]{0,1}},2);
+    var reopenedSemantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));Assert(reopenedSemantic.Pending(checkpointDoc,"profile-a",2).Count==2,"Partial embeddings survive process restart");
+    Assert(reopenedSemantic.Pending(checkpointDoc with{Stamp=2},"profile-a",2).Count==0&&reopenedSemantic.Pending(checkpointDoc,"profile-b",2).Count==0,"Partial embeddings isolated by content signature and model profile");
+    reopenedSemantic.Reconcile(Array.Empty<IndexedDocument>());Assert(reopenedSemantic.Pending(checkpointDoc,"profile-a",2).Count==0,"Removing roots removes pending embeddings");
+    Assert(SettingsCatalog.All.Select(e=>e.Id).Distinct().Count()==SettingsCatalog.All.Length&&SettingsCatalog.All.Length>=40,"Expanded Windows settings catalog has unique entries");
+    Assert(Ranking.Score("Efectos de transparencia y animaciones","trans",0,SettingsCatalog.All[0].Aliases)>0,"Transparency settings discoverable by prefix");
+    var excludedFolder=Path.Combine(root,"local-cache");Directory.CreateDirectory(excludedFolder);File.WriteAllText(Path.Combine(excludedFolder,"hidden-by-choice.py"),"unique_excluded_marker");await store.IndexAsync(new[]{root},null,default);
+    Assert(store.Search("unique_excluded_marker").Count==1,"Explicit exclusion fixture indexed before exclusion");
+    store.ExcludedFolders=new[]{excludedFolder};await store.IndexAsync(new[]{root},null,default);Assert(store.Search("unique_excluded_marker").Count==0&&File.Exists(Path.Combine(excludedFolder,"hidden-by-choice.py")),"Excluded folder removed from index without deleting source files");
+    store.ExcludedFolders=Array.Empty<string>();await store.IndexAsync(new[]{root},null,default);Assert(store.Search("unique_excluded_marker").Count==1,"Removing exclusion restores discovery");
+    Assert(Ranking.Score("Efectos de transparencia y animaciones","tras",0,SettingsCatalog.All[0].Aliases)>int.MinValue,"Settings tolerate the missing letter in tras for transparencia");
+    Console.WriteLine($"{checks} checks passed.");
+    if(args.Contains("--benchmark"))
+    {
+        var bulk=Path.Combine(temp,"bulk"); Directory.CreateDirectory(bulk);
+        for(int i=0;i<2000;i++)File.WriteAllText(Path.Combine(bulk,$"project_{i}.py"),$"def monitor_{i}():\n    return 'sensor temperatura test_content_{i}'\n");
+        var timer=System.Diagnostics.Stopwatch.StartNew(); await store.IndexAsync([bulk],null,default); timer.Stop();
+        Console.WriteLine($"BENCHMARK 2000 small code files: first pass {timer.Elapsed.TotalSeconds:F3}s");
+        timer.Restart(); await store.IndexAsync([bulk],null,default); timer.Stop();
+        Console.WriteLine($"BENCHMARK unchanged metadata scan: {timer.Elapsed.TotalSeconds:F3}s");
+        timer.Restart(); var hits=store.Search("test_content_1234"); timer.Stop();
+        Assert(hits.Count==1,"Benchmark query matches correct file");
+        Console.WriteLine($"BENCHMARK query: {timer.Elapsed.TotalMilliseconds:F3}ms");
+    }
+}
+finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(temp,true); }
+sealed class InlineProgress(Action<IndexProgress> action) : IProgress<IndexProgress> { public void Report(IndexProgress p)=>action(p); }

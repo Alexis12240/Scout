@@ -1,0 +1,23 @@
+PASS Excludes dependencies and hidden secrets
+PASS Accent-insensitive content search
+PASS Code prefix search
+PASS Project filter
+PASS Punctuation safely converted to FTS tokens
+PASS Persistent index across reopen
+PASS Unchanged files are not extracted again
+PASS Updates remove stale FTS content
+PASS Rename reconciliation
+PASS Deleted files removed from index
+PASS cancellation
+PASS Removing root clears index without touching files
+PASS DOCX extraction
+PASS Unreadable document still searchable by filename
+PASS Offline root retains existing records
+PASS PDF text extraction
+PASS Google query encoded safely
+PASS Web scheme allowlist
+18 checks passed.
+BENCHMARK 2000 small code files: first pass 1.483s
+BENCHMARK unchanged metadata scan: 0.058s
+PASS Benchmark query matches correct file
+BENCHMARK query: 0.651ms

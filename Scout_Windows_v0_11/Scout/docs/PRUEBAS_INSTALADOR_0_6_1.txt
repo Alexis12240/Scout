@@ -1,0 +1,2 @@
+21 comprobaciones del instalador aprobadas en PowerShell 7.4.6 (Linux).
+WPF y Windows PowerShell 5.1: pendientes de validación nativa en Windows.

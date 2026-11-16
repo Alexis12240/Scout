@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Media;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Scout.Core;
+namespace Scout;
+// Reuse the existing editors as content, without creating extra native windows.
+internal class InternalPageWindow : Window
+{
+    internal Action<bool>? Completed;
+    internal virtual bool GoBack()=>false;
+    internal void Complete(bool accepted){if(Completed is not null)Completed(accepted);else DialogResult=accepted;}
+    internal Window DialogOwner=>Owner??this;
+}
+public partial class MainWindow
+{
+    internal void AttachActionPanel(ActionPanel panel,bool top)
+    {ActionHost.Children.Clear();ActionHost.VerticalAlignment=top?VerticalAlignment.Top:VerticalAlignment.Bottom;ActionHost.Children.Add(panel);}
+    internal void DetachActionPanel(ActionPanel panel)=>ActionHost.Children.Remove(panel);
+    bool internalPageOpen;
+    Action? internalPageClosed;
+    Func<bool>? internalPageBack;
+    bool BackInternalPage(){if(internalPageBack?.Invoke()==true)return true;CloseInternalPage();return true;}
+    readonly List<SmoothScroll> pageScrollers=[];
+    Visibility pagePreviewVisibility,pageBrowserVisibility;
+    GridLength pagePreviewWidth;
+    internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
+    {
+        CloseInternalPage(false);actionPanel?.Close();
+        internalPageOpen=true;internalPageClosed=closed;showSuggestions=true;
+        UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
+        pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
+        var root=new DockPanel{Margin=new Thickness(12,4,12,12)};
+        var toolbar=new DockPanel{Margin=new Thickness(0,0,0,10)};DockPanel.SetDock(toolbar,Dock.Top);root.Children.Add(toolbar);
+        var back=new Button{Style=(Style)FindResource("IconButton"),Content=FindResource("BackIcon"),ToolTip="Volver · Escape"};back.Click+=(_,_)=>BackInternalPage();toolbar.Children.Add(back);
+        toolbar.Children.Add(new TextBlock{Text=title,FontSize=17,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)});
+        root.Children.Add(content);InternalPageHost.Child=root;InternalPageHost.Visibility=Visibility.Visible;ScoutMotion.Reveal(root);
+        Dispatcher.BeginInvoke(new Action(()=>{if(!ReferenceEquals(InternalPageHost.Child,root))return;AttachPageScrollers(root);root.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}),System.Windows.Threading.DispatcherPriority.Input);
+    }
+    void ShowInternalWindow(InternalPageWindow editor,Action<bool> completed)
+    {
+        bool accepted=false;
+        var content=(UIElement)editor.Content;editor.Content=null;
+        ShowInternalPage(editor.Title.Replace("Scout · ",""),content,()=>{editor.Completed=null;editor.Close();completed(accepted);});
+        internalPageBack=editor.GoBack;
+        editor.Completed=value=>{accepted=value;CloseInternalPage();};
+    }
+    void CloseInternalPage(bool restore=true)
+    {
+        if(!internalPageOpen)return;
+        foreach(var scroll in pageScrollers)scroll.Dispose();pageScrollers.Clear();
+        internalPageOpen=false;internalPageBack=null;PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
+        var closed=internalPageClosed;internalPageClosed=null;closed?.Invoke();
+        if(restore){UpdateLauncherLayout();if(!webVisible&&!previewOpen)LauncherPanel.Visibility=Visibility.Visible;QueryBox.Focus();}
+    }
+    void AttachPageScrollers(DependencyObject node)
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+        {
+            var child=VisualTreeHelper.GetChild(node,i);
+            if(child is ScrollViewer viewer)pageScrollers.Add(new SmoothScroll(viewer){Enabled=settings.SmoothScrolling});
+            AttachPageScrollers(child);
+        }
+    }
+    bool hotkeyCapture;
+    void SetHotkeyCapture(bool capturing)
+    {
+        if(source is null||hotkeyCapture==capturing)return;hotkeyCapture=capturing;
+        if(capturing){Native.UnregisterHotKey(source.Handle,1);foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);windowsKey?.Dispose();windowsKey=null;}
+        else{hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
+    }
+}

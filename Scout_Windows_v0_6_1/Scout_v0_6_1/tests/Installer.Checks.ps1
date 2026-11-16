@@ -1,0 +1,63 @@
+﻿$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('scout installer ' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $temp | Out-Null
+$count = 0
+try {
+    foreach ($file in Get-ChildItem $root -Filter '*.ps1') {
+        $parseErrors = $null; $tokens = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count) { throw ($file.Name + ': ' + ($parseErrors | Out-String)) }
+        $count++
+    }
+    Copy-Item (Join-Path $root 'EJECUTAR_OPERACION.ps1') $temp
+    $hostExe = Join-Path $PSHOME 'pwsh'
+    if (-not (Test-Path $hostExe)) { $hostExe = Join-Path $PSHOME 'powershell.exe' }
+    foreach ($operation in @('Scout','Semantica','Comprobar')) {
+        $filename = switch ($operation) { 'Scout' {'INSTALAR.ps1'} 'Semantica' {'INSTALAR_SEMANTICA.ps1'} 'Comprobar' {'VERIFICAR_SEMANTICA.ps1'} }
+        foreach ($scenario in @('success','failure','exception')) {
+            $body = switch ($scenario) { 'success' {"Write-Output 'SCOUT_STAGE|6|Listo'; exit 0"} 'failure' {"Write-Output 'ERROR: fixture'; exit 1"} 'exception' {"throw 'fixture exception'"} }
+            Set-Content -LiteralPath (Join-Path $temp $filename) -Value $body -Encoding UTF8
+            $resultPath = Join-Path $temp ([Guid]::NewGuid().ToString('N') + '.json')
+            & $hostExe -NoProfile -File (Join-Path $temp 'EJECUTAR_OPERACION.ps1') -Operacion $operation -Resultado $resultPath | Out-Null
+            $exit = $LASTEXITCODE
+            $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            $expected = if ($scenario -eq 'success') { 0 } else { 1 }
+            if ($exit -ne $expected -or $result.ExitCode -ne $expected -or $result.Operation -ne $operation) { throw "$operation/${scenario}: resultado incorrecto" }
+            $count++
+        }
+    }
+    # Ejecuta el mismo callback del asistente con controles simulados, sin WPF.
+    $gui = Get-Content (Join-Path $root 'INSTALADOR_GRAFICO.ps1') -Raw
+    $tickText = [regex]::Match($gui, '(?s)\$timer.Add_Tick\(\{(.*?)\r?\n\}\)').Groups[1].Value
+    if (-not $tickText) { throw 'No se encontro el callback del asistente.' }
+    $tick = [scriptblock]::Create($tickText)
+    foreach ($scenario in @('success','failure','missing','invalid','wrong-operation','missing-code')) {
+        $script:outputPath = Join-Path $temp 'output.log'; $script:errorPath = Join-Path $temp 'error.log'
+        $script:resultPath = Join-Path $temp ($scenario + '.json'); $script:operationName = 'Scout'; $script:stageNumber = 0
+        Set-Content $script:outputPath 'SCOUT_STAGE|6|Scout instalado'; Set-Content $script:errorPath ''
+        switch ($scenario) {
+            'success' { Set-Content $script:resultPath '{"ExitCode":0,"Operation":"Scout"}' }
+            'failure' { Set-Content $script:resultPath '{"ExitCode":1,"Operation":"Scout","Message":"fixture failure"}' }
+            'invalid' { Set-Content $script:resultPath 'bad json' }
+            'wrong-operation' { Set-Content $script:resultPath '{"ExitCode":0,"Operation":"Semantica"}' }
+            'missing-code' { Set-Content $script:resultPath '{"Operation":"Scout"}' }
+        }
+        $controls = @{}
+        foreach ($name in @('AppButton','SemanticButton','VerifyButton','Status','Progress','Stage','Log','OpenButton','CloseButton')) { $controls[$name] = [pscustomobject]@{Text='';Value=0;IsEnabled=$false} }
+        $controls.Log | Add-Member ScriptMethod ScrollToEnd {}
+        $timer = [pscustomobject]@{}; $timer | Add-Member ScriptMethod Stop {}
+        $script:running = [pscustomobject]@{HasExited=$true}
+        $script:running | Add-Member ScriptMethod WaitForExit {}
+        $script:running | Add-Member ScriptMethod Dispose {}
+        if (-not $env:LOCALAPPDATA) { $env:LOCALAPPDATA = $temp }
+        & $tick
+        $success = $controls.Status.Text -eq 'Operacion completada.'
+        if ($success -ne ($scenario -eq 'success') -or -not $controls.CloseButton.IsEnabled -or $null -ne $script:running) { throw "UI/$scenario incorrecto: $($controls.Status.Text)" }
+        if ($success -and $controls.Progress.Value -ne 6) { throw 'Progreso final incompleto.' }
+        $count++
+    }
+    Write-Output "$count comprobaciones del instalador aprobadas. WPF nativo pendiente de verificar en Windows."
+} finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force
+}

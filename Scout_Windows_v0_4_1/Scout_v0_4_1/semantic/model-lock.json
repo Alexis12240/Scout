@@ -1,0 +1,1 @@
+{"model":"google/embeddinggemma-2","revision":"914f7f89142e33e77833254d9c9b90c3cef7303b","dimension":256,"modalities":"text","chunk_chars":3000,"overlap_chars":350}

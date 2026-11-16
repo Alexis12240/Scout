@@ -1,0 +1,7 @@
+Backend: google/embeddinggemma-2@914f7f89142e33e77833254d9c9b90c3cef7303b; 256 dimensiones
+Documentos codificados en 10.21 s
+Consulta codificada en 95 ms
+Similitud documento 0: 0.71261
+Similitud documento 1: 0.54205
+Similitud documento 2: 0.51202
+PASS integración real C# → Python → EmbeddingGemma 2 → SQLite → búsqueda.

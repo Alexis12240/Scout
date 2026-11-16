@@ -1,0 +1,66 @@
+PASS Excludes dependencies and hidden secrets
+PASS Accent-insensitive content search
+PASS Code prefix search
+PASS Project filter
+PASS Punctuation safely converted to FTS tokens
+PASS Persistent index across reopen
+PASS Unchanged files are not extracted again
+PASS Updates remove stale FTS content
+PASS Rename reconciliation
+PASS Deleted files removed from index
+PASS cancellation
+PASS Removing root clears index without touching files
+PASS DOCX extraction
+PASS Unreadable document still searchable by filename
+PASS Offline root retains existing records
+PASS PDF text extraction
+PASS Google query encoded safely
+PASS Web scheme allowlist
+PASS Main application ranks above activation utility
+PASS Prefix ranks above deactivation utility
+PASS Exact title ranks above prefix
+PASS Ranking ignores accents
+PASS Unrelated applications excluded
+PASS Usage improves suggestions
+PASS English command aliases
+PASS Command IDs unique
+PASS Expanded system command catalog
+PASS Destructive or session actions require confirmation
+PASS Version 0.1 settings compatible with new history fields
+PASS Extension filter ignores content and letter case
+PASS Extension filter respects project root
+PASS Hotkey modifiers accept classic and Windows combinations
+PASS Windows alone and reserved F12 rejected
+PASS Hotkey display uses correct modifier mapping
+PASS Existing settings migrate without losing default shortcut
+PASS Semantic chunks overlap without losing tail
+PASS Semantic signature detects changes
+PASS Model profiles cannot mix
+PASS Best matching chunk per file with normalization
+PASS Semantic root filter
+PASS Invalid vectors rejected before atomic update
+PASS Replacing document removes obsolete chunks
+PASS Deleting documents cascades to semantic chunks
+PASS Existing settings preserve optional semantics disabled
+PASS Windows tap toggles on release
+PASS Win+E does not toggle Scout
+PASS Modifier pressed before Windows suppresses tap
+PASS Windows repeat does not toggle repeatedly
+PASS Win+mouse does not toggle Scout
+PASS Both Windows keys are treated as a combination
+PASS Stray Windows release ignored
+PASS Windows state resets across session changes
+PASS Favorite aliases ignore case and accents
+PASS Favorite shortcut conflicts rejected
+PASS Favorite aliases normalize spacing
+PASS Favorites and multi-monitor bounds survive settings roundtrip
+PASS Partial embeddings survive process restart
+PASS Partial embeddings isolated by content signature and model profile
+PASS Removing roots removes pending embeddings
+PASS Expanded Windows settings catalog has unique entries
+PASS Transparency settings discoverable by prefix
+PASS Explicit exclusion fixture indexed before exclusion
+PASS Excluded folder removed from index without deleting source files
+PASS Removing exclusion restores discovery
+PASS Settings tolerate the missing letter in tras for transparencia
+65 checks passed.

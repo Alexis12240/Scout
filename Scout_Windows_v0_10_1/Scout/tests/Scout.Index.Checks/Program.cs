@@ -1,0 +1,67 @@
+using Scout.Core;
+using Microsoft.Data.Sqlite;
+using System.Diagnostics;
+var temporary=Path.Combine(Path.GetTempPath(),"ScoutIncremental-"+Guid.NewGuid());Directory.CreateDirectory(temporary);
+var root=Path.Combine(temporary,"watched");Directory.CreateDirectory(root);var db=Path.Combine(temporary,"index.sqlite");int checks=0;
+void Check(bool condition,string message){if(!condition)throw new Exception(message);Console.WriteLine("PASS "+message);checks++;}
+try
+{
+    var store=new IndexStore(db);var original=Path.Combine(root,"original.txt");File.WriteAllText(original,"original searchable body");
+    await store.IndexAsync([root],null,default);Check(store.State()==(1,1,0),"Names/content state distinguishes completed extraction");
+    var originalDocument=store.Documents().Single();var changed=Path.Combine(root,"pending.txt");File.WriteAllText(changed,"pending_unique_text");
+    using(var canceled=new CancellationTokenSource())
+    {
+        try{await store.IndexAsync([root],new Inline(p=>{if(p.Current=="Nombres disponibles")canceled.Cancel();}),canceled.Token);}catch(OperationCanceledException){}
+    }
+    Check(store.Search("pending").Count==1&&store.Search("pending_unique_text").Count==0,"Canceled extraction leaves all names immediately searchable");
+    Check(store.State()==(2,1,1),"Pending extraction is persisted separately from metadata");
+    store=new IndexStore(db);var last=new IndexProgress(0,0,0,"");await store.IndexAsync([root],new Inline(p=>last=p),default);
+    Check(last.Updated==0&&store.Search("pending_unique_text").Count==1,"Reopen resumes pending content without metadata rebuild");
+    Check(store.IsCurrent(originalDocument),"Unchanged document signatures survive startup scan");
+    using(var locked=new FileStream(original,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+    {
+        await store.IndexAsync([root],new Inline(p=>last=p),default);
+        Check(last.Updated==0&&last.Errors==0,"Restart scans metadata without attempting to reopen unchanged locked content");
+    }
+    var vectorsPath=Path.Combine(temporary,"semantic.sqlite");var vectors=new SemanticStore(vectorsPath);var documents=store.Documents();
+    vectors.Put(documents[0],"profile",["body"],[new float[]{1,0}],2);vectors.SavePending(documents[1],"profile",0,[new float[]{0,1}],2);
+    await store.IndexAsync([root],new Inline(p=>last=p),default);vectors=new SemanticStore(vectorsPath);documents=new IndexStore(db).Documents();vectors.Reconcile(documents);
+    Check(last.Updated==0&&vectors.CurrentPaths(documents,"profile").Count==1,"Restart requires no embeddings for completed unchanged documents");
+    Check(vectors.PendingCount(documents,"profile",2)==1&&vectors.Pending(documents[1],"profile",2).Count==1,"Restart preserves exact compatible fragment checkpoints");
+    using var entered=new ManualResetEventSlim();using var release=new ManualResetEventSlim();
+    var scanning=store.IndexAsync([root],new Inline(p=>{if(p.Current=="Nombres disponibles"){entered.Set();release.Wait(TimeSpan.FromSeconds(10));}}),default);
+    Check(entered.Wait(TimeSpan.FromSeconds(5)),"Background extraction queue is active during fast-lane fixture");
+    var arrival=Path.Combine(root,"arrival.unknownformat");File.WriteAllText(arrival,"binary-like payload");var watch=Stopwatch.StartNew();
+    await store.UpdatePathsAsync([arrival],[root]).WaitAsync(TimeSpan.FromSeconds(2));watch.Stop();
+    Check(store.Search("arrival").Single().Path==arrival,"New unsupported file name appears while full indexing remains busy");
+    Check(!scanning.IsCompleted,"Fast metadata lane does not wait for extraction queue completion");Console.WriteLine($"MEASURE fast metadata insert while index busy: {watch.Elapsed.TotalMilliseconds:F2} ms");
+    var renamed=Path.Combine(root,"renamed.mp4");File.Move(arrival,renamed);await store.UpdatePathsAsync([arrival,renamed],[root]);
+    Check(store.Search("arrival").Count==0&&store.Search("renamed").Count==1,"Renames update filename results without waiting for semantic work");
+    File.Delete(renamed);await store.UpdatePathsAsync([renamed],[root]);Check(store.Search("renamed").Count==0,"Deleted names disappear incrementally");
+    var excluded=Path.Combine(root,"node_modules");Directory.CreateDirectory(excluded);var excludedFile=Path.Combine(excluded,"forbidden.txt");File.WriteAllText(excludedFile,"secret");
+    await store.UpdatePathsAsync([excludedFile],[root]);Check(store.Search("forbidden").Count==0,"Fast watcher lane respects the same exclusions as full indexing");
+    release.Set();await scanning;
+    File.WriteAllText(original,"changed_content_with_new_signature");await store.UpdatePathsAsync([original],[root]);
+    Check(!store.IsCurrent(originalDocument)&&store.DocumentBodySnapshot(originalDocument) is null,"Metadata change invalidates an in-flight semantic snapshot");
+    Check(store.Search("original").Count==1&&store.Search("searchable").Count==0,"Changed file stays discoverable while stale content is removed");
+    await store.IndexAsync([root],null,default);Check(store.Search("changed_content_with_new_signature").Count==1,"Background extraction fills content of incrementally updated names");
+    using(var connection=new SqliteConnection("Data Source="+db)){connection.Open();using var command=connection.CreateCommand();command.CommandText="ALTER TABLE files DROP COLUMN body_stamp";command.ExecuteNonQuery();}
+    store=new IndexStore(db);await store.IndexAsync([root],new Inline(p=>last=p),default);
+    Check(last.Updated==0&&store.Search("changed_content_with_new_signature").Count==1,"Legacy schema migration preserves bodies and signatures without re-extraction");
+    var nested=Path.Combine(root,"nested");Directory.CreateDirectory(nested);var nestedFile=Path.Combine(nested,"nested.txt");File.WriteAllText(nestedFile,"nested_unique_content");
+    await store.IndexAsync([root,nested],null,default);await store.IndexAsync([root,nested],new Inline(p=>last=p),default);
+    Check(last.Updated==0&&store.Search("nested_unique_content",nested).Count==1,"Overlapping configured roots retain stable closest-root signatures");
+    Check(store.SearchNames("original").Count==1&&store.SearchNames("changed_content_with_new_signature").Count==0,"Fast names search excludes content-only matches");
+    using(var canceled=new CancellationTokenSource()){canceled.Cancel();bool observed=false;try{store.Search("original",null,canceled.Token);}catch(OperationCanceledException){observed=true;}Check(observed,"Obsolete file queries observe cancellation");}
+    if(args.Contains("--benchmark"))
+    {
+        var bulk=Path.Combine(temporary,"bulk");Directory.CreateDirectory(bulk);for(int i=0;i<2000;i++)File.WriteAllText(Path.Combine(bulk,$"file_{i}.txt"),$"sensor_temperature_{i}");
+        var timer=Stopwatch.StartNew();await store.IndexAsync([bulk],null,default);timer.Stop();Console.WriteLine($"MEASURE 2000 file first metadata+content pass: {timer.Elapsed.TotalMilliseconds:F2} ms");
+        timer.Restart();await store.IndexAsync([bulk],new Inline(p=>last=p),default);timer.Stop();Check(last.Updated==0,"Benchmark unchanged pass performs no content updates");Console.WriteLine($"MEASURE 2000 unchanged metadata check: {timer.Elapsed.TotalMilliseconds:F2} ms");
+        var samples=new List<double>();for(int i=0;i<100;i++){timer.Restart();var hits=store.Search("sensor_temperature_1234");timer.Stop();if(hits.Count!=1)throw new Exception("Benchmark query mismatch");samples.Add(timer.Elapsed.TotalMilliseconds);}
+        samples.Sort();Console.WriteLine($"MEASURE file query median {samples[50]:F3} ms; p95 {samples[95]:F3} ms (Core SQLite only, excludes WPF/debounce)");
+    }
+    Console.WriteLine($"{checks} incremental checks passed.");
+}
+finally{SqliteConnection.ClearAllPools();Directory.Delete(temporary,true);}
+sealed class Inline(Action<IndexProgress> action):IProgress<IndexProgress>{public void Report(IndexProgress value)=>action(value);}
