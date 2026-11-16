@@ -124,7 +124,10 @@ internal static class FileCatalog
 
     public static void MarkMissing(SqliteConnection db, SqliteTransaction tx, string path)
     {
-        using var c=Command(db,tx,"UPDATE catalog_location SET availability='missing',observed_at=$now WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE",("$p",path),("$prefix",path+System.IO.Path.DirectorySeparatorChar),("$now",DateTime.UtcNow.Ticks));c.ExecuteNonQuery();
+        // Index range over the NOCASE primary key; see CatalogPathRange.
+        using var c=Command(db,tx,$"UPDATE catalog_location SET availability='missing',observed_at=$now WHERE {CatalogPathRange.Predicate("path")}",("$now",DateTime.UtcNow.Ticks));
+        CatalogPathRange.Bind(c,path);
+        c.ExecuteNonQuery();
     }
 
     public static void ScanState(SqliteConnection db, string root, string state, int errors)

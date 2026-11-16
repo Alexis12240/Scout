@@ -377,7 +377,20 @@ public sealed partial class IndexStore
                             else
                             {
                                 if(!Directory.Exists(root)||!ConfirmedMissing(path))continue;
-                                writer.Wait(token);try{using var tx=db.BeginTransaction();FileCatalog.MarkMissing(db,tx,path);using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE; DELETE FROM catalog_folders WHERE path=$p OR substr(path,1,length($prefix))=$prefix COLLATE NOCASE";c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$prefix",path+System.IO.Path.DirectorySeparatorChar);c.ExecuteNonQuery();tx.Commit();}finally{writer.Release();}
+                                writer.Wait(token);
+                                try
+                                {
+                                    using var tx=db.BeginTransaction();
+                                    FileCatalog.MarkMissing(db,tx,path);
+                                    using var c=db.CreateCommand();
+                                    c.Transaction=tx;
+                                    // Index ranges; see CatalogPathRange for the equivalence.
+                                    c.CommandText=$"DELETE FROM files WHERE {CatalogPathRange.Predicate("path")}; DELETE FROM catalog_folders WHERE {CatalogPathRange.Predicate("path")}";
+                                    CatalogPathRange.Bind(c,path);
+                                    c.ExecuteNonQuery();
+                                    tx.Commit();
+                                }
+                                finally{writer.Release();}
                             }
                         }
                         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){ /* Durable event/reconciliation retains unverifiable paths. */ }

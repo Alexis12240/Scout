@@ -33,4 +33,5 @@ if (reopenIndex >= 0)
 await BatchChecks.RunAsync(Check);
 await PruneChecks.RunAsync(Check);
 await SchemaChecks.RunAsync(Check);
+await RangeChecks.RunAsync(Check);
 Console.WriteLine($"{checks} catalog store checks passed.");
