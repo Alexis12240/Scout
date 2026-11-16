@@ -44,7 +44,10 @@ Check(fused[0].PreviewSource=="lexical","equal evidence coverage keeps lexical p
 var phrase=H("C:/notes/phrase.md","[un error]") with{PhraseMatch=true};
 Check(HybridSearch.Fuse("un error",[a,phrase],[],[new(a,1)]).First().Hit==phrase,"verified complete phrase precedes token-only agreement without path penalty");
 var many=Enumerable.Range(0,130).Select(i=>H("C:/notes/"+i.ToString("D3")+".md")).ToArray();
-Check(HybridSearch.Merge("control",[],many,[],500).Count==100,"maximum output capped at 100");
+// Since 0.13.5 the caller's limit is the bound ("Mostrar más resultados" grows it by
+// pages of 100); MaximumResults is the default first page, not an absolute ceiling.
+Check(HybridSearch.Merge("control",[],many,[]).Count==HybridSearch.MaximumResults&&HybridSearch.Fuse("control",[],many).Count==HybridSearch.MaximumResults,"default output bounded to one page of MaximumResults");
+Check(HybridSearch.Merge("control",[],many,[],120).Count==120&&HybridSearch.Merge("control",[],many,[],500).Count==many.Length,"expanded caller limit is enforced and never invents results");
 Check(HybridSearch.Merge("control",[],many,[],7).Count==7&&HybridSearch.Merge("control",[],many,[],0).Count==0,"caller can select a smaller or zero limit");
 Check(HybridSearch.Merge("control",[],[a],[]).Single().Preview==a.Preview,"Merge wrapper preserves lexical evidence");
 Check(HybridSearch.ShouldUseSemantic("cómo funciona el control")&&HybridSearch.ShouldUseSemantic("control")&&HybridSearch.ShouldUseSemantic("ia cpu"),"semantic gate allows meaningful phrases and long single words");

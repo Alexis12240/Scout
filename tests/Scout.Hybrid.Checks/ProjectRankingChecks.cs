@@ -64,9 +64,11 @@ static class ProjectRankingChecks
                 Add(Path.Combine(folder,"nebula_z_overview.pdf"),string.Concat(Enumerable.Repeat("nebula project overview ",3000)));
                 Add(Path.Combine(folder,"nebula_a.pdf"),"nebula",false);
                 var names=store.SearchNames("nebula");
-                check(names.Count==80&&names.Any(h=>h.Title=="nebula_z_overview.pdf"),"repeated filenames cannot consume the whole name candidate budget before a long document");
+                // The name budget is the caller's page limit (default 100 since 0.13.5).
+                check(names.Count==100&&names.Any(h=>h.Title=="nebula_z_overview.pdf"),"repeated filenames cannot consume the whole name candidate budget before a long document");
+                check(store.SearchNames("nebula",limit:10).Any(h=>h.Title=="nebula_z_overview.pdf"),"distinct family admission also holds under a small caller budget");
                 check(names.All(h=>h.Title!="nebula_a.pdf"),"inaccessible name candidates do not consume an admitted family");
-                check(store.SearchNames("nebula_protocol.h").Count==80,"exact filename keeps the existing bounded location search");
+                check(store.SearchNames("nebula_protocol.h").Count==100&&store.SearchNames("nebula_protocol.h",limit:7).Count==7,"exact filename keeps the existing bounded location search");
                 using var update=db.CreateCommand();update.CommandText="UPDATE files SET body=CASE WHEN name='nebula_protocol.h' THEN $large ELSE 'tiny' END";
                 update.Parameters.AddWithValue("$large",new string('x',10000));update.ExecuteNonQuery();
                 check(store.SearchNames("nebula").Select(h=>h.Path).SequenceEqual(names.Select(h=>h.Path)),"name ranking is independent of stored body length");
