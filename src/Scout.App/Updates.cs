@@ -31,7 +31,7 @@ public partial class MainWindow
     async Task<ScoutUpdateSnapshot?> CheckReleaseUpdates(bool manual)
     {
         if(exiting||releaseChecker is null)return null;
-        var mode=settings.UpdateCheckMode=="Manual"?ScoutUpdateCheckMode.Manual:ScoutUpdateCheckMode.Notify;
+        var mode=settings.UpdateCheckMode==UpdateModes.Manual?ScoutUpdateCheckMode.Manual:ScoutUpdateCheckMode.Notify;
         var snapshot=await releaseChecker.CheckAsync(manual,mode);
         if(!exiting&&!manual&&mode==ScoutUpdateCheckMode.Notify&&releaseChecker.TakeNotification() is {} offer&&settings.LastNotifiedUpdateOffer!=offer.OfferId)
         {

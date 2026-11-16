@@ -26,7 +26,7 @@ public partial class MainWindow
     {
         var command=f.Target.StartsWith("cmd:")?CommandCatalog.All.FirstOrDefault(c=>"cmd:"+c.Id==f.Target):null;
         string target=ResolveFavoriteTarget(f);
-        return new(new(f.Title,target,f.Project,UiText.Get(UiStrings.Favorite)+f.Alias,f.Kind),"Fijados",command);
+        return new(new(f.Title,target,f.Project,UiText.Get(UiStrings.Favorite)+f.Alias,f.Kind),ResultGroups.Pinned,command);
     }
     async Task PinSelected(ResultItem result)
     {

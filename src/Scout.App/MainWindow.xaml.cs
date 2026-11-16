@@ -46,7 +46,7 @@ public partial class MainWindow : Window
     Dictionary<string,WindowTarget> runningApps=new(StringComparer.OrdinalIgnoreCase);
     bool refreshingRunning;
     CancellationTokenSource? indexing;
-    string mode="Todo";
+    string mode=SearchModes.All;
     long searchRevision;
     string lastQueryKey="";
     bool userSelectedResult;
@@ -228,8 +228,8 @@ public partial class MainWindow : Window
     {
         ResetResultPages();
         if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
-        mode=item.Tag?.ToString()??"Todo";if(previewOpen)ClosePreview();
-        FilterBar.Visibility=mode is "Archivos" or "Semántica" ? Visibility.Visible : Visibility.Collapsed;
+        mode=item.Tag?.ToString()??SearchModes.All;if(previewOpen)ClosePreview();
+        FilterBar.Visibility=mode is SearchModes.Files or SearchModes.Semantic ? Visibility.Visible : Visibility.Collapsed;
         if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
     }
     void InvalidateSearch(){semanticViewRefresh=null;searchRevision=searchCoordinator.Invalidate();}
@@ -254,45 +254,45 @@ public partial class MainWindow : Window
         var query=QueryBox.Text.Trim();var selectedMode=mode;
         if(!background&&query.Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         var queryPlan=SearchQuery.Parse(query);query=queryPlan.Text;
-        if(queryPlan.HasFilters)selectedMode=queryPlan.Target switch{"apps"=>"Apps","system"=>"Sistema","web"=>"Internet",_=>"Archivos"};
-        observe=query.Length>0&&(selectedMode is "Todo" or "Archivos");
-        if(query.StartsWith("web:",StringComparison.OrdinalIgnoreCase)){selectedMode="Internet";query=query[4..].Trim();}
+        if(queryPlan.HasFilters)selectedMode=queryPlan.Target switch{"apps"=>SearchModes.Apps,"system"=>SearchModes.System,"web"=>SearchModes.Web,_=>SearchModes.Files};
+        observe=query.Length>0&&(selectedMode is SearchModes.All or SearchModes.Files);
+        if(query.StartsWith("web:",StringComparison.OrdinalIgnoreCase)){selectedMode=SearchModes.Web;query=query[4..].Trim();}
         bool settingsQuery=SettingsCatalog.IsCategoryQuery(query);
-        if(selectedMode=="Todo"&&settingsQuery)selectedMode="Sistema";
+        if(selectedMode==SearchModes.All&&settingsQuery)selectedMode=SearchModes.System;
         var hits=new List<ResultItem>();
-        var calculation=selectedMode is "Todo" or "Sistema"?QuickCalculator.Evaluate(query):QuickCalculator.Evaluate(null);
+        var calculation=selectedMode is SearchModes.All or SearchModes.System?QuickCalculator.Evaluate(query):QuickCalculator.Evaluate(null);
         if(CreateQuickCalculationItem(calculation) is {} calculationItem)hits.Add(calculationItem);
         bool localUtility=calculation.IsExpression||!queryPlan.HasFilters&&(WindowsSystemCommands.IsToolQuery(query)||ScoutActions.Intent(query)=="scout-updates");
-        if(selectedMode is "Todo" or "Favoritos")
+        if(selectedMode is SearchModes.All or SearchModes.Favorites)
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
             hits.AddRange(matches.Select(FavoriteItem));
         }
-        if(selectedMode is "Todo" or "Favoritos")
-            hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),"Frecuentes")));
-        if(selectedMode=="Semántica")
+        if(selectedMode is SearchModes.All or SearchModes.Favorites)
+            hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),ResultGroups.Frequent)));
+        if(selectedMode==SearchModes.Semantic)
         {
-            if(query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchMeaning,query),query,"Semántica","","Semántica"),"Pulsa Enter para consultar el modelo local"));
+            if(query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchMeaning,query),query,SearchModes.Semantic,"",HitKinds.Semantic),ResultGroups.SemanticPrompt));
         }
-        else if(selectedMode=="Internet")
+        else if(selectedMode==SearchModes.Web)
         {
             var url=query.Length==0 ? "https://www.google.com/" : Queries.Google(query);
-            hits.Add(new(new(query.Length==0 ? UiText.Get(UiStrings.OpenGoogle) : UiText.Get(UiStrings.SearchGoogle,query),url,"Internet","","Web"),"Internet"));
+            hits.Add(new(new(query.Length==0 ? UiText.Get(UiStrings.OpenGoogle) : UiText.Get(UiStrings.SearchGoogle,query),url,SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
         }
         else
         {
-            if(selectedMode is "Todo" or "Apps")
+            if(selectedMode is SearchModes.All or SearchModes.Apps)
             {
                 hits.AddRange(LauncherSelection.Applications(apps,query,selectedMode,settings.UseCounts,settings.RecentPaths)
-                    .Select(hit=>new ResultItem(hit,"Aplicaciones")));
+                    .Select(hit=>new ResultItem(hit,ResultGroups.Applications)));
             }
-            if(selectedMode is "Todo" or "Sistema")
+            if(selectedMode is SearchModes.All or SearchModes.System)
             {
                 var selected=LauncherSelection.Commands(query,selectedMode,settingsQuery,
                     new(semanticBusy,semanticPaused,indexingBusy,paused,queryBusy,semanticWorker is not null,settings.SemanticMode),settings.UseCounts);
-                hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,"Sistema"),c.Category=="Scout"?"Scout":selectedMode=="Sistema" ? c.Category : "Comandos",c)));
+                hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c)));
             }
-            if(!calculation.IsExpression&&(selectedMode is "Todo" or "Archivos") && (query.Length>0||queryPlan.HasFilters))
+            if(!calculation.IsExpression&&(selectedMode is SearchModes.All or SearchModes.Files) && (query.Length>0||queryPlan.HasFilters))
             {
                 var root=RootFilter.SelectedIndex>0 ? RootFilter.SelectedItem as string : null;
                 try
@@ -304,9 +304,9 @@ public partial class MainWindow : Window
                     if(!searchSession.IsCurrent)return;
                     void Documents(IEnumerable<Hit> documents)
                     {
-                        hits.RemoveAll(h=>h.Hit.Kind is "Archivo" or "Carpeta");
-                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?"Audio y video":"Coincidencias de texto":"Documentos")));
-                        if(hits.Any(h=>h.Hit.Kind is "Archivo" or "Carpeta"))searchLocalFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;
+                        hits.RemoveAll(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);
+                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:ResultGroups.Documents)));
+                        if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))searchLocalFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
                     {
@@ -323,7 +323,7 @@ public partial class MainWindow : Window
                     var documentSources=new WindowSearchSources(this,searchSession);
                     var documents=await searchCoordinator.SearchDocumentsAsync(searchSession,
                         documentRequest,documentSources,
-                        new SearchDocumentOptions(settings.SemanticEnabled&&!localUtility,hits.Any(h=>h.Hit.Kind=="App"||h.Command is not null),TimeSpan.FromMilliseconds(300)),Progress);
+                        new SearchDocumentOptions(settings.SemanticEnabled&&!localUtility,hits.Any(h=>h.Hit.Kind==HitKinds.App||h.Command is not null),TimeSpan.FromMilliseconds(300)),Progress);
                     if(!searchSession.IsCurrent)return;
                     var personalized=await ApplyQueryAffinityAsync(query,documents.Documents,token);
                     if(!searchSession.IsCurrent)return;
@@ -337,11 +337,11 @@ public partial class MainWindow : Window
                 catch(OperationCanceledException){return;}
                 catch(Exception ex){if(!searchSession.IsCurrent)return;documentFailure=true;BrandMascot.SearchFailed(searchRevision);ReportSearchFailure(ex);}
             }
-            if(!calculation.IsExpression&&selectedMode=="Todo" && query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),"Internet","","Web"),"Internet"));
+            if(!calculation.IsExpression&&selectedMode==SearchModes.All && query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
-        observationCandidates=hits.Count(h=>h.Hit.Kind is "Archivo" or "Carpeta");observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
+        observationCandidates=hits.Count(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
         catch { observationOutcome=SearchOutcome.Failed;throw; }
@@ -369,11 +369,11 @@ public partial class MainWindow : Window
         if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
         hits=hits.OrderBy(h=>h.Group,System.Collections.Generic.Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b))).DistinctBy(h=>h.Hit.Path,StringComparer.OrdinalIgnoreCase).ToList();
-        if(selectedMode=="Todo"&&query.Length>0)
+        if(selectedMode==SearchModes.All&&query.Length>0)
         {
             // Local results remain first, including natural-language questions.
-            var url=Queries.Google(query);hits.RemoveAll(h=>h.Hit.Kind=="Web"&&h.Hit.Path==url);
-            var web=new ResultItem(new(UiText.Get(UiStrings.SearchGoogle,query),url,"Internet","","Web"),"Internet");
+            var url=Queries.Google(query);hits.RemoveAll(h=>h.Hit.Kind==HitKinds.Web&&h.Hit.Path==url);
+            var web=new ResultItem(new(UiText.Get(UiStrings.SearchGoogle,query),url,SearchModes.Web,"",HitKinds.Web),ResultGroups.Web);
             hits.Add(web);
         }
 
@@ -390,8 +390,8 @@ public partial class MainWindow : Window
         }
         finally{reconcilingResults=false;}
         resultPublications++;if(changed)resultChanges++;
-        BrandMascot.SearchPublished(searchRevision,hits.Count(item=>item.Hit.Kind is not ("Web" or "Semántica")),changed,complete);
-        UpdateMoreResults(hits.Count(item=>item.Hit.Kind is "Archivo" or "Carpeta"),complete);
+        BrandMascot.SearchPublished(searchRevision,hits.Count(item=>item.Hit.Kind is not (HitKinds.Web or HitKinds.Semantic)),changed,complete);
+        UpdateMoreResults(hits.Count(item=>item.Hit.Kind is HitKinds.File or HitKinds.Folder),complete);
         if(queryChanged)
         {
             var publishedRevision=searchRevision;
@@ -404,9 +404,9 @@ public partial class MainWindow : Window
             var publishedRevision=searchRevision;
             Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&lastQueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
         }
-        bool noLocal=query.Length>0&&selectedMode is not ("Internet" or "Semántica")&&!hits.Any(h=>h.Hit.Kind is not ("Web" or "Semántica"));
+        bool noLocal=query.Length>0&&selectedMode is not (SearchModes.Web or SearchModes.Semantic)&&!hits.Any(h=>h.Hit.Kind is not (HitKinds.Web or HitKinds.Semantic));
         EmptyState.Visibility=noLocal?Visibility.Visible:Visibility.Collapsed;
-        EmptyWebButton.Visibility=hits.Any(h=>h.Hit.Kind=="Web")?Visibility.Collapsed:Visibility.Visible;
+        EmptyWebButton.Visibility=hits.Any(h=>h.Hit.Kind==HitKinds.Web)?Visibility.Collapsed:Visibility.Visible;
         EmptyStateTitle.Text=UiText.Get(!indexReady&&startupError.Length>0?UiStrings.EmptyIndexUnavailable:complete?UiStrings.EmptyTitle:UiStrings.EmptySearching);
         EmptyStateDetail.Text=UiText.Get(!indexReady?UiStrings.EmptyIndexHint:indexingBusy||mediaProcessing?UiStrings.EmptyPendingHint:UiStrings.EmptyScopeHint);
         UpdateStatus();
@@ -420,7 +420,7 @@ public partial class MainWindow : Window
     {
         if(OpenButton is null)return;
         var item=Results.SelectedItem as ResultItem;
-        var label=UiText.Get(item?.Command is not null ? UiStrings.ActionRun : item?.Hit.Kind is "Web" or "Semántica" ? UiStrings.ActionSearch : UiStrings.ActionOpen);
+        var label=UiText.Get(item?.Command is not null ? UiStrings.ActionRun : item?.Hit.Kind is HitKinds.Web or HitKinds.Semantic ? UiStrings.ActionSearch : UiStrings.ActionOpen);
         var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
         footer.Children.Add(new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(3),Padding=new Thickness(4,1,4,1),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")}.UseTheme(Border.BorderBrushProperty,"BorderBrush"));OpenButton.Content=footer;
         OpenButton.IsEnabled=item is not null;UpdateStatus();RefreshSelectionPreview();
@@ -438,8 +438,8 @@ public partial class MainWindow : Window
     {if(exiting)return;Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
     async Task RefreshIndexedResults()
     {
-        bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!searchTimer.IsEnabled&&(mode is "Todo" or "Archivos");
-        if(exiting||!IsVisible||compact||actionPanelOpen||internalPageOpen||webVisible||previewOpen||mode is not ("Todo" or "Archivos")){backgroundResultsPending=false;return;}
+        bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!searchTimer.IsEnabled&&(mode is SearchModes.All or SearchModes.Files);
+        if(exiting||!IsVisible||compact||actionPanelOpen||internalPageOpen||webVisible||previewOpen||mode is not (SearchModes.All or SearchModes.Files)){backgroundResultsPending=false;return;}
         backgroundResultsPending=true;if(backgroundResultsRunning||!CanRefresh())return;
         backgroundResultsRunning=true;
         try{while(backgroundResultsPending&&CanRefresh()){backgroundResultsPending=false;if(refreshCurrentDocuments is not {} refresh||!await refresh())await RefreshResults(background:true);}}
@@ -465,7 +465,7 @@ public partial class MainWindow : Window
                 if(workChanges.Observe(p))
                 {RequestAutomaticSemantics();_ = RunAutomaticSemantics();}
                 UpdateStatus();
-                if(p.Current=="Nombres disponibles"||(p.Updated>0&&DateTime.UtcNow-lastPublish>TimeSpan.FromSeconds(1)))
+                if(p.Current==IndexPhases.NamesAvailable||(p.Updated>0&&DateTime.UtcNow-lastPublish>TimeSpan.FromSeconds(1)))
                 {lastPublish=DateTime.UtcNow;_ = RefreshIndexedResults();}
             }),token);
             lastScan=DateTime.UtcNow;indexCount=store.Count();if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?UiText.Get(UiStrings.NameCatalogUpDateIssues,scanOmitted):UiStrings.NameCatalogUpDate;fileProgressPercent=100;
@@ -518,7 +518,7 @@ public partial class MainWindow : Window
     }
     void Remember(ResultItem item)
     {
-        if(item.Hit.Kind=="Web")return; // Web queries are not added to the launcher history.
+        if(item.Hit.Kind==HitKinds.Web)return; // Web queries are not added to the launcher history.
         Learn(item);var key=item.Hit.Path;settings.UseCounts[key]=Math.Min(1000,settings.UseCounts.GetValueOrDefault(key)+1);
         settings.RecentPaths.Remove(key);settings.RecentPaths.Insert(0,key);settings.RecentPaths=settings.RecentPaths.Take(50).ToList();
         try{settings.Save();}catch(Exception ex){Notify("No se pudo guardar el uso reciente: "+ex.Message);}
@@ -533,14 +533,14 @@ public partial class MainWindow : Window
         {
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
-            if(item.Hit.Kind=="Carpeta"&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path))))
+            if(item.Hit.Kind==HitKinds.Folder&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path))))
             {Notify(UiText.Get(UiStrings.FolderNoLongerAvailableOutside));return;}
-            if(item.Hit.Kind=="Archivo"&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Hit.Path))))
+            if(item.Hit.Kind==HitKinds.File&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Hit.Path))))
             {Notify(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
             if(item.Hit.Path.StartsWith("cmd:")&&item.Command is null){Notify(UiText.Get(UiStrings.CommandNoLongerAvailable));return;}
-            if(item.Hit.Kind=="Semántica"){await SemanticSearch(item.Hit.Path);return;}
+            if(item.Hit.Kind==HitKinds.Semantic){await SemanticSearch(item.Hit.Path);return;}
             if(item.Command?.Confirm==true&&!IsVisible)ShowScout();
-            if(item.Hit.Kind=="Web"){await Navigate(item.Hit.Path);return;}
+            if(item.Hit.Kind==HitKinds.Web){await Navigate(item.Hit.Path);return;}
             if(item.Command is { } command)
             {
                 if(await ExecuteScoutCommand(command.Id))return;
@@ -552,9 +552,9 @@ public partial class MainWindow : Window
                 if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in visibleResults.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-"))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
-            if(item.Hit.Kind=="Archivo"&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
+            if(item.Hit.Kind==HitKinds.File&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
             BrandMascot.Launch();
-            if(item.Hit.Kind!="App" || !runningApps.TryGetValue(ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
+            if(item.Hit.Kind!=HitKinds.App || !runningApps.TryGetValue(ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
         }
         catch(Exception ex){Notify(ex.Message);}
     }

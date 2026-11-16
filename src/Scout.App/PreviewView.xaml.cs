@@ -28,7 +28,7 @@ public partial class PreviewView : UserControl,IDisposable
         Heading.Text=hit.Title;Note.Text=hit.Path;var ext=Path.GetExtension(hit.Path).ToLowerInvariant();
         try
         {
-            if(hit.Kind=="Carpeta")
+            if(hit.Kind==HitKinds.Folder)
             {
                 if(!await Task.Run(()=>store.CanAccessDirectory(hit.Path),cancellation.Token))throw new IOException(UiText.Get(UiStrings.FolderNoLongerAvailable));
                 Text.Text=UiText.Get(UiStrings.Folder)+hit.Path+UiText.Get(UiStrings.PressEnterResultsOpen);

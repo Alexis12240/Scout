@@ -154,7 +154,7 @@ public sealed partial class IndexStore
         c.Parameters.AddWithValue("$q", Queries.ToHybridFts(text)); c.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
         token.ThrowIfCancellationRequested(); using var registration=token.Register(c.Cancel);
         using var r = c.ExecuteReader(); var result = new List<Hit>();
-        while (result.Count<80&&r.Read()) {token.ThrowIfCancellationRequested(); if(!CanAccessPath(r.GetString(1),r.GetString(2)))continue; result.Add(new(r.GetString(0), r.GetString(1), System.IO.Path.GetFileName(r.GetString(2)), r.GetString(3), "Archivo"));}
+        while (result.Count<80&&r.Read()) {token.ThrowIfCancellationRequested(); if(!CanAccessPath(r.GetString(1),r.GetString(2)))continue; result.Add(new(r.GetString(0), r.GetString(1), System.IO.Path.GetFileName(r.GetString(2)), r.GetString(3), HitKinds.File));}
         return result;
     }
     public List<Hit> SearchNames(string text,string? root=null,CancellationToken token=default,SearchQuery? filter=null,int limit=100)
@@ -178,7 +178,7 @@ public sealed partial class IndexStore
             {
                 token.ThrowIfCancellationRequested();string path=rows.GetString(1);
                 if(!seen.Add(path)||filter?.Matches(path)==false||!CanAccessPath(path,rows.GetString(2)))continue;
-                var hit=new Hit(rows.GetString(0),path,System.IO.Path.GetFileName(rows.GetString(2)),"","Archivo");
+                var hit=new Hit(rows.GetString(0),path,System.IO.Path.GetFileName(rows.GetString(2)),"",HitKinds.File);
                 if(DocumentNameRanking.Exact(hit.Title,text)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
                 else if(repeated.Count<limit)repeated.Add(hit);
             }
@@ -238,7 +238,7 @@ public sealed partial class IndexStore
                 // bodies for losing rows. Only admitted candidates need text.
                 snippet.Parameters["$id"].Value=row.Id;using var cancelSnippet=token.Register(snippet.Cancel);
                 var preview=snippet.ExecuteScalar() as string??"";
-                hits.Add(new(row.Name,row.Path,System.IO.Path.GetFileName(row.Root),preview,"Archivo"){PhraseMatch=exact,Media=ReadContentMediaEvidence(db,row.Id,text,token)});
+                hits.Add(new(row.Name,row.Path,System.IO.Path.GetFileName(row.Root),preview,HitKinds.File){PhraseMatch=exact,Media=ReadContentMediaEvidence(db,row.Id,text,token)});
             }
         }
         if(phrase is not null)Read(phrase,true);
@@ -275,7 +275,7 @@ public sealed partial class IndexStore
         command.Parameters.AddWithValue("$ext",extension.ToLowerInvariant()+"%");command.Parameters.AddWithValue("$exact",extension.ToLowerInvariant());command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
         using var registration=token.Register(command.Cancel);
         var hits=new List<Hit>();using var reader=command.ExecuteReader();
-        while(hits.Count<limit&&reader.Read()){token.ThrowIfCancellationRequested();if(filter?.Matches(reader.GetString(1))==false||!CanAccessPath(reader.GetString(1),reader.GetString(2)))continue;hits.Add(new(reader.GetString(0),reader.GetString(1),System.IO.Path.GetFileName(reader.GetString(2)),"","Archivo"));}return hits;
+        while(hits.Count<limit&&reader.Read()){token.ThrowIfCancellationRequested();if(filter?.Matches(reader.GetString(1))==false||!CanAccessPath(reader.GetString(1),reader.GetString(2)))continue;hits.Add(new(reader.GetString(0),reader.GetString(1),System.IO.Path.GetFileName(reader.GetString(2)),"",HitKinds.File));}return hits;
     }
     public List<IndexedDocument> Documents()=>ReadDocuments(textOnly:true);
     // Metadata membership is independent of extraction readiness. It preserves old
@@ -606,13 +606,13 @@ public sealed partial class IndexStore
 
             }
             catch(Exception ex) when(ex is not OperationCanceledException){errors++;ScanIssue(item.Path,"extracción",ex.Message);}
-            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"Actualizando contenido{(limit>0?" del lote":"")} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count,!lastPage));}
+            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"{IndexPhases.UpdatingContent}{(limit>0?" del lote":"")} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count,!lastPage));}
         }
         remaining-=pending.Count;
         if(lastPage)break;
         }
         }
-        progress?.Report(new(0,0,0,"Comprobando cambios",0,knownTotal,true));
+        progress?.Report(new(0,0,0,IndexPhases.CheckingChanges,0,knownTotal,true));
         foreach(var root in roots)
         {
             batch.Flush();
@@ -643,7 +643,7 @@ public sealed partial class IndexStore
                     catch(Exception error) when(error is IOException or UnauthorizedAccessException){/* Win32 sweep retries; a seed cannot prove absence. */}
                 }
                 batch.Flush();
-                if(seeds.Count>0)progress?.Report(new(scanned,updated,errors,"Nombres MFT disponibles",scanned,knownTotal,true));
+                if(seeds.Count>0)progress?.Report(new(scanned,updated,errors,IndexPhases.MftNamesAvailable,scanned,knownTotal,true));
             }
             while(directories.TryPop(out var directory))
             {
@@ -672,7 +672,7 @@ public sealed partial class IndexStore
                         // The model consumer reads only committed, current body snapshots.
                         ExtractAvailable(25);extractionBatch.Clear();
                         batch.Flush();
-                        progress?.Report(new(scanned,updated,errors,"Comprobando cambios",scanned,knownTotal,true));
+                        progress?.Report(new(scanned,updated,errors,IndexPhases.CheckingChanges,scanned,knownTotal,true));
                     }
                 }
             }
@@ -731,7 +731,7 @@ public sealed partial class IndexStore
         }
         batch.Flush();
         // Discovery is complete; drain content not handled by the bounded early batches.
-        progress?.Report(new(scanned,updated,errors,"Nombres disponibles"));
+        progress?.Report(new(scanned,updated,errors,IndexPhases.NamesAvailable));
         ExtractAvailable(0);
         token.ThrowIfCancellationRequested();
         writer.Wait(token);
@@ -749,7 +749,7 @@ public sealed partial class IndexStore
         scanAdmission?.Dispose();scanAdmission=null;
         using(var maintenance=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Maintenance,"extraction-recovery/"+discoverySource,"maintenance.extraction",token).GetAwaiter().GetResult())
             extractor.RecoverCommitted(token);
-        progress?.Report(new(scanned,updated,errors,"Listo"));
+        progress?.Report(new(scanned,updated,errors,IndexPhases.Done));
         }
         finally{scanAdmission?.Dispose();extractor.DisposeAsync().AsTask().GetAwaiter().GetResult();}
     }

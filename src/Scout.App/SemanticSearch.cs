@@ -136,14 +136,14 @@ public partial class MainWindow
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
     bool InSemanticScope(string path)=>InSemanticScope(path,settings.SemanticScope);
-    static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope=="Documentos");
+    static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope==SemanticScopes.Documents);
     Task IndexSemantic()=>backendActivities.RunAsync(IndexSemanticCore);
     async Task IndexSemanticCore()
     {
         if(!SemanticEnabled())return;if(semanticBusy||queryBusy||checkingSemanticProfile){Notify(UiText.Get(UiStrings.IndexingTaskQueryVerification));return;}
         if(!await EnsureIndexReady())return;if(exiting||semanticBusy||queryBusy||checkingSemanticProfile)return;
         using var engineScope=engineContext.Begin(SemanticEngineOperation.Index,ConfiguredEngineOptions);
-        string passScope=settings.SemanticScope;bool passAutomatic=automaticSemanticRunning,passEconomic=settings.SemanticMode=="Economico";
+        string passScope=settings.SemanticScope;bool passAutomatic=automaticSemanticRunning,passEconomic=settings.SemanticMode==SemanticModes.Economy;
         var passMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
         settings.SemanticAutomaticPaused=false;settings.Save();automaticSemanticFailed=false;
         mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;mediaProcessing=false;semanticPassFailed=false;
@@ -173,7 +173,7 @@ public partial class MainWindow
             var processor = await Task.Run(()=>new SemanticDocumentProcessor(store, vectorStore, semanticJobs, embeddingCache, profile, SemanticModelContract.Dimension),token);
             var options = new SemanticDocumentOptions(Automatic: passAutomatic,Economic: passEconomic,BoundedQuantum: true);
             var preparation=await new TextWorkPlanner(store,vectorStore,semanticJobs,embeddingCache,graph).PrepareAsync(
-                new(profile,metadata.Dimension,passScope=="Documentos",options,semanticResources.Budget),dispatcher,token);
+                new(profile,metadata.Dimension,passScope==SemanticScopes.Documents,options,semanticResources.Budget),dispatcher,token);
             if(!preparation.Recovery.SweepComplete||preparation.Reconciliation?.DeferredPages>0)RequestAutomaticSemantics();ReportRelocation(preparation.Relocation);
             semanticTotal=preparation.Documents;semanticDone=preparation.Current+preparation.Unavailable;semanticDeferred=preparation.Unavailable;
             semanticAlreadySaved=preparation.Current;fragmentTotal=preparation.Fragments;fragmentRestored=preparation.Restored;
@@ -318,12 +318,12 @@ public partial class MainWindow
             var personalized=await ApplyQueryAffinityAsync(query,hits.Select(h=>h.Hit).ToArray(),callerToken);
             if(exiting||!session.TryPublish(SearchPublicationStage.Complete,()=>
             {
-                BrandMascot.SearchPublished(session.Revision,hits.Count,true,true);semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(personalized.Select(h=>new ResultItem(h,"Por significado")).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(hits.Count>0)Results.SelectedIndex=0;UpdateMoreResults(hits.Count,true);EmptyState.Visibility=hits.Count==0?Visibility.Visible:Visibility.Collapsed;
+                BrandMascot.SearchPublished(session.Revision,hits.Count,true,true);semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(personalized.Select(h=>new ResultItem(h,ResultGroups.ByMeaning)).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(hits.Count>0)Results.SelectedIndex=0;UpdateMoreResults(hits.Count,true);EmptyState.Visibility=hits.Count==0?Visibility.Visible:Visibility.Collapsed;
             }))return;
             RegisterSemanticViewRefresh(session,true,documents=>
             {
                 var selected=(Results.SelectedItem as ResultItem)?.Hit.Path;
-                var view=new ListCollectionView(documents.Select(h=>new ResultItem(h,"Por significado")).ToList());
+                var view=new ListCollectionView(documents.Select(h=>new ResultItem(h,ResultGroups.ByMeaning)).ToList());
                 view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;
                 Results.SelectedItem=view.Cast<ResultItem>().FirstOrDefault(h=>h.Hit.Path==selected)??view.Cast<ResultItem>().FirstOrDefault();
                 EmptyState.Visibility=documents.Count==0?Visibility.Visible:Visibility.Collapsed;

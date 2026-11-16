@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using Scout.Core;
 namespace Scout;
 
 internal readonly record struct ThemeEnvironment(bool SystemLight,bool HighContrast);
@@ -9,7 +10,7 @@ internal static class ThemePalette
     internal static event Action? Changed;
     internal static bool IsDark {get;private set;}=true;
     internal static bool HighContrast {get;private set;}
-    internal static string Normalize(string? mode)=>mode is "Claro" or "Oscuro"?mode:"Sistema";
+    internal static string Normalize(string? mode)=>mode is ThemeModes.Light or ThemeModes.Dark?mode:ThemeModes.System;
     internal static ThemeEnvironment Capture()
     {
         bool light=true;
@@ -30,7 +31,7 @@ internal static class ThemePalette
     internal static void Apply(ResourceDictionary resources,string mode,string brandColor,ThemeEnvironment environment)
     {
         HighContrast=environment.HighContrast;
-        IsDark=Normalize(mode) switch{"Claro"=>false,"Oscuro"=>true,_=>!environment.SystemLight};
+        IsDark=Normalize(mode) switch{ThemeModes.Light=>false,ThemeModes.Dark=>true,_=>!environment.SystemLight};
         if(HighContrast)IsDark=AccentTheme.Contrast(SystemColors.WindowColor,Colors.White)>AccentTheme.Contrast(SystemColors.WindowColor,Colors.Black);
         Color C(string dark,string light)=>(Color)ColorConverter.ConvertFromString(IsDark?dark:light);
         void Set(string name,string dark,string light)=>Put(resources,name,C(dark,light));

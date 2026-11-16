@@ -96,7 +96,7 @@ public sealed partial class PdfPageTextStore
             {
                 token.ThrowIfCancellationRequested();string path=rows.GetString(0);if(seen.Contains(path))continue;
                 if(!current(new(path,rows.GetString(1),rows.GetString(2),rows.GetInt64(3),rows.GetInt64(4),RevisionEpoch:rows.GetInt32(7))))continue;seen.Add(path);
-                hits.Add(new(rows.GetString(1),path,Path.GetFileName(rows.GetString(2)),rows.GetString(6),"Archivo"){PhraseMatch=phrase,Media=new("pdf_text",0,0,rows.GetInt32(5))});
+                hits.Add(new(rows.GetString(1),path,Path.GetFileName(rows.GetString(2)),rows.GetString(6),HitKinds.File){PhraseMatch=phrase,Media=new("pdf_text",0,0,rows.GetInt32(5))});
             }
         }
         if(ContentCandidateFusion.PhraseQuery(query) is {} exact)Read(exact,true);

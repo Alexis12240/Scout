@@ -18,12 +18,12 @@ public partial class MainWindow
         string detail=System.Text.RegularExpressions.Regex.Replace(calculation.Expression,@"\s+"," ").Trim();
         if(calculation.Expression.Contains('%'))detail+=UiText.Get(UiStrings.PercentDividesBy100);
         detail+=calculation.Status==QuickCalculationStatus.Success?UiText.Get(UiStrings.EnterCopy):UiText.Get(UiStrings.CheckExpression);
-        var item=new ResultItem(new(title,"scout-calculator:"+(calculation.Status==QuickCalculationStatus.Success?calculation.InvariantText:calculation.ErrorCode.ToString()),"Calculadora",detail,"Calculadora"),"Calculadora");
+        var item=new ResultItem(new(title,"scout-calculator:"+(calculation.Status==QuickCalculationStatus.Success?calculation.InvariantText:calculation.ErrorCode.ToString()),ResultGroups.Calculator,detail,HitKinds.Calculator),ResultGroups.Calculator);
         item.SetFeedback(detail);quickCalculations.Add(item,calculation);return item;
     }
     bool TryExecuteQuickCalculation(ResultItem item)
     {
-        if(item.Hit.Kind!="Calculadora")return false;
+        if(item.Hit.Kind!=HitKinds.Calculator)return false;
         if(!quickCalculations.TryGetValue(item,out var calculation))
         {Notify(UiText.Get(UiStrings.TypeOperationAgainCalculate));return true;}
         if(calculation.Status!=QuickCalculationStatus.Success){Notify(CalculationError(calculation.ErrorCode));return true;}

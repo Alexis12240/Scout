@@ -80,7 +80,7 @@ public partial class MainWindow
         var options = await Task.Run(()=>SpeechTools.Resolve(configured, paths.ModelPath, tools.Ffmpeg),token);
         string profile = NativeMediaProfile(textProfile, options, tools);
         var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
-        var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope=="Documentos");
+        var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope==SemanticScopes.Documents);
         var planner=new MediaWorkPlanner(store,semanticJobs!,sidecar,graph,NativeMediaStorePath);
         var plan=await planner.PrepareAsync(definition,dispatcher,token);
         mediaEmpty=plan.Empty;mediaCurrent=plan.Current;mediaPlanned=plan.Documents;mediaProcessed=plan.Current;

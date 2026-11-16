@@ -30,29 +30,29 @@ public static class ScoutActions
     public static int Score(CommandSpec command,string query,int uses=0)=>command.Id==Intent(query)?3000+Math.Min(uses,20)*8:command.Id.StartsWith("scout-pref-",StringComparison.Ordinal)?ScoutPreferenceCatalog.Score(command,query,uses):ActionLanguageCatalog.Score(command,query,uses);
     public static IReadOnlyList<CommandSpec> All {get;} = new CommandSpec[]
     {
-        new("scout-updates","Buscar actualizaciones de Scout","Scout","\uE895","Comprobar nuevas versiones en el canal público firmado.","actualizar actualiza actualizaciones comprobar buscar version update updates check scout"),
-        new("scout-about","Acerca de Scout","Scout","\uE946","Información y versión de la aplicación.","acerca sobre informacion info version creditos about scout"),
-        new("scout-status","Estado y diagnóstico de Scout","Scout","\uE946","Progreso, dispositivo, memoria y detalles técnicos.","estado diagnostico progreso scout"),
-        new("scout-preferences","Preferencias de Scout","Scout","\uE713","Atajo, apariencia y búsqueda local.","opciones ajustes configuracion scout preferencias atajo teclado inicio automatico arranque monitor barra compacta desplazamiento controles lucide tabler"),
-        new("scout-appearance","Apariencia de Scout","Scout","\uE790","Cristal, tipografía y movimiento.","apariencia transparencia cristal scout tema movimiento animaciones"),
-        new("scout-identity","Identidad de Scout","Scout","\uE790","Color e identidad visual de la mascota.","identidad mascota color colores acento icono scout"),
-        new("scout-semantic-settings","Ajustes de semántica de Scout","Scout","\uE713","Dispositivo, alcance y procesamiento local.","configuracion semantica ajustes busqueda significado scout"),
-        new("scout-favorites","Gestionar favoritos","Scout","\uE734","Fijados y frecuentes.","favoritos frecuentes fijados scout"),
-        new("scout-ntfs","Núcleo de indexación NTFS","Scout","\uE72E","Consulta el estado de MFT/USN y completa la preparación de Scout cuando haga falta.","ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen"),
-        new("scout-storage","Almacenamiento de Scout","Scout","\uE7F1","Aplicación, índices y modelos.","almacenamiento espacio disco scout"),
-        new("scout-center","Centrar ventana de Scout","Scout","\uE8A7","Centrar Scout en el área disponible de la pantalla actual.","centrar centro ventana posicion scout"),
-        new("scout-resume","Reanudar indexación local","Scout","\uE768","Continuar el índice de archivos y sus actualizaciones automáticas.","reanudar continuar indice indexacion local archivos scout"),
-        new("scout-refresh-apps","Actualizar lista de apps","Scout","\uE72C","Revisar las aplicaciones y sus accesos disponibles.","actualizar refrescar lista apps aplicaciones catalogo scout"),
-        new("scout-semantic-start","Indexar por significado","Scout","\uE8D4","Iniciar o continuar los fragmentos pendientes.","semantica significado indexar iniciar reanudar scout"),
-        new("scout-semantic-pause","Pausar semántica","Scout","\uE769","Conserva el progreso guardado.","pausar semantica embeddings scout"),
-        new("scout-semantic-resume","Reanudar semántica","Scout","\uE768","Continuar la tarea pausada.","reanudar semantica embeddings scout"),
-        new("scout-semantic-cancel","Cancelar tarea semántica","Scout","\uE71A","Detener el procesamiento conservando los fragmentos guardados.","cancelar detener tarea semantica embeddings scout"),
-        new("scout-release-model","Liberar modelo de memoria","Scout","\uE945","Descargar el motor cuando no hay tareas ni consultas activas.","liberar descargar modelo memoria ram motor scout"),
-        new("scout-mode-maximum","Activar Máximo rendimiento","Scout","\uE945","Calibrar lotes al cargar el motor CUDA.","maximo rendimiento rapido scout"),
-        new("scout-mode-balanced","Activar modo Equilibrado","Scout","\uE945","Procesamiento continuo con lotes limitados.","equilibrado rendimiento scout"),
-        new("scout-mode-economy","Activar modo Económico","Scout","\uE945","Un fragmento por solicitud y pausas breves.","economico ahorro rendimiento scout")
+        new("scout-updates","Buscar actualizaciones de Scout",CommandCategories.Scout,"\uE895","Comprobar nuevas versiones en el canal público firmado.","actualizar actualiza actualizaciones comprobar buscar version update updates check scout"),
+        new("scout-about","Acerca de Scout",CommandCategories.Scout,"\uE946","Información y versión de la aplicación.","acerca sobre informacion info version creditos about scout"),
+        new("scout-status","Estado y diagnóstico de Scout",CommandCategories.Scout,"\uE946","Progreso, dispositivo, memoria y detalles técnicos.","estado diagnostico progreso scout"),
+        new("scout-preferences","Preferencias de Scout",CommandCategories.Scout,"\uE713","Atajo, apariencia y búsqueda local.","opciones ajustes configuracion scout preferencias atajo teclado inicio automatico arranque monitor barra compacta desplazamiento controles lucide tabler"),
+        new("scout-appearance","Apariencia de Scout",CommandCategories.Scout,"\uE790","Cristal, tipografía y movimiento.","apariencia transparencia cristal scout tema movimiento animaciones"),
+        new("scout-identity","Identidad de Scout",CommandCategories.Scout,"\uE790","Color e identidad visual de la mascota.","identidad mascota color colores acento icono scout"),
+        new("scout-semantic-settings","Ajustes de semántica de Scout",CommandCategories.Scout,"\uE713","Dispositivo, alcance y procesamiento local.","configuracion semantica ajustes busqueda significado scout"),
+        new("scout-favorites","Gestionar favoritos",CommandCategories.Scout,"\uE734","Fijados y frecuentes.","favoritos frecuentes fijados scout"),
+        new("scout-ntfs","Núcleo de indexación NTFS",CommandCategories.Scout,"\uE72E","Consulta el estado de MFT/USN y completa la preparación de Scout cuando haga falta.","ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen"),
+        new("scout-storage","Almacenamiento de Scout",CommandCategories.Scout,"\uE7F1","Aplicación, índices y modelos.","almacenamiento espacio disco scout"),
+        new("scout-center","Centrar ventana de Scout",CommandCategories.Scout,"\uE8A7","Centrar Scout en el área disponible de la pantalla actual.","centrar centro ventana posicion scout"),
+        new("scout-resume","Reanudar indexación local",CommandCategories.Scout,"\uE768","Continuar el índice de archivos y sus actualizaciones automáticas.","reanudar continuar indice indexacion local archivos scout"),
+        new("scout-refresh-apps","Actualizar lista de apps",CommandCategories.Scout,"\uE72C","Revisar las aplicaciones y sus accesos disponibles.","actualizar refrescar lista apps aplicaciones catalogo scout"),
+        new("scout-semantic-start","Indexar por significado",CommandCategories.Scout,"\uE8D4","Iniciar o continuar los fragmentos pendientes.","semantica significado indexar iniciar reanudar scout"),
+        new("scout-semantic-pause","Pausar semántica",CommandCategories.Scout,"\uE769","Conserva el progreso guardado.","pausar semantica embeddings scout"),
+        new("scout-semantic-resume","Reanudar semántica",CommandCategories.Scout,"\uE768","Continuar la tarea pausada.","reanudar semantica embeddings scout"),
+        new("scout-semantic-cancel","Cancelar tarea semántica",CommandCategories.Scout,"\uE71A","Detener el procesamiento conservando los fragmentos guardados.","cancelar detener tarea semantica embeddings scout"),
+        new("scout-release-model","Liberar modelo de memoria",CommandCategories.Scout,"\uE945","Descargar el motor cuando no hay tareas ni consultas activas.","liberar descargar modelo memoria ram motor scout"),
+        new("scout-mode-maximum","Activar Máximo rendimiento",CommandCategories.Scout,"\uE945","Calibrar lotes al cargar el motor CUDA.","maximo rendimiento rapido scout"),
+        new("scout-mode-balanced","Activar modo Equilibrado",CommandCategories.Scout,"\uE945","Procesamiento continuo con lotes limitados.","equilibrado rendimiento scout"),
+        new("scout-mode-economy","Activar modo Económico",CommandCategories.Scout,"\uE945","Un fragmento por solicitud y pausas breves.","economico ahorro rendimiento scout")
     };
-    public static string? Mode(string id)=>id switch{"scout-mode-maximum"=>"Máximo rendimiento","scout-mode-balanced"=>"Equilibrado","scout-mode-economy"=>"Economico",_=>null};
+    public static string? Mode(string id)=>id switch{"scout-mode-maximum"=>SemanticModes.Maximum,"scout-mode-balanced"=>SemanticModes.Balanced,"scout-mode-economy"=>SemanticModes.Economy,_=>null};
     public static bool Available(string id,bool busy,bool paused,bool localBusy=false,bool localPaused=false,bool queryBusy=false,bool hasModel=true)=>id switch
     {
         "scout-semantic-start"=>!busy,

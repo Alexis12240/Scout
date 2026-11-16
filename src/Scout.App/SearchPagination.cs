@@ -24,7 +24,7 @@ public partial class MainWindow
         if(moreResultsLoading||internalPageOpen||exiting)return;
         string query=QueryBox.Text.Trim();if(query.Length==0)return;
         moreResultsLoading=true;moreResultsKey=CurrentResultsKey;string key=moreResultsKey;documentResultLimit=checked(documentResultLimit+100);UpdateMoreResults(documentResultLimit,false);
-        try{if(mode=="Semántica")await SemanticSearch(Scout.Core.SearchQuery.Parse(query).Text);else await RefreshResults();}
-        finally{moreResultsLoading=false;if(CurrentResultsKey==key)UpdateMoreResults(Results.Items.Cast<object>().OfType<ResultItem>().Count(item=>item.Hit.Kind is "Archivo" or "Carpeta"),true);else{MoreResultsButton.IsEnabled=true;MoreResultsButton.Content=UiText.Get(UiStrings.SearchShowMore);}}
+        try{if(mode==SearchModes.Semantic)await SemanticSearch(Scout.Core.SearchQuery.Parse(query).Text);else await RefreshResults();}
+        finally{moreResultsLoading=false;if(CurrentResultsKey==key)UpdateMoreResults(Results.Items.Cast<object>().OfType<ResultItem>().Count(item=>item.Hit.Kind is HitKinds.File or HitKinds.Folder),true);else{MoreResultsButton.IsEnabled=true;MoreResultsButton.Content=UiText.Get(UiStrings.SearchShowMore);}}
     }
 }

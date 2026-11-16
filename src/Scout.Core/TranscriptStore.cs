@@ -64,7 +64,7 @@ public sealed partial class TranscriptStore
             var match = evidence.Where(e => e.StartUtf16 >= 0 && e.LengthUtf16 >= 0 && e.StartUtf16 + e.LengthUtf16 <= text.Length)
                 .OrderByDescending(e => terms.Count(t => Ranking.Normalize(text.Substring(e.StartUtf16, e.LengthUtf16)).Contains(t, StringComparison.Ordinal))).FirstOrDefault();
             if (match is null) continue;
-            seen.Add(path); hits.Add(new(doc.Title, path, Path.GetFileName(doc.Root), text.Substring(match.StartUtf16, match.LengthUtf16), "Archivo") { Media = match });
+            seen.Add(path); hits.Add(new(doc.Title, path, Path.GetFileName(doc.Root), text.Substring(match.StartUtf16, match.LengthUtf16), HitKinds.File) { Media = match });
         }
         return hits;
     }

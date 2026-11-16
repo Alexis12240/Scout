@@ -68,15 +68,54 @@ foreach(var xaml in Directory.GetFiles(Path.Combine(root,"src","Scout.App"),"*.x
 }
 
 // 7. One mechanism: the label lookup and its entry points are gone from the product sources.
-var legacy=new Regex(@"TranslateLabel|BindLabel|UiText\.Format\(|Ui\.Label\.|UiLabelConverter|Ui\.LabelConverter|UiText\.Get\(""|ScoutLocalization\.Get\(""");
+var legacyEntryPoints=new Regex(@"TranslateLabel|BindLabel|UiText\.Format\(|Ui\.Label\.|UiLabelConverter|Ui\.LabelConverter|UiText\.Get\(""|ScoutLocalization\.Get\(""");
 foreach(var project in new[]{"Scout.App","Scout.Core","Scout.Setup","Scout.Setup.Core"})
 {
     var offenders=Directory.GetFiles(Path.Combine(root,"src",project),"*.*",SearchOption.AllDirectories)
         .Where(path=>(path.EndsWith(".cs",StringComparison.Ordinal)||path.EndsWith(".xaml",StringComparison.Ordinal))&&!path.Contains(Path.DirectorySeparatorChar+"obj"+Path.DirectorySeparatorChar)&&!path.Contains(Path.DirectorySeparatorChar+"bin"+Path.DirectorySeparatorChar))
-        .Where(path=>legacy.IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();
+        .Where(path=>legacyEntryPoints.IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();
     Check(offenders.Count==0,"no label lookup or string-key entry point remains in "+project+": "+string.Join(", ",offenders));
 }
 Check(UiStrings.All.Select(entry=>entry.Key).Distinct(StringComparer.Ordinal).Count()==UiStrings.All.Count,"every UI string key is unique");
+
+// 8. Identifiers that travel as text keep their historical (Spanish) values, so stored data keeps its meaning.
+Check(HitKinds.File=="Archivo"&&HitKinds.Folder=="Carpeta"&&HitKinds.App=="App"&&HitKinds.Command=="Sistema"&&HitKinds.Web=="Web"&&HitKinds.Semantic=="Semántica"&&HitKinds.Calculator=="Calculadora","hit kinds keep the values stored in favorites and usage history");
+Check(SemanticModes.Economy=="Economico"&&SemanticModes.Balanced=="Equilibrado"&&SemanticModes.Maximum=="Máximo rendimiento"&&SemanticScopes.All=="Todo"&&SemanticScopes.Documents=="Documentos","semantic mode and scope keep their settings.json values");
+Check(NativeDevices.AutoIntegrated=="Auto con integrada"&&NativeDevices.Integrated=="Integrada"&&ThemeModes.System=="Sistema"&&ThemeModes.Light=="Claro"&&ThemeModes.Dark=="Oscuro"&&MonitorModes.Primary=="Principal"&&MonitorModes.Previous=="Anterior"&&MonitorModes.Cursor=="Cursor"&&UpdateModes.Notify=="Notify"&&UpdateModes.Manual=="Manual","device, theme, monitor and update preferences keep their settings.json values");
+Check(CommandCategories.Power=="Energía"&&CommandCategories.Scout=="Scout"&&CommandCategories.WindowsSettingsPrefix=="Windows · "&&CommandCategories.System=="Sistema","command categories keep the values stored as favorite projects");
+Check(SearchModes.All=="Todo"&&SearchModes.Files=="Archivos"&&SearchModes.Semantic=="Semántica"&&ResultGroups.Frequent=="Frecuentes"&&ResultGroups.Commands=="Comandos"&&IndexPhases.UpdatingContent=="Actualizando contenido","search modes (XAML tags), result groups (group order) and index phases keep their values");
+var modeTags=Regex.Matches(File.ReadAllText(Path.Combine(root,"src","Scout.App","MainWindow.xaml")),@"<ComboBoxItem Tag=""([^""]+)""").Select(m=>m.Groups[1].Value).ToArray();
+Check(modeTags.SequenceEqual([SearchModes.All,SearchModes.Favorites,SearchModes.Apps,SearchModes.Files,SearchModes.System,SearchModes.Web,SearchModes.Semantic]),"the launcher's mode tags in MainWindow.xaml are exactly the SearchModes values");
+var defaults=new ScoutSettings();
+Check(defaults.SemanticMode=="Economico"&&defaults.SemanticScope=="Todo"&&defaults.SemanticNativeDevice=="Auto"&&defaults.MonitorMode=="Cursor"&&defaults.ThemeMode=="Sistema"&&defaults.UpdateCheckMode=="Notify","new settings keep the historical default values");
+string legacyDirectory=Path.Combine(Path.GetTempPath(),"scout-localization-checks-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(legacyDirectory);
+try
+{
+    // A settings.json written by earlier versions, with every Spanish identifier Scout stores.
+    const string legacyJson="""
+    {"SemanticMode":"Máximo rendimiento","SemanticScope":"Documentos","SemanticDevice":"CUDA","SemanticNativeDevice":"Auto con integrada","SemanticBackend":"LlamaCpp",
+     "MonitorMode":"Anterior","ThemeMode":"Oscuro","UpdateCheckMode":"Manual","UILanguage":"en-US","IdentityVersion":1,
+     "Favorites":[{"Id":"a","Title":"Informe","Target":"C:\\datos\\informe.pdf","Kind":"Archivo"},{"Id":"b","Title":"Proyectos","Target":"C:\\datos","Kind":"Carpeta"},
+                  {"Id":"c","Title":"Tema · Scout","Target":"cmd:scout-pref-tema","Kind":"Sistema","Project":"Scout"},{"Id":"d","Title":"Apagar equipo","Target":"cmd:shutdown","Kind":"Sistema","Project":"Energía"},
+                  {"Id":"e","Title":"Pantalla","Target":"cmd:win:display","Kind":"Sistema","Project":"Windows · Sistema"}],
+     "UsageHistory":[{"Title":"Notas","Target":"C:\\datos\\notas","Kind":"Carpeta","Project":"","Uses":3,"LastUsed":"2026-01-01T00:00:00Z"}]}
+    """;
+    File.WriteAllText(Path.Combine(legacyDirectory,"settings.json"),legacyJson);
+    var stored=ScoutSettings.Load(legacyDirectory);
+    Check(stored.SemanticMode==SemanticModes.Maximum&&stored.SemanticScope==SemanticScopes.Documents&&stored.SemanticNativeDevice==NativeDevices.AutoIntegrated&&stored.MonitorMode==MonitorModes.Previous&&stored.ThemeMode==ThemeModes.Dark&&stored.UpdateCheckMode==UpdateModes.Manual,"legacy preference values load as the same identifiers");
+    Check(SemanticModes.Label(stored.SemanticMode)==UiStrings.SettingsPerformance&&SemanticScopes.Label(stored.SemanticScope)==UiStrings.SettingsDocuments&&NativeDevices.Label(stored.SemanticNativeDevice)==UiStrings.SettingsIntegratedAuto&&ThemeModes.Label(stored.ThemeMode)==UiStrings.SettingsDark&&MonitorModes.Label(stored.MonitorMode)==UiStrings.SettingsPreviousMonitor,"legacy preference values keep their display text");
+    Check(stored.Favorites.Select(favorite=>favorite.Kind).SequenceEqual([HitKinds.File,HitKinds.Folder,HitKinds.Command,HitKinds.Command,HitKinds.Command])&&stored.UsageHistory.Single().Kind==HitKinds.Folder,"legacy favorite and usage kinds load as the same identifiers");
+    Check(ScoutPreferenceCatalog.Find("scout-pref-tema")?.Title==UiStrings.SettingsTheme&&CommandCatalog.All.Any(command=>"cmd:"+command.Id=="cmd:shutdown"),"stored preference and command favorites still resolve to their commands");
+    Check(CommandCategories.Display(stored.Favorites[3].Project,"en-US")=="Power"&&CommandCategories.Display(stored.Favorites[4].Project,"en-US")=="Windows · System"&&ResultGroups.Display(stored.Favorites[2].Project,"en-US")=="Scout","stored command categories keep their display text");
+    stored.Save(legacyDirectory);
+    var reloaded=System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(legacyDirectory,"settings.json"))).RootElement;
+    var original=System.Text.Json.JsonDocument.Parse(legacyJson).RootElement;
+    bool SameValue(string name)=>reloaded.GetProperty(name).GetString()==original.GetProperty(name).GetString();
+    Check(new[]{"SemanticMode","SemanticScope","SemanticDevice","SemanticNativeDevice","MonitorMode","ThemeMode","UpdateCheckMode"}.All(SameValue),"saving legacy settings writes back the same preference values (no migration)");
+    Check(reloaded.GetProperty("Favorites").EnumerateArray().Select(f=>f.GetProperty("Kind").GetString()+"|"+f.GetProperty("Project").GetString()).SequenceEqual(["Archivo|","Carpeta|","Sistema|Scout","Sistema|Energía","Sistema|Windows · Sistema"]),"saving legacy settings writes back the same favorite kinds and projects");
+}
+finally{try{Directory.Delete(legacyDirectory,true);}catch(IOException){}}
 
 Console.WriteLine($"{checks} localization checks passed; {golden.Keys.Count} key texts, {golden.Labels.Count} label resolutions, {golden.Commands.Count} command fields pinned.");
 

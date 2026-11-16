@@ -203,7 +203,7 @@ public sealed partial class MultimodalStore
             results.Add(new SemanticHit(new Hit(match.Doc.Title, match.Doc.Path,
                 System.IO.Path.GetFileName(match.Doc.Root),
                 Label(unit) + $" · cobertura {match.Doc.Coverage} · {match.Doc.Detail}",
-                "Archivo")
+                HitKinds.File)
             {
                 Media = new MediaEvidence(unit.Channel, 0, 0, unit.Page,
                     unit.StartSeconds, unit.EndSeconds, Region: unit.Region)

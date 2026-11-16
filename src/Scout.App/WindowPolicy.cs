@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Scout.Shell;
+using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
@@ -41,8 +42,8 @@ public partial class MainWindow
     void MoveToPreferredMonitor()
     {
         System.Windows.Forms.Screen screen;
-        if(settings.MonitorMode=="Principal")screen=System.Windows.Forms.Screen.PrimaryScreen!;
-        else if(settings.MonitorMode=="Anterior")return;
+        if(settings.MonitorMode==MonitorModes.Primary)screen=System.Windows.Forms.Screen.PrimaryScreen!;
+        else if(settings.MonitorMode==MonitorModes.Previous)return;
         else screen=System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);
         var own=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
         if(own.DeviceName==screen.DeviceName)return;
