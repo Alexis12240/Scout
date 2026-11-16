@@ -8,11 +8,11 @@ namespace Scout;
 public partial class MainWindow
 {
     WindowsKey? windowsKey;
-    string PrimaryShortcut=>windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
+    string PrimaryShortcut=>keyBridgeActive||windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
     void ApplyWindowsKey()
     {
-        windowsKey?.Dispose();windowsKey=null;
-        try{if(settings.UseWindowsKey)windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{bool show=!(IsVisible&&IsActive);if(show)ShowScout();else Hide();QueueShortcutProbe(show);})));}
+        StopKeyBridge();windowsKey?.Dispose();windowsKey=null;
+        try{if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){windowsKey=new WindowsKey(()=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(ToggleFromWindowsKey)));PrepareKeyBridge();}}
         catch(Exception ex){Notify(ex.Message);}
         finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }

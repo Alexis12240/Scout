@@ -105,7 +105,7 @@ public partial class MainWindow
     void SetHotkeyCapture(bool capturing)
     {
         if(source is null||hotkeyCapture==capturing)return;hotkeyCapture=capturing;
-        if(capturing){Native.UnregisterHotKey(source.Handle,1);foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);windowsKey?.Dispose();windowsKey=null;}
+        if(capturing){Native.UnregisterHotKey(source.Handle,1);foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);StopKeyBridge();windowsKey?.Dispose();windowsKey=null;}
         else{hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
     }
 }

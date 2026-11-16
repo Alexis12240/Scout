@@ -18,7 +18,7 @@ public partial class MainWindow
             await backendActivities.RunAsync(async()=>
             {
                 await Task.Delay(300);if(exiting||revision!=Interlocked.Read(ref shortcutProbeRevision))return;
-                var state=await Dispatcher.InvokeAsync(()=>new{Visible=IsVisible,Active=IsActive,Hook=windowsKey?.Report,Native.LastWindowsMaskError});
+                var state=await Dispatcher.InvokeAsync(()=>new{Visible=IsVisible,Active=IsActive,Hook=windowsKey?.Report??(keyBridgeActive?"Auxiliar protegido del atajo conectado":"Captura no disponible"),Native.LastWindowsMaskError});
                 await Task.Run(()=>
                 {
                     string foreground="unavailable";

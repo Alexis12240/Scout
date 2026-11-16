@@ -5,6 +5,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 namespace Scout;
 internal readonly record struct WindowTarget(IntPtr Handle,uint ProcessId,string Title);
+internal readonly record struct WindowsKeyboardEvent(ushort Key,ushort Scan,bool Extended);
+internal readonly record struct WindowsMouseEvent(uint Message,uint Data);
+internal sealed record WindowsReplay(int[] Prefix,WindowsKeyboardEvent? Keyboard=null,WindowsMouseEvent? Mouse=null);
 internal static class Native
 {
     [DllImport("user32.dll", SetLastError=true)] internal static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
@@ -54,16 +57,30 @@ internal static class Native
         for(var i=keys.Length-1;i>=0;i--)inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=keys[i],Flags=2}}});
         if(SendInput((uint)inputs.Count,inputs.ToArray(),Marshal.SizeOf<Input>())!=inputs.Count)throw new InvalidOperationException("Windows no aceptó la tecla de sistema.");
     }
-    internal static void MaskWindowsPress()
+    internal static void ReplayWindowsChord(WindowsReplay replay)
     {
-        // Mask while Win is going down, before its physical release can open
-        // Start. Send a complete neutral key press, never replay a modifier.
-        var inputs=new[]{
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xFF}}},
-            new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=0xFF,Flags=2}}}};
-        uint accepted=SendInput(2,inputs,Marshal.SizeOf<Input>());
-        LastWindowsMaskError=accepted==2?0:Marshal.GetLastPInvokeError();
-        if(accepted!=2)throw new InvalidOperationException("Windows no aceptó la máscara de Inicio.");
+        var inputs=new List<Input>();
+        foreach(int key in replay.Prefix)inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=(ushort)key,Scan=(ushort)key,Flags=1}}});
+        if(replay.Keyboard is {} keyboard&&keyboard.Key is not (0x5B or 0x5C))
+            inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=keyboard.Key,Scan=keyboard.Scan,Flags=keyboard.Extended?1u:0u}}});
+        if(replay.Mouse is {} mouse)
+        {
+            uint flag=mouse.Message switch{0x201=>2u,0x202=>4u,0x204=>8u,0x205=>16u,0x207=>32u,0x208=>64u,0x20B=>128u,0x20C=>256u,0x20A=>2048u,0x20E=>4096u,_=>throw new ArgumentException("Unsupported chord mouse event.")};
+            uint data=mouse.Message is 0x20B or 0x20C?mouse.Data>>16:mouse.Message is 0x20A or 0x20E?unchecked((uint)(short)(mouse.Data>>16)):0;
+            inputs.Add(new Input{Type=0,Data=new InputUnion{Mouse=new MouseInput{Flags=flag,MouseData=data}}});
+        }
+        uint accepted=SendInput((uint)inputs.Count,inputs.ToArray(),Marshal.SizeOf<Input>());
+        LastWindowsMaskError=accepted==inputs.Count?0:Marshal.GetLastPInvokeError();
+        if(accepted==inputs.Count)return;
+        // Partial insertion is exceptional. Release any submitted prefix so an
+        // input failure cannot strand a logical Windows modifier.
+        if(accepted>0)
+        {
+            var releases=new List<Input>();
+            for(int i=0;i<Math.Min(accepted,replay.Prefix.Length);i++)releases.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=(ushort)replay.Prefix[i],Scan=(ushort)replay.Prefix[i],Flags=3}}});
+            if(releases.Count>0)SendInput((uint)releases.Count,releases.ToArray(),Marshal.SizeOf<Input>());
+        }
+        throw new InvalidOperationException("Windows no aceptó la combinación de teclas de Scout.");
     }
     internal static int LastWindowsMaskError{get;private set;}
 }

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><Version>0.13.6-alpha.20261115</Version><ApplicationManifest>Scout.KeyBridge.manifest</ApplicationManifest></PropertyGroup>
+ <ItemGroup>
+  <InternalsVisibleTo Include="Scout.KeyBridge.Checks"/>
+  <Compile Include="../Shared/ScoutKeyBridgeProtocol.cs" Link="ScoutKeyBridgeProtocol.cs"/>
+  <Compile Include="../Scout.Core/WindowsModifierRouter.cs" Link="WindowsModifierRouter.cs"/>
+  <Compile Include="../Scout.App/WindowsKey.cs" Link="WindowsKey.cs"/>
+  <Compile Include="../Scout.App/Native.cs" Link="Native.cs"/>
+ </ItemGroup>
+</Project>

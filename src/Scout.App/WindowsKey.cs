@@ -16,15 +16,16 @@ internal sealed class WindowsKey : IDisposable
     [StructLayout(LayoutKind.Sequential)]struct LastInput{public uint Size,Time;}
     [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastInput input);
     readonly Microsoft.Win32.SessionSwitchEventHandler sessionChanged;
-    readonly Callback keyboard,mouse;readonly WinTap state=new();readonly Action toggle;readonly Action menuMask;IntPtr hook,mouseHook;
+    readonly Callback keyboard,mouse;readonly WindowsModifierRouter state=new();readonly Action toggle;readonly Action<WindowsReplay> replay;IntPtr hook,mouseHook;
+    [StructLayout(LayoutKind.Sequential)]struct MouseInfo{public int X,Y;public uint Data,Flags,Time;public UIntPtr Extra;}
     long keyboardEvents,windowsEvents,detectedTaps,maskFailures,toggleFailures,refreshes;
     DispatcherTimer? healthTimer;
     readonly Thread thread;Dispatcher? hookDispatcher;Exception? startupError;int disposed;
     internal bool IsRunning=>thread.IsAlive&&hook!=IntPtr.Zero&&mouseHook!=IntPtr.Zero&&Volatile.Read(ref disposed)==0;
     internal string Report=>$"Eventos de teclado observados: {Interlocked.Read(ref keyboardEvents)} · eventos Windows: {Interlocked.Read(ref windowsEvents)} · pulsaciones solas: {Interlocked.Read(ref detectedTaps)} · fallos al evitar Inicio: {Interlocked.Read(ref maskFailures)} · fallos al solicitar Scout: {Interlocked.Read(ref toggleFailures)} · renovaciones preventivas: {Interlocked.Read(ref refreshes)}. Hilo y handles presentes no certifican que Windows siga entregando eventos.";
-    internal WindowsKey(Action toggle,Action? menuMask=null)
+    internal WindowsKey(Action toggle,Action<WindowsReplay>? replay=null)
     {
-        this.toggle=toggle;this.menuMask=menuMask??Native.MaskWindowsPress;keyboard=Keyboard;mouse=Mouse;
+        this.toggle=toggle;this.replay=replay??Native.ReplayWindowsChord;keyboard=Keyboard;mouse=Mouse;
         sessionChanged=(_,_)=>{var dispatcher=hookDispatcher;if(dispatcher is not null&&!dispatcher.HasShutdownStarted)dispatcher.BeginInvoke(new Action(()=>{state.Reset();RemoveHooks();try{InstallHooks();}catch{/* Keep the alternate hotkey available after session changes. */}}));};
         using var ready=new ManualResetEventSlim();
         thread=new Thread(()=>
@@ -72,22 +73,24 @@ internal sealed class WindowsKey : IDisposable
                 if(down||up)
                 {
                     bool modifier=down&&(k.Key is 0x5B or 0x5C)&&((GetAsyncKeyState(0x10)&0x8000)!=0||(GetAsyncKeyState(0x11)&0x8000)!=0||(GetAsyncKeyState(0x12)&0x8000)!=0);
-                    if(ProcessKey((int)k.Key,down,modifier))return new IntPtr(1);
+                    if(ProcessPhysicalKey(k,down,modifier))return new IntPtr(1);
                 }
             }
         }
         return CallNextHookEx(hook,code,message,data);
     }
     internal bool ProcessKey(int key,bool down,bool modifierHeld=false)
+        =>ProcessPhysicalKey(new KeyInfo{Key=(uint)key,Scan=(uint)key,Flags=key is 0x5B or 0x5C?1u:0u},down,modifierHeld);
+    bool ProcessPhysicalKey(KeyInfo key,bool down,bool modifierHeld)
     {
-        // Keep every physical modifier/chord event in its original order. The
-        // neutral press happens on Win-down (also on repeat), not at Win-up.
-        if(down&&key is 0x5B or 0x5C)
+        var route=state.Process((int)key.Key,down,modifierHeld);
+        if(route.Disposition==WindowsKeyDisposition.Replay)
         {
-            try{menuMask();}catch{Interlocked.Increment(ref maskFailures);}
+            try{replay(new(route.Prefix,new((ushort)key.Key,(ushort)key.Scan,(key.Flags&1)!=0)));}
+            catch{state.ReplayFailed((int)key.Key);Interlocked.Increment(ref maskFailures);}
         }
-        if(state.Process(key,down,modifierHeld))HandleTap();
-        return false;
+        if(route.Tap)HandleTap();
+        return route.Disposition!=WindowsKeyDisposition.Pass;
     }
     internal bool HandleTap()
     {
@@ -95,6 +98,20 @@ internal sealed class WindowsKey : IDisposable
         try{toggle();}catch{Interlocked.Increment(ref toggleFailures);}
         return false;
     }
-    IntPtr Mouse(int code,IntPtr message,IntPtr data){if(code>=0&&message.ToInt32() is 0x201 or 0x204 or 0x207 or 0x20B or 0x20A or 0x20E)state.MouseUsed();return CallNextHookEx(mouseHook,code,message,data);}
+    IntPtr Mouse(int code,IntPtr message,IntPtr data)
+    {
+        if(code>=0&&Volatile.Read(ref disposed)==0&&message.ToInt32() is 0x201 or 0x204 or 0x207 or 0x20B or 0x20A or 0x20E)
+        {
+            var mouse=Marshal.PtrToStructure<MouseInfo>(data);
+            if((mouse.Flags&1)==0)
+            {
+                var route=state.MouseUsed();
+                if(route.Disposition==WindowsKeyDisposition.Replay)
+                {try{replay(new(route.Prefix,Mouse:new((uint)message.ToInt32(),mouse.Data)));}catch{state.ReplayFailed();Interlocked.Increment(ref maskFailures);}}
+                if(route.Disposition!=WindowsKeyDisposition.Pass)return new IntPtr(1);
+            }
+        }
+        return CallNextHookEx(mouseHook,code,message,data);
+    }
     public void Dispose(){if(Interlocked.Exchange(ref disposed,1)!=0)return;try{Microsoft.Win32.SystemEvents.SessionSwitch-=sessionChanged;}catch{}hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);if(Thread.CurrentThread!=thread)thread.Join(1000);}
 }

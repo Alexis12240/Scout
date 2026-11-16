@@ -7,6 +7,7 @@ internal static class Program
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr hwnd,out Rect rect);
  [STAThread]static void Main(string[] args)
  {
+  if(args.Contains("--suppress-probe")){WindowsSuppressionProbe.Run(args.Contains("--tap-only"));return;}
   if(args.Contains("--physical-probe")){PhysicalProbe();return;}
   RunChecks();
  }
@@ -16,7 +17,7 @@ internal static class Program
   // and message pump while the creating (UI) thread does not pump messages.
   for(int pass=0;pass<3;pass++)
   {
-   using var key=new Scout.WindowsKey(()=>{},()=>{});
+   using var key=new Scout.WindowsKey(()=>{},_=>{});
    var thread=(Thread)typeof(Scout.WindowsKey).GetField("thread",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(key)!;
    if(!key.IsRunning||thread==Thread.CurrentThread)throw new Exception("Hooks do not have a dedicated live thread.");
    using var pumped=new ManualResetEventSlim();
@@ -26,37 +27,42 @@ internal static class Program
    if(thread.IsAlive||key.IsRunning)throw new Exception("Hook thread was not released.");
   }
   Console.WriteLine("PASS native hooks: 3 install/pump/dispose cycles on dedicated threads, without UI pumping or generated input.");
-  int taps=0,masks=0;
-  using(var key=new Scout.WindowsKey(()=>taps++,()=>masks++))
+  int taps=0;var replayed=new List<Scout.WindowsReplay>();
+  using(var key=new Scout.WindowsKey(()=>taps++,batch=>replayed.Add(batch)))
   {
-   if(key.ProcessKey(0x5B,true)||masks!=1||taps!=0)throw new Exception("Mask must be submitted on Win-down, before any release.");
-   if(key.ProcessKey(0x5B,false)||taps!=1||masks!=1)throw new Exception("Physical Win-up must pass without injected modifier replacement.");
+   if(!key.ProcessKey(0x5B,true)||replayed.Count!=0||taps!=0)throw new Exception("A tap must withhold Win-down without generating input.");
+   if(!key.ProcessKey(0x5B,false)||taps!=1||replayed.Count!=0)throw new Exception("Tap release must be consumed without leaving a logical modifier.");
    key.ProcessKey(0x5C,true);key.ProcessKey(0x5C,false);
-   if(taps!=2||masks!=2)throw new Exception("Right Win must use the same press policy.");
-   key.ProcessKey(0x5B,true);key.ProcessKey(0x5B,true);
-   if(masks!=4)throw new Exception("Repeated Win-down must renew the mask.");
-   key.ProcessKey(0x45,true);key.ProcessKey(0x45,false);
-   if(key.ProcessKey(0x5B,false)||taps!=2||masks!=4)throw new Exception("Win+E must pass through without activating Scout.");
-   key.ProcessKey(0x5B,true,true);key.ProcessKey(0x5B,false);
-   if(taps!=2)throw new Exception("Win pressed with another modifier must not activate Scout.");
-   key.ProcessKey(0x5B,true);
-   typeof(Scout.WindowsKey).GetField("state",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(key)!.GetType().GetMethod("MouseUsed")!.Invoke(typeof(Scout.WindowsKey).GetField("state",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(key),null);
-   key.ProcessKey(0x5B,false);if(taps!=2)throw new Exception("Mouse chords must not activate Scout.");
-   Console.WriteLine("PASS mask on press and repeat; physical releases, Win+E, modifiers and mouse chords keep their original path.");
+   if(taps!=2||replayed.Count!=0)throw new Exception("Right Win must use the same tap policy.");
+   if(!key.ProcessKey(0x5B,true)||!key.ProcessKey(0x5B,true)||replayed.Count!=0)throw new Exception("Win repeats must remain withheld.");
+   if(!key.ProcessKey(0x45,true)||replayed.Count!=1||!replayed[0].Prefix.SequenceEqual(new[]{0x5B})||replayed[0].Keyboard?.Key!=0x45)throw new Exception("First chord key must be replayed atomically after the withheld Win prefix.");
+   if(key.ProcessKey(0x45,false)||key.ProcessKey(0x5B,false)||taps!=2)throw new Exception("Original chord releases must clear the replayed modifiers without a Scout tap.");
+   if(key.ProcessKey(0x5B,true,true)||key.ProcessKey(0x5B,false)||taps!=2)throw new Exception("Win with an existing modifier must pass unchanged.");
+   Console.WriteLine("PASS lone Win down/up and repeats withheld without input; Win+E replay order and physical releases preserved.");
   }
   int requests=0;
-  using(var key=new Scout.WindowsKey(()=>requests++,()=>throw new InvalidOperationException("controlled mask failure")))
+  using(var key=new Scout.WindowsKey(()=>requests++,_=>throw new InvalidOperationException("controlled replay failure")))
   {
-   if(key.ProcessKey(0x5B,true)||key.ProcessKey(0x5B,false))throw new Exception("Mask failure must not swallow physical modifiers.");
-   if(requests!=1||!key.Report.Contains("fallos al evitar Inicio: 1")||!key.Report.Contains("pulsaciones solas: 1"))throw new Exception("Menu-mask failure suppressed activation or was hidden.");
-   Console.WriteLine("PASS rejected early mask still requests Scout, passes physical keys and records the failure without generated input.");
+   key.ProcessKey(0x5B,true);
+   if(!key.ProcessKey(0x45,true)||!key.ProcessKey(0x45,false)||!key.ProcessKey(0x5B,false))throw new Exception("Failed chord must not become ordinary typing or a dangling prefix.");
+   if(requests!=0||!key.Report.Contains("fallos al evitar Inicio: 1"))throw new Exception("Chord replay failure must be observable and must not activate Scout.");
+   if(!key.ProcessKey(0x5B,true)||!key.ProcessKey(0x5B,false)||requests!=1)throw new Exception("The next lone tap must recover without replaying a failed chord.");
+   Console.WriteLine("PASS failed replay suppresses accidental typing, records failure and recovers for the next tap.");
   }
-  using(var key=new Scout.WindowsKey(()=>throw new InvalidOperationException("controlled dispatch failure"),()=>{}))
+  using(var key=new Scout.WindowsKey(()=>throw new InvalidOperationException("controlled dispatch failure"),_=>{}))
   {
    key.HandleTap();
    if(!key.Report.Contains("fallos al solicitar Scout: 1"))throw new Exception("Activation failure was hidden.");
    Console.WriteLine("PASS activation request failure is isolated and reported without escaping into the hook.");
   }
+  var router=new Scout.Core.WindowsModifierRouter();
+  router.Process(0x5B,true);var mouse=router.MouseUsed();
+  if(mouse.Disposition!=Scout.Core.WindowsKeyDisposition.Replay||!mouse.Prefix.SequenceEqual(new[]{0x5B})||router.Process(0x5B,false).Tap)throw new Exception("Mouse chord must replay its withheld prefix and never become a Scout tap.");
+  router.Reset();router.Process(0x5B,true);var both=router.Process(0x5C,true);
+  if(both.Disposition!=Scout.Core.WindowsKeyDisposition.Replay||!both.Prefix.SequenceEqual(new[]{0x5B,0x5C})||router.Process(0x5B,false).Tap||router.Process(0x5C,false).Tap)throw new Exception("Two Windows keys must not be mistaken for a tap.");
+  router.Reset();router.Process(0x10,true);
+  if(router.Process(0x5B,true).Disposition!=Scout.Core.WindowsKeyDisposition.Pass||router.Process(0x5B,false).Tap)throw new Exception("Existing physical modifier must retain its original path.");
+  Console.WriteLine("PASS mouse prefixes, both Windows keys, reset and already-held modifiers preserve routing contracts.");
   var window=new System.Windows.Window{WindowStyle=System.Windows.WindowStyle.None};
   new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
   try
@@ -83,7 +89,7 @@ internal static class Program
   string receipt=System.IO.Path.Combine(Environment.CurrentDirectory,"physical-probe.json");
   int taps=0;using var done=new ManualResetEventSlim();
   using var key=new Scout.WindowsKey(()=>Interlocked.Increment(ref taps));
-  for(int elapsed=0;elapsed<600;elapsed++)
+  for(int elapsed=0;elapsed<120;elapsed++)
   {
    System.IO.File.WriteAllText(receipt,System.Text.Json.JsonSerializer.Serialize(new{AtUtc=DateTime.UtcNow,Taps=Volatile.Read(ref taps),Hook=key.Report,Scout.Native.LastWindowsMaskError}));
    if(System.IO.File.Exists(System.IO.Path.Combine(Environment.CurrentDirectory,"physical-probe.stop"))||System.Diagnostics.Process.GetProcessesByName("Scout").Length!=0||done.Wait(TimeSpan.FromSeconds(1)))break;

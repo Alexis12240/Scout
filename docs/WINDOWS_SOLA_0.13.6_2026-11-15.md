@@ -50,5 +50,29 @@ simultáneos. Ruta real verificada: `tests/Scout.Hook.Checks/bin/Release/net10.0
 
 Se pidió autorización explícita para una prueba temporal del componente de captura
 elevado, con confirmación UAC y máximo diez minutos, sin cambios persistentes.
-La autorización está pendiente. Scout está cerrado; no instalar la candidata ni
-cambiar sus permisos de inicio basándose sólo en la máscara temprana.
+El usuario autorizó explícitamente la prueba temporal. Se inició el ejecutable
+verificado con confirmación UAC, PID 24508. Lectura del token confirmó RID 12288
+(alto), igual que Task Manager. Carpeta:
+`.evaluation/winkey-0136/elevated-d7a4f4cf1e6c4b29a91ebec9358f62f0`.
+El recibo confirmó seis pulsaciones sin fallos de máscara. El usuario confirmó
+que Inicio seguía apareciendo frente a Task Manager y Win+E funcionaba. Resultado
+NEGATIVO: ni elevar ni adelantar la máscara fueron suficientes. La prueba se
+detuvo mediante señal y se verificó salida del proceso.
+Scout está cerrado; no instalar la candidata ni cambiar sus permisos de inicio
+basándose sólo en la máscara temprana. Al terminar, crear la señal de parada y
+comprobar la salida del proceso. Ningún permiso persistente fue modificado.
+
+### Bloqueo directo, sin entrada simulada
+
+Prueba diagnóstica acotada de dos minutos, PID 38256, integridad alta verificada.
+Intercepta y suprime únicamente los eventos físicos de Windows; no abre Scout ni
+inyecta entradas. El usuario confirmó frente a Task Manager: «Inicio ya no se abre».
+Contó siete pares de Windows. Carpeta `suppression-273967938f744245ab82c97be220ce0f`
+dentro de `.evaluation/winkey-0136`. Esta prueba bloqueaba también combinaciones;
+NO es una solución entregable. Su proceso terminó; teclado restablecido.
+
+Se preparó una segunda variante diagnóstica que suprime sólo el Win-up de un tap,
+con WinTap y paso directo de combinaciones. Comprueba el estado lógico después de
+la liberación física: si quedara atascado, intenta liberarlo y termina. PID 19564,
+carpeta `tap-only-773268e888ab4fdbaf7fa4a11c8af0e0`. Resultado físico pendiente.
+No se ha instalado ninguna de estas variantes en Scout.
