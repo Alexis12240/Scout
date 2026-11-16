@@ -15,6 +15,8 @@ try
 {
     InstallerChecks.Run(root,Check);
     RegistrationChecks.Run(Check);
+    await BrokerChecks.Run(root,Check);
+    ProtocolChecks.Run(Check);
 }
 finally
 {
