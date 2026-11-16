@@ -1,29 +1,27 @@
-using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Scout.Core;
 
 namespace Scout.Ntfs.Service;
 
+/// <summary>
+/// Elevated preparation of the per-user NTFS service. Runs from the user's Scout
+/// installation (&lt;install&gt;\ntfs-service) after UAC; publishes a verified copy into
+/// %ProgramFiles%\Scout NTFS\&lt;name&gt;\payload-&lt;id&gt; and points SCM at it.
+/// Logic lives in <see cref="ServicePayload"/> and <see cref="ServiceRegistration"/>;
+/// this class only applies the ACL and SCM effects.
+/// </summary>
 internal static class Installer
 {
-    static string Destination(string sid)=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Scout NTFS",NtfsBrokerProtocol.Name(sid));
-    static void Admin()
-    {using var identity=WindowsIdentity.GetCurrent();if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))throw new UnauthorizedAccessException("Se requiere UAC para instalar o retirar el auxiliar.");}
-    static int Sc(params string[] args)
+    static string ProductRoot()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Scout NTFS");
+
+    static void RequireAdministrator()
     {
-        var start=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"sc.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var arg in args)start.ArgumentList.Add(arg);
-        using var process=Process.Start(start)!;var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
-        if(!process.WaitForExit(20000)){process.Kill(true);throw new TimeoutException("SCM timeout.");}
-        Task.WhenAll(stdout,stderr).GetAwaiter().GetResult();return process.ExitCode;
+        using var identity=WindowsIdentity.GetCurrent();
+        if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            throw new UnauthorizedAccessException("Se requiere UAC para instalar o retirar el auxiliar.");
     }
-    static void Stop(string name)
-    {
-        _=Sc("stop",name);var watch=Stopwatch.StartNew();
-        while(NtfsBrokerClient.ServiceProcess(name,false)!=0&&watch.Elapsed<TimeSpan.FromSeconds(15))Thread.Sleep(100);
-        if(NtfsBrokerClient.ServiceProcess(name,false)!=0)throw new IOException("El auxiliar sigue ocupado; no se sobrescribirá.");
-    }
+
     static void Protect(string directory,string sid)
     {
         var info=new DirectoryInfo(directory);var acl=new DirectorySecurity();acl.SetAccessRuleProtection(true,false);
@@ -32,42 +30,35 @@ internal static class Installer
         acl.AddAccessRule(new(new SecurityIdentifier(sid),FileSystemRights.ReadAndExecute,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
         info.SetAccessControl(acl);
     }
-    static void ValidateTree(string directory)
-    {
-        for(var current=new DirectoryInfo(directory);current is not null;current=current.Parent)
-            if(current.Exists&&(current.Attributes&FileAttributes.ReparsePoint)!=0)throw new UnauthorizedAccessException("No se instala a través de enlaces.");
-    }
+
     public static int Install(string sid)
     {
-        Admin();string name=NtfsBrokerProtocol.Name(sid),destination=Destination(sid),parent=Path.GetDirectoryName(destination)!;
-        ValidateTree(destination);Directory.CreateDirectory(parent);Protect(parent,sid);Directory.CreateDirectory(destination);Protect(destination,sid);Stop(name);
-        // A dedicated protected directory is the only executable source used by SCM.
-        foreach(var file in Directory.EnumerateFiles(AppContext.BaseDirectory,"*",SearchOption.AllDirectories))
-        {
-            if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new UnauthorizedAccessException();
-            string relative=Path.GetRelativePath(AppContext.BaseDirectory,file),target=Path.Combine(destination,relative);ValidateTree(Path.GetDirectoryName(target)!);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(file,target,true);
-        }
-        File.WriteAllText(Path.Combine(destination,"owner.sid"),sid);
-        string binary="\""+Path.Combine(destination,"Scout.Ntfs.Service.exe")+"\"";
-        int created=Sc("create",name,"binPath=",binary,"start=","auto","DisplayName=","Scout — metadatos NTFS");
-        if(created==1073){int changed=Sc("config",name,"binPath=",binary,"start=","auto");if(changed!=0)throw new IOException("SCM config: "+changed);}
-        else if(created!=0)throw new IOException("SCM create: "+created);
-        // The owner may query/start its own component, never reconfigure or stop it.
-        int secured=Sc("sdset",name,"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;"+new SecurityIdentifier(sid).Value+")");
-        if(secured!=0)throw new IOException("SCM security: "+secured);
-        int recovery=Sc("failure",name,"reset=","86400","actions=","restart/60000/restart/120000/restart/300000");
-        if(recovery!=0)throw new IOException("SCM recovery: "+recovery);
-        int failureFlag=Sc("failureflag",name,"1");if(failureFlag!=0)throw new IOException("SCM failure policy: "+failureFlag);
-        _=Sc("description",name,"Proveedor de metadatos NTFS de solo lectura para Scout. No modifica el journal ni eleva la interfaz.");
-        int started=Sc("start",name);if(started is not (0 or 1056))throw new IOException("SCM start: "+started);
-        var watch=Stopwatch.StartNew();while(NtfsBrokerClient.ServiceProcess(name)==0&&watch.Elapsed<TimeSpan.FromSeconds(15))Thread.Sleep(100);
-        return NtfsBrokerClient.ServiceProcess(name)!=0?0:1;
+        RequireAdministrator();
+        string name=NtfsBrokerProtocol.Name(sid);
+        string source=AppContext.BaseDirectory;
+        // Validate the declared payload before any privileged change: a tampered or
+        // incomplete source stops here with SCM and Program Files untouched.
+        var payload=ServicePayload.ReadDeclared(source);
+        ServicePayload.RequireExactSource(source,payload);
+
+        string productRoot=ProductRoot();
+        string serviceRoot=Path.Combine(productRoot,name);
+        ServicePayload.RequireNoLinks(serviceRoot);
+        Directory.CreateDirectory(productRoot);
+        Protect(productRoot,sid);
+        Directory.CreateDirectory(serviceRoot);
+        Protect(serviceRoot,sid);
+
+        // The staging folder gets the protected ACL before the first byte is copied, so
+        // the verification that follows covers files the user can no longer modify.
+        string published=ServicePayload.Stage(source,payload,serviceRoot,sid,staging=>Protect(staging,sid));
+        new ServiceRegistration(new ScServiceControl()).Commit(name,sid,published);
+        return 0;
     }
+
     public static int Remove(string sid)
     {
-        Admin();string name=NtfsBrokerProtocol.Name(sid);Stop(name);int result=Sc("delete",name);
-        // Leave the protected payload recoverable; no indices, models or user files are deleted.
-        return result is 0 or 1060?0:result;
+        RequireAdministrator();
+        return new ServiceRegistration(new ScServiceControl()).Remove(NtfsBrokerProtocol.Name(sid));
     }
 }
