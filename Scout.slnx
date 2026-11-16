@@ -53,12 +53,7 @@
       <BuildDependency Project="src/Scout.Core/Scout.Core.csproj" />
     </Project>
     <Project Path="tests/Scout.NativePriority.Checks/Scout.NativePriority.Checks.csproj" />
-    <Project Path="tests/Scout.Navigation.Checks/Scout.Navigation.Checks.csproj">
-      <!-- No compila en la base (InternalPages.cs usa UiText y miembros de MainWindow
-           que el stub de la suite no declara). Visible en el IDE, fuera de la
-           compilacion de la solucion; ver docs/DESARROLLO_LOCAL.md. -->
-      <Build Project="false" />
-    </Project>
+    <Project Path="tests/Scout.Navigation.Checks/Scout.Navigation.Checks.csproj" />
     <Project Path="tests/Scout.Ntfs.Service.Checks/Scout.Ntfs.Service.Checks.csproj" />
     <Project Path="tests/Scout.Observability.Checks/Scout.Observability.Checks.csproj" />
     <Project Path="tests/Scout.Orchestration.Checks/Scout.Orchestration.Checks.csproj" />

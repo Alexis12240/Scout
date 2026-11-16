@@ -21,12 +21,7 @@ dotnet build Scout.slnx -c Release
 ```
 
 `Scout.slnx` contiene los 85 proyectos en carpetas `src`, `tests` y `tools` y se
-abre en Visual Studio 2022 17.13+ o Rider. Compila 84: `Scout.Navigation.Checks`
-aparece en la solución pero está marcado `<Build Project="false" />` porque **no
-compila en la base** (su stub de `MainWindow` no declara `UiText`,
-`ShowReleaseUpdates`, `StopKeyBridge` ni `StopLocalWindowsKey`, que ahora usa
-`src/Scout.App/InternalPages.cs`). Cuando se arregle la suite, basta con quitar esa
-línea de `Scout.slnx`.
+abre en Visual Studio 2022 17.13+ o Rider. Compila todos.
 
 `Scout.Native.Checks` copia `native/scout_identity/target/release/scout_identity.dll`
 sin referenciar `Scout.Core`; la solución declara una `BuildDependency` para que
@@ -113,18 +108,19 @@ La tabla `$SuiteRules` de `tools/Run-ScoutChecks.ps1` recoge las excepciones;
 cualquier suite nueva en `tests/<Nombre>/<Nombre>.csproj` se descubre sola y se
 ejecuta sin argumentos.
 
-**Se ejecutan por defecto (56)**: Actions, Backend, Batch, Cache, Calculator,
+**Se ejecutan por defecto (57)**: Actions, Backend, Batch, Cache, Calculator,
 Catalog, Changes, Checks, Core01, Device, Distribution, DocumentInspection,
 Documents, Engine, Extraction, Filters, Hash, Health, Hybrid, IconCache,
 Identity (`--require-rust`), Index, Jobs, Llama (fixtures), Maintenance, Media,
 MediaExecution, MediaIsolation, MediaPlanning, Metadata, Native, NativePriority,
-Observability, Orchestration, Pdf.Content, PdfProcessor, PdfTextCoordinator,
+Navigation (shell WPF sin mostrar ventanas), Observability, Orchestration,
+Pdf.Content, PdfProcessor, PdfTextCoordinator,
 Pipeline, Proof, QueryAffinity, Recovery, Relocation, Requirements, Retention,
 Retrieval, Scheduling, SearchCoordinator, Security, Setup, StartupRegistration,
 Storage, TextPlanning, Timeline, UiData, Updates y Worker (con la ruta de Python)
 — todas `Scout.<Nombre>.Checks`.
 
-**Escritorio, solo con `-IncludeDesktop` (10)**:
+**Escritorio, solo con `-IncludeDesktop` (9)**:
 
 | Suite | Motivo |
 | --- | --- |
@@ -133,7 +129,6 @@ Storage, TextPlanning, Timeline, UiData, Updates y Worker (con la ruta de Python
 | Scout.KeyBridge.Checks | Ventanas Win32 con los nombres del canal de activación de Scout. |
 | Scout.Layout.Checks | WPF: ventanas para medir el diseño. |
 | Scout.Material.Checks | WPF: ventanas con material de fondo. |
-| Scout.Navigation.Checks | WPF; hoy no compila (ver arriba). |
 | Scout.Pdf.Layout.Checks | WPF: vista PDF en ventana. |
 | Scout.Preferences.Checks | WPF: Preferencias; escribe capturas en `docs/qa-local-*` (ignorado). |
 | Scout.Setup.Ui.Checks | WPF: panel de instalación. |
@@ -173,7 +168,7 @@ de compilación: se reproducen con `dotnet run` sin `Directory.Build.props`.
 
 | Suite | Causa observada |
 | --- | --- |
-| Scout.Navigation.Checks | No compila (stub desfasado frente a `InternalPages.cs`). |
+| Scout.Navigation.Checks | No compilaba (stub desfasado frente a `InternalPages.cs`); corregido después: enlaza `UiText.cs` real y pasa por defecto. |
 | Scout.DocumentInspection.Checks | `File.CreateSymbolicLink` exige privilegio de enlace simbólico (elevación o modo desarrollador). |
 | Scout.NativePriority.Checks | Igual: `CreateSymbolicLink` en `PreparationReceiptChecks.cs`. |
 | Scout.Extraction.Checks | Aserción: «empty repair preserves old body/version and records a retained attempt without a decoder error». |
