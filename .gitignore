@@ -39,3 +39,6 @@ native/**/target/
 /docs/motor-local-12/
 /docs/CORE01_EVIDENCIA_*.json
 /docs/arquitectura-2026-10-18/baseline-retoma.json
+
+# Worktrees y estado local de agentes.
+.claude/

@@ -58,6 +58,7 @@
            compilacion de la solucion; ver docs/DESARROLLO_LOCAL.md. -->
       <Build Project="false" />
     </Project>
+    <Project Path="tests/Scout.Ntfs.Service.Checks/Scout.Ntfs.Service.Checks.csproj" />
     <Project Path="tests/Scout.Observability.Checks/Scout.Observability.Checks.csproj" />
     <Project Path="tests/Scout.Orchestration.Checks/Scout.Orchestration.Checks.csproj" />
     <Project Path="tests/Scout.Pdf.Content.Checks/Scout.Pdf.Content.Checks.csproj" />
