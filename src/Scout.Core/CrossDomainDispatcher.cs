@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Threading.Channels;
 namespace Scout.Core;
 
@@ -12,10 +11,35 @@ public sealed record CrossDomainDispatchSnapshot(int Active,int Waiting,long Gra
 /// expensive background turns are full. Interactive queries keep their independent supervisor lane.</summary>
 public sealed class CrossDomainDispatcher : IDisposable,IAsyncDisposable
 {
-    static readonly ConcurrentDictionary<string,CrossDomainDispatcher> processes=new(OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal);
-    public static CrossDomainDispatcher ForGraph(DurableWorkGraph graph)=>processes.GetOrAdd(graph.DatabasePath,_=>new(graph));
+    // Process-wide registry: coordinators sharing a graph must share one arbiter.
+    // Keys are DurableWorkGraph.DatabasePath, which is already Path.GetFullPath'd,
+    // so SnapshotFor's normalization matches ForGraph's key.
+    static readonly object registryGate=new();
+    static readonly Dictionary<string,CrossDomainDispatcher> processes=new(OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal);
+
+    /// <summary>Returns the live shared dispatcher for this graph, creating one if none
+    /// exists or the registered one was disposed. Registration and disposal are
+    /// serialized by one lock, so this never hands out an instance already closed.</summary>
+    public static CrossDomainDispatcher ForGraph(DurableWorkGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        lock(registryGate)
+        {
+            if(processes.TryGetValue(graph.DatabasePath,out var existing))
+                return existing;
+            var created=new CrossDomainDispatcher(graph){registryKey=graph.DatabasePath};
+            processes.Add(graph.DatabasePath,created);
+            return created;
+        }
+    }
     public static CrossDomainDispatchSnapshot? SnapshotFor(string database)
-        =>processes.TryGetValue(Path.GetFullPath(database),out var dispatcher)?dispatcher.Snapshot:null;
+    {
+        CrossDomainDispatcher? dispatcher;
+        lock(registryGate)
+            processes.TryGetValue(Path.GetFullPath(database),out dispatcher);
+        return dispatcher?.Snapshot;
+    }
+    string? registryKey;
     readonly object gate=new();
     readonly DurableWorkGraph graph;
     readonly Func<WorkBudget> budget;
@@ -144,6 +168,12 @@ public sealed class CrossDomainDispatcher : IDisposable,IAsyncDisposable
     }
     public void Dispose()
     {
+        // Unregister before closing. A ForGraph racing with this call either got this
+        // instance earlier (its holders then see ObjectDisposedException, as with any
+        // disposed object) or gets a fresh dispatcher; never a registered closed one.
+        // Active turns of this instance still drain normally; a successor only grants
+        // ordering, durable stage claims keep guarding the work itself.
+        Unregister();
         lock(gate)
         {
             if(closing)return;closing=true;
@@ -151,6 +181,16 @@ public sealed class CrossDomainDispatcher : IDisposable,IAsyncDisposable
             waiting.Clear();timer.Change(Timeout.InfiniteTimeSpan,Timeout.InfiniteTimeSpan);Signal();
         }
         timer.Dispose();
+    }
+    void Unregister()
+    {
+        if(registryKey is null)
+            return;
+        lock(registryGate)
+        {
+            if(processes.TryGetValue(registryKey,out var current)&&ReferenceEquals(current,this))
+                processes.Remove(registryKey);
+        }
     }
     public ValueTask DisposeAsync(){Dispose();return new(dispatchLoop);}
     sealed record Pending(WorkDispatch Work,CancellationToken Token,long Queued)
