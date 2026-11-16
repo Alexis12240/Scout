@@ -124,7 +124,7 @@ public sealed partial class IndexStore
         using var c=db.CreateCommand();c.CommandText="INSERT INTO catalog_folder_coverage VALUES($r,$c) ON CONFLICT(root) DO UPDATE SET complete=excluded.complete";
         c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$c",complete?1:0);c.ExecuteNonQuery();
     }
-    void PruneFolders(SqliteConnection db,string root,HashSet<string> seen,CancellationToken token)
+    void PruneFolders(SqliteConnection db,string root,SweepSeenSet seen,CancellationToken token)
     {
         string after="";
         while(true)

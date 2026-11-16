@@ -660,7 +660,10 @@ public sealed partial class IndexStore
             if(!Directory.Exists(root)){errors++;ScanIssue(root,"carpeta no disponible","La raíz no está disponible; se conserva su índice.");writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",1);}finally{writer.Release();}continue;}
             var rootErrors=metadataErrors;
             writer.Wait(token);try{FileCatalog.ScanState(db,root,"running",0);CompleteFolderScan(db,root,false);}finally{writer.Release();}
-            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var failed=new List<string>();var directories=new Stack<string>();directories.Push(root);
+            // Same membership as a HashSet(OrdinalIgnoreCase), but a large root
+            // spills to a private temporary database instead of growing the heap.
+            using var seen=new SweepSeenSet();
+            var failed=new List<string>();var directories=new Stack<string>();directories.Push(root);
             // Seed a new catalog or resume an unfinished scoped MFT cursor.
             // Hints never authorize deletion or bypass content access checks.
             if(knownTotal==0||MftDiscovery.NeedsContinuation(root,WorkGraphPath+".mft.sqlite"))

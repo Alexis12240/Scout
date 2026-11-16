@@ -20,4 +20,5 @@ void Check(bool condition, string name)
 }
 
 await BatchChecks.RunAsync(Check);
+await PruneChecks.RunAsync(Check);
 Console.WriteLine($"{checks} catalog store checks passed.");
