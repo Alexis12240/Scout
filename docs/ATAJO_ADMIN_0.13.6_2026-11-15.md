@@ -87,3 +87,27 @@ en esta reparación. La selección de tema/idioma y los modelos no se modifican.
 
 Fuentes: [SendInput y UIPI](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput),
 [restricciones de UIAccess](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-securityoverview).
+
+## Instalación y aceptación final
+
+El usuario autorizó explícitamente el auxiliar permanente. La tarea/ACL reales
+quedaron verificadas: propietario Administradores, usuario con lectura/ejecución,
+ningún trigger independiente. Los 400 archivos instalados coinciden por hash;
+la apertura de escritura desde el usuario normal fue rechazada sin escribir datos.
+El fallo inicial de tarea inexistente era FileNotFoundException mapeada por el
+binder COM; se corrigió y el caso se comprobó contra Scheduler real (13 checks).
+El auxiliar instalado proviene de `bridge-fixed`, fuente `8ad3311`.
+
+La app final procede de `app-final/payload`, identidad
+`124e4a02950c480294ee61540775c53e`, 1796 archivos y 21 archivos persistentes de perfil
+verificados, inicio y accesos conservados. Evidencia principal:
+`consolidacion-2026-10-28/reparacion-2026-11-15e`. `15d` conserva la primera transición
+y la verificación completa del auxiliar. No repetir los ejecutores de reparación.
+
+Arranque real: interfaz/motor RID 8192, auxiliar/lanzador RID 12288; recibos
+window-loaded/local-index-ready de 0.13.6 sin fallo. El usuario confirmó con Task
+Manager al frente: Scout responde, Inicio permanece cerrado y Win+E funciona.
+Recibo: auxiliar conectado, Visible=true, Active=true, ForegroundProcess=Scout,
+StartForeground=false. Todas las capturas temporales de prueba están cerradas.
+Esta aceptación es de ese recorrido real; no declara CORE01 global ni reinicio
+medido o publicación de un instalador público.

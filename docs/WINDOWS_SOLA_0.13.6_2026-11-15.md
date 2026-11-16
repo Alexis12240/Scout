@@ -1,3 +1,6 @@
+> Historial diagnóstico. El recorrido final está instalado y aceptado; ver
+> docs/ATAJO_ADMIN_0.13.6_2026-11-15.md. Los estados pendientes siguientes son históricos.
+
 # Windows sola — diagnóstico y candidata 0.13.6
 
 El usuario confirmó que Inicio continúa apareciendo con 0.13.5. Su último recibo

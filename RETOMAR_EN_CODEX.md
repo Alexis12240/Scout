@@ -1,38 +1,49 @@
-# Contexto confirmado: fallo ante Administrador de tareas elevado
+# Instalación vigente — 0.13.6; Windows sola aceptada frente a Task Manager
 
-El usuario precisó que Scout falla frente a aplicaciones como Task Manager,
-no de manera general. CUA confirmó integridad superior a su helper. Tokens leídos:
-shell RID 8192 (medio), Taskmgr PID 32532 RID 12288 (alto). Evidencia:
-.evaluation/winkey-0136/integrity-levels.json. Scout inicia con LeastPrivilege.
+El usuario confirmó físicamente: Scout muestra/oculta su ventana frente a Task
+Manager sin abrir Inicio, y Win+E funciona. Recibo final: Visible=true, Active=true,
+ForegroundProcess=Scout, StartForeground=false, Hook=Auxiliar protegido conectado.
+Evidencia: consolidacion-2026-10-28/reparacion-2026-11-15e/physical-acceptance.json.
+No repetir pruebas antiguas: todos los Scout.Hook.Checks temporales están cerrados.
 
-PENDIENTE respuesta async autorizando una prueba temporal de captura elevada/UAC,
-máximo 10 minutos y sin cambios persistentes. No iniciar elevada sin respuesta.
-Scout cerrado. Primer probe no ejecutó por ruta TFM incorrecta: stderr conserva
-el error y su proceso terminó. Ejecutable REAL verificado:
-tests/Scout.Hook.Checks/bin/Release/net10.0-windows/Scout.Hook.Checks.exe
-con argumento --physical-probe. Verificar recibo antes de pedir prueba física
-frente a Task Manager. Después crear physical-probe.stop y verificar salida.
-No afirmar que la máscara temprana soluciona UIPI. No elevar todo Scout ni cambiar UAC.
+App 0.13.6-alpha.20261115+8ad3311d58063177e756464578399638adfb77e7.
+Identidad instalada 124e4a02950c480294ee61540775c53e. 1796 archivos y 21 archivos
+persistentes de perfil verificados; inicio y accesos conservados. Reparación final
+15e con respaldo de cinco archivos y manifiesto SHA-256
+6ED333971DB6D5714119CA13BDBFA7593B5B2C0981498D5CDE7F8016108C9208.
+NO repetir ApplyRepair ni prepare.py. 15d conserva la transición inicial de 0.13.5;
+15e completa el manejo de tarea ausente en la interfaz, mismo número de versión.
 
-# Incidencia abierta — Inicio sigue apareciendo con 0.13.5
+El usuario AUTORIZÓ por separado la instalación permanente del auxiliar. Instalado
+correctamente desde .evaluation/winkey-0136/bridge-fixed, fuente 8ad3311, en
+C:/Program Files/Scout Keyboard/68DED5ADB11E6700. 400 archivos por hash y ACL
+verificados, usuario normal no puede escribir el ejecutable. Tarea por SID,
+propietario Administradores; usuario sólo lectura/ejecución. Sin trigger propio.
+La interfaz y el motor siguen en RID 8192; auxiliar/lanzador RID 12288. App arrancó
+desde tarea real con window-loaded y local-index-ready sin fallos registrados.
+startup-0136-probe.json, helper-installed-verified.json (15d), helper-task-verified.json
+(15e) y installed.json acreditan esos niveles de aceptación.
 
-El usuario rechazó la prueba física. No afirmar que Windows sola esté corregida.
-Último recibo: 22 pulsaciones, máscara aceptada sin fallos; el recibo era de ocultar
-Scout, así que no demuestra el estado al mostrar. Candidata en fuente: neutral
-VK_FF down/up sobre Win-down, dejando pasar todos los eventos físicos y sin
-reemplazar Win-up. Ver docs/WINDOWS_SOLA_0.13.6_2026-11-15.md. Hooks.Checks pasó.
+La máscara incluso elevada falló. El router final retiene Win-down de un tap y
+entrega prefijo+evento en un lote sólo para combinaciones. Nunca consumir sólo
+Win-up: deja el modificador lógico presionado (prueba descartada y liberada).
+No elevar la interfaz completa ni tocar UAC. El auxiliar sólo maneja el atajo,
+se desengancha al cerrar Scout/desactivar tecla/capturar otro atajo. Perfiles de
+prueba aislados no se conectan al instalado. Ver docs/ATAJO_ADMIN_0.13.6_2026-11-15.md.
 
-Se pidió cierre normal por async para probarla aisladamente ANTES de instalar:
-`tests/Scout.Hook.Checks/bin/Release/net10.0-windows/Scout.Hook.Checks.exe --physical-probe`.
-Ejecutar dotnet con Start-Process -WindowStyle Hidden, WorkingDirectory único bajo
-.evaluation/winkey-0136, redirigir logs; confirmar recibo physical-probe.json antes
-de pedir Windows sola físicamente. La prueba NO abre Scout: comprobar que Inicio
-no aparezca y que Win+E siga funcionando. Termina a 10 min, al reaparecer Scout o
-con archivo physical-probe.stop en su carpeta. Nunca dos hooks de Scout simultáneos.
-Sólo después de aceptación preparar 0.13.6, paquete, delta y transición verificada;
-Scout .13.5 permanece instalado abajo. Sin subagentes.
+13 contratos de auxiliar, suite de rutas/hook, 22 checks WPF de traspaso y 34 de
+uso diario pasaron; lanzador nativo probado con entorno CLR/profiler falso.
+El primer instalador falló antes de crear carpeta por FileNotFoundException al
+consultar tarea inexistente. Corregido y probado contra Scheduler real; errores
+previos quedan en archivos temporales nuevos, no se sobrescribieron originales.
 
-# Instalación vigente — 0.13.5
+La entrada independiente de Aplicaciones instaladas retira tarea/registro con UAC;
+binarios protegidos quedan recuperables. Actualizar el auxiliar con bytes distintos
+requiere transición verificada; actualmente se rechaza antes de detener el previo.
+Instalador público, próxima medición de reinicio y CORE01 global no se acreditan.
+Sin subagentes. Índices, modelos, preferencias y originales conservados.
+
+# Antecedente — 0.13.5
 
 Scout 0.13.5-alpha.20261115 instalada y arrancada desde la tarea real, en segundo
 plano, con window-loaded y local-index-ready sin fallos registrados. 1796 archivos

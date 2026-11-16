@@ -12,6 +12,9 @@ int checks=0;
 void Check(bool pass,string name){if(!pass)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 var xml=Installer.TaskXml();var root=XDocument.Parse(xml).Root!;XNamespace ns=root.Name.Namespace;
 Check(Installer.Owned(xml),"task ownership binds source, current SID, protected executable and fixed run command");
+dynamic scheduler=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)!;scheduler.Connect();
+dynamic? existing=typeof(Installer).GetMethod("Existing",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.Invoke(null,new object[]{(object)scheduler.GetFolder(@"\")});
+Check(existing is null||Installer.Owned((string)existing.Xml),"real scheduler lookup handles an absent task without treating it as setup failure");
 Check(!root.Element(ns+"Triggers")!.Elements().Any(),"helper has no independent logon or boot trigger");
 Check(root.Descendants(ns+"RunLevel").Single().Value=="HighestAvailable"&&root.Descendants(ns+"LogonType").Single().Value=="InteractiveToken","only helper uses elevated interactive user token, never session-zero service");
 Check(!Installer.Owned(xml.Replace("Scout.KeyBridge.Launch.exe","Other.exe"))&&!Installer.Owned(xml.Replace("Scout.KeyboardBridge/v1","Other.Product")),"foreign marker and arbitrary arguments rejected");
