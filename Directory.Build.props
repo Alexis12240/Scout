@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    Ajustes comunes deliberadamente minimos. No cambian el binario del producto:
+    Deterministic ya es el valor efectivo del SDK; se fija para que no dependa de
+    un cambio de valores por defecto. Versiones, nombres de ensamblado, salidas y
+    publicacion siguen definidos solo en cada .csproj.
+  -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <!--
+    Modo estricto opcional: dotnet build Scout.slnx -c Release -p:ScoutStrict=true
+    Activa los analizadores recomendados, aplica las reglas de estilo de
+    .editorconfig en la compilacion y convierte los avisos en errores.
+    Desactivado por defecto: el codigo existente no se ha adaptado a este nivel.
+  -->
+  <PropertyGroup Condition="'$(ScoutStrict)' == 'true'">
+    <AnalysisMode>Recommended</AnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

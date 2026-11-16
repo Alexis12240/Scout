@@ -1,0 +1,107 @@
+# Estilo para el codigo NUEVO de Scout.
+#
+# El codigo existente es denso y no se reformatea en masa. Por eso todas las
+# reglas de estilo usan severidad "suggestion" o "silent": el IDE las propone al
+# escribir y al usar "Format Document" sobre codigo nuevo, pero la compilacion
+# normal no emite avisos por ellas. Con -p:ScoutStrict=true el estilo se evalua
+# en la compilacion, pero solo una regla con severidad "warning" o "error"
+# romperia el build, y aqui no hay ninguna.
+#
+# Fin de linea: el repositorio usa LF en la gran mayoria de archivos (comprobado
+# con "git ls-files --eol"). Excepcion para .cmd/.bat NUEVOS: cmd.exe puede
+# saltar mal a etiquetas con LF, asi que se proponen en CRLF (los .cmd actuales
+# estan en LF y funcionan; no se convierten). No hay .gitattributes para no
+# forzar una renormalizacion de los ~70 archivos que hoy estan en CRLF o mixtos.
+
+root = true
+
+[*]
+end_of_line = lf
+indent_style = space
+
+[*.{cmd,bat}]
+end_of_line = crlf
+
+[*.{cs,csx}]
+charset = utf-8
+indent_size = 4
+insert_final_newline = true
+
+[*.{csproj,props,targets,slnx,xml,xaml,json}]
+charset = utf-8
+indent_size = 2
+
+[*.ps1]
+# Sin charset fijo: hay scripts con y sin BOM y no se reescriben.
+# Para scripts nuevos con texto en espanol se recomienda UTF-8 con BOM, que
+# Windows PowerShell 5.1 y PowerShell 7 leen igual.
+indent_size = 4
+
+[*.py]
+charset = utf-8
+indent_size = 4
+
+[*.md]
+charset = utf-8
+trim_trailing_whitespace = false
+
+[*.cs]
+# Llaves en linea propia (estilo Allman, el que ya usa el repositorio).
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_new_line_before_members_in_object_initializers = true
+csharp_new_line_before_members_in_anonymous_types = true
+csharp_new_line_between_query_expression_clauses = true
+
+# Una sentencia y una declaracion por linea en lo que formatee el IDE.
+csharp_preserve_single_line_statements = false
+csharp_preserve_single_line_blocks = true
+
+# Sangria.
+csharp_indent_block_contents = true
+csharp_indent_braces = false
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+csharp_indent_labels = one_less_than_current
+
+# Espacios.
+csharp_space_after_cast = false
+csharp_space_after_colon_in_inheritance_clause = true
+csharp_space_after_comma = true
+csharp_space_after_dot = false
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_space_after_semicolon_in_for_statement = true
+csharp_space_around_binary_operators = before_and_after
+csharp_space_before_colon_in_inheritance_clause = true
+csharp_space_before_comma = false
+csharp_space_before_dot = false
+csharp_space_before_open_square_brackets = false
+csharp_space_before_semicolon_in_for_statement = false
+csharp_space_between_method_call_parameter_list_parentheses = false
+csharp_space_between_method_declaration_parameter_list_parentheses = false
+csharp_space_between_parentheses = false
+
+# Preferencias de lenguaje: solo sugerencias.
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_braces = when_multiline:suggestion
+csharp_using_directive_placement = outside_namespace:suggestion
+csharp_style_var_when_type_is_apparent = true:silent
+csharp_style_var_for_built_in_types = true:silent
+csharp_style_var_elsewhere = true:silent
+csharp_style_expression_bodied_methods = when_on_single_line:silent
+csharp_style_expression_bodied_properties = true:silent
+csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+dotnet_style_qualification_for_field = false:silent
+dotnet_style_qualification_for_property = false:silent
+dotnet_style_qualification_for_method = false:silent
+dotnet_style_qualification_for_event = false:silent
+dotnet_style_predefined_type_for_locals_parameters_members = true:suggestion
+dotnet_style_predefined_type_for_member_access = true:suggestion
+dotnet_style_readonly_field = true:suggestion
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:silent
