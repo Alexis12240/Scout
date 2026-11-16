@@ -18,7 +18,9 @@ internal static class StorageRecycle
     }
     internal static void OpenBin()
     {
-        var info=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){UseShellExecute=true};info.ArgumentList.Add("shell:RecycleBinFolder");Process.Start(info);
+        var info=Launcher.OpenInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"));
+        info.ArgumentList.Add("shell:RecycleBinFolder");
+        Launcher.Start(info)?.Dispose();
     }
     internal static bool Move(StorageCleanupCandidate candidate,StorageCleanupPolicy policy,IntPtr owner=default)
     {

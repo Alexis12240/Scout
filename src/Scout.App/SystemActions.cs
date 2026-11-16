@@ -24,7 +24,7 @@ internal static class SystemActions
             foreach(string argument in tool.Arguments)start.ArgumentList.Add(argument);
             // No runas verb: Windows owns any authorization requested by its tool.
             // Shell execution can reuse an existing tool window and return no process handle.
-            using var process=Process.Start(start);
+            using var process=Launcher.Start(start);
             return "";
         }
         if(id.StartsWith("win:",StringComparison.Ordinal)){await SystemSettingsLauncher.Open(SettingsCatalog.Target(id),id,owner);return "";}
@@ -109,7 +109,7 @@ internal static class SystemActions
     {
         var info=new ProcessStartInfo(file){UseShellExecute=false,CreateNoWindow=true};
         foreach(var arg in args)info.ArgumentList.Add(arg);
-        using var process=Process.Start(info)??throw new InvalidOperationException(UiText.TranslateLabel("No se pudo ejecutar la acción."));
+        using var process=Launcher.Start(info)??throw new InvalidOperationException(UiText.TranslateLabel("No se pudo ejecutar la acción."));
         await process.WaitForExitAsync();if(process.ExitCode!=0)throw new InvalidOperationException(UiText.TranslateLabel("Windows rechazó la acción. Código: ")+process.ExitCode);
     }
 }

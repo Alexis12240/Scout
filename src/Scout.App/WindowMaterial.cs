@@ -13,6 +13,7 @@ internal static class WindowMaterial
     internal static bool Apply(Window window,bool requested,int tint,out string status)
     {
         bool transparency=true;
+        // Unreadable personalization keeps the default: material stays requested.
         try{using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");transparency=key?.GetValue("EnableTransparency") is not int value||value!=0;}catch{}
         bool supported=OperatingSystem.IsWindowsVersionAtLeast(10,0,22621);
         bool enabled=requested&&supported&&transparency&&!ThemePalette.HighContrast&&!window.AllowsTransparency;

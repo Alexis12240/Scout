@@ -199,6 +199,8 @@ internal sealed class NativeMediaReader
     }
     static async Task<string> RunDecoder(string executable,IReadOnlyList<string> args,string work,CancellationToken token,bool capture,bool interactive)
     {
+        // Owned Scout worker: the decoder runs in its per-job scratch folder,
+        // never in the installation directory, and is bounded by a job object.
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=work,RedirectStandardOutput=true,RedirectStandardError=true};foreach(string a in args)info.ArgumentList.Add(a);
         using var job=new ProcessResourceJob((interactive?384L:768L)*1024*1024,interactive?50:20);using var process=Process.Start(info)??throw new IOException("No inició el lector multimedia.");
         try

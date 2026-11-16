@@ -67,7 +67,7 @@ public partial class MainWindow
             dialog.SaveTo(settings);persisted=true;UpdatePreferencesEnginePaths(dialog);
             if(mediaChanged||mediaRuntimeChanged)
             {ConfigureMediaExtraction();Interlocked.Exchange(ref dirty,1);changedAt=DateTime.UtcNow;}
-            if(forgettingQueryLearning)_ = ForgetQueryPreferencesAsync();
+            if(forgettingQueryLearning)ForgetQueryPreferencesAsync().Observe("forget-query-preferences");
             if(windowsKeyChanged&&!hotkeyCapture)ApplyWindowsKey();
             if(engineChanged&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();
             if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();}

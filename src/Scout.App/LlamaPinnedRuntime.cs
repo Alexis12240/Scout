@@ -70,6 +70,8 @@ internal sealed class LlamaPinnedRuntime
             if(cachedDevices is not null)return cachedDevices;
             if(UseWorkerInventory){cachedDevices=await NativeWorkerBackend.EnumerateDevices(template,token).ConfigureAwait(false);return cachedDevices;}
             foreach(var artifact in new[]{template.Server}.Concat(template.RuntimeDependencies))await LlamaEmbeddingBackend.VerifyArtifact(artifact,token).ConfigureAwait(false);
+            // Owned Scout worker: a short device probe that needs the runtime
+            // folder for its DLLs; it exits before this method returns.
             var info=new ProcessStartInfo(template.Server.Path){WorkingDirectory=Path.GetDirectoryName(template.Server.Path)!,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(var key in info.Environment.Keys.Where(k=>k.StartsWith("LLAMA_",StringComparison.OrdinalIgnoreCase)).ToArray())info.Environment.Remove(key);
             info.ArgumentList.Add("--list-devices");

@@ -210,7 +210,7 @@ public partial class PreviewView
         }
         pdfViewer?.ScrollToVerticalOffset(offset+Math.Clamp(fraction,0,.99)*(pdfItems[target].Height+PdfNavigation.Gap));
         pageIndex=target;UpdatePdfPage();SchedulePdfRender();
-        _=SettlePdfJump(target,fraction,++pdfJumpRevision);
+        SettlePdfJump(target,fraction,++pdfJumpRevision).Observe("pdf-jump");
     }
     async Task SettlePdfJump(int target,double fraction,int revision)
     {
@@ -392,7 +392,8 @@ public partial class PreviewView
         ClearPdfSelection();
         if(pdfItems.Count>0&&preferences is not null&&pdfItems.Count>0)
         {
-            try{double fraction=PdfFraction(pageIndex);preferences.PdfPositions.Remove(pdfPath);preferences.PdfPositions[pdfPath]=new(pdfStamp,pageIndex,Math.Clamp(fraction,0,.99),zoom,sidebar);while(preferences.PdfPositions.Count>100)preferences.PdfPositions.Remove(preferences.PdfPositions.Keys.First());preferences.Save();}catch{}
+            try{double fraction=PdfFraction(pageIndex);preferences.PdfPositions.Remove(pdfPath);preferences.PdfPositions[pdfPath]=new(pdfStamp,pageIndex,Math.Clamp(fraction,0,.99),zoom,sidebar);while(preferences.PdfPositions.Count>100)preferences.PdfPositions.Remove(preferences.PdfPositions.Keys.First());preferences.Save();}
+            catch(Exception error){FailureLog.RecordTolerated(error,"pdf-position-save");}
         }
         evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;pdf=null;nativePdfPreview=null;
         foreach(var page in pdfItems){page.Image=null;page.Thumbnail=null;}PdfPages.ItemsSource=null;PdfThumbnails.ItemsSource=null;PdfBookmarks.ItemsSource=null;pdfItems.Clear();pageOffsets=[];

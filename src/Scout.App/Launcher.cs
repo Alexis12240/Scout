@@ -82,24 +82,67 @@ internal static class Launcher
                     if(!File.Exists(path)&&!path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase))path="shell:AppsFolder\\"+path;
                     hits.Add(new(name,path,"Apps","Catálogo de aplicaciones de Windows","App"));
                 }
-                catch(Exception){}
+                catch(Exception)
+                {
+                    // Skip one unreadable AppsFolder entry (late-bound COM can raise
+                    // any type); the rest of the catalogue is still published.
+                }
                 finally{if(item is not null&&Marshal.IsComObject(item))Marshal.ReleaseComObject(item);}
             }
         }
-        catch(Exception){}
+        catch(Exception)
+        {
+            // AppsFolder is an optional source; Start-menu and App Paths entries
+            // remain available when shell automation is missing or broken.
+        }
         finally{foreach(var value in new[]{items,folder,shell})if(value is not null&&Marshal.IsComObject(value))Marshal.ReleaseComObject(value);}
     }
     // Child applications must not inherit Scout's replaceable installation as
     // their current directory; a long-lived child can otherwise lock upgrades.
     internal static ProcessStartInfo OpenInfo(string path)=>new(path)
-        {UseShellExecute=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)};
-    internal static void Open(string path)=>Process.Start(OpenInfo(path));
+        {UseShellExecute=true,WorkingDirectory=NeutralWorkingDirectory()};
+    internal static void Open(string path)=>Start(OpenInfo(path))?.Dispose();
     internal static void Reveal(string path)
     {
         if (Directory.Exists(path)) { Open(path); return; }
         if (!File.Exists(path)) throw new FileNotFoundException("El archivo ya no existe. Actualiza el índice.",path);
         var info = OpenInfo("explorer.exe");
         info.Arguments = "/select,\"" + path + "\"";
-        Process.Start(info);
+        Start(info)?.Dispose();
+    }
+
+    /// <summary>
+    /// Single start point for external programs, documents, folders and URIs.
+    /// Scout's own workers are started by their owners and documented there.
+    /// </summary>
+    internal static Process? Start(ProcessStartInfo info)
+    {
+        info.WorkingDirectory = ExternalWorkingDirectory(info.WorkingDirectory);
+        return Process.Start(info);
+    }
+
+    /// <summary>
+    /// Keeps a caller's explicit directory unless it is empty, relative or inside
+    /// the installation folder, which an update must be able to replace.
+    /// </summary>
+    internal static string ExternalWorkingDirectory(string? requested)
+    {
+        bool usable = !string.IsNullOrWhiteSpace(requested)
+            && Path.IsPathFullyQualified(requested)
+            && !IsInside(requested, AppContext.BaseDirectory);
+        return usable ? requested! : NeutralWorkingDirectory();
+    }
+
+    internal static string NeutralWorkingDirectory()
+    {
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return string.IsNullOrEmpty(profile) ? Environment.SystemDirectory : profile;
+    }
+
+    static bool IsInside(string path, string folder)
+    {
+        string candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) + Path.DirectorySeparatorChar;
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 }

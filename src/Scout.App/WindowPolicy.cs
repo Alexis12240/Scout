@@ -35,7 +35,8 @@ public partial class MainWindow
     void SaveBounds()
     {
         if(WindowState!=WindowState.Normal||actionPanelOpen&&actionPanelWasCompact)return;settings.WindowLeft=Left;settings.WindowTop=Top;settings.WindowWidth=Width;settings.WindowHeight=compact?expandedHeight:Height;
-        try{settings.Save();}catch{}
+        try{settings.Save();}
+        catch(Exception error){FailureLog.RecordTolerated(error,"window-bounds-save");}
     }
     void MoveToPreferredMonitor()
     {

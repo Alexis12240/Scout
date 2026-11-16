@@ -32,6 +32,8 @@ internal static class SettingsFocusWorker
     }
     internal static async Task<SettingsFocusResult> Find(SettingsFocusSpec spec)
     {
+        // Owned Scout worker: Scout.exe helper with a 9 s deadline, killed in
+        // finally, so inheriting Scout's directory cannot outlive an update.
         var start=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};start.ArgumentList.Add("--settings-focus-worker");
         using var process=Process.Start(start)??throw new IOException("No se pudo localizar el ajuste.");
         using var job=new ProcessResourceJob(384L*1024*1024,20);job.Assign(process);

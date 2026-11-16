@@ -87,6 +87,8 @@ public sealed class MediaOcrWorker
             byte[] request = JsonSerializer.SerializeToUtf8Bytes(new Request(1, nonce, path, size, stamp, options));
             if (request.Length > RequestLimit) return Empty(path, "ocr_worker_protocol_size");
             await File.WriteAllBytesAsync(requestFile, request, deadline.Token);
+            // Owned Scout worker: Scout.exe in OCR mode under a deadline and killed
+            // on timeout; it never outlives the request that started it.
             var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardOutput = true, RedirectStandardError = true };
             start.ArgumentList.Add("--media-ocr-worker"); start.ArgumentList.Add(requestFile); start.ArgumentList.Add(responseFile);

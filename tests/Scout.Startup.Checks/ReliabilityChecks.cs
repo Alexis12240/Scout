@@ -1,0 +1,238 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Scout;
+using Scout.Core;
+
+// Failure log and external launch point. Runs without a window or real profile.
+internal static partial class Program
+{
+    const string SecretQuery = "consulta-secreta-scoutprobe";
+
+    static int RunReliabilityChecks(string[] command)
+    {
+        var root = Path.Combine(Environment.CurrentDirectory, ".evaluation", "reliability-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            ScoutSettings.ConfigureDataDirectory(Path.Combine(root, "profile"));
+            CheckFailureRecordContent(root);
+            CheckFailureLogBounded(root);
+            CheckFailureLogTolerant(root);
+            CheckObservedTask();
+            CheckDispatcherPolicy();
+            CheckHandlersAfterWorkers();
+            CheckLaunchWorkingDirectory(root);
+            CheckSingleLaunchPoint();
+            Console.WriteLine($"{checks} checks passed; reliability fixture={root}");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+    }
+
+    static void CheckFailureRecordContent(string root)
+    {
+        string directory = Path.Combine(root, "content");
+        string documentPath = Path.Combine(root, "Documentos privados", "nómina.pdf");
+        var failure = Capture(() => throw new AggregateException(
+            new InvalidOperationException(SecretQuery + " " + documentPath),
+            new FileNotFoundException(SecretQuery, documentPath)));
+        var entry = FailureLog.Describe(failure, "check-content", fatal: false);
+        Check(FailureLog.Append(directory, entry), "failure record is appended to the profile directory");
+        string text = File.ReadAllText(Path.Combine(directory, FailureLog.FileName));
+        Check(!text.Contains(SecretQuery) && !text.Contains("nómina") && !text.Contains("Documentos privados"),
+            "failure record omits exception messages, queries and document paths");
+        using var json = JsonDocument.Parse(text.Trim());
+        var record = json.RootElement;
+        Check(record.GetProperty("Type").GetString() == typeof(AggregateException).FullName
+            && record.GetProperty("InnerTypes").EnumerateArray().Select(e => e.GetString()).SequenceEqual(
+                new[] { typeof(InvalidOperationException).FullName, typeof(FileNotFoundException).FullName }),
+            "failure record keeps exception class and inner classes");
+        Check(record.GetProperty("Stack").GetString()!.Contains(nameof(CheckFailureRecordContent))
+            && record.GetProperty("Version").GetString()!.Length > 0
+            && record.GetProperty("CapturedUtc").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-5),
+            "failure record keeps stack, version and capture time");
+    }
+
+    static void CheckFailureLogBounded(string root)
+    {
+        string directory = Path.Combine(root, "bounded");
+        var deep = DeepFailure(400);
+        var deepEntry = FailureLog.Describe(deep, "check-deep", fatal: false);
+        Check(deepEntry.Stack is { Length: > 0 } stack && stack.Length <= FailureLog.MaxStackCharacters,
+            "deep stack is trimmed to its character budget");
+        for (int i = 0; i < 400; i++)
+        {
+            FailureLog.Append(directory, deepEntry);
+        }
+        var current = new FileInfo(Path.Combine(directory, FailureLog.FileName));
+        var previous = new FileInfo(Path.Combine(directory, FailureLog.PreviousFileName));
+        Check(previous.Exists && current.Length <= FailureLog.MaxFileBytes && previous.Length <= FailureLog.MaxFileBytes,
+            "failure log rotates into one previous file within its size budget");
+        Check(Directory.GetFiles(directory).Length == 2, "rotation keeps exactly the current and previous files");
+    }
+
+    static void CheckFailureLogTolerant(string root)
+    {
+        string blocked = Path.Combine(root, "blocked");
+        File.WriteAllText(blocked, "not a directory");
+        var entry = FailureLog.Describe(new InvalidOperationException(SecretQuery), "check-tolerant", fatal: false);
+        bool returned = FailureLog.Append(blocked, entry);
+        Check(!returned, "append to an unusable directory reports failure without throwing");
+        var queued = FailureLog.Record(new InvalidOperationException(SecretQuery), "check-tolerant", false, () => blocked);
+        Check(queued.Wait(TimeSpan.FromSeconds(10)) && !queued.IsFaulted && !queued.Result,
+            "queued record to an unusable directory completes without fault");
+        var unresolved = FailureLog.Record(new InvalidOperationException(), "check-tolerant", false,
+            () => throw new InvalidOperationException("profile unavailable"));
+        Check(unresolved.Wait(TimeSpan.FromSeconds(10)) && !unresolved.IsFaulted && !unresolved.Result,
+            "record survives an unavailable profile directory");
+    }
+
+    static void CheckObservedTask()
+    {
+        Task.FromException(new FormatException(SecretQuery)).Observe("check-observed");
+        string path = Path.Combine(ScoutSettings.DataDirectory, FailureLog.FileName);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        string text = "";
+        while (DateTime.UtcNow < deadline && !text.Contains("check-observed"))
+        {
+            Thread.Sleep(50);
+            text = File.Exists(path) ? File.ReadAllText(path) : "";
+        }
+        Check(text.Contains("check-observed") && text.Contains(typeof(FormatException).FullName!) && !text.Contains(SecretQuery),
+            "observed fire-and-forget fault reaches the profile failure log without its message");
+        Task.CompletedTask.Observe("check-completed");
+        Task.FromCanceled(new CancellationToken(true)).Observe("check-cancelled");
+        Thread.Sleep(200);
+        text = File.ReadAllText(path);
+        Check(!text.Contains("check-completed") && !text.Contains("check-cancelled"),
+            "successful and cancelled tasks are not recorded as failures");
+    }
+
+    static void CheckDispatcherPolicy()
+    {
+        Check(!DispatcherFailurePolicy.MustTerminate(new InvalidOperationException())
+            && !DispatcherFailurePolicy.MustTerminate(new IOException())
+            && !DispatcherFailurePolicy.MustTerminate(new NullReferenceException()),
+            "ordinary handler and timer failures keep the launcher alive");
+        Check(DispatcherFailurePolicy.MustTerminate(new OutOfMemoryException())
+            && DispatcherFailurePolicy.MustTerminate(new TargetInvocationException(new AccessViolationException()))
+            && DispatcherFailurePolicy.MustTerminate(new COMException("render", unchecked((int)0x88980406))),
+            "corrupted-state and render-thread failures terminate the process");
+        var gate = new DispatcherFailureGate();
+        var start = DateTime.UtcNow;
+        bool allowed = Enumerable.Range(0, DispatcherFailureGate.BurstLimit).All(_ => gate.Allow(start));
+        Check(allowed && !gate.Allow(start), "a tight burst of dispatcher failures stops being absorbed");
+        Check(gate.Allow(start + DispatcherFailureGate.BurstWindow + TimeSpan.FromSeconds(1)),
+            "isolated failures after the burst window are absorbed again");
+    }
+
+    static void CheckHandlersAfterWorkers()
+    {
+        string source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", "App.xaml.cs"));
+        int workers = source.IndexOf("NativeWorkerProtocol.TryRun", StringComparison.Ordinal);
+        int dataDirectory = source.IndexOf("ConfigureDataDirectory", StringComparison.Ordinal);
+        int handlers = source.IndexOf("InstallFailureHandlers();", StringComparison.Ordinal);
+        Check(workers > 0 && dataDirectory > workers && handlers > dataDirectory,
+            "failure handlers install after worker modes and profile selection");
+    }
+
+    static void CheckLaunchWorkingDirectory(string root)
+    {
+        string neutral = Launcher.NeutralWorkingDirectory();
+        string install = AppContext.BaseDirectory;
+        Check(!IsInside(neutral, install), "neutral working directory is outside the installation folder");
+        Check(Launcher.ExternalWorkingDirectory(install) == neutral
+            && Launcher.ExternalWorkingDirectory(Path.Combine(install, "runtimes")) == neutral
+            && Launcher.ExternalWorkingDirectory(null) == neutral
+            && Launcher.ExternalWorkingDirectory("relative") == neutral,
+            "installation, nested, empty and relative directories are replaced");
+        Check(Launcher.ExternalWorkingDirectory(root) == root, "an explicit directory outside the installation is kept");
+        Check(Launcher.OpenInfo("ms-screenclip:").WorkingDirectory == neutral, "shell launch info starts outside the installation");
+
+        // Physical check: a real child reports its own current directory.
+        string output = Path.Combine(root, "child-cwd.txt");
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+        {
+            Arguments = "/d /c cd > \"" + output + "\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = install,
+        };
+        using var child = Launcher.Start(info) ?? throw new InvalidOperationException("child did not start");
+        Check(child.WaitForExit(15000) && child.ExitCode == 0, "launch point starts a real external child");
+        string reported = File.ReadAllText(output).Trim();
+        Check(string.Equals(Path.TrimEndingDirectorySeparator(reported), Path.TrimEndingDirectorySeparator(neutral), StringComparison.OrdinalIgnoreCase),
+            "external child does not inherit the installation folder as its directory");
+    }
+
+    static void CheckSingleLaunchPoint()
+    {
+        var appSources = Directory.GetFiles(Path.Combine(RepositoryRoot(), "src", "Scout.App"), "*.cs");
+        var starts = new Regex(@"\bProcess\.Start\(");
+        var offenders = appSources
+            .Where(file => Path.GetFileName(file) != "Launcher.cs")
+            .Where(file => starts.IsMatch(File.ReadAllText(file)))
+            .Where(file => !File.ReadAllText(file).Contains("Owned Scout worker:"))
+            .Select(Path.GetFileName)
+            .ToArray();
+        Check(offenders.Length == 0,
+            "every app Process.Start outside Launcher is a documented owned worker" + (offenders.Length == 0 ? "" : ": " + string.Join(", ", offenders)));
+        string[] external = ["Previews.cs", "Updates.cs", "StorageRecycle.cs", "SystemActions.cs", "PowerShellLauncher.cs"];
+        Check(external.All(name => !starts.IsMatch(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", name)))),
+            "preview, updates, recycle bin, system actions and PowerShell launch through Launcher");
+    }
+
+    static Exception Capture(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
+        throw new InvalidOperationException("expected failure");
+    }
+
+    static Exception DeepFailure(int depth) => Capture(() => Recurse(depth));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Recurse(int depth)
+    {
+        if (depth == 0)
+        {
+            throw new InvalidDataException(SecretQuery);
+        }
+        Recurse(depth - 1);
+        GC.KeepAlive(depth);
+    }
+
+    static bool IsInside(string path, string folder)
+    {
+        string candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) + Path.DirectorySeparatorChar;
+        string parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(parent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string RepositoryRoot()
+    {
+        for (var location = new DirectoryInfo(AppContext.BaseDirectory); location is not null; location = location.Parent)
+        {
+            if (File.Exists(Path.Combine(location.FullName, "src", "Scout.App", "Scout.App.csproj")))
+            {
+                return location.FullName;
+            }
+        }
+        throw new DirectoryNotFoundException("repository root");
+    }
+}

@@ -50,6 +50,8 @@ internal sealed class SemanticWorker : IDisposable
             if(!File.Exists(python))throw new InvalidOperationException("Instala primero el módulo opcional con INSTALAR_SEMANTICA.cmd.");
             var script=Path.Combine(AppContext.BaseDirectory,"semantic","embedding_worker.py");
             if(!File.Exists(script))throw new InvalidOperationException("El motor Python de referencia no está incluido en esta versión. Selecciona llama.cpp o usa la edición de referencia; se conserva el índice anterior.");
+            // Owned Scout worker: reference build only, bound to the resource job
+            // and stopped with this engine; it inherits Scout's directory unchanged.
             var info=new ProcessStartInfo(python){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
             info.ArgumentList.Add("-u");info.ArgumentList.Add(script);info.Environment["SCOUT_DEVICE"]=DevicePolicy.ToLowerInvariant();info.Environment["SCOUT_OWNER_PID"]=Environment.ProcessId.ToString();info.Environment["SCOUT_THREADS"]=Threads.ToString();info.Environment["PYTHONUTF8"]="1";info.Environment["HF_HUB_DISABLE_TELEMETRY"]="1";info.Environment["TOKENIZERS_PARALLELISM"]="false";
             info.Environment["SCOUT_PERFORMANCE"]=MaximumPerformance?"maximum":"standard";
@@ -123,6 +125,7 @@ internal sealed class SemanticWorker : IDisposable
     internal Task<Reply> Info(CancellationToken token)=>Request(new{op="info",id=Guid.NewGuid().ToString()},token);
     internal async Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)
     {var r=await Request(new{op="embed",id=Guid.NewGuid().ToString(),texts,kind},token);if(r.Vectors is null||r.Vectors.Length!=texts.Length)throw new InvalidOperationException("Faltan vectores en la respuesta.");return r.Vectors;}
+    // Kill may race a worker that is already exiting; stopping stays best effort.
     void Stop(){lock(processLifecycle){try{if(process is {HasExited:false})process.Kill(true);}catch{}process?.Dispose();process=null;resourceJob?.Dispose();resourceJob=null;}}
     public void Dispose(){lock(processLifecycle){disposed=true;Stop();}}
 }

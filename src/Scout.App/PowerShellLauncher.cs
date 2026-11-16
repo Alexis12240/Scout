@@ -17,7 +17,7 @@ internal static class PowerShellLauncher
     internal static void Open()
     {
         var exe=Modern()??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
-        Process.Start(new ProcessStartInfo(exe){UseShellExecute=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)});
+        Launcher.Open(exe);
     }
     internal static bool IsShell(string path)
     {

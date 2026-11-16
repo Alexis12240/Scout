@@ -42,6 +42,8 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     }
     internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token)
     {
+        // Owned Scout worker: Scout.exe in worker mode, job-limited and killed in
+        // finally; it never outlives this call, so its directory cannot block updates.
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("--native-embedding-worker");
         using var process = Process.Start(start) ?? throw new IOException("No se pudo iniciar el inventario nativo.");
@@ -64,6 +66,8 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     {
         ObjectDisposedException.ThrowIf(disposed, this); if (process is { HasExited: false }) return;
         Stop(); var watch = Stopwatch.StartNew();
+        // Owned Scout worker: it loads native runtimes beside Scout.exe and is
+        // stopped with this backend, so the installation directory is intended.
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe"))
         { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppContext.BaseDirectory };
         info.ArgumentList.Add("--native-embedding-worker");
