@@ -84,7 +84,9 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
             if(reply.Key is null)throw new InvalidDataException("NTFS service missing volume identity.");
             reason="Servicio NTFS persistente";return new(pipe,reply.Key);
         }
-        catch(Exception error) when(error is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException)
+        // A malformed or incomplete reply (bad frame, bad JSON, missing key) means the
+        // broker is unusable: fall back to Win32 like any other broker failure.
+        catch(Exception error) when(error is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException or InvalidDataException or System.Text.Json.JsonException)
         {pipe?.Dispose();reason="componente NTFS no disponible: "+error.GetType().Name;return null;}
     }
     static NtfsReply Exchange(Stream pipe,NtfsRequest request)

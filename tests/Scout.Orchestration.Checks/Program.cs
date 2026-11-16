@@ -144,6 +144,7 @@ var portableBudget = new ResourceGovernor().WorkBudget;
 Check(portableBudget.MemoryBytes > 0 && portableBudget.MaxConcurrent >= 1 && portableBudget.VramBytes == long.MaxValue,
     "unknown platform uses nonzero conservative payload quota without inventing observed VRAM");
 await DeadlineChecks.Run(Check);
+await DispatcherLifecycleChecks.Run(Check);
 Console.WriteLine($"{checks} orchestration checks passed");
 
 sealed class FixtureTime : TimeProvider
