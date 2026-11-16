@@ -16,6 +16,7 @@
     <Project Path="tests/Scout.Cache.Checks/Scout.Cache.Checks.csproj" />
     <Project Path="tests/Scout.Calculator.Checks/Scout.Calculator.Checks.csproj" />
     <Project Path="tests/Scout.Catalog.Checks/Scout.Catalog.Checks.csproj" />
+    <Project Path="tests/Scout.CatalogStore.Checks/Scout.CatalogStore.Checks.csproj" />
     <Project Path="tests/Scout.Changes.Checks/Scout.Changes.Checks.csproj" />
     <Project Path="tests/Scout.Checks/Scout.Checks.csproj" />
     <Project Path="tests/Scout.Core01.Checks/Scout.Core01.Checks.csproj" />
