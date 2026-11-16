@@ -64,6 +64,7 @@ internal sealed class StartupLaunchReceipt
             File.Move(temporary,path,true);Volatile.Write(ref lastFailure,null);return true;
         }
         catch(Exception error){Volatile.Write(ref lastFailureCode,error.HResult);Volatile.Write(ref lastFailure,error.GetType().Name);return false;}
+        // A leftover temporary file is harmless; the write result is already decided.
         finally{if(temporary is not null)try{if(File.Exists(temporary))File.Delete(temporary);}catch{}}
     }
     internal sealed record Entry(string Session,DateTimeOffset Utc,int ProcessId,long UptimeMs,string Version,bool Background,string Stage,string? FailureClass);

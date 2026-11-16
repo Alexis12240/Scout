@@ -116,6 +116,7 @@ public partial class MainWindow
     Task PersistSemanticPause(SemanticJobStore jobs,bool paused)
     {
         var previous=semanticPausePersistence;
+        // The previous write only orders this one; its fault belongs to its own awaiter.
         return semanticPausePersistence=backendActivities.RunAsync(()=>Task.Run(async()=>{try{await previous.ConfigureAwait(false);}catch{}jobs.Paused=paused;}));
     }
     async void ToggleSemanticPause()

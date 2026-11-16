@@ -120,5 +120,6 @@ internal sealed class WindowsKey : IDisposable
         }
         return CallNextHookEx(mouseHook,code,message,data);
     }
+    // Unsubscribing SystemEvents can fail during process shutdown; disposal must still stop the hook.
     public void Dispose(){if(Interlocked.Exchange(ref disposed,1)!=0)return;try{Microsoft.Win32.SystemEvents.SessionSwitch-=sessionChanged;}catch{}hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);if(Thread.CurrentThread!=thread)thread.Join(1000);}
 }

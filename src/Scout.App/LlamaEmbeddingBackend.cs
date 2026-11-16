@@ -125,6 +125,8 @@ internal sealed partial class LlamaEmbeddingBackend : INativeEmbeddingBackend
     }
     internal ProcessStartInfo BuildStartInfo(int port)
     {
+        // Owned Scout worker: llama-server resolves its backend DLLs from its own
+        // folder and is job-bound to this backend, so it keeps that directory.
         var info=new ProcessStartInfo(options.Server.Path){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(options.Server.Path)!,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(var key in info.Environment.Keys.Where(k=>k.StartsWith("LLAMA_",StringComparison.OrdinalIgnoreCase)).ToArray())info.Environment.Remove(key);
         info.Environment["LLAMA_API_KEY"]=apiKey;
@@ -230,6 +232,7 @@ internal sealed partial class LlamaEmbeddingBackend : INativeEmbeddingBackend
             job=new ProcessResourceJob(memoryBytes,cpuPercent);
             process=new Process{StartInfo=info};
             try{if(!process.Start())throw new InvalidOperationException("No se pudo iniciar llama.cpp.");job.Assign(process);process.OutputDataReceived+=(_,e)=>{if(e.Data is not null)output?.Invoke(e.Data);};process.ErrorDataReceived+=(_,e)=>{if(!string.IsNullOrWhiteSpace(e.Data)){Volatile.Write(ref diagnostic,e.Data.Length>500?e.Data[^500..]:e.Data);output?.Invoke(e.Data);}};process.BeginOutputReadLine();process.BeginErrorReadLine();}
+            // Best-effort cleanup only: the original start failure is rethrown below.
             catch{try{if(!process.HasExited)process.Kill(true);}catch{}process.Dispose();job.Dispose();throw;}
         }
         public async ValueTask DisposeAsync()

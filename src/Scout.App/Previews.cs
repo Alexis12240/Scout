@@ -112,7 +112,8 @@ public partial class MainWindow
         }
         if(item.Hit.Kind=="Archivo")
         {
-            try{var info=new FileInfo(item.Hit.Path);Line($"{info.Extension.TrimStart('.').ToUpperInvariant()} · {FormatPreviewSize(info.Length)} · {info.LastWriteTime:g}",true);}catch{}
+            try{var info=new FileInfo(item.Hit.Path);Line($"{info.Extension.TrimStart('.').ToUpperInvariant()} · {FormatPreviewSize(info.Length)} · {info.LastWriteTime:g}",true);}
+            catch{ /* Optional metadata line: the file may vanish or deny access between search and preview. */ }
             Line(string.IsNullOrWhiteSpace(item.Hit.Preview)?UiText.TranslateLabel("Amplía para leer el contenido del archivo."):item.Hit.Preview.Length>900?item.Hit.Preview[..900]+"…":item.Hit.Preview);
         }
         else Line(item.Hit.Kind,true);
@@ -120,7 +121,7 @@ public partial class MainWindow
         var expand=new Button{Content=item.Hit.Kind=="Archivo"?UiText.TranslateLabel("Ampliar · Espacio"):"Información",Margin=new Thickness(0,0,6,6)};expand.Click+=async(_,_)=>await ShowPreview();buttons.Children.Add(expand);
         var open=new Button{Content=UiText.TranslateLabel("Abrir"),Margin=new Thickness(0,0,6,6)};open.Click+=async(_,_)=>await ExecuteItem(item);buttons.Children.Add(open);
         if(File.Exists(item.Hit.Path)||Directory.Exists(item.Hit.Path))
-        {var location=new Button{Content=UiText.TranslateLabel("Ver ubicación"),Margin=new Thickness(0,0,6,6)};location.Click+=(_,_)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe",$"/select,\"{item.Hit.Path}\""){UseShellExecute=true});}catch(Exception ex){Notify(ex.Message);}};buttons.Children.Add(location);}
+        {var location=new Button{Content=UiText.TranslateLabel("Ver ubicación"),Margin=new Thickness(0,0,6,6)};location.Click+=(_,_)=>{try{Launcher.Reveal(item.Hit.Path);}catch(Exception ex){Notify(ex.Message);}};buttons.Children.Add(location);}
         panel.Children.Add(buttons);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         if(item.Hit.Kind!="Archivo")return;
@@ -142,7 +143,8 @@ public partial class MainWindow
         panel.Children.Add(new TextBlock{Text=item.Title,FontSize=22,TextWrapping=TextWrapping.Wrap});
         void Detail(string label,string value){if(string.IsNullOrWhiteSpace(value))return;panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),FontSize=11,Margin=new Thickness(0,16,0,5)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));panel.Children.Add(new TextBox{Text=value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Padding=new Thickness(0),BorderThickness=new Thickness(0)});}
         Detail("Tipo",item.Kind);Detail(UiText.TranslateLabel("Ubicación"),item.Hit.Path);
-        if(item.Hit.Kind=="App"){try{var metadata=ShortcutMetadata.Read(item.Hit.Path);if(!string.Equals(metadata.Target,item.Hit.Path,StringComparison.OrdinalIgnoreCase))Detail("Destino",metadata.Target);}catch{}}
+        if(item.Hit.Kind=="App"){try{var metadata=ShortcutMetadata.Read(item.Hit.Path);if(!string.Equals(metadata.Target,item.Hit.Path,StringComparison.OrdinalIgnoreCase))Detail("Destino",metadata.Target);}
+            catch{ /* Optional detail: arbitrary .lnk files can fail shell-link parsing in many ways. */ }}
         Detail("Información",item.Hit.Preview);
         var open=new Button{Content=UiText.TranslateLabel("Abrir"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,20,0,0)};open.Click+=async(_,_)=>await ExecuteItem(item);panel.Children.Add(open);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});

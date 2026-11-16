@@ -31,6 +31,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--joint-section1")return RunJointSection1(command);
         if(command.FirstOrDefault()=="--pdf-page-preview")return RunPdfPagePreview(command);
         if(command.FirstOrDefault()=="--multimodal")return RunMultimodal(command);
+        if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         // Select the isolated profile before constructing any WPF Application.
         var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

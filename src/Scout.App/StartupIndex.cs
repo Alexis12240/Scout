@@ -65,7 +65,7 @@ public partial class MainWindow
                 await ApplyJournalChangesAsync();
                 // Queue the initial name reconciliation before optional parser/model
                 // maintenance. Existing search remains usable while it runs.
-                if(changeJournal is null||catalogRefreshRequested)_ = IndexNow();
+                if(changeJournal is null||catalogRefreshRequested)IndexNow().Observe("startup-index");
             }
             updateTimer.Start();RequestAutomaticSemantics();_ = RunAutomaticSemantics();
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();

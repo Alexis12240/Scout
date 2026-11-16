@@ -26,7 +26,7 @@ public partial class MainWindow
     {
         if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory||!File.Exists(ScoutKeyBridgeProtocol.Executable))return;
         CreateKeyBridgeTarget();
-        _=backendActivities.RunAsync(()=>Task.Run(()=>
+        backendActivities.RunAsync(()=>Task.Run(()=>
         {
             try
             {
@@ -35,7 +35,7 @@ public partial class MainWindow
                 dynamic task=scheduler.GetFolder(@"\").GetTask(ScoutKeyBridgeProtocol.TaskName);task.Run(null);
             }
             catch(COMException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}catch(IOException){}
-        }));
+        })).Observe("key-bridge-start");
     }
     void CreateKeyBridgeTarget()
     {
@@ -88,11 +88,11 @@ public partial class MainWindow
         if(exiting||DateTime.UtcNow-keyBridgeHealthSaved<TimeSpan.FromSeconds(10))return;
         keyBridgeHealthSaved=DateTime.UtcNow;
         var report=new{AtUtc=keyBridgeHealthSaved,Connected=keyBridgeActive,ChannelFailures=keyBridgeChannelFailures,Protocol=keyBridgeProtocol,Renewals=keyBridgeRenewals,HandledTaps=keyBridgeTaps,Pending=keyBridgePending,LastDeliveryMilliseconds=keyBridgeTaps>0?(int?)keyBridgeDispatchMs:null,ForegroundGrant=keyBridgeForegroundGrant,DirectActivation=keyBridgeDirectActivation,ActivationRoute=keyBridgeProtocol>=4?"RegisteredHotkey":"Legacy",ActivationResult=keyBridgeActivationResult};
-        _=backendActivities.RunAsync(()=>Task.Run(()=>
+        backendActivities.RunAsync(()=>Task.Run(()=>
         {
             try{string path=Path.Combine(Scout.Core.ScoutSettings.DataDirectory,"shortcut-health-v1.json"),temporary=path+".tmp";File.WriteAllText(temporary,System.Text.Json.JsonSerializer.Serialize(report));File.Move(temporary,path,true);}
             catch(Exception error)when(error is IOException or UnauthorizedAccessException){}
-        }));
+        })).Observe("key-bridge-health");
     }
     void StopKeyBridge()
     {

@@ -75,7 +75,7 @@ public partial class MainWindow
         };
         // Reading a public release page is a user action. No installer download
         // or execution is authorized by the notification or this button.
-        open.Click+=(_,_)=>{if(current is {} offer)try{Process.Start(new ProcessStartInfo(offer.ReleasePage.AbsoluteUri){UseShellExecute=true});}catch(Exception error){state.Text=UiText.Get("Updates.OpenFailed")+" "+error.Message;}};
+        open.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){state.Text=UiText.Get("Updates.OpenFailed")+" "+error.Message;}};
         Render(releaseChecker?.Snapshot);
         ShowInternalPage(UiText.Get("Updates.Title"),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         if(checkNow)check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

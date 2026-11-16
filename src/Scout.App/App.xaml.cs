@@ -25,6 +25,8 @@ public partial class App : Application
             }
             catch(Exception ex){MessageBox.Show(ex.Message,"Carpeta de datos de Scout");Shutdown(2);return;}
         }
+        // After the profile is chosen, so failure records land in that profile.
+        InstallFailureHandlers();
         EventManager.RegisterClassHandler(typeof(Window),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is Window window)DialogTheme.Apply(window);}));
         Scout.MainWindow.SetCurrentProcessExplicitAppUserModelID(Scout.MainWindow.AppIdentity);
         base.OnStartup(e);
@@ -62,7 +64,7 @@ public partial class App : Application
             if(Array.IndexOf(e.Args,"--show-in-taskbar")>=0)window.ShowInTaskbar=true;
             window.ShowActivated=Array.IndexOf(e.Args,"--background")<0;
             MainWindow = window; window.Show();
-            _=RenderRecovery.ObserveAsync();
+            RenderRecovery.ObserveAsync().Observe("render-recovery");
             exitWait=ThreadPool.RegisterWaitForSingleObject(exitRequest,(_,_)=>
             {
                 if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(async()=>{try{await window.ExitScoutAsync();}catch(Exception ex){MessageBox.Show(ex.Message,"Scout");}}));

@@ -124,7 +124,7 @@ public partial class MainWindow : Window
         if(webVisible)ReturnToLauncher();if(previewOpen)ClosePreview();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();QueryBox.SelectAll();
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){_ = ExecuteFavorite(favorite);handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -206,7 +206,7 @@ public partial class MainWindow : Window
         dialog.Changed=()=>ApplyPreferences(dialog);
         dialog.OpenNtfs=ShowNtfsSettings;
         dialog.OpenUpdates=ShowReleaseUpdates;
-        dialog.ForgetQueryPreferences=()=>{_ = ForgetQueryPreferencesAsync();};
+        dialog.ForgetQueryPreferences=()=>ForgetQueryPreferencesAsync().Observe("forget-query-preferences");
         dialog.SectionChanged=title=>{if(internalPageOpen)PageTitle.Text=UiText.TranslateLabel(title);};
         ShowInternalWindow(dialog,_=>
         {
@@ -514,7 +514,7 @@ public partial class MainWindow : Window
         if(!await EnsureIndexReady())return;
         if(catalogConfigurationChanging || indexingBusy || semanticBusy || queryBusy){Notify(UiText.TranslateLabel("Pausa la indexación y espera a que termine antes de cambiar carpetas."));return;}
         var dialog=new FoldersWindow(settings.Roots,settings.ExcludedFolders){Owner=this};
-        ShowInternalWindow(dialog,accepted=>{if(accepted)_=ApplyCatalogPreferencesAsync(dialog.Roots,dialog.Excluded);});await Task.CompletedTask;
+        ShowInternalWindow(dialog,accepted=>{if(accepted)ApplyCatalogPreferencesAsync(dialog.Roots,dialog.Excluded).Observe("catalog-preferences");});await Task.CompletedTask;
     }
     void Remember(ResultItem item)
     {
