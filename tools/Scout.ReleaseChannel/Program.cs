@@ -3,12 +3,19 @@ using System.Text.Json;
 using Scout.Core;
 
 const string KeyName="Scout.PublicUpdates.RSA3072.v1";
-if(args.Length<2)throw new ArgumentException("Commands: init <public-output-directory> | sign <channel> <release-json-or-none> <output> | verify <channel> <feed-url> <public-key-file>");
+if(args.Length<2)throw new ArgumentException("Commands: verify-file <channel> <feed-file> <public-key-file> | init <public-output-directory> | sign <channel> <release-json-or-none> <output> | verify <channel> <feed-url> <public-key-file>");
 if(args[0]=="verify")
 {
     var channel=Enum.Parse<ScoutUpdateChannel>(args[1],true);var source=new ScoutUpdateSource(new Uri(args[2]),new[]{"raw.githubusercontent.com","github.com","release-assets.githubusercontent.com"});
     using var feed=new ScoutHttpsUpdateFeed(source,File.ReadAllText(args[3]).Trim());using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
     var release=await feed.LatestAsync(channel,timeout.Token);Console.WriteLine(release is null?"VERIFIED public signed channel; no release offered.":"VERIFIED signed release "+release.Version);return;
+}
+if(args[0]=="verify-file")
+{
+    var channel=Enum.Parse<ScoutUpdateChannel>(args[1],true);
+    var source=new ScoutUpdateSource(new Uri("https://raw.githubusercontent.com/Alexis12240/Scout-releases/main/channels/"+channel.ToString().ToLowerInvariant()+".json"),new[]{"raw.githubusercontent.com","github.com","release-assets.githubusercontent.com"});
+    var release=ScoutSignedFeed.Decode(File.ReadAllBytes(args[2]),source,channel,File.ReadAllText(args[3]).Trim(),DateTimeOffset.UtcNow);
+    Console.WriteLine(release is null?"VERIFIED signed local channel; no release offered.":"VERIFIED signed local release "+release.Version);return;
 }
 using var key=CngKey.Exists(KeyName,CngProvider.MicrosoftSoftwareKeyStorageProvider)?CngKey.Open(KeyName,CngProvider.MicrosoftSoftwareKeyStorageProvider):
     args[0]=="init"?CngKey.Create(CngAlgorithm.Rsa,KeyName,new CngKeyCreationParameters{Provider=CngProvider.MicrosoftSoftwareKeyStorageProvider,KeyUsage=CngKeyUsages.Signing,ExportPolicy=CngExportPolicies.None,Parameters={new CngProperty("Length",BitConverter.GetBytes(3072),CngPropertyOptions.None)}}):throw new InvalidOperationException("Initialize the publisher key on this Windows account first.");

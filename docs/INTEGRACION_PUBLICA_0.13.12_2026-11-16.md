@@ -21,3 +21,18 @@ Distribucion: fuentes en repositorio privado; instalador y oferta Preview en Sco
 La descarga diferencial y el adaptador automatico del instalador no se implementan en esta version: requieren un contrato de paquete base y recuperacion probado; el canal ofrece un paquete completo con el instalador transaccional existente. No se reetiquetan como terminadas las brechas del plan CORE01.
 
 Git: main remoto conserva historia importada separada. La continuidad actual contiene la evolucion del producto; los unicos dos nombres antiguos ausentes son SemanticDocumentProcessor.cs y SemanticResourceSession.cs, reemplazados en la evolucion del backend. Se unen las historias conservando el arbol actual y todos los commits anteriores, sin force push.
+
+## Instalacion y publicacion completadas
+
+Instalada 0.13.12 en el destino vigente mediante transaccion, identidad eb3994849aff4e73a2c7b23e3426ad4a. Verificados 2191 archivos y 27 archivos persistentes del perfil sin cambios, accesos conservados. Run eliminado exclusivamente tras verificar la tarea Scout Open at Login para el mismo usuario/destino, sin elevacion de interfaz. Componente protegido de teclado 0.13.12: 400 hashes verificados; preparacion integrada retorno 0.
+
+El primer intento revirtio por una instancia sin ventana de Recortes heredada de Scout anterior, con handle CWD al destino. Se verificaron PID/parent muerto/comando ms-screenclip:/ausencia de ventana y el handle antes de liberar solo esa instancia. La otra instancia de Recortes se preservo. El reintento completo confirmo perfil y archivos.
+
+En nuevo arranque de Scout, teclado local listo 0.8 s despues del recibo started y protegido 1.8 s despues. Son etapas de esta sesion, no una medicion de reinicio ni comparacion de rendimiento. Usuario confirmo primera pulsacion delante de otras ventanas y Win+E sin bandeja; recibo nativo Tap1=16 ms, Foreground=true, ForegroundGrant=true, cero fallos. Reinicio completo del equipo sigue pendiente.
+
+Validacion adicional: 144 pruebas transaccionales del instalador, total 597 comprobaciones, y prueba real aislada de inicio en segundo plano/cierre --exit. Verificacion offline del feed con la clave publica fijada y por HTTPS en el canal real. App y componente compilados desde f262661e90b9f3946242c8a1a5a919440dbf1290; cambios posteriores solo herramientas de publicacion/avisos/documentacion, sin diferencias en src.
+
+Release publica: https://github.com/Alexis12240/Scout-releases/releases/tag/v0.13.12-alpha.20261116
+ZIP completo 1414585142 bytes; SHA-256 2a8f014bb5f2c73ba0d570f95197b6f0242c1427980d35a9d1887ead8afc993f. Manifiesto SHA-256 55cc10e84dcdae62ee8ad271aba6f785354b5635c0a1614207f76e9d28626a0e. Coinciden con los digests calculados por GitHub. CRC del ZIP completo verificado antes de publicar. Feed Preview RSA-PSS autentica esos hashes; Stable queda intacto.
+
+Evidencia local excluida de Git: .evaluation/release-01312 y consolidacion-2026-10-28/reparacion-2026-11-16c. No subir perfiles/logs/capturas personales al repositorio publico.

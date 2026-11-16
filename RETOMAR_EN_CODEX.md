@@ -1,3 +1,5 @@
+Estado instalado/publicado: 0.13.12-alpha.20261116, fuentes integradas en main privado y release/canal Preview publico. Primera pulsacion y Win+E aceptados; reinicio completo pendiente. No repetir la reparacion 16c: ya committed/verificada. Ver docs/INTEGRACION_PUBLICA_0.13.12_2026-11-16.md. Datos conservados. La siguiente actualizacion puede solicitar --exit normal; no necesita captura de teclas ni matar Scout.
+
 ## Actualizacion 16 noviembre: 0.13.12
 
 Ver docs/INTEGRACION_PUBLICA_0.13.12_2026-11-16.md. El usuario autoriza integrar Git privado y publicar instalador/canal de actualizacion publico. Se mantiene codigo privado, Preview para alpha y Avisar/Manual. No crear agentes en este chat. Para futuras actualizaciones el agente cierra Scout normalmente; --exit ya implementa solicitud al propietario del perfil. No matar el proceso ni tocar datos para acelerar el cierre.
