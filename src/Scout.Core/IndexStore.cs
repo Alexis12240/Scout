@@ -17,7 +17,6 @@ public sealed partial class IndexStore
         try{File.AppendAllText(IssueReportPath,System.Text.Json.JsonSerializer.Serialize(new{time=DateTimeOffset.Now,path,phase,reason})+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}
     }
     readonly SemaphoreSlim writer = new(1);
-    string[]? accessRoots;
     public void ConfigureAccess(IEnumerable<string> roots,IEnumerable<string>? exclusions=null)
     {
         accessRoots=roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -29,7 +28,7 @@ public sealed partial class IndexStore
         return c.ExecuteScalar() is string root&&CanAccessPath(path,root);
     }
     bool CanAccessPath(string path,string root)
-        =>!Excluded(path,root)&&new ContentAccessPolicy(accessRoots??[root],ExcludedFolders).IsAllowed(path);
+        =>!Excluded(path,root)&&AccessPolicy(root).IsAllowed(path);
     bool IsObservedPathCurrent(string path)
     {
         try
@@ -371,10 +370,9 @@ public sealed partial class IndexStore
     static bool Sensitive(string name) => name.StartsWith('.') || name.EndsWith(".pem", StringComparison.OrdinalIgnoreCase)
         || name.EndsWith(".key", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase)
         || name.Equals("credentials.json", StringComparison.OrdinalIgnoreCase);
-    public IReadOnlyList<string> ExcludedFolders { get; set; } = Array.Empty<string>();
     bool Excluded(string path,string root)
     {
-        if(ExcludedFolders.Any(folder=>Inside(path,System.IO.Path.GetFullPath(folder))))return true;
+        if(ExcludedFullPaths().Any(folder=>Inside(path,folder)))return true;
         var relative=System.IO.Path.GetRelativePath(root,path);
         if(relative==".")return false;
         return relative.Split(System.IO.Path.DirectorySeparatorChar,System.IO.Path.AltDirectorySeparatorChar)
@@ -451,7 +449,7 @@ public sealed partial class IndexStore
     }
     bool WriteMetadata(SqliteConnection db,string path,string root,long stamp,long bytes,CancellationToken token)
     {
-        if(Excluded(path,root)||!new ContentAccessPolicy(accessRoots??[root],ExcludedFolders).Check(path,out var native).Allowed)return false;
+        if(Excluded(path,root)||!AccessPolicy(root).Check(path,out var native).Allowed)return false;
         if(native is not null&&(native.Stamp!=stamp||native.Bytes!=bytes))throw new IOException("File changed during metadata observation.");
         // Repeated reconciliations must not rewrite the entire identity catalogue.
         // The scan's seen set already accounts for unchanged locations.

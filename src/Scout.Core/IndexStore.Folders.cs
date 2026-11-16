@@ -28,7 +28,7 @@ public sealed partial class IndexStore
     }
     bool CanAccessDirectory(string path,string root)
     {
-        try{return !Excluded(path,root)&&(File.GetAttributes(path)&FileAttributes.Hidden)==0&&new ContentAccessPolicy(accessRoots??[root],ExcludedFolders).CheckDirectory(path).Allowed;}
+        try{return !Excluded(path,root)&&(File.GetAttributes(path)&FileAttributes.Hidden)==0&&AccessPolicy(root).CheckDirectory(path).Allowed;}
         catch(Exception error)when(error is IOException or UnauthorizedAccessException or ArgumentException){return false;}
     }
     bool IsObservedFolderCurrent(string path)
