@@ -14,22 +14,22 @@ internal sealed class FavoriteEditor : UserControl
     {
         var panel=new StackPanel{Margin=new Thickness(10)};Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         TextBox Field(string label,string text){panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),Margin=new Thickness(0,8,0,4)});var box=new TextBox{Text=text};panel.Children.Add(box);return box;}
-        var title=Field(UiText.Get(UiStrings.Surface38),value.Title);var alias=Field(UiText.Get(UiStrings.Surface39),value.Alias);var hotkey=Field(UiText.Get(UiStrings.Surface40),value.Key==0?UiText.Get(UiStrings.Surface41):Hotkeys.Describe(value.Modifiers,value.Key,UiText.Language));hotkey.IsReadOnly=true;
+        var title=Field(UiText.Get(UiStrings.Name),value.Title);var alias=Field(UiText.Get(UiStrings.AliasOptional),value.Alias);var hotkey=Field(UiText.Get(UiStrings.GlobalShortcutOptional),value.Key==0?UiText.Get(UiStrings.NoShortcut):Hotkeys.Describe(value.Modifiers,value.Key,UiText.Language));hotkey.IsReadOnly=true;
         uint mods=value.Modifiers,key=value.Key;
         hotkey.GotKeyboardFocus+=(_,_)=>CaptureStarted?.Invoke();hotkey.LostKeyboardFocus+=(_,_)=>CaptureEnded?.Invoke();
         hotkey.PreviewKeyDown+=(_,e)=>
         {
             var k=e.Key==Key.System?e.SystemKey:e.Key;if(k==Key.Escape)return;e.Handled=true;
-            if(k is Key.Back or Key.Delete){mods=key=0;hotkey.Text=UiText.Get(UiStrings.Surface41);return;}
+            if(k is Key.Back or Key.Delete){mods=key=0;hotkey.Text=UiText.Get(UiStrings.NoShortcut);return;}
             uint m=0;if(Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))m|=1;if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))m|=2;if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))m|=4;if(Keyboard.Modifiers.HasFlag(ModifierKeys.Windows))m|=8;
             uint vk=(uint)KeyInterop.VirtualKeyFromKey(k);if(Hotkeys.Valid(m,vk)){mods=m;key=vk;hotkey.Text=Hotkeys.Describe(m,vk,UiText.Language);}
         };
-        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.Surface42),FontSize=11,Margin=new Thickness(0,6,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
+        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.ClearShortcutBackspaceDelete),FontSize=11,Margin=new Thickness(0,6,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         panel.Children.Add(new TextBlock{Text=value.Target,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,12,0,8)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         var error=new TextBlock{TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"WarningBrush");panel.Children.Add(error);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(buttons);
         var cancel=new Button{Content=UiText.Get(UiStrings.WindowBack)};cancel.Click+=(_,_)=>Cancelled?.Invoke();buttons.Children.Add(cancel);
-        var save=new Button{Content=UiText.Get(UiStrings.Surface43)};buttons.Children.Add(save);
+        var save=new Button{Content=UiText.Get(UiStrings.SaveFavorite)};buttons.Children.Add(save);
         save.Click+=(_,_)=>{try{var candidate=value with{Title=title.Text.Trim(),Alias=alias.Text.Trim(),Modifiers=mods,Key=key};FavoriteRules.Validate(candidate,existing);Saved?.Invoke(candidate);}catch(Exception ex){error.Text=ex.Message;}};
         Loaded+=(_,_)=>title.Focus();
     }
@@ -39,7 +39,7 @@ internal sealed class FavoriteEditorPage : InternalPageWindow
     internal Favorite? Result;
     internal FavoriteEditorPage(Favorite value,IEnumerable<Favorite> existing,Action<bool> capture)
     {
-        Title=UiText.Get(UiStrings.Surface44);
+        Title=UiText.Get(UiStrings.ScoutEditFavorite);
         var editor=new FavoriteEditor(value,existing){CaptureStarted=()=>capture(true),CaptureEnded=()=>capture(false)};
         editor.Saved=result=>{Result=result;Complete(true);};editor.Cancelled=()=>Complete(false);Content=editor;
     }

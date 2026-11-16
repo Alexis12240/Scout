@@ -11,7 +11,7 @@ public static class ScoutLocalization
     /// <summary>Raw text of <paramref name="text"/> in <paramref name="language"/>, without formatting.</summary>
     public static string Text(UiString text,string? language)=>NormalizeLanguage(language)=="en-US"?text.English:text.Spanish;
     /// <summary>Text in <paramref name="language"/>; with arguments it is a composite format for that culture.</summary>
-    public static string Get(UiString text,string? language,params object[] arguments)
+    public static string Get(UiString text,string? language,params object?[] arguments)
     {
         string value=Text(text,language);
         return arguments.Length==0?value:string.Format(CultureInfo.GetCultureInfo(NormalizeLanguage(language)),value,arguments);

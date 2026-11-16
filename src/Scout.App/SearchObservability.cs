@@ -64,6 +64,6 @@ public partial class MainWindow
         };
         var lines = searchTelemetry.Snapshot().Stages.Select(s =>
             $"{Label(s.Stage)}: p50 {Duration(s.P50Milliseconds)} · p95 {Duration(s.P95Milliseconds)} · ventana {s.WindowSamples} completadas · canceladas {s.Cancelled} · fallidas {s.Failed} · candidatos última {s.LastCandidates?.ToString() ?? "—"}");
-        return "Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n" + string.Join("\n", lines) + "\n" + telemetryPersistence + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+"\nReparaciones sin texto nuevo: "+(retainedRepairCount?.ToString()??UiText.Get(UiStrings.Surface103))+" · texto anterior conservado; se reintenta al cambiar archivo o extractor.";
+        return "Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n" + string.Join("\n", lines) + "\n" + telemetryPersistence + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+"\nReparaciones sin texto nuevo: "+(retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample))+" · texto anterior conservado; se reintenta al cambiar archivo o extractor.";
     }
 }

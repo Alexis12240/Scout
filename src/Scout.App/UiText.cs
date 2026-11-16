@@ -18,7 +18,7 @@ internal static class UiText
         app.Resources["Ui.LabelConverter"]=new UiLabelConverter();
         Changed?.Invoke();
     }
-    internal static string Get(UiString text,params object[] arguments)=>ScoutLocalization.Get(text,Language,arguments);
+    internal static string Get(UiString text,params object?[] arguments)=>ScoutLocalization.Get(text,Language,arguments);
     /// <summary>Binds <paramref name="property"/> to the live resource of <paramref name="text"/>, so it follows language changes.</summary>
     internal static void Bind(FrameworkElement target,DependencyProperty property,UiString text)
     {

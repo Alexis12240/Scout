@@ -29,17 +29,17 @@ public partial class MainWindow
                 string? textProfile=semanticVerifiedProfile;var options=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;var engine=CurrentEngineOptions;
                 var snapshot=await Task.Run(()=>{var tools=FindMediaTools(engine);var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
                 var s=snapshot.State;var p=snapshot.Pages;var t=snapshot.Timeline;
-                nativeMediaStoredSummary=UiText.Get(UiStrings.PreviewExtra54,s.Documents,s.Units,s.Partial)+
-                    (p.Total>0?UiText.Get(UiStrings.PreviewExtra57,CoveragePercent(p.Completed,p.Total),p.Completed,p.Total,p.Pending):"")+
-                    (t.Duration>0?UiText.Get(UiStrings.PreviewExtra58,CoveragePercent(t.Completed,t.Duration),t.Completed,t.Duration,t.Pending):"");
+                nativeMediaStoredSummary=UiText.Get(UiStrings.SavedMediaFilesVisual,s.Documents,s.Units,s.Partial)+
+                    (p.Total>0?UiText.Get(UiStrings.VisualSemanticPDFPages,CoveragePercent(p.Completed,p.Total),p.Completed,p.Total,p.Pending):"")+
+                    (t.Duration>0?UiText.Get(UiStrings.AudioVideoTimeline,CoveragePercent(t.Completed,t.Duration),t.Completed,t.Duration,t.Pending):"");
             }
         }
-        catch(Exception ex){nativeMediaStoredSummary=UiText.Get(UiStrings.Presentation19)+ex.Message;}
+        catch(Exception ex){nativeMediaStoredSummary=UiText.Get(UiStrings.MediaCouldNotRead)+ex.Message;}
         finally{nativeMediaSummarySampling=false;}
     }
     string NativeMediaSummary()
     {
-        if(!CurrentEngineOptions.Native||!settings.Media.NativeMultimodalEnabled)return UiText.Get(UiStrings.Presentation16);
+        if(!CurrentEngineOptions.Native||!settings.Media.NativeMultimodalEnabled)return UiText.Get(UiStrings.NativeMediaDisabledSelected);
         SampleNativeMediaSummary();
         return UiText.TranslateLabel(nativeMediaStoredSummary)+"\n"+UiText.TranslateLabel(nativeMediaReport);
     }
@@ -105,7 +105,7 @@ public partial class MainWindow
         var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
             Wait=ct=>WaitForMediaTurn(ct),
-            Preparing=()=>SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.Progress14)+doc.Title;UpdateStatus();}),
+            Preparing=()=>SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.PreparingMedia)+doc.Title;UpdateStatus();}),
             Run=async(kind,lease,check,ct)=>kind switch
             {
                 MediaQuantumKind.Pdf=>await IndexPdfMedia(doc,pass.TextProfile,pass.Profile,pass.Tools,pass.Options,pass.Sidecar,lease,ct,check),
@@ -141,7 +141,7 @@ public partial class MainWindow
             Progress=activity=>SemanticUi(()=>
             {
                 pass.Encoded+=activity.Encoded;pass.Reused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
-                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.Progress15)+doc.Title;UpdateNativeMediaPass(pass);UpdateStatus();
+                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);UpdateStatus();
             })
         },token);return true;
     }

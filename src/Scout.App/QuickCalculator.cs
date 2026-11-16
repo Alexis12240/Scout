@@ -16,8 +16,8 @@ public partial class MainWindow
         if(calculation.Status is QuickCalculationStatus.NotExpression or QuickCalculationStatus.Incomplete)return null;
         string title=calculation.Status==QuickCalculationStatus.Success?calculation.Format(CultureInfo.CurrentCulture):CalculationError(calculation.ErrorCode);
         string detail=System.Text.RegularExpressions.Regex.Replace(calculation.Expression,@"\s+"," ").Trim();
-        if(calculation.Expression.Contains('%'))detail+=UiText.Get(UiStrings.PreviewExtra38);
-        detail+=calculation.Status==QuickCalculationStatus.Success?UiText.Get(UiStrings.PreviewExtra39):UiText.Get(UiStrings.PreviewExtra40);
+        if(calculation.Expression.Contains('%'))detail+=UiText.Get(UiStrings.PercentDividesBy100);
+        detail+=calculation.Status==QuickCalculationStatus.Success?UiText.Get(UiStrings.EnterCopy):UiText.Get(UiStrings.CheckExpression);
         var item=new ResultItem(new(title,"scout-calculator:"+(calculation.Status==QuickCalculationStatus.Success?calculation.InvariantText:calculation.ErrorCode.ToString()),"Calculadora",detail,"Calculadora"),"Calculadora");
         item.SetFeedback(detail);quickCalculations.Add(item,calculation);return item;
     }
@@ -25,18 +25,18 @@ public partial class MainWindow
     {
         if(item.Hit.Kind!="Calculadora")return false;
         if(!quickCalculations.TryGetValue(item,out var calculation))
-        {Notify(UiText.Get(UiStrings.PreviewExtra41));return true;}
+        {Notify(UiText.Get(UiStrings.TypeOperationAgainCalculate));return true;}
         if(calculation.Status!=QuickCalculationStatus.Success){Notify(CalculationError(calculation.ErrorCode));return true;}
-        try{Clipboard.SetText(calculation.InvariantText);Notify(UiText.Get(UiStrings.PreviewExtra42));}
-        catch(ExternalException){Notify(UiText.Get(UiStrings.PreviewExtra43));}
+        try{Clipboard.SetText(calculation.InvariantText);Notify(UiText.Get(UiStrings.ResultCopied));}
+        catch(ExternalException){Notify(UiText.Get(UiStrings.ClipboardBusyTryAgain));}
         return true;
     }
     static string CalculationError(QuickCalculationError error)=>error switch
     {
-        QuickCalculationError.DivisionByZero=>UiText.Get(UiStrings.PreviewExtra44),
-        QuickCalculationError.Domain=>UiText.Get(UiStrings.PreviewExtra45),
-        QuickCalculationError.NumberOutOfRange=>UiText.Get(UiStrings.PreviewExtra46),
-        QuickCalculationError.LimitExceeded=>UiText.Get(UiStrings.PreviewExtra47),
-        _=>UiText.Get(UiStrings.PreviewExtra48)
+        QuickCalculationError.DivisionByZero=>UiText.Get(UiStrings.CannotDivideZero),
+        QuickCalculationError.Domain=>UiText.Get(UiStrings.OperationHasNoValid),
+        QuickCalculationError.NumberOutOfRange=>UiText.Get(UiStrings.ResultOutsideSupportedRange),
+        QuickCalculationError.LimitExceeded=>UiText.Get(UiStrings.ExpressionExceedsCalculationLimit),
+        _=>UiText.Get(UiStrings.InvalidMathematicalExpression)
     };
 }

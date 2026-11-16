@@ -57,15 +57,15 @@ public partial class MainWindow
     readonly NtfsRuntimeCoordinator ntfsRuntime=new(new WindowsNtfsRuntimeHost());
     string NtfsRuntimeSummary()=>ntfsRuntime.Snapshot.State switch
     {
-        NtfsRuntimeState.Ready=>UiText.Get(UiStrings.Remaining12),
-        NtfsRuntimeState.NoRoots=>UiText.Get(UiStrings.Remaining13),
-        NtfsRuntimeState.Compatible=>UiText.Get(UiStrings.Remaining14),
-        NtfsRuntimeState.AuthorizationRequired=>UiText.Get(UiStrings.Remaining15),
-        NtfsRuntimeState.ComponentMissing=>UiText.Get(UiStrings.Remaining16),
-        NtfsRuntimeState.Checking=>UiText.Get(UiStrings.Remaining17),
-        NtfsRuntimeState.Preparing=>UiText.Get(UiStrings.Remaining18),
-        NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted=>UiText.Get(UiStrings.Remaining19),
-        _=>UiText.Get(UiStrings.Remaining20)
+        NtfsRuntimeState.Ready=>UiText.Get(UiStrings.NTFSCoreConnectedMFT),
+        NtfsRuntimeState.NoRoots=>UiText.Get(UiStrings.NTFSCoreNoFolders),
+        NtfsRuntimeState.Compatible=>UiText.Get(UiStrings.SelectedFoldersRequireCompatible),
+        NtfsRuntimeState.AuthorizationRequired=>UiText.Get(UiStrings.NTFSCoreAwaitingAuthorization),
+        NtfsRuntimeState.ComponentMissing=>UiText.Get(UiStrings.ScoutNTFSComponentMissing),
+        NtfsRuntimeState.Checking=>UiText.Get(UiStrings.CheckingNTFSCore),
+        NtfsRuntimeState.Preparing=>UiText.Get(UiStrings.PreparingNTFSCore),
+        NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted=>UiText.Get(UiStrings.NTFSCoreNeedsAttention),
+        _=>UiText.Get(UiStrings.NTFSCorePendingCheck)
     };
     bool preparingNtfs;
     async Task PrepareNtfsRuntimeAtStartup()

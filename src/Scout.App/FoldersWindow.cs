@@ -16,21 +16,21 @@ internal sealed class FoldersWindow : InternalPageWindow
     {
         list.UseTheme(Control.ForegroundProperty,"Ink");excluded.UseTheme(Control.ForegroundProperty,"Ink");
         Style=(Style)Application.Current.FindResource("ScoutWindow");
-        Title=UiText.Get(UiStrings.Surface10); Width=660; Height=360; WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        Title=UiText.Get(UiStrings.ScoutProjectFolders); Width=660; Height=360; WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var panel=new DockPanel(); Content=panel;
-        var note=new TextBlock { Text=UiText.Get(UiStrings.Surface11), TextWrapping=TextWrapping.Wrap, Margin=new Thickness(16) };
+        var note=new TextBlock { Text=UiText.Get(UiStrings.SelectOnlyFoldersYou), TextWrapping=TextWrapping.Wrap, Margin=new Thickness(16) };
         DockPanel.SetDock(note,Dock.Top); panel.Children.Add(note);
-        var tabs=new TabControl();tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.Surface12),Content=list});tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.Surface13),Content=excluded});tabs.SelectedIndex=0;
+        var tabs=new TabControl();tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.FoldersSearch),Content=list});tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.ExcludedFolders),Content=excluded});tabs.SelectedIndex=0;
         var buttons=new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right };
         DockPanel.SetDock(buttons,Dock.Bottom); panel.Children.Add(buttons);
         void Button(string text,RoutedEventHandler action) { var b=new Button { Content=UiText.TranslateLabel(text) }; b.Click+=action; buttons.Children.Add(b); }
-        Button(UiText.Get(UiStrings.Surface14),(_,_)=>
+        Button(UiText.Get(UiStrings.AddFolder),(_,_)=>
         {
-            var dialog=new OpenFolderDialog { Title=UiText.Get(UiStrings.Surface15) };
+            var dialog=new OpenFolderDialog { Title=UiText.Get(UiStrings.ProjectFolder) };
             if(dialog.ShowDialog(DialogOwner)==true){var target=tabs.SelectedIndex==1?excluded:list;if(!target.Items.Cast<string>().Contains(dialog.FolderName,StringComparer.OrdinalIgnoreCase))target.Items.Add(dialog.FolderName);}
         });
-        Button(UiText.Get(UiStrings.Surface16),(_,_)=> { var target=tabs.SelectedIndex==1?excluded:list;if(target.SelectedItem is string root)target.Items.Remove(root); });
-        Button(UiText.Get(UiStrings.Surface17),(_,_)=>Complete(true)); panel.Children.Add(tabs);
+        Button(UiText.Get(UiStrings.Remove),(_,_)=> { var target=tabs.SelectedIndex==1?excluded:list;if(target.SelectedItem is string root)target.Items.Remove(root); });
+        Button(UiText.Get(UiStrings.Save),(_,_)=>Complete(true)); panel.Children.Add(tabs);
         foreach(var root in roots)list.Items.Add(root);foreach(var folder in exclusions)excluded.Items.Add(folder);
     }
 }

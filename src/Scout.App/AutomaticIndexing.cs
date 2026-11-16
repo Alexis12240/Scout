@@ -59,13 +59,13 @@ public partial class MainWindow
         catch(Exception ex){automaticSemanticFailed=true;semanticError=ex.Message;automaticSemanticState="Automático detenido por error · revisa el diagnóstico y reintenta";}
         finally{if(automaticSemanticRunning)automaticWork.Complete();automaticSemanticRunning=false;}
     }
-    string AutomaticSummary()=>!settings.SemanticEnabled?UiText.Get(UiStrings.Presentation0):settings.SemanticAutomaticPaused?UiText.Get(UiStrings.Presentation1):UiText.TranslateLabel(automaticSemanticState);
-    static string Percentage(int done,int total)=>total<=0?UiText.Get(UiStrings.Presentation10):$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";
-    static string CoveragePercent(double done,double total)=>total<=0?UiText.Get(UiStrings.Presentation11):$"{Math.Clamp(100*done/total,0,done<total?99.9:100):F1}%";
-    string SemanticPercentages()=>(semanticTotal>mediaPlanned?UiText.Get(UiStrings.Presentation12)+Percentage(Math.Max(0,semanticDone-mediaProcessed),semanticTotal-mediaPlanned)+UiText.Get(UiStrings.Presentation13):UiText.Get(UiStrings.Presentation14))+
-        (mediaPlanned>0?UiText.Get(UiStrings.Presentation50)+Percentage(mediaCurrent,mediaPlanned)+UiText.Get(UiStrings.Presentation15)+Percentage(mediaProcessed,mediaPlanned):"")+
-        (mediaEmpty>0?UiText.Get(UiStrings.Presentation53,mediaEmpty):"")+
-        (fragmentTotal>0?UiText.Get(UiStrings.Presentation51)+Percentage(fragmentDone,fragmentTotal):"")+
-        UiText.Get(UiStrings.Presentation54,semanticErrors,semanticDeferred)+
-        (indexingBusy?UiText.Get(UiStrings.Presentation52):"");
+    string AutomaticSummary()=>!settings.SemanticEnabled?UiText.Get(UiStrings.AutomaticIndexingDisabledPreferences):settings.SemanticAutomaticPaused?UiText.Get(UiStrings.AutomaticIndexingStoppedYou):UiText.TranslateLabel(automaticSemanticState);
+    static string Percentage(int done,int total)=>total<=0?UiText.Get(UiStrings.NoFilesBatch):$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";
+    static string CoveragePercent(double done,double total)=>total<=0?UiText.Get(UiStrings.TotalStillUnknown):$"{Math.Clamp(100*done/total,0,done<total?99.9:100):F1}%";
+    string SemanticPercentages()=>(semanticTotal>mediaPlanned?UiText.Get(UiStrings.TextPrefix)+Percentage(Math.Max(0,semanticDone-mediaProcessed),semanticTotal-mediaPlanned)+UiText.Get(UiStrings.FilesCheckedBatch):UiText.Get(UiStrings.TextNoFilesCurrent))+
+        (mediaPlanned>0?UiText.Get(UiStrings.CurrentCatalogMedia)+Percentage(mediaCurrent,mediaPlanned)+UiText.Get(UiStrings.SavedFilesBatchCheck)+Percentage(mediaProcessed,mediaPlanned):"")+
+        (mediaEmpty>0?UiText.Get(UiStrings.EmptyZeroByteFiles,mediaEmpty):"")+
+        (fragmentTotal>0?UiText.Get(UiStrings.TextFragments)+Percentage(fragmentDone,fragmentTotal):"")+
+        UiText.Get(UiStrings.ErrorsBatchDeferredAnother,semanticErrors,semanticDeferred)+
+        (indexingBusy?UiText.Get(UiStrings.ScanStillDiscoveringChanges):"");
 }

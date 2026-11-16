@@ -20,7 +20,7 @@ internal static class NtfsSetup
         // before returning. Not routed through Launcher: it must keep runas.
         var start=new ProcessStartInfo(installer){UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden};
         start.ArgumentList.Add(remove?"--remove":"--install");start.ArgumentList.Add(WindowsIdentity.GetCurrent().User!.Value);
-        using var process=await Task.Run(()=>Process.Start(start)??throw new IOException(UiText.Get(UiStrings.Presentation45))).ConfigureAwait(false);
+        using var process=await Task.Run(()=>Process.Start(start)??throw new IOException(UiText.Get(UiStrings.CouldNotStartNTFS))).ConfigureAwait(false);
         // An elevated child may finish changing SCM after its caller is cancelled.
         // Drain it physically; never kill it halfway through preparing the component.
         await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);

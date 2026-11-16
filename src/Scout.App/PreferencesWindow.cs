@@ -82,7 +82,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var button=new Button{Content=name,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,0,5,0)};
             button.Click+=(_,_)=>SelectSection(name);sections.Add(name,button);navigation.Children.Add(button);
         }
-        AutomationProperties.SetName(filter,UiText.Get(UiStrings.PreviewExtra0));accessibleNames[filter]="Buscar en ajustes";filter.ToolTip=UiText.Get(UiStrings.PreviewExtra0);filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid();top.Children.Add(searchLine);searchLine.Children.Add(filter);
+        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]="Buscar en ajustes";filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid();top.Children.Add(searchLine);searchLine.Children.Add(filter);
         var searchIcon=new TextBlock{Text="\uE721",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,Margin=new Thickness(12,4,0,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};searchIcon.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(searchIcon);
         // Align with the native text origin: padding + border + TextBoxView's
         // two-DIP editing inset, rather than compensating with duplicate padding.
@@ -147,7 +147,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         {
             var input=new TextBox{Text=value,Width=235,ToolTip=UiText.TranslateLabel(detail)};Row("Semántica",title,detail,"\uE8B7",input);engineControls.Add(input);
             var hint=new TextBlock{IsHitTestVisible=false,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Width=211,Margin=new Thickness(0,0,12,0),Visibility=value.Length==0?Visibility.Visible:Visibility.Collapsed};
-            UiText.Bind(hint,TextBlock.TextProperty,UiStrings.Surface8);hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");Grid.SetColumn(hint,2);((Grid)input.Parent).Children.Add(hint);
+            UiText.Bind(hint,TextBlock.TextProperty,UiStrings.AutomaticDetection);hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");Grid.SetColumn(hint,2);((Grid)input.Parent).Children.Add(hint);
             input.TextChanged+=(_,_)=>{hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;assign(input.Text.Trim());MarkChanged(true);};
             restoreEngineControls.Add(()=>input.Text=title=="Ejecutable nativo"?NativeRuntimePath:NativeModelPath);return input;
         }
@@ -157,7 +157,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var advancedContent=new StackPanel();
         foreach(var row in new[]{EngineRow(runtimeInput),EngineRow(modelInput),resolvedPaths}){rows.Children.Remove(row);advancedContent.Children.Add(row);advancedEngineRows.Add(row);}
         advancedEngine=new Expander{Content=advancedContent,Margin=new Thickness(0,12,0,6),Padding=new Thickness(0,6,0,6)};
-        UiText.Bind(advancedEngine,HeaderedContentControl.HeaderProperty,UiStrings.Surface0);
+        UiText.Bind(advancedEngine,HeaderedContentControl.HeaderProperty,UiStrings.AdvancedEngineConfiguration);
         entries.Add(("Semántica",Ranking.Normalize("configuración avanzada advanced engine runtime model rutas paths "+string.Join(" ",entries.Where(e=>advancedEngineRows.Contains(e.Row)).Select(e=>e.Search))),advancedEngine));rows.Children.Add(advancedEngine);
         var referenceDevice=Choice("Semántica","Dispositivo FP32","Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
         var scopeChoice=Choice("Semántica","Alcance del siguiente plan","Documentos omite código y datos. Los cambios se guardan para las siguientes tareas.","\uE8B7",new[]{"Todo","Documentos"},Scope,value=>Scope=value);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
@@ -239,13 +239,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void MarkChanged(bool debounce=false)
     {
         if(restoringEngine)return;
-        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=UiText.Get(debounce?UiStrings.Surface3:UiStrings.Surface4);retrySave.Visibility=Visibility.Collapsed;saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
+        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=UiText.Get(debounce?UiStrings.PendingApplication:UiStrings.Applying);retrySave.Visibility=Visibility.Collapsed;saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
     }
     internal void SetSaveStatus(bool saved,string? error=null)
     {
         lastSaveSucceeded=saved;retrySave.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
         saveStatus.Text=UiText.Get(saved?UiStrings.SettingsSaved:UiStrings.SettingsSaveFailed);saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
-        saveError.Text=error??UiText.Get(UiStrings.PreviewExtra1);saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
+        saveError.Text=error??UiText.Get(UiStrings.ChangesCouldNotSaved);saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
     }
     internal void RestoreHotkey(uint modifiers,uint virtualKey)
     {
@@ -255,7 +255,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal void SetResolvedEnginePaths(string runtime,string model,string? error=null)
     {
         resolvedRuntime=runtime;resolvedModel=model;resolvedError=error;
-        nativePathStatus.Text=error??UiText.Get("Settings.EnginePathsStatus",System.IO.File.Exists(runtime)?runtime:UiText.Get(UiStrings.Surface2),System.IO.File.Exists(model)?model:UiText.Get(UiStrings.Surface2));
+        nativePathStatus.Text=error??UiText.Get("Settings.EnginePathsStatus",System.IO.File.Exists(runtime)?runtime:UiText.Get(UiStrings.UnavailableLowercase),System.IO.File.Exists(model)?model:UiText.Get(UiStrings.UnavailableLowercase));
         AutomationProperties.SetName(nativePathStatus,UiText.Get(UiStrings.SettingsPaths));AutomationProperties.SetHelpText(nativePathStatus,nativePathStatus.Text);
     }
     internal void SetBackdropStatus(bool requested,bool effective,string reason)
@@ -266,12 +266,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     internal void SetApplyError(string error)
     {
-        SetSaveStatus(false,error);saveStatus.Text=UiText.Get(UiStrings.Surface5);retrySave.Visibility=Visibility.Collapsed;
+        SetSaveStatus(false,error);saveStatus.Text=UiText.Get(UiStrings.SavedApplicationPending);retrySave.Visibility=Visibility.Collapsed;
     }
     internal void SetSavedForNextTasks()
     {
         const string detail="Los cambios están guardados. El trabajo en curso conserva su configuración; las siguientes tareas usarán los nuevos ajustes.";
-        string translated=UiText.TranslateLabel(detail);SetSaveStatus(true);saveStatus.Text=UiText.Get(UiStrings.Surface6);saveStatus.ToolTip=translated;
+        string translated=UiText.TranslateLabel(detail);SetSaveStatus(true);saveStatus.Text=UiText.Get(UiStrings.SavedNextTasks);saveStatus.ToolTip=translated;
         saveError.Text=translated;saveError.Visibility=Visibility.Visible;
         AutomationProperties.SetHelpText(saveStatus,translated);AutomationProperties.SetHelpText(saveError,translated);
     }
@@ -282,7 +282,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         {
             bool referenceInactive=ReferenceEquals(control,referenceDeviceChoice)&&Backend=="LlamaCpp";
             control.IsEnabled=!referenceInactive;
-            control.ToolTip=referenceInactive?UiText.Get(UiStrings.PreviewExtra2):engineBusy?UiText.Get(UiStrings.PreviewExtra3):engineTooltips.GetValueOrDefault(control);
+            control.ToolTip=referenceInactive?UiText.Get(UiStrings.SettingOnlyUsedPyTorch):engineBusy?UiText.Get(UiStrings.YouCanSaveChange):engineTooltips.GetValueOrDefault(control);
             ToolTipService.SetShowOnDisabled(control,true);
             AutomationProperties.SetHelpText(control,control.ToolTip?.ToString()??"");
         }

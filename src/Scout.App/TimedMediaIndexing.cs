@@ -34,11 +34,11 @@ public partial class MainWindow
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.EmbedMilliseconds;
                 if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;
-                semanticStatus=UiText.Get(UiStrings.Progress40,doc.Title,activity.Start,activity.Channel);UpdateStatus();
+                semanticStatus=UiText.Get(UiStrings.MediaProgress,doc.Title,activity.Start,activity.Channel);UpdateStatus();
             })
         },token);
 
-        SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.Progress41,doc.Title,100*result.Completed/result.Duration,result.Completed,result.Duration);
+        SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.MediaProgressSaved,doc.Title,100*result.Completed/result.Duration,result.Completed,result.Duration);
         UpdateStatus();});return result.Complete;
     }
 }

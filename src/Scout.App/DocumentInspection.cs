@@ -22,48 +22,48 @@ public partial class MainWindow
             if(inspection.Name is {} name)Line(name);
             Line(inspection.State switch
             {
-                DocumentInspectionState.NotIndexed=>UiText.Get(UiStrings.Remaining22),
-                DocumentInspectionState.Restricted=>UiText.Get(UiStrings.Remaining23),
-                DocumentInspectionState.Missing=>UiText.Get(UiStrings.Remaining24),
-                DocumentInspectionState.Offline=>UiText.Get(UiStrings.Remaining25),
-                DocumentInspectionState.UnsupportedPath=>UiText.Get(UiStrings.Remaining26),
+                DocumentInspectionState.NotIndexed=>UiText.Get(UiStrings.FileNotCurrentCatalog),
+                DocumentInspectionState.Restricted=>UiText.Get(UiStrings.AccessFileNotAuthorized),
+                DocumentInspectionState.Missing=>UiText.Get(UiStrings.FileUnavailableAtLocation),
+                DocumentInspectionState.Offline=>UiText.Get(UiStrings.LocationOfflineFileNot),
+                DocumentInspectionState.UnsupportedPath=>UiText.Get(UiStrings.PathCannotInspectedAs),
                 _=>inspection.TextState switch
                 {
-                    DocumentTextState.Complete=>UiText.Get(UiStrings.Remaining27),
-                    DocumentTextState.Partial=>UiText.Get(UiStrings.Remaining28),
-                    DocumentTextState.Empty=>UiText.Get(UiStrings.Remaining29),
-                    DocumentTextState.Unsupported=>UiText.Get(UiStrings.Remaining30),
-                    DocumentTextState.Skipped=>UiText.Get(UiStrings.Remaining31),
-                    DocumentTextState.Stale=>UiText.Get(UiStrings.Remaining32),
-                    DocumentTextState.Unverified=>UiText.Get(UiStrings.Remaining33),
-                    _=>UiText.Get(UiStrings.Remaining34)
+                    DocumentTextState.Complete=>UiText.Get(UiStrings.CompleteTextAccordingCurrent),
+                    DocumentTextState.Partial=>UiText.Get(UiStrings.TextAvailablePartialCoverage),
+                    DocumentTextState.Empty=>UiText.Get(UiStrings.CurrentExtractionFoundNo),
+                    DocumentTextState.Unsupported=>UiText.Get(UiStrings.TextExtractionUnavailableFormat),
+                    DocumentTextState.Skipped=>UiText.Get(UiStrings.ExtractionWasSkippedDue),
+                    DocumentTextState.Stale=>UiText.Get(UiStrings.SavedTextNeedsReview),
+                    DocumentTextState.Unverified=>UiText.Get(UiStrings.SavedDataHasNot),
+                    _=>UiText.Get(UiStrings.NameAvailableTextExtraction)
                 }
             });
             if(inspection.State==DocumentInspectionState.Available)
             {
                 string? detail=inspection.Reason switch
                 {
-                    "char_limit"=>UiText.Get(UiStrings.Remaining35),
-                    "page_limit"=>UiText.Get(UiStrings.Remaining36),
-                    "file_limit"=>UiText.Get(UiStrings.Remaining37),
-                    "office_entry_limit"=>UiText.Get(UiStrings.Remaining38),
-                    "office_entry_missing"=>UiText.Get(UiStrings.Remaining39),
-                    "binary"=>UiText.Get(UiStrings.Remaining40),
-                    "coverage_unrecorded"=>UiText.Get(UiStrings.Remaining41),
-                    "extraction_epoch_unverified"=>UiText.Get(UiStrings.Remaining42),
-                    "extractor_version_changed"=>UiText.Get(UiStrings.Remaining43),
-                    "pending_extraction"=>UiText.Get(UiStrings.Remaining44),
+                    "char_limit"=>UiText.Get(UiStrings.TextChannelCharacterLimit),
+                    "page_limit"=>UiText.Get(UiStrings.OnlyNumberPagesAllowed),
+                    "file_limit"=>UiText.Get(UiStrings.FileExceedsSizeAllowed),
+                    "office_entry_limit"=>UiText.Get(UiStrings.InternalOfficeContentExceeds),
+                    "office_entry_missing"=>UiText.Get(UiStrings.ExpectedTextEntryWas),
+                    "binary"=>UiText.Get(UiStrings.ContentWasIdentifiedAs),
+                    "coverage_unrecorded"=>UiText.Get(UiStrings.LegacyTextHasNo),
+                    "extraction_epoch_unverified"=>UiText.Get(UiStrings.SavedRecordDoesNot),
+                    "extractor_version_changed"=>UiText.Get(UiStrings.AvailableExtractorVersionDiffers),
+                    "pending_extraction"=>UiText.Get(UiStrings.NameAlreadyCatalogContent),
                     _=>null
                 };
                 if(detail is not null)Line(detail);
-                Line(UiText.Get(UiStrings.Remaining45,inspection.Bytes,inspection.TextCharacters));
-                Line(UiText.Get(UiStrings.Remaining71,inspection.RevisionEpoch,inspection.BodyVersion,inspection.ExtractorProfile??UiText.Get(UiStrings.Remaining46),inspection.IdentityProvider??UiText.Get(UiStrings.Remaining46)));
-                Line(UiText.Get(UiStrings.Remaining47));
+                Line(UiText.Get(UiStrings.SizeBytesSavedText,inspection.Bytes,inspection.TextCharacters));
+                Line(UiText.Get(UiStrings.RevisionExtractionVersionExtraction,inspection.RevisionEpoch,inspection.BodyVersion,inspection.ExtractorProfile??UiText.Get(UiStrings.NotRecorded),inspection.IdentityProvider??UiText.Get(UiStrings.NotRecorded)));
+                Line(UiText.Get(UiStrings.ViewChecksCatalogText));
             }
-            var back=new Button{Content=UiText.Get(UiStrings.Remaining10),HorizontalAlignment=HorizontalAlignment.Right,MinWidth=110};back.Click+=(_,_)=>BackInternalPage();panel.Children.Add(back);
+            var back=new Button{Content=UiText.Get(UiStrings.BackScout),HorizontalAlignment=HorizontalAlignment.Right,MinWidth=110};back.Click+=(_,_)=>BackInternalPage();panel.Children.Add(back);
             ShowInternalPage(UiText.Get(UiStrings.MenuIndexState),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         }
         catch(OperationCanceledException)when(ntfsAccessLifetime.IsCancellationRequested||exiting){}
-        catch(Exception error){if(!exiting)Notify(UiText.Get(UiStrings.Remaining48)+error.GetType().Name);}
+        catch(Exception error){if(!exiting)Notify(UiText.Get(UiStrings.CouldNotCheckFile)+error.GetType().Name);}
     });
 }

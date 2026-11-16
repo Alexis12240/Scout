@@ -17,9 +17,9 @@ internal static class SystemActions
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),out var tool))
         {
             if(id=="windows-terminal"&&!File.Exists(tool!.FileName))
-            {PowerShellLauncher.Open();return UiText.Get(UiStrings.Extra39);}
+            {PowerShellLauncher.Open();return UiText.Get(UiStrings.WindowsTerminalUnavailablePowerShell);}
             if(!File.Exists(tool!.FileName)||tool.Arguments.Any(argument=>!File.Exists(argument)))
-                throw new InvalidOperationException(UiText.Get(UiStrings.Extra40));
+                throw new InvalidOperationException(UiText.Get(UiStrings.ToolUnavailableCurrentWindows));
             var start=Launcher.OpenInfo(tool.FileName);start.UseShellExecute=tool.UseShellExecute;
             foreach(string argument in tool.Arguments)start.ArgumentList.Add(argument);
             // No runas verb: Windows owns any authorization requested by its tool.
@@ -30,19 +30,19 @@ internal static class SystemActions
         if(id.StartsWith("win:",StringComparison.Ordinal)){await SystemSettingsLauncher.Open(SettingsCatalog.Target(id),id,owner);return "";}
         if(id=="close-active")
         {
-            if(!Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.Extra41));
-            if(!Confirm(owner,UiText.Get(UiStrings.Extra53,previous.Title)))return null;
-            if(!Native.RequestClose(previous))throw new InvalidOperationException(UiText.Get(UiStrings.Extra42));
-            return UiText.Get(UiStrings.Extra43);
+            if(!Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.NoValidPreviousWindow));
+            if(!Confirm(owner,UiText.Get(UiStrings.RequestCloseAppMay,previous.Title)))return null;
+            if(!Native.RequestClose(previous))throw new InvalidOperationException(UiText.Get(UiStrings.WindowsDidNotAccept));
+            return UiText.Get(UiStrings.PreviousWindowWasAsked);
         }
         if(id is "close-all" or "close-others")
         {
-            if(id=="close-others" && !Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.Extra44));
+            if(id=="close-others" && !Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.NoValidPreviousWindowKeep));
             var targets=Native.AppWindows().Where(t=>id!="close-others" || t.Handle!=previous.Handle).ToList();
-            if(targets.Count==0)return UiText.Get(UiStrings.Extra45);
-            if(!Confirm(owner,UiText.Get(UiStrings.Extra54,targets.Count)))return null;
+            if(targets.Count==0)return UiText.Get(UiStrings.NoOtherWindowsClose);
+            if(!Confirm(owner,UiText.Get(UiStrings.RequestCloseWindowsApplications,targets.Count)))return null;
             var accepted=targets.Count(Native.RequestClose);
-            return UiText.Get(UiStrings.Extra55,accepted,targets.Count);
+            return UiText.Get(UiStrings.CloseRequestsSent,accepted,targets.Count);
         }
         if(command.Confirm && !Confirm(owner,UiText.Language=="en-US"?$"{CommandLocalization.Title(command,UiText.Language)}?\n{CommandLocalization.Detail(command,UiText.Language)}":$"¿{command.Title}?\n{command.Detail}"))return null;
         if(id is "restart" or "shutdown" or "signout")
@@ -50,8 +50,8 @@ internal static class SystemActions
             var args=id=="signout" ? new[]{"/l"} : new[]{id=="restart" ? "/r" : "/s","/t","0"};
             await Run(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"shutdown.exe"),args);
         }
-        else if(id=="lock") { if(!Native.LockWorkStation())throw new InvalidOperationException(UiText.Get(UiStrings.Extra46)); }
-        else if(id is "sleep" or "hibernate") { if(!Native.SetSuspendState(id=="hibernate",false,false))throw new InvalidOperationException(UiText.Get(UiStrings.Extra47)); }
+        else if(id=="lock") { if(!Native.LockWorkStation())throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotLockSession)); }
+        else if(id is "sleep" or "hibernate") { if(!Native.SetSuspendState(id=="hibernate",false,false))throw new InvalidOperationException(UiText.Get(UiStrings.WindowsCouldNotSleep)); }
         else if(id=="desktop")Native.KeyChord(0x5B,0x44);
         else if(id.StartsWith("volume-") || id=="mute")
         {
@@ -65,7 +65,7 @@ internal static class SystemActions
                 endpoint.MasterVolumeLevelScalar=Math.Clamp(level,0,1);
                 // Setting volume preserves mute state; only the mute action changes it.
             }
-            return UiText.Get(UiStrings.Extra56,Math.Round(endpoint.MasterVolumeLevelScalar*100),(endpoint.Mute ? UiText.Get(UiStrings.Extra57) : ""));
+            return UiText.Get(UiStrings.Volume,Math.Round(endpoint.MasterVolumeLevelScalar*100),(endpoint.Mute ? UiText.Get(UiStrings.Muted) : ""));
         }
         else if(id.StartsWith("brightness-"))
         {
@@ -74,17 +74,17 @@ internal static class SystemActions
             {
                 using var searcher=new ManagementObjectSearcher("root\\WMI","SELECT * FROM WmiMonitorBrightnessMethods");
                 using var displays=searcher.Get();
-                if(displays.Count==0)throw new InvalidOperationException(UiText.Get(UiStrings.Extra48));
+                if(displays.Count==0)throw new InvalidOperationException(UiText.Get(UiStrings.DisplayDoesNotExpose));
                 foreach(ManagementObject display in displays)using(display)display.InvokeMethod("WmiSetBrightness",new object[]{1u,percent});
             });
-            return UiText.Get(UiStrings.Extra58,percent);
+            return UiText.Get(UiStrings.RequestedBrightness,percent);
         }
         else if(id=="play-pause")Native.KeyChord(0xB3);
         else if(id=="media-next")Native.KeyChord(0xB0);
         else if(id=="media-prev")Native.KeyChord(0xB1);
         else if(id=="clipboard-clear")Clipboard.Clear();
         else if(id=="recycle-empty")
-        { var result=Native.SHEmptyRecycleBin(new System.Windows.Interop.WindowInteropHelper(owner).Handle,null,0);if(result<0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(result);return UiText.Get(UiStrings.Extra49); }
+        { var result=Native.SHEmptyRecycleBin(new System.Windows.Interop.WindowInteropHelper(owner).Handle,null,0);if(result<0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(result);return UiText.Get(UiStrings.RequestSentWindowsRecycle); }
         else if(id=="terminal")PowerShellLauncher.Open();
         else
         {
@@ -96,7 +96,7 @@ internal static class SystemActions
                 "downloads"=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"),
                 "documents"=>Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "desktop-folder"=>Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                _=>throw new InvalidOperationException(UiText.Get(UiStrings.Extra50))};
+                _=>throw new InvalidOperationException(UiText.Get(UiStrings.UnknownCommand))};
             if(target.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase))await SystemSettingsLauncher.Open(target);
             else Launcher.Open(target);
         }
@@ -109,7 +109,7 @@ internal static class SystemActions
     {
         var info=new ProcessStartInfo(file){UseShellExecute=false,CreateNoWindow=true};
         foreach(var arg in args)info.ArgumentList.Add(arg);
-        using var process=Launcher.Start(info)??throw new InvalidOperationException(UiText.Get(UiStrings.Extra51));
-        await process.WaitForExitAsync();if(process.ExitCode!=0)throw new InvalidOperationException(UiText.Get(UiStrings.Extra52)+process.ExitCode);
+        using var process=Launcher.Start(info)??throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
+        await process.WaitForExitAsync();if(process.ExitCode!=0)throw new InvalidOperationException(UiText.Get(UiStrings.WindowsRejectedActionCode)+process.ExitCode);
     }
 }

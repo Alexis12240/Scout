@@ -272,12 +272,12 @@ public partial class MainWindow : Window
             hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),"Frecuentes")));
         if(selectedMode=="Semántica")
         {
-            if(query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.Presentation41,query),query,"Semántica","","Semántica"),"Pulsa Enter para consultar el modelo local"));
+            if(query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchMeaning,query),query,"Semántica","","Semántica"),"Pulsa Enter para consultar el modelo local"));
         }
         else if(selectedMode=="Internet")
         {
             var url=query.Length==0 ? "https://www.google.com/" : Queries.Google(query);
-            hits.Add(new(new(query.Length==0 ? UiText.Get(UiStrings.Remaining0) : UiText.Get(UiStrings.SearchGoogle,query),url,"Internet","","Web"),"Internet"));
+            hits.Add(new(new(query.Length==0 ? UiText.Get(UiStrings.OpenGoogle) : UiText.Get(UiStrings.SearchGoogle,query),url,"Internet","","Web"),"Internet"));
         }
         else
         {
@@ -332,7 +332,7 @@ public partial class MainWindow : Window
                     if(documents.Semantic)RegisterSemanticViewRefresh(searchSession,false,updated=>
                     {Documents(updated);semanticResultsVisible=true;PublishResults(hits,selectedMode,query);});
                     if(documents.SemanticError is {} semanticFailure)
-                    {semanticError=semanticFailure.Message;Notify(UiText.Get(UiStrings.Presentation35));}
+                    {semanticError=semanticFailure.Message;Notify(UiText.Get(UiStrings.SearchMeaningUnavailableText));}
                 }
                 catch(OperationCanceledException){return;}
                 catch(Exception ex){if(!searchSession.IsCurrent)return;documentFailure=true;BrandMascot.SearchFailed(searchRevision);ReportSearchFailure(ex);}
@@ -461,17 +461,17 @@ public partial class MainWindow : Window
             {
                 if(exiting)return;scanOmitted=p.Errors;
                 fileProgressPercent=p.Total>0?Math.Min(p.Estimated||p.Completed<p.Total?99.9:100,100.0*p.Completed/p.Total):null;
-                indexPhase=$"{UiText.TranslateLabel(p.Current)} · "+(fileProgressPercent is double percent?$"{percent:F1}%{(p.Estimated?UiText.Get(UiStrings.Progress26):"")} · ":UiText.Get(UiStrings.Progress27))+ UiText.Get(UiStrings.Progress42,p.Scanned,p.Updated,p.Errors);
+                indexPhase=$"{UiText.TranslateLabel(p.Current)} · "+(fileProgressPercent is double percent?$"{percent:F1}%{(p.Estimated?UiText.Get(UiStrings.Estimated):"")} · ":UiText.Get(UiStrings.TotalBeingDiscovered))+ UiText.Get(UiStrings.CheckedNewChangedErrors,p.Scanned,p.Updated,p.Errors);
                 if(workChanges.Observe(p))
                 {RequestAutomaticSemantics();_ = RunAutomaticSemantics();}
                 UpdateStatus();
                 if(p.Current=="Nombres disponibles"||(p.Updated>0&&DateTime.UtcNow-lastPublish>TimeSpan.FromSeconds(1)))
                 {lastPublish=DateTime.UtcNow;_ = RefreshIndexedResults();}
             }),token);
-            lastScan=DateTime.UtcNow;indexCount=store.Count();if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?UiText.Get(UiStrings.Progress43,scanOmitted):"Catálogo de nombres al día · contenido en su propia cola";fileProgressPercent=100;
+            lastScan=DateTime.UtcNow;indexCount=store.Count();if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?UiText.Get(UiStrings.NameCatalogUpDateIssues,scanOmitted):"Catálogo de nombres al día · contenido en su propia cola";fileProgressPercent=100;
         }
-        catch(OperationCanceledException){lastScan=DateTime.UtcNow;indexPhase="Actualización pausada · índice guardado disponible";Notify(UiText.Get(UiStrings.Extra14));}
-        catch(Exception ex){indexPhase="No se pudo comprobar el índice";Notify(UiText.Get(UiStrings.Surface73)+ex.Message);}
+        catch(OperationCanceledException){lastScan=DateTime.UtcNow;indexPhase="Actualización pausada · índice guardado disponible";Notify(UiText.Get(UiStrings.RefreshPausedYourSaved));}
+        catch(Exception ex){indexPhase="No se pudo comprobar el índice";Notify(UiText.Get(UiStrings.CouldNotRefresh)+ex.Message);}
         finally{catalogRefreshRequested=false;indexingBusy=false;fileScanElapsed.Stop();indexing.Dispose();indexing=null;backgroundMaintenance.Wake(BackgroundMaintenanceKind.ContentExtraction);UpdateStatus();}
         if(!exiting)await RefreshIndexedResults();
     }
@@ -512,7 +512,7 @@ public partial class MainWindow : Window
     async Task ChooseFolders()
     {
         if(!await EnsureIndexReady())return;
-        if(catalogConfigurationChanging || indexingBusy || semanticBusy || queryBusy){Notify(UiText.Get(UiStrings.Presentation37));return;}
+        if(catalogConfigurationChanging || indexingBusy || semanticBusy || queryBusy){Notify(UiText.Get(UiStrings.PauseIndexingWaitFinish));return;}
         var dialog=new FoldersWindow(settings.Roots,settings.ExcludedFolders){Owner=this};
         ShowInternalWindow(dialog,accepted=>{if(accepted)ApplyCatalogPreferencesAsync(dialog.Roots,dialog.Excluded).Observe("catalog-preferences");});await Task.CompletedTask;
     }
@@ -534,10 +534,10 @@ public partial class MainWindow : Window
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
             if(item.Hit.Kind=="Carpeta"&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path))))
-            {Notify(UiText.Get(UiStrings.Presentation38));return;}
+            {Notify(UiText.Get(UiStrings.FolderNoLongerAvailableOutside));return;}
             if(item.Hit.Kind=="Archivo"&&(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Hit.Path))))
-            {Notify(UiText.Get(UiStrings.Surface50));return;}
-            if(item.Hit.Path.StartsWith("cmd:")&&item.Command is null){Notify(UiText.Get(UiStrings.Presentation39));return;}
+            {Notify(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
+            if(item.Hit.Path.StartsWith("cmd:")&&item.Command is null){Notify(UiText.Get(UiStrings.CommandNoLongerAvailable));return;}
             if(item.Hit.Kind=="Semántica"){await SemanticSearch(item.Hit.Path);return;}
             if(item.Command?.Confirm==true&&!IsVisible)ShowScout();
             if(item.Hit.Kind=="Web"){await Navigate(item.Hit.Path);return;}
@@ -546,7 +546,7 @@ public partial class MainWindow : Window
                 if(await ExecuteScoutCommand(command.Id))return;
                 switch(command.Id)
                 {
-                    case "scout-exit":if(ConfirmDialog.Ask(this,UiText.Get(UiStrings.Presentation40)))ExitScout();return;
+                    case "scout-exit":if(ConfirmDialog.Ask(this,UiText.Get(UiStrings.QuitScout)))ExitScout();return;
                 }
                 var message=await SystemActions.Execute(command,this,previous);
                 if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in visibleResults.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-"))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
@@ -598,13 +598,13 @@ public partial class MainWindow : Window
             Add("Indexación rápida NTFS…","Índice","FolderIcon",ShowNtfsSettings);
             if(!indexingBusy)Add("Actualizar índice","Índice","ReloadIcon",async()=>{paused=false;await IndexNow();});
             Add(paused ? "Reanudar indexación" : "Pausar indexación","Índice",paused ? "PlayIcon" : "PauseIcon",async()=>{if(paused){paused=false;await IndexNow();}else{paused=true;indexing?.Cancel();UpdateStatus();}});
-            Add("Actualizar lista de apps","Índice","ReloadIcon",async()=>{await RefreshApps(true);Notify(appDiscoveryError.Length==0?UiText.Get(UiStrings.Surface72):UiText.Get(UiStrings.Surface73)+appDiscoveryError);});
+            Add("Actualizar lista de apps","Índice","ReloadIcon",async()=>{await RefreshApps(true);Notify(appDiscoveryError.Length==0?UiText.Get(UiStrings.ApplicationListRefreshed):UiText.Get(UiStrings.CouldNotRefresh)+appDiscoveryError);});
             if(settings.SemanticEnabled)
             {
                 if(!semanticBusy)Add("Indexar por significado","Semántica","BrainIcon",async()=>await IndexSemantic());
                 if(semanticBusy)Add(semanticPaused?"Reanudar semántica":"Pausar semántica","Semántica",semanticPaused?"PlayIcon":"PauseIcon",ToggleSemanticPause);
                 if(semanticBusy)Add("Cancelar tarea semántica","Semántica","StopIcon",StopSemanticIndexing);
-                if(!semanticBusy && !queryBusy && semanticWorker is not null)Add("Liberar modelo de memoria","Semántica","MemoryIcon",()=>{ReleaseWorker();Notify(UiText.Get(UiStrings.Surface75));});
+                if(!semanticBusy && !queryBusy && semanticWorker is not null)Add("Liberar modelo de memoria","Semántica","MemoryIcon",()=>{ReleaseWorker();Notify(UiText.Get(UiStrings.ModelReleased));});
             }
             Add("Acerca de Scout","Aplicación","InfoIcon",ShowScoutInformation);
             Add("Salir de Scout","Aplicación","ExitIcon",ExitScout);
