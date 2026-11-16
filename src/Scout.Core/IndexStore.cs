@@ -449,12 +449,34 @@ public sealed partial class IndexStore
     }
     bool WriteMetadata(SqliteConnection db,string path,string root,long stamp,long bytes,CancellationToken token)
     {
-        if(Excluded(path,root)||!AccessPolicy(root).Check(path,out var native).Allowed)return false;
+        var observation=ObserveMetadata(db,null,path,root,stamp,bytes);
+        if(observation is null)return false;
+        writer.Wait(token);
+        try
+        {
+            using var tx=db.BeginTransaction();
+            var changed=ApplyMetadata(db,tx,observation);
+            tx.Commit();
+            return changed;
+        }
+        finally{writer.Release();}
+    }
+
+    // A file observation that differs from the catalogue and must be written.
+    sealed record MetadataObservation(string Path,string Root,long Stamp,long Bytes,FileIdentity? Native);
+
+    // Read-only half of a metadata write: access policy, native identity and the
+    // unchanged check. Returns null when nothing must be written. The caller's
+    // transaction is only needed when the connection already has one open.
+    MetadataObservation? ObserveMetadata(SqliteConnection db,SqliteTransaction? tx,string path,string root,long stamp,long bytes)
+    {
+        if(Excluded(path,root)||!AccessPolicy(root).Check(path,out var native).Allowed)return null;
         if(native is not null&&(native.Stamp!=stamp||native.Bytes!=bytes))throw new IOException("File changed during metadata observation.");
         // Repeated reconciliations must not rewrite the entire identity catalogue.
         // The scan's seen set already accounts for unchanged locations.
         using(var unchanged=db.CreateCommand())
         {
+            unchanged.Transaction=tx;
             unchanged.CommandText="""
                 SELECT i.native_id,i.created,v.native_serial FROM files f
                 JOIN catalog_location l ON l.path=f.path JOIN catalog_instance i ON i.id=l.file_id
@@ -465,27 +487,41 @@ public sealed partial class IndexStore
             unchanged.Parameters.AddWithValue("$p",path);unchanged.Parameters.AddWithValue("$name",System.IO.Path.GetFileName(path));
             unchanged.Parameters.AddWithValue("$r",root);unchanged.Parameters.AddWithValue("$s",stamp);unchanged.Parameters.AddWithValue("$b",bytes);
             using var row=unchanged.ExecuteReader();
-            if(row.Read()&&(native is null?row.IsDBNull(0):!row.IsDBNull(0)&&row.GetString(0)==native.NativeId&&row.GetInt64(1)==native.Created&&row.GetString(2)==native.Volume))return false;
+            if(row.Read()&&(native is null?row.IsDBNull(0):!row.IsDBNull(0)&&row.GetString(0)==native.NativeId&&row.GetInt64(1)==native.Created&&row.GetString(2)==native.Volume))return null;
         }
-        writer.Wait(token);
-        try
+        return new(path,root,stamp,bytes,native);
+    }
+
+    // Write half of a metadata observation. The caller holds the writer and owns
+    // the transaction; the statements are exactly those of the per-file write.
+    static bool ApplyMetadata(SqliteConnection db,SqliteTransaction tx,MetadataObservation observation)
+    {
+        var (path,root,stamp,bytes,native)=observation;
+        using(var folder=db.CreateCommand())
         {
-            using var tx=db.BeginTransaction();
-            using(var folder=db.CreateCommand()){folder.Transaction=tx;folder.CommandText="DELETE FROM catalog_folders WHERE path=$p";folder.Parameters.AddWithValue("$p",path);folder.ExecuteNonQuery();}
-            var replaced=FileCatalog.Observe(db,tx,path,root,stamp,bytes,native);
-            using var c=db.CreateCommand();c.Transaction=tx;
-            c.CommandText="""
-                INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$b,'',-1,$e)
-                ON CONFLICT(path) DO UPDATE SET path=excluded.path,name=excluded.name,root=excluded.root,
-                    stamp=excluded.stamp,bytes=excluded.bytes,body='',body_stamp=-1,body_version=0,extension=excluded.extension,
-                    content_epoch=files.content_epoch+CASE WHEN $replaced=1 THEN 1 ELSE 0 END
-                WHERE files.stamp!=excluded.stamp OR files.bytes!=excluded.bytes OR files.root!=excluded.root OR files.path!=excluded.path COLLATE BINARY OR files.name!=excluded.name OR $replaced=1
-                """;
-            c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$n",System.IO.Path.GetFileName(path));c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$s",stamp);c.Parameters.AddWithValue("$b",bytes);c.Parameters.AddWithValue("$e",System.IO.Path.GetExtension(path).ToLowerInvariant());
-            c.Parameters.AddWithValue("$replaced",replaced?1:0);
-            var changed=c.ExecuteNonQuery()>0;tx.Commit();return changed;
+            folder.Transaction=tx;
+            folder.CommandText="DELETE FROM catalog_folders WHERE path=$p";
+            folder.Parameters.AddWithValue("$p",path);
+            folder.ExecuteNonQuery();
         }
-        finally{writer.Release();}
+        var replaced=FileCatalog.Observe(db,tx,path,root,stamp,bytes,native);
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        c.CommandText="""
+            INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$b,'',-1,$e)
+            ON CONFLICT(path) DO UPDATE SET path=excluded.path,name=excluded.name,root=excluded.root,
+                stamp=excluded.stamp,bytes=excluded.bytes,body='',body_stamp=-1,body_version=0,extension=excluded.extension,
+                content_epoch=files.content_epoch+CASE WHEN $replaced=1 THEN 1 ELSE 0 END
+            WHERE files.stamp!=excluded.stamp OR files.bytes!=excluded.bytes OR files.root!=excluded.root OR files.path!=excluded.path COLLATE BINARY OR files.name!=excluded.name OR $replaced=1
+            """;
+        c.Parameters.AddWithValue("$p",path);
+        c.Parameters.AddWithValue("$n",System.IO.Path.GetFileName(path));
+        c.Parameters.AddWithValue("$r",root);
+        c.Parameters.AddWithValue("$s",stamp);
+        c.Parameters.AddWithValue("$b",bytes);
+        c.Parameters.AddWithValue("$e",System.IO.Path.GetExtension(path).ToLowerInvariant());
+        c.Parameters.AddWithValue("$replaced",replaced?1:0);
+        return c.ExecuteNonQuery()>0;
     }
     static bool ConfirmedMissing(string path)
     {
@@ -519,15 +555,43 @@ public sealed partial class IndexStore
         try{File.WriteAllText(IssueReportPath,"");}catch(IOException){}catch(UnauthorizedAccessException){}
         using var db=Open();int scanned=0,updated=0,errors=0,metadataErrors=0;
         int knownTotal=Count();var extractedThisSweep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var extractionBatch=new List<string>(100);
+        // Sweep metadata writes are grouped; see MetadataBatch for the invariants.
+        // A row that fails again on replay counts as a metadata error, which
+        // defers pruning exactly like a failed per-file write.
+        using var batch=new MetadataBatch(this,token,
+            committed:changed=>updated+=changed,
+            failed:(path,phase,error)=>
+            {
+                errors++;
+                metadataErrors++;
+                ScanIssue(path,phase,error.Message);
+            });
         void RotateDiscovery(bool force=false)
         {
+            batch.FlushIfDue();
             if(!force&&++discoverySteps<100&&System.Diagnostics.Stopwatch.GetElapsedTime(discoveryStarted)<TimeSpan.FromMilliseconds(100))return;
+            // Never wait for another domain's turn while holding the writer.
+            batch.Flush();
             scanAdmission?.Dispose();scanAdmission=null;
             scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();
             discoverySteps=0;discoveryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
         }
+        // The read-only observation runs on the batch connection so it can share
+        // an open batch transaction; only rows that must change are written.
+        void BatchFile(string path,string root,FileInfo info)
+        {
+            var observation=ObserveMetadata(batch.Connection,batch.Transaction,path,root,info.LastWriteTimeUtc.Ticks,info.Length);
+            if(observation is not null)batch.Add(observation);
+        }
+        void BatchFolder(string path,string root)
+        {
+            var observation=ObserveFolderMetadata(batch.Connection,batch.Transaction,path,root);
+            if(observation is not null)batch.Add(observation);
+        }
         void ExtractAvailable(int limit)
         {
+        // Extraction reads committed rows and takes the writer itself.
+        batch.Flush();
         // Production discovery only publishes names/identities. The existing
         // resumable extraction maintenance lane consumes pending bodies separately.
         if(!extractContent)return;
@@ -591,6 +655,7 @@ public sealed partial class IndexStore
         progress?.Report(new(0,0,0,"Comprobando cambios",0,knownTotal,true));
         foreach(var root in roots)
         {
+            batch.Flush();
             token.ThrowIfCancellationRequested();
             if(!Directory.Exists(root)){errors++;ScanIssue(root,"carpeta no disponible","La raíz no está disponible; se conserva su índice.");writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",1);}finally{writer.Release();}continue;}
             var rootErrors=metadataErrors;
@@ -605,9 +670,16 @@ public sealed partial class IndexStore
                 {
                     RotateDiscovery();token.ThrowIfCancellationRequested();
                     if(Excluded(path,root)||roots.Any(other=>!other.Equals(root,StringComparison.OrdinalIgnoreCase)&&Inside(path,other)))continue;
-                    try { var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;if((info.Attributes&FileAttributes.Directory)!=0){WriteFolderMetadata(db,path,root,token);}else if(WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token))updated++; }
+                    try
+                    {
+                        var info=new FileInfo(path);
+                        if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
+                        if((info.Attributes&FileAttributes.Directory)!=0)BatchFolder(path,root);
+                        else BatchFile(path,root,info);
+                    }
                     catch(Exception error) when(error is IOException or UnauthorizedAccessException){/* Win32 sweep retries; a seed cannot prove absence. */}
                 }
+                batch.Flush();
                 if(seeds.Count>0)progress?.Report(new(scanned,updated,errors,"Nombres MFT disponibles",scanned,knownTotal,true));
             }
             while(directories.TryPop(out var directory))
@@ -616,7 +688,7 @@ public sealed partial class IndexStore
                 seen.Add(directory);
                 // Existing scan counters describe files/content; directories
                 // publish names without pretending they need extraction work.
-                try{WriteFolderMetadata(db,directory,root,token);}
+                try{BatchFolder(directory,root);}
                 catch(Exception ex)when(ex is not OperationCanceledException){errors++;metadataErrors++;ScanIssue(directory,"metadatos de carpeta",ex.Message);}
                 var entries=EnumerateCatalogEntries(directory,token,ex=>{failed.Add(directory);errors++;metadataErrors++;ScanIssue(directory,"enumeración",ex.Message);});
                 foreach(var path in entries)
@@ -628,7 +700,7 @@ public sealed partial class IndexStore
                         if((attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0){Interlocked.Increment(ref scanExcluded);continue;}
                         if((attributes&FileAttributes.Directory)!=0){directories.Push(path);continue;}
                         seen.Add(path);scanned++;extractionBatch.Add(path);
-                        if(WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token))updated++;
+                        BatchFile(path,root,info);
                     }
                     catch(Exception ex) when(ex is not OperationCanceledException){seen.Add(path);errors++;metadataErrors++;ScanIssue(path,"metadatos",ex.Message);}
                     if(scanned%100==0)
@@ -636,10 +708,14 @@ public sealed partial class IndexStore
                         // Commit bounded content batches before the discovery sweep ends.
                         // The model consumer reads only committed, current body snapshots.
                         ExtractAvailable(25);extractionBatch.Clear();
+                        batch.Flush();
                         progress?.Report(new(scanned,updated,errors,"Comprobando cambios",scanned,knownTotal,true));
                     }
                 }
             }
+            // Pending writes (and replay failures, which defer pruning) settle
+            // before the completeness decision below.
+            batch.Flush();
             // Losing a root during enumeration cannot prove deletion. Any incomplete
             // sweep defers pruning to a later complete sweep, preserving prior rows.
             if(!Directory.Exists(root)){writer.Wait(token);try{FileCatalog.ScanState(db,root,"offline",metadataErrors-rootErrors+1);}finally{writer.Release();}continue;}
@@ -690,6 +766,7 @@ public sealed partial class IndexStore
             if(!Directory.Exists(root)){errors++;metadataErrors++;}
             writer.Wait(token);try{FileCatalog.ScanState(db,root,metadataErrors==rootErrors?"complete":"incomplete",metadataErrors-rootErrors);CompleteFolderScan(db,root,metadataErrors==rootErrors);}finally{writer.Release();}
         }
+        batch.Flush();
         // Discovery is complete; drain content not handled by the bounded early batches.
         progress?.Report(new(scanned,updated,errors,"Nombres disponibles"));
         ExtractAvailable(0);

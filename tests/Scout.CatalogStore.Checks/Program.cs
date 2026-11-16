@@ -1,5 +1,7 @@
 // Catalogue store checks and the reproducible metadata benchmark.
+//   dotnet run --project tests/Scout.CatalogStore.Checks -c Release
 //   dotnet run --project tests/Scout.CatalogStore.Checks -c Release -- --bench 30000 [output.json]
+// Every check uses a new temporary folder; no user index is ever opened.
 int benchIndex = Array.IndexOf(args, "--bench");
 if (benchIndex >= 0)
 {
@@ -8,4 +10,14 @@ if (benchIndex >= 0)
     await CatalogBenchmark.RunAsync(files, output);
     return;
 }
-Console.WriteLine("No checks yet.");
+
+int checks = 0;
+void Check(bool condition, string name)
+{
+    if (!condition) throw new Exception("FAIL " + name);
+    checks++;
+    Console.WriteLine("PASS " + name);
+}
+
+await BatchChecks.RunAsync(Check);
+Console.WriteLine($"{checks} catalog store checks passed.");
