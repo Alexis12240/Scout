@@ -82,7 +82,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var button=new Button{Content=name,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,0,5,0)};
             button.Click+=(_,_)=>SelectSection(name);sections.Add(name,button);navigation.Children.Add(button);
         }
-        AutomationProperties.SetName(filter,UiText.TranslateLabel("Buscar en ajustes"));accessibleNames[filter]="Buscar en ajustes";filter.ToolTip=UiText.TranslateLabel("Buscar en ajustes");filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid();top.Children.Add(searchLine);searchLine.Children.Add(filter);
+        AutomationProperties.SetName(filter,UiText.Get(UiStrings.PreviewExtra0));accessibleNames[filter]="Buscar en ajustes";filter.ToolTip=UiText.Get(UiStrings.PreviewExtra0);filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid();top.Children.Add(searchLine);searchLine.Children.Add(filter);
         var searchIcon=new TextBlock{Text="\uE721",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,Margin=new Thickness(12,4,0,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};searchIcon.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(searchIcon);
         // Align with the native text origin: padding + border + TextBoxView's
         // two-DIP editing inset, rather than compensating with duplicate padding.
@@ -93,7 +93,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Choice("General","Idioma de la interfaz","El idioma elegido se conserva al actualizar Scout.","\uE774",new[]{"Español (México)","English (US)"},UILanguage=="en-US"?"English (US)":"Español (México)",value=>UILanguage=value=="English (US)"?"en-US":"es-MX");
         Choice("Apariencia","Tema","Elige claro, oscuro o el tema de Windows.","\uE790",new[]{"Sistema","Claro","Oscuro"},SelectedTheme,value=>SelectedTheme=value);
         Choice("General","Actualizaciones","Scout avisa; tú decides cuándo instalar.","\uE895",new[]{"Avisar","Manual"},UpdateMode=="Manual"?"Manual":"Avisar",value=>UpdateMode=value=="Manual"?"Manual":"Notify");
-        var updates=new Button{Content=UiText.TranslateLabel("Comprobar ahora"),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row("General","Buscar actualizaciones","Instalador público; tus archivos permanecen en tu PC.","\uE895",updates);
+        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesNow),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row("General","Buscar actualizaciones","Instalador público; tus archivos permanecen en tu PC.","\uE895",updates);
         Choice("Apariencia","Tipografía","Fuente para la interfaz de Scout.","Aa",new[]{"Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle("Apariencia","Transparencia","Cristal y efectos de transparencia en Windows 11.","\uE790",Backdrop,value=>Backdrop=value,backdropFeedback);
         var tintPanel=new Grid{Width=300};tintPanel.ColumnDefinitions.Add(new());tintPanel.ColumnDefinitions.Add(new(){Width=new GridLength(45)});
@@ -147,7 +147,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         {
             var input=new TextBox{Text=value,Width=235,ToolTip=UiText.TranslateLabel(detail)};Row("Semántica",title,detail,"\uE8B7",input);engineControls.Add(input);
             var hint=new TextBlock{IsHitTestVisible=false,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Width=211,Margin=new Thickness(0,0,12,0),Visibility=value.Length==0?Visibility.Visible:Visibility.Collapsed};
-            UiText.BindLabel(hint,TextBlock.TextProperty,"Detección automática");hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");Grid.SetColumn(hint,2);((Grid)input.Parent).Children.Add(hint);
+            UiText.Bind(hint,TextBlock.TextProperty,UiStrings.Surface8);hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");Grid.SetColumn(hint,2);((Grid)input.Parent).Children.Add(hint);
             input.TextChanged+=(_,_)=>{hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;assign(input.Text.Trim());MarkChanged(true);};
             restoreEngineControls.Add(()=>input.Text=title=="Ejecutable nativo"?NativeRuntimePath:NativeModelPath);return input;
         }
@@ -157,7 +157,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var advancedContent=new StackPanel();
         foreach(var row in new[]{EngineRow(runtimeInput),EngineRow(modelInput),resolvedPaths}){rows.Children.Remove(row);advancedContent.Children.Add(row);advancedEngineRows.Add(row);}
         advancedEngine=new Expander{Content=advancedContent,Margin=new Thickness(0,12,0,6),Padding=new Thickness(0,6,0,6)};
-        UiText.BindLabel(advancedEngine,HeaderedContentControl.HeaderProperty,"Configuración avanzada del motor");
+        UiText.Bind(advancedEngine,HeaderedContentControl.HeaderProperty,UiStrings.Surface0);
         entries.Add(("Semántica",Ranking.Normalize("configuración avanzada advanced engine runtime model rutas paths "+string.Join(" ",entries.Where(e=>advancedEngineRows.Contains(e.Row)).Select(e=>e.Search))),advancedEngine));rows.Children.Add(advancedEngine);
         var referenceDevice=Choice("Semántica","Dispositivo FP32","Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.","\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
         var scopeChoice=Choice("Semántica","Alcance del siguiente plan","Documentos omite código y datos. Los cambios se guardan para las siguientes tareas.","\uE8B7",new[]{"Todo","Documentos"},Scope,value=>Scope=value);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
@@ -170,10 +170,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
         rows.Children.Add(empty);empty.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         filter.TextChanged+=(_,_)=>ApplyFilter();saveTimer.Tick+=(_,_)=>Flush();Closed+=(_,_)=>{Flush();CaptureEnded?.Invoke();};SelectSection(section,false);
         foreach(var pair in sections)UiText.BindLabel(pair.Value,ContentControl.ContentProperty,pair.Key);
-        UiText.BindLabel(back,ContentControl.ContentProperty,"Volver");UiText.BindLabel(done,ContentControl.ContentProperty,"Listo  ↵");
-        UiText.BindLabel(retrySave,ContentControl.ContentProperty,"Reintentar");UiText.BindLabel(empty,TextBlock.TextProperty,"No hay ajustes que coincidan.");
-        UiText.BindLabel(hint,TextBlock.TextProperty,"Buscar en ajustes…");UiText.BindLabel(saveStatus,TextBlock.TextProperty,"Cambios automáticos");
-        UiText.BindLabel(ntfs,ContentControl.ContentProperty,"Configurar…");UiText.BindLabel(forgetQueries,ContentControl.ContentProperty,"Olvidar aprendizaje");UiText.BindLabel(updates,ContentControl.ContentProperty,"Comprobar ahora");
+        UiText.Bind(back,ContentControl.ContentProperty,UiStrings.WindowBack);UiText.Bind(done,ContentControl.ContentProperty,UiStrings.SettingsDone);
+        UiText.Bind(retrySave,ContentControl.ContentProperty,UiStrings.SettingsRetry);UiText.Bind(empty,TextBlock.TextProperty,UiStrings.SettingsEmpty);
+        UiText.Bind(hint,TextBlock.TextProperty,UiStrings.SettingsFilter);UiText.Bind(saveStatus,TextBlock.TextProperty,UiStrings.SettingsAutoSave);
+        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.SettingsConfigure);UiText.Bind(forgetQueries,ContentControl.ContentProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesNow);
     }
     FrameworkElement Row(string group,string title,string detail,string icon,FrameworkElement control,string aliases="",TextBlock? extra=null)
     {
@@ -207,7 +207,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         if(value=="Almacenamiento"&&storageContent is null)
         {
-            storageContent=storageFactory?.Invoke()??new TextBlock{Text=UiText.TranslateLabel("Almacenamiento"),Margin=new Thickness(0,16,0,0)};
+            storageContent=storageFactory?.Invoke()??new TextBlock{Text=UiText.Get(UiStrings.TrayStorage),Margin=new Thickness(0,16,0,0)};
             entries.Add(("Almacenamiento","almacenamiento storage disco disk scout espacio space",storageContent));rows.Children.Add(storageContent);
         }
         section=value;Title="Scout · "+UiText.TranslateLabel(value);foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"AccentSoft");else entry.Value.Background=Brushes.Transparent;}
@@ -239,13 +239,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void MarkChanged(bool debounce=false)
     {
         if(restoringEngine)return;
-        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=UiText.TranslateLabel(debounce?"Pendiente de aplicar":"Aplicando…");retrySave.Visibility=Visibility.Collapsed;saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
+        pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=UiText.Get(debounce?UiStrings.Surface3:UiStrings.Surface4);retrySave.Visibility=Visibility.Collapsed;saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
     }
     internal void SetSaveStatus(bool saved,string? error=null)
     {
         lastSaveSucceeded=saved;retrySave.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
-        saveStatus.Text=UiText.TranslateLabel(saved?"✓ Guardado":"No se pudo guardar");saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
-        saveError.Text=error??UiText.TranslateLabel("No se pudieron guardar los cambios. Revisa los ajustes e inténtalo de nuevo.");saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
+        saveStatus.Text=UiText.Get(saved?UiStrings.SettingsSaved:UiStrings.SettingsSaveFailed);saveStatus.ToolTip=error;AutomationProperties.SetHelpText(saveStatus,error??"");
+        saveError.Text=error??UiText.Get(UiStrings.PreviewExtra1);saveError.Visibility=saved?Visibility.Collapsed:Visibility.Visible;AutomationProperties.SetHelpText(saveError,saveError.Text);
     }
     internal void RestoreHotkey(uint modifiers,uint virtualKey)
     {
@@ -255,8 +255,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal void SetResolvedEnginePaths(string runtime,string model,string? error=null)
     {
         resolvedRuntime=runtime;resolvedModel=model;resolvedError=error;
-        nativePathStatus.Text=error??UiText.Get("Settings.EnginePathsStatus",System.IO.File.Exists(runtime)?runtime:UiText.TranslateLabel("no disponible"),System.IO.File.Exists(model)?model:UiText.TranslateLabel("no disponible"));
-        AutomationProperties.SetName(nativePathStatus,UiText.TranslateLabel("Rutas efectivas del motor"));AutomationProperties.SetHelpText(nativePathStatus,nativePathStatus.Text);
+        nativePathStatus.Text=error??UiText.Get("Settings.EnginePathsStatus",System.IO.File.Exists(runtime)?runtime:UiText.Get(UiStrings.Surface2),System.IO.File.Exists(model)?model:UiText.Get(UiStrings.Surface2));
+        AutomationProperties.SetName(nativePathStatus,UiText.Get(UiStrings.SettingsPaths));AutomationProperties.SetHelpText(nativePathStatus,nativePathStatus.Text);
     }
     internal void SetBackdropStatus(bool requested,bool effective,string reason)
     {
@@ -266,12 +266,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     internal void SetApplyError(string error)
     {
-        SetSaveStatus(false,error);saveStatus.Text=UiText.TranslateLabel("Guardado · aplicación pendiente");retrySave.Visibility=Visibility.Collapsed;
+        SetSaveStatus(false,error);saveStatus.Text=UiText.Get(UiStrings.Surface5);retrySave.Visibility=Visibility.Collapsed;
     }
     internal void SetSavedForNextTasks()
     {
         const string detail="Los cambios están guardados. El trabajo en curso conserva su configuración; las siguientes tareas usarán los nuevos ajustes.";
-        string translated=UiText.TranslateLabel(detail);SetSaveStatus(true);saveStatus.Text=UiText.TranslateLabel("✓ Guardado · próximas tareas");saveStatus.ToolTip=translated;
+        string translated=UiText.TranslateLabel(detail);SetSaveStatus(true);saveStatus.Text=UiText.Get(UiStrings.Surface6);saveStatus.ToolTip=translated;
         saveError.Text=translated;saveError.Visibility=Visibility.Visible;
         AutomationProperties.SetHelpText(saveStatus,translated);AutomationProperties.SetHelpText(saveError,translated);
     }
@@ -282,7 +282,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         {
             bool referenceInactive=ReferenceEquals(control,referenceDeviceChoice)&&Backend=="LlamaCpp";
             control.IsEnabled=!referenceInactive;
-            control.ToolTip=referenceInactive?UiText.TranslateLabel("Este ajuste sólo se usa con PyTorch FP32. El motor seleccionado usa Dispositivo del motor nativo."):engineBusy?UiText.TranslateLabel("Puedes guardar este cambio ahora. El trabajo en curso conserva su configuración; las siguientes tareas usarán la nueva."):engineTooltips.GetValueOrDefault(control);
+            control.ToolTip=referenceInactive?UiText.Get(UiStrings.PreviewExtra2):engineBusy?UiText.Get(UiStrings.PreviewExtra3):engineTooltips.GetValueOrDefault(control);
             ToolTipService.SetShowOnDisabled(control,true);
             AutomationProperties.SetHelpText(control,control.ToolTip?.ToString()??"");
         }

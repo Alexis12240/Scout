@@ -72,7 +72,7 @@ internal sealed class StorageView : UserControl
         Loaded+=async(_,_)=>{UiText.Changed-=LanguageChanged;UiText.Changed+=LanguageChanged;ThemePalette.Changed-=RefreshTheme;ThemePalette.Changed+=RefreshTheme;if(snapshot is not null)Render();if(NeedsMeasurement&&scan is null)await Refresh();};
         Unloaded+=(_,_)=>{UiText.Changed-=LanguageChanged;ThemePalette.Changed-=RefreshTheme;scan?.Cancel();};
         IsVisibleChanged+=async(_,_)=>{if(!IsVisible)scan?.Cancel();else{if(snapshot is not null)Render();if(IsLoaded&&NeedsMeasurement&&scan is null)await Refresh();}};
-        UiText.BindLabel(refresh,ContentControl.ContentProperty,"Actualizar medición");
+        UiText.Bind(refresh,ContentControl.ContentProperty,UiStrings.StorageRefresh);
         expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
         AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
         if(snapshot is not null)Render();else{diskSummary.Text=UiText.Get("Storage.Measuring");volumes.Visibility=Visibility.Collapsed;}

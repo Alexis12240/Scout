@@ -11,24 +11,24 @@ public partial class MainWindow
         // Legacy preference retained for compatibility; it no longer enables or disables NTFS.
         settings.NtfsSetupExplained=true;settings.Save();
         var panel=new StackPanel{Margin=new Thickness(18)};
-        panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel("Núcleo de indexación de Scout"),FontSize=19,TextWrapping=TextWrapping.Wrap});
-        panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel("MFT/USN forma parte del funcionamiento normal de Scout en unidades NTFS locales. Scout prepara su componente de acceso al disco y lo conecta automáticamente en cada inicio."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,14,0,14)});
-        panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel("Windows solicita autorización para preparar o reparar ese componente. La interfaz sigue usando permisos normales. Si falta autorización, la preparación queda pendiente y Scout lo indica; el índice guardado sigue disponible."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)});
+        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.Remaining2),FontSize=19,TextWrapping=TextWrapping.Wrap});
+        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.Remaining3),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,14,0,14)});
+        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.Remaining4),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)});
         var state=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};panel.Children.Add(state);
-        var prepare=new Button{Content=UiText.TranslateLabel("Completar preparación de Scout"),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=220};prepare.SetResourceReference(StyleProperty,"PrimaryButton");panel.Children.Add(prepare);
-        var check=new Button{Content=UiText.TranslateLabel("Comprobar conexión"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,0)};panel.Children.Add(check);
+        var prepare=new Button{Content=UiText.Get(UiStrings.Remaining5),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=220};prepare.SetResourceReference(StyleProperty,"PrimaryButton");panel.Children.Add(prepare);
+        var check=new Button{Content=UiText.Get(UiStrings.Remaining6),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,0)};panel.Children.Add(check);
         void Refresh()
         {
             var status=ntfsRuntime.Snapshot;
-            state.Text=NtfsRuntimeSummary()+UiText.Format($"\nRaíces NTFS verificadas: {status.VerifiedRoots}/{status.NativeRoots} · acceso compatible: {status.CompatibleRoots}");
-            if(status.AuthorizationDeclined)state.Text+=UiText.TranslateLabel("\nWindows no autorizó la preparación. Puedes completarla aquí cuando estés listo.");
+            state.Text=NtfsRuntimeSummary()+UiText.Get(UiStrings.Remaining69,status.VerifiedRoots,status.NativeRoots,status.CompatibleRoots);
+            if(status.AuthorizationDeclined)state.Text+=UiText.Get(UiStrings.Remaining70);
             prepare.IsEnabled=!authorizingNtfs&&status.State is not (NtfsRuntimeState.Ready or NtfsRuntimeState.NoRoots or NtfsRuntimeState.Compatible);
-            prepare.Content=status.State==NtfsRuntimeState.Ready?UiText.TranslateLabel("Núcleo conectado"):status.State is NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted?UiText.TranslateLabel("Reparar componente de Scout"):UiText.TranslateLabel("Completar preparación de Scout");
+            prepare.Content=status.State==NtfsRuntimeState.Ready?UiText.Get(UiStrings.Remaining7):status.State is NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted?UiText.Get(UiStrings.Remaining8):UiText.Get(UiStrings.Remaining5);
             check.IsEnabled=!authorizingNtfs;
         }
-        prepare.Click+=async(_,_)=>{prepare.IsEnabled=false;state.Text=UiText.TranslateLabel("Preparando el núcleo NTFS · esperando autorización de Windows…");await AuthorizeNtfs();Refresh();};
+        prepare.Click+=async(_,_)=>{prepare.IsEnabled=false;state.Text=UiText.Get(UiStrings.Remaining9);await AuthorizeNtfs();Refresh();};
         check.Click+=async(_,_)=>{check.IsEnabled=false;backgroundMaintenance.Wake(BackgroundMaintenanceKind.NtfsRuntime);await RunNtfsRuntimeMaintenance();Refresh();};
-        var done=new Button{Content=UiText.TranslateLabel("Volver a Scout"),HorizontalAlignment=HorizontalAlignment.Right,MinWidth=110,Margin=new Thickness(0,20,0,0)};done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
-        Refresh();ShowInternalPage(UiText.TranslateLabel("Núcleo de indexación"),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        var done=new Button{Content=UiText.Get(UiStrings.Remaining10),HorizontalAlignment=HorizontalAlignment.Right,MinWidth=110,Margin=new Thickness(0,20,0,0)};done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
+        Refresh();ShowInternalPage(UiText.Get(UiStrings.Remaining11),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
     }
 }

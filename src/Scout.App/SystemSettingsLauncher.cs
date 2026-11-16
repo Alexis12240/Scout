@@ -25,9 +25,9 @@ internal static class SystemSettingsLauncher
             target=wifi?"ms-settings:network-wifi":ethernet?"ms-settings:network-ethernet":"ms-settings:network-status";
             spec=wifi||ethernet?SettingsFocusCatalog.NetworkProperties(wifi):null;
         }
-        if(!Uri.TryCreate(target,UriKind.Absolute,out var uri)||uri.Scheme!="ms-settings")throw new ArgumentException(UiText.TranslateLabel("Destino de Configuración inválido."));
+        if(!Uri.TryCreate(target,UriKind.Absolute,out var uri)||uri.Scheme!="ms-settings")throw new ArgumentException(UiText.Get(UiStrings.Presentation43));
         bool accepted=await Windows.System.Launcher.LaunchUriAsync(uri);
-        if(!accepted)throw new InvalidOperationException(UiText.TranslateLabel("Windows no pudo abrir esa sección de Configuración."));
+        if(!accepted)throw new InvalidOperationException(UiText.Get(UiStrings.Presentation44));
         owner?.Hide();
         long current=++generation;
         LastNavigation="page-opened";

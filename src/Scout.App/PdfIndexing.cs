@@ -16,15 +16,15 @@ public partial class MainWindow
     readonly object pdfTextGate=new();
     PdfTextCoordinator PdfText{get{lock(pdfTextGate)return pdfTextCoordinator??=new(store,new PdfTextProcessReader(),mediaDatabase:NativeMediaStorePath);}}
     int pdfEncoded,pdfReused;
-    string pdfTextStatus=UiText.TranslateLabel("Texto PDF por páginas: pendiente de comprobar");
+    string pdfTextStatus=UiText.Get(UiStrings.Extra19);
     async Task UpdatePdfTextCoverage()
     {
         var state=await Task.Run(()=>PdfText.Coverage());
-        SemanticUi(()=>pdfTextStatus=UiText.Format($"Texto PDF por páginas: {CoveragePercent(state.Pages,state.Total)} · {state.Pages:N0}/{state.Total:N0} páginas registradas · {state.Pending:N0} documentos incompletos")+(state.Unknown>0?UiText.Format($" · {state.Unknown:N0} totales aún desconocidos"):"")+UiText.TranslateLabel(" · totales de PDF abiertos hasta ahora"));
+        SemanticUi(()=>pdfTextStatus=UiText.Get(UiStrings.PreviewExtra49,CoveragePercent(state.Pages,state.Total),state.Pages,state.Total,state.Pending)+(state.Unknown>0?UiText.Get(UiStrings.PreviewExtra50,state.Unknown):"")+UiText.Get(UiStrings.PreviewExtra51));
     }
     async Task<PdfTextProgress> ExtractPdfTextBatch(IndexedDocument doc,int count,CancellationToken token)
     {
-        SemanticUi(()=>pdfTextStatus=UiText.Format($"Texto PDF · {doc.Title}"));
+        SemanticUi(()=>pdfTextStatus=UiText.Get(UiStrings.PreviewExtra52,doc.Title));
         var progress=await Task.Run(()=>PdfText.ExtractAsync(doc,count,token),token);await UpdatePdfTextCoverage();return progress;
     }
     Task RunPdfTextMaintenance()=>backendActivities.RunAsync(RunPdfTextMaintenanceCore);
@@ -40,7 +40,7 @@ public partial class MainWindow
         }
         catch(BackgroundMaintenanceScopeChangedException){}
         catch(OperationCanceledException) when(pdfTextLifetime.IsCancellationRequested||catalogConfigurationChanging){}
-        catch(Exception ex){pdfTextStatus=UiText.TranslateLabel("Texto PDF pendiente: ")+ex.GetType().Name;}
+        catch(Exception ex){pdfTextStatus=UiText.Get(UiStrings.PreviewExtra53)+ex.GetType().Name;}
     }
     async Task<bool> IndexPdfMedia(IndexedDocument doc,string textProfile,string profile,NativeMediaTools tools,MediaOptions options,MultimodalStore sidecar,SemanticJobLease lease,CancellationToken token,Action? graphCheckpoint=null)
     {
@@ -75,12 +75,12 @@ public partial class MainWindow
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
                 if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;
-                string stage=activity.Stage switch{"visual"=>UiText.TranslateLabel("imagen"),"ocr"=>UiText.TranslateLabel("OCR selectivo"),"pdf_text"=>UiText.TranslateLabel("texto"),"pdf_ocr"=>UiText.TranslateLabel("texto reconocido"),_=>UiText.TranslateLabel("página")};
-                semanticStatus=activity.Stage=="published"?UiText.Format($"PDF · {doc.Title} · {Percentage(activity.Page,activity.Total)} páginas guardadas"):UiText.Format($"PDF · {doc.Title} · página {activity.Page:N0}/{activity.Total:N0} · {stage}");
+                string stage=activity.Stage switch{"visual"=>UiText.Get(UiStrings.Progress16),"ocr"=>UiText.Get(UiStrings.Progress17),"pdf_text"=>UiText.Get(UiStrings.Progress18),"pdf_ocr"=>UiText.Get(UiStrings.Progress19),_=>UiText.Get(UiStrings.Progress20)};
+                semanticStatus=activity.Stage=="published"?UiText.Get(UiStrings.Progress37,doc.Title,Percentage(activity.Page,activity.Total)):UiText.Get(UiStrings.Progress38,doc.Title,activity.Page,activity.Total,stage);
                 UpdateStatus();
             })
         },token);
-        if(!result.Complete&&result.Completed==result.Total)SemanticUi(()=>{semanticStatus=UiText.Format($"PDF · {doc.Title} · páginas disponibles · OCR pendiente de reintento");UpdateStatus();});
+        if(!result.Complete&&result.Completed==result.Total)SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.Progress39,doc.Title);UpdateStatus();});
         return result.Complete;
     }
 }

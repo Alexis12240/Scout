@@ -17,7 +17,7 @@ public partial class MainWindow
             string png=Path.Combine(work,"page.png"),request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");await File.WriteAllBytesAsync(png,image,token);var f=new FileInfo(png);
             var local=JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(options))!;local.OcrEnabled=true;
             string nonce=Guid.NewGuid().ToString("N");await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaOcrWorker.Request(1,nonce,png,f.Length,f.LastWriteTimeUtc.Ticks,local)),token);
-            SemanticUi(()=>{semanticStatus=UiText.Format($"OCR selectivo · {doc.Title} · página {page}");UpdateStatus();});
+            SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.Progress36,doc.Title,page);UpdateStatus();});
             await NativeMediaReader.Run(Environment.ProcessPath!,new[]{"--media-ocr-worker",request,response},work,token);
             if(new FileInfo(response).Length>32*1024*1024)throw new IOException("Respuesta OCR excesiva.");
             var result=JsonSerializer.Deserialize<MediaOcrWorker.Response>(await File.ReadAllTextAsync(response,token))??throw new InvalidDataException("Respuesta OCR ausente.");
