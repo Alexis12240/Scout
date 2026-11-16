@@ -36,3 +36,5 @@ Release publica: https://github.com/Alexis12240/Scout-releases/releases/tag/v0.1
 ZIP completo 1414585142 bytes; SHA-256 2a8f014bb5f2c73ba0d570f95197b6f0242c1427980d35a9d1887ead8afc993f. Manifiesto SHA-256 55cc10e84dcdae62ee8ad271aba6f785354b5635c0a1614207f76e9d28626a0e. Coinciden con los digests calculados por GitHub. CRC del ZIP completo verificado antes de publicar. Feed Preview RSA-PSS autentica esos hashes; Stable queda intacto.
 
 Evidencia local excluida de Git: .evaluation/release-01312 y consolidacion-2026-10-28/reparacion-2026-11-16c. No subir perfiles/logs/capturas personales al repositorio publico.
+
+Verificacion final de distribucion: descarga publica anonima completa de 1414585142 bytes en 227.42 s; SHA-256 coincide con el ZIP local y el descriptor firmado. Repositorio de fuentes confirmado privado, distribucion confirmada publica; release preliminar publicada (no draft), tres activos: ZIP, manifiesto y SHA256SUMS. Arbol de trabajo limpio tras commits/push; main privado contiene la continuidad actual.
