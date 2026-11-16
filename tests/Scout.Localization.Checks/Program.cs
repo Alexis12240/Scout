@@ -67,6 +67,17 @@ foreach(var xaml in Directory.GetFiles(Path.Combine(root,"src","Scout.App"),"*.x
     Check(unresolved.Count==0,"XAML string resources resolve in "+Path.GetFileName(xaml)+": "+string.Join(", ",unresolved));
 }
 
+// 7. One mechanism: the label lookup and its entry points are gone from the product sources.
+var legacy=new Regex(@"TranslateLabel|BindLabel|UiText\.Format\(|Ui\.Label\.|UiLabelConverter|Ui\.LabelConverter|UiText\.Get\(""|ScoutLocalization\.Get\(""");
+foreach(var project in new[]{"Scout.App","Scout.Core","Scout.Setup","Scout.Setup.Core"})
+{
+    var offenders=Directory.GetFiles(Path.Combine(root,"src",project),"*.*",SearchOption.AllDirectories)
+        .Where(path=>(path.EndsWith(".cs",StringComparison.Ordinal)||path.EndsWith(".xaml",StringComparison.Ordinal))&&!path.Contains(Path.DirectorySeparatorChar+"obj"+Path.DirectorySeparatorChar)&&!path.Contains(Path.DirectorySeparatorChar+"bin"+Path.DirectorySeparatorChar))
+        .Where(path=>legacy.IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();
+    Check(offenders.Count==0,"no label lookup or string-key entry point remains in "+project+": "+string.Join(", ",offenders));
+}
+Check(UiStrings.All.Select(entry=>entry.Key).Distinct(StringComparer.Ordinal).Count()==UiStrings.All.Count,"every UI string key is unique");
+
 Console.WriteLine($"{checks} localization checks passed; {golden.Keys.Count} key texts, {golden.Labels.Count} label resolutions, {golden.Commands.Count} command fields pinned.");
 
 static string[] Placeholders(string text)=>Regex.Matches(text.Replace("{{","").Replace("}}",""),@"\{(\d+)(,-?\d+)?(:[^}]*)?\}").Select(m=>m.Value).Distinct().Order(StringComparer.Ordinal).ToArray();
@@ -85,11 +96,23 @@ static string FindRoot()
 /// <summary>How the product resolves text today. This is the only part that follows the localization API.</summary>
 static class Current
 {
-    public static IEnumerable<string> Keys()=>ScoutLocalization.Strings("es-MX").Keys.Order(StringComparer.Ordinal);
-    public static string Text(string key,string language)=>ScoutLocalization.Strings(language)[key];
-    public static string Label(string label,string language)=>ScoutLocalization.TranslateLabel(label,language);
-    public static bool LabelResolves(string label,string language,string expected)=>Label(label,language)==expected;
-    public static bool ResourceExists(string name)=>name.StartsWith("Label.",StringComparison.Ordinal)?Keys().Any(key=>Text(key,"es-MX")==name[6..]):name=="LabelConverter"||ScoutLocalization.Strings("es-MX").ContainsKey(name);
+    static readonly Dictionary<string,UiString> byKey=UiStrings.All.ToDictionary(entry=>entry.Key,StringComparer.Ordinal);
+    public static IEnumerable<string> Keys()=>byKey.Keys.Order(StringComparer.Ordinal);
+    public static string Text(string key,string language)=>ScoutLocalization.Text(byKey[key],language);
+    // Only used by --write-golden, which ran once on the label lookup that no longer exists.
+    public static string Label(string label,string language)=>throw new InvalidOperationException("The golden snapshot is never regenerated.");
+    // The label lookup is gone: every call site now names its UiString. A golden label keeps its text when
+    // Spanish shows the label itself and English shows the text of one string with that Spanish text
+    // (the "Windows · " prefix is kept, and a label without any string was shown unchanged).
+    public static bool LabelResolves(string label,string language,string expected)
+    {
+        if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return expected==label;
+        const string prefix="Windows · ";
+        if(label.StartsWith(prefix,StringComparison.Ordinal))return expected.StartsWith(prefix,StringComparison.Ordinal)&&LabelResolves(label[prefix.Length..],language,expected[prefix.Length..]);
+        var matches=UiStrings.All.Where(entry=>ScoutLocalization.Text(entry,"es-MX")==label).ToList();
+        return matches.Count==0?expected==label:matches.Any(entry=>ScoutLocalization.Text(entry,"en-US")==expected);
+    }
+    public static bool ResourceExists(string name)=>name=="ResultGroupConverter"||byKey.ContainsKey(name);
     public static string CommandField(CommandSpec command,string field,string language)=>field switch
     {
         "Title"=>CommandLocalization.Title(command,language),

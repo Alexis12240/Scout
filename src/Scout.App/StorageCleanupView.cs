@@ -35,43 +35,43 @@ internal sealed class StorageCleanupView:UserControl
     {
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
         this.policy=policy;this.read=read;this.changed=changed;this.recycle=recycle;
-        this.confirm=confirm??((count,bytes)=>MessageBox.Show(Window.GetWindow(this),UiText.Get("Cleanup.Confirm",count,StorageUsage.FormatBytes(bytes)),UiText.Get("Cleanup.Title"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes);
+        this.confirm=confirm??((count,bytes)=>MessageBox.Show(Window.GetWindow(this),UiText.Get(UiStrings.CleanupConfirm,count,StorageUsage.FormatBytes(bytes)),UiText.Get(UiStrings.CleanupTitle),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes);
         var panel=new StackPanel{Margin=new Thickness(20)};
-        panel.Children.Add(new TextBlock{Text=UiText.Get("Cleanup.Title"),FontSize=20,FontWeight=FontWeights.SemiBold});
-        panel.Children.Add(new TextBlock{Text=UiText.Get("Cleanup.Explanation"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});panel.Children.Add(status);panel.Children.Add(list);
+        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupTitle),FontSize=20,FontWeight=FontWeights.SemiBold});
+        panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupExplanation),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});panel.Children.Add(status);panel.Children.Add(list);
         var buttons=new WrapPanel{Margin=new Thickness(0,16,0,0)};buttons.Children.Add(send);buttons.Children.Add(back);panel.Children.Add(buttons);
-        var bin=new Button{Content=UiText.Get("Cleanup.OpenBin"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0)};
-        bin.Click+=(_,_)=>{try{StorageRecycle.OpenBin();}catch(Exception){status.Text=UiText.Get("Cleanup.OpenFailed");}};
+        var bin=new Button{Content=UiText.Get(UiStrings.CleanupOpenBin),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0)};
+        bin.Click+=(_,_)=>{try{StorageRecycle.OpenBin();}catch(Exception){status.Text=UiText.Get(UiStrings.CleanupOpenFailed);}};
         panel.Children.Add(bin);Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var check=new FrameworkElementFactory(typeof(CheckBox));check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(nameof(Row.Selected)){Mode=BindingMode.TwoWay});check.SetValue(FrameworkElement.MarginProperty,new Thickness(0,6,0,6));
         var entry=new FrameworkElementFactory(typeof(StackPanel));
         foreach(string property in new[]{nameof(Row.Title),nameof(Row.Detail)}){var text=new FrameworkElementFactory(typeof(TextBlock));text.SetBinding(TextBlock.TextProperty,new Binding(property));text.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);if(property==nameof(Row.Detail)){text.SetValue(TextBlock.FontSizeProperty,11d);text.SetResourceReference(TextBlock.ForegroundProperty,"Muted");}entry.AppendChild(text);}
         check.AppendChild(entry);list.ItemTemplate=new DataTemplate{VisualTree=check};list.ItemsSource=rows;
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
-        send.Click+=async(_,_)=>await Commit();back.Content=UiText.Get("Cleanup.Back");back.Click+=(_,_)=>Back?.Invoke();UpdateSelection();
+        send.Click+=async(_,_)=>await Commit();back.Content=UiText.Get(UiStrings.CleanupBack);back.Click+=(_,_)=>Back?.Invoke();UpdateSelection();
         Loaded+=async(_,_)=>{if(!loaded){loaded=true;await LoadReview();}};Unloaded+=(_,_)=>lifetime.Cancel();
     }
     internal async Task LoadReview()
     {
-        status.Text=UiText.Get("Cleanup.Reading");
+        status.Text=UiText.Get(UiStrings.CleanupReading);
         try
         {
             var review=await Task.Run(()=>read(lifetime.Token),lifetime.Token);if(lifetime.IsCancellationRequested)return;
             rows.Clear();rows.AddRange(review.Files.Select(file=>new Row(file,UpdateSelection)));list.Items.Refresh();
-            status.Text=UiText.Get("Cleanup.Review",rows.Count,review.Skipped)+(review.Limited?" "+UiText.Get("Cleanup.Limited"):"");UpdateSelection();
+            status.Text=UiText.Get(UiStrings.CleanupReview,rows.Count,review.Skipped)+(review.Limited?" "+UiText.Get(UiStrings.CleanupLimited):"");UpdateSelection();
         }
         catch(OperationCanceledException){}
-        catch(Exception){status.Text=UiText.Get("Cleanup.ReadFailed");}
+        catch(Exception){status.Text=UiText.Get(UiStrings.CleanupReadFailed);}
     }
     void UpdateSelection()
     {
-        int count=rows.Count(row=>row.Selected);send.Content=UiText.Get("Cleanup.Send",count);send.IsEnabled=!working&&count is >0 and <=100;
+        int count=rows.Count(row=>row.Selected);send.Content=UiText.Get(UiStrings.CleanupSend,count);send.IsEnabled=!working&&count is >0 and <=100;
     }
     internal async Task Commit()
     {
         if(working||lifetime.IsCancellationRequested)return;var selected=rows.Where(row=>row.Selected).Select(row=>row.File).ToArray();
         if(selected.Length is 0 or >100||!confirm(selected.Length,selected.Sum(file=>file.Bytes)))return;
-        working=true;list.IsEnabled=back.IsEnabled=false;UpdateSelection();status.Text=UiText.Get("Cleanup.Working");
+        working=true;list.IsEnabled=back.IsEnabled=false;UpdateSelection();status.Text=UiText.Get(UiStrings.CleanupWorking);
         var owner=Window.GetWindow(this);IntPtr handle=owner is null?IntPtr.Zero:new System.Windows.Interop.WindowInteropHelper(owner).Handle;
         var move=recycle??((StorageCleanupCandidate file,StorageCleanupPolicy rules)=>StorageRecycle.Move(file,rules,handle));
         var moved=new List<string>();
@@ -87,9 +87,9 @@ internal sealed class StorageCleanupView:UserControl
             });
             if(moved.Count>0)changed?.Invoke();
             rows.RemoveAll(row=>moved.Contains(row.File.Path));foreach(var row in rows)row.Selected=false;list.Items.Refresh();
-            status.Text=UiText.Get("Cleanup.Result",moved.Count,selected.Length-moved.Count);
+            status.Text=UiText.Get(UiStrings.CleanupResult,moved.Count,selected.Length-moved.Count);
         }
-        catch(Exception){status.Text=UiText.Get("Cleanup.Failed");if(moved.Count>0)changed?.Invoke();}
+        catch(Exception){status.Text=UiText.Get(UiStrings.CleanupFailed);if(moved.Count>0)changed?.Invoke();}
         finally{working=false;list.IsEnabled=back.IsEnabled=true;UpdateSelection();}
     }
     static Task RunSta(Action action)

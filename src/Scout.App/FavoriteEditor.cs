@@ -13,8 +13,8 @@ internal sealed class FavoriteEditor : UserControl
     internal FavoriteEditor(Favorite value,IEnumerable<Favorite> existing)
     {
         var panel=new StackPanel{Margin=new Thickness(10)};Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        TextBox Field(string label,string text){panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),Margin=new Thickness(0,8,0,4)});var box=new TextBox{Text=text};panel.Children.Add(box);return box;}
-        var title=Field(UiText.Get(UiStrings.Name),value.Title);var alias=Field(UiText.Get(UiStrings.AliasOptional),value.Alias);var hotkey=Field(UiText.Get(UiStrings.GlobalShortcutOptional),value.Key==0?UiText.Get(UiStrings.NoShortcut):Hotkeys.Describe(value.Modifiers,value.Key,UiText.Language));hotkey.IsReadOnly=true;
+        TextBox Field(UiString label,string text){panel.Children.Add(new TextBlock{Text=UiText.Get(label),Margin=new Thickness(0,8,0,4)});var box=new TextBox{Text=text};panel.Children.Add(box);return box;}
+        var title=Field(UiStrings.Name,value.Title);var alias=Field(UiStrings.AliasOptional,value.Alias);var hotkey=Field(UiStrings.GlobalShortcutOptional,value.Key==0?UiText.Get(UiStrings.NoShortcut):Hotkeys.Describe(value.Modifiers,value.Key,UiText.Language));hotkey.IsReadOnly=true;
         uint mods=value.Modifiers,key=value.Key;
         hotkey.GotKeyboardFocus+=(_,_)=>CaptureStarted?.Invoke();hotkey.LostKeyboardFocus+=(_,_)=>CaptureEnded?.Invoke();
         hotkey.PreviewKeyDown+=(_,e)=>

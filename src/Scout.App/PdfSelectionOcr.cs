@@ -20,8 +20,8 @@ public partial class PreviewView
     async void Pdf_Ocr(object sender,RoutedEventArgs args)
     {
         if(pdfOcrBusy||pageIndex<0||pageIndex>=pdfItems.Count)return;
-        if(pdfOcrSelections.Count>=64){Note.Text=UiText.Get("Pdf.OcrLimit");return;}
-        int index=pageIndex,generation=pdfGeneration;var item=pdfItems[index];pdfOcrBusy=true;UpdatePdfOcrAction();Note.Text=UiText.Get("Pdf.OcrRunning");
+        if(pdfOcrSelections.Count>=64){Note.Text=UiText.Get(UiStrings.PdfOcrLimit);return;}
+        int index=pageIndex,generation=pdfGeneration;var item=pdfItems[index];pdfOcrBusy=true;UpdatePdfOcrAction();Note.Text=UiText.Get(UiStrings.PdfOcrRunning);
         string work=Path.Combine(Path.GetTempPath(),"Scout-selection-ocr-"+Guid.NewGuid().ToString("N")),imagePath=Path.Combine(work,"page.png");
         try
         {
@@ -41,11 +41,11 @@ public partial class PreviewView
                 string text=result.Text.Substring(word.StartUtf16,word.LengthUtf16);double x=r.X*bitmap.PixelWidth/r.BitmapWidth,y=r.Y*bitmap.PixelHeight/r.BitmapHeight,w=r.Width*bitmap.PixelWidth/r.BitmapWidth,h=r.Height*bitmap.PixelHeight/r.BitmapHeight;
                 glyphs.Add(new(text,x,y,w,h,x,y+h,w,0));
             }
-            if(glyphs.Count==0){Note.Text=UiText.Get("Pdf.OcrEmpty");return;}
-            var page=new PdfSelectablePage(item.Number,bitmap.PixelWidth,bitmap.PixelHeight,glyphs);pdfOcrSelections[item.Number]=page;item.TextPage=page;UpdatePdfSelection();Note.Text=UiText.Get("Pdf.OcrReady");
+            if(glyphs.Count==0){Note.Text=UiText.Get(UiStrings.PdfOcrEmpty);return;}
+            var page=new PdfSelectablePage(item.Number,bitmap.PixelWidth,bitmap.PixelHeight,glyphs);pdfOcrSelections[item.Number]=page;item.TextPage=page;UpdatePdfSelection();Note.Text=UiText.Get(UiStrings.PdfOcrReady);
         }
         catch(OperationCanceledException){}
-        catch(Exception error){if(!cancellation.IsCancellationRequested)Note.Text=UiText.Get("Pdf.TextUnavailable")+" "+error.Message;}
+        catch(Exception error){if(!cancellation.IsCancellationRequested)Note.Text=UiText.Get(UiStrings.PdfTextUnavailable)+" "+error.Message;}
         finally
         {
             // Only the single image created here is retired; never remove PDF,

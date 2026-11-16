@@ -16,7 +16,7 @@ public partial class MainWindow
     readonly object pdfTextGate=new();
     PdfTextCoordinator PdfText{get{lock(pdfTextGate)return pdfTextCoordinator??=new(store,new PdfTextProcessReader(),mediaDatabase:NativeMediaStorePath);}}
     int pdfEncoded,pdfReused;
-    string pdfTextStatus=UiText.Get(UiStrings.PDFPageTextPending);
+    StatusText pdfTextStatus=UiStrings.PDFPageTextPending;
     async Task UpdatePdfTextCoverage()
     {
         var state=await Task.Run(()=>PdfText.Coverage());

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Scout.Shell;
+using Scout.Core;
 namespace Scout;
 
 public partial class MainWindow
@@ -19,7 +20,7 @@ public partial class MainWindow
     int keyBridgeProtocol,keyBridgeChannelFailures;
     int keyBridgeRenewals,keyBridgePending,keyBridgeTaps,keyBridgeDispatchMs;
     bool KeyBridgeResponsive=>!keyBridgeSupportsHealth||DateTime.UtcNow-keyBridgeHeartbeat<=TimeSpan.FromSeconds(6);
-    string KeyBridgeHealthReport=>!keyBridgeSupportsHealth?UiText.Get("Shortcut.LegacyHelper"):UiText.Get("Shortcut.Health",keyBridgeRenewals,keyBridgeTaps,keyBridgePending,keyBridgeDispatchMs);
+    string KeyBridgeHealthReport=>!keyBridgeSupportsHealth?UiText.Get(UiStrings.ShortcutLegacyHelper):UiText.Get(UiStrings.ShortcutHealth,keyBridgeRenewals,keyBridgeTaps,keyBridgePending,keyBridgeDispatchMs);
     Func<IntPtr,bool> keyBridgeMatchesPeer=handle=>ScoutKeyBridgeProtocol.Peer(handle,ScoutKeyBridgeProtocol.Executable);
     DispatcherTimer? keyBridgeWatch;
     void PrepareKeyBridge()

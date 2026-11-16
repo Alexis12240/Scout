@@ -25,7 +25,7 @@ public partial class MainWindow
     void ReportSearchFailure(Exception error)
     {
         // Do not expose CLR exception prose in the launcher or store the query.
-        Notify(UiText.Get("Search.Failed"));
+        Notify(UiText.Get(UiStrings.SearchFailed));
         var report=new {CapturedUtc=DateTimeOffset.UtcNow,Type=error.GetType().FullName,Parameter=(error as ArgumentException)?.ParamName,Stack=error.StackTrace};
         _=Task.Run(()=>
         {

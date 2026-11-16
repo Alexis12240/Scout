@@ -36,7 +36,7 @@ internal sealed class FavoritesWindow : InternalPageWindow
         var frequentEmpty=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(12,20,12,12)}.UseTheme(TextBlock.ForegroundProperty,"Muted");DockPanel.SetDock(frequentEmpty,Dock.Top);frequentPage.Children.Add(frequentEmpty);
         var frequent=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0)};
         var row=new FrameworkElementFactory(typeof(StackPanel));var title=new FrameworkElementFactory(typeof(TextBlock));title.SetBinding(TextBlock.TextProperty,new Binding("Title"));row.AppendChild(title);var count=new FrameworkElementFactory(typeof(TextBlock));count.SetBinding(TextBlock.TextProperty,new Binding("Uses"){StringFormat=UiText.Get(UiStrings.LaunchesFromScout)});count.SetValue(TextBlock.FontSizeProperty,11d);count.SetResourceReference(TextBlock.ForegroundProperty,"Muted");row.AppendChild(count);frequent.ItemTemplate=new DataTemplate{VisualTree=row};frequentPage.Children.Add(frequent);
-        Button Add(Panel target,string label,Action run){var button=new Button{Content=UiText.TranslateLabel(label)};button.Click+=(_,_)=>{try{notice.Text="";run();}catch(Exception ex){notice.Text=ex.Message;}};target.Children.Add(button);return button;}
+        Button Add(Panel target,UiString label,Action run){var button=new Button{Content=UiText.Get(label)};button.Click+=(_,_)=>{try{notice.Text="";run();}catch(Exception ex){notice.Text=ex.Message;}};target.Children.Add(button);return button;}
         Button? edit=null,remove=null,up=null,down=null,pin=null,dismiss=null;
         void Selection()
         {
@@ -62,15 +62,15 @@ internal sealed class FavoritesWindow : InternalPageWindow
             back=Back;editor.Cancelled=Back;
             editor.Saved=edited=>{if(fresh)favorites.Add(edited);else favorites[favorites.FindIndex(f=>f.Id==value.Id)]=edited;Back();Refresh(favorites.FindIndex(f=>f.Id==edited.Id));tabs.SelectedIndex=0;};
         }
-        edit=Add(buttons,UiText.Get(UiStrings.Edit),()=>{if(list.SelectedItem is Favorite f)Edit(f,false);});
+        edit=Add(buttons,UiStrings.Edit,()=>{if(list.SelectedItem is Favorite f)Edit(f,false);});
         list.MouseDoubleClick+=(_,_)=>{if(list.SelectedItem is Favorite f)Edit(f,false);};
-        remove=Add(buttons,UiText.Get(UiStrings.Remove),()=>{if(list.SelectedItem is Favorite f){favorites.Remove(f);Refresh();}});
+        remove=Add(buttons,UiStrings.Remove,()=>{if(list.SelectedItem is Favorite f){favorites.Remove(f);Refresh();}});
         void Move(int delta){int i=list.SelectedIndex,j=i+delta;if(i<0||j<0||j>=favorites.Count)return;(favorites[i],favorites[j])=(favorites[j],favorites[i]);Refresh(j);}
-        up=Add(buttons,UiText.Get(UiStrings.MoveUp),()=>Move(-1));down=Add(buttons,UiText.Get(UiStrings.MoveDown),()=>Move(1));
-        void Choose<T>(string caption,IEnumerable<T> values,Func<T,string> label,Action<T> selected,Func<T,string,int>? score=null)
+        up=Add(buttons,UiStrings.MoveUp,()=>Move(-1));down=Add(buttons,UiStrings.MoveDown,()=>Move(1));
+        void Choose<T>(UiString caption,IEnumerable<T> values,Func<T,string> label,Action<T> selected,Func<T,string,int>? score=null)
         {
             var chooser=new DockPanel{Margin=new Thickness(10)};panel.Visibility=Visibility.Collapsed;host.Children.Add(chooser);
-            var search=new TextBox{Margin=new Thickness(0,0,0,10),ToolTip=UiText.Get(UiStrings.TypeToFilterCaption,UiText.TranslateLabel(caption))};System.Windows.Automation.AutomationProperties.SetName(search,UiText.Get(UiStrings.SearchCaption,UiText.TranslateLabel(caption)));DockPanel.SetDock(search,Dock.Top);chooser.Children.Add(search);
+            var search=new TextBox{Margin=new Thickness(0,0,0,10),ToolTip=UiText.Get(UiStrings.TypeToFilterCaption,UiText.Get(caption))};System.Windows.Automation.AutomationProperties.SetName(search,UiText.Get(UiStrings.SearchCaption,UiText.Get(caption)));DockPanel.SetDock(search,Dock.Top);chooser.Children.Add(search);
             var chooserButtons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(chooserButtons,Dock.Bottom);chooser.Children.Add(chooserButtons);
             var choice=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),DisplayMemberPath="Label"};chooser.Children.Add(choice);
             var options=values.ToList();
@@ -80,12 +80,12 @@ internal sealed class FavoritesWindow : InternalPageWindow
             void Select(){if(choice.SelectedItem is Choice<T> value){Back();selected(value.Value);}}
             select.Click+=(_,_)=>Select();choice.MouseDoubleClick+=(_,_)=>Select();search.TextChanged+=(_,_)=>Filter();search.KeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;Select();}};Filter();search.Focus();
         }
-        Add(buttons,"Aplicación",()=>Choose("aplicaciones",apps,app=>app.Title,app=>Edit(new(Guid.NewGuid().ToString(),app.Title,app.Path,"App",app.Project),true),(app,query)=>ApplicationSearch.Score(app.Title,query)));
-        Add(buttons,"Archivo",()=>{var picker=new Microsoft.Win32.OpenFileDialog();if(picker.ShowDialog(DialogOwner)==true)Edit(new(Guid.NewGuid().ToString(),System.IO.Path.GetFileName(picker.FileName),picker.FileName,"Archivo"),true);});
-        Add(buttons,"Carpeta",()=>{var picker=new Microsoft.Win32.OpenFolderDialog();if(picker.ShowDialog(DialogOwner)==true)Edit(new(Guid.NewGuid().ToString(),System.IO.Path.GetFileName(picker.FolderName),picker.FolderName,"Carpeta"),true);});
-        Add(buttons,"Comando",()=>Choose("comandos",CommandCatalog.All,command=>CommandLocalization.Title(command,UiText.Language),command=>Edit(new(Guid.NewGuid().ToString(),CommandLocalization.Title(command,UiText.Language),"cmd:"+command.Id,"Sistema",command.Category),true),(command,query)=>ActionLanguageCatalog.Score(command,query,0)));
-        pin=Add(frequentButtons,UiText.Get(UiStrings.PinFavorites),()=>{if(frequent.SelectedItem is UsageItem item)Edit(new(Guid.NewGuid().ToString(),item.Title,item.Target,item.Kind,item.Project),true);});
-        dismiss=Add(frequentButtons,UiText.Get(UiStrings.HideSuggestion),()=>{if(frequent.SelectedItem is UsageItem item){hidden.Add(item.Target);Refresh();}});
+        Add(buttons,UiStrings.KindApplication,()=>Choose(UiStrings.Applications,apps,app=>app.Title,app=>Edit(new(Guid.NewGuid().ToString(),app.Title,app.Path,"App",app.Project),true),(app,query)=>ApplicationSearch.Score(app.Title,query)));
+        Add(buttons,UiStrings.KindFile,()=>{var picker=new Microsoft.Win32.OpenFileDialog();if(picker.ShowDialog(DialogOwner)==true)Edit(new(Guid.NewGuid().ToString(),System.IO.Path.GetFileName(picker.FileName),picker.FileName,"Archivo"),true);});
+        Add(buttons,UiStrings.KindFolder,()=>{var picker=new Microsoft.Win32.OpenFolderDialog();if(picker.ShowDialog(DialogOwner)==true)Edit(new(Guid.NewGuid().ToString(),System.IO.Path.GetFileName(picker.FolderName),picker.FolderName,"Carpeta"),true);});
+        Add(buttons,UiStrings.KindCommand,()=>Choose(UiStrings.Commands,CommandCatalog.All,command=>CommandLocalization.Title(command,UiText.Language),command=>Edit(new(Guid.NewGuid().ToString(),CommandLocalization.Title(command,UiText.Language),"cmd:"+command.Id,"Sistema",command.Category),true),(command,query)=>ActionLanguageCatalog.Score(command,query,0)));
+        pin=Add(frequentButtons,UiStrings.PinFavorites,()=>{if(frequent.SelectedItem is UsageItem item)Edit(new(Guid.NewGuid().ToString(),item.Title,item.Target,item.Kind,item.Project),true);});
+        dismiss=Add(frequentButtons,UiStrings.HideSuggestion,()=>{if(frequent.SelectedItem is UsageItem item){hidden.Add(item.Target);Refresh();}});
         list.SelectionChanged+=(_,_)=>Selection();frequent.SelectionChanged+=(_,_)=>Selection();Refresh();
     }
     sealed record Choice<T>(T Value,string Label,int Score);

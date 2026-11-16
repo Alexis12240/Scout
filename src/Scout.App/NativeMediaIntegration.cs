@@ -9,10 +9,10 @@ namespace Scout;
 
 public partial class MainWindow
 {
-    string nativeMediaReport="Medios nativos: sin pasada en esta sesión",nativeMediaWarning="";
+    StatusText nativeMediaReport=UiStrings.NativeMediaNoPass;string nativeMediaWarning="";
     string NativeMediaStorePath=>Path.Combine(ScoutSettings.DataDirectory,"semantic-multimodal.sqlite");
     DateTime nativeMediaSummaryAt=DateTime.MinValue;
-    string nativeMediaStoredSummary="Multimedia: consultando el índice guardado";
+    StatusText nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
     bool nativeMediaSummarySampling;
     int mediaCurrent,mediaEmpty;
     string nativeMediaWarningPath="";
@@ -41,7 +41,7 @@ public partial class MainWindow
     {
         if(!CurrentEngineOptions.Native||!settings.Media.NativeMultimodalEnabled)return UiText.Get(UiStrings.NativeMediaDisabledSelected);
         SampleNativeMediaSummary();
-        return UiText.TranslateLabel(nativeMediaStoredSummary)+"\n"+UiText.TranslateLabel(nativeMediaReport);
+        return nativeMediaStoredSummary.Show()+"\n"+nativeMediaReport.Show();
     }
     NativeMediaTools? FindMediaTools()=>FindMediaTools(CurrentEngineOptions);
     static NativeMediaTools? FindMediaTools(SemanticEngineOptions engine)

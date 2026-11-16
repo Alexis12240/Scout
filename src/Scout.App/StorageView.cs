@@ -45,11 +45,11 @@ internal sealed class StorageView : UserControl
         productionMeasurement=measure is null;
         if(productionMeasurement&&sessionCache is null&&StorageSnapshotCache.Read() is {} persisted)sessionCache=(persisted.Profile,persisted.Snapshot,persisted.Measured);
         if(productionMeasurement&&sessionCache is {} cached&&cached.Profile==ScoutSettings.DataDirectory){snapshot=cached.Snapshot;measuredAt=cached.Measured;}
-        this.measure=measure??(token=>Measure(token,count=>Dispatcher.BeginInvoke(new Action(()=>{if(!token.IsCancellationRequested)note.Text=UiText.Get("Storage.Analyzing",count);})),expandedAnalysis,partial=>Dispatcher.BeginInvoke(new Action(()=>
+        this.measure=measure??(token=>Measure(token,count=>Dispatcher.BeginInvoke(new Action(()=>{if(!token.IsCancellationRequested)note.Text=UiText.Get(UiStrings.StorageAnalyzing,count);})),expandedAnalysis,partial=>Dispatcher.BeginInvoke(new Action(()=>
         {
             if(token.IsCancellationRequested||scan is null||scan.Token!=token||measuredAt is not null)return;
             snapshot=partial;if(partial.General is null)Render();else RenderVolume(true);
-            note.Text=partial.General is {} general?UiText.Get("Storage.Analyzing",general.Files):UiText.Get("Storage.MeasuringCategories");
+            note.Text=partial.General is {} general?UiText.Get(UiStrings.StorageAnalyzing,general.Files):UiText.Get(UiStrings.StorageMeasuringCategories);
         }))));
         var panel=new StackPanel{Margin=new Thickness(20)};
         var header=new Grid();header.ColumnDefinitions.Add(new());header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
@@ -66,26 +66,26 @@ internal sealed class StorageView : UserControl
         SizeChanged+=(_,_)=>legend.Columns=ActualWidth<560?2:3;
         Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         refresh.Click+=async(_,_)=>await Refresh();
-        cleanup.Content=UiText.Get("Cleanup.ReviewTemp");cleanup.Click+=(_,_)=>OpenCleanup();
+        cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);cleanup.Click+=(_,_)=>OpenCleanup();
         expandedScan.Click+=async(_,_)=>{expandedAnalysis=true;try{await Refresh();}finally{expandedAnalysis=false;}};
         volumes.SelectionChanged+=(_,_)=>RenderVolume();
         Loaded+=async(_,_)=>{UiText.Changed-=LanguageChanged;UiText.Changed+=LanguageChanged;ThemePalette.Changed-=RefreshTheme;ThemePalette.Changed+=RefreshTheme;if(snapshot is not null)Render();if(NeedsMeasurement&&scan is null)await Refresh();};
         Unloaded+=(_,_)=>{UiText.Changed-=LanguageChanged;ThemePalette.Changed-=RefreshTheme;scan?.Cancel();};
         IsVisibleChanged+=async(_,_)=>{if(!IsVisible)scan?.Cancel();else{if(snapshot is not null)Render();if(IsLoaded&&NeedsMeasurement&&scan is null)await Refresh();}};
         UiText.Bind(refresh,ContentControl.ContentProperty,UiStrings.StorageRefresh);
-        expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
-        AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
-        if(snapshot is not null)Render();else{diskSummary.Text=UiText.Get("Storage.Measuring");volumes.Visibility=Visibility.Collapsed;}
+        expandedScan.Content=UiText.Get(UiStrings.StorageExpandedScan);expandedScan.ToolTip=UiText.Get(UiStrings.StorageExpandedScanHint);
+        AutomationProperties.SetName(volumes,UiText.Get(UiStrings.StorageDrive));
+        if(snapshot is not null)Render();else{diskSummary.Text=UiText.Get(UiStrings.StorageMeasuring);volumes.Visibility=Visibility.Collapsed;}
     }
     bool NeedsMeasurement=>!reviewingCleanup&&(snapshot is null||productionMeasurement&&(measuredAt is null||DateTime.Now-measuredAt.Value>TimeSpan.FromMinutes(30)));
     void RefreshTheme(){if(snapshot is not null)Render();}
 
     void LanguageChanged()
     {
-        cleanup.Content=UiText.Get("Cleanup.ReviewTemp");
-        expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
+        cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);
+        expandedScan.Content=UiText.Get(UiStrings.StorageExpandedScan);expandedScan.ToolTip=UiText.Get(UiStrings.StorageExpandedScanHint);
         if(snapshot is not null)Render();
-        else{refresh.Content=UiText.Get("Storage.Refresh");summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");}
+        else{refresh.Content=UiText.Get(UiStrings.StorageRefresh);summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);}
     }
 
     static StorageSnapshot Measure(CancellationToken token,Action<int>? progress=null,bool expanded=false,Action<StorageSnapshot>? partial=null)
@@ -124,7 +124,7 @@ internal sealed class StorageView : UserControl
     {
         scan?.Cancel();var current=scan=new CancellationTokenSource();
         measuredAt=null;
-        refresh.IsEnabled=false;expandedScan.IsEnabled=false;summary.Text=UiText.Get("Storage.Measuring");note.Text=UiText.Get("Storage.ReadOnly");
+        refresh.IsEnabled=false;expandedScan.IsEnabled=false;summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);
         try
         {
             if(productionMeasurement&&snapshot is null)
@@ -147,7 +147,7 @@ internal sealed class StorageView : UserControl
             Render();
         }
         catch(OperationCanceledException){}
-        catch(Exception){if(ReferenceEquals(scan,current)){summary.Text=UiText.Get("Storage.Error");note.Text=UiText.Get("Storage.Unknown");}}
+        catch(Exception){if(ReferenceEquals(scan,current)){summary.Text=UiText.Get(UiStrings.StorageError);note.Text=UiText.Get(UiStrings.StorageUnknown);}}
         finally
         {
             bool resume=ReferenceEquals(scan,current)&&current.IsCancellationRequested&&IsLoaded&&IsVisible&&NeedsMeasurement;
@@ -182,27 +182,27 @@ internal sealed class StorageView : UserControl
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
         card.Background=Brushes.Transparent;
         foreach(var button in new[]{refresh,expandedScan,cleanup})button.SetResourceReference(ForegroundProperty,"Ink");
-        cleanup.Content=UiText.Get("Cleanup.ReviewTemp");
-        expandedScan.Content=UiText.Get("Storage.ExpandedScan");expandedScan.ToolTip=UiText.Get("Storage.ExpandedScanHint");
-        summary.Text=result.Buckets.Count==0?UiText.Get("Storage.Measuring"):UiText.Get("Storage.Total",StorageUsage.FormatBytes(result.ExclusiveBytes));
-        note.Text=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+
-            UiText.Get("Storage.Note")+(result.Incomplete?" "+UiText.Get("Storage.Partial"):"");
-        if(result.General is {} analysis)note.Text=UiText.Get("Storage.AnalysisScope",analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?" "+UiText.Get("Storage.AnalysisLimited"):"");
-        if(result.General is {MeasuresAllocation:true} physical)note.Text=UiText.Get("Storage.LocalScope",physical.Files,physical.OnlineOnlySkipped,physical.AllocationUnavailable)+(physical.Limited?" "+UiText.Get("Storage.AnalysisLimited"):"");
-        if(measuredAt is {} timestamp)note.Text+=" "+UiText.Get("Storage.MeasuredAt",timestamp.ToString("g"));
-        summary.ToolTip=UiText.Get("Storage.Shared",StorageUsage.FormatBytes(result.SharedBytes))+" "+UiText.Get("Storage.Note");
-        refresh.Content=UiText.Get("Storage.Refresh");AutomationProperties.SetName(volumes,UiText.Get("Storage.Drive"));
+        cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);
+        expandedScan.Content=UiText.Get(UiStrings.StorageExpandedScan);expandedScan.ToolTip=UiText.Get(UiStrings.StorageExpandedScanHint);
+        summary.Text=result.Buckets.Count==0?UiText.Get(UiStrings.StorageMeasuring):UiText.Get(UiStrings.StorageTotal,StorageUsage.FormatBytes(result.ExclusiveBytes));
+        note.Text=UiText.Get(UiStrings.StorageShared,StorageUsage.FormatBytes(result.SharedBytes))+" "+
+            UiText.Get(UiStrings.StorageNote)+(result.Incomplete?" "+UiText.Get(UiStrings.StoragePartial):"");
+        if(result.General is {} analysis)note.Text=UiText.Get(UiStrings.StorageAnalysisScope,analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?" "+UiText.Get(UiStrings.StorageAnalysisLimited):"");
+        if(result.General is {MeasuresAllocation:true} physical)note.Text=UiText.Get(UiStrings.StorageLocalScope,physical.Files,physical.OnlineOnlySkipped,physical.AllocationUnavailable)+(physical.Limited?" "+UiText.Get(UiStrings.StorageAnalysisLimited):"");
+        if(measuredAt is {} timestamp)note.Text+=" "+UiText.Get(UiStrings.StorageMeasuredAt,timestamp.ToString("g"));
+        summary.ToolTip=UiText.Get(UiStrings.StorageShared,StorageUsage.FormatBytes(result.SharedBytes))+" "+UiText.Get(UiStrings.StorageNote);
+        refresh.Content=UiText.Get(UiStrings.StorageRefresh);AutomationProperties.SetName(volumes,UiText.Get(UiStrings.StorageDrive));
         SetVolumes(result);RenderVolume();
         rows.Children.Clear();
-        if(result.Buckets.Count>0)rows.Children.Add(Label(UiText.Get("Storage.Breakdown"),16,true));
+        if(result.Buckets.Count>0)rows.Children.Add(Label(UiText.Get(UiStrings.StorageBreakdown),16,true));
         foreach(var bucket in result.Buckets)
         {
             var block=new StackPanel{Margin=new Thickness(0,14,0,4)};
-            string amount=result.LimitReached&&bucket.Bytes==0?UiText.Get("Storage.Unknown"):StorageUsage.FormatBytes(bucket.Bytes);
-            block.Children.Add(Label(UiText.Get("Storage.Bucket."+bucket.Key)+" · "+amount,14,true));
+            string amount=result.LimitReached&&bucket.Bytes==0?UiText.Get(UiStrings.StorageUnknown):StorageUsage.FormatBytes(bucket.Bytes);
+            block.Children.Add(Label(UiText.Get(BucketText(bucket.Key))+" · "+amount,14,true));
             block.Children.Add(Label(bucket.Location,11));
-            string state=bucket.Missing?UiText.Get("Storage.Missing"):UiText.Get("Storage.Files",bucket.Files);
-            if(bucket.Unreadable>0||bucket.SkippedLinks>0)state+=" · "+UiText.Get("Storage.Issues",bucket.Unreadable,bucket.SkippedLinks);
+            string state=bucket.Missing?UiText.Get(UiStrings.StorageMissing):UiText.Get(UiStrings.StorageFiles,bucket.Files);
+            if(bucket.Unreadable>0||bucket.SkippedLinks>0)state+=" · "+UiText.Get(UiStrings.StorageIssues,bucket.Unreadable,bucket.SkippedLinks);
             block.Children.Add(Label(state,11));
             if(bucket.Key=="Indexes"&&result.IndexFiles is {Count:>0} files)
             {
@@ -210,9 +210,9 @@ internal sealed class StorageView : UserControl
                 foreach(var file in files.Take(12))
                 {
                     detail.Children.Add(Label(file.Name+" · "+StorageUsage.FormatBytes(file.Bytes),12,true));
-                    detail.Children.Add(Label(UiText.Get("Storage.Role."+file.Role),11));
+                    detail.Children.Add(Label(UiText.Get(RoleText(file.Role)),11));
                 }
-                block.Children.Add(new Expander{Header=UiText.Get("Storage.Details"),Content=detail,Margin=new Thickness(0,8,0,0)});
+                block.Children.Add(new Expander{Header=UiText.Get(UiStrings.StorageDetails),Content=detail,Margin=new Thickness(0,8,0,0)});
             }
             rows.Children.Add(block);
         }
@@ -222,9 +222,9 @@ internal sealed class StorageView : UserControl
         segments.Children.Clear();segments.ColumnDefinitions.Clear();if(!progressive)legend.Children.Clear();
         var volume=snapshot?.Volumes.FirstOrDefault(v=>v.Root==(volumes.SelectedItem as string))??snapshot?.Volumes.FirstOrDefault();
         if(volume?.TotalBytes is not {} total||volume.FreeBytes is not {} free||volume.UsedBytes is not {} used)
-        {diskSummary.Text=UiText.Get("Storage.Drive")+" · "+UiText.Get("Storage.Unknown");map.SetParts([]);return;}
+        {diskSummary.Text=UiText.Get(UiStrings.StorageDrive)+" · "+UiText.Get(UiStrings.StorageUnknown);map.SetParts([]);return;}
         diskSummary.Inlines.Clear();diskSummary.Inlines.Add(new Run(StorageUsage.FormatBytes(used)){FontSize=23,FontWeight=FontWeights.SemiBold});
-        diskSummary.Inlines.Add(new Run(" "+UiText.Get("Storage.OfTotal",StorageUsage.FormatBytes(total))));
+        diskSummary.Inlines.Add(new Run(" "+UiText.Get(UiStrings.StorageOfTotal,StorageUsage.FormatBytes(total))));
         diskSummary.ToolTip=volume.Root;
         // Keep measured logical bytes distinct from physical drive occupancy.
         // The map is bounded to actual used space; labels retain measured values.
@@ -234,15 +234,15 @@ internal sealed class StorageView : UserControl
         {
             long measured=categories.Sum(c=>c.Bytes);double factor=measured>used&&measured>0?(double)used/measured:1;
             string[] order={"Programs","Development","Images","Video","Documents","Audio","Data","Archives","Caches","Trash","Scout","OtherFiles"};
-            foreach(var category in categories.OrderBy(c=>Array.IndexOf(order,c.Key) is var index&&index>=0?index:int.MaxValue)){long display=(long)(category.Bytes*factor);parts.Add(new(category.Key,UiText.Get("Storage.Category."+category.Key)+" · "+StorageUsage.FormatBytes(category.Bytes),display));}
-            long remainder=Math.Max(0,used-parts.Sum(p=>p.Bytes));parts.Add(new("Other",UiText.Get("Storage.Other")+" · "+StorageUsage.FormatBytes(remainder),remainder));
+            foreach(var category in categories.OrderBy(c=>Array.IndexOf(order,c.Key) is var index&&index>=0?index:int.MaxValue)){long display=(long)(category.Bytes*factor);parts.Add(new(category.Key,UiText.Get(CategoryText(category.Key))+" · "+StorageUsage.FormatBytes(category.Bytes),display));}
+            long remainder=Math.Max(0,used-parts.Sum(p=>p.Bytes));parts.Add(new("Other",UiText.Get(UiStrings.StorageOther)+" · "+StorageUsage.FormatBytes(remainder),remainder));
         }
         else
         {
-            if(snapshot?.Buckets.Count>0)parts.Add(new("Scout",UiText.Get("Storage.DiskScout")+" · "+StorageUsage.FormatBytes(volume.AttributedBytes),volume.AttributedBytes));
-            parts.Add(new("Other",UiText.Get("Storage.Other")+" · "+StorageUsage.FormatBytes(volume.OtherBytes??0),volume.OtherBytes??0));
+            if(snapshot?.Buckets.Count>0)parts.Add(new("Scout",UiText.Get(UiStrings.StorageDiskScout)+" · "+StorageUsage.FormatBytes(volume.AttributedBytes),volume.AttributedBytes));
+            parts.Add(new("Other",UiText.Get(UiStrings.StorageOther)+" · "+StorageUsage.FormatBytes(volume.OtherBytes??0),volume.OtherBytes??0));
         }
-        parts.Add(new("Free",UiText.Get("Storage.Free")+" · "+StorageUsage.FormatBytes(free),free));map.SetParts(parts);
+        parts.Add(new("Free",UiText.Get(UiStrings.StorageFree)+" · "+StorageUsage.FormatBytes(free),free));map.SetParts(parts);
         for(int i=0;i<parts.Count;i++)
         {
             var part=parts[i];segments.ColumnDefinitions.Add(new(){Width=new GridLength(total>0?(double)part.Bytes/total:0,GridUnitType.Star)});
@@ -264,7 +264,7 @@ internal sealed class StorageView : UserControl
         AutomationProperties.SetName(segments,string.Join("; ",parts.Select(p=>p.Label)));AutomationProperties.SetName(map,string.Join("; ",parts.Select(p=>p.Label)));
         ShowCategory(map.SelectedKey);ShowHighlight(map.ActiveKey);if(!progressive)RenderPrograms();
     }
-    static string CategoryName(string key)=>UiText.Get("Storage.Legend."+key);
+    static string CategoryName(string key)=>UiText.Get(LegendText(key));
     static ControlTemplate CategoryButtonTemplate()
     {
         var chrome=new FrameworkElementFactory(typeof(Border),"LegendChrome");chrome.SetValue(Border.CornerRadiusProperty,new CornerRadius(5));chrome.SetValue(Border.PaddingProperty,new Thickness(4,6,4,6));chrome.SetValue(Border.BackgroundProperty,Brushes.Transparent);
@@ -277,16 +277,16 @@ internal sealed class StorageView : UserControl
     void ShowHighlight(string? key)
     {
         var volume=snapshot?.Volumes.FirstOrDefault(v=>v.Root==(volumes.SelectedItem as string))??snapshot?.Volumes.FirstOrDefault();
-        if(volume is null){categoryHint.Text=UiText.Get("Storage.Measuring");return;}
-        if(key is null){categoryHint.Text=volume.Root+" · "+(volume.FreeBytes is {} free?UiText.Get("Storage.Available",StorageUsage.FormatBytes(free)):UiText.Get("Storage.Unknown"));return;}
-        if(key=="Free"){categoryHint.Text=UiText.Get("Storage.Available",StorageUsage.FormatBytes(volume.FreeBytes??0));return;}
-        if(key=="Other"){categoryHint.Text=UiText.Get("Storage.UnattributedHint");return;}
+        if(volume is null){categoryHint.Text=UiText.Get(UiStrings.StorageMeasuring);return;}
+        if(key is null){categoryHint.Text=volume.Root+" · "+(volume.FreeBytes is {} free?UiText.Get(UiStrings.StorageAvailable,StorageUsage.FormatBytes(free)):UiText.Get(UiStrings.StorageUnknown));return;}
+        if(key=="Free"){categoryHint.Text=UiText.Get(UiStrings.StorageAvailable,StorageUsage.FormatBytes(volume.FreeBytes??0));return;}
+        if(key=="Other"){categoryHint.Text=UiText.Get(UiStrings.StorageUnattributedHint);return;}
         var category=snapshot?.General?.Categories.FirstOrDefault(c=>c.Key==key&&string.Equals(c.Root,volume.Root,StringComparison.OrdinalIgnoreCase));
         if(category is null){categoryHint.Text=CategoryName(key);return;}
-        if(key=="Trash"){categoryHint.Text=UiText.Get("Storage.TrashHint",StorageUsage.FormatBytes(category.Bytes),category.Files);return;}
-        categoryHint.Text=CategoryName(key)+" · "+StorageUsage.FormatBytes(category.Bytes)+" · "+UiText.Get("Storage.ShortFiles",category.Files);
+        if(key=="Trash"){categoryHint.Text=UiText.Get(UiStrings.StorageTrashHint,StorageUsage.FormatBytes(category.Bytes),category.Files);return;}
+        categoryHint.Text=CategoryName(key)+" · "+StorageUsage.FormatBytes(category.Bytes)+" · "+UiText.Get(UiStrings.StorageShortFiles,category.Files);
         var largest=snapshot?.General?.LargestFiles.Where(f=>f.Category==key&&string.Equals(Path.GetPathRoot(f.Path),volume.Root,StringComparison.OrdinalIgnoreCase)).OrderByDescending(f=>f.Bytes).FirstOrDefault();
-        if(largest is not null)categoryHint.Text+=" · "+UiText.Get("Storage.Largest",Path.GetFileName(largest.Path),StorageUsage.FormatBytes(largest.Bytes));
+        if(largest is not null)categoryHint.Text+=" · "+UiText.Get(UiStrings.StorageLargest,Path.GetFileName(largest.Path),StorageUsage.FormatBytes(largest.Bytes));
     }
     void ShowCategory(string? key)
     {
@@ -298,11 +298,11 @@ internal sealed class StorageView : UserControl
         if(selected.Length==0)return;
         if(key=="Trash")
         {
-            categoryDetails.Children.Add(Label(UiText.Get("Storage.TrashHint",StorageUsage.FormatBytes(selected.Sum(c=>c.Bytes)),selected.Sum(c=>c.Files)),12));
-            var bin=new Button{Content=UiText.Get("Cleanup.OpenBin"),HorizontalAlignment=HorizontalAlignment.Left};bin.Click+=(_,_)=>{try{StorageRecycle.OpenBin();}catch(Exception){categoryHint.Text=UiText.Get("Cleanup.OpenFailed");}};categoryDetails.Children.Add(bin);return;
+            categoryDetails.Children.Add(Label(UiText.Get(UiStrings.StorageTrashHint,StorageUsage.FormatBytes(selected.Sum(c=>c.Bytes)),selected.Sum(c=>c.Files)),12));
+            var bin=new Button{Content=UiText.Get(UiStrings.CleanupOpenBin),HorizontalAlignment=HorizontalAlignment.Left};bin.Click+=(_,_)=>{try{StorageRecycle.OpenBin();}catch(Exception){categoryHint.Text=UiText.Get(UiStrings.CleanupOpenFailed);}};categoryDetails.Children.Add(bin);return;
         }
-        categoryDetails.Children.Add(Label(UiText.Get("Storage.Category."+key)+" · "+StorageUsage.FormatBytes(selected.Sum(c=>c.Bytes)),14,true));
-        categoryDetails.Children.Add(Label(UiText.Get("Storage.MeasuredFiles",selected.Sum(c=>c.Files)),11));
+        categoryDetails.Children.Add(Label(UiText.Get(CategoryText(key))+" · "+StorageUsage.FormatBytes(selected.Sum(c=>c.Bytes)),14,true));
+        categoryDetails.Children.Add(Label(UiText.Get(UiStrings.StorageMeasuredFiles,selected.Sum(c=>c.Files)),11));
         foreach(var file in analysis.LargestFiles.Where(f=>f.Category==key&&(selectedRoot is null||string.Equals(Path.GetPathRoot(f.Path),selectedRoot,StringComparison.OrdinalIgnoreCase))).Take(6))
         {
             var item=Label(System.IO.Path.GetFileName(file.Path)+" · "+StorageUsage.FormatBytes(file.Bytes),11);item.ToolTip=file.Path;categoryDetails.Children.Add(item);
@@ -310,7 +310,7 @@ internal sealed class StorageView : UserControl
         var candidates=analysis.LargestFiles.Where(f=>f.Category==key&&(selectedRoot is null||string.Equals(Path.GetPathRoot(f.Path),selectedRoot,StringComparison.OrdinalIgnoreCase))).Select(f=>f.Path).ToArray();
         if(candidates.Length>0)
         {
-            var review=new Button{Content=UiText.Get("Cleanup.ReviewFiles"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,4)};
+            var review=new Button{Content=UiText.Get(UiStrings.CleanupReviewFiles),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,4)};
             review.Click+=(_,_)=>OpenCleanup(candidates);categoryDetails.Children.Add(review);
         }
     }
@@ -328,14 +328,18 @@ internal sealed class StorageView : UserControl
     void RenderPrograms()
     {
         programs.Children.Clear();if(snapshot?.General is not {} analysis)return;
-        var items=analysis.Programs.Select(p=>new ProgramRow(p.Name,string.Join(" · ",new[]{p.Publisher,p.Version,p.ReportedBytes is {} size?UiText.Get("Storage.ReportedSize",StorageUsage.FormatBytes(size)):UiText.Get("Storage.UnreportedSize")}.Where(v=>v.Length>0)))).ToArray();
+        var items=analysis.Programs.Select(p=>new ProgramRow(p.Name,string.Join(" · ",new[]{p.Publisher,p.Version,p.ReportedBytes is {} size?UiText.Get(UiStrings.StorageReportedSize,StorageUsage.FormatBytes(size)):UiText.Get(UiStrings.StorageUnreportedSize)}.Where(v=>v.Length>0)))).ToArray();
         var list=new ListBox{ItemsSource=items,MaxHeight=300,Background=System.Windows.Media.Brushes.Transparent,BorderThickness=new Thickness(0),HorizontalContentAlignment=HorizontalAlignment.Stretch};
         list.SetResourceReference(ForegroundProperty,"Ink");
         VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
         var row=new FrameworkElementFactory(typeof(StackPanel));var name=new FrameworkElementFactory(typeof(TextBlock));name.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Name)));row.AppendChild(name);
         var detail=new FrameworkElementFactory(typeof(TextBlock));detail.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Detail)));detail.SetValue(TextBlock.FontSizeProperty,11d);detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");detail.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);row.AppendChild(detail);list.ItemTemplate=new DataTemplate{VisualTree=row};
-        var body=new StackPanel();body.Children.Add(Label(UiText.Get("Storage.RegistryNote"),11));body.Children.Add(list);
-        var expander=new Expander{Header=UiText.Get("Storage.ProgramCount",items.Length),Content=body,Margin=new Thickness(0,12,0,4)};expander.SetResourceReference(ForegroundProperty,"Ink");programs.Children.Add(expander);
+        var body=new StackPanel();body.Children.Add(Label(UiText.Get(UiStrings.StorageRegistryNote),11));body.Children.Add(list);
+        var expander=new Expander{Header=UiText.Get(UiStrings.StorageProgramCount,items.Length),Content=body,Margin=new Thickness(0,12,0,4)};expander.SetResourceReference(ForegroundProperty,"Ink");programs.Children.Add(expander);
     }
-    static TextBlock Label(string text,double size,bool strong=false)=>new(){Text=text,FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};
+    // Storage identifiers come from Scout.Core (StorageUsage, DiskStorageUsage); an unknown one is a programming error.
+    static UiString BucketText(string key)=>key switch{"Application"=>UiStrings.StorageBucketApplication,"Runtime"=>UiStrings.StorageBucketRuntime,"Indexes"=>UiStrings.StorageBucketIndexes,"Models"=>UiStrings.StorageBucketModels,"Cache"=>UiStrings.StorageBucketCache,"Profile"=>UiStrings.StorageBucketProfile,"SharedModels"=>UiStrings.StorageBucketSharedModels,"External"=>UiStrings.StorageBucketExternal,"Native"=>UiStrings.StorageBucketNative,_=>throw new KeyNotFoundException("Missing UI string: Storage.Bucket."+key)};
+    static UiString RoleText(string role)=>role switch{"Wal"=>UiStrings.StorageRoleWal,"Shm"=>UiStrings.StorageRoleShm,"Semantic"=>UiStrings.StorageRoleSemantic,"Index"=>UiStrings.StorageRoleIndex,"Database"=>UiStrings.StorageRoleDatabase,_=>throw new KeyNotFoundException("Missing UI string: Storage.Role."+role)};
+    static UiString CategoryText(string key)=>key switch{"Programs"=>UiStrings.StorageCategoryPrograms,"Video"=>UiStrings.StorageCategoryVideo,"Audio"=>UiStrings.StorageCategoryAudio,"Images"=>UiStrings.StorageCategoryImages,"Documents"=>UiStrings.StorageCategoryDocuments,"Development"=>UiStrings.StorageCategoryDevelopment,"Data"=>UiStrings.StorageCategoryData,"Archives"=>UiStrings.StorageCategoryArchives,"Caches"=>UiStrings.StorageCategoryCaches,"Trash"=>UiStrings.StorageCategoryTrash,"Scout"=>UiStrings.StorageCategoryScout,"OtherFiles"=>UiStrings.StorageCategoryOtherFiles,_=>throw new KeyNotFoundException("Missing UI string: Storage.Category."+key)};
+    static UiString LegendText(string key)=>key switch{"Programs"=>UiStrings.StorageLegendPrograms,"Development"=>UiStrings.StorageLegendDevelopment,"Images"=>UiStrings.StorageLegendImages,"Video"=>UiStrings.StorageLegendVideo,"Documents"=>UiStrings.StorageLegendDocuments,"Audio"=>UiStrings.StorageLegendAudio,"Data"=>UiStrings.StorageLegendData,"Archives"=>UiStrings.StorageLegendArchives,"Caches"=>UiStrings.StorageLegendCaches,"Trash"=>UiStrings.StorageLegendTrash,"Scout"=>UiStrings.StorageLegendScout,"OtherFiles"=>UiStrings.StorageLegendOtherFiles,"Other"=>UiStrings.StorageLegendOther,"Free"=>UiStrings.StorageLegendFree,_=>throw new KeyNotFoundException("Missing UI string: Storage.Legend."+key)};    static TextBlock Label(string text,double size,bool strong=false)=>new(){Text=text,FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};
 }

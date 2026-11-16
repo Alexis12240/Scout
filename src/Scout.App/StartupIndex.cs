@@ -18,19 +18,19 @@ public partial class MainWindow
         var watch=Stopwatch.StartNew();
         try
         {
-            indexPhase="Abriendo índice guardado · las aplicaciones siguen disponibles";UpdateStatus();
+            indexPhase=UiStrings.OpeningSavedIndexApplications;UpdateStatus();
             var opened=await Task.Run(()=>{
                 var result=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"),false,coordinatorHealth);
                 result.ConfigureAccess(settings.Roots,settings.ExcludedFolders);return (Store:result,Count:result.Count());
             });
             if(exiting)return;
             store=opened.Store;indexCount=opened.Count;indexReady=true;indexOpenMs=watch.Elapsed.TotalMilliseconds;
-            indexPhase="Índice guardado disponible";UpdateStatus();
+            indexPhase=UiStrings.SavedIndexAvailable;UpdateStatus();
             if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("local-index-ready");
         }
         catch(Exception ex)
         {
-            startupError=ex.Message;indexPhase="No se pudo abrir el índice guardado";UpdateStatus();
+            startupError=ex.Message;indexPhase=UiStrings.CouldNotOpenSaved;UpdateStatus();
             if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("local-index-failed",ex.GetType().Name);
             if(!exiting)Notify("Las aplicaciones siguen disponibles. No se pudo abrir el índice: "+ex.Message);
         }

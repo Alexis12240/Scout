@@ -23,14 +23,14 @@ internal sealed class FoldersWindow : InternalPageWindow
         var tabs=new TabControl();tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.FoldersSearch),Content=list});tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.ExcludedFolders),Content=excluded});tabs.SelectedIndex=0;
         var buttons=new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right };
         DockPanel.SetDock(buttons,Dock.Bottom); panel.Children.Add(buttons);
-        void Button(string text,RoutedEventHandler action) { var b=new Button { Content=UiText.TranslateLabel(text) }; b.Click+=action; buttons.Children.Add(b); }
-        Button(UiText.Get(UiStrings.AddFolder),(_,_)=>
+        void Button(UiString text,RoutedEventHandler action) { var b=new Button { Content=UiText.Get(text) }; b.Click+=action; buttons.Children.Add(b); }
+        Button(UiStrings.AddFolder,(_,_)=>
         {
             var dialog=new OpenFolderDialog { Title=UiText.Get(UiStrings.ProjectFolder) };
             if(dialog.ShowDialog(DialogOwner)==true){var target=tabs.SelectedIndex==1?excluded:list;if(!target.Items.Cast<string>().Contains(dialog.FolderName,StringComparer.OrdinalIgnoreCase))target.Items.Add(dialog.FolderName);}
         });
-        Button(UiText.Get(UiStrings.Remove),(_,_)=> { var target=tabs.SelectedIndex==1?excluded:list;if(target.SelectedItem is string root)target.Items.Remove(root); });
-        Button(UiText.Get(UiStrings.Save),(_,_)=>Complete(true)); panel.Children.Add(tabs);
+        Button(UiStrings.Remove,(_,_)=> { var target=tabs.SelectedIndex==1?excluded:list;if(target.SelectedItem is string root)target.Items.Remove(root); });
+        Button(UiStrings.Save,(_,_)=>Complete(true)); panel.Children.Add(tabs);
         foreach(var root in roots)list.Items.Add(root);foreach(var folder in exclusions)excluded.Items.Add(folder);
     }
 }

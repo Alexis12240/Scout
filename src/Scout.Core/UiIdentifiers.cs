@@ -1,0 +1,140 @@
+namespace Scout.Core;
+
+// Identifiers that travel as text. Their values are the historical Spanish words and are kept
+// byte-for-byte: they are stored (settings.json, favorites, usage history), compared by code or
+// exchanged between Scout.Core and Scout.App. Never translate or rename a value; the text shown
+// to the user comes from Label/Display, through UiStrings. A value without a label is shown as is.
+
+/// <summary>Sections of the preferences page (not persisted).</summary>
+public enum PreferenceSection { General, Appearance, Semantic, Storage, Identity }
+
+public static class PreferenceSections
+{
+    public static IReadOnlyList<PreferenceSection> All {get;}=[PreferenceSection.General,PreferenceSection.Appearance,PreferenceSection.Semantic,PreferenceSection.Storage,PreferenceSection.Identity];
+    public static UiString Label(PreferenceSection section)=>section switch
+    {
+        PreferenceSection.General=>UiStrings.MenuGeneral,
+        PreferenceSection.Appearance=>UiStrings.SettingsAppearance,
+        PreferenceSection.Semantic=>UiStrings.SettingsSemantic,
+        PreferenceSection.Storage=>UiStrings.Storage,
+        PreferenceSection.Identity=>UiStrings.SettingsIdentity,
+        _=>throw new ArgumentOutOfRangeException(nameof(section),section,null)
+    };
+}
+
+/// <summary><see cref="Hit.Kind"/> values. Stored in favorites and usage history.</summary>
+public static class HitKinds
+{
+    public const string File="Archivo",Folder="Carpeta",App="App",Command="Sistema",Web="Web",Semantic="Semántica",Calculator="Calculadora";
+    public static UiString? Label(string kind)=>kind switch
+    {
+        File=>UiStrings.KindFile,Folder=>UiStrings.KindFolder,App=>UiStrings.KindApplication,Command=>UiStrings.KindCommand,Semantic=>UiStrings.ModeSemantic,
+        _=>null
+    };
+}
+
+/// <summary><see cref="CommandSpec.Category"/> values. Stored as the project of command favorites.</summary>
+public static class CommandCategories
+{
+    public const string Session="Sesión",Power="Energía",Windows="Ventanas",Audio="Audio",Media="Multimedia",Utilities="Utilidades",Settings="Ajustes",
+        Tools="Herramientas",Folders="Carpetas",Scout="Scout",Screen="Pantalla";
+    /// <summary>Prefix of the Windows Settings categories, followed by a <see cref="SettingsCatalog"/> category.</summary>
+    public const string WindowsSettingsPrefix="Windows · ";
+    public const string Accessibility="Accesibilidad",Updates="Actualizaciones",Applications="Aplicaciones",Accounts="Cuentas",Devices="Dispositivos",
+        TimeLanguage="Idioma y hora",Gaming="Juegos",Personalization="Personalización",Privacy="Privacidad",Network="Red",Security="Seguridad",System="Sistema";
+    public static UiString? Label(string category)=>category switch
+    {
+        Session=>UiStrings.CategorySession,Power=>UiStrings.CategoryPower,Windows=>UiStrings.CategoryWindows,
+        // Shown as "Music" in English since the label lookup era; kept unchanged (see the localization report).
+        Audio=>UiStrings.StorageLegendAudio,
+        Media=>UiStrings.CategoryMedia,Utilities=>UiStrings.CategoryUtilities,Tools=>UiStrings.CategoryTools,Screen=>UiStrings.CategoryDisplay,
+        Accessibility=>UiStrings.CategoryAccessibility,Updates=>UiStrings.CategoryUpdates,Applications=>UiStrings.CategoryApplications,Accounts=>UiStrings.CategoryAccounts,
+        Devices=>UiStrings.CategoryDevices,TimeLanguage=>UiStrings.CategoryTimeLanguage,Gaming=>UiStrings.CategoryGaming,Personalization=>UiStrings.CategoryPersonalization,
+        Privacy=>UiStrings.CategoryPrivacy,Network=>UiStrings.CategoryNetwork,Security=>UiStrings.CategorySecurity,System=>UiStrings.CategorySystem,
+        _=>null
+    };
+    public static string Display(string category,string? language)
+    {
+        if(category.StartsWith(WindowsSettingsPrefix,StringComparison.Ordinal))return WindowsSettingsPrefix+Display(category[WindowsSettingsPrefix.Length..],language);
+        return Label(category) is {} label?ScoutLocalization.Text(label,language):category;
+    }
+}
+
+/// <summary>Result list group names; they also order the groups (see ResultGroupComparer).</summary>
+public static class ResultGroups
+{
+    public const string Calculator="Calculadora",Web="Internet",Scout="Scout",Favorites="Favoritos",Pinned="Fijados",AutomaticFavorites="Favoritos automáticos",
+        Frequent="Frecuentes",Applications="Aplicaciones",Suggestions="Sugerencias",Commands="Comandos",AudioVideo="Audio y video",TextMatches="Coincidencias de texto",
+        Documents="Documentos",FileNames="Archivos · nombre",FilePaths="Archivos · ruta",ContentMatches="Coincidencias de contenido",Libraries="Contenido · bibliotecas",
+        ByMeaning="Por significado",SemanticPrompt="Pulsa Enter para consultar el modelo local";
+    static UiString? Label(string group)=>group switch
+    {
+        Web=>UiStrings.ModeWeb,Favorites=>UiStrings.ModeFavorites,Pinned=>UiStrings.GroupPinned,AutomaticFavorites=>UiStrings.SettingsFavorites,
+        Frequent=>UiStrings.GroupAutomaticFavorites,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
+        AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,SemanticPrompt=>UiStrings.PressEnterQueryLocal,
+        _=>null
+    };
+    /// <summary>Group header text. Groups named after a command category show that category.</summary>
+    public static string Display(string group,string? language)=>Label(group) is {} label?ScoutLocalization.Text(label,language):CommandCategories.Display(group,language);
+}
+
+/// <summary>Search mode tags of the launcher (not persisted).</summary>
+public static class SearchModes
+{
+    public const string All="Todo",Favorites="Favoritos",Apps="Apps",Files="Archivos",System="Sistema",Web="Internet",Semantic="Semántica";
+}
+
+/// <summary><see cref="ScoutSettings.SemanticMode"/> values.</summary>
+public static class SemanticModes
+{
+    public const string Economy="Economico",Balanced="Equilibrado",Maximum="Máximo rendimiento";
+    public static UiString? Label(string mode)=>mode switch{Economy=>UiStrings.SettingsEconomy,Balanced=>UiStrings.SettingsBalanced,Maximum=>UiStrings.SettingsPerformance,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.SemanticScope"/> values.</summary>
+public static class SemanticScopes
+{
+    public const string All="Todo",Documents="Documentos";
+    public static UiString? Label(string scope)=>scope switch{All=>UiStrings.SettingsAll,Documents=>UiStrings.SettingsDocuments,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.SemanticNativeDevice"/> values (also compared case-insensitively by the device policy).</summary>
+public static class NativeDevices
+{
+    public const string Auto="Auto",AutoIntegrated="Auto con integrada",Gpu="GPU",Nvidia="NVIDIA",Integrated="Integrada",Cpu="CPU";
+    public static UiString? Label(string device)=>device switch{AutoIntegrated=>UiStrings.SettingsIntegratedAuto,Integrated=>UiStrings.SettingsIntegrated,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.ThemeMode"/> values.</summary>
+public static class ThemeModes
+{
+    public const string System="Sistema",Light="Claro",Dark="Oscuro";
+    public static UiString? Label(string mode)=>mode switch{System=>UiStrings.SettingsSystem,Light=>UiStrings.SettingsLight,Dark=>UiStrings.SettingsDark,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.MonitorMode"/> values.</summary>
+public static class MonitorModes
+{
+    public const string Cursor="Cursor",Primary="Principal",Previous="Anterior";
+    public static UiString? Label(string mode)=>mode switch{Primary=>UiStrings.SettingsMainMonitor,Previous=>UiStrings.SettingsPreviousMonitor,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.UpdateCheckMode"/> values.</summary>
+public static class UpdateModes
+{
+    public const string Notify="Notify",Manual="Manual";
+    public static UiString? Label(string mode)=>mode==Notify?UiStrings.UpdatesNotify:null;
+}
+
+/// <summary>Phases reported in <see cref="IndexProgress.Current"/>. Content extraction reports
+/// <see cref="UpdatingContent"/> followed by its counters.</summary>
+public static class IndexPhases
+{
+    public const string CheckingChanges="Comprobando cambios",MftNamesAvailable="Nombres MFT disponibles",NamesAvailable="Nombres disponibles",Done="Listo",UpdatingContent="Actualizando contenido";
+    public static string Display(string current,string? language)=>current switch
+    {
+        NamesAvailable=>ScoutLocalization.Text(UiStrings.NamesAvailable,language),
+        Done=>ScoutLocalization.Text(UiStrings.AboutDone,language),
+        _=>current
+    };
+}

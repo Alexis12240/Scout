@@ -142,11 +142,11 @@ public partial class MainWindow
         var close=new Button{Content=UiText.Get(UiStrings.BackEsc),HorizontalAlignment=HorizontalAlignment.Right};close.Click+=(_,_)=>ClosePreview();panel.Children.Add(close);
         var icon=new Image{Width=72,Height=72,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,18,0,16)};icon.SetBinding(Image.SourceProperty,new Binding(nameof(ResultItem.Icon)){Source=item});panel.Children.Add(icon);
         panel.Children.Add(new TextBlock{Text=item.Title,FontSize=22,TextWrapping=TextWrapping.Wrap});
-        void Detail(string label,string value){if(string.IsNullOrWhiteSpace(value))return;panel.Children.Add(new TextBlock{Text=UiText.TranslateLabel(label),FontSize=11,Margin=new Thickness(0,16,0,5)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));panel.Children.Add(new TextBox{Text=value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Padding=new Thickness(0),BorderThickness=new Thickness(0)});}
-        Detail("Tipo",item.Kind);Detail(UiText.Get(UiStrings.Location),item.Hit.Path);
-        if(item.Hit.Kind=="App"){try{var metadata=ShortcutMetadata.Read(item.Hit.Path);if(!string.Equals(metadata.Target,item.Hit.Path,StringComparison.OrdinalIgnoreCase))Detail("Destino",metadata.Target);}
+        void Detail(UiString label,string value){if(string.IsNullOrWhiteSpace(value))return;panel.Children.Add(new TextBlock{Text=UiText.Get(label),FontSize=11,Margin=new Thickness(0,16,0,5)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));panel.Children.Add(new TextBox{Text=value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Padding=new Thickness(0),BorderThickness=new Thickness(0)});}
+        Detail(UiStrings.Type,item.Kind);Detail(UiStrings.Location,item.Hit.Path);
+        if(item.Hit.Kind=="App"){try{var metadata=ShortcutMetadata.Read(item.Hit.Path);if(!string.Equals(metadata.Target,item.Hit.Path,StringComparison.OrdinalIgnoreCase))Detail(UiStrings.Target,metadata.Target);}
             catch{ /* Optional detail: arbitrary .lnk files can fail shell-link parsing in many ways. */ }}
-        Detail("Información",item.Hit.Preview);
+        Detail(UiStrings.Information,item.Hit.Preview);
         var open=new Button{Content=UiText.Get(UiStrings.ActionOpen),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,20,0,0)};open.Click+=async(_,_)=>await ExecuteItem(item);panel.Children.Add(open);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
     }

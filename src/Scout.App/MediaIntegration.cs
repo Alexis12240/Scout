@@ -35,6 +35,6 @@ public partial class MainWindow
             "\n"+(lexicalMediaDiagnostic.Length>0?lexicalMediaDiagnostic:options.AsrEnabled?"Transcripción literal: "+(mediaContentReader?.SpeechConfigured==true?"motores locales configurados; pendientes de verificación al procesar":"motor no disponible: prepara FFmpeg, whisper.cpp y su modelo local"):"Transcripción literal desactivada")+
             "\nOCR selectivo por página PDF: "+(options.PdfSelectiveOcrEnabled?"habilitado; usa idiomas instalados":"desactivado")+
             "\nIdiomas OCR instalados: " + languages +
-            "\nMultimedia EmbeddingGemma 2: "+(options.NativeMultimodalEnabled?"habilitada para motor nativo; requiere proyector verificado":"desactivada")+"\n"+nativeMediaReport+"\n"+NativeMediaPerformanceReport();
+            "\nMultimedia EmbeddingGemma 2: "+(options.NativeMultimodalEnabled?"habilitada para motor nativo; requiere proyector verificado":"desactivada")+"\n"+nativeMediaReport.Untranslated+"\n"+NativeMediaPerformanceReport();
     }
 }

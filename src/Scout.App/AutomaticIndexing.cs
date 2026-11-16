@@ -9,7 +9,7 @@ public partial class MainWindow
     readonly AutomaticWorkPolicy automaticWork=new();
     bool automaticSemanticRequested=>automaticWork.Requested;
     bool automaticSemanticFailed,automaticSemanticRunning;
-    string automaticSemanticState="Automático: esperando archivos disponibles";
+    UiString automaticSemanticState=UiStrings.AutomaticIndexingWaitingAvailable;
     double? fileProgressPercent;
     int mediaProcessed,mediaPlanned;
     bool mediaProcessing;
@@ -23,7 +23,7 @@ public partial class MainWindow
     {
         settings.SemanticAutomaticPaused=true;settings.Save();
         automaticWork.Stop();semanticCancellation?.Cancel();if(!semanticBusy&&!queryBusy)ReleaseWorker();
-        automaticSemanticState="Automático detenido por ti · usa Indexar / reanudar";
+        automaticSemanticState=UiStrings.AutomaticIndexingStoppedYou;
     }
     bool HasLocalSemanticModel()
     {
@@ -47,19 +47,19 @@ public partial class MainWindow
         try
         {
             if(!CurrentEngineOptions.Native&&!SemanticEngineSession.ReferenceAvailable)
-            {automaticSemanticState="Perfil FP32 conservado: elige llama.cpp en Preferencias para usar esta edición, o continúa el índice anterior con la compilación de referencia.";return;}
-            if(!HasLocalSemanticModel()){automaticSemanticState="Automático pendiente: instala el modelo y su motor local";return;}
+            {automaticSemanticState=UiStrings.FP32ProfilePreservedChoose;return;}
+            if(!HasLocalSemanticModel()){automaticSemanticState=UiStrings.AutomaticIndexingPendingInstall;return;}
             if(!automaticWork.TryStart(true))return;
             automaticSemanticRunning=true;
-            automaticSemanticState="Automático activo · incorpora lotes confirmados sin esperar el barrido";
+            automaticSemanticState=UiStrings.AutomaticIndexingActiveConfirmed;
             await IndexSemantic();
-            if(semanticPassFailed){automaticSemanticFailed=true;automaticSemanticState="Automático detenido por error · revisa el diagnóstico y reintenta";}
-            else if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?"Automático: avance guardado · esperando reintento":automaticSemanticRequested?"Automático: siguiente lote pendiente":"Automático: en reposo · esperando nuevos cambios";
+            if(semanticPassFailed){automaticSemanticFailed=true;automaticSemanticState=UiStrings.AutomaticIndexingStoppedError;}
+            else if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiStrings.AutomaticIndexingProgressSaved:automaticSemanticRequested?UiStrings.AutomaticIndexingNextBatch:UiStrings.AutomaticIndexingIdleWaiting;
         }
-        catch(Exception ex){automaticSemanticFailed=true;semanticError=ex.Message;automaticSemanticState="Automático detenido por error · revisa el diagnóstico y reintenta";}
+        catch(Exception ex){automaticSemanticFailed=true;semanticError=ex.Message;automaticSemanticState=UiStrings.AutomaticIndexingStoppedError;}
         finally{if(automaticSemanticRunning)automaticWork.Complete();automaticSemanticRunning=false;}
     }
-    string AutomaticSummary()=>!settings.SemanticEnabled?UiText.Get(UiStrings.AutomaticIndexingDisabledPreferences):settings.SemanticAutomaticPaused?UiText.Get(UiStrings.AutomaticIndexingStoppedYou):UiText.TranslateLabel(automaticSemanticState);
+    string AutomaticSummary()=>!settings.SemanticEnabled?UiText.Get(UiStrings.AutomaticIndexingDisabledPreferences):settings.SemanticAutomaticPaused?UiText.Get(UiStrings.AutomaticIndexingStoppedYou):UiText.Get(automaticSemanticState);
     static string Percentage(int done,int total)=>total<=0?UiText.Get(UiStrings.NoFilesBatch):$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";
     static string CoveragePercent(double done,double total)=>total<=0?UiText.Get(UiStrings.TotalStillUnknown):$"{Math.Clamp(100*done/total,0,done<total?99.9:100):F1}%";
     string SemanticPercentages()=>(semanticTotal>mediaPlanned?UiText.Get(UiStrings.TextPrefix)+Percentage(Math.Max(0,semanticDone-mediaProcessed),semanticTotal-mediaPlanned)+UiText.Get(UiStrings.FilesCheckedBatch):UiText.Get(UiStrings.TextNoFilesCurrent))+

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
@@ -13,7 +14,7 @@ public partial class MainWindow
     void ResetResultPages(){documentResultLimit=100;if(MoreResultsButton is not null)MoreResultsButton.Visibility=Visibility.Collapsed;}
     void UpdateMoreResults(int count,bool complete)
     {
-        MoreResultsButton.Content=UiText.Get(moreResultsLoading?"Search.LoadingMore":"Search.ShowMore");
+        MoreResultsButton.Content=UiText.Get(moreResultsLoading?UiStrings.SearchLoadingMore:UiStrings.SearchShowMore);
         MoreResultsButton.IsEnabled=!moreResultsLoading;
         if(complete)MoreResultsButton.Visibility=count>=documentResultLimit?Visibility.Visible:Visibility.Collapsed;
     }
@@ -24,6 +25,6 @@ public partial class MainWindow
         string query=QueryBox.Text.Trim();if(query.Length==0)return;
         moreResultsLoading=true;moreResultsKey=CurrentResultsKey;string key=moreResultsKey;documentResultLimit=checked(documentResultLimit+100);UpdateMoreResults(documentResultLimit,false);
         try{if(mode=="Semántica")await SemanticSearch(Scout.Core.SearchQuery.Parse(query).Text);else await RefreshResults();}
-        finally{moreResultsLoading=false;if(CurrentResultsKey==key)UpdateMoreResults(Results.Items.Cast<object>().OfType<ResultItem>().Count(item=>item.Hit.Kind is "Archivo" or "Carpeta"),true);else{MoreResultsButton.IsEnabled=true;MoreResultsButton.Content=UiText.Get("Search.ShowMore");}}
+        finally{moreResultsLoading=false;if(CurrentResultsKey==key)UpdateMoreResults(Results.Items.Cast<object>().OfType<ResultItem>().Count(item=>item.Hit.Kind is "Archivo" or "Carpeta"),true);else{MoreResultsButton.IsEnabled=true;MoreResultsButton.Content=UiText.Get(UiStrings.SearchShowMore);}}
     }
 }

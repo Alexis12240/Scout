@@ -12,7 +12,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     public Hit Hit { get; }
     public string Title=>Command is null||Hit.Title!=Command.Title&&Hit.Title!=CommandLocalization.Title(Command,"en-US")?Hit.Title:CommandLocalization.Title(Command,UiText.Language);
     bool ExecutableFile=>Hit.Kind=="Archivo"&&System.IO.Path.GetExtension(Hit.Path).ToLowerInvariant() is ".exe" or ".msi" or ".msix";
-    public string Kind=>ExecutableFile?UiText.Get("Search.ExecutableKind"):UiText.TranslateLabel(Command?.Id.StartsWith("win:")==true ? "Configuración" : Hit.Kind=="App" ? "Aplicación" : Hit.Kind=="Sistema" ? "Comando" : Hit.Kind);
+    public string Kind=>ExecutableFile?UiText.Get(UiStrings.SearchExecutableKind):(Command?.Id.StartsWith("win:")==true ? UiText.Get(UiStrings.KindSettings) : UiText.Display(Hit.Kind,HitKinds.Label));
     internal void RefreshLanguage(){foreach(var property in new[]{nameof(Title),nameof(Subtitle),nameof(Kind)})PropertyChanged?.Invoke(this,new(property));}
     public string Group { get; }
     readonly string subtitle;
@@ -48,7 +48,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         }
         // A result row has two lines. Embedded PDF newlines must not push its title outside the row.
         subtitle=System.Text.RegularExpressions.Regex.Replace(subtitle,@"\s+"," ").Trim();
-        if(ExecutableFile)subtitle=UiText.Get("Search.ExecutableFile",subtitle);
+        if(ExecutableFile)subtitle=UiText.Get(UiStrings.SearchExecutableFile,subtitle);
         Glyph=command?.Glyph ?? (hit.Kind=="Carpeta" ? "\uE8B7" : hit.Kind=="Archivo" ? "\uE8A5" : hit.Kind=="Web" ? "\uE774" : "\uE71D");
         if(hit.Kind=="App")IsRunning=Running?.Invoke(hit.Path)==true;
         if(hit.Kind=="App" || hit.Kind=="Archivo" || hit.Kind=="Carpeta")LoadIcon();

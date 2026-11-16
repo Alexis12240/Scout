@@ -81,7 +81,7 @@ internal static partial class Program
             }
             finally{Application.Current.Resources["UseAnimations"]=previousMotion;}
             var executable=new Scout.ResultItem(new Hit("Desinstalar.exe",Path.Combine(root,"Desinstalar.exe"),root,"","Archivo"),"Documentos");
-            Check(executable.Kind==Scout.UiText.Get("Search.ExecutableKind")&&executable.Subtitle.Contains(Scout.UiText.Get("Search.ExecutableFile","").Trim()),"executable documents are visibly distinguished from installed application actions");
+            Check(executable.Kind==Scout.UiText.Get(UiStrings.SearchExecutableKind)&&executable.Subtitle.Contains(Scout.UiText.Get(UiStrings.SearchExecutableFile,"").Trim()),"executable documents are visibly distinguished from installed application actions");
         }
         finally{settings.QueryLearningEnabled=learning;}
     }

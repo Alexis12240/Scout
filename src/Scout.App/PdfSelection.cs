@@ -34,8 +34,8 @@ public partial class PreviewView
             if(e.Key==Key.C){e.Handled=true;await CopyPdfSelection();}
             else if(e.Key==Key.A){e.Handled=true;SelectPdfPage();}
         };
-        var menu=new ContextMenu();var copy=new MenuItem{Header=UiText.Get("Pdf.CopySelection")};copy.Click+=async(_,_)=>await CopyPdfSelection();menu.Items.Add(copy);
-        var all=new MenuItem{Header=UiText.Get("Pdf.SelectPage")};all.Click+=(_,_)=>SelectPdfPage();menu.Items.Add(all);
+        var menu=new ContextMenu();var copy=new MenuItem{Header=UiText.Get(UiStrings.PdfCopySelection)};copy.Click+=async(_,_)=>await CopyPdfSelection();menu.Items.Add(copy);
+        var all=new MenuItem{Header=UiText.Get(UiStrings.PdfSelectPage)};all.Click+=(_,_)=>SelectPdfPage();menu.Items.Add(all);
         menu.Opened+=(_,_)=>{copy.IsEnabled=selectionAnchor is not null;all.IsEnabled=pageIndex>=0&&pageIndex<pdfItems.Count&&pdfItems[pageIndex].TextPage?.Glyphs.Count>0;};PdfPages.ContextMenu=menu;
     }
     async Task LoadPdfSelectableText(PdfPageItem item,int generation)
@@ -52,9 +52,9 @@ public partial class PreviewView
                     await pdfTextGate.WaitAsync(cancellation.Token);
                     try
                     {
-                        if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get("Pdf.Changed"));
+                        if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
                         var page=PdfSelectableText.Read(path,item.Number,cancellation.Token);
-                        if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get("Pdf.Changed"));
+                        if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
                         return page;
                     }
                     finally{pdfTextGate.Release();}
@@ -64,12 +64,12 @@ public partial class PreviewView
             if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
             item.TextPage=text;UpdatePdfSelection();
             UpdatePdfOcrAction();
-            if(text.Glyphs.Count==0&&item.Number==pageIndex+1)Note.Text=UiText.Get("Pdf.NoSelectableText");
+            if(text.Glyphs.Count==0&&item.Number==pageIndex+1)Note.Text=UiText.Get(UiStrings.PdfNoSelectableText);
             foreach(var stale in pdfItems.Where(p=>p.TextPage is not null&&Math.Abs(p.Number-item.Number)>6))
             {stale.TextPage=null;pdfTextLoads.Remove(stale.Number);}
         }
         catch(OperationCanceledException){}
-        catch(Exception error){if(!cancellation.IsCancellationRequested&&generation==pdfGeneration){Note.Text=UiText.Get("Pdf.TextUnavailable")+" "+error.Message;PdfRetryButton.Visibility=Visibility.Visible;}}
+        catch(Exception error){if(!cancellation.IsCancellationRequested&&generation==pdfGeneration){Note.Text=UiText.Get(UiStrings.PdfTextUnavailable)+" "+error.Message;PdfRetryButton.Visibility=Visibility.Visible;}}
     }
     static PdfSelectionLayer? SelectionLayer(DependencyObject? source)
     {
@@ -132,7 +132,7 @@ public partial class PreviewView
     {
         if(selectionAnchor is not {} start||selectionHead is not {} end)return;
         if(start.Page>end.Page||start.Page==end.Page&&start.Glyph>end.Glyph)(start,end)=(end,start);
-        if(end.Page-start.Page>255){Note.Text=UiText.Get("Pdf.SelectionLimit");return;}
+        if(end.Page-start.Page>255){Note.Text=UiText.Get(UiStrings.PdfSelectionLimit);return;}
         try
         {
             string path=pdfPath;long stamp=pdfStamp;int generation=pdfGeneration;
@@ -144,17 +144,17 @@ public partial class PreviewView
                 {
                     cancellation.Token.ThrowIfCancellationRequested();var page=recognized.TryGetValue(number,out var ocr)?ocr:PdfSelectableText.Read(path,number,cancellation.Token);
                     if(selected.Length>0)selected.AppendLine();selected.Append(page.Selected(number==start.Page?start.Glyph:0,number==end.Page?end.Glyph:page.Glyphs.Count-1));
-                    if(selected.Length>2_000_000)throw new InvalidDataException(UiText.Get("Pdf.SelectionLimit"));
+                    if(selected.Length>2_000_000)throw new InvalidDataException(UiText.Get(UiStrings.PdfSelectionLimit));
                 }
                 return selected.ToString();
             },cancellation.Token);
             if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
-            if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get("Pdf.Changed"));
-            if(result.Length==0){Note.Text=UiText.Get("Pdf.NoSelectableText");return;}
-            PdfClipboardWrite(result);Note.Text=UiText.Get("Pdf.Copied");
+            if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
+            if(result.Length==0){Note.Text=UiText.Get(UiStrings.PdfNoSelectableText);return;}
+            PdfClipboardWrite(result);Note.Text=UiText.Get(UiStrings.PdfCopied);
         }
         catch(OperationCanceledException){}
-        catch(Exception error){Note.Text=UiText.Get("Pdf.CopyFailed")+" "+error.Message;}
+        catch(Exception error){Note.Text=UiText.Get(UiStrings.PdfCopyFailed)+" "+error.Message;}
     }
     async void Pdf_Copy(object sender,RoutedEventArgs e)=>await CopyPdfSelection();
     void ClearPdfSelection(){selectingPdf=false;pdfSelectionScroll.Stop();if(PdfPages.IsMouseCaptured)PdfPages.ReleaseMouseCapture();selectionAnchor=null;selectionHead=null;pdfTextLoads.Clear();pdfOcrSelections.Clear();PdfCopyButton.IsEnabled=false;}
