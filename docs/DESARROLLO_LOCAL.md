@@ -171,9 +171,13 @@ de compilación: se reproducen con `dotnet run` sin `Directory.Build.props`.
 | Scout.Navigation.Checks | No compilaba (stub desfasado frente a `InternalPages.cs`); corregido después: enlaza `UiText.cs` real y pasa por defecto. |
 | Scout.DocumentInspection.Checks | `File.CreateSymbolicLink` exige privilegio de enlace simbólico (elevación o modo desarrollador). |
 | Scout.NativePriority.Checks | Igual: `CreateSymbolicLink` en `PreparationReceiptChecks.cs`. |
-| Scout.Extraction.Checks | Aserción: «empty repair preserves old body/version and records a retained attempt without a decoder error». |
-| Scout.Hash.Checks | Aserción: «corrupt checkpoint resets instead of certifying arbitrary hash state». |
-| Scout.Hybrid.Checks | Aserción: «maximum output capped at 100». |
+| Scout.Extraction.Checks | Fallaba «empty repair preserves old body/version…»: el fixture guardaba su almacén dentro del corpus indexado y el barrido contaba sus SQLite bloqueados como errores. Corregido en la prueba. |
+| Scout.Hash.Checks | Fallaba «corrupt checkpoint resets…»: el fixture corrompía la fila por la ruta original y el almacén la guarda en mayúsculas en Windows. Corregido en la prueba. |
+| Scout.Hybrid.Checks | Fallaba «maximum output capped at 100»: desde 0.13.5 el límite lo fija quien llama (páginas de 100). La prueba comprueba ahora ese contrato. |
+
+Tras el triaje (16-11-2026, `4b781df`): 58 suites OK, 19 omitidas y 2 fallos, ambos
+por el privilegio de enlace simbólico (DocumentInspection y NativePriority). En los
+tres casos de aserción el producto era correcto; no se cambió código de producto.
 
 Con `-IncludePython`: 4 de 5 archivos OK; `test_real_corpus_tools` da 3 errores
 `PermissionError [WinError 32]` al borrar logs temporales aún abiertos en Windows.
