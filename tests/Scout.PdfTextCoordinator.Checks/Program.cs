@@ -100,7 +100,15 @@ try
     await PagingAndOrdering.Run(temporary,Check);
     Console.WriteLine($"{checks} PDF text coordinator checks passed; native process execution remains a Windows acceptance requirement.");
 }
-finally{SqliteConnection.ClearAllPools();Directory.Delete(temporary,true);}
+finally
+{
+    // Every catalog update enters the process-wide dispatcher of its work graph, whose
+    // pump records released turns in that SQLite file after the caller returns. Drain
+    // each fixture's dispatcher before clearing the pools, or a late write keeps it open.
+    foreach(string graph in Directory.EnumerateFiles(temporary,"*.work-graph.sqlite",SearchOption.AllDirectories))
+        await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(graph)).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+    SqliteConnection.ClearAllPools();Directory.Delete(temporary,true);
+}
 
 static PdfTextBatch Batch(PdfPageTextWorker.Request r)=>new(3,Enumerable.Range(r.FirstPage,Math.Min(r.Count,4-r.FirstPage)).Select(p=>new PdfTextPage(p,"page "+p)).ToArray());
 sealed class Reader:IPdfTextBatchReader
