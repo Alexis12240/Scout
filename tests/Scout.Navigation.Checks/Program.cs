@@ -43,13 +43,15 @@ namespace Scout
         internal readonly Panel ActionHost=new Grid();internal readonly Grid PreviewHost=new(){Visibility=Visibility.Visible},BrowserPanel=new(){Visibility=Visibility.Collapsed},LauncherPanel=new(),SearchHeader=new();
         internal readonly TextBox QueryBox=new();internal readonly TextBlock PageTitle=new();internal readonly DockPanel PageHeader=new();internal readonly Border InternalPageHost=new();internal readonly ColumnDefinition PreviewColumn=new(){Width=new GridLength(82)};
         readonly DispatcherTimer searchTimer=new();int searchRevision;System.Threading.CancellationTokenSource? searchCancellation,queryCancellation;readonly ScoutSettings settings=new();bool compact,webVisible,previewOpen=true,hotkeyAvailable;internal readonly PreviewPlayback preview=new();
-        ActionPanel? actionPanel;HwndSource? source;readonly Dictionary<int,string> favoriteKeys=new();IDisposable? windowsKey;
+        ActionPanel? actionPanel;HwndSource? source;readonly Dictionary<int,string> favoriteKeys=new();
         void InvalidateSearch(){searchRevision++;searchCancellation?.Cancel();}
         internal bool PageOpen=>internalPageOpen;
         internal void OpenEditor(InternalPageWindow editor,Action<bool> completed)=>ShowInternalWindow(editor,completed);
         internal void OpenAbout()=>ShowScoutInformation();internal void Back()=>BackInternalPage();
         internal void SetPreviewState(bool open,bool web){previewOpen=open;webVisible=web;}
         Rect CurrentWorkArea()=>new(0,0,1280,900);void UpdateLauncherLayout(){}void PausePreviewUpdates(){}void HidePreviewCard(){PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);}void ClampWindow(){}void RefreshSelectionPreview(){}void RegisterFavoriteKeys(IEnumerable<Favorite> favorites){}void ApplyWindowsKey(){}
+        // Update checks and keyboard bridges are network/process-bound; navigation does not reach them.
+        void ShowReleaseUpdates(){}void StopKeyBridge(){}void StopLocalWindowsKey(){}
     }
     internal sealed class PreviewPlayback{internal int ResumeCount;internal void ResumePlayback()=>ResumeCount++;}
     internal sealed class ActionPanel:UserControl{internal void Close(){}internal void LimitHeight(double height){MaxHeight=height;}internal void UseOverlaySurface(bool overlay){}}

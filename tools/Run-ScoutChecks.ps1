@@ -76,7 +76,6 @@ $SuiteRules = [ordered]@{
     'Scout.Material.Checks'           = @{ Category = 'Desktop'; Reason = 'WPF: abre ventanas con material de fondo.' }
     'Scout.Migration.Checks'          = @{ Category = 'BuildOnly'; Reason = 'Exige una copia de index.sqlite personal y un destino en .evaluation.' }
     'Scout.Multimodal.Checks'         = @{ Category = 'BuildOnly'; Reason = 'Exige fixtures multimedia y media-tools.json del runtime nativo.' }
-    'Scout.Navigation.Checks'         = @{ Category = 'Desktop'; Reason = 'WPF. Hoy no compila en la base (stub desfasado frente a InternalPages.cs).' }
     'Scout.Pdf.Layout.Checks'         = @{ Category = 'Desktop'; Reason = 'WPF: renderiza la vista PDF en una ventana.' }
     'Scout.Pdf.Refresh.Checks'        = @{ Category = 'BuildOnly'; Reason = 'Exige --diagnose/--repair sobre datos de evaluación y modelo.' }
     'Scout.Preferences.Checks'        = @{ Category = 'Desktop'; Reason = 'WPF: abre Preferencias y escribe capturas en docs/qa-local-*.' }
