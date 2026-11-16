@@ -1,0 +1,100 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Scout.App/Scout.App.csproj" />
+    <Project Path="src/Scout.Core/Scout.Core.csproj" />
+    <Project Path="src/Scout.KeyBridge/Scout.KeyBridge.csproj" />
+    <Project Path="src/Scout.Ntfs.Service/Scout.Ntfs.Service.csproj" />
+    <Project Path="src/Scout.Setup.Core/Scout.Setup.Core.csproj" />
+    <Project Path="src/Scout.Setup/Scout.Setup.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Scout.ActionPanel.Checks/Scout.ActionPanel.Checks.csproj" />
+    <Project Path="tests/Scout.Actions.Checks/Scout.Actions.Checks.csproj" />
+    <Project Path="tests/Scout.Backend.Benchmarks/Scout.Backend.Benchmarks.csproj" />
+    <Project Path="tests/Scout.Backend.Checks/Scout.Backend.Checks.csproj" />
+    <Project Path="tests/Scout.Batch.Checks/Scout.Batch.Checks.csproj" />
+    <Project Path="tests/Scout.Cache.Checks/Scout.Cache.Checks.csproj" />
+    <Project Path="tests/Scout.Calculator.Checks/Scout.Calculator.Checks.csproj" />
+    <Project Path="tests/Scout.Catalog.Checks/Scout.Catalog.Checks.csproj" />
+    <Project Path="tests/Scout.Changes.Checks/Scout.Changes.Checks.csproj" />
+    <Project Path="tests/Scout.Checks/Scout.Checks.csproj" />
+    <Project Path="tests/Scout.Core01.Checks/Scout.Core01.Checks.csproj" />
+    <Project Path="tests/Scout.Device.Checks/Scout.Device.Checks.csproj" />
+    <Project Path="tests/Scout.Distribution.Checks/Scout.Distribution.Checks.csproj" />
+    <Project Path="tests/Scout.DocumentInspection.Checks/Scout.DocumentInspection.Checks.csproj" />
+    <Project Path="tests/Scout.Documents.Checks/Scout.Documents.Checks.csproj" />
+    <Project Path="tests/Scout.Engine.Checks/Scout.Engine.Checks.csproj" />
+    <Project Path="tests/Scout.Extraction.Checks/Scout.Extraction.Checks.csproj" />
+    <Project Path="tests/Scout.Filters.Checks/Scout.Filters.Checks.csproj" />
+    <Project Path="tests/Scout.Hash.Checks/Scout.Hash.Checks.csproj" />
+    <Project Path="tests/Scout.Health.Checks/Scout.Health.Checks.csproj" />
+    <Project Path="tests/Scout.Hook.Checks/Scout.Hook.Checks.csproj" />
+    <Project Path="tests/Scout.Html.Checks/Scout.Html.Checks.csproj" />
+    <Project Path="tests/Scout.Hybrid.Checks/Scout.Hybrid.Checks.csproj" />
+    <Project Path="tests/Scout.IconCache.Checks/Scout.IconCache.Checks.csproj" />
+    <Project Path="tests/Scout.Identity.Checks/Scout.Identity.Checks.csproj" />
+    <Project Path="tests/Scout.Index.Checks/Scout.Index.Checks.csproj" />
+    <Project Path="tests/Scout.Jobs.Checks/Scout.Jobs.Checks.csproj" />
+    <Project Path="tests/Scout.KeyBridge.Checks/Scout.KeyBridge.Checks.csproj" />
+    <Project Path="tests/Scout.KeyBridge.LauncherFixture/Scout.KeyBridge.LauncherFixture.csproj" />
+    <Project Path="tests/Scout.Layout.Checks/Scout.Layout.Checks.csproj" />
+    <Project Path="tests/Scout.Llama.Checks/Scout.Llama.Checks.csproj" />
+    <Project Path="tests/Scout.Maintenance.Checks/Scout.Maintenance.Checks.csproj" />
+    <Project Path="tests/Scout.Material.Checks/Scout.Material.Checks.csproj" />
+    <Project Path="tests/Scout.Media.Checks/Scout.Media.Checks.csproj" />
+    <Project Path="tests/Scout.MediaExecution.Checks/Scout.MediaExecution.Checks.csproj" />
+    <Project Path="tests/Scout.MediaIsolation.Checks/Scout.MediaIsolation.Checks.csproj" />
+    <Project Path="tests/Scout.MediaPlanning.Checks/Scout.MediaPlanning.Checks.csproj" />
+    <Project Path="tests/Scout.Metadata.Checks/Scout.Metadata.Checks.csproj" />
+    <Project Path="tests/Scout.Migration.Checks/Scout.Migration.Checks.csproj" />
+    <Project Path="tests/Scout.Multimodal.Checks/Scout.Multimodal.Checks.csproj" />
+    <Project Path="tests/Scout.Native.Checks/Scout.Native.Checks.csproj">
+      <BuildDependency Project="src/Scout.Core/Scout.Core.csproj" />
+    </Project>
+    <Project Path="tests/Scout.NativePriority.Checks/Scout.NativePriority.Checks.csproj" />
+    <Project Path="tests/Scout.Navigation.Checks/Scout.Navigation.Checks.csproj">
+      <!-- No compila en la base (InternalPages.cs usa UiText y miembros de MainWindow
+           que el stub de la suite no declara). Visible en el IDE, fuera de la
+           compilacion de la solucion; ver docs/DESARROLLO_LOCAL.md. -->
+      <Build Project="false" />
+    </Project>
+    <Project Path="tests/Scout.Observability.Checks/Scout.Observability.Checks.csproj" />
+    <Project Path="tests/Scout.Orchestration.Checks/Scout.Orchestration.Checks.csproj" />
+    <Project Path="tests/Scout.Pdf.Content.Checks/Scout.Pdf.Content.Checks.csproj" />
+    <Project Path="tests/Scout.Pdf.Layout.Checks/Scout.Pdf.Layout.Checks.csproj" />
+    <Project Path="tests/Scout.Pdf.Refresh.Checks/Scout.Pdf.Refresh.Checks.csproj" />
+    <Project Path="tests/Scout.PdfProcessor.Checks/Scout.PdfProcessor.Checks.csproj" />
+    <Project Path="tests/Scout.PdfTextCoordinator.Checks/Scout.PdfTextCoordinator.Checks.csproj" />
+    <Project Path="tests/Scout.Pipeline.Checks/Scout.Pipeline.Checks.csproj" />
+    <Project Path="tests/Scout.Preferences.Checks/Scout.Preferences.Checks.csproj" />
+    <Project Path="tests/Scout.Proof.Checks/Scout.Proof.Checks.csproj" />
+    <Project Path="tests/Scout.Quality.Checks/Scout.Quality.Checks.csproj" />
+    <Project Path="tests/Scout.QueryAffinity.Checks/Scout.QueryAffinity.Checks.csproj" />
+    <Project Path="tests/Scout.Recovery.Checks/Scout.Recovery.Checks.csproj" />
+    <Project Path="tests/Scout.Relocation.Checks/Scout.Relocation.Checks.csproj" />
+    <Project Path="tests/Scout.Requirements.Checks/Scout.Requirements.Checks.csproj" />
+    <Project Path="tests/Scout.Retention.Checks/Scout.Retention.Checks.csproj" />
+    <Project Path="tests/Scout.Retrieval.Checks/Scout.Retrieval.Checks.csproj" />
+    <Project Path="tests/Scout.Scheduling.Checks/Scout.Scheduling.Checks.csproj" />
+    <Project Path="tests/Scout.SearchCoordinator.Checks/Scout.SearchCoordinator.Checks.csproj" />
+    <Project Path="tests/Scout.Section1.Checks/Scout.Section1.Checks.csproj" />
+    <Project Path="tests/Scout.Security.Checks/Scout.Security.Checks.csproj" />
+    <Project Path="tests/Scout.Semantic.Checks/Scout.Semantic.Checks.csproj" />
+    <Project Path="tests/Scout.Setup.Checks/Scout.Setup.Checks.csproj" />
+    <Project Path="tests/Scout.Setup.Ui.Checks/Scout.Setup.Ui.Checks.csproj" />
+    <Project Path="tests/Scout.Startup.Checks/Scout.Startup.Checks.csproj" />
+    <Project Path="tests/Scout.StartupRegistration.Checks/Scout.StartupRegistration.Checks.csproj" />
+    <Project Path="tests/Scout.Storage.Checks/Scout.Storage.Checks.csproj" />
+    <Project Path="tests/Scout.TextPlanning.Checks/Scout.TextPlanning.Checks.csproj" />
+    <Project Path="tests/Scout.Theme.Checks/Scout.Theme.Checks.csproj" />
+    <Project Path="tests/Scout.Timeline.Checks/Scout.Timeline.Checks.csproj" />
+    <Project Path="tests/Scout.UiData.Checks/Scout.UiData.Checks.csproj" />
+    <Project Path="tests/Scout.Updates.Checks/Scout.Updates.Checks.csproj" />
+    <Project Path="tests/Scout.Worker.Checks/Scout.Worker.Checks.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Scout.Maintenance/Scout.Maintenance.csproj" />
+    <Project Path="tools/Scout.Package/Scout.Package.csproj" />
+    <Project Path="tools/Scout.ReleaseChannel/Scout.ReleaseChannel.csproj" />
+  </Folder>
+</Solution>
