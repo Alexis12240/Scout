@@ -1,0 +1,212 @@
+using Microsoft.Data.Sqlite;
+
+namespace Scout.Core;
+
+// Schema ladder of index.sqlite.
+//
+// Existing databases carry no reliable user_version, so every step is detected
+// from the schema itself (object names, columns, trigger text), exactly as the
+// historical constructor did. The ladder adds two guarantees:
+//  - A database that is already current is opened without taking the write
+//    lock and without writing anything: the expected schema is compared first.
+//  - Every pending step runs in one IMMEDIATE transaction, so a crash can no
+//    longer leave an added column without its backfill (body_stamp used to be
+//    added and backfilled by two autocommit statements).
+// MetadataChangeLog keeps its own transactions (its owner opens them), and runs
+// after the main transaction, as it did before, only when its triggers differ.
+public sealed partial class IndexStore
+{
+    // The ladder, in the historical order. Each step is idempotent: IF NOT
+    // EXISTS objects, column additions guarded by the column list, and trigger
+    // upgrades guarded by their stored text.
+    static void ApplySchemaLadder(SqliteConnection db,SqliteTransaction tx)
+    {
+        CreateBaseSchema(db,tx);
+        UpgradeFtsUpdateTrigger(db,tx);
+        var columns=TableColumns(db,tx,"files");
+        // One-time migration preserves all content and semantic signatures from earlier releases.
+        if(!columns.Contains("body_stamp"))
+            Execute(db,tx,"ALTER TABLE files ADD COLUMN body_stamp INTEGER NOT NULL DEFAULT -1; UPDATE files SET body_stamp=stamp WHERE stamp>=0");
+        if(!columns.Contains("extension"))
+        {
+            db.CreateFunction<string,string>("scout_extension",name=>System.IO.Path.GetExtension(name).ToLowerInvariant());
+            Execute(db,tx,"ALTER TABLE files ADD COLUMN extension TEXT NOT NULL DEFAULT '' COLLATE NOCASE; UPDATE files SET extension=scout_extension(name)");
+        }
+        if(!columns.Contains("body_version"))
+            Execute(db,tx,"ALTER TABLE files ADD COLUMN body_version INTEGER NOT NULL DEFAULT 0");
+        if(!columns.Contains("content_epoch"))
+            Execute(db,tx,"ALTER TABLE files ADD COLUMN content_epoch INTEGER NOT NULL DEFAULT 0");
+        EnsureBodyMetadata(db,tx);
+        Execute(db,tx,"CREATE TABLE IF NOT EXISTS catalog_body_history(revision_id TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL,body_version INTEGER NOT NULL,content_epoch INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(revision_id,path))");
+        Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_extension ON files(extension COLLATE NOCASE,name)");
+        FileCatalog.CreateSchema(db,tx);
+        InitializeIntegrityRecovery(db,tx);
+        InitializeFolders(db,tx);
+        InitializeRepairAttempts(db,tx);
+        if(!TableColumns(db,tx,"catalog_extraction").Contains("media_json"))
+            Execute(db,tx,"ALTER TABLE catalog_extraction ADD COLUMN media_json TEXT NOT NULL DEFAULT '[]'");
+    }
+
+    static void CreateBaseSchema(SqliteConnection db,SqliteTransaction tx)
+        =>Execute(db,tx,"""
+            CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                name TEXT NOT NULL, root TEXT NOT NULL, stamp INTEGER NOT NULL, bytes INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(name, path, body, content='files', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+            CREATE INDEX IF NOT EXISTS files_pdf_text ON files(path COLLATE NOCASE) WHERE bytes>0 AND bytes<=2147483648 AND lower(substr(path,-4))='.pdf';
+            CREATE TRIGGER IF NOT EXISTS files_ai AFTER INSERT ON files BEGIN INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body); END;
+            CREATE TRIGGER IF NOT EXISTS files_ad AFTER DELETE ON files BEGIN INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body); END;
+            CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE OF name,path,body ON files BEGIN
+                INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body);
+                INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body); END;
+            """);
+
+    const string FtsUpdateScope="UPDATE OF name,path,body";
+
+    // Metadata-only migrations must not rewrite the entire FTS corpus/WAL.
+    // Upgrade the old broad UPDATE trigger before touching any legacy columns.
+    static void UpgradeFtsUpdateTrigger(SqliteConnection db,SqliteTransaction tx)
+    {
+        if(TriggerSql(db,tx,"files_au").Contains(FtsUpdateScope,StringComparison.OrdinalIgnoreCase))return;
+        Execute(db,tx,"""
+            DROP TRIGGER IF EXISTS files_au;
+            CREATE TRIGGER files_au AFTER UPDATE OF name,path,body ON files BEGIN
+                INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body);
+                INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body);
+            END;
+            """);
+    }
+
+    void MigrateSchema(SqliteConnection db)
+    {
+        // WAL cannot be enabled inside a transaction; it is a no-op once set.
+        if(!string.Equals(Scalar(db,null,"PRAGMA journal_mode") as string,"wal",StringComparison.OrdinalIgnoreCase))
+            Execute(db,null,"PRAGMA journal_mode=WAL");
+        var expected=ExpectedSchema.Value;
+        if(!expected.IsSatisfiedBy(SchemaSnapshot.Read(db,null)))
+        {
+            using(var tx=db.BeginTransaction())
+            {
+                ApplySchemaLadder(db,tx);
+                tx.Commit();
+            }
+            // These helpers open their own transactions; they compare trigger
+            // text first and change nothing when it already matches.
+            FileCatalog.MigrateChangeLog(db);
+        }
+        foldersAvailable=HasFolderSchema(db);
+    }
+
+    // The schema a fresh database receives, obtained by running the same ladder
+    // on a private in-memory database once per process. Comparing against it
+    // reproduces every step's own detection rule without a version number.
+    static readonly Lazy<SchemaSnapshot> ExpectedSchema=new(() =>
+    {
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=":memory:",Pooling=false}.ToString());
+        db.Open();
+        using(var tx=db.BeginTransaction())
+        {
+            ApplySchemaLadder(db,tx);
+            tx.Commit();
+        }
+        FileCatalog.MigrateChangeLog(db);
+        return SchemaSnapshot.Read(db,null);
+    });
+
+    sealed class SchemaSnapshot
+    {
+        // (type,name) -> sql; sql is empty for automatic indexes.
+        public required Dictionary<(string Type,string Name),string> Objects { get; init; }
+        public required Dictionary<string,HashSet<string>> Columns { get; init; }
+        public required bool SingletonRows { get; init; }
+
+        public static SchemaSnapshot Read(SqliteConnection db,SqliteTransaction? tx)
+        {
+            var objects=new Dictionary<(string Type,string Name),string>();
+            using(var c=db.CreateCommand())
+            {
+                c.Transaction=tx;
+                c.CommandText="SELECT type,name,coalesce(sql,'') FROM sqlite_master WHERE type IN ('table','index','trigger','view')";
+                using var rows=c.ExecuteReader();
+                while(rows.Read())objects[(rows.GetString(0),rows.GetString(1))]=rows.GetString(2);
+            }
+            // Automatic indexes and FTS shadow tables are created by SQLite with
+            // their owner, never by a ladder statement: they are not compared.
+            var virtualTables=objects.Where(o=>o.Key.Type=="table"&&o.Value.StartsWith("CREATE VIRTUAL TABLE",StringComparison.OrdinalIgnoreCase)).Select(o=>o.Key.Name).ToArray();
+            foreach(var key in objects.Keys.ToArray())
+                if(key.Name.StartsWith("sqlite_",StringComparison.Ordinal)||key.Type=="table"&&virtualTables.Any(v=>key.Name.StartsWith(v+"_",StringComparison.Ordinal)))
+                    objects.Remove(key);
+            var columns=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
+            foreach(var (type,name) in objects.Keys)
+                if(type=="table")columns[name]=TableColumns(db,tx,name);
+            bool singletons=objects.ContainsKey(("table","catalog_metadata_generation"))&&objects.ContainsKey(("table","catalog_schema"))&&objects.ContainsKey(("table","catalog_move_generation"))
+                &&Convert.ToInt64(Scalar(db,tx,"SELECT (SELECT count(*) FROM catalog_metadata_generation WHERE singleton=1)+(SELECT count(*) FROM catalog_schema WHERE version=1)+(SELECT count(*) FROM catalog_move_generation WHERE singleton=1)"))==3;
+            return new(){Objects=objects,Columns=columns,SingletonRows=singletons};
+        }
+
+        // True when running the ladder on `actual` would change nothing:
+        //  - every object exists by name (the ladder creates them IF NOT EXISTS);
+        //  - every expected column exists (column steps are guarded by name);
+        //  - the guarded trigger upgrades see their marker text, using the same
+        //    test as the step itself;
+        //  - MetadataChangeLog triggers have the exact text it compares against;
+        //  - the singleton rows that the schema seeds with INSERT OR IGNORE exist.
+        public bool IsSatisfiedBy(SchemaSnapshot actual)
+        {
+            foreach(var (key,sql) in Objects)
+            {
+                if(!actual.Objects.TryGetValue(key,out var present))return false;
+                if(key.Type=="trigger"&&ChangeLogTriggers.Contains(key.Name)&&!string.Equals(present,sql,StringComparison.Ordinal))return false;
+            }
+            foreach(var (table,expected) in Columns)
+                if(!actual.Columns.TryGetValue(table,out var present)||!present.IsSupersetOf(expected))return false;
+            if(!actual.Objects[("trigger","files_au")].Contains(FtsUpdateScope,StringComparison.OrdinalIgnoreCase))return false;
+            if(!actual.Objects[("trigger","files_body_metadata_ai")].Contains(BodyWhitespace,StringComparison.Ordinal))return false;
+            return actual.SingletonRows;
+        }
+    }
+
+    // Triggers that MetadataChangeLog replaces whenever their text differs.
+    static readonly HashSet<string> ChangeLogTriggers=new(StringComparer.Ordinal)
+    {
+        "catalog_metadata_insert","catalog_metadata_update","catalog_metadata_delete",
+        "catalog_metadata_location_INSERT","catalog_metadata_location_UPDATE","catalog_metadata_location_DELETE",
+        "catalog_metadata_instance_update"
+    };
+
+    static HashSet<string> TableColumns(SqliteConnection db,SqliteTransaction? tx,string table)
+    {
+        var columns=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        c.CommandText="SELECT name FROM pragma_table_info($table)";
+        c.Parameters.AddWithValue("$table",table);
+        using var rows=c.ExecuteReader();
+        while(rows.Read())columns.Add(rows.GetString(0));
+        return columns;
+    }
+
+    static string TriggerSql(SqliteConnection db,SqliteTransaction? tx,string name)
+    {
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        c.CommandText="SELECT sql FROM sqlite_master WHERE type='trigger' AND name=$name";
+        c.Parameters.AddWithValue("$name",name);
+        return c.ExecuteScalar() as string??"";
+    }
+
+    static void Execute(SqliteConnection db,SqliteTransaction? tx,string sql)
+    {
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        c.CommandText=sql;
+        c.ExecuteNonQuery();
+    }
+
+    static object? Scalar(SqliteConnection db,SqliteTransaction? tx,string sql)
+    {
+        using var c=db.CreateCommand();
+        c.Transaction=tx;
+        c.CommandText=sql;
+        return c.ExecuteScalar();
+    }
+}

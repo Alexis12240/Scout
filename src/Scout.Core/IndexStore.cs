@@ -80,67 +80,8 @@ public sealed partial class IndexStore
         if(!readOnly)Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(database))!);
         connectionString = new SqliteConnectionStringBuilder { DataSource = database, ForeignKeys = true, DefaultTimeout = 10, Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate }.ToString();
         if(readOnly){using var existing=Open();foldersAvailable=HasFolderSchema(existing);return;}
-        using var db = Open();
-        using var command = db.CreateCommand();
-        command.CommandText = """
-            PRAGMA journal_mode=WAL;
-            CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                name TEXT NOT NULL, root TEXT NOT NULL, stamp INTEGER NOT NULL, bytes INTEGER NOT NULL, body TEXT NOT NULL);
-            CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(name, path, body, content='files', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
-            CREATE INDEX IF NOT EXISTS files_pdf_text ON files(path COLLATE NOCASE) WHERE bytes>0 AND bytes<=2147483648 AND lower(substr(path,-4))='.pdf';
-            CREATE TRIGGER IF NOT EXISTS files_ai AFTER INSERT ON files BEGIN INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body); END;
-            CREATE TRIGGER IF NOT EXISTS files_ad AFTER DELETE ON files BEGIN INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body); END;
-            CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE OF name,path,body ON files BEGIN
-                INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body);
-                INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body); END;
-            """;
-        command.ExecuteNonQuery();
-        // Metadata-only migrations must not rewrite the entire FTS corpus/WAL.
-        // Upgrade the old broad UPDATE trigger before touching any legacy columns.
-        using(var trigger=db.CreateCommand())
-        {
-            trigger.CommandText="SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_au'";
-            var definition=trigger.ExecuteScalar() as string??"";
-            if(!definition.Contains("UPDATE OF name,path,body",StringComparison.OrdinalIgnoreCase))
-            {
-                using var transaction=db.BeginTransaction();using var upgrade=db.CreateCommand();upgrade.Transaction=transaction;
-                upgrade.CommandText="""
-                    DROP TRIGGER IF EXISTS files_au;
-                    CREATE TRIGGER files_au AFTER UPDATE OF name,path,body ON files BEGIN
-                        INSERT INTO search(search,rowid,name,path,body) VALUES('delete',old.id,old.name,old.path,old.body);
-                        INSERT INTO search(rowid,name,path,body) VALUES(new.id,new.name,new.path,new.body);
-                    END;
-                    """;
-                upgrade.ExecuteNonQuery();transaction.Commit();
-            }
-        }
-        // One-time migration preserves all content and semantic signatures from earlier releases.
-        bool hasBodyStamp=false;
-        using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(files)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="body_stamp")hasBodyStamp=true;}
-        if(!hasBodyStamp){using var migration=db.CreateCommand();migration.CommandText="ALTER TABLE files ADD COLUMN body_stamp INTEGER NOT NULL DEFAULT -1; UPDATE files SET body_stamp=stamp WHERE stamp>=0";migration.ExecuteNonQuery();}
-        bool hasExtension=false;
-        using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(files)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="extension")hasExtension=true;}
-        if(!hasExtension)
-        {
-            db.CreateFunction<string,string>("scout_extension",name=>System.IO.Path.GetExtension(name).ToLowerInvariant());
-            using var transaction=db.BeginTransaction();using var migration=db.CreateCommand();migration.Transaction=transaction;
-            migration.CommandText="ALTER TABLE files ADD COLUMN extension TEXT NOT NULL DEFAULT '' COLLATE NOCASE; UPDATE files SET extension=scout_extension(name)";migration.ExecuteNonQuery();transaction.Commit();
-        }
-        bool hasBodyVersion=false;
-        using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(files)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="body_version")hasBodyVersion=true;}
-        if(!hasBodyVersion){using var migration=db.CreateCommand();migration.CommandText="ALTER TABLE files ADD COLUMN body_version INTEGER NOT NULL DEFAULT 0";migration.ExecuteNonQuery();}
-        bool hasEpoch=false;
-        using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(files)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="content_epoch")hasEpoch=true;}
-        if(!hasEpoch){using var migration=db.CreateCommand();migration.CommandText="ALTER TABLE files ADD COLUMN content_epoch INTEGER NOT NULL DEFAULT 0";migration.ExecuteNonQuery();}
-        EnsureBodyMetadata(db);
-        using(var history=db.CreateCommand()){history.CommandText="CREATE TABLE IF NOT EXISTS catalog_body_history(revision_id TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL,body_version INTEGER NOT NULL,content_epoch INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(revision_id,path))";history.ExecuteNonQuery();}
-        using(var index=db.CreateCommand()){index.CommandText="CREATE INDEX IF NOT EXISTS files_extension ON files(extension COLLATE NOCASE,name)";index.ExecuteNonQuery();}
-        FileCatalog.Migrate(db);InitializeIntegrityRecovery(db);InitializeFolders(db);
-        InitializeRepairAttempts(db);
-        bool hasMedia=false;
-        using(var columns=db.CreateCommand()){columns.CommandText="PRAGMA table_info(catalog_extraction)";using var rows=columns.ExecuteReader();while(rows.Read())if(rows.GetString(1)=="media_json")hasMedia=true;}
-        if(!hasMedia){using var migration=db.CreateCommand();migration.CommandText="ALTER TABLE catalog_extraction ADD COLUMN media_json TEXT NOT NULL DEFAULT '[]'";migration.ExecuteNonQuery();}
-
+        using var db=Open();
+        MigrateSchema(db);
     }
     SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); return db; }
     public IReadOnlyList<CatalogEntry> CatalogEntries()

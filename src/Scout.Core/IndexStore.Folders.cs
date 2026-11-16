@@ -6,9 +6,10 @@ public sealed partial class IndexStore
     bool foldersAvailable;
     static bool HasFolderSchema(SqliteConnection db)
     {using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('catalog_folders','folder_search','catalog_folder_coverage')";return Convert.ToInt64(c.ExecuteScalar())==3;}
-    void InitializeFolders(SqliteConnection db)
+    // Runs inside the schema ladder's transaction (IndexStore.Schema.cs).
+    static void InitializeFolders(SqliteConnection db,SqliteTransaction tx)
     {
-        using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="""
+        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="""
             CREATE TABLE IF NOT EXISTS catalog_folders(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL,root TEXT NOT NULL,stamp INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS catalog_folders_root ON catalog_folders(root,path);
             CREATE TABLE IF NOT EXISTS catalog_folder_coverage(root TEXT PRIMARY KEY COLLATE NOCASE,complete INTEGER NOT NULL);
@@ -18,7 +19,7 @@ public sealed partial class IndexStore
             CREATE TRIGGER IF NOT EXISTS folders_au AFTER UPDATE OF name,path ON catalog_folders BEGIN
                 INSERT INTO folder_search(folder_search,rowid,name,path) VALUES('delete',old.id,old.name,old.path);
                 INSERT INTO folder_search(rowid,name,path) VALUES(new.id,new.name,new.path); END;
-            """;c.ExecuteNonQuery();tx.Commit();foldersAvailable=true;
+            """;c.ExecuteNonQuery();
     }
     public bool CanAccessDirectory(string path)
     {

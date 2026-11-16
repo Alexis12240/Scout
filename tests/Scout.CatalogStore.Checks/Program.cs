@@ -19,6 +19,18 @@ void Check(bool condition, string name)
     Console.WriteLine("PASS " + name);
 }
 
+// A database written by another build (copied into a fresh fixture) must be
+// recognised as current: reopening it writes nothing.
+int reopenIndex = Array.IndexOf(args, "--reopen");
+if (reopenIndex >= 0)
+{
+    using var fixture = new Fixture();
+    File.Copy(args[reopenIndex + 1], fixture.Database);
+    SchemaChecks.ReopenWritesNothing(fixture, Check, "supplied database");
+    return;
+}
+
 await BatchChecks.RunAsync(Check);
 await PruneChecks.RunAsync(Check);
+await SchemaChecks.RunAsync(Check);
 Console.WriteLine($"{checks} catalog store checks passed.");

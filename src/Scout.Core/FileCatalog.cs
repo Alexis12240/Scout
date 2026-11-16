@@ -7,9 +7,11 @@ public sealed record CatalogEntry(string Path, string FileId, string RevisionId,
 // Additive sidecar in the existing database. Legacy search remains the published view.
 internal static class FileCatalog
 {
-    public static void Migrate(SqliteConnection db)
+    // Runs inside the schema ladder's transaction (IndexStore.Schema.cs).
+    public static void CreateSchema(SqliteConnection db, SqliteTransaction tx)
     {
         using var command = db.CreateCommand();
+        command.Transaction = tx;
         command.CommandText = """
             CREATE TABLE IF NOT EXISTS catalog_metadata_generation(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
             INSERT OR IGNORE INTO catalog_metadata_generation VALUES(1,lower(hex(randomblob(16))),0);
@@ -68,7 +70,14 @@ internal static class FileCatalog
             CREATE TABLE IF NOT EXISTS catalog_extraction(path TEXT PRIMARY KEY COLLATE NOCASE, stamp INTEGER NOT NULL, bytes INTEGER NOT NULL, body_version INTEGER NOT NULL,
                 profile TEXT NOT NULL, coverage TEXT NOT NULL, reason TEXT NOT NULL, units_json TEXT NOT NULL);
             """;
-        command.ExecuteNonQuery();MetadataChangeLog.Initialize(db,true);MetadataChangeLog.EnsureCatalogRelations(db);
+        command.ExecuteNonQuery();
+    }
+
+    // MetadataChangeLog opens its own transactions, so it runs after the ladder.
+    public static void MigrateChangeLog(SqliteConnection db)
+    {
+        MetadataChangeLog.Initialize(db, true);
+        MetadataChangeLog.EnsureCatalogRelations(db);
     }
 
     static SqliteCommand Command(SqliteConnection db, SqliteTransaction tx, string sql, params (string, object?)[] args)
