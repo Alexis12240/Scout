@@ -101,11 +101,9 @@ public partial class MainWindow
             AttachPageScrollers(child);
         }
     }
-    bool hotkeyCapture;
     void SetHotkeyCapture(bool capturing)
     {
-        if(source is null||hotkeyCapture==capturing)return;hotkeyCapture=capturing;
-        if(capturing){Native.UnregisterHotKey(source.Handle,1);foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);StopKeyBridge();StopLocalWindowsKey();}
-        else{hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
+        if(capturing){if(hotkeys.SuspendForCapture()){StopKeyBridge();StopLocalWindowsKey();}}
+        else if(hotkeys.ResumeAfterCapture(settings.HotkeyModifiers,settings.HotkeyKey)){RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
     }
 }

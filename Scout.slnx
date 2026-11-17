@@ -39,6 +39,7 @@
     <Project Path="tests/Scout.KeyBridge.Checks/Scout.KeyBridge.Checks.csproj" />
     <Project Path="tests/Scout.KeyBridge.LauncherFixture/Scout.KeyBridge.LauncherFixture.csproj" />
     <Project Path="tests/Scout.Layout.Checks/Scout.Layout.Checks.csproj" />
+    <Project Path="tests/Scout.LauncherState.Checks/Scout.LauncherState.Checks.csproj" />
     <Project Path="tests/Scout.Llama.Checks/Scout.Llama.Checks.csproj" />
     <Project Path="tests/Scout.Localization.Checks/Scout.Localization.Checks.csproj" />
     <Project Path="tests/Scout.Maintenance.Checks/Scout.Maintenance.Checks.csproj" />

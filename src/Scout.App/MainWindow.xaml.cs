@@ -50,7 +50,7 @@ public partial class MainWindow : Window
     long searchRevision;
     string lastQueryKey="";
     bool userSelectedResult;
-    bool exiting,indexingBusy,paused,hotkeyAvailable=true,webVisible;
+    bool exiting,indexingBusy,paused,webVisible;
     int dirty,indexCount;
     DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow;
     HwndSource? source;
@@ -92,9 +92,9 @@ public partial class MainWindow : Window
         };
         SourceInitialized+=(_,_)=>
         {
-            source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);
+            source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);hotkeys.Attach(new WindowHotkeyRegistrar(source.Handle));
             if(ManualInitialization){ApplyAppearance();ApplyBackdrop();return;}
-            hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();UpdateStatus();
+            hotkeys.RegisterPrimary(settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();UpdateStatus();
             ApplyAppearance();ApplyBackdrop();
         };
         Loaded+=async(_,_)=>
@@ -124,7 +124,7 @@ public partial class MainWindow : Window
         if(webVisible)ReturnToLauncher();if(previewOpen)ClosePreview();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();QueryBox.SelectAll();
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&favoriteKeys.TryGetValue(wParam.ToInt32(),out var favorite)){ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==1){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -158,7 +158,7 @@ public partial class MainWindow : Window
             catch(Exception error){changeJournalError="Cierre del diario incompleto; se reconciliará al iniciar: "+error.Message;}
             changeJournal=null;
         }
-        if(source is not null){foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);Native.UnregisterHotKey(source.Handle,1);source.RemoveHook(Hook);}
+        hotkeys.Release();source?.RemoveHook(Hook);
         trayMenu?.Dismiss();scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();browser?.Dispose();
         // An integration host owns its dispatcher; the ordinary app owns shutdown.
         if(!App.SuppressAutomaticStartup)Application.Current.Shutdown();
@@ -430,7 +430,7 @@ public partial class MainWindow : Window
         if(Status is null)return;UpdateProgressChip();
         Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Show()+"\n"+NtfsRuntimeSummary();
         // Routine background work belongs in Estado; keep the search surface stable.
-        Status.Text=queryBusy ? UiText.Get(UiStrings.FooterSearching) : webVisible ? UiText.Get(UiStrings.FooterWeb) : paused ? UiText.Get(UiStrings.FooterPaused) : !indexReady ? UiText.Get(UiStrings.FooterPreparing) : UiText.Get(UiStrings.FooterCount,indexCount,windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : UiText.Get(UiStrings.FooterShortcutBusy));
+        Status.Text=queryBusy ? UiText.Get(UiStrings.FooterSearching) : webVisible ? UiText.Get(UiStrings.FooterWeb) : paused ? UiText.Get(UiStrings.FooterPaused) : !indexReady ? UiText.Get(UiStrings.FooterPreparing) : UiText.Get(UiStrings.FooterCount,indexCount,windowsKey is not null||hotkeys.PrimaryAvailable ? PrimaryShortcut : UiText.Get(UiStrings.FooterShortcutBusy));
         if(indexReady&&!indexingBusy&&!semanticBusy&&!queryBusy&&(ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted))
             Status.Text+=" · "+UiText.Get(UiStrings.FooterNtfsPending);
     }

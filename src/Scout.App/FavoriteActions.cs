@@ -6,14 +6,13 @@ using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
-    readonly Dictionary<int,Favorite> favoriteKeys=new();
+    readonly HotkeyRegistrations hotkeys=new();
+    bool hotkeyCapture=>hotkeys.Capturing;
     bool RegisterFavoriteKeys(List<Favorite> next)
     {
-        if(source is null)return false;
-        var old=favoriteKeys.Values.ToList();foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);favoriteKeys.Clear();
-        bool Register(IEnumerable<Favorite> values){int id=100;foreach(var f in values.Where(f=>f.Key!=0)){if(f.Key==settings.HotkeyKey&&f.Modifiers==settings.HotkeyModifiers)return false;if(!Native.RegisterHotKey(source.Handle,id,0x4000|f.Modifiers,f.Key))return false;favoriteKeys[id++]=f;}return true;}
-        if(Register(next))return true;
-        foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);favoriteKeys.Clear();Register(old);Notify(UiText.Get(UiStrings.ShortcutUsePreviousFavorites));return false;
+        var result=hotkeys.ReplaceFavorites(next,settings.HotkeyModifiers,settings.HotkeyKey);
+        if(result==FavoriteKeysResult.RestoredPrevious)Notify(UiText.Get(UiStrings.ShortcutUsePreviousFavorites));
+        return result==FavoriteKeysResult.Applied;
     }
     bool CommitFavorites(List<Favorite> next)
     {
@@ -51,5 +50,10 @@ public partial class MainWindow
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         if(favorite.Target.StartsWith("cmd:")&&!CommandCatalog.All.Any(c=>"cmd:"+c.Id==favorite.Target)){ShowScout();Notify(UiText.Get(UiStrings.FavoriteCommandUnavailable));return;}
         await ExecuteItem(FavoriteItem(favorite));
+    }
+    sealed class WindowHotkeyRegistrar(IntPtr window):IHotkeyRegistrar
+    {
+        public bool Register(int id,uint modifiers,uint key)=>Native.RegisterHotKey(window,id,modifiers,key);
+        public void Unregister(int id)=>Native.UnregisterHotKey(window,id);
     }
 }

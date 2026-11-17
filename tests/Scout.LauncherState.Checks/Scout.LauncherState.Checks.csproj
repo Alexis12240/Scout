@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Window-free checks for the state MainWindow delegates to. Plain net10.0 on purpose:
+       a linked file that starts depending on WPF stops compiling here. -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Scout.App/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
+  </ItemGroup>
+</Project>

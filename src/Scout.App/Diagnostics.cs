@@ -98,7 +98,7 @@ public partial class MainWindow
     string ShortcutReport()
     {
         var fallback=Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
-        var state=hotkeyAvailable?UiText.Get(UiStrings.Active):UiText.Get(UiStrings.UnavailableLowercase);
+        var state=hotkeys.PrimaryAvailable?UiText.Get(UiStrings.Active):UiText.Get(UiStrings.UnavailableLowercase);
         if(keyBridgeActive)return UiText.Get(UiStrings.ShortcutBridge,fallback,state)+"\n"+KeyBridgeHealthReport;
         return windowsKey?.IsRunning==true?UiText.Get(UiStrings.PrimaryWindowsDedicatedThread,fallback,state,windowsKey.Report):UiText.Get(UiStrings.PrimaryWindowsKeyAlone,fallback,state);
     }

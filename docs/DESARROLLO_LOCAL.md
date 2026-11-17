@@ -137,10 +137,10 @@ La tabla `$SuiteRules` de `tools/Run-ScoutChecks.ps1` recoge las excepciones;
 cualquier suite nueva en `tests/<Nombre>/<Nombre>.csproj` se descubre sola y se
 ejecuta sin argumentos.
 
-**Se ejecutan por defecto (58)**: Actions, Backend, Batch, Cache, Calculator,
+**Se ejecutan por defecto (59)**: Actions, Backend, Batch, Cache, Calculator,
 Catalog, Changes, Checks, Core01, Device, Distribution, DocumentInspection,
 Documents, Engine, Extraction, Filters, Hash, Health, Hybrid, IconCache,
-Identity (`--require-rust`), Index, Jobs, Llama (fixtures), Localization, Maintenance, Media,
+Identity (`--require-rust`), Index, Jobs, LauncherState (estado de MainWindow sin ventana), Llama (fixtures), Localization, Maintenance, Media,
 MediaExecution, MediaIsolation, MediaPlanning, Metadata, Native, NativePriority,
 Navigation (shell WPF sin mostrar ventanas), Observability, Orchestration,
 Pdf.Content, PdfProcessor, PdfTextCoordinator,
