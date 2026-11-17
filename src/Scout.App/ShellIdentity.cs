@@ -80,8 +80,10 @@ public partial class MainWindow
             foreach(var root in roots.Where(Directory.Exists))
             foreach(var shortcut in Directory.EnumerateFiles(root,"*.lnk"))
             {
-                string target=ShortcutMetadata.Read(shortcut).Target;
                 var installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe");
+                // A Scout shortcut without a target is listed in Start but does not open; point it at the installed Scout.
+                if(ShortcutRepair.Repair(shortcut,installed))changed++;
+                string target=ShortcutMetadata.Read(shortcut).Target;
                 if(!target.Equals(Environment.ProcessPath,StringComparison.OrdinalIgnoreCase)&&!target.Equals(installed,StringComparison.OrdinalIgnoreCase))continue;
                 object? shell=null,link=null;
                 try
