@@ -16,7 +16,7 @@ public sealed class ResumableFileHashStore
     public ResumableFileHashStore(string database)
     {
         database=Path.GetFullPath(database);Directory.CreateDirectory(Path.GetDirectoryName(database)!);
-        connection=new SqliteConnectionStringBuilder{DataSource=database,Pooling=false}.ToString();
+        connection=new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=10}.ToString();
         using var db=Open();using var c=db.CreateCommand();c.CommandText="""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS file_hash_checkpoint(
@@ -24,10 +24,19 @@ public sealed class ResumableFileHashStore
               offset INTEGER NOT NULL,state BLOB NOT NULL,hash TEXT,generation INTEGER NOT NULL,updated INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS file_hash_pending ON file_hash_checkpoint(updated,key) WHERE hash IS NULL;
             CREATE INDEX IF NOT EXISTS file_hash_order ON file_hash_checkpoint(updated,key);
+            CREATE INDEX IF NOT EXISTS file_hash_path ON file_hash_checkpoint(path);
             CREATE TABLE IF NOT EXISTS file_hash_publication(key TEXT PRIMARY KEY,revision TEXT NOT NULL,hash TEXT NOT NULL);
             """;c.ExecuteNonQuery();
     }
-    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
+    SqliteConnection Open()
+    {
+        var db=new SqliteConnection(connection);
+        db.Open();
+        using var c=db.CreateCommand();
+        c.CommandText="PRAGMA synchronous=NORMAL;";
+        c.ExecuteNonQuery();
+        return db;
+    }
     public PendingFileHash? NextPending()
     {
         using var db=Open();using var c=db.CreateCommand();

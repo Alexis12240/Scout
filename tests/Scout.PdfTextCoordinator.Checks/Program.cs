@@ -62,6 +62,14 @@ try
         reader.Read=null;await owner.ExtractAsync(failed.Doc,2);
         Check(pages.Progress(failed.Doc).Completed==3,"explicit retry can finish an interrupted PDF without losing pages");
     }
+    {
+        var invalid=await Fixture("invalid-data");
+        var badData=new Reader{Read=(_,_)=>throw new InvalidDataException("corrupt stream")};
+        await using var owner=new PdfTextCoordinator(invalid.Store,badData);
+        await Reject<InvalidDataException>(owner.ExtractAsync(invalid.Doc,1),"InvalidDataException propagates from PDF text batch");
+        var pages=new PdfPageTextStore(invalid.Store.PdfTextPath);
+        Check(pages.Next([invalid.Doc]) is null,"InvalidDataException records durable retry backoff without hot-looping");
+    }
 
     var stale=await Fixture("stale");entered=Signal();release=Signal();slow=new Reader{Read=async(r,_)=>{entered.TrySetResult();await release.Task;return Batch(r);}};
     await using(var owner=new PdfTextCoordinator(stale.Store,slow))

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Scout.Calculator.Checks")]
+
 namespace Scout.Core;
 
 public enum QuickCalculationStatus { NotExpression, Success, Incomplete, Invalid }
@@ -21,21 +23,60 @@ public static class QuickCalculator
 {
     public const int MaximumCharacters=512,MaximumDepth=32,MaximumOperations=256;
     static readonly HashSet<string> Names=new(StringComparer.OrdinalIgnoreCase){"pi","e","sqrt","abs","round","floor","ceil","ln","log"};
-    static readonly Regex Date=new(@"^\s*(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}/\d{1,2}/\d{4})\s*$",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(25));
-    public static QuickCalculation Evaluate(string? query)
+    static readonly Regex Date = new(
+        @"^\s*(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        TimeSpan.FromMilliseconds(25));
+
+    public static QuickCalculation Evaluate(string? query) => Evaluate(query, Date);
+
+    internal static QuickCalculation Evaluate(string? query, Regex datePattern)
     {
-        string input=query?.Trim()??"";bool explicitRequest=input.StartsWith('=');
-        string expression=explicitRequest?input[1..].Trim():input;
-        if(!explicitRequest&&!LooksLikeExpression(expression))return new(QuickCalculationStatus.NotExpression,expression);
-        if(expression.Length>MaximumCharacters)return new(QuickCalculationStatus.Invalid,expression[..MaximumCharacters],ErrorCode:QuickCalculationError.LimitExceeded);
-        if(expression.Length==0)return new(QuickCalculationStatus.Incomplete,expression);
-        try{return new(QuickCalculationStatus.Success,expression,new Parser(expression).Parse());}
-        catch(ParseFailure failure){return new(failure.Incomplete?QuickCalculationStatus.Incomplete:QuickCalculationStatus.Invalid,expression,ErrorCode:failure.Error);}
+        string input = query?.Trim() ?? "";
+        bool explicitRequest = input.StartsWith('=');
+        string expression = explicitRequest ? input[1..].Trim() : input;
+        if (!explicitRequest && !LooksLikeExpression(expression, datePattern))
+        {
+            return new(QuickCalculationStatus.NotExpression, expression);
+        }
+        if (expression.Length > MaximumCharacters)
+        {
+            return new(QuickCalculationStatus.Invalid, expression[..MaximumCharacters], ErrorCode: QuickCalculationError.LimitExceeded);
+        }
+        if (expression.Length == 0)
+        {
+            return new(QuickCalculationStatus.Incomplete, expression);
+        }
+
+        try
+        {
+            return new(QuickCalculationStatus.Success, expression, new Parser(expression).Parse());
+        }
+        catch (ParseFailure failure)
+        {
+            return new(failure.Incomplete ? QuickCalculationStatus.Incomplete : QuickCalculationStatus.Invalid, expression, ErrorCode: failure.Error);
+        }
     }
-    static bool LooksLikeExpression(string input)
+
+    static bool LooksLikeExpression(string input, Regex datePattern)
     {
         // Do not parse IDs, paths, dates or a lone number as a calculator query.
-        if(input.Length==0||input.Length>MaximumCharacters||Date.IsMatch(input))return false;
+        if (input.Length == 0 || input.Length > MaximumCharacters)
+        {
+            return false;
+        }
+        try
+        {
+            if (datePattern.IsMatch(input))
+            {
+                return false;
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // Conservative fallback: a regex timeout never promotes text into an arithmetic calculation.
+            return false;
+        }
         bool operation=false,function=false,constant=false,number=false;
         for(int i=0;i<input.Length;i++)
         {

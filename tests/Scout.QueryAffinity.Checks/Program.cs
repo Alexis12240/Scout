@@ -56,6 +56,11 @@ try
     clock.Advance(TimeSpan.FromDays(76));Check(affinity.Prune()==1&&affinity.Count==0,"expired query preferences are removed by explicit retention maintenance");
     for(int i=0;i<12;i++){clock.Advance(TimeSpan.FromSeconds(1));affinity.RecordSelection("bounded",index,paths[i],true);}
     Check(affinity.Count==8,"one query retains at most eight associations");
+    var batchTargets=index.CaptureAffinityTargets([paths[4],paths[6],Path.Combine(root,"missing.txt"),paths[6]],default);
+    Check(batchTargets.Count==2&&batchTargets.ContainsKey(paths[4])&&batchTargets.ContainsKey(paths[6]),"batch CaptureAffinityTargets resolves multiple valid paths in one call and omits missing paths");
+    var batchHits=new[]{H(0),H(1),H(2),H(3),H(6),H(8)};
+    var batchReordered=affinity.Reorder("bounded",index,batchHits);
+    Check(batchReordered.Select(h=>h.Path).ToList().FindIndex(p=>p==paths[6])<4,"Reorder uses batch affinity targets to promote multiple bound results");
     affinity.Clear();var limited=new QueryAffinityStore(database,clock,4);
     for(int i=0;i<8;i++){clock.Advance(TimeSpan.FromSeconds(1));limited.RecordSelection("query "+i,index,paths[i],true);}
     Check(limited.Count==4,"global retention limits private history across distinct queries");

@@ -40,6 +40,26 @@ static class PagingAndOrdering
             check((await fair.ContinueAsync()).Document?.Path==b,"new PDF receives the following turn without starving existing partial work");
         }
 
+        // A multi-batch PDF (> 20 pages) must not advance the continuation cursor past itself
+        // after the first 20-page turn; it finishes before moving to the next PDF.
+        string longRoot=Path.Combine(temporary,"long-pdf");Directory.CreateDirectory(longRoot);
+        string longA=Path.Combine(longRoot,"a-long.pdf"),longB=Path.Combine(longRoot,"b-next.pdf");
+        File.WriteAllBytes(longA,new byte[16]);File.WriteAllBytes(longB,new byte[16]);
+        var longStore=new IndexStore(Path.Combine(longRoot,"index.sqlite"));longStore.ConfigureAccess([longRoot]);
+        await longStore.UpdatePathsAsync([longA,longB],[longRoot]);
+        var longReader=new MultiPageReader(45);
+        await using(var longCoordinator=new PdfTextCoordinator(longStore,longReader))
+        {
+            var r1=await longCoordinator.ContinueAsync();
+            var r2=await longCoordinator.ContinueAsync();
+            var r3=await longCoordinator.ContinueAsync();
+            var r4=await longCoordinator.ContinueAsync();
+            check(r1.Document?.Path==longA&&r1.Progress==new PdfTextProgress(20,45)
+                &&r2.Document?.Path==longA&&r2.Progress==new PdfTextProgress(40,45)
+                &&r3.Document?.Path==longA&&r3.Progress==new PdfTextProgress(45,45)
+                &&r4.Document?.Path==longB,"long PDF completes all 45 pages across 20-page batches before cursor advances to next PDF");
+        }
+
         string orderedRoot=Path.Combine(temporary,"ordering");Directory.CreateDirectory(orderedRoot);
         string path=Path.Combine(orderedRoot,"source.pdf");File.WriteAllBytes(path,new byte[16]);
         var orderedStore=new IndexStore(Path.Combine(orderedRoot,"index.sqlite"));
@@ -78,5 +98,15 @@ static class PagingAndOrdering
         public int Calls;
         public Task<PdfTextBatch> ReadAsync(PdfPageTextWorker.Request request,CancellationToken token)
         {token.ThrowIfCancellationRequested();Calls++;return Task.FromResult(new PdfTextBatch(1,[new(1,"confirmed")]));}
+    }
+    sealed class MultiPageReader(int total):IPdfTextBatchReader
+    {
+        public Task<PdfTextBatch> ReadAsync(PdfPageTextWorker.Request request,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            int docTotal=request.Path.EndsWith("b-next.pdf",StringComparison.OrdinalIgnoreCase)?1:total;
+            int take=Math.Min(request.Count,docTotal-request.FirstPage+1);
+            return Task.FromResult(new PdfTextBatch(docTotal,Enumerable.Range(request.FirstPage,take).Select(p=>new PdfTextPage(p,"page "+p)).ToArray()));
+        }
     }
 }

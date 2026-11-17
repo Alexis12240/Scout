@@ -34,6 +34,10 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
         {
             string source="media-planning/"+Guid.NewGuid().ToString("N");
             await Task.Run(()=>jobs.RearmImageDimensionRetries(definition.Profile),token).ConfigureAwait(false);
+            var options=definition.CopyOptions();
+            string transcriptsPath=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
+            PdfPageTextStore? pdfPages=null;
+            TranscriptStore? transcriptWindows=null;
             int documents=0,current=0,empty=0,unavailable=0;string after="";var planned=new List<string>();
             while(true)
             {
@@ -42,27 +46,61 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                 using(var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"media.plan",token,BackendWorkKind.Discovery).ConfigureAwait(false))
                 {
                     page=await Task.Run(()=>store.MediaPlanningPage(after,definition.DocumentsOnly,token:token),token).ConfigureAwait(false);
-                    if(page.Count==0)break;
                 }
-                foreach(var doc in page)
+                if(page.Count==0)break;
+                // Acquire one shared turn and batch CurrentPaths per 128-item page
+                // (matching TextWorkPlanner) instead of 128 route writes per page.
+                using(var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"media.sources",token,BackendWorkKind.Discovery).ConfigureAwait(false))
                 {
-                    using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"media.source",token,BackendWorkKind.Discovery).ConfigureAwait(false);
                     await Task.Run(()=>
                     {
                         token.ThrowIfCancellationRequested();
-                        if(!store.IsMediaCurrent(doc)){unavailable++;return;}
-                        if(doc.Bytes==0)
-                        {if(jobs.ExcludeEmpty(doc,definition.Profile,()=>store.IsMediaCurrent(doc)))empty++;else unavailable++;return;}
-                        DerivedMediaRelocation.Relocate(store,mediaDatabase,[doc],token);
-                        if(!store.IsMediaCurrent(doc)){unavailable++;return;}
-                        LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,definition.CopyOptions(),()=>store.IsMediaCurrent(doc),token);
-                        documents++;
-                        if(sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract))
+                        DerivedMediaRelocation.Relocate(store,mediaDatabase,page,token);
+                        var eligible=new List<IndexedDocument>(page.Count);
+                        foreach(var doc in page)
                         {
-                            jobs.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
-                            DerivedWorkSession.ReconcilePublished(store,doc,definition.WorkProfile(doc),graph);current++;
+                            token.ThrowIfCancellationRequested();
+                            if(!store.IsMediaCurrent(doc))
+                            {
+                                unavailable++;
+                                continue;
+                            }
+                            if(doc.Bytes==0)
+                            {
+                                if(jobs.ExcludeEmpty(doc,definition.Profile,()=>store.IsMediaCurrent(doc)))empty++;
+                                else unavailable++;
+                                continue;
+                            }
+                            if(pdfPages is null&&options.PdfSelectiveOcrEnabled&&File.Exists(store.PdfTextPath))
+                            {
+                                pdfPages=new PdfPageTextStore(store.PdfTextPath);
+                            }
+                            if(transcriptWindows is null&&MediaTimelineProcessor.SpeechContract(options) is not null&&File.Exists(transcriptsPath))
+                            {
+                                transcriptWindows=new TranscriptStore(transcriptsPath,store.Health);
+                            }
+                            LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,options,()=>store.IsMediaCurrent(doc),pdfPages,transcriptWindows,token);
+                            eligible.Add(doc);
                         }
-                        else planned.Add(DerivedWorkSession.Prepare(store,doc,definition.WorkProfile(doc),definition.Priority,graph));
+                        if(eligible.Count>0)
+                        {
+                            var published=sidecar.CurrentPaths(eligible,definition.Profile,definition.PdfContract,definition.TimelineContract);
+                            foreach(var doc in eligible)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                documents++;
+                                if(published.Contains(doc.Path))
+                                {
+                                    jobs.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
+                                    DerivedWorkSession.ReconcilePublished(store,doc,definition.WorkProfile(doc),graph);
+                                    current++;
+                                }
+                                else
+                                {
+                                    planned.Add(DerivedWorkSession.Prepare(store,doc,definition.WorkProfile(doc),definition.Priority,graph));
+                                }
+                            }
+                        }
                     },token).ConfigureAwait(false);
                 }
                 after=page[^1].Path;progress?.Report(new(documents,current,empty,planned.Count,unavailable));

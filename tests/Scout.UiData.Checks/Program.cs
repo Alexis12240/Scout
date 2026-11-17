@@ -74,6 +74,30 @@ Check(disk.Categories.Single(c=>c.Key=="Scout").Bytes==131&&disk.Categories.Sing
 Check(disk.Categories.Single(c=>c.Key=="Data").Bytes==117,"Engineering datasets have a distinct category");
 Check(disk.Files==9,"Overlapping roots do not count files twice");
 Check(DiskStorageUsage.Measure(new[]{root},[],[],maxEntries:2).Limited,"Disk scan enforces a bounded entry budget");
+string tempExtensionRoot=Path.Combine(Path.GetTempPath(),"ScoutTempCategoryCheck-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(tempExtensionRoot);
+try
+{
+    Put(tempExtensionRoot,"clip.mp4",101);
+    Put(tempExtensionRoot,"photo.jpg",103);
+    Put(tempExtensionRoot,"track.flac",107);
+    Put(tempExtensionRoot,"paper.pdf",109);
+    Put(tempExtensionRoot,"archive.zip",113);
+    Put(tempExtensionRoot,"dataset.mat",117);
+    Put(tempExtensionRoot,"scratch.tmp",59);
+    var tempDisk=DiskStorageUsage.Measure([tempExtensionRoot],[],[],footprint:path=>{long size=new FileInfo(path).Length;return new(size,size,false);});
+    Check(tempDisk.Categories.Single(c=>c.Key=="Video").Bytes==101
+        &&tempDisk.Categories.Single(c=>c.Key=="Images").Bytes==103
+        &&tempDisk.Categories.Single(c=>c.Key=="Audio").Bytes==107
+        &&tempDisk.Categories.Single(c=>c.Key=="Documents").Bytes==109
+        &&tempDisk.Categories.Single(c=>c.Key=="Archives").Bytes==113
+        &&tempDisk.Categories.Single(c=>c.Key=="Data").Bytes==117
+        &&tempDisk.Categories.Single(c=>c.Key=="Caches").Bytes==59,
+        "Temp path classifies recognized extensions by type while keeping unknown temp files in Caches");
+    Check(DiskStorageUsage.Category(Path.Combine(root,"Cache","blob.jpg"),[],[])=="Caches",
+        "explicit Cache directory still classifies files as Caches");
+}
+finally{Directory.Delete(tempExtensionRoot,true);}
 using(var stop=new CancellationTokenSource()){stop.Cancel();bool cancelled=false;try{DiskStorageUsage.Measure(new[]{root},[],[],stop.Token);}catch(OperationCanceledException){cancelled=true;}Check(cancelled,"Disk analysis is cancellable");}
 var source=new ScoutUpdateSource(new Uri("https://example.test/feed"),new[]{"example.test"});using var signer=RSA.Create(2048);string pub=Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo());var now=DateTimeOffset.UtcNow;
 var channel=new ScoutSignedChannel(1,"Scout",ScoutUpdateChannel.Preview,now,now.AddDays(1),null);byte[] signed=ScoutSignedFeed.Encode(channel,signer);
