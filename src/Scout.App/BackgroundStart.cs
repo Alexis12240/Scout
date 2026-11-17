@@ -9,7 +9,7 @@ namespace Scout;
 /// and let the first real ShowScout() run Loaded for the visual tree.</summary>
 public partial class MainWindow
 {
-    bool initializationStarted;
+    bool initializationStarted,startedHidden;
     Task StartInitializationOnce()
     {
         if(initializationStarted)return Task.CompletedTask;
@@ -20,6 +20,10 @@ public partial class MainWindow
     {
         // SourceInitialized registers hotkeys and the window hook on this handle.
         new WindowInteropHelper(this).EnsureHandle();
+        // Saved bounds apply now, while hidden. Loaded runs only after the first
+        // ShowScout() has already moved the window to the preferred monitor, so
+        // restoring there would send it back to the saved one.
+        startedHidden=true;RestoreWindow();
         ModeChoice.SelectedIndex=0;UpdateRoots();
         return ManualInitialization?Task.CompletedTask:StartInitializationOnce();
     }

@@ -194,6 +194,8 @@ public sealed partial class IndexStore
                     results.Add(new(path, confirmed, root is not null && !Excluded(path, root) && (folderPublished || confirmed && (invalidated.Contains(path) || !old.GetValueOrDefault(path) && (File.Exists(path) || existed.GetValueOrDefault(path))))));
                 }
             }
+            // New and changed files jump the extraction backlog.
+            QueueExtractionPriority(results.Where(r => r.Changed && r.Confirmed && File.Exists(r.Path)).Select(r => r.Path).ToArray());
             return results;
         }, token).ConfigureAwait(false);
     }
@@ -271,35 +273,98 @@ public sealed partial class IndexStore
         c.Parameters.AddWithValue("$p", path);
         return c.ExecuteScalar() is not null;
     }
-    public async Task<bool> ContinueExtractionAsync(CancellationToken token=default)
+    /// <summary>One maintenance turn of content extraction: files that just
+    /// changed first (newest first), then the path-ordered backlog. Each turn
+    /// reads files until a short time budget is spent (at least one file), so a
+    /// new download becomes searchable in seconds instead of waiting its
+    /// alphabetical turn behind the backlog one tick at a time.</summary>
+    public async Task<bool> ContinueExtractionAsync(CancellationToken token=default)=>
+        await ContinueExtractionAsync(TimeSpan.FromMilliseconds(400),32,token).ConfigureAwait(false)>0;
+    /// <returns>Files attempted. A file whose extraction fails still advances
+    /// the queue, so one unreadable file never stalls the rest behind backoff.</returns>
+    public async Task<int> ContinueExtractionAsync(TimeSpan budget,int maxFiles,CancellationToken token=default)
     {
         var reader=ContentReader.Capture();
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
         db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
             Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
             (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:reader.Version(path));
-        c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL)";c.ExecuteNonQuery();
-        c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
-        string? path=null;bool repair=false;
-        for(int attempt=0;attempt<2&&path is null;attempt++)
+        c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);"+ExtractionPrioritySchema;c.ExecuteNonQuery();
+        const string Pending="""
+            (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
+              AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
+              AND scout_access(f.path,f.root)=1
+            """;
+        (string Path,bool Repair)? Next(out bool priority)
         {
-            c.CommandText="""
-                SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1
-                FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path
-                WHERE (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
-                  AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
-                  AND f.path COLLATE NOCASE>$after COLLATE NOCASE AND scout_access(f.path,f.root)=1
-                ORDER BY f.path COLLATE NOCASE LIMIT 1
-                """;
-            c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);
-            using(var cancelled=token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read()){path=row.GetString(0);repair=row.GetBoolean(1);}
-            if(path is null)after="";
+            priority=true;
+            c.Parameters.Clear();
+            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM extraction_priority p JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} ORDER BY p.queued DESC LIMIT 1";
+            using(token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read())return(row.GetString(0),row.GetBoolean(1));
+            // Every queued file is current, gone or not accessible: the backlog covers the rest.
+            c.CommandText="DELETE FROM extraction_priority";c.ExecuteNonQuery();
+            priority=false;
+            c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
+            for(int attempt=0;attempt<2;attempt++)
+            {
+                c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} AND f.path COLLATE NOCASE>$after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT 1";
+                c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);
+                using(token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read())return(row.GetString(0),row.GetBoolean(1));
+                after="";
+            }
+            return null;
         }
-        token.ThrowIfCancellationRequested();c.Parameters.Clear();c.CommandText="INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";c.Parameters.AddWithValue("$p",path??"");c.ExecuteNonQuery();
-        if(path is null)return false;
-        await using var extractor=new ExtractionCoordinator(this,reader);
-        var revision=CaptureExtractionRevision(path,reader.Version(path),repair);if(revision is null)return false;
-        var result=await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
-        return result.State is ExtractionCommitState.Published or ExtractionCommitState.AlreadyCurrent;
+        void Consume(string? path,bool priority)
+        {
+            c.Parameters.Clear();c.Parameters.AddWithValue("$p",path??"");
+            c.CommandText=priority?"DELETE FROM extraction_priority WHERE path=$p":"INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";
+            c.ExecuteNonQuery();
+        }
+        var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0;ExtractionCoordinator? extractor=null;
+        try
+        {
+            while(attempted<maxFiles&&(attempted==0||watch.Elapsed<budget))
+            {
+                token.ThrowIfCancellationRequested();
+                var next=Next(out bool priority);
+                if(next is not {} candidate){Consume(null,false);break;}
+                Consume(candidate.Path,priority);attempted++;
+                try
+                {
+                    var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);if(revision is null)continue;
+                    extractor??=new ExtractionCoordinator(this,reader);
+                    await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
+                }
+                // A cancelled turn returns its fresh file to the front of the queue.
+                catch(OperationCanceledException)when(priority){QueueExtractionPriority([candidate.Path]);throw;}
+            }
+        }
+        finally{if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);}
+        return attempted;
+    }
+    const string ExtractionPrioritySchema="CREATE TABLE IF NOT EXISTS extraction_priority(path TEXT PRIMARY KEY COLLATE NOCASE,queued INTEGER NOT NULL);";
+    /// <summary>Files confirmed new or changed by the change journal are read before the backlog.</summary>
+    public void QueueExtractionPriority(IReadOnlyCollection<string> paths)
+    {
+        if(paths.Count==0)return;
+        writer.Wait();
+        try
+        {
+            using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+            c.CommandText=ExtractionPrioritySchema;c.ExecuteNonQuery();
+            c.CommandText="INSERT INTO extraction_priority VALUES($p,$q) ON CONFLICT(path) DO UPDATE SET queued=excluded.queued";
+            var p=c.Parameters.Add("$p",SqliteType.Text);var q=c.Parameters.Add("$q",SqliteType.Integer);
+            foreach(string path in paths){p.Value=path;q.Value=DateTime.UtcNow.Ticks;c.ExecuteNonQuery();}
+            tx.Commit();
+        }
+        finally{writer.Release();}
+    }
+    /// <summary>True while files queued by the change journal still wait to be read.</summary>
+    public bool HasPriorityExtraction()
+    {
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText=ExtractionPrioritySchema;c.ExecuteNonQuery();
+        c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
+        return Convert.ToInt64(c.ExecuteScalar())!=0;
     }
 }

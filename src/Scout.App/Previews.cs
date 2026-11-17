@@ -177,7 +177,7 @@ internal static class PreviewThumbnail
         // PDFs are rendered out of process by MainWindow.LoadThumbnail.
         if(extension==".pdf")return null;
         if(extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".ico"))return null;
-        if(new FileInfo(path).Length>40*1024*1024)return null;
-        return await Task.Run(()=>BoundedPreviewImage.Load(path,360,token).Bitmap,token);
+        // The size check touches the disk too: keep it off the UI thread.
+        return await Task.Run(()=>new FileInfo(path).Length>40*1024*1024?(BitmapSource?)null:BoundedPreviewImage.Load(path,360,token).Bitmap,token);
     }
 }

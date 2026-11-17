@@ -96,7 +96,7 @@ public partial class MainWindow : Window
         Loaded+=async(_,_)=>
         {
             var viewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
-            RestoreWindow();_ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);ModeChoice.SelectedIndex=0;UpdateRoots();UpdateLauncherLayout();QueryBox.Focus();
+            if(!startedHidden)RestoreWindow();_ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);ModeChoice.SelectedIndex=0;UpdateRoots();UpdateLauncherLayout();QueryBox.Focus();
             if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
             if(!ManualInitialization)await StartInitializationOnce();
         };
@@ -456,6 +456,8 @@ public partial class MainWindow : Window
         try
         {
             await Catalog.UpdatePathsAsync(paths,settings.Roots.ToArray());if(exiting)return;
+            // Without the NTFS journal there are no receipts: queue the watcher's files directly.
+            await Task.Run(()=>store.QueueExtractionPriority(paths.Where(File.Exists).ToArray()));QueueExtractionTurn();
             indexCount=store.Count();RequestAutomaticSemantics();await RefreshIndexedResults();UpdateStatus();
         }
         catch(Exception ex){if(!exiting){Interlocked.Exchange(ref dirty,1);indexPhase=StatusText.WithSuffix(UiStrings.PendingChangeCheck,ex.Message);}}

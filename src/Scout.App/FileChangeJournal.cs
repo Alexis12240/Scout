@@ -35,7 +35,7 @@ public partial class MainWindow
             catalogRefreshReason=(result.Refresh.NativePreferred?"Prioridad MFT/USN · ":"Reconciliación/fallback · ")+result.Refresh.Reason;
             changeJournalError="";
             if(result.Applied==0)return false;
-            indexCount=await Task.Run(store.Count);backgroundMaintenance.Wake(BackgroundMaintenanceKind.ContentExtraction);RequestAutomaticSemantics();if(!exiting){await RefreshIndexedResults();UpdateStatus();}return true;
+            indexCount=await Task.Run(store.Count);QueueExtractionTurn();RequestAutomaticSemantics();if(!exiting){await RefreshIndexedResults();UpdateStatus();}return true;
         }
         catch(Exception ex)
         {
