@@ -83,6 +83,36 @@ internal static class UiChecks
             using(var stream=File.Create(Path.Combine(output,$"setup-{language}-{scale*100:0}.png")))encoder.Save(stream);
             window.Close();
         }
+        // Uninstall/repair panel: renders in both languages, erase needs explicit confirmation,
+        // and the operations it runs are the ones passed in (fixtures here, nothing real).
+        foreach(bool english in new[]{false,true})
+        {
+            var window=Scout.Setup.Program.LoadWindow("ScoutUninstaller.xaml");
+            string? ran=null;
+            UninstallerController.Operation Done(string name)=>progress=>{ran=name;progress.Report(("fixture",1));return System.Threading.Tasks.Task.FromResult("ok");};
+            using var panel=new UninstallerController(window,english,Path.Combine(output,"not-installed"),Done("repair"),erase=>Done(erase?"erase":"uninstall"),()=>3L<<30);
+            T Get<T>(string name)where T:DependencyObject=>(T)window.FindName(name);
+            window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=-10000;window.Top=-10000;window.ShowActivated=false;window.ShowInTaskbar=false;window.Show();window.UpdateLayout();
+            var primary=Get<Button>("PrimaryAction");
+            Check(Get<RadioButton>("ChoiceUninstall").IsChecked==true&&primary.IsEnabled,(english?"En":"Es")+": uninstall panel defaults to keeping data and can continue");
+            Get<RadioButton>("ChoiceErase").IsChecked=true;
+            Check(!primary.IsEnabled&&Get<CheckBox>("EraseConfirm").Visibility==Visibility.Visible,(english?"En":"Es")+": erase stays disabled until its confirmation is ticked");
+            Get<CheckBox>("EraseConfirm").IsChecked=true;
+            Check(primary.IsEnabled,(english?"En":"Es")+": confirming enables uninstall and erase");
+            Check(english?Get<TextBlock>("ChoiceHeadline").Text.StartsWith("What"):Get<TextBlock>("ChoiceHeadline").Text.StartsWith("¿Qué"),(english?"En":"Es")+": uninstall panel follows the app language");
+            var bitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(window);
+            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(Path.Combine(output,english?"uninstall-En.png":"uninstall-Es.png")))encoder.Save(stream);
+            window.Close();
+        }
+        string dataRoot=Path.Combine(output,"erase-fixture","Scout");Directory.CreateDirectory(Path.Combine(dataRoot,"models"));
+        File.WriteAllText(Path.Combine(dataRoot,"index.sqlite"),"index");File.WriteAllText(Path.Combine(dataRoot,"models","m.gguf"),"model");
+        string outside=Path.Combine(output,"erase-outside");Directory.CreateDirectory(outside);File.WriteAllText(Path.Combine(outside,"keep.txt"),"must survive");
+        bool linked=false;try{Directory.CreateSymbolicLink(Path.Combine(dataRoot,"link-out"),outside);linked=true;}catch(IOException){}catch(UnauthorizedAccessException){}
+        Check(ScoutDataEraser.Measure(dataRoot)==10,"data size counts only files inside the folder, never through links");
+        bool refused=false;try{ScoutDataEraser.Erase(outside,dataRoot);}catch(UnauthorizedAccessException){refused=true;}
+        Check(refused&&File.Exists(Path.Combine(outside,"keep.txt")),"erase refuses any folder other than Scout's own data folder");
+        var left=ScoutDataEraser.Erase(dataRoot,dataRoot);
+        Check(left.Count==0&&!Directory.Exists(dataRoot)&&File.Exists(Path.Combine(outside,"keep.txt")),"erase removes Scout's data folder"+(linked?" and removes a link without following it":" (link case skipped: no symlink privilege)"));
         app.Shutdown();Console.WriteLine($"{checks} WPF layout/control checks passed; no installation or preference write. Renders: {output}");return 0;
     }
 }

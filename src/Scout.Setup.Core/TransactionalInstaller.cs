@@ -445,6 +445,38 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
     }
     public async Task<bool> RecoverAsync(string destination,IProgress<InstallationProgress>? progress=null,CancellationToken token=default)
     {token.ThrowIfCancellationRequested();var paths=Locations(destination);using var ownership=Lock(paths);return await RecoverLocked(paths,progress,token).ConfigureAwait(false);}
+    /// <summary>Read-only repair check: finishes any interrupted transaction, then
+    /// compares every installed file with the committed manifest (presence, length,
+    /// SHA-256). Problems are collected instead of stopping at the first one; nothing
+    /// is modified. A damaged file can only be restored from a package.</summary>
+    public async Task<IReadOnlyList<string>> VerifyInstalledAsync(string destination,IProgress<InstallationProgress>? progress=null,CancellationToken token=default)
+    {
+        var paths=Locations(destination);using var ownership=Lock(paths);
+        await RecoverLocked(paths,progress,token).ConfigureAwait(false);
+        var installed=ReadInstalled(paths.Destination);
+        if(installed.State!="committed")throw new InstallationRecoveryException("La instalación no tiene un commit confirmado.");
+        var problems=new List<string>();long done=0,total=installed.Manifest.Files.Sum(f=>f.Length);int files=0;
+        foreach(var file in installed.Manifest.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            string path;
+            try{path=PathPolicy.Inside(paths.Destination,file.Path);}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){problems.Add(file.Path);continue;}
+            try
+            {
+                if(!File.Exists(path)){problems.Add(file.Path);}
+                else
+                {
+                    using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128*1024,FileOptions.Asynchronous|FileOptions.SequentialScan);
+                    if(stream.Length!=file.Length)problems.Add(file.Path);
+                    else if(!Convert.ToHexString(await SHA256.HashDataAsync(stream,token).ConfigureAwait(false)).Equals(file.Sha256,StringComparison.OrdinalIgnoreCase))problems.Add(file.Path);
+                }
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){problems.Add(file.Path);}
+            done+=file.Length;files++;Report(progress,new(InstallationPhase.Verifying,done,total,files,installed.Manifest.Files.Count,file.Path));
+        }
+        return problems;
+    }
     public async Task UninstallAsync(string destination,string expectedInstallationId,CancellationToken token=default)
     {
         if(!Guid.TryParseExact(expectedInstallationId,"N",out _))throw new ArgumentException("Identidad de instalación inválida.");

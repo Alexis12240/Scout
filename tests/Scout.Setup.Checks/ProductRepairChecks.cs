@@ -53,6 +53,11 @@ internal static class ProductRepairChecks
         {string target=Path.Combine(root,name);await engine.InstallAsync(new(payload,target,manifest));return target;}
         string data=Path.Combine(root,"preserved-user-data");Directory.CreateDirectory(data);File.WriteAllText(Path.Combine(data,"index.sqlite"),"personal index");
         string target=await Install("uninstall-clean"),identity=TransactionalInstaller.InstalledIdentity(target);
+        string repairTarget=await Install("repair-verify");
+        check((await engine.VerifyInstalledAsync(repairTarget)).Count==0,"repair verification of an intact installation reports no problems");
+        File.WriteAllText(Path.Combine(repairTarget,"Scout.dll"),"tampered assembly");File.Delete(Path.Combine(repairTarget,"Scout.exe"));
+        var damaged=await engine.VerifyInstalledAsync(repairTarget);
+        check(damaged.Count==2&&damaged.Contains("Scout.dll")&&damaged.Contains("Scout.exe")&&File.ReadAllText(Path.Combine(repairTarget,"Scout.dll"))=="tampered assembly","repair verification lists every damaged or missing file and modifies nothing");
         string copy=Path.Combine(root,"verified-uninstaller-copy");
         check(await TransactionalInstaller.CopyUninstallerAsync(target,copy)==identity&&File.ReadAllText(Path.Combine(copy,"Scout.Setup.exe"))=="fixture uninstaller","maintenance copy matches the committed installation manifest before launch");
         await Reject<IOException>(()=>TransactionalInstaller.CopyUninstallerAsync(target,copy),"maintenance copy never overwrites an existing directory");
