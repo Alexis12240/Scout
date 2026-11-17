@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../src/Scout.App/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
     <Compile Include="../../src/Scout.App/ResultPublisher.cs" Link="ResultPublisher.cs" />
+    <Compile Include="../../src/Scout.App/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
   </ItemGroup>
 </Project>

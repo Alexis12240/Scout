@@ -80,7 +80,7 @@ public partial class MainWindow
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy),session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
-        if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&foregroundSearches==0&&!checkingSemanticProfile&&idle>TimeSpan.FromMinutes(5))
+        if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&!checkingSemanticProfile&&idle>TimeSpan.FromMinutes(5))
         {
             clearingIdleSearchCaches=true;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
@@ -126,7 +126,7 @@ public partial class MainWindow
         if(jobs is not null)try{await PersistSemanticPause(jobs,paused);}
         catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotSavePause)+ex.Message;}
     }
-    IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,foregroundSearches,searchTimer.IsEnabled,Stopwatch.GetElapsedTime(searchInputTimestamp));
+    IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled,Stopwatch.GetElapsedTime(searchInputTimestamp));
     void UpdateSemanticResourceMode()=>semanticResources?.Transition(CaptureIndexActivity().Mode);
     async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false)
     {

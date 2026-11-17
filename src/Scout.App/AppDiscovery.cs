@@ -53,7 +53,7 @@ public partial class MainWindow
             if(changed)
             {
 
-                if(!webVisible&&preview is null&&!semanticResultsVisible&&!queryBusy&&foregroundSearches==0&&!searchTimer.IsEnabled&&(mode is SearchModes.All or SearchModes.Apps or SearchModes.Favorites))await RefreshResults(background:true);
+                if(!webVisible&&preview is null&&!semanticResultsVisible&&!queryBusy&&resultRefresh.ForegroundSearches==0&&!searchTimer.IsEnabled&&(mode is SearchModes.All or SearchModes.Apps or SearchModes.Favorites))await RefreshResults(background:true);
                 // Resolve COM metadata away from typing/rendering; the UI reads cached targets only.
 
                 await RefreshRunning();

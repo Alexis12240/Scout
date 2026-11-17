@@ -32,8 +32,7 @@ public partial class MainWindow : Window
     readonly ResultPublisher<ResultItem> results=new(new(h=>h.Hit.Path,h=>h.Group,h=>h.Hit.Kind,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command),
         query=>new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
     ListCollectionView? visibleResultsView;
-    bool backgroundResultsRunning,backgroundResultsPending;
-    int foregroundSearches;
+    readonly ResultRefreshScheduler resultRefresh=new();
     long previewCardBuilds,backdropApplications;
     double? searchFirstMs,searchLocalFirstMs,searchCompleteMs;
     long searchInputTimestamp;
@@ -219,9 +218,8 @@ public partial class MainWindow : Window
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get(UiStrings.SearchAllFolders));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void Query_Changed(object sender,TextChangedEventArgs e)
     {if(Placeholder is null||internalPageOpen)return;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
-    long lastSearchInput;
-    bool ForegroundRecentlyActive=>foregroundSearches>0||searchTimer.IsEnabled||lastSearchInput>0&&System.Diagnostics.Stopwatch.GetElapsedTime(lastSearchInput)<TimeSpan.FromMilliseconds(600);
-    void ScheduleSearch(){lastSearchInput=System.Diagnostics.Stopwatch.GetTimestamp();ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
+    bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
+    void ScheduleSearch(){resultRefresh.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
@@ -236,7 +234,7 @@ public partial class MainWindow : Window
     async Task RefreshResultsCore(bool background)
     {
         if(internalPageOpen||exiting)return;
-        if(!background)foregroundSearches++;
+        if(!background)resultRefresh.BeginForeground();
         var observationWatch=System.Diagnostics.Stopwatch.StartNew();
         var observationOutcome=SearchOutcome.Cancelled;
         double observationDebounce=0;int? observationCandidates=null;bool observe=false,documentFailure=false;
@@ -352,11 +350,7 @@ public partial class MainWindow : Window
                 searchTelemetry.Record(background?SearchStage.Background:SearchStage.Interactive,observationDebounce+observationWatch.Elapsed.TotalMilliseconds,observationCandidates,observationOutcome);
                 SaveSearchTelemetry();
             }
-            if(!background)
-            {
-                foregroundSearches--;
-                if(foregroundSearches==0&&backgroundResultsPending)_ = RefreshIndexedResults();
-            }
+            if(!background&&resultRefresh.EndForeground())_ = RefreshIndexedResults();
         }
     }
     // Ordering, de-duplication, the trailing web row and selection retention live in
@@ -424,16 +418,13 @@ public partial class MainWindow : Window
     }
     void Notify(string message)
     {if(exiting)return;Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
-    async Task RefreshIndexedResults()
+    // Coalescing and priority against typing live in ResultRefreshScheduler; the window
+    // says when its current view can show refreshed results.
+    Task RefreshIndexedResults()
     {
-        bool CanRefresh()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&foregroundSearches==0&&!internalPageOpen&&!webVisible&&!previewOpen&&!queryBusy&&!searchTimer.IsEnabled&&(mode is SearchModes.All or SearchModes.Files);
-        if(exiting||!IsVisible||compact||actionPanelOpen||internalPageOpen||webVisible||previewOpen||mode is not (SearchModes.All or SearchModes.Files)){backgroundResultsPending=false;return;}
-        backgroundResultsPending=true;if(backgroundResultsRunning||!CanRefresh())return;
-        backgroundResultsRunning=true;
-        try{while(backgroundResultsPending&&CanRefresh()){backgroundResultsPending=false;if(refreshCurrentDocuments is not {} refresh||!await refresh())await RefreshResults(background:true);}}
-        catch(OperationCanceledException){}
-        catch(Exception ex){changeJournalError="Resultados pendientes: "+ex.Message;}
-        finally{backgroundResultsRunning=false;}
+        bool Eligible()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&!internalPageOpen&&!webVisible&&!previewOpen&&(mode is SearchModes.All or SearchModes.Files);
+        bool CanRefresh()=>Eligible()&&resultRefresh.ForegroundSearches==0&&!queryBusy&&!searchTimer.IsEnabled;
+        return resultRefresh.RefreshAsync(Eligible(),CanRefresh,()=>refreshCurrentDocuments,()=>RefreshResults(background:true),ex=>changeJournalError="Resultados pendientes: "+ex.Message);
     }
     Task IndexNow()=>backendActivities.RunAsync(IndexNowCore);
     async Task IndexNowCore()

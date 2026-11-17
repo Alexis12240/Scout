@@ -51,7 +51,7 @@ public partial class MainWindow
     {
         var view=semanticViewRefresh;
         if(view is null||view.Publish is null||view.Version>=mediaRepairVersion||!semanticResultsVisible||!IsVisible||compact
-            ||internalPageOpen||webVisible||previewOpen||actionPanelOpen||queryBusy||foregroundSearches>0||searchTimer.IsEnabled
+            ||internalPageOpen||webVisible||previewOpen||actionPanelOpen||queryBusy||resultRefresh.ForegroundSearches>0||searchTimer.IsEnabled
             ||catalogConfigurationChanging||exiting||!SemanticRefreshMatches(view))return;
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(view.Session.Token,scopeToken);
         try
