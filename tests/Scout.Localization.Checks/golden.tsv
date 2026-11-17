@@ -2269,6 +2269,32 @@ K	Tray.Update	es-MX	Actualizar índice
 K	Tray.Update	en-US	Update index
 K	Tray.Updating	es-MX	Actualizando índice…
 K	Tray.Updating	en-US	Updating index…
+K	Updater.Apply	es-MX	Reiniciar y actualizar
+K	Updater.Apply	en-US	Restart and update
+K	Updater.Checking	es-MX	Comprobando la versión firmada…
+K	Updater.Checking	en-US	Checking the signed release…
+K	Updater.Downloading	es-MX	Descargando · {0} de {1}
+K	Updater.Downloading	en-US	Downloading · {0} of {1}
+K	Updater.Failed	es-MX	No se pudo preparar la actualización
+K	Updater.Failed	en-US	The update could not be prepared
+K	Updater.Headline	es-MX	Scout {0} está disponible
+K	Updater.Headline	en-US	Scout {0} is available
+K	Updater.Label	es-MX	Actualizador
+K	Updater.Label	en-US	Updater
+K	Updater.Later	es-MX	Después
+K	Updater.Later	en-US	Later
+K	Updater.PreparingButton	es-MX	Preparando…
+K	Updater.PreparingButton	en-US	Preparing…
+K	Updater.PreparingSubtitle	es-MX	Puedes seguir usando Scout mientras se prepara.
+K	Updater.PreparingSubtitle	en-US	You can keep using Scout while it gets ready.
+K	Updater.ReadyStatus	es-MX	Listo para instalar
+K	Updater.ReadyStatus	en-US	Ready to install
+K	Updater.ReadySubtitle	es-MX	Scout se cerrará, se actualizará y volverá a abrirse. Tus índices y preferencias se conservan.
+K	Updater.ReadySubtitle	en-US	Scout will close, update and reopen. Your indexes and preferences are kept.
+K	Updater.Retry	es-MX	Reintentar
+K	Updater.Retry	en-US	Retry
+K	Updater.Verifying	es-MX	Verificando el paquete…
+K	Updater.Verifying	en-US	Verifying the package…
 K	Updates.Available	es-MX	Scout {0} está disponible. Puedes revisar los detalles de la versión.
 K	Updates.Available	en-US	Scout {0} is available. You can review the release details.
 K	Updates.Check	es-MX	Buscar actualizaciones
@@ -2279,6 +2305,8 @@ K	Updates.Current	es-MX	No hay actualizaciones publicadas para tu versión en es
 K	Updates.Current	en-US	No updates are currently offered for your version on this channel.
 K	Updates.Failed	es-MX	No se pudo comprobar la versión. Puedes reintentar; Scout sigue disponible.
 K	Updates.Failed	en-US	Could not check for updates. You can retry; Scout remains available.
+K	Updates.Install	es-MX	Actualizar
+K	Updates.Install	en-US	Update
 K	Updates.Notice	es-MX	Scout {0} está disponible. Abre el aviso para revisar la versión.
 K	Updates.Notice	en-US	Scout {0} is available. Open this notice to review the release.
 K	Updates.Notify	es-MX	Avisar

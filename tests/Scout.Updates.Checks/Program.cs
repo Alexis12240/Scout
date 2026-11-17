@@ -98,6 +98,7 @@ using(var transport=new ScoutHttpsUpdateFeed(source,new HttpFixture((request,ct)
 using(var transport=new ScoutHttpsUpdateFeed(source,new HttpFixture(async(request,ct)=>{await Task.Delay(Timeout.InfiniteTimeSpan,ct);return new HttpResponseMessage();})))
 await using(var checker=new ScoutUpdateChecker("0.12.7",ScoutUpdateChannel.Stable,source,transport,timeout:TimeSpan.FromMilliseconds(30)))
     Check((await checker.CheckAsync(true,ScoutUpdateCheckMode.Notify)).FailureClass=="Timeout","checker timeout cancels the physical HTTP request");
+await DownloadChecks.Run(Check);
 Console.WriteLine($"{checks} update contracts passed; only simulated HTTP handlers used; no network, archive download, process, registry or personal profile was used.");
 
 sealed class Feed(Func<CancellationToken,Task<ScoutUpdateRelease?>> read):IScoutUpdateFeed

@@ -5,13 +5,16 @@ using System.Windows;
 
 namespace Scout.Setup;
 
-internal sealed record SetupArguments(string ManifestPath,string Destination)
+internal sealed record SetupArguments(string ManifestPath,string Destination,bool Update=false)
 {
     internal static SetupArguments Parse(string[] args)
     {
-        string payload=Path.Combine(AppContext.BaseDirectory,"payload"),destination=null;
+        string payload=Path.Combine(AppContext.BaseDirectory,"payload"),destination=null;bool update=false;
         for(int i=0;i<args.Length;i++)
         {
+            // --update: started by Scout's updater after it downloaded and verified this
+            // package; installs with the existing preferences and reopens Scout.
+            if(args[i]=="--update"){update=true;continue;}
             if(args[i] is not ("--payload" or "--destination")||i+1>=args.Length)throw new ArgumentException("Uso: Scout.Setup.exe [--payload carpeta-o-scout-package.json] [--destination carpeta]");
             string name=args[i++];if(name=="--payload")payload=args[i];else destination=args[i];
         }
@@ -23,7 +26,7 @@ internal sealed record SetupArguments(string ManifestPath,string Destination)
             // Keep one product destination. A legacy/unmanaged directory must be
             // reviewed explicitly; never silently create a second Scout installation.
         }
-        return new(manifest,Path.GetFullPath(destination));
+        return new(manifest,Path.GetFullPath(destination),update);
     }
 }
 

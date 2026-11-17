@@ -44,6 +44,7 @@ internal sealed class InstallerController:IDisposable
     ViewState current;
     CancellationTokenSource cancellation;
     Task operation=Task.CompletedTask;
+    bool updateStarted;
 
     internal InstallerController(Window win, SetupArguments arguments)
     {
@@ -86,6 +87,20 @@ internal sealed class InstallerController:IDisposable
 
         // Load existing settings off the UI thread so startup never blocks on disk I/O.
         _ = LoadExistingPreferencesAsync();
+        // Update mode: the user already chose "Restart and update" in Scout. Keep the
+        // saved preferences, install straight away and reopen Scout when it finishes.
+        if (options.Update) window.ContentRendered += async (_, _) =>
+        {
+            if (updateStarted || running) return;
+            updateStarted = true;
+            await LoadExistingPreferencesAsync();
+            // Scout drains its work before exiting (up to about a minute); wait for the
+            // installation to be released instead of failing as "in use".
+            var host = new WindowsInstallationHost();
+            for (int i = 0; i < 120 && await host.IsInstallationInUseAsync(options.Destination, CancellationToken.None); i++)
+                await Task.Delay(1000);
+            operation = InstallAsync();
+        };
     }
 
     async Task LoadExistingPreferencesAsync()
@@ -319,6 +334,7 @@ internal sealed class InstallerController:IDisposable
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
             percent=100;UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text="100%";pose.InstallFinished();
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
+            if(options.Update&&installed&&launchAllowed)LaunchScout();
         }
         catch(OperationCanceledException)
         {
