@@ -101,6 +101,8 @@ internal static class WindowsIntegration
                 ntfsAttempted:ntfsAttempted,recognizedExecutables:known,
                 persist:()=>SetupPreferences.SaveSelection(SettingsPath,color,startWithWindows,ntfsAttempted,uiLanguage,languageChosen));
         }),shortcut?()=>CreateShortcutAsync(destination,ntfsAttempted):null);
+        // Scout's own Start menu entry, independent of the desktop-shortcut choice.
+        await StartMenuShortcut.CreateAsync(destination,ntfsAttempted);
     }
     internal static Task CreateShortcutAsync(string destination,bool ntfsAttempted,string desktopOverride=null)
     {

@@ -970,6 +970,13 @@ internal static class WindowsUninstaller
                     {
                         File.Delete(path);
                     }
+                    // A Start entry Windows synthesized without a target is broken and
+                    // belongs to no other app; remove it with Scout.
+                    else if (string.IsNullOrEmpty(target) && Path.GetFileName(path).Equals("Scout.lnk", StringComparison.OrdinalIgnoreCase)
+                        && Same(directory, Environment.GetFolderPath(Environment.SpecialFolder.Programs)))
+                    {
+                        File.Delete(path);
+                    }
                 }
                 finally
                 {

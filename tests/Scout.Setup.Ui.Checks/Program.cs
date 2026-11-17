@@ -84,6 +84,25 @@ internal static class UiChecks
             using(var stream=File.Create(Path.Combine(output,$"setup-{language}-{scale*100:0}.png")))encoder.Save(stream);
             window.Close();
         }
+        // Start menu entry: Scout's own shortcut with its AppUserModelID; a targetless
+        // entry is replaced, one the user pointed elsewhere is kept (temporary folders only).
+        string start=Path.Combine(output,"start-menu-fixture");string installedFixture=Path.Combine(output,"installed-fixture");
+        StartMenuShortcut.CreateAsync(installedFixture,false,start).GetAwaiter().GetResult();
+        string startLink=Path.Combine(start,"Scout.lnk");
+        Check(StartMenuShortcut.ReadTarget(startLink).Equals(Path.Combine(installedFixture,"Scout.exe"),StringComparison.OrdinalIgnoreCase)&&StartMenuShortcut.ReadAppUserModelId(startLink)=="Scout.Desktop","the installer writes a Start entry that targets Scout.exe and carries Scout's AppUserModelID");
+        string foreignStart=Path.Combine(output,"start-foreign");Directory.CreateDirectory(foreignStart);
+        WindowsIntegration.CreateShortcutAsync(Path.Combine(output,"other-app"),false,foreignStart).GetAwaiter().GetResult();
+        StartMenuShortcut.CreateAsync(installedFixture,false,foreignStart).GetAwaiter().GetResult();
+        Check(StartMenuShortcut.ReadTarget(Path.Combine(foreignStart,"Scout.lnk")).Contains("other-app",StringComparison.OrdinalIgnoreCase),"a Start entry the user pointed at another program is left untouched");
+        string broken=Path.Combine(output,"start-broken");Directory.CreateDirectory(broken);
+        {
+            // Like the entry found on the user's PC: name and icon, no target.
+            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;dynamic lnk=shell.CreateShortcut(Path.Combine(broken,"Scout.lnk"));
+            lnk.Description="Scout";lnk.Save();
+        }
+        Check(StartMenuShortcut.ReadTarget(Path.Combine(broken,"Scout.lnk")).Length==0,"fixture reproduces a targetless Start entry");
+        StartMenuShortcut.CreateAsync(installedFixture,false,broken).GetAwaiter().GetResult();
+        Check(StartMenuShortcut.ReadTarget(Path.Combine(broken,"Scout.lnk")).Equals(Path.Combine(installedFixture,"Scout.exe"),StringComparison.OrdinalIgnoreCase),"a targetless Start entry is replaced by Scout's real one");
         // Uninstall/repair panel: renders in both languages, erase needs explicit confirmation,
         // and the operations it runs are the ones passed in (fixtures here, nothing real).
         foreach(bool english in new[]{false,true})
