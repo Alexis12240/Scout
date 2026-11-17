@@ -161,6 +161,7 @@ try
     ContentReader.ConfigureMedia(null,null);
     await CrossDomainIntegration.Run(root,index,Check);
     await PagingChecks.Run(root,Check);
+    await ConcurrencyChecks.Run(root,Check);
     Console.WriteLine($"{checks}/{checks} checks passed (synthetic corpus; no real-world relevance claim)");
 }
 finally

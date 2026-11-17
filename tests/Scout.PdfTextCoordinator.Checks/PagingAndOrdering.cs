@@ -27,8 +27,8 @@ static class PagingAndOrdering
             check(reader.Calls==1,"restart does not reread completed pages in the wrapped catalog");
         }
 
-        // A complete sweep that publishes nothing rests instead of restarting at once:
-        // each sweep re-runs relocation over every candidate (it pinned a core at 100%).
+        // A complete sweep that publishes nothing rests when nothing changes, but
+        // wakes immediately when new PDFs arrive instead of sleeping blindly for 60s.
         string quietRoot=Path.Combine(temporary,"quiet");Directory.CreateDirectory(quietRoot);
         string done=Path.Combine(quietRoot,"a-done.pdf");File.WriteAllBytes(done,new byte[16]);
         var quietStore=new IndexStore(Path.Combine(quietRoot,"index.sqlite"));quietStore.ConfigureAccess([quietRoot]);await quietStore.UpdatePathsAsync([done],[quietRoot]);
@@ -38,13 +38,12 @@ static class PagingAndOrdering
         {
             var fruitless=await quiet.ContinueAsync();
             check(fruitless.State=="idle"&&!fruitless.MoreCandidates&&quietPages.ContinuationCursor()=="","fruitless sweep reaching catalog end wraps its cursor and reports no further candidates");
-            string arrived=Path.Combine(quietRoot,"b-new.pdf");File.WriteAllBytes(arrived,new byte[16]);await quietStore.UpdatePathsAsync([done,arrived],[quietRoot]);
             clock.Now+=PdfTextCoordinator.QuietSweep-TimeSpan.FromSeconds(1);
             var resting=await quiet.ContinueAsync();
-            check(resting.State=="idle"&&!resting.MoreCandidates&&quietReader.Calls==0,"fruitless sweep rests for its quiet interval without traversing or reading candidates");
-            clock.Now+=TimeSpan.FromSeconds(2);
-            var resumed=await quiet.ContinueAsync();
-            check(resumed.State=="published"&&resumed.Document?.Path==arrived&&quietReader.Calls==1,"quiet interval expiry resumes continuation and reaches newly arrived PDFs");
+            check(resting.State=="idle"&&!resting.MoreCandidates&&quietReader.Calls==0,"unchanged fruitless sweep rests for its quiet interval without traversing or reading candidates");
+            string arrived=Path.Combine(quietRoot,"b-new.pdf");File.WriteAllBytes(arrived,new byte[16]);await quietStore.UpdatePathsAsync([done,arrived],[quietRoot]);
+            var woke=await quiet.ContinueAsync();
+            check(woke.State=="published"&&woke.Document?.Path==arrived&&quietReader.Calls==1,"newly arrived PDF wakes continuation immediately without waiting for the remaining quiet interval");
         }
 
         string fairRoot=Path.Combine(temporary,"fair");Directory.CreateDirectory(fairRoot);
@@ -60,8 +59,8 @@ static class PagingAndOrdering
             check((await fair.ContinueAsync()).Document?.Path==b,"new PDF receives the following turn without starving existing partial work");
         }
 
-        // A multi-batch PDF (> 20 pages) must not advance the continuation cursor past itself
-        // after the first 20-page turn; it finishes before moving to the next PDF.
+        // DigUp-style burst priority: a long PDF (>40 pages) yields after its initial
+        // burst (30 pages) so a competing new PDF gets its first pages before the tail finishes.
         string longRoot=Path.Combine(temporary,"long-pdf");Directory.CreateDirectory(longRoot);
         string longA=Path.Combine(longRoot,"a-long.pdf"),longB=Path.Combine(longRoot,"b-next.pdf");
         File.WriteAllBytes(longA,new byte[16]);File.WriteAllBytes(longB,new byte[16]);
@@ -75,9 +74,41 @@ static class PagingAndOrdering
             var r3=await longCoordinator.ContinueAsync();
             var r4=await longCoordinator.ContinueAsync();
             check(r1.Document?.Path==longA&&r1.Progress==new PdfTextProgress(20,45)
-                &&r2.Document?.Path==longA&&r2.Progress==new PdfTextProgress(40,45)
-                &&r3.Document?.Path==longA&&r3.Progress==new PdfTextProgress(45,45)
-                &&r4.Document?.Path==longB,"long PDF completes all 45 pages across 20-page batches before cursor advances to next PDF");
+                &&r2.Document?.Path==longA&&r2.Progress==new PdfTextProgress(PdfTextCoordinator.InitialPageBurst,45)
+                &&r3.Document?.Path==longB&&r3.Progress==new PdfTextProgress(1,1)
+                &&r4.Document?.Path==longA&&r4.Progress==new PdfTextProgress(45,45),
+                "DigUp burst yields after initial pages of long PDF so competing new PDF runs before tail pages");
+            var longPages=new PdfPageTextStore(longStore.PdfTextPath).Read(longStore.PdfTextCandidates("").First(d=>d.Path==longA),1,50);
+            check(longPages.Pages.Select(p=>p.Page).SequenceEqual(Enumerable.Range(1,45)),
+                "DigUp burst preserves strict sequential page checkpoints (page == expected + 1) across tail resumption");
+        }
+
+        // Across multiple 128-entry pages, a long PDF on page 1 yields after InitialPageBurst
+        // so an unseen PDF on page 2 gets its initial pages before page 1's tail completes.
+        string multiRoot=Path.Combine(temporary,"multi-page-digup");Directory.CreateDirectory(multiRoot);
+        var multiFiles=Enumerable.Range(0,129).Select(i=>Path.Combine(multiRoot,$"doc-{i:D3}.pdf")).ToArray();
+        foreach(string file in multiFiles)File.WriteAllBytes(file,new byte[16]);
+        var multiStore=new IndexStore(Path.Combine(multiRoot,"index.sqlite"));multiStore.ConfigureAccess([multiRoot]);
+        await multiStore.UpdatePathsAsync(multiFiles,[multiRoot]);
+        var multiPages=new PdfPageTextStore(multiStore.PdfTextPath);
+        var multiDocs=multiStore.PdfTextCandidates("");
+        for(int i=1;i<128;i++)multiPages.Commit(multiDocs[i],0,new(1,[new(1,"confirmed")]),()=>true);
+        var multiReader=new MultiPageReader(50,multiFiles[^1],2);
+        await using(var multiCoordinator=new PdfTextCoordinator(multiStore,multiReader))
+        {
+            var m1=await multiCoordinator.ContinueAsync();
+            var m2=await multiCoordinator.ContinueAsync();
+            var advance=await multiCoordinator.ContinueAsync();
+            var m3=await multiCoordinator.ContinueAsync();
+            var wrap=await multiCoordinator.ContinueAsync();
+            var m4=await multiCoordinator.ContinueAsync();
+            check(m1.Document?.Path==multiFiles[0]&&m1.Progress==new PdfTextProgress(20,50)
+                &&m2.Document?.Path==multiFiles[0]&&m2.Progress==new PdfTextProgress(PdfTextCoordinator.InitialPageBurst,50)
+                &&advance.State=="idle"&&advance.MoreCandidates
+                &&m3.Document?.Path==multiFiles[^1]&&m3.Progress==new PdfTextProgress(2,2)
+                &&wrap.State=="idle"&&wrap.MoreCandidates
+                &&m4.Document?.Path==multiFiles[0]&&m4.Progress==new PdfTextProgress(50,50),
+                "multi-page DigUp scheduling serves unseen PDFs on page 2 before finishing long PDF tail on page 1");
         }
 
         string orderedRoot=Path.Combine(temporary,"ordering");Directory.CreateDirectory(orderedRoot);
@@ -124,12 +155,13 @@ static class PagingAndOrdering
         public Task<PdfTextBatch> ReadAsync(PdfPageTextWorker.Request request,CancellationToken token)
         {token.ThrowIfCancellationRequested();Calls++;return Task.FromResult(new PdfTextBatch(1,[new(1,"confirmed")]));}
     }
-    sealed class MultiPageReader(int total):IPdfTextBatchReader
+    sealed class MultiPageReader(int total,string? shortPath=null,int shortTotal=1):IPdfTextBatchReader
     {
         public Task<PdfTextBatch> ReadAsync(PdfPageTextWorker.Request request,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            int docTotal=request.Path.EndsWith("b-next.pdf",StringComparison.OrdinalIgnoreCase)?1:total;
+            int docTotal=(shortPath is not null&&string.Equals(request.Path,shortPath,StringComparison.OrdinalIgnoreCase))
+                ||request.Path.EndsWith("b-next.pdf",StringComparison.OrdinalIgnoreCase)?shortTotal:total;
             int take=Math.Min(request.Count,docTotal-request.FirstPage+1);
             return Task.FromResult(new PdfTextBatch(docTotal,Enumerable.Range(request.FirstPage,take).Select(p=>new PdfTextPage(p,"page "+p)).ToArray()));
         }

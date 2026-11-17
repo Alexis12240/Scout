@@ -98,6 +98,7 @@ try
     var codeRelocation=codeVectors.RelocateExactMoves(codeIndex,codeProfile,256);
     Check(codeRelocation.MovedDocuments==2&&codeRelocation.ReusedChunks==codeChunks.Count+1&&codeRelocation.PendingDocuments==1,
         "code files under |ipc-b11671-v1 relocate both committed and pending CodeEvidence.Chunks without re-inference");
+    await IncrementalPlanningChecks.Run(root,Check);
     Console.WriteLine($"{checks} Core text planning checks passed; no WPF model Windows Search or native NTFS acceptance.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(root,true);}
