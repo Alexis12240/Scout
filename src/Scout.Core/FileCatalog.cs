@@ -15,13 +15,6 @@ internal static class FileCatalog
         command.CommandText = """
             CREATE TABLE IF NOT EXISTS catalog_metadata_generation(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
             INSERT OR IGNORE INTO catalog_metadata_generation VALUES(1,lower(hex(randomblob(16))),0);
-            CREATE TRIGGER IF NOT EXISTS catalog_metadata_insert AFTER INSERT ON files BEGIN UPDATE catalog_metadata_generation SET revision=revision+1;END;
-            CREATE TRIGGER IF NOT EXISTS catalog_metadata_delete AFTER DELETE ON files BEGIN UPDATE catalog_metadata_generation SET revision=revision+1;END;
-            CREATE TRIGGER IF NOT EXISTS catalog_metadata_update AFTER UPDATE ON files
-              WHEN old.name IS NOT new.name OR old.root IS NOT new.root OR old.stamp<>new.stamp OR old.bytes<>new.bytes OR old.body IS NOT new.body
-                OR old.body_version<>new.body_version OR old.content_epoch<>new.content_epoch OR old.body_stamp<>new.body_stamp BEGIN
-                UPDATE catalog_metadata_generation SET revision=revision+1;
-            END;
             CREATE TABLE IF NOT EXISTS catalog_schema(version INTEGER PRIMARY KEY);
             INSERT OR IGNORE INTO catalog_schema VALUES(1);
             CREATE TABLE IF NOT EXISTS catalog_volume(id TEXT PRIMARY KEY, native_serial TEXT NOT NULL UNIQUE, nonce TEXT NOT NULL);
@@ -35,6 +28,7 @@ internal static class FileCatalog
             CREATE INDEX IF NOT EXISTS catalog_move_page ON catalog_location(availability,path COLLATE NOCASE,file_id,revision_id);
             CREATE INDEX IF NOT EXISTS catalog_location_file ON catalog_location(file_id);
             CREATE INDEX IF NOT EXISTS catalog_location_moves ON catalog_location(availability,file_id,revision_id);
+            CREATE INDEX IF NOT EXISTS catalog_location_root ON catalog_location(root,availability);
             CREATE TABLE IF NOT EXISTS catalog_move_generation(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
             INSERT OR IGNORE INTO catalog_move_generation VALUES(1,hex(randomblob(16)),0);
             CREATE TRIGGER IF NOT EXISTS catalog_move_insert AFTER INSERT ON catalog_location BEGIN

@@ -39,69 +39,146 @@ public sealed partial class IndexStore
         string? root=roots.Where(r=>ContentAccessPolicy.IsWithin(full,r)).OrderByDescending(r=>r.Length).FirstOrDefault();
         if(root is null)return new(DocumentInspectionState.Restricted,DocumentTextState.NotChecked,"outside_roots");
         if(Excluded(full,root))return new(DocumentInspectionState.Restricted,DocumentTextState.NotChecked,"excluded");
-        var access=new ContentAccessPolicy(roots,ExcludedFolders).Check(full);
-        if(!access.Allowed)return UnavailableInspection(full,root,access.Reason);
-        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=DatabasePath,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());db.Open();
-        using var c=db.CreateCommand();c.CommandText="""
+        var access = AccessPolicy(root).Check(full, out _);
+        if (!access.Allowed)
+        {
+            return UnavailableInspection(full, root, access.Reason);
+        }
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        db.Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
             SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.body_version,f.content_epoch,f.body_chars,f.body_has_text,f.body_stamp,
                    substr(i.provider,1,128),substr(l.availability,1,64),
                    e.stamp,e.bytes,e.body_version,substr(e.profile,1,512),substr(e.coverage,1,64),substr(e.reason,1,512),
-                   s.stamp,s.bytes,s.epoch
+                   s.stamp,s.bytes,s.epoch,
+                   i.native_id,i.created,v.native_serial
             FROM files f
             LEFT JOIN catalog_location l ON l.path=f.path
             LEFT JOIN catalog_instance i ON i.id=l.file_id
+            LEFT JOIN catalog_volume v ON v.id=i.volume_id
             LEFT JOIN catalog_extraction e ON e.path=f.path
             LEFT JOIN catalog_source_revision s ON s.path=f.path
             WHERE f.path=$path
             """;
-        c.Parameters.AddWithValue("$path",full);using var cancelled=token.Register(c.Cancel);
+        c.Parameters.AddWithValue("$path", full);
+        using var cancelled = token.Register(c.Cancel);
         DocumentInspection result;
-        using(var row=c.ExecuteReader())
+        long snapshotStamp;
+        long snapshotBytes;
+        string? nativeId;
+        long? nativeCreated;
+        string? volumeSerial;
+        using (var row = c.ExecuteReader())
         {
-            if(!row.Read())return new(DocumentInspectionState.NotIndexed,DocumentTextState.NotChecked,"not_in_catalog");
-            long stamp=row.GetInt64(3),bytes=row.GetInt64(4);int version=row.GetInt32(5),epoch=row.GetInt32(6);
-            bool hasText=row.GetInt32(8)!=0;
-            string? profile=row.IsDBNull(15)?null:row.GetString(15),reason=row.IsDBNull(17)?null:row.GetString(17);
-            ExtractionCoverage? coverage=!row.IsDBNull(16)&&Enum.TryParse<ExtractionCoverage>(row.GetString(16),true,out var parsed)&&Enum.IsDefined(parsed)?parsed:null;
-            var state=DocumentTextState.Pending;string code="pending_extraction";bool current=false;
-            if(!row.IsDBNull(11)&&row.GetString(11)!="available")
-            {state=DocumentTextState.Stale;code="catalog_location_unavailable";}
-            else if(row.IsDBNull(12))
-            {if(hasText){state=DocumentTextState.Unverified;code="coverage_unrecorded";}}
-            else if(row.GetInt64(12)!=stamp||row.GetInt64(13)!=bytes||row.GetInt32(14)!=version||row.GetInt64(9)!=stamp)
-            {state=DocumentTextState.Stale;code="extraction_revision_mismatch";}
-            else if(row.IsDBNull(18)||row.GetInt64(18)!=stamp||row.GetInt64(19)!=bytes||row.GetInt32(20)!=epoch)
-            {state=DocumentTextState.Unverified;code="extraction_epoch_unverified";}
-            else if(version!=ContentReader.CurrentVersion(full))
-            {state=DocumentTextState.Stale;code="extractor_version_changed";}
-            else if(coverage is null)
-            {state=DocumentTextState.Unverified;code="coverage_unknown";}
+            if (!row.Read())
+            {
+                return new(DocumentInspectionState.NotIndexed, DocumentTextState.NotChecked, "not_in_catalog");
+            }
+            snapshotStamp = row.GetInt64(3);
+            snapshotBytes = row.GetInt64(4);
+            int version = row.GetInt32(5), epoch = row.GetInt32(6);
+            bool hasText = row.GetInt32(8) != 0;
+            string? profile = row.IsDBNull(15) ? null : row.GetString(15);
+            string? reason = row.IsDBNull(17) ? null : row.GetString(17);
+            nativeId = row.IsDBNull(21) ? null : row.GetString(21);
+            nativeCreated = row.IsDBNull(22) ? null : row.GetInt64(22);
+            volumeSerial = row.IsDBNull(23) ? null : row.GetString(23);
+            ExtractionCoverage? coverage = !row.IsDBNull(16) && Enum.TryParse<ExtractionCoverage>(row.GetString(16), true, out var parsed) && Enum.IsDefined(parsed) ? parsed : null;
+            var state = DocumentTextState.Pending;
+            string code = "pending_extraction";
+            bool current = false;
+            if (!row.IsDBNull(11) && row.GetString(11) != "available")
+            {
+                state = DocumentTextState.Stale;
+                code = "catalog_location_unavailable";
+            }
+            else if (row.IsDBNull(12))
+            {
+                if (hasText)
+                {
+                    state = DocumentTextState.Unverified;
+                    code = "coverage_unrecorded";
+                }
+            }
+            else if (row.GetInt64(12) != snapshotStamp || row.GetInt64(13) != snapshotBytes || row.GetInt32(14) != version || row.GetInt64(9) != snapshotStamp)
+            {
+                state = DocumentTextState.Stale;
+                code = "extraction_revision_mismatch";
+            }
+            else if (row.IsDBNull(18) || row.GetInt64(18) != snapshotStamp || row.GetInt64(19) != snapshotBytes || row.GetInt32(20) != epoch)
+            {
+                state = DocumentTextState.Unverified;
+                code = "extraction_epoch_unverified";
+            }
+            else if (version != ContentReader.CurrentVersion(full))
+            {
+                state = DocumentTextState.Stale;
+                code = "extractor_version_changed";
+            }
+            else if (coverage is null)
+            {
+                state = DocumentTextState.Unverified;
+                code = "coverage_unknown";
+            }
             else
             {
-                current=true;code=string.IsNullOrWhiteSpace(reason)?"current_text_contract":reason;
-                state=coverage switch
+                current = true;
+                code = string.IsNullOrWhiteSpace(reason) ? "current_text_contract" : reason;
+                state = coverage switch
                 {
-                    ExtractionCoverage.Complete=>DocumentTextState.Complete,
-                    ExtractionCoverage.Partial=>DocumentTextState.Partial,
-                    ExtractionCoverage.Empty=>DocumentTextState.Empty,
-                    ExtractionCoverage.Unsupported=>DocumentTextState.Unsupported,
-                    ExtractionCoverage.Skipped=>DocumentTextState.Skipped,
-                    _=>DocumentTextState.Unverified
+                    ExtractionCoverage.Complete => DocumentTextState.Complete,
+                    ExtractionCoverage.Partial => DocumentTextState.Partial,
+                    ExtractionCoverage.Empty => DocumentTextState.Empty,
+                    ExtractionCoverage.Unsupported => DocumentTextState.Unsupported,
+                    ExtractionCoverage.Skipped => DocumentTextState.Skipped,
+                    _ => DocumentTextState.Unverified
                 };
             }
-            result=new(DocumentInspectionState.Available,state,code)
+            result = new(DocumentInspectionState.Available, state, code)
             {
-                Path=row.GetString(0),Name=row.GetString(1),Root=row.GetString(2),StampUtcTicks=stamp,Bytes=bytes,
-                BodyVersion=version,RevisionEpoch=epoch,TextCharacters=row.GetInt32(7),
-                IdentityProvider=row.IsDBNull(10)?null:row.GetString(10),CatalogAvailability=row.IsDBNull(11)?null:row.GetString(11),
-                ExtractorProfile=profile,StoredCoverage=coverage,CurrentExtraction=current
+                Path = row.GetString(0),
+                Name = row.GetString(1),
+                Root = row.GetString(2),
+                StampUtcTicks = snapshotStamp,
+                Bytes = snapshotBytes,
+                BodyVersion = version,
+                RevisionEpoch = epoch,
+                TextCharacters = row.GetInt32(7),
+                IdentityProvider = row.IsDBNull(10) ? null : row.GetString(10),
+                CatalogAvailability = row.IsDBNull(11) ? null : row.GetString(11),
+                ExtractorProfile = profile,
+                StoredCoverage = coverage,
+                CurrentExtraction = current
             };
         }
         token.ThrowIfCancellationRequested();
-        // Recheck the live permission/scope and native metadata after the snapshot.
-        // Never expose a historical title/profile after an access revocation.
-        if(!CanAccessPath(full))return new(DocumentInspectionState.Restricted,DocumentTextState.NotChecked,"access_changed");
-        if(!IsObservedPathCurrent(full))return result with{TextState=DocumentTextState.Stale,Reason="source_changed",CurrentExtraction=false};
+        // Recheck live scope/access and observed identity without reopening SQLite.
+        var liveRoots = accessRoots?.ToArray() ?? [];
+        string? liveRoot = liveRoots.Where(r => ContentAccessPolicy.IsWithin(full, r)).OrderByDescending(r => r.Length).FirstOrDefault();
+        if (liveRoot is null || Excluded(full, liveRoot) || !AccessPolicy(liveRoot).Check(full, out var liveIdentity).Allowed)
+        {
+            return new(DocumentInspectionState.Restricted, DocumentTextState.NotChecked, "access_changed");
+        }
+        bool observedCurrent;
+        if (liveIdentity is not null)
+        {
+            observedCurrent = liveIdentity.Stamp == snapshotStamp
+                && liveIdentity.Bytes == snapshotBytes
+                && (nativeId is null || (liveIdentity.NativeId == nativeId && liveIdentity.Created == nativeCreated && liveIdentity.Volume == volumeSerial));
+        }
+        else
+        {
+            var info = new FileInfo(full);
+            observedCurrent = info.Exists
+                && info.LastWriteTimeUtc.Ticks == snapshotStamp
+                && info.Length == snapshotBytes
+                && nativeId is null;
+        }
+        if (!observedCurrent)
+        {
+            return result with { TextState = DocumentTextState.Stale, Reason = "source_changed", CurrentExtraction = false };
+        }
         return result;
     }
     static DocumentInspection UnavailableInspection(string path,string root,string reason)

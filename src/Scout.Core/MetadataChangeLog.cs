@@ -12,6 +12,7 @@ internal static class MetadataChangeLog
         {
             c.CommandText=$"CREATE TABLE IF NOT EXISTS {generation}(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL); INSERT OR IGNORE INTO {generation} VALUES(1,lower(hex(randomblob(16))),0); CREATE TABLE {changes}(slot INTEGER PRIMARY KEY,revision INTEGER NOT NULL,path TEXT NOT NULL,old_path TEXT); UPDATE {generation} SET identity=lower(hex(randomblob(16))),revision=0";c.ExecuteNonQuery();
         }
+        c.CommandText=$"CREATE INDEX IF NOT EXISTS {changes}_revision ON {changes}(revision)";c.ExecuteNonQuery();
         foreach(string table in catalogue?new[]{"files"}:new[]{"semantic_documents","semantic_pending","semantic_pending_input"})foreach(string op in new[]{"INSERT","UPDATE","DELETE"})
         {
             string trigger=catalogue?"catalog_metadata_"+op.ToLowerInvariant():"semantic_maintenance_"+table+"_"+op;

@@ -12,53 +12,151 @@ public sealed partial class IndexStore
         ExtractionNativeIdentity? native=r.IsDBNull(11)||r.IsDBNull(13)?null:new(r.GetString(13),r.GetString(11),r.GetInt64(12));
         return new(doc,r.GetString(9),r.GetString(10),r.GetInt64(8),version,repair,native);
     }
-    bool ExtractionSourceCurrent(ExtractionRevision revision, FileStream source)
+    bool ExtractionSourceCurrent(SqliteConnection db, ExtractionRevision revision, FileStream source)
     {
-        var d=revision.Document;
-        if(!CanAccessPath(d.Path)||!IsObservedPathCurrent(d.Path))return false;
-        var info=new FileInfo(d.Path);if(!info.Exists||info.Length!=d.Bytes||info.LastWriteTimeUtc.Ticks!=d.Stamp)return false;
-        var native=FileIdentity.Read(source.SafeFileHandle);
-        return revision.NativeIdentity is not {} expected || native is not null&&native.Volume==expected.Volume&&native.NativeId==expected.NativeId&&native.Created==expected.Created&&native.Bytes==d.Bytes&&native.Stamp==d.Stamp;
+        var d = revision.Document;
+        if (Excluded(d.Path, d.Root) || !AccessPolicy(d.Root).Check(d.Path, out var pathIdentity).Allowed)
+        {
+            return false;
+        }
+        if (!IsObservedPathCurrent(db, d.Path, pathIdentity))
+        {
+            return false;
+        }
+        return HandleIdentityCurrent(revision, source, pathIdentity);
     }
-    internal FileStream? OpenExtractionSource(ExtractionRevision revision,out bool denied)
+
+    static bool HandleIdentityCurrent(ExtractionRevision revision, FileStream source, FileIdentity? pathIdentity = null)
     {
-        denied=!CanAccessPath(revision.Document.Path);if(denied)return null;
-        var attrs=File.GetAttributes(revision.Document.Path);
-        if((attrs&(FileAttributes.Offline|FileAttributes.ReparsePoint|(FileAttributes)0x400000|(FileAttributes)0x40000))!=0)return null;
-        var source=new FileStream(revision.Document.Path,FileMode.Open,FileAccess.Read,FileShare.Read);
-        try{if(ExtractionSourceCurrent(revision,source))return source;source.Dispose();return null;}
-        catch{source.Dispose();throw;}
+        var d = revision.Document;
+        var native = FileIdentity.Read(source.SafeFileHandle);
+        if (native is not null)
+        {
+            if (native.Bytes != d.Bytes || native.Stamp != d.Stamp)
+            {
+                return false;
+            }
+            if (pathIdentity is not null && (native.Volume != pathIdentity.Volume || native.NativeId != pathIdentity.NativeId || native.Created != pathIdentity.Created))
+            {
+                return false;
+            }
+            return revision.NativeIdentity is not { } expected
+                || (native.Volume == expected.Volume && native.NativeId == expected.NativeId && native.Created == expected.Created);
+        }
+        var info = new FileInfo(d.Path);
+        return info.Exists && info.Length == d.Bytes && info.LastWriteTimeUtc.Ticks == d.Stamp && revision.NativeIdentity is null;
     }
-    internal async Task<ExtractionCommitResult> PublishExtractionAsync(PreparedExtraction prepared,CancellationToken token)
+
+    internal FileStream? OpenExtractionSource(ExtractionRevision revision, out bool denied)
     {
-        var revision=prepared.Revision;var d=revision.Document;var content=prepared.Content;
+        denied = !CanAccessPath(revision.Document.Path);
+        if (denied)
+        {
+            return null;
+        }
+        var attrs = File.GetAttributes(revision.Document.Path);
+        if ((attrs & (FileAttributes.Offline | FileAttributes.ReparsePoint | (FileAttributes)0x400000 | (FileAttributes)0x40000)) != 0)
+        {
+            return null;
+        }
+        var source = new FileStream(revision.Document.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            using var db = Open();
+            if (ExtractionSourceCurrent(db, revision, source))
+            {
+                return source;
+            }
+            source.Dispose();
+            return null;
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
+    }
+
+    internal async Task<ExtractionCommitResult> PublishExtractionAsync(PreparedExtraction prepared, CancellationToken token)
+    {
+        var revision = prepared.Revision;
+        var d = revision.Document;
+        var content = prepared.Content;
+        token.ThrowIfCancellationRequested();
+        using (var preDb = Open())
+        {
+            if (!ExtractionSourceCurrent(preDb, revision, prepared.Source))
+            {
+                return new(ExtractionCommitState.RevisionChanged);
+            }
+        }
         await writer.WaitAsync(token).ConfigureAwait(false);
         try
         {
             token.ThrowIfCancellationRequested();
-            if(!ExtractionSourceCurrent(revision,prepared.Source))return new(ExtractionCommitState.RevisionChanged);
-            using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
-            c.CommandText="SELECT 1 FROM files f JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$e AND f.body_version=$old AND f.body_stamp=$bs AND l.file_id=$file AND l.revision_id=$revision AND l.availability='available'";
-            c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$e",d.RevisionEpoch);c.Parameters.AddWithValue("$old",d.ContentVersion);c.Parameters.AddWithValue("$bs",revision.BodyStamp);c.Parameters.AddWithValue("$file",revision.FileId);c.Parameters.AddWithValue("$revision",revision.RevisionId);
-            using var cancel=token.Register(c.Cancel);
-            if(c.ExecuteScalar() is null)return new(ExtractionCommitState.RevisionChanged);
-            c.Parameters.AddWithValue("$v",content.BodyVersion);
-            if(revision.Repair&&string.IsNullOrWhiteSpace(content.Text))
+            using var db = Open();
+            // Verify live source and capture the OS revision token before opening the write transaction.
+            if (!ExtractionSourceCurrent(db, revision, prepared.Source))
             {
-                if(content.Coverage!=ExtractionCoverage.Empty||content.Reason!="no_text")return new(ExtractionCommitState.RepairFailed,content.Reason);
-                c.CommandText="INSERT INTO catalog_repair_attempt(path,stamp,bytes,epoch,version,reason) VALUES($p,$s,$b,$e,$v,$reason) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,epoch=excluded.epoch,version=excluded.version,reason=excluded.reason";
-                c.Parameters.AddWithValue("$reason",content.Reason);c.ExecuteNonQuery();
-                token.ThrowIfCancellationRequested();tx.Commit();return new(ExtractionCommitState.RetainedRepair);
+                return new(ExtractionCommitState.RevisionChanged);
             }
-            c.CommandText="UPDATE files SET body=$body,body_stamp=stamp,body_version=$v WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e";
-            c.Parameters.AddWithValue("$body",content.Text);c.ExecuteNonQuery();
-            c.CommandText="INSERT INTO catalog_extraction(path,stamp,bytes,body_version,profile,coverage,reason,units_json,media_json) VALUES($p,$s,$b,$v,$profile,$coverage,$reason,$units,$media) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,body_version=excluded.body_version,profile=excluded.profile,coverage=excluded.coverage,reason=excluded.reason,units_json=excluded.units_json,media_json=excluded.media_json";
-            c.Parameters.AddWithValue("$profile",content.ExtractorProfile);c.Parameters.AddWithValue("$coverage",content.Coverage.ToString());c.Parameters.AddWithValue("$reason",content.Reason);c.Parameters.AddWithValue("$units",prepared.UnitsJson);c.Parameters.AddWithValue("$media",prepared.MediaJson);c.ExecuteNonQuery();
-            token.ThrowIfCancellationRequested();if(!ExtractionSourceCurrent(revision,prepared.Source))return new(ExtractionCommitState.RevisionChanged);
-            SaveObservedRevision(db,tx,d,prepared.Source);
-            token.ThrowIfCancellationRequested();tx.Commit();return new(ExtractionCommitState.Published);
+            string? observed = ObserveRevision(prepared.Source);
+
+            using var tx = db.BeginTransaction();
+            using var c = db.CreateCommand();
+            c.Transaction = tx;
+            c.CommandText = "SELECT 1 FROM files f JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$e AND f.body_version=$old AND f.body_stamp=$bs AND l.file_id=$file AND l.revision_id=$revision AND l.availability='available'";
+            c.Parameters.AddWithValue("$p", d.Path);
+            c.Parameters.AddWithValue("$s", d.Stamp);
+            c.Parameters.AddWithValue("$b", d.Bytes);
+            c.Parameters.AddWithValue("$e", d.RevisionEpoch);
+            c.Parameters.AddWithValue("$old", d.ContentVersion);
+            c.Parameters.AddWithValue("$bs", revision.BodyStamp);
+            c.Parameters.AddWithValue("$file", revision.FileId);
+            c.Parameters.AddWithValue("$revision", revision.RevisionId);
+            using var cancel = token.Register(c.Cancel);
+            if (c.ExecuteScalar() is null)
+            {
+                return new(ExtractionCommitState.RevisionChanged);
+            }
+            c.Parameters.AddWithValue("$v", content.BodyVersion);
+            if (revision.Repair && string.IsNullOrWhiteSpace(content.Text))
+            {
+                if (content.Coverage != ExtractionCoverage.Empty || content.Reason != "no_text")
+                {
+                    return new(ExtractionCommitState.RepairFailed, content.Reason);
+                }
+                c.CommandText = "INSERT INTO catalog_repair_attempt(path,stamp,bytes,epoch,version,reason) VALUES($p,$s,$b,$e,$v,$reason) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,epoch=excluded.epoch,version=excluded.version,reason=excluded.reason";
+                c.Parameters.AddWithValue("$reason", content.Reason);
+                c.ExecuteNonQuery();
+                token.ThrowIfCancellationRequested();
+                tx.Commit();
+                return new(ExtractionCommitState.RetainedRepair);
+            }
+            c.CommandText = "UPDATE files SET body=$body,body_stamp=stamp,body_version=$v WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e";
+            c.Parameters.AddWithValue("$body", content.Text);
+            c.ExecuteNonQuery();
+            c.CommandText = "INSERT INTO catalog_extraction(path,stamp,bytes,body_version,profile,coverage,reason,units_json,media_json) VALUES($p,$s,$b,$v,$profile,$coverage,$reason,$units,$media) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,body_version=excluded.body_version,profile=excluded.profile,coverage=excluded.coverage,reason=excluded.reason,units_json=excluded.units_json,media_json=excluded.media_json";
+            c.Parameters.AddWithValue("$profile", content.ExtractorProfile);
+            c.Parameters.AddWithValue("$coverage", content.Coverage.ToString());
+            c.Parameters.AddWithValue("$reason", content.Reason);
+            c.Parameters.AddWithValue("$units", prepared.UnitsJson);
+            c.Parameters.AddWithValue("$media", prepared.MediaJson);
+            c.ExecuteNonQuery();
+            token.ThrowIfCancellationRequested();
+            if (!HandleIdentityCurrent(revision, prepared.Source))
+            {
+                return new(ExtractionCommitState.RevisionChanged);
+            }
+            SaveObservedRevision(db, tx, d, observed);
+            token.ThrowIfCancellationRequested();
+            tx.Commit();
+            return new(ExtractionCommitState.Published);
         }
-        finally{writer.Release();}
+        finally
+        {
+            writer.Release();
+        }
     }
 }
 
@@ -66,10 +164,25 @@ public sealed partial class IndexStore
 {
     internal bool ExtractionMaterialized(ExtractionRevision revision)
     {
-        if(!IsMediaCurrent(revision.Document))return false;
-        using var db=Open();using var c=db.CreateCommand();
-        c.CommandText="SELECT 1 FROM files f JOIN catalog_extraction e ON e.path=f.path JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$epoch AND f.body_stamp=f.stamp AND (f.body_version=$v OR lower(substr(f.path,-4))='.pdf' AND f.body_version=1 AND f.body_has_text=1 AND e.coverage!='Empty' AND e.profile LIKE 'pdf-geometric%') AND e.stamp=f.stamp AND e.bytes=f.bytes AND e.body_version=f.body_version AND l.file_id=$file AND l.revision_id=$revision";
-        c.Parameters.AddWithValue("$p",revision.Document.Path);c.Parameters.AddWithValue("$s",revision.Document.Stamp);c.Parameters.AddWithValue("$b",revision.Document.Bytes);c.Parameters.AddWithValue("$epoch",revision.Document.RevisionEpoch);c.Parameters.AddWithValue("$v",revision.RequestedVersion);c.Parameters.AddWithValue("$file",revision.FileId);c.Parameters.AddWithValue("$revision",revision.RevisionId);
+        var d = revision.Document;
+        if (Excluded(d.Path, d.Root) || !AccessPolicy(d.Root).Check(d.Path, out var pathIdentity).Allowed)
+        {
+            return false;
+        }
+        using var db = Open();
+        if (!IsObservedPathCurrent(db, d.Path, pathIdentity))
+        {
+            return false;
+        }
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT 1 FROM files f JOIN catalog_extraction e ON e.path=f.path JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$epoch AND f.body_stamp=f.stamp AND (f.body_version=$v OR lower(substr(f.path,-4))='.pdf' AND f.body_version=1 AND f.body_has_text=1 AND e.coverage!='Empty' AND e.profile LIKE 'pdf-geometric%') AND e.stamp=f.stamp AND e.bytes=f.bytes AND e.body_version=f.body_version AND l.file_id=$file AND l.revision_id=$revision";
+        c.Parameters.AddWithValue("$p", d.Path);
+        c.Parameters.AddWithValue("$s", d.Stamp);
+        c.Parameters.AddWithValue("$b", d.Bytes);
+        c.Parameters.AddWithValue("$epoch", d.RevisionEpoch);
+        c.Parameters.AddWithValue("$v", revision.RequestedVersion);
+        c.Parameters.AddWithValue("$file", revision.FileId);
+        c.Parameters.AddWithValue("$revision", revision.RevisionId);
         return c.ExecuteScalar() is not null;
     }
 }

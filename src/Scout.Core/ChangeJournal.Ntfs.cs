@@ -15,32 +15,91 @@ public sealed partial class ChangeJournal
 
     // USN progress never outruns its durable events or reconciliation gaps.
     // expected is a fencing token: a stale poller cannot overwrite a newer cursor.
-    public async Task CommitNtfsAsync(NtfsCursor? expected,NtfsCursor next,IReadOnlyList<(string Root,string Path)> events,IReadOnlyList<string> gaps,string reason="usn-unresolved",IReadOnlyCollection<(string Root,string Path)>? contentChanges=null)
+    public async Task CommitNtfsAsync(NtfsCursor? expected, NtfsCursor next, IReadOnlyList<(string Root, string Path)> events, IReadOnlyList<string> gaps, string reason = "usn-unresolved", IReadOnlyCollection<(string Root, string Path)>? contentChanges = null)
     {
-        if(next.NextUsn<0||string.IsNullOrWhiteSpace(next.Journal)||expected is not null&&(!expected.Volume.Equals(next.Volume,StringComparison.OrdinalIgnoreCase)||expected.Journal==next.Journal&&next.NextUsn<expected.NextUsn))throw new ArgumentException("Invalid USN cursor transition.");
-        await FlushAsync();
-        await Task.Run(()=>
+        if (next.NextUsn < 0 || string.IsNullOrWhiteSpace(next.Journal) || expected is not null && (!expected.Volume.Equals(next.Volume, StringComparison.OrdinalIgnoreCase) || expected.Journal == next.Journal && next.NextUsn < expected.NextUsn))
         {
-            using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
-            c.CommandText="SELECT journal,next_usn FROM ntfs_cursor WHERE volume=$v";c.Parameters.AddWithValue("$v",next.Volume);
-            NtfsCursor? actual;using(var rows=c.ExecuteReader())actual=rows.Read()?new(next.Volume,rows.GetString(0),rows.GetInt64(1)):null;
-            if(actual!=expected)throw new InvalidOperationException("USN cursor was replaced; replay from the durable position.");
-            if((actual is null||actual.Journal!=next.Journal)&&gaps.Count==0)
+            throw new ArgumentException("Invalid USN cursor transition.");
+        }
+        await FlushAsync().ConfigureAwait(false);
+        await ExecuteWriteAsync(() =>
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            using var c = db.CreateCommand();
+            c.Transaction = tx;
+            c.CommandText = "SELECT journal,next_usn FROM ntfs_cursor WHERE volume=$v";
+            c.Parameters.AddWithValue("$v", next.Volume);
+            NtfsCursor? actual;
+            using (var rows = c.ExecuteReader())
+            {
+                actual = rows.Read() ? new(next.Volume, rows.GetString(0), rows.GetInt64(1)) : null;
+            }
+            if (actual != expected)
+            {
+                throw new InvalidOperationException("USN cursor was replaced; replay from the durable position.");
+            }
+            if ((actual is null || actual.Journal != next.Journal) && gaps.Count == 0)
+            {
                 throw new InvalidOperationException("A USN baseline or journal replacement requires a durable reconciliation gap.");
-            foreach(var item in events)
-            {
-                c.Parameters.Clear();c.CommandText="UPDATE change_clock SET generation=generation+1; INSERT INTO change_events VALUES($r,$p,(SELECT generation FROM change_clock)) ON CONFLICT(root,path) DO UPDATE SET generation=excluded.generation";
-                c.Parameters.AddWithValue("$r",item.Root);c.Parameters.AddWithValue("$p",item.Path);c.ExecuteNonQuery();
-                MarkContentChange(db,tx,item.Root,item.Path,contentChanges?.Contains(item)==true);
             }
-            foreach(var root in gaps.Distinct(StringComparer.OrdinalIgnoreCase))
+            bool domainChanged = actual is null || actual.Journal != next.Journal;
+
+            if (events.Count > 0)
             {
-                c.Parameters.Clear();c.CommandText="UPDATE change_clock SET generation=generation+1; INSERT INTO change_gaps VALUES($r,$reason,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
-                c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$reason",reason);c.ExecuteNonQuery();
-                MarkIntegrityGap(db,tx,root,reason,actual is null||actual.Journal!=next.Journal);
+                using var bumpClock = db.CreateCommand();
+                bumpClock.Transaction = tx;
+                bumpClock.CommandText = "UPDATE change_clock SET generation=generation+1";
+
+                using var upsertEvent = db.CreateCommand();
+                upsertEvent.Transaction = tx;
+                upsertEvent.CommandText = "INSERT INTO change_events VALUES($r,$p,(SELECT generation FROM change_clock)) ON CONFLICT(root,path) DO UPDATE SET generation=excluded.generation";
+                var eventRoot = upsertEvent.Parameters.Add("$r", SqliteType.Text);
+                var eventPath = upsertEvent.Parameters.Add("$p", SqliteType.Text);
+
+                using var markContent = CreateMarkContentChangeCommand(db, tx, out var contentRoot, out var contentPath, out var contentChanged);
+
+                foreach (var item in events)
+                {
+                    bumpClock.ExecuteNonQuery();
+                    eventRoot.Value = item.Root;
+                    eventPath.Value = item.Path;
+                    upsertEvent.ExecuteNonQuery();
+                    contentRoot.Value = item.Root;
+                    contentPath.Value = item.Path;
+                    contentChanged.Value = contentChanges?.Contains(item) == true ? 1 : 0;
+                    markContent.ExecuteNonQuery();
+                }
             }
-            c.Parameters.Clear();c.CommandText="INSERT INTO ntfs_cursor VALUES($v,$j,$n) ON CONFLICT(volume) DO UPDATE SET journal=excluded.journal,next_usn=excluded.next_usn";
-            c.Parameters.AddWithValue("$v",next.Volume);c.Parameters.AddWithValue("$j",next.Journal);c.Parameters.AddWithValue("$n",next.NextUsn);c.ExecuteNonQuery();tx.Commit();
-        });
+
+            if (gaps.Count > 0)
+            {
+                using var bumpClock = db.CreateCommand();
+                bumpClock.Transaction = tx;
+                bumpClock.CommandText = "UPDATE change_clock SET generation=generation+1";
+
+                using var upsertGap = db.CreateCommand();
+                upsertGap.Transaction = tx;
+                upsertGap.CommandText = "INSERT INTO change_gaps VALUES($r,$reason,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
+                var gapRoot = upsertGap.Parameters.Add("$r", SqliteType.Text);
+                upsertGap.Parameters.AddWithValue("$reason", reason);
+
+                foreach (var root in gaps.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    bumpClock.ExecuteNonQuery();
+                    gapRoot.Value = root;
+                    upsertGap.ExecuteNonQuery();
+                    MarkIntegrityGap(db, tx, root, reason, domainChanged);
+                }
+            }
+
+            c.Parameters.Clear();
+            c.CommandText = "INSERT INTO ntfs_cursor VALUES($v,$j,$n) ON CONFLICT(volume) DO UPDATE SET journal=excluded.journal,next_usn=excluded.next_usn";
+            c.Parameters.AddWithValue("$v", next.Volume);
+            c.Parameters.AddWithValue("$j", next.Journal);
+            c.Parameters.AddWithValue("$n", next.NextUsn);
+            c.ExecuteNonQuery();
+            tx.Commit();
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -47,16 +48,21 @@ public sealed class NtfsVolume : INtfsChangeSource
             if(drive.Length!=3||drive[1]!=':'||!new DriveInfo(drive).DriveFormat.Equals("NTFS",StringComparison.OrdinalIgnoreCase)){reason="non-NTFS/remote";return null;}
             var key=new StringBuilder(128);
             if(!GetVolumeNameForVolumeMountPointW(drive,key,key.Capacity)){reason="volume-unavailable";return null;}
-            SafeFileHandle opened;
-            lock(authorizedGate)
+            SafeFileHandle? opened = null;
+            lock (authorizedGate)
             {
-                if(authorized.TryGetValue(drive,out var cached))
+                if (authorized.TryGetValue(drive, out var cached))
                 {
-                    if(!DuplicateHandle(GetCurrentProcess(),cached,GetCurrentProcess(),out opened,0,false,2))
-                    {authorized.Remove(drive);cached.Dispose();opened=CreateFileW(key.ToString().TrimEnd('\\'),0x80000000,7,IntPtr.Zero,3,0,IntPtr.Zero);}
+                    if (!DuplicateHandle(GetCurrentProcess(), cached, GetCurrentProcess(), out opened, 0, false, 2))
+                    {
+                        opened.Dispose();
+                        opened = null;
+                        authorized.Remove(drive);
+                        cached.Dispose();
+                    }
                 }
-                else opened=CreateFileW(key.ToString().TrimEnd('\\'),0x80000000,7,IntPtr.Zero,3,0,IntPtr.Zero);
             }
+            opened ??= CreateFileW(key.ToString().TrimEnd('\\'), 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
             if(opened.IsInvalid){reason="volume-access-"+Marshal.GetLastWin32Error();opened.Dispose();return null;}
             var volume=new NtfsVolume(opened,key.ToString());
             try{volume.Query();reason="Rust NTFS";return volume;}catch{volume.Dispose();throw;}
@@ -72,49 +78,133 @@ public sealed class NtfsVolume : INtfsChangeSource
     }
     public NtfsPage Read(long start,ulong journal)=>Page(false,unchecked((ulong)start),journal,0);
     public NtfsPage Enumerate(ulong start,long high)=>Page(true,start,0,high);
-    NtfsPage Page(bool enumerate,ulong start,ulong journal,long high)
+    NtfsPage Page(bool enumerate, ulong start, ulong journal, long high)
     {
-        var bytes=new byte[64*1024];uint count;
-        uint error=enumerate?EnumNative(handle,start,high,bytes,(uint)bytes.Length,out count):ReadNative(handle,unchecked((long)start),journal,bytes,(uint)bytes.Length,out count);
-        if(enumerate&&error==38)return new(start,[],true); // ERROR_HANDLE_EOF
-        Check(error);
-        if(count<8||count>bytes.Length)throw new InvalidDataException("Invalid NTFS page length.");
-        return DecodePage(bytes.AsSpan(0,(int)count).ToArray());
+        const int PageBufferSize = 64 * 1024;
+        byte[] bytes = ArrayPool<byte>.Shared.Rent(PageBufferSize);
+        try
+        {
+            uint error = enumerate
+                ? EnumNative(handle, start, high, bytes, PageBufferSize, out uint count)
+                : ReadNative(handle, unchecked((long)start), journal, bytes, PageBufferSize, out count);
+            if (enumerate && error == 38)
+            {
+                return new(start, [], true); // ERROR_HANDLE_EOF
+            }
+            Check(error);
+            if (count < 8 || count > PageBufferSize)
+            {
+                throw new InvalidDataException("Invalid NTFS page length.");
+            }
+            return DecodePage(bytes.AsSpan(0, (int)count));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(bytes);
+        }
     }
+
     // Public for reproducible ABI fixtures; the native decoder validates all offsets.
     public static NtfsPage DecodePage(byte[] bytes)
     {
-        if(bytes.Length<8||bytes.Length>1024*1024)throw new InvalidDataException("Invalid NTFS page.");
-        var records=new List<NtfsRecord>();var pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);
-        try
-        {
-            int offset=8;
-            while(offset<bytes.Length)
-            {
-                Check(RecordNative(IntPtr.Add(pin.AddrOfPinnedObject(),offset),(uint)(bytes.Length-offset),out var value,48));
-                var name=Encoding.Unicode.GetString(bytes,checked(offset+(int)value.NameOffset),checked((int)value.NameBytes));
-                if(name==".."||name.IndexOfAny(['\0','\\','/'])>=0)throw new InvalidDataException("Invalid NTFS filename.");
-                records.Add(new(value.File,value.Parent,value.Usn,value.Reason,(FileAttributes)value.Attributes,name));
-                offset=checked(offset+(int)value.Length);
-            }
-        }
-        finally{pin.Free();}
-        return new(BinaryPrimitives.ReadUInt64LittleEndian(bytes),records);
+        ArgumentNullException.ThrowIfNull(bytes);
+        return DecodePage(bytes.AsSpan());
     }
+
+    internal static NtfsPage DecodePage(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 8 || bytes.Length > 1024 * 1024)
+        {
+            throw new InvalidDataException("Invalid NTFS page.");
+        }
+        var records = new List<NtfsRecord>();
+        int offset = 8;
+        while (offset < bytes.Length)
+        {
+            Check(RecordNative(in MemoryMarshal.GetReference(bytes[offset..]), (uint)(bytes.Length - offset), out var value, 48));
+            var name = Encoding.Unicode.GetString(bytes.Slice(checked(offset + (int)value.NameOffset), checked((int)value.NameBytes)));
+            if (name == ".." || name.IndexOfAny(['\0', '\\', '/']) >= 0)
+            {
+                throw new InvalidDataException("Invalid NTFS filename.");
+            }
+            records.Add(new(value.File, value.Parent, value.Usn, value.Reason, (FileAttributes)value.Attributes, name));
+            offset = checked(offset + (int)value.Length);
+        }
+        return new(BinaryPrimitives.ReadUInt64LittleEndian(bytes), records);
+    }
+
     public string? Resolve(ulong id)
     {
-        var descriptor=new FileIdDescriptor{Size=24,Id=id};
-        using var file=OpenFileById(handle,ref descriptor,0x80,7,IntPtr.Zero,0x02200000);
-        if(file.IsInvalid)return null;
-        var path=new StringBuilder(32768);uint length=GetFinalPathNameByHandleW(file,path,(uint)path.Capacity,0);
-        if(length==0||length>=path.Capacity)return null;
-        var resolved=path.ToString();return resolved.StartsWith("\\\\?\\",StringComparison.Ordinal)?resolved[4..]:null;
+        var descriptor = new FileIdDescriptor { Size = 24, Id = id };
+        using var file = OpenFileById(handle, ref descriptor, 0x80, 7, IntPtr.Zero, 0x02200000);
+        if (file.IsInvalid)
+        {
+            return null;
+        }
+        string? resolved = FinalPath(file);
+        return resolved is not null && resolved.StartsWith("\\\\?\\", StringComparison.Ordinal) ? resolved[4..] : null;
     }
+
+    const int FinalPathLimit = 32768;
+
+    static string? FinalPath(SafeFileHandle file)
+    {
+        Span<char> small = stackalloc char[512];
+        uint length = GetFinalPathNameByHandleW(file, ref MemoryMarshal.GetReference(small), (uint)small.Length, 0);
+        if (length == 0)
+        {
+            return null;
+        }
+        if (length < small.Length)
+        {
+            return new string(small[..(int)length]);
+        }
+        while (true)
+        {
+            if (length > FinalPathLimit)
+            {
+                return null;
+            }
+            char[] rented = ArrayPool<char>.Shared.Rent((int)length);
+            try
+            {
+                uint capacity = (uint)Math.Min(rented.Length, FinalPathLimit);
+                uint written = GetFinalPathNameByHandleW(file, ref rented[0], capacity, 0);
+                if (written == 0)
+                {
+                    return null;
+                }
+                if (written < capacity)
+                {
+                    return new string(rented, 0, (int)written);
+                }
+                if (capacity >= FinalPathLimit)
+                {
+                    return null;
+                }
+                length = written;
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
     public static ulong? DirectoryId(string path)
     {
-        using var file=CreateFileW(path,0x80,7,IntPtr.Zero,3,0x02200000,IntPtr.Zero);
-        var identity=FileIdentity.Read(file);
-        return identity is null?null:Convert.ToUInt64(identity.NativeId[..16],16);
+        using var file = CreateFileW(path, 0x80, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+        var identity = FileIdentity.Read(file);
+        return TryParseDirectoryId(identity?.NativeId);
+    }
+
+    internal static ulong? TryParseDirectoryId(string? nativeId)
+    {
+        if (nativeId is null || nativeId.Length != 32 || !nativeId.AsSpan(16).SequenceEqual("0000000000000000"))
+        {
+            return null;
+        }
+        return ulong.TryParse(nativeId.AsSpan(0, 16), System.Globalization.NumberStyles.HexNumber, null, out ulong value) ? value : null;
     }
     static void Check(uint error){if(error!=0)throw new Win32Exception(unchecked((int)error));}
     public void Dispose()=>handle.Dispose();
@@ -128,10 +218,10 @@ public sealed class NtfsVolume : INtfsChangeSource
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory|DllImportSearchPath.System32)]
     [DllImport("scout_identity.dll",EntryPoint="scout_ntfs_read",CallingConvention=CallingConvention.Cdecl)]static extern uint ReadNative(SafeFileHandle handle,long start,ulong journal,[Out]byte[] output,uint size,out uint returned);
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory|DllImportSearchPath.System32)]
-    [DllImport("scout_identity.dll",EntryPoint="scout_ntfs_record",CallingConvention=CallingConvention.Cdecl)]static extern uint RecordNative(IntPtr bytes,uint count,out RecordData record,uint size);
+    [DllImport("scout_identity.dll",EntryPoint="scout_ntfs_record",CallingConvention=CallingConvention.Cdecl)]static extern uint RecordNative(in byte bytes,uint count,out RecordData record,uint size);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern SafeFileHandle CreateFileW(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool GetVolumeNameForVolumeMountPointW(string path,StringBuilder volume,int size);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern uint GetFinalPathNameByHandleW(SafeFileHandle file,StringBuilder path,uint size,uint flags);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern uint GetFinalPathNameByHandleW(SafeFileHandle file,ref char path,uint size,uint flags);
     [DllImport("kernel32.dll",SetLastError=true)]static extern SafeFileHandle OpenFileById(SafeFileHandle volume,ref FileIdDescriptor descriptor,uint access,uint share,IntPtr security,uint flags);
     [DllImport("kernel32.dll",EntryPoint="DuplicateHandle",SetLastError=true)]static extern bool DuplicateRemote(IntPtr source,SafeFileHandle handle,IntPtr target,out IntPtr duplicate,uint access,bool inherit,uint options);
     [DllImport("kernel32.dll")]static extern IntPtr GetCurrentProcess();

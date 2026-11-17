@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -8,60 +9,175 @@ public sealed record ContentAccessDecision(bool Allowed,string Reason);
 // Single-user local policy. A cache scope or hash never grants access to a path.
 public sealed class ContentAccessPolicy
 {
+    const int MaxCachedAncestors = 4096;
+    const long AncestorCacheTtlMs = 1000;
+    static readonly char[] DirectorySeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+
     readonly string[] roots, exclusions;
-    public ContentAccessPolicy(IEnumerable<string> roots,IEnumerable<string>? exclusions=null)
+    readonly ConcurrentDictionary<string, long> safeAncestors = new(StringComparer.OrdinalIgnoreCase);
+
+    public ContentAccessPolicy(IEnumerable<string> roots, IEnumerable<string>? exclusions = null)
     {
-        this.roots=roots.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        this.exclusions=(exclusions??[]).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        this.roots = roots.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        this.exclusions = (exclusions ?? []).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
-    public static bool IsWithin(string path,string root)
-        =>path.Equals(root,StringComparison.OrdinalIgnoreCase)||path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
-    public bool IsAllowed(string path)=>Check(path).Allowed;
-    public ContentAccessDecision Check(string path)=>Check(path,out _);
-    public ContentAccessDecision CheckDirectory(string path)=>CheckEntry(path,true,out _);
+
+    public static bool IsWithin(string path, string root)
+        => path.Equals(root, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsAllowed(string path) => Check(path).Allowed;
+    public ContentAccessDecision Check(string path) => Check(path, out _);
+    public ContentAccessDecision CheckDirectory(string path) => CheckEntry(path, true, out _);
+
     // Query eligibility can compare identity on the same authorized handle.
-    internal ContentAccessDecision Check(string path,out FileIdentity? observed)
-        =>CheckEntry(path,false,out observed);
-    ContentAccessDecision CheckEntry(string path,bool directory,out FileIdentity? observed)
+    internal ContentAccessDecision Check(string path, out FileIdentity? observed)
+        => CheckEntry(path, false, out observed);
+
+    ContentAccessDecision? CheckStrictAncestors(string path)
     {
-        observed=null;
+        string? volumeRoot = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(volumeRoot) || path.Length <= volumeRoot.Length)
+        {
+            return null;
+        }
+        string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (trimmed.Length <= volumeRoot.Length)
+        {
+            return null;
+        }
+        int leafSeparator = trimmed.LastIndexOfAny(DirectorySeparators);
+        if (leafSeparator < volumeRoot.Length)
+        {
+            return null;
+        }
+
+        long now = Environment.TickCount64;
+        string immediateParent = trimmed[..leafSeparator];
+        if (safeAncestors.TryGetValue(immediateParent, out long cachedTick) && (ulong)(now - cachedTick) < AncestorCacheTtlMs)
+        {
+            return null;
+        }
+
+        // Verify every uncached/expired strict ancestor top-down; never cache failures.
+        int index = volumeRoot.Length;
+        while (index <= leafSeparator)
+        {
+            int nextSeparator = trimmed.IndexOfAny(DirectorySeparators, index);
+            if (nextSeparator < 0 || nextSeparator > leafSeparator)
+            {
+                break;
+            }
+            if (nextSeparator > index)
+            {
+                string ancestor = trimmed[..nextSeparator];
+                if (!safeAncestors.TryGetValue(ancestor, out long ancestorTick) || (ulong)(now - ancestorTick) >= AncestorCacheTtlMs)
+                {
+                    var attributes = File.GetAttributes(ancestor);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        return new(false, "reparse_point");
+                    }
+                    if ((attributes & (FileAttributes.Offline | (FileAttributes)0x400000 | (FileAttributes)0x40000)) != 0)
+                    {
+                        return new(false, "not_hydrated");
+                    }
+                    if (safeAncestors.Count >= MaxCachedAncestors)
+                    {
+                        safeAncestors.Clear();
+                    }
+                    safeAncestors[ancestor] = now;
+                }
+            }
+            index = nextSeparator + 1;
+        }
+        return null;
+    }
+
+    ContentAccessDecision CheckEntry(string path, bool directory, out FileIdentity? observed)
+    {
+        observed = null;
         try
         {
-            path=Path.GetFullPath(path);
-            if(!roots.Any(r=>IsWithin(path,r)))return new(false,"outside_roots");
-            if(exclusions.Any(r=>IsWithin(path,r)))return new(false,"excluded");
-            // Check every ancestor, including a selected root that itself is a link.
-            var cursor=Path.GetPathRoot(path)!;
-            foreach(var segment in path[cursor.Length..].Split(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar))
+            path = Path.GetFullPath(path);
+            if (!roots.Any(r => IsWithin(path, r)))
             {
-                if(segment.Length==0)continue;cursor=Path.Combine(cursor,segment);
-                var attributes=File.GetAttributes(cursor);
-                if((attributes&FileAttributes.ReparsePoint)!=0)return new(false,"reparse_point");
-                if((attributes&(FileAttributes.Offline|(FileAttributes)0x400000|(FileAttributes)0x40000))!=0)return new(false,"not_hydrated");
+                return new(false, "outside_roots");
             }
-            if(Directory.Exists(path)!=directory)return new(false,directory?"not_directory":"not_file");
-            if(OperatingSystem.IsWindows())
+            if (exclusions.Any(r => IsWithin(path, r)))
+            {
+                return new(false, "excluded");
+            }
+            if (CheckStrictAncestors(path) is { } ancestorFailure)
+            {
+                return ancestorFailure;
+            }
+
+            // Always verify leaf attributes and open the target handle live; FinalPath
+            // still catches any ancestor junction introduced within the short TTL.
+            var leafAttributes = File.GetAttributes(path);
+            if ((leafAttributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return new(false, "reparse_point");
+            }
+            if ((leafAttributes & (FileAttributes.Offline | (FileAttributes)0x400000 | (FileAttributes)0x40000)) != 0)
+            {
+                return new(false, "not_hydrated");
+            }
+            if (((leafAttributes & FileAttributes.Directory) != 0) != directory)
+            {
+                return new(false, directory ? "not_directory" : "not_file");
+            }
+
+            if (OperatingSystem.IsWindows())
             {
                 // Request ordinary read permission without reading any file bytes.
-                using var handle=CreateFileW(path,1,7,IntPtr.Zero,3,directory?0x02300000u:0x00300000u,IntPtr.Zero);
-                if(handle.IsInvalid)return new(false,"denied_or_unavailable");
-                var resolved=FinalPath(handle);
-                if(resolved is null)return new(false,"unresolved_handle");
-                if(resolved.StartsWith("\\\\?\\UNC\\",StringComparison.OrdinalIgnoreCase))resolved="\\\\"+resolved[8..];
-                else if(resolved.StartsWith("\\\\?\\",StringComparison.Ordinal))resolved=resolved[4..];
-                if(!resolved.Equals(path,StringComparison.OrdinalIgnoreCase))return new(false,"path_changed");
-                observed=FileIdentity.Read(handle);
-                if(observed is null)return new(false,"unresolved_identity");
+                using var handle = CreateFileW(path, 1, 7, IntPtr.Zero, 3, directory ? 0x02300000u : 0x00300000u, IntPtr.Zero);
+                if (handle.IsInvalid)
+                {
+                    return new(false, "denied_or_unavailable");
+                }
+                var resolved = FinalPath(handle);
+                if (resolved is null)
+                {
+                    return new(false, "unresolved_handle");
+                }
+                if (resolved.StartsWith("\\\\?\\UNC\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    resolved = "\\\\" + resolved[8..];
+                }
+                else if (resolved.StartsWith("\\\\?\\", StringComparison.Ordinal))
+                {
+                    resolved = resolved[4..];
+                }
+                if (!resolved.Equals(path, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new(false, "path_changed");
+                }
+                observed = FileIdentity.Read(handle);
+                if (observed is null)
+                {
+                    return new(false, "unresolved_identity");
+                }
             }
             else
             {
-                if(directory){using var entries=Directory.EnumerateFileSystemEntries(path).GetEnumerator();entries.MoveNext();}
-                else {using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);}
+                if (directory)
+                {
+                    using var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
+                    entries.MoveNext();
+                }
+                else
+                {
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                }
             }
-            return new(true,"allowed");
+            return new(true, "allowed");
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {return new(false,"denied_or_unavailable");}
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return new(false, "denied_or_unavailable");
+        }
     }
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern SafeFileHandle CreateFileW(string path,uint access,uint sharing,IntPtr security,uint disposition,uint flags,IntPtr template);

@@ -20,16 +20,21 @@ public sealed partial class ChangeJournal : IAsyncDisposable
 {
     readonly string connectionString;
     readonly Channel<Write> writes;
-    readonly ConcurrentDictionary<string,string> overflow=new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, string> overflow = new(StringComparer.OrdinalIgnoreCase);
+    readonly SemaphoreSlim writeGate = new(1, 1);
     readonly Task worker;
     Exception? failure;
-    record Write(string? Root=null,string? Path=null,string? Reason=null,TaskCompletionSource? Barrier=null,bool ContentChanged=false);
+    record Write(string? Root = null, string? Path = null, string? Reason = null, TaskCompletionSource? Barrier = null, bool ContentChanged = false);
 
-    public ChangeJournal(string database,int capacity=2048)
+    public ChangeJournal(string database, int capacity = 2048)
     {
-        if(capacity<1)throw new ArgumentOutOfRangeException(nameof(capacity));
+        if (capacity < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacity));
+        }
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(database))!);
-        connectionString=new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=1}.ToString();
+        // Preserve SQLite WAL synchronous=FULL durability for authoritative USN cursors.
+        connectionString = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false, DefaultTimeout = 5 }.ToString();
         using(var db=Open())
         {
             using var c=db.CreateCommand();c.CommandText="""
@@ -78,37 +83,94 @@ public sealed partial class ChangeJournal : IAsyncDisposable
                 {batch.Add(write);if(write.Barrier is not null)break;}
                 foreach(var root in overflow.Keys)
                     if(overflow.TryRemove(root,out var reason))batch.Add(new(root,Reason:reason));
-                for(int attempt=0;;attempt++)
+                for (int attempt = 0; ; attempt++)
                 {
-                    try { Persist(db,batch);break; }
-                    catch(SqliteException error) when((error.SqliteErrorCode is 5 or 6)&&attempt<4)
-                    {await Task.Delay(25*(1<<attempt));}
+                    try
+                    {
+                        await writeGate.WaitAsync().ConfigureAwait(false);
+                        try
+                        {
+                            Persist(db, batch);
+                        }
+                        finally
+                        {
+                            writeGate.Release();
+                        }
+                        break;
+                    }
+                    catch (SqliteException error) when ((error.SqliteErrorCode is 5 or 6) && attempt < 4)
+                    {
+                        await Task.Delay(25 * (1 << attempt)).ConfigureAwait(false);
+                    }
                 }
-                foreach(var write in batch)write.Barrier?.TrySetResult();
+                foreach (var write in batch)
+                {
+                    write.Barrier?.TrySetResult();
+                }
             }
         }
-        catch(Exception ex)
+        catch (Exception ex)
         {
-            failure=ex;writes.Writer.TryComplete(ex);
-            foreach(var write in batch)write.Barrier?.TrySetException(ex);
-            while(writes.Reader.TryRead(out var queued))queued.Barrier?.TrySetException(ex);
+            failure = ex;
+            writes.Writer.TryComplete(ex);
+            foreach (var write in batch)
+            {
+                write.Barrier?.TrySetException(ex);
+            }
+            while (writes.Reader.TryRead(out var queued))
+            {
+                queued.Barrier?.TrySetException(ex);
+            }
             throw;
         }
     }
-    void Persist(SqliteConnection db,IReadOnlyList<Write> batch)
+
+    void Persist(SqliteConnection db, IReadOnlyList<Write> batch)
     {
-        using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
-        foreach(var write in batch)
+        using var tx = db.BeginTransaction();
+        using var bumpClock = db.CreateCommand();
+        bumpClock.Transaction = tx;
+        bumpClock.CommandText = "UPDATE change_clock SET generation=generation+1 WHERE id=1";
+
+        using var upsertEvent = db.CreateCommand();
+        upsertEvent.Transaction = tx;
+        upsertEvent.CommandText = "INSERT INTO change_events VALUES($r,$v,(SELECT generation FROM change_clock)) ON CONFLICT(root,path) DO UPDATE SET generation=excluded.generation";
+        var eventRoot = upsertEvent.Parameters.Add("$r", SqliteType.Text);
+        var eventPath = upsertEvent.Parameters.Add("$v", SqliteType.Text);
+
+        using var upsertGap = db.CreateCommand();
+        upsertGap.Transaction = tx;
+        upsertGap.CommandText = "INSERT INTO change_gaps VALUES($r,$v,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
+        var gapRoot = upsertGap.Parameters.Add("$r", SqliteType.Text);
+        var gapReason = upsertGap.Parameters.Add("$v", SqliteType.Text);
+
+        using var markContent = CreateMarkContentChangeCommand(db, tx, out var contentRoot, out var contentPath, out var contentChanged);
+
+        foreach (var write in batch)
         {
-        if(write.Barrier is not null)continue;
-        c.Parameters.Clear();
-        c.CommandText="UPDATE change_clock SET generation=generation+1 WHERE id=1;";c.ExecuteNonQuery();
-        c.CommandText=write.Path is not null
-            ?"INSERT INTO change_events VALUES($r,$v,(SELECT generation FROM change_clock)) ON CONFLICT(root,path) DO UPDATE SET generation=excluded.generation"
-            :"INSERT INTO change_gaps VALUES($r,$v,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
-        c.Parameters.AddWithValue("$r",write.Root!);c.Parameters.AddWithValue("$v",write.Path??write.Reason??"unknown-gap");c.ExecuteNonQuery();
-        if(write.Path is not null)MarkContentChange(db,tx,write.Root!,write.Path,write.ContentChanged);
-        else MarkIntegrityGap(db,tx,write.Root!,write.Reason??"unknown-gap");
+            if (write.Barrier is not null)
+            {
+                continue;
+            }
+            bumpClock.ExecuteNonQuery();
+            if (write.Path is not null)
+            {
+                eventRoot.Value = write.Root!;
+                eventPath.Value = write.Path;
+                upsertEvent.ExecuteNonQuery();
+                contentRoot.Value = write.Root!;
+                contentPath.Value = write.Path;
+                contentChanged.Value = write.ContentChanged ? 1 : 0;
+                markContent.ExecuteNonQuery();
+            }
+            else
+            {
+                string reason = write.Reason ?? "unknown-gap";
+                gapRoot.Value = write.Root!;
+                gapReason.Value = reason;
+                upsertGap.ExecuteNonQuery();
+                MarkIntegrityGap(db, tx, write.Root!, reason);
+            }
         }
         tx.Commit();
     }
@@ -141,24 +203,82 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         });
     }
     /// <summary>Call only after a successful metadata scan. Offline/incomplete roots must be absent.</summary>
-    public Task ConfirmAsync(ChangeSnapshot beforeScan,IEnumerable<string> completeRoots,CancellationToken token=default)=>Task.Run(()=>
+    public async Task ConfirmAsync(ChangeSnapshot beforeScan, IEnumerable<string> completeRoots, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        using var db=Open();using var tx=db.BeginTransaction();
-        foreach(var root in completeRoots.Distinct(StringComparer.OrdinalIgnoreCase))
+        var roots = completeRoots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        await ExecuteWriteAsync(() =>
         {
             token.ThrowIfCancellationRequested();
-            using var c=db.CreateCommand();c.Transaction=tx;
-            c.CommandText="""
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            using var c = db.CreateCommand();
+            c.Transaction = tx;
+            c.CommandText = """
                 DELETE FROM change_events WHERE root=$r AND generation<=$g;
                 DELETE FROM change_content_events WHERE root=$r AND generation<=$g;
                 DELETE FROM change_gaps WHERE root=$r AND generation<=$g;
                 DELETE FROM change_integrity_gaps WHERE root=$r AND generation<=$g;
                 INSERT INTO change_cursor VALUES($r,$g) ON CONFLICT(root) DO UPDATE SET confirmed=MAX(confirmed,excluded.confirmed);
                 """;
-            c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$g",beforeScan.Generation);c.ExecuteNonQuery();
+            var rootParam = c.Parameters.Add("$r", SqliteType.Text);
+            c.Parameters.AddWithValue("$g", beforeScan.Generation);
+            foreach (var root in roots)
+            {
+                token.ThrowIfCancellationRequested();
+                rootParam.Value = root;
+                c.ExecuteNonQuery();
+            }
+            token.ThrowIfCancellationRequested();
+            tx.Commit();
+        }, token).ConfigureAwait(false);
+    }
+
+    async Task ExecuteWriteAsync(Action action, CancellationToken token)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            await writeGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                await Task.Run(action, token).ConfigureAwait(false);
+                return;
+            }
+            catch (SqliteException error) when ((error.SqliteErrorCode is 5 or 6) && attempt < 4)
+            {
+            }
+            finally
+            {
+                writeGate.Release();
+            }
+            await Task.Delay(25 * (1 << attempt), token).ConfigureAwait(false);
         }
-        token.ThrowIfCancellationRequested();tx.Commit();
-    },token);
-    public async ValueTask DisposeAsync(){writes.Writer.TryComplete();await worker;}
+    }
+
+    async Task<T> ExecuteWriteAsync<T>(Func<T> action, CancellationToken token)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            await writeGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                return await Task.Run(action, token).ConfigureAwait(false);
+            }
+            catch (SqliteException error) when ((error.SqliteErrorCode is 5 or 6) && attempt < 4)
+            {
+            }
+            finally
+            {
+                writeGate.Release();
+            }
+            await Task.Delay(25 * (1 << attempt), token).ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        writes.Writer.TryComplete();
+        await worker;
+        writeGate.Dispose();
+    }
 }
