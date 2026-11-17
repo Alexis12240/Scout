@@ -1170,4 +1170,38 @@ public static partial class UiStrings
     public static readonly UiString CommandWinCaptionsTitle=S("Command.win:captions.Title","Subtítulos","Captions");
     public static readonly UiString CommandWinGamingTitle=S("Command.win:gaming.Title","Modo Juego","Game Mode");
     public static readonly UiString CommandWinClipboardTitle=S("Command.win:clipboard.Title","Configuración del portapapeles","Clipboard settings");
+
+    // Concise texts (interface polish, November 2026). Each one replaces, on screen, the key named
+    // without ".Brief"; the earlier keys stay in the table so their golden es-MX rows never change.
+    public static readonly UiString SettingsLanguageHintBrief=S("Settings.LanguageHint.Brief","Menús y mensajes de Scout.","Scout's menus and messages.");
+    public static readonly UiString UpdatesCheckHint=S("Updates.CheckHint","Consulta si hay una versión nueva.","See whether a new version is out.");
+    public static readonly UiString SettingsNtfsHintBrief=S("Settings.NtfsHint.Brief","Lectura rápida del disco (MFT/USN): estado y autorización.","Fast disk reading (MFT/USN): status and authorization.");
+    public static readonly UiString SettingsFavoritesHintBrief=S("Settings.FavoritesHint.Brief","Según lo que abres desde Scout.","Based on what you open from Scout.");
+    public static readonly UiString SettingsLearningHintBrief=S("Settings.LearningHint.Brief","Sólo en este equipo, hasta 90 días. Al desactivarlo se borra.","Only on this PC, for up to 90 days. Turning it off erases it.");
+    public static readonly UiString SettingsLocalSearchHintBrief=S("Settings.LocalSearchHint.Brief","Borra lo aprendido de tus búsquedas.","Erase what Scout learned from your searches.");
+    public static readonly UiString SettingsOcrHintBrief=S("Settings.OcrHint.Brief","Reconoce texto en imágenes y PDF escaneados.","Recognizes text in images and scanned PDFs.");
+    public static readonly UiString SettingsPdfOcrHintBrief=S("Settings.PdfOcrHint.Brief","Lee páginas escaneadas e imágenes dentro de PDF con texto.","Reads scanned pages and images inside PDFs with text.");
+    public static readonly UiString SettingsMediaHintBrief=S("Settings.MediaHint.Brief","Busca imágenes, páginas PDF, audio y video con el motor nativo.","Finds images, PDF pages, audio and video with the native engine.");
+    public static readonly UiString SettingsAudioHintBrief=S("Settings.AudioHint.Brief","Busca por lo que se dice. Requiere transcripción local.","Finds spoken words. Requires local transcription.");
+    public static readonly UiString SettingsEngineHintBrief=S("Settings.EngineHint.Brief","El nativo crea su propio índice; el de FP32 se conserva.","The native engine builds its own index; the FP32 one is kept.");
+    public static readonly UiString SettingsNativeOnlyHintBrief=S("Settings.NativeOnlyHint.Brief","Esta edición usa llama.cpp; los índices FP32 se conservan.","This edition uses llama.cpp; FP32 indexes are kept.");
+    public static readonly UiString SettingsEngineInstalled=S("Settings.EngineInstalled","Motor local instalado.","Local engine installed.");
+    public static readonly UiString SettingsNativeDeviceHintBrief=S("Settings.NativeDeviceHint.Brief","Auto usa la GPU dedicada con corriente y la CPU con batería.","Auto uses the dedicated GPU when plugged in and the CPU on battery.");
+    public static readonly UiString SettingsRuntimeHintBrief=S("Settings.RuntimeHint.Brief","Déjalo vacío para usar el instalado.","Leave empty to use the installed one.");
+    public static readonly UiString SettingsModelHintBrief=S("Settings.ModelHint.Brief","Modelo GGUF Q8. Déjalo vacío para usar el instalado.","GGUF Q8 model. Leave empty to use the installed one.");
+    public static readonly UiString SettingsPathsHintBrief=S("Settings.PathsHint.Brief","Se comprueban al usar el motor.","Checked when the engine runs.");
+    public static readonly UiString SettingsEnginePathsPendingBrief=S("Settings.EnginePathsPending.Brief","Aún sin comprobar.","Not checked yet.");
+    public static readonly UiString SettingsEnginePending=S("Settings.EnginePending","Motor pendiente: {0}","Engine pending: {0}");
+    public static readonly UiString SettingsEngineRuntimeLabel=S("Settings.EngineRuntimeLabel","Ejecutable","Executable");
+    public static readonly UiString SettingsEngineModelLabel=S("Settings.EngineModelLabel","Modelo","Model");
+    public static readonly UiString SettingsFP32HintBrief=S("Settings.FP32Hint.Brief","Sólo PyTorch FP32. CUDA fuerza NVIDIA.","PyTorch FP32 only. CUDA forces NVIDIA.");
+    public static readonly UiString SettingsScopeHintBrief=S("Settings.ScopeHint.Brief","Documentos omite código y datos.","Documents skips code and data.");
+    public static readonly UiString SettingsProcessingHintBrief=S("Settings.ProcessingHint.Brief","Recursos que usa la indexación.","Resources used for indexing.");
+    public static readonly UiString AboutSummary=S("About.Summary","Archivos, apps y acciones en un solo buscador para Windows.","Files, apps and actions in one search box for Windows.");
+    public static readonly UiString AboutVersion=S("About.Version","Versión {0} · sin firma de editor","Version {0} · not publisher-signed");
+    public static readonly UiString EmptyIndexHintBrief=S("Empty.IndexHint.Brief","Puedes buscar en Internet mientras se prepara.","You can search the web while it gets ready.");
+    public static readonly UiString EmptyPendingHintBrief=S("Empty.PendingHint.Brief","Aún se está leyendo contenido. Prueba con el nombre o busca en Internet.","Content is still being read. Try the name or search the web.");
+    public static readonly UiString StorageLocalScopeBrief=S("Storage.LocalScope.Brief","{0:N0} archivos medidos · {1:N0} sólo en la nube · {2:N0} sin tamaño","{0:N0} files measured · {1:N0} cloud-only · {2:N0} without size");
+    public static readonly UiString StorageAnalysisScopeBrief=S("Storage.AnalysisScope.Brief","{0:N0} archivos clasificados · {1:N0} sin acceso · {2:N0} enlaces omitidos","{0:N0} files classified · {1:N0} inaccessible · {2:N0} links skipped");
+    public static readonly UiString StorageMeasuredAtBrief=S("Storage.MeasuredAt.Brief","Medido: {0}","Measured: {0}");
 }
