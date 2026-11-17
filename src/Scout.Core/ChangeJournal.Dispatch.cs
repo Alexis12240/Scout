@@ -15,8 +15,9 @@ public sealed partial class ChangeJournal
         var roots=selectedRoots.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(r=>r,StringComparer.OrdinalIgnoreCase).ToArray();
         if(roots.Length>256)throw new ArgumentOutOfRangeException(nameof(selectedRoots));
         string scope=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(roots.Select(r=>r.ToUpperInvariant())))));
-        await FlushAsync().ConfigureAwait(false);token.ThrowIfCancellationRequested();
-        return await Task.Run(()=>
+        await FlushAsync().ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return await ExecuteWriteAsync(() =>
         {
             using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
             using var cancellation=token.Register(c.Cancel);

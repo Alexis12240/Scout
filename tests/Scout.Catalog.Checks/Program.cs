@@ -239,6 +239,8 @@ if(args.Contains("--progress-only")){Console.WriteLine($"Catalog progress checks
     Check(backend.LastConfiguredRoots!.SequenceEqual([rootB]),"new hash access policy applies only after old reader exits");
 }
 
+await CatalogImprovementsChecks.RunAsync(Check);
+
 Console.WriteLine($"Catalog checks passed: {checks}");
 
 sealed class Clock : TimeProvider

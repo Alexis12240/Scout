@@ -13,17 +13,18 @@ public sealed partial class IndexStore
         if(limit is <1 or >128)throw new ArgumentOutOfRangeException(nameof(limit));
         using var db=Open();RegisterAccess(db);
         db.CreateFunction<string,int>("scout_media",path=>MediaFormats.IsImage(path)||MediaFormats.IsAudioVideo(path)||Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)?1:0);
-        using var c=db.CreateCommand();c.CommandText="""
+        using var c = db.CreateCommand();
+        c.CommandText = """
             SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.content_epoch FROM files f
             JOIN catalog_location now ON now.path=f.path AND now.availability='available'
             JOIN catalog_instance i ON i.id=now.file_id AND i.provider='win32_file_id'
+            JOIN catalog_location old ON old.file_id=now.file_id AND old.revision_id=now.revision_id AND old.availability='missing'
             WHERE f.path COLLATE NOCASE>$after COLLATE NOCASE AND scout_media(f.path)=1 AND scout_access(f.path,f.root)=1
-              AND EXISTS(SELECT 1 FROM catalog_location old WHERE old.file_id=now.file_id AND old.revision_id=now.revision_id
-                AND old.availability='missing' AND old.path<>now.path COLLATE NOCASE)
+              AND old.path<>now.path COLLATE NOCASE
               AND NOT EXISTS(SELECT 1 FROM catalog_location alternate WHERE alternate.file_id=now.file_id
                 AND alternate.revision_id=now.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
-              AND 1=(SELECT count(*) FROM catalog_location old WHERE old.file_id=now.file_id
-                AND old.revision_id=now.revision_id AND old.availability='missing')
+              AND NOT EXISTS(SELECT 1 FROM catalog_location competing WHERE competing.file_id=old.file_id
+                AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE)
             ORDER BY f.path COLLATE NOCASE LIMIT $limit
             """;
         c.Parameters.AddWithValue("$after",after);c.Parameters.AddWithValue("$limit",limit);

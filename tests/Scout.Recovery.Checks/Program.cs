@@ -50,6 +50,7 @@ try
     await HeartbeatChecks.Run(folder,Check);
     await SessionOwnerChecks.Run(Check);
     JobReceiptChecks.Run(folder,Check);
+    await IntegrityAndMoveChecks.RunAsync(folder,Check);
     Console.WriteLine($"{checks} recovery checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

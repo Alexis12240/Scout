@@ -7,20 +7,59 @@ namespace Scout.Core;
 /// for hard-link aliases, concurrent namespace changes, ACLs and pruning.</summary>
 public static class MftDiscovery
 {
-    static readonly SemaphoreSlim discovery=new(1,1);
-    public static bool NeedsContinuation(string root,string cache)
+    static readonly SemaphoreSlim discovery = new(1, 1);
+    static readonly object serviceGate = new();
+    static string? cachedServiceName;
+    static uint cachedServicePid;
+    static long cachedServiceTick;
+
+    public static bool NeedsContinuation(string root, string cache)
     {
-        if(!OperatingSystem.IsWindows())return false;
-        string name=NtfsBrokerProtocol.Name(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
-        if(NtfsBrokerClient.ServiceProcess(name)==0)return false;
-        if(!File.Exists(cache))return true;
-        try
+        if (!OperatingSystem.IsWindows())
         {
-            using var db=new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder{DataSource=cache,Mode=Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly}.ToString());db.Open();
-            using var command=db.CreateCommand();command.CommandText="SELECT complete FROM discovery_cursor WHERE root=$r";command.Parameters.AddWithValue("$r",Path.GetFullPath(root).TrimEnd('\\').ToUpperInvariant());
-            return command.ExecuteScalar() is not long complete||complete==0;
+            return false;
         }
-        catch(Microsoft.Data.Sqlite.SqliteException){return true;}
+        if (File.Exists(cache))
+        {
+            try
+            {
+                using var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = cache, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly }.ToString());
+                db.Open();
+                using var command = db.CreateCommand();
+                command.CommandText = "SELECT complete FROM discovery_cursor WHERE root=$r";
+                command.Parameters.AddWithValue("$r", Path.GetFullPath(root).TrimEnd('\\').ToUpperInvariant());
+                if (command.ExecuteScalar() is long complete && complete != 0)
+                {
+                    return false;
+                }
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException)
+            {
+            }
+        }
+        return CurrentServiceProcess() != 0;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static uint CurrentServiceProcess()
+    {
+        long now = Environment.TickCount64;
+        lock (serviceGate)
+        {
+            if (cachedServiceName is not null && now - cachedServiceTick < 2000)
+            {
+                return cachedServicePid;
+            }
+        }
+        string name = NtfsBrokerProtocol.Name(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
+        uint pid = NtfsBrokerClient.ServiceProcess(name);
+        lock (serviceGate)
+        {
+            cachedServiceName = name;
+            cachedServicePid = pid;
+            cachedServiceTick = now;
+        }
+        return pid;
     }
     public static IReadOnlyList<string> Seed(string root,CancellationToken token,out string report,string? cache=null)
     {
@@ -64,7 +103,10 @@ public static class MftDiscovery
             report=$"Rust MFT: {records.Count} registros examinados, {result.Count} candidatos; reconciliación Win32 obligatoria";
             return result;
         }
-        catch(Exception error) when(error is Win32Exception or IOException or OverflowException)
-        {report="MFT fallback -> Win32: "+error.GetType().Name;return [];}
+        catch (Exception error) when (error is Win32Exception or IOException or OverflowException or InvalidDataException)
+        {
+            report = "MFT fallback -> Win32: " + error.GetType().Name;
+            return [];
+        }
     }
 }

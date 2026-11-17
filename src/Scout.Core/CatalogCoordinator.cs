@@ -272,18 +272,26 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         await request.Journal!.FlushAsync().ConfigureAwait(false);
                         break;
                     case Operation.ApplyChanges:
-                        await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph).ConfigureAwait(false);
-                        var before=await request.Journal!.IncrementalSnapshotAsync(512,request.Scope.Roots,token).ConfigureAwait(false);
-                        var paths=before.Events.Select(e=>e.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                        var receipts=paths.Length==0?Array.Empty<CatalogPathReceipt>():await backend.UpdateVerifiedPathsAsync(paths,request.Scope.Roots,token,before.Events.Where(e=>e.ContentChanged).Select(e=>e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
-                        var verified=receipts.Where(r=>r.Confirmed).Select(r=>r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                        var confirmed=before.Events.Where(e=>verified.Contains(e.Path)).ToArray();
-                        await request.Journal.ConfirmEventsAsync(confirmed,token).ConfigureAwait(false);
-                        foreach(var root in before.Events.Where(e=>!verified.Contains(e.Path)).Select(e=>e.Root).Distinct(StringComparer.OrdinalIgnoreCase))request.Journal.TryGap(root,"incremental-update-unverified");
-                        var after=await request.Journal.SnapshotAsync(512,request.Scope.Roots).ConfigureAwait(false);
-                        var evidence=await backend.EvidenceAsync(request.Scope.Roots,token).ConfigureAwait(false);
-                        var refresh=request.Scope.Refresh.Decide(request.Scope.Roots,nativeChanges.Health,after,evidence,request.Force);
-                        request.ChangeResult?.Invoke(new(before.Events.Count(e=>receipts.Any(r=>r.Changed&&r.Path.Equals(e.Path,StringComparison.OrdinalIgnoreCase))),after,refresh));
+                        await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token, backend.DispatchGraph).ConfigureAwait(false);
+                        var before = await request.Journal!.IncrementalSnapshotAsync(512, request.Scope.Roots, token).ConfigureAwait(false);
+                        var paths = before.Events.Select(e => NormalizePath(e.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                        var contentPaths = before.Events.Where(e => e.ContentChanged).Select(e => NormalizePath(e.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var receipts = paths.Length == 0
+                            ? Array.Empty<CatalogPathReceipt>()
+                            : await backend.UpdateVerifiedPathsAsync(paths, request.Scope.Roots, token, contentPaths).ConfigureAwait(false);
+                        var verified = receipts.Where(r => r.Confirmed).Select(r => NormalizePath(r.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var changed = receipts.Where(r => r.Changed).Select(r => NormalizePath(r.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var confirmed = before.Events.Where(e => verified.Contains(NormalizePath(e.Path))).ToArray();
+                        await request.Journal.ConfirmEventsAsync(confirmed, token).ConfigureAwait(false);
+                        foreach (var root in before.Events.Where(e => !verified.Contains(NormalizePath(e.Path))).Select(e => e.Root).Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            request.Journal.TryGap(root, "incremental-update-unverified");
+                        }
+                        var after = await request.Journal.SnapshotAsync(512, request.Scope.Roots).ConfigureAwait(false);
+                        var evidence = await backend.EvidenceAsync(request.Scope.Roots, token).ConfigureAwait(false);
+                        var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force);
+                        int applied = before.Events.Count(e => changed.Contains(NormalizePath(e.Path)));
+                        request.ChangeResult?.Invoke(new(applied, after, refresh));
                         break;
                     case Operation.ContinueExtraction:
                         result=await backend.ContinueExtractionAsync(token).ConfigureAwait(false);break;
@@ -318,10 +326,18 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         break;
                 }
                 token.ThrowIfCancellationRequested();
-                if(request.Operation is Operation.Scan or Operation.Reconcile)
+                if (request.Operation is Operation.Scan or Operation.Reconcile)
                 {
-                    var scan=await backend.EvidenceAsync(request.Scope.Roots,token).ConfigureAwait(false);
-                    request.Scope.Refresh.Finished(request.Scope.Roots.All(root=>scan.Any(e=>e.Root.Equals(root,StringComparison.OrdinalIgnoreCase)&&e.State=="complete"&&e.Errors==0&&!string.IsNullOrEmpty(e.RunId))));
+                    var scan = await backend.EvidenceAsync(request.Scope.Roots, token).ConfigureAwait(false);
+                    // Match CatalogRefreshPolicy.Decide's baseline predicate so incomplete folder
+                    // readiness enters exponential backoff instead of retrying every second.
+                    bool complete = request.Scope.Roots.All(root => scan.Any(e =>
+                        e.Root.Equals(root, StringComparison.OrdinalIgnoreCase)
+                        && e.State == "complete"
+                        && e.Errors == 0
+                        && e.FoldersReady
+                        && !string.IsNullOrEmpty(e.RunId)));
+                    request.Scope.Refresh.Finished(complete);
                 }
                 lock (gate) completed++;
                 request.Completion.TrySetResult(result);
@@ -403,6 +419,18 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     public async ValueTask DisposeAsync()
     { await DrainAsync().ConfigureAwait(false); }
 
+    static string NormalizePath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path;
+        }
+    }
+
     enum Operation { Scan, Update, Seed, ContinueMft, Reconcile, PollChanges, RetryNative, ContinueContentHash, ContinuePdfText, ApplyChanges, ContinueExtraction, InitializeSession }
     sealed class Request(Operation operation, Scope scope, string[] paths, IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance, ChangeJournal? journal,Action<CatalogChangeResult>? changeResult,bool force)
     {
@@ -443,14 +471,16 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public Task<bool> ContinueExtractionAsync(CancellationToken token)=>store.ContinueExtractionAsync(token);
         public async Task<bool> ContinuePdfTextAsync(CancellationToken token)
         {
-            if(pdfText is null)return false;
-            var graph=new DurableWorkGraph(store.WorkGraphPath);
+            if (pdfText is null)
+            {
+                return false;
+            }
             // Join BEFORE enqueueing. A background request waiting for the media
             // turn must not head-block a foreground request that already owns it.
-            using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Maintenance,
-                "pdf-text/"+store.WorkGraphPath,"pdf.text",token,BackendWorkKind.Extraction).ConfigureAwait(false);
-            var result=await pdfText.ContinueAsync(token).ConfigureAwait(false);
-            return result.State=="published"||result.MoreCandidates;
+            using var turn = await DomainWorkTurn.EnterAsync(DispatchGraph, WorkDispatchRoute.Maintenance,
+                "pdf-text/" + store.WorkGraphPath, "pdf.text", token, BackendWorkKind.Extraction).ConfigureAwait(false);
+            var result = await pdfText.ContinueAsync(token).ConfigureAwait(false);
+            return result.State == "published" || result.MoreCandidates;
         }
         public async Task<bool> ContinueContentHashAsync(CancellationToken token)
             => await store.ContinueContentHashAsync(token).ConfigureAwait(false) is {BytesRead:>0};

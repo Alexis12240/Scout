@@ -1,0 +1,139 @@
+using System.Collections;
+using System.Reflection;
+using Microsoft.Data.Sqlite;
+using Scout.Core;
+
+static class IntegrityAndMoveChecks
+{
+    sealed class SpyObserver : IContentRevisionObserver
+    {
+        public int Calls;
+        public string? Observe(FileStream source)
+        {
+            Calls++;
+            return "observed-token";
+        }
+    }
+
+    public static async Task RunAsync(string folder, Action<bool, string> check)
+    {
+        string root = Path.Combine(folder, "integrity-and-moves");
+        Directory.CreateDirectory(root);
+
+        // 1. PrepareGapRecoveryAsync with null revision token preserves unchanged extracted body
+        //    via (stamp, bytes, created, native_id) and prunes catalog_integrity_history boundedly.
+        {
+            string dbPath = Path.Combine(folder, "gap-legacy.sqlite");
+            string file = Path.Combine(root, "legacy.txt");
+            File.WriteAllText(file, "legacy extracted body v1");
+
+            var observer = new SpyObserver();
+            var store = new IndexStore(dbPath, false, null, observer);
+            store.ConfigureAccess([root]);
+            await store.IndexAsync([root], null, CancellationToken.None);
+            var initial = store.Documents().Single(d => d.Path == file);
+
+            // Simulate legacy catalog or missing catalog_source_revision token.
+            using (var db = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "DELETE FROM catalog_source_revision WHERE path=$p";
+                cmd.Parameters.AddWithValue("$p", file);
+                cmd.ExecuteNonQuery();
+            }
+
+            int callsBefore = observer.Calls;
+            var gap1 = new ChangeSnapshot(10, [], [new(root, "watcher-overflow", 10) { IntegrityGeneration = 10 }]) { JournalIdentity = "j1" };
+            await store.PrepareGapRecoveryAsync(gap1, [root]);
+            check(observer.Calls == callsBefore && store.IsCurrent(initial) && store.DocumentBody(file) == "legacy extracted body v1",
+                "gap recovery preserves extracted body when token is null and live identity/metadata match without calling observer");
+
+            // Now change file on disk so metadata no longer matches, then re-extract and invalidate again.
+            File.WriteAllText(file, "changed body v2 with more bytes");
+            var gap2 = new ChangeSnapshot(20, [], [new(root, "watcher-overflow", 20) { IntegrityGeneration = 20 }]) { JournalIdentity = "j2" };
+            await store.PrepareGapRecoveryAsync(gap2, [root]);
+            long epochAfterGap2;
+            using (var db = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "SELECT content_epoch FROM files WHERE path=$p";
+                cmd.Parameters.AddWithValue("$p", file);
+                epochAfterGap2 = Convert.ToInt64(cmd.ExecuteScalar());
+            }
+            check(!store.IsCurrent(initial) && epochAfterGap2 == initial.RevisionEpoch + 1,
+                "gap recovery invalidates modified file when live metadata mismatches");
+
+            // Re-index to extract body v2, then trigger a third gap with forced domain change to verify bounded history pruning.
+            await store.IndexAsync([root], null, CancellationToken.None);
+            var gap3 = new ChangeSnapshot(30, [], [new(root, "usn-baseline-or-gap", 30) { IntegrityGeneration = 30, RevisionDomainChanged = true }]) { JournalIdentity = "j3" };
+            await store.PrepareGapRecoveryAsync(gap3, [root]);
+
+            using (var db = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "SELECT count(*), max(epoch) FROM catalog_integrity_history WHERE path=$p";
+                cmd.Parameters.AddWithValue("$p", file);
+                using var reader = cmd.ExecuteReader();
+                reader.Read();
+                long count = reader.GetInt64(0);
+                long maxEpoch = reader.GetInt64(1);
+                check(count == 1 && maxEpoch == initial.RevisionEpoch + 1,
+                    "catalog_integrity_history prunes older epochs and retains only the latest archived body per path");
+            }
+        }
+
+        // 2. SemanticMoves / MediaMovesForCandidates / MediaRelocationPage symmetry.
+        {
+            string moveRoot = Path.Combine(folder, "move-symmetry");
+            Directory.CreateDirectory(moveRoot);
+            string file = Path.Combine(moveRoot, "photo.png");
+            File.WriteAllText(file, "png-fixture");
+
+            string dbPath = Path.Combine(folder, "moves.sqlite");
+            var store = new IndexStore(dbPath);
+            store.ConfigureAccess([moveRoot]);
+            await store.IndexAsync([moveRoot], null, CancellationToken.None);
+            var doc = store.MediaDocuments().Single();
+
+            using var db = new SqliteConnection($"Data Source={dbPath}");
+            db.Open();
+            void Exec(string sql, params (string Key, object Value)[] args)
+            {
+                using var c = db.CreateCommand();
+                c.CommandText = sql;
+                foreach (var (k, v) in args)
+                {
+                    c.Parameters.AddWithValue(k, v);
+                }
+                c.ExecuteNonQuery();
+            }
+
+            Exec("UPDATE catalog_instance SET provider='win32_file_id' WHERE id=(SELECT file_id FROM catalog_location WHERE path=$p)", ("$p", doc.Path));
+            string old1 = Path.Combine(moveRoot, "old1.png");
+            string old2 = Path.Combine(moveRoot, "old2.png");
+            string alias = Path.Combine(moveRoot, "alias.png");
+            Exec("INSERT INTO catalog_location SELECT $old,root,file_id,revision_id,'missing',observed_at FROM catalog_location WHERE path=$p", ("$old", old1), ("$p", doc.Path));
+
+            var semanticMovesMethod = typeof(IndexStore).GetMethod("SemanticMoves", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var mediaMovesMethod = typeof(IndexStore).GetMethod("MediaMovesForCandidates", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            int SemanticCount() => ((ICollection)semanticMovesMethod.Invoke(store, [CancellationToken.None])!).Count;
+            int MediaMovesCount() => ((ICollection)mediaMovesMethod.Invoke(store, [new[] { doc }, CancellationToken.None])!).Count;
+
+            check(SemanticCount() == 1 && MediaMovesCount() == 1 && store.MediaRelocationPage("", 128).Count == 1,
+                "unambiguous move is accepted symmetrically by SemanticMoves, MediaMovesForCandidates, and MediaRelocationPage");
+
+            Exec("INSERT INTO catalog_location SELECT $old,root,file_id,revision_id,'missing',observed_at FROM catalog_location WHERE path=$p", ("$old", old2), ("$p", doc.Path));
+            check(SemanticCount() == 0 && MediaMovesCount() == 0 && store.MediaRelocationPage("", 128).Count == 0,
+                "competing missing origins are rejected symmetrically across SemanticMoves, MediaMovesForCandidates, and MediaRelocationPage");
+
+            Exec("DELETE FROM catalog_location WHERE path=$old", ("$old", old2));
+            Exec("INSERT INTO catalog_location SELECT $alias,root,file_id,revision_id,'available',observed_at FROM catalog_location WHERE path=$p", ("$alias", alias), ("$p", doc.Path));
+            check(SemanticCount() == 0 && MediaMovesCount() == 0 && store.MediaRelocationPage("", 128).Count == 0,
+                "alternate available hard links are rejected symmetrically across SemanticMoves, MediaMovesForCandidates, and MediaRelocationPage");
+        }
+    }
+}

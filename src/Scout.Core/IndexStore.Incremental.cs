@@ -1,62 +1,266 @@
+using Microsoft.Data.Sqlite;
+
 namespace Scout.Core;
 
-public sealed record CatalogPathReceipt(string Path,bool Confirmed,bool Changed=false);
+public sealed record CatalogPathReceipt(string Path, bool Confirmed, bool Changed = false);
+
 public sealed partial class IndexStore
 {
-    public async Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token=default,IReadOnlySet<string>? contentChanges=null)
+    DurableWorkGraph? workGraph;
+
+    internal DurableWorkGraph WorkGraph
+        => LazyInitializer.EnsureInitialized(ref workGraph, () => new DurableWorkGraph(WorkGraphPath))!;
+
+    public async Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(
+        IReadOnlyList<string> paths,
+        IReadOnlyList<string> roots,
+        CancellationToken token = default,
+        IReadOnlySet<string>? contentChanges = null)
     {
-        if(paths.Count>512)throw new ArgumentOutOfRangeException(nameof(paths));
-        var captured=paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();var selected=roots.Select(Path.GetFullPath).OrderByDescending(r=>r.Length).ToArray();
-        if(captured.Length==0)return Array.Empty<CatalogPathReceipt>();
-        var changedContent=contentChanges?.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var old=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
-        var existed=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
-        await UpdateMetadataPathsAsync(captured,selected,false,token,path=>{old[path]=IsObservedPathCurrent(path)||IsObservedFolderCurrent(path);existed[path]=CatalogPathExists(path)||FolderCatalogPathExists(path);}).ConfigureAwait(false);
-        return await Task.Run<IReadOnlyList<CatalogPathReceipt>>(async()=>
+        if (paths.Count > 512)
         {
-            var results=new List<CatalogPathReceipt>();var invalidated=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var graph=new DurableWorkGraph(WorkGraphPath);string source="metadata-receipts/"+Guid.NewGuid().ToString("N");
-            foreach(var page in captured.Chunk(128))
+            throw new ArgumentOutOfRangeException(nameof(paths));
+        }
+        var captured = paths.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var selected = roots.Select(System.IO.Path.GetFullPath).OrderByDescending(r => r.Length).ToArray();
+        if (captured.Length == 0)
+        {
+            return Array.Empty<CatalogPathReceipt>();
+        }
+        var changedContent = contentChanges?.Select(System.IO.Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var old = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var existed = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        // Capture prior observation state in one connection before metadata updates run.
+        await Task.Run(() =>
+        {
+            using var preDb = Open();
+            foreach (var path in captured)
             {
-                using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Metadata,source,"catalog.receipts",token,BackendWorkKind.Catalog).ConfigureAwait(false);
-                if(changedContent is not null)foreach(var path in page.Where(changedContent.Contains))
+                token.ThrowIfCancellationRequested();
+                old[path] = IsObservedPathCurrent(preDb, path) || IsObservedFolderCurrent(preDb, path);
+                existed[path] = CatalogPathExists(preDb, path) || FolderCatalogPathExists(preDb, path);
+            }
+        }, token).ConfigureAwait(false);
+
+        await UpdateMetadataPathsAsync(captured, selected, false, token).ConfigureAwait(false);
+
+        return await Task.Run<IReadOnlyList<CatalogPathReceipt>>(async () =>
+        {
+            var results = new List<CatalogPathReceipt>(captured.Length);
+            var invalidated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string source = "metadata-receipts/" + Guid.NewGuid().ToString("N");
+            foreach (var page in captured.Chunk(128))
+            {
+                using var turn = await DomainWorkTurn.EnterAsync(WorkGraph, WorkDispatchRoute.Metadata, source, "catalog.receipts", token, BackendWorkKind.Catalog).ConfigureAwait(false);
+                using var db = Open();
+
+                if (changedContent is not null)
                 {
-                    token.ThrowIfCancellationRequested();if(!old.GetValueOrDefault(path)||!CanAccessPath(path)||!IsObservedPathCurrent(path))continue;
-                    writer.Wait(token);try{using var db=Open();using var c=db.CreateCommand();c.CommandText="UPDATE files SET content_epoch=content_epoch+1,body='',body_stamp=-1,body_version=0 WHERE path=$p AND body_stamp=stamp";c.Parameters.AddWithValue("$p",path);if(c.ExecuteNonQuery()>0)invalidated.Add(path);}finally{writer.Release();}
+                    var toInvalidate = new List<string>();
+                    foreach (var path in page.Where(changedContent.Contains))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var root = selected.FirstOrDefault(r => Inside(path, r));
+                        if (!old.GetValueOrDefault(path) || root is null || Excluded(path, root))
+                        {
+                            continue;
+                        }
+                        if (!AccessPolicy(root).Check(path, out var live).Allowed || !IsObservedPathCurrent(db, path, live))
+                        {
+                            continue;
+                        }
+                        toInvalidate.Add(path);
+                    }
+                    if (toInvalidate.Count > 0)
+                    {
+                        await writer.WaitAsync(token).ConfigureAwait(false);
+                        try
+                        {
+                            using var tx = db.BeginTransaction();
+                            using var invalidateCommand = db.CreateCommand();
+                            invalidateCommand.Transaction = tx;
+                            invalidateCommand.CommandText = "UPDATE files SET content_epoch=content_epoch+1,body='',body_stamp=-1,body_version=0 WHERE path=$p AND body_stamp=stamp";
+                            var pParam = invalidateCommand.Parameters.Add("$p", SqliteType.Text);
+                            foreach (var path in toInvalidate)
+                            {
+                                pParam.Value = path;
+                                if (invalidateCommand.ExecuteNonQuery() > 0)
+                                {
+                                    invalidated.Add(path);
+                                }
+                            }
+                            tx.Commit();
+                        }
+                        finally
+                        {
+                            writer.Release();
+                        }
+                    }
                 }
-                foreach(var path in page)
+
+                using var verifyFileCommand = db.CreateCommand();
+                verifyFileCommand.CommandText = """
+                    SELECT f.stamp,f.bytes,i.native_id,i.created,v.native_serial
+                    FROM files f
+                    LEFT JOIN catalog_location l ON l.path=f.path
+                    LEFT JOIN catalog_instance i ON i.id=l.file_id
+                    LEFT JOIN catalog_volume v ON v.id=i.volume_id
+                    WHERE f.path=$p AND f.root=$r AND f.stamp=$s AND f.bytes=$b
+                    """;
+                var vfPath = verifyFileCommand.Parameters.Add("$p", SqliteType.Text);
+                var vfRoot = verifyFileCommand.Parameters.Add("$r", SqliteType.Text);
+                var vfStamp = verifyFileCommand.Parameters.Add("$s", SqliteType.Integer);
+                var vfBytes = verifyFileCommand.Parameters.Add("$b", SqliteType.Integer);
+
+                using var missingCheckCommand = db.CreateCommand();
+                missingCheckCommand.CommandText = $"SELECT EXISTS(SELECT 1 FROM files WHERE {CatalogPathRange.Predicate("path")}) OR EXISTS(SELECT 1 FROM catalog_folders WHERE {CatalogPathRange.Predicate("path")})";
+                var missPath = missingCheckCommand.Parameters.Add("$range_path", SqliteType.Text);
+                var missFrom = missingCheckCommand.Parameters.Add("$range_from", SqliteType.Text);
+                var missTo = missingCheckCommand.Parameters.Add("$range_to", SqliteType.Text);
+
+                foreach (var path in page)
                 {
-                    token.ThrowIfCancellationRequested();var root=selected.FirstOrDefault(r=>Inside(path,r));bool confirmed=false;
+                    token.ThrowIfCancellationRequested();
+                    var root = selected.FirstOrDefault(r => Inside(path, r));
+                    bool confirmed = false;
                     try
                     {
-                        if(root is not null)
+                        if (root is not null)
                         {
-                            if(Excluded(path,root))confirmed=true;
-                            else if(File.Exists(path)&&(File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0&&CanAccessPath(path)&&IsObservedPathCurrent(path))
+                            if (Excluded(path, root))
                             {
-                                var info=new FileInfo(path);using var db=Open();using var c=db.CreateCommand();
-                                c.CommandText="SELECT 1 FROM files WHERE path=$p AND root=$r AND stamp=$s AND bytes=$b";
-                                c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$r",root);c.Parameters.AddWithValue("$s",info.LastWriteTimeUtc.Ticks);c.Parameters.AddWithValue("$b",info.Length);confirmed=c.ExecuteScalar() is not null;
+                                confirmed = true;
                             }
-                            else if(!Directory.Exists(path)&&Directory.Exists(root)&&ConfirmedMissing(path))
+                            else if (File.Exists(path) && (File.GetAttributes(path) & (FileAttributes.Hidden | FileAttributes.ReparsePoint)) == 0 && AccessPolicy(root).Check(path, out var live).Allowed)
                             {
-                                using var db=Open();
-                                using var c=db.CreateCommand();
-                                c.CommandText=$"SELECT EXISTS(SELECT 1 FROM files WHERE {CatalogPathRange.Predicate("path")}) OR EXISTS(SELECT 1 FROM catalog_folders WHERE {CatalogPathRange.Predicate("path")})";
-                                CatalogPathRange.Bind(c,path);
-                                confirmed=Convert.ToInt64(c.ExecuteScalar())==0;
+                                long stamp;
+                                long bytes;
+                                if (live is not null)
+                                {
+                                    stamp = live.Stamp;
+                                    bytes = live.Bytes;
+                                }
+                                else
+                                {
+                                    var info = new FileInfo(path);
+                                    if (!info.Exists)
+                                    {
+                                        stamp = -1;
+                                        bytes = -1;
+                                    }
+                                    else
+                                    {
+                                        stamp = info.LastWriteTimeUtc.Ticks;
+                                        bytes = info.Length;
+                                    }
+                                }
+                                if (stamp >= 0)
+                                {
+                                    vfPath.Value = path;
+                                    vfRoot.Value = root;
+                                    vfStamp.Value = stamp;
+                                    vfBytes.Value = bytes;
+                                    using var r = verifyFileCommand.ExecuteReader();
+                                    confirmed = r.Read() && (r.IsDBNull(2) || (live is not null && live.NativeId == r.GetString(2) && live.Created == r.GetInt64(3) && live.Volume == r.GetString(4)));
+                                }
+                            }
+                            else if (!Directory.Exists(path) && Directory.Exists(root) && ConfirmedMissing(path))
+                            {
+                                var (from, to) = CatalogPathRange.Bounds(path);
+                                missPath.Value = path;
+                                missFrom.Value = from;
+                                missTo.Value = to;
+                                confirmed = Convert.ToInt64(missingCheckCommand.ExecuteScalar()) == 0;
                             }
                         }
                     }
-                    catch(Exception e)when(e is IOException or UnauthorizedAccessException){confirmed=false;}
-                    bool folderPublished=!old.GetValueOrDefault(path)&&IsObservedFolderCurrent(path);
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        confirmed = false;
+                    }
+                    bool folderPublished = !old.GetValueOrDefault(path) && IsObservedFolderCurrent(db, path);
                     // A directory name is publishable immediately, but its event
                     // remains unconfirmed until descendants are reconciled.
-                    results.Add(new(path,confirmed,root is not null&&!Excluded(path,root)&&(folderPublished||confirmed&&(invalidated.Contains(path)||!old[path]&&(File.Exists(path)||existed[path])))));
+                    results.Add(new(path, confirmed, root is not null && !Excluded(path, root) && (folderPublished || confirmed && (invalidated.Contains(path) || !old.GetValueOrDefault(path) && (File.Exists(path) || existed.GetValueOrDefault(path))))));
                 }
             }
             return results;
-        },token).ConfigureAwait(false);
+        }, token).ConfigureAwait(false);
+    }
+
+    bool IsObservedPathCurrent(SqliteConnection db, string path)
+        => IsObservedPathCurrent(db, path, null);
+
+    bool IsObservedPathCurrent(SqliteConnection db, string path, FileIdentity? observed)
+    {
+        try
+        {
+            var actual = observed ?? FileIdentity.Read(path);
+            long stamp;
+            long bytes;
+            if (actual is not null)
+            {
+                stamp = actual.Stamp;
+                bytes = actual.Bytes;
+            }
+            else
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists)
+                {
+                    return false;
+                }
+                stamp = info.LastWriteTimeUtc.Ticks;
+                bytes = info.Length;
+            }
+            using var c = db.CreateCommand();
+            c.CommandText = "SELECT f.stamp,f.bytes,i.native_id,i.created,v.native_serial FROM files f LEFT JOIN catalog_location l ON l.path=f.path LEFT JOIN catalog_instance i ON i.id=l.file_id LEFT JOIN catalog_volume v ON v.id=i.volume_id WHERE f.path=$p";
+            c.Parameters.AddWithValue("$p", path);
+            using var r = c.ExecuteReader();
+            if (!r.Read() || stamp != r.GetInt64(0) || bytes != r.GetInt64(1))
+            {
+                return false;
+            }
+            return r.IsDBNull(2) || (actual is not null && actual.NativeId == r.GetString(2) && actual.Created == r.GetInt64(3) && actual.Volume == r.GetString(4));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    bool IsObservedFolderCurrent(SqliteConnection db, string path)
+    {
+        if (!foldersAvailable)
+        {
+            return false;
+        }
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT root,stamp FROM catalog_folders WHERE path=$p";
+        c.Parameters.AddWithValue("$p", path);
+        using var row = c.ExecuteReader();
+        return row.Read() && CanAccessDirectory(path, row.GetString(0)) && Directory.GetLastWriteTimeUtc(path).Ticks == row.GetInt64(1);
+    }
+
+    static bool CatalogPathExists(SqliteConnection db, string path)
+    {
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT 1 FROM files WHERE path=$path";
+        c.Parameters.AddWithValue("$path", path);
+        return c.ExecuteScalar() is not null;
+    }
+
+    bool FolderCatalogPathExists(SqliteConnection db, string path)
+    {
+        if (!foldersAvailable)
+        {
+            return false;
+        }
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT 1 FROM catalog_folders WHERE path=$p";
+        c.Parameters.AddWithValue("$p", path);
+        return c.ExecuteScalar() is not null;
     }
     public async Task<bool> ContinueExtractionAsync(CancellationToken token=default)
     {

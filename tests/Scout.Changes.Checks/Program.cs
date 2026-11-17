@@ -72,6 +72,7 @@ try
         Check((string)c.ExecuteScalar()! == "complete","returned root completes reconciliation");
         await fixtureJournal.ConfirmAsync(pending,[fixtureRoot]);Check((await fixtureJournal.SnapshotAsync()).Events.Count==0,"complete returned root permits cursor confirmation");
     }
+    await UsnPumpAndJournalChecks.RunAsync(folder, Check);
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

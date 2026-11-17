@@ -50,73 +50,179 @@ public sealed class NtfsChangePump
                 using var source=opened.Source;
                 if(source is null){Observe(group,false,opened.Reason);Defer(group.Key,opened.Reason);continue;}
                 volumes++;
-                var selected=group.ToArray();NtfsJournalState state;
-                try{state=await Task.Run(source.Query,token);}
-                catch(Exception error) when(error is Win32Exception or IOException)
+                var selected = group.ToArray();
+                NtfsJournalState state;
+                try
                 {
-                    foreach(var root in selected)journal.TryGap(root,"usn-volume-unavailable");
-                    Observe(selected,false,"volume-unavailable");Defer(group.Key,"volume-unavailable -> Win32");continue;
+                    state = await Task.Run(source.Query, token);
+                }
+                catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or OverflowException)
+                {
+                    foreach (var root in selected)
+                    {
+                        journal.TryGap(root, "usn-volume-unavailable");
+                    }
+                    Observe(selected, false, "volume-unavailable");
+                    Defer(group.Key, "volume-unavailable -> Win32");
+                    continue;
                 }
                 unavailable.Remove(group.Key);
-                var previous=journal.ReadNtfsCursor(source.Key);
-                string identity=state.Id.ToString("X16");
-                if(previous is null||previous.Journal!=identity||previous.NextUsn<Math.Max(state.First,state.Lowest)||previous.NextUsn>state.Next)
+                var previous = journal.ReadNtfsCursor(source.Key);
+                string identity = state.Id.ToString("X16");
+                if (previous is null || previous.Journal != identity || previous.NextUsn < Math.Max(state.First, state.Lowest) || previous.NextUsn > state.Next)
                 {
-                    await journal.CommitNtfsAsync(previous,new(source.Key,identity,state.Next),[],selected,"usn-baseline-or-gap");Observe(selected,false,"usn-baseline-or-gap");continue;
+                    await journal.CommitNtfsAsync(previous, new(source.Key, identity, state.Next), [], selected, "usn-baseline-or-gap");
+                    Observe(selected, false, "usn-baseline-or-gap");
+                    continue;
                 }
-                Observe(selected,true,"usn-continuous");
-                var budget=Stopwatch.StartNew();
-                for(int pageNumber=0;pageNumber<8&&previous.NextUsn<state.Next&&budget.Elapsed<TimeSpan.FromMilliseconds(250);pageNumber++)
+                Observe(selected, true, "usn-continuous");
+                // Memoize MFT ID resolutions across pages in one pass so repeated
+                // parent directories do not multiply Win32/pipe round-trips.
+                var resolvedCache = new Dictionary<ulong, string?>();
+                var budget = Stopwatch.StartNew();
+                for (int pageNumber = 0; pageNumber < 8 && previous.NextUsn < state.Next && budget.Elapsed < TimeSpan.FromMilliseconds(250); pageNumber++)
                 {
                     token.ThrowIfCancellationRequested();
                     NtfsPage page;
-                    try{page=await Task.Run(()=>source.Read(previous.NextUsn,state.Id),token);}
-                    catch(Exception error) when(error is Win32Exception or IOException)
+                    try
+                    {
+                        page = await Task.Run(() => source.Read(previous.NextUsn, state.Id), token);
+                    }
+                    catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or OverflowException)
                     {
                         // Do not advance over unreadable records. Recovery is authoritative Win32.
-                        foreach(var root in selected)journal.TryGap(root,"usn-read-gap");
-                        Observe(selected,false,"usn-read-gap");Defer(group.Key,"usn-read-fallback");break;
+                        foreach (var root in selected)
+                        {
+                            journal.TryGap(root, "usn-read-gap");
+                        }
+                        Observe(selected, false, "usn-read-gap");
+                        Defer(group.Key, "usn-read-fallback");
+                        break;
                     }
-                    long next=checked((long)page.Next);
-                    if(next<=previous.NextUsn){foreach(var root in selected)journal.TryGap(root,"usn-no-progress");Observe(selected,false,"usn-no-progress");break;}
-                    var paths=new HashSet<(string Root,string Path)>();var content=new HashSet<(string Root,string Path)>();var gaps=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    bool uncertain=page.Reconcile;
-                    if(page.Reconcile)gaps.UnionWith(selected);
-                    await Task.Run(()=>
+                    long next = checked((long)page.Next);
+                    if (next <= previous.NextUsn)
                     {
-                        foreach(var record in page.Records)
+                        foreach (var root in selected)
+                        {
+                            journal.TryGap(root, "usn-no-progress");
+                        }
+                        Observe(selected, false, "usn-no-progress");
+                        break;
+                    }
+                    var paths = new HashSet<(string Root, string Path)>();
+                    var content = new HashSet<(string Root, string Path)>();
+                    var gaps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    bool uncertain = page.Reconcile;
+                    if (page.Reconcile)
+                    {
+                        gaps.UnionWith(selected);
+                    }
+                    long commitNext = next;
+                    await Task.Run(() =>
+                    {
+                        int processed = 0;
+                        foreach (var record in page.Records)
                         {
                             token.ThrowIfCancellationRequested();
-                            if(budget.Elapsed>TimeSpan.FromMilliseconds(250)){uncertain=true;gaps.UnionWith(selected);break;}
-                            // Old names, deletes, hard links and directory moves require a
-                            // root reconciliation: resolving the current ID alone loses history.
-                            if((record.Reason&0x00011200)!=0||(record.Attributes&FileAttributes.Directory)!=0)
+                            bool overBudget = budget.Elapsed > TimeSpan.FromMilliseconds(250);
+                            if (overBudget && processed > 0 && record.Usn > previous.NextUsn && record.Usn < commitNext)
                             {
-                                var parent=source.Resolve(record.Parent);var present=source.Resolve(record.File);
-                                if(parent is null&&present is null){uncertain=true;gaps.UnionWith(selected);continue;}
-                                var prior=parent is null?null:Path.Combine(parent,record.Name);
-                                foreach(var root in selected)
+                                // Stop at an exact unprocessed USN boundary so the next poll
+                                // resumes cleanly without dropping pending contentChanges.
+                                commitNext = record.Usn;
+                                break;
+                            }
+                            processed++;
+
+                            // Deletes, old/new renames on directories, and hard links require root
+                            // reconciliation; ordinary parent directory metadata updates do not.
+                            bool isDirectory = (record.Attributes & FileAttributes.Directory) != 0;
+                            bool requiresReconcile = (record.Reason & 0x00011200) != 0
+                                || (isDirectory && (record.Reason & 0x00002000) != 0);
+                            if (requiresReconcile)
+                            {
+                                string? parent = ResolveOrNull(source, resolvedCache, record.Parent, overBudget && processed > 1);
+                                string? present = ResolveOrNull(source, resolvedCache, record.File, overBudget && processed > 1);
+                                if (parent is null && present is null)
                                 {
-                                    bool affected=false;
-                                    if(prior is not null&&ContentAccessPolicy.IsWithin(prior,root)){paths.Add((root,prior));affected=true;}
-                                    if(present is not null&&ContentAccessPolicy.IsWithin(present,root)){paths.Add((root,present));affected=true;}
-                                    if(affected)gaps.Add(root);
+                                    uncertain = true;
+                                    gaps.UnionWith(selected);
+                                    continue;
+                                }
+                                string? prior = parent is null ? null : Path.Combine(parent, record.Name);
+                                foreach (var root in selected)
+                                {
+                                    bool affected = false;
+                                    if (prior is not null && ContentAccessPolicy.IsWithin(prior, root))
+                                    {
+                                        paths.Add((root, prior));
+                                        affected = true;
+                                    }
+                                    if (present is not null && ContentAccessPolicy.IsWithin(present, root))
+                                    {
+                                        paths.Add((root, present));
+                                        if (!isDirectory && (record.Reason & 0x77) != 0)
+                                        {
+                                            content.Add((root, present));
+                                        }
+                                        affected = true;
+                                    }
+                                    if (affected)
+                                    {
+                                        gaps.Add(root);
+                                    }
                                 }
                                 continue;
                             }
-                            var path=source.Resolve(record.File);
-                            if(path is null){uncertain=true;gaps.UnionWith(selected);continue;}
-                            foreach(var root in selected)if(ContentAccessPolicy.IsWithin(path,root)){paths.Add((root,path));if((record.Reason&0x77)!=0)content.Add((root,path));}
+
+                            string? path = ResolveOrNull(source, resolvedCache, record.File, overBudget && processed > 1);
+                            if (path is null)
+                            {
+                                // Real loss of resolution (or uncached record after budget): preserve safety.
+                                uncertain = true;
+                                gaps.UnionWith(selected);
+                                continue;
+                            }
+                            foreach (var root in selected)
+                            {
+                                if (ContentAccessPolicy.IsWithin(path, root))
+                                {
+                                    paths.Add((root, path));
+                                    if (!isDirectory && (record.Reason & 0x77) != 0)
+                                    {
+                                        content.Add((root, path));
+                                    }
+                                }
+                            }
                         }
-                    },token);
-                    var cursor=new NtfsCursor(source.Key,identity,next);
-                    await journal.CommitNtfsAsync(previous,cursor,paths.ToArray(),gaps.ToArray(),reason:uncertain?"usn-unresolved":"usn-namespace-change",contentChanges:content.ToArray());
-                    previous=cursor;events+=paths.Count;
+                    }, token);
+                    var cursor = new NtfsCursor(source.Key, identity, commitNext);
+                    await journal.CommitNtfsAsync(previous, cursor, paths.ToArray(), gaps.ToArray(), reason: uncertain ? "usn-unresolved" : "usn-namespace-change", contentChanges: content.ToArray());
+                    previous = cursor;
+                    events += paths.Count;
                 }
             }
             Report=$"Rust USN: {volumes} volúmenes, {events} eventos en la pasada; Win32 + watcher activos"+
                 (unavailable.Count==0?"":"; fallback con reintento: "+string.Join(", ",unavailable.Values.Select(v=>v.Reason).Distinct()));
         }
-        finally{gate.Release();}
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    static string? ResolveOrNull(INtfsChangeSource source, Dictionary<ulong, string?> cache, ulong id, bool cacheOnly)
+    {
+        if (cache.TryGetValue(id, out string? cached))
+        {
+            return cached;
+        }
+        if (cacheOnly)
+        {
+            return null;
+        }
+        string? resolved = source.Resolve(id);
+        cache[id] = resolved;
+        return resolved;
     }
 }

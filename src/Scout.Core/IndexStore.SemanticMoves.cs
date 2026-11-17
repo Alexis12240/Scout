@@ -16,20 +16,34 @@ public sealed partial class IndexStore
     }
     internal List<SemanticMove> SemanticMoves(CancellationToken token)
     {
-        using var db=Open();using var c=db.CreateCommand();
-        c.CommandText="""
+        using var db = Open();
+        using var c = db.CreateCommand();
+        // Symmetric with MediaMovesForCandidates / MediaRelocationPage: require one
+        // unique missing origin and one unique available destination per revision.
+        c.CommandText = """
             SELECT old.path,now.path,old.file_id,old.revision_id
             FROM catalog_location old
             JOIN catalog_instance instance ON instance.id=old.file_id AND instance.provider='win32_file_id'
             JOIN catalog_location now ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
             WHERE old.availability='missing' AND old.path<>now.path COLLATE NOCASE
+              AND NOT EXISTS(SELECT 1 FROM catalog_location alternate WHERE alternate.file_id=now.file_id
+                AND alternate.revision_id=now.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
+              AND NOT EXISTS(SELECT 1 FROM catalog_location competing WHERE competing.file_id=old.file_id
+                AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE)
             ORDER BY old.path,now.path
             """;
-        using var cancel=token.Register(c.Cancel);using var r=c.ExecuteReader();var rows=new List<SemanticMove>();
-        while(r.Read()){token.ThrowIfCancellationRequested();rows.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3)));}
+        using var cancel = token.Register(c.Cancel);
+        using var r = c.ExecuteReader();
+        var rows = new List<SemanticMove>();
+        while (r.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            rows.Add(new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)));
+        }
         // Do not guess between multiple hard-link locations or competing histories.
-        var oldCounts=rows.GroupBy(x=>x.OldPath,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.OrdinalIgnoreCase);
-        return rows.Where(x=>oldCounts[x.OldPath]==1).ToList();
+        var oldCounts = rows.GroupBy(x => x.OldPath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var newCounts = rows.GroupBy(x => x.NewPath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        return rows.Where(x => oldCounts[x.OldPath] == 1 && newCounts[x.NewPath] == 1).ToList();
     }
     internal bool IsMoveCurrent(SemanticMove move,IndexedDocument doc,bool media=false)
     {
