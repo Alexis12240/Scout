@@ -32,7 +32,18 @@ $sysroot=& $RustcPath --print sysroot
 if($LASTEXITCODE -ne 0){throw 'Falta el compilador Rust.'}
 $linker=Join-Path $sysroot 'lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe'
 if(-not (Test-Path -LiteralPath $linker)){throw 'Falta rust-lld del toolchain x64 MSVC.'}
-& $RustcPath (Join-Path $root 'src/Scout.KeyBridge/launcher.rs') -C opt-level=z -C panic=abort -C "linker=$linker" -C link-arg=/ENTRY:mainCRTStartup -C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/NODEFAULTLIB -C link-arg=/DEBUG:NONE -o (Join-Path $out 'Scout.KeyBridge.Launch.exe')
+# Icon and description for Task Manager. rc.exe comes with the Windows SDK; without it the
+# launcher still builds, only without its icon.
+$launcherResourceArgs=@()
+$rc=Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin' -Recurse -Filter rc.exe -ErrorAction SilentlyContinue | Where-Object {$_.Directory.Name -eq 'x64'} | Sort-Object FullName | Select-Object -Last 1
+if($rc){
+    New-Item -ItemType Directory -Path $ArtifactsPath -Force | Out-Null
+    $res=Join-Path $ArtifactsPath 'launcher.res'
+    Push-Location (Join-Path $root 'src/Scout.KeyBridge');try{& $rc.FullName /nologo /fo $res launcher.rc}finally{Pop-Location}
+    if($LASTEXITCODE -ne 0){throw 'Fallo el recurso del lanzador nativo.'}
+    $launcherResourceArgs=@('-C',"link-arg=$res")
+}else{Write-Warning 'rc.exe no disponible: el lanzador nativo se compila sin icono.'}
+& $RustcPath (Join-Path $root 'src/Scout.KeyBridge/launcher.rs') -C opt-level=z -C panic=abort -C "linker=$linker" -C link-arg=/ENTRY:mainCRTStartup -C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/NODEFAULTLIB -C link-arg=/DEBUG:NONE @launcherResourceArgs -o (Join-Path $out 'Scout.KeyBridge.Launch.exe')
 if($LASTEXITCODE -ne 0){throw 'Fallo el lanzador nativo.'}
 $files=[ordered]@{}
 Get-ChildItem -LiteralPath $out -File -Recurse | Sort-Object FullName | ForEach-Object {

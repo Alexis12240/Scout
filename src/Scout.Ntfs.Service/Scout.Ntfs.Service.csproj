@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>Scout.Ntfs.Service</AssemblyName></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>Scout.Ntfs.Service</AssemblyName><AssemblyTitle>Scout — servicio NTFS</AssemblyTitle><Product>Scout</Product><ApplicationIcon>../Scout.App/Assets/Brand/Scout-Violet.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup><ProjectReference Include="../Scout.Core/Scout.Core.csproj" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="Scout.Ntfs.Service.Checks" /></ItemGroup>
 </Project>
