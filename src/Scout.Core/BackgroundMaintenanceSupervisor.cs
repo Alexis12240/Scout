@@ -54,7 +54,10 @@ public sealed class BackgroundMaintenanceSupervisor : IAsyncDisposable
         =>c.Closing?MaintenanceBlockReason.Closing:c.ManualInitialization?MaintenanceBlockReason.ManualInitialization
         :!c.Ready?MaintenanceBlockReason.NotReady:c.ScopeChanging?MaintenanceBlockReason.ScopeChanging
         :c.Paused?MaintenanceBlockReason.Paused:c.Foreground?MaintenanceBlockReason.Foreground
-        :c.Scanning&&kind!=BackgroundMaintenanceKind.PdfText?MaintenanceBlockReason.Scan
+        // Content extraction commits only for the revision it captured, and the
+        // sweep already interleaves extraction batches: blocking it for a whole
+        // reconciliation left new files and the backlog unread for its duration.
+        :c.Scanning&&kind is not (BackgroundMaintenanceKind.PdfText or BackgroundMaintenanceKind.ContentExtraction)?MaintenanceBlockReason.Scan
         :c.ApplyingChanges&&kind is BackgroundMaintenanceKind.ContentHash or BackgroundMaintenanceKind.MftDiscovery or BackgroundMaintenanceKind.MediaRelocation?MaintenanceBlockReason.Metadata
         :MaintenanceBlockReason.None;
     public Task<MaintenancePollResult> RunAsync(BackgroundMaintenanceKind kind,BackgroundMaintenanceContext context,

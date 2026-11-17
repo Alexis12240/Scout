@@ -20,9 +20,11 @@ public partial class MainWindow
                 // than on the next maintenance tick.
                 RequestAutomaticSemantics();_=RunAutomaticSemantics();
                 if(!exiting){await RefreshIndexedResults();UpdateStatus();}
-                // Files the change journal just confirmed keep the lane going turn
-                // after turn; the backlog continues at the regular tick cadence.
-                if(!exiting&&await Task.Run(store.HasPriorityExtraction))QueueExtractionTurn();
+                // While there is anything left to read, keep the lane going turn
+                // after turn at background dispatcher priority instead of one turn
+                // per maintenance tick. Typing or a search still blocks the next
+                // turn (foreground policy), and an empty queue stops the chain.
+                if(!exiting)QueueExtractionTurn();
             }
         }
         catch(BackgroundMaintenanceScopeChangedException){}

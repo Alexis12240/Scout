@@ -15,6 +15,11 @@ Este documento describe solo el estado actual. La bitácora anterior (0.12.x a
   Para actualizar, usar esa salida: no matar el proceso ni tocar datos.
 - Aceptado por el usuario: primera pulsación de Windows sin tocar bandeja y Win+E.
 
+- Instalada en local (sin publicar) 0.13.14-alpha.20261117 desde la rama
+  `claude/scout-ui-on-fable`: integración de Fable/Opus/Antigravity más USN por
+  alcance, extracción prioritaria y reposo/UI. Metas acordadas para las siguientes
+  versiones: [METAS_PROXIMAS_VERSIONES](docs/METAS_PROXIMAS_VERSIONES_2026-11-17.md).
+
 ## Pendiente de aceptación (no darlo por resuelto)
 
 - Reinicio completo de Windows: medir primer acceso y el destello de Inicio reportado.

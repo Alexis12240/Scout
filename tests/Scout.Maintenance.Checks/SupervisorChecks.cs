@@ -35,6 +35,8 @@ static class SupervisorChecks
         await supervisor.RunAsync(BackgroundMaintenanceKind.ContentHash,ready with{Scanning=true},Read);
         await supervisor.RunAsync(BackgroundMaintenanceKind.PdfText,ready with{Scanning=true},Read);
         check(reads==1,"PDF text retains its independent progress during discovery while hash waits for a safe scan boundary");
+        await supervisor.RunAsync(BackgroundMaintenanceKind.ContentExtraction,ready with{Scanning=true},Read);
+        check(reads==2,"content extraction keeps reading new files and the backlog during a reconciliation sweep");
         var entered=Signal();var release=Signal();
         supervisor.Retry(BackgroundMaintenanceKind.ContentHash);
         var slow=supervisor.RunAsync(BackgroundMaintenanceKind.ContentHash,ready,async _=>{entered.SetResult();await release.Task;throw new IOException("old failed probe");});await entered.Task;

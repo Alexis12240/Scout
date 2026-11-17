@@ -279,7 +279,7 @@ public sealed partial class IndexStore
     /// new download becomes searchable in seconds instead of waiting its
     /// alphabetical turn behind the backlog one tick at a time.</summary>
     public async Task<bool> ContinueExtractionAsync(CancellationToken token=default)=>
-        await ContinueExtractionAsync(TimeSpan.FromMilliseconds(400),32,token).ConfigureAwait(false)>0;
+        await ContinueExtractionAsync(TimeSpan.FromSeconds(1),64,token).ConfigureAwait(false)>0;
     /// <returns>Files attempted. A file whose extraction fails still advances
     /// the queue, so one unreadable file never stalls the rest behind backoff.</returns>
     public async Task<int> ContinueExtractionAsync(TimeSpan budget,int maxFiles,CancellationToken token=default)
