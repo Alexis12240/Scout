@@ -1,0 +1,17 @@
+using Scout;
+
+int checks=0;
+void Check(bool pass,string message)
+{
+    if(!pass)
+    {
+        throw new Exception("FAIL "+message);
+    }
+    checks++;
+    Console.WriteLine("PASS "+message);
+}
+
+HotkeyChecks.Run(Check);
+ResultPublisherChecks.Run(Check);
+ResultRefreshChecks.Run(Check);
+Console.WriteLine($"{checks} launcher state checks passed.");

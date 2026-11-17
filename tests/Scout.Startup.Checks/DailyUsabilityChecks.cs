@@ -31,9 +31,9 @@ internal static partial class Program
             }
             query.Text="pageprobe";((DispatcherTimer)Get(window,"searchTimer")!).Stop();
             Check((int)Get(window,"documentResultLimit")! ==100,"editing the query resets result pagination");
-            var language=ScoutPreferenceCatalog.All.Single(entry=>entry.Title=="Idioma de la interfaz");
+            var language=ScoutPreferenceCatalog.All.Single(entry=>entry.Title==UiStrings.SettingsLanguage);
             Check(await (Task<bool>)Call(window,"ExecuteScoutCommand",language.Id)!,"language search command executes a Scout preference target");
-            Check(AutomationText((DependencyObject)Get(window,"InternalPageHost")!).Any(value=>value==language.Title||value==ScoutLocalization.TranslateLabel(language.Title,settings.UILanguage)),"Scout language action opens the actual interface-language control");
+            Check(AutomationText((DependencyObject)Get(window,"InternalPageHost")!).Any(value=>value==ScoutLocalization.Text(language.Title,"es-MX")||value==ScoutLocalization.Text(language.Title,settings.UILanguage)),"Scout language action opens the actual interface-language control");
             Call(window,"CloseInternalPage",true);
 
             var reaction=new MascotReaction();reaction.Begin(5,0);

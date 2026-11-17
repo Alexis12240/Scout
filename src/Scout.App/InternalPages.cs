@@ -56,12 +56,12 @@ public partial class MainWindow
         var panel=new StackPanel{Margin=new Thickness(18,8,18,18)};
         panel.Children.Add(new Image{Source=BrandArt.Vector(settings.BrandColor),Width=64,Height=64,Margin=new Thickness(0,12,0,16)});
         panel.Children.Add(new TextBlock{Text="Scout",FontSize=24,HorizontalAlignment=HorizontalAlignment.Center});
-        var detail=new TextBlock{Text=UiText.Get("About.Description",typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");panel.Children.Add(detail);
-        var updates=new Button{Content=UiText.Get("Updates.Check"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,18,0,0)};updates.Click+=(_,_)=>ShowReleaseUpdates();panel.Children.Add(updates);
-        var done=new Button{Content=UiText.Get("About.Done"),MinWidth=108,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,24,0,0)};done.SetResourceReference(StyleProperty,"PrimaryButton");done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
+        var detail=new TextBlock{Text=UiText.Get(UiStrings.AboutDescription,typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");panel.Children.Add(detail);
+        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,18,0,0)};updates.Click+=(_,_)=>ShowReleaseUpdates();panel.Children.Add(updates);
+        var done=new Button{Content=UiText.Get(UiStrings.AboutDone),MinWidth=108,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,24,0,0)};done.SetResourceReference(StyleProperty,"PrimaryButton");done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
         // About is an internal page, never a file preview layered underneath an
         // existing preferences editor. This also flushes/closes that editor.
-        ShowInternalPage("Acerca de Scout",new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        ShowInternalPage(UiText.Get(UiStrings.AboutTitle),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
     }
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
@@ -72,7 +72,7 @@ public partial class MainWindow
         pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
         var root=new DockPanel{Margin=new Thickness(12,4,12,12)};
         SearchHeader.Visibility=Visibility.Collapsed;QueryBox.IsEnabled=false;
-        PageTitle.Text=UiText.TranslateLabel(title);PageHeader.Visibility=Visibility.Visible;
+        PageTitle.Text=title;PageHeader.Visibility=Visibility.Visible;
         root.Children.Add(content);InternalPageHost.Child=root;InternalPageHost.Visibility=Visibility.Visible;ScoutMotion.Reveal(root);
         Dispatcher.BeginInvoke(new Action(()=>{if(!ReferenceEquals(InternalPageHost.Child,root))return;AttachPageScrollers(root);root.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}),System.Windows.Threading.DispatcherPriority.Input);
     }
@@ -101,11 +101,9 @@ public partial class MainWindow
             AttachPageScrollers(child);
         }
     }
-    bool hotkeyCapture;
     void SetHotkeyCapture(bool capturing)
     {
-        if(source is null||hotkeyCapture==capturing)return;hotkeyCapture=capturing;
-        if(capturing){Native.UnregisterHotKey(source.Handle,1);foreach(var id in favoriteKeys.Keys)Native.UnregisterHotKey(source.Handle,id);StopKeyBridge();StopLocalWindowsKey();}
-        else{hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
+        if(capturing){if(hotkeys.SuspendForCapture()){StopKeyBridge();StopLocalWindowsKey();}}
+        else if(hotkeys.ResumeAfterCapture(settings.HotkeyModifiers,settings.HotkeyKey)){RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
     }
 }

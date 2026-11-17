@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Threading.Tasks;
+using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
@@ -21,20 +22,20 @@ public partial class MainWindow
             await CheckResourceBudget(System.Threading.CancellationToken.None);
             await SessionVectorsAsync(session);
         }
-        catch(Exception ex){semanticError=UiText.TranslateLabel("No se pudo verificar el motor: ")+ex.Message;}
+        catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotVerifyEngine)+ex.Message;}
         finally{engineScope.Dispose();checkingSemanticProfile=false;if(!semanticBusy&&!queryBusy)ReleaseWorker();}
     }
-    static string SearchDuration(double? milliseconds)=>milliseconds.HasValue?milliseconds.Value.ToString("F1")+" ms":UiText.TranslateLabel("pendiente / no medida");
+    static string SearchDuration(double? milliseconds)=>milliseconds.HasValue?milliseconds.Value.ToString("F1")+" ms":UiText.Get(UiStrings.PendingNotMeasured);
     static string BackendAdmissionReport()
     {
         var state=Scout.Core.BackendOrchestrator.Process.Snapshot;
         var budget=Scout.Core.ResourceGovernor.Process.WorkBudget;
         var lines=new System.Text.StringBuilder();
-        lines.Append(UiText.Format($"Coordinación: {state.Active} unidades activas · {state.Waiting} esperando · {state.Failed} fallos · {state.Cancelled} cancelaciones · {state.Rejected} admisiones rechazadas"));
-        lines.Append(UiText.Format($"\nPayload adicional reservado: {state.Reservations.MemoryBytes/1048576.0:F2}/{budget.MemoryBytes/1048576.0:F2} MiB · fondo {state.BackgroundActive}/{budget.MaxConcurrent}. No incluye memoria residente del modelo ni mide la cola física del disco."));
+        lines.Append(UiText.Get(UiStrings.CoordinationActiveUnitsWaiting,state.Active,state.Waiting,state.Failed,state.Cancelled,state.Rejected));
+        lines.Append(UiText.Get(UiStrings.AdditionalPayloadReservedMiB,state.Reservations.MemoryBytes/1048576.0,budget.MemoryBytes/1048576.0,state.BackgroundActive,budget.MaxConcurrent));
         foreach(var domain in state.Domains)
-            lines.Append(UiText.Format($"\n{domain.Kind}: {domain.Active} activas · {domain.Waiting} esperando · {domain.Completed} terminadas · {domain.Failed} fallos · última espera {domain.LastQueueMilliseconds:F1} ms · ejecución {domain.LastRunMilliseconds:F1} ms")+
-                (domain.LastFailureClass is null?"":UiText.TranslateLabel(" · último fallo: ")+domain.LastFailureClass));
+            lines.Append(UiText.Get(UiStrings.ActiveWaitingCompletedFailures,domain.Kind,domain.Active,domain.Waiting,domain.Completed,domain.Failed,domain.LastQueueMilliseconds,domain.LastRunMilliseconds)+
+                (domain.LastFailureClass is null?"":UiText.Get(UiStrings.LastFailure)+domain.LastFailureClass));
         return lines.ToString();
     }
     string CoordinatorReport()
@@ -43,78 +44,78 @@ public partial class MainWindow
         if(pdfTextCoordinator is not null)
         {
             var pdf=pdfTextCoordinator.Snapshot;
-            lines.Append(UiText.Format($"Texto PDF: {pdf.Active} activo · {pdf.Waiting} en cola · {pdf.Failed} fallos · {pdf.Cancelled} cancelaciones · {pdf.Rejected} rechazos\n"));
+            lines.Append(UiText.Get(UiStrings.PDFTextActiveQueued,pdf.Active,pdf.Waiting,pdf.Failed,pdf.Cancelled,pdf.Rejected));
         }
-        lines.Append(NtfsRuntimeSummary()+UiText.TranslateLabel(" · raíces verificadas ")+ntfsRuntime.Snapshot.VerifiedRoots+"/"+ntfsRuntime.Snapshot.NativeRoots+"\n");
+        lines.Append(NtfsRuntimeSummary()+UiText.Get(UiStrings.VerifiedRoots)+ntfsRuntime.Snapshot.VerifiedRoots+"/"+ntfsRuntime.Snapshot.NativeRoots+"\n");
         var health=coordinatorHealth.Capture(backgroundMaintenance.Snapshot);
-        lines.Append(UiText.Format($"Salud conjunta: {health.Faulted} componentes con fallo pendiente; las actividades por componente pueden pertenecer a una misma operación física.\n"));
+        lines.Append(UiText.Get(UiStrings.CombinedHealthComponentsPending,health.Faulted));
         foreach(var component in health.Coordinators.Components)
-            lines.Append(UiText.Format($"{component.Component}: {component.State} · {component.Active} activas · {component.Succeeded} éxitos · {component.Failed} fallos históricos · {component.Recovered} recuperaciones · {component.Deferred} aplazadas")+
-                (component.CurrentFailureClass is null?"":UiText.TranslateLabel(" · fallo pendiente: ")+component.CurrentFailureClass)+"\n");
+            lines.Append(UiText.Get(UiStrings.ActiveSuccessesHistoricalFailures,component.Component,component.State,component.Active,component.Succeeded,component.Failed,component.Recovered,component.Deferred)+
+                (component.CurrentFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+component.CurrentFailureClass)+"\n");
         var maintenance=health.Maintenance;
-        lines.Append(UiText.Format($"Supervisión de mantenimiento: {maintenance.Active} operaciones · {maintenance.Faulted} componentes pendientes de recuperación\n"));
-        if(maintenance.CancellationFailureClass is {} closeFailure)lines.Append(UiText.TranslateLabel("Cancelación del mantenimiento: ")+closeFailure+"\n");
+        lines.Append(UiText.Get(UiStrings.MaintenanceSupervisionOperationsComponents,maintenance.Active,maintenance.Faulted));
+        if(maintenance.CancellationFailureClass is {} closeFailure)lines.Append(UiText.Get(UiStrings.MaintenanceCancellation)+closeFailure+"\n");
         foreach(var domain in maintenance.Domains)
         {
             var p=domain.Poll;
-            lines.Append(UiText.Format($"{domain.Kind}: {domain.State} · bloqueo {domain.BlockReason} · {p.Started} ejecutados · {p.Advanced} con avance · {p.Failed} fallos · {p.Cancelled} cancelaciones · próxima revisión: {(p.NextAttempt==DateTimeOffset.MinValue?UiText.TranslateLabel("disponible"):p.NextAttempt.ToLocalTime().ToString("HH:mm:ss"))}")+
-                (p.LastFailureClass is null?"":UiText.TranslateLabel(" · fallo pendiente: ")+p.LastFailureClass)+"\n");
+            lines.Append(UiText.Get(UiStrings.BlockedRunProgressedFailures,domain.Kind,domain.State,domain.BlockReason,p.Started,p.Advanced,p.Failed,p.Cancelled,(p.NextAttempt==DateTimeOffset.MinValue?UiText.Get(UiStrings.Available):p.NextAttempt.ToLocalTime().ToString("HH:mm:ss")))+
+                (p.LastFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+p.LastFailureClass)+"\n");
         }
-        lines.Append(UiText.TranslateLabel("Preferencias locales de consulta: ")+(settings.QueryLearningEnabled?UiText.TranslateLabel("activadas"):UiText.TranslateLabel("desactivadas"))+(queryAffinityError.Length==0?"":" · "+queryAffinityError)+"\n");
+        lines.Append(UiText.Get(UiStrings.LocalQueryPreferences)+(settings.QueryLearningEnabled?UiText.Get(UiStrings.Enabled):UiText.Get(UiStrings.Disabled))+(queryAffinityError.Length==0?"":" · "+queryAffinityError)+"\n");
         var refresh=semanticRefreshPoll.Snapshot;
-        lines.Append(UiText.Format($"Actualización de resultados semánticos: {refresh.Advanced} publicadas · {refresh.Failed} fallos · {(refresh.Active?UiText.TranslateLabel("leyendo índices"):UiText.TranslateLabel("en espera"))}")+(refresh.LastFailureClass is null?"":UiText.TranslateLabel(" · fallo pendiente: ")+refresh.LastFailureClass)+"\n");
+        lines.Append(UiText.Get(UiStrings.SemanticResultRefreshPublished,refresh.Advanced,refresh.Failed,(refresh.Active?UiText.Get(UiStrings.ReadingIndexes):UiText.Get(UiStrings.Waiting)))+(refresh.LastFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+refresh.LastFailureClass)+"\n");
         if(mediaRelocationMaintenance?.Snapshot is {} mediaRepair)
-            lines.Append(UiText.Format($"Reubicación multimedia en segundo plano: {mediaRepair.Examined} ubicaciones revisadas · {mediaRepair.Relocated} almacenes reubicados · {mediaRepair.HashBytes/1048576.0:F1} MiB verificados · {mediaRepair.Deferred} continuaciones · {mediaRepair.Sweeps} revisiones terminadas\n"));
+            lines.Append(UiText.Get(UiStrings.BackgroundMediaRelocationLocations,mediaRepair.Examined,mediaRepair.Relocated,mediaRepair.HashBytes/1048576.0,mediaRepair.Deferred,mediaRepair.Sweeps));
         if(semanticStore?.LastReconciliation is {} reconciliation)
-            lines.Append(UiText.Format($"Reconciliación textual (última): {reconciliation.Examined} candidatas · {reconciliation.Pages} lotes · máximo {reconciliation.MaxPageSize}/128 · {reconciliation.Milliseconds:F1} ms · {(reconciliation.Cached?UiText.TranslateLabel("sin cambios"):reconciliation.Incremental?"incremental":UiText.TranslateLabel("revisión completa"))} · {reconciliation.DeferredPages} lotes aplazados\n"));
+            lines.Append(UiText.Get(UiStrings.TextReconciliationLastCandidates,reconciliation.Examined,reconciliation.Pages,reconciliation.MaxPageSize,reconciliation.Milliseconds,(reconciliation.Cached?UiText.Get(UiStrings.Unchanged):reconciliation.Incremental?"incremental":UiText.Get(UiStrings.FullReview)),reconciliation.DeferredPages));
         if(semanticStore?.LastRelocation is {} relocation)
-            lines.Append(UiText.Format($"Reubicación textual (última): {relocation.ExaminedCandidates} candidatas · {relocation.Pages} lotes · {relocation.MovedDocuments} reubicadas · {relocation.Milliseconds:F1} ms\n"));
-        if(indexReady){var recovery=store.IntegrityRecovery;lines.Append(UiText.Format($"Integridad tras pérdida de eventos: {(recovery.Active?UiText.TranslateLabel("revisando"):UiText.TranslateLabel("última revisión"))} · {recovery.Checked} observadas · {recovery.Preserved} conservadas · {recovery.Invalidated} invalidadas en esa revisión · {recovery.Pages} lotes\n"));}
+            lines.Append(UiText.Get(UiStrings.TextRelocationLastCandidates,relocation.ExaminedCandidates,relocation.Pages,relocation.MovedDocuments,relocation.Milliseconds));
+        if(indexReady){var recovery=store.IntegrityRecovery;lines.Append(UiText.Get(UiStrings.IntegrityAfterEventLoss,(recovery.Active?UiText.Get(UiStrings.Checking):UiText.Get(UiStrings.LastCheck)),recovery.Checked,recovery.Preserved,recovery.Invalidated,recovery.Pages));}
         if(indexReady&&Scout.Core.CrossDomainDispatcher.SnapshotFor(store.WorkGraphPath) is {} dispatch)
-            lines.Append(UiText.Format($"Despacho entre dominios: {dispatch.Active} turnos activos · {dispatch.Waiting} esperando · {dispatch.MetadataActive} de metadatos · {dispatch.Granted} concedidos · {dispatch.Cancelled} cancelaciones · {dispatch.Rejected} rechazos\n"));
+            lines.Append(UiText.Get(UiStrings.CrossDomainDispatchActive,dispatch.Active,dispatch.Waiting,dispatch.MetadataActive,dispatch.Granted,dispatch.Cancelled,dispatch.Rejected));
         if(modelSessions is not null)
         {
             var state=modelSessions.Snapshot;
-            lines.Append(UiText.Format($"Vida del modelo: {(state.Loaded?1:0)} sesión cargada · {state.Waiting} esperando · {state.Created} creadas · {state.Retired} retiradas · {state.Failed} fallos · retiro en curso: {(state.Retiring?UiText.TranslateLabel("sí"):"no")}"));
+            lines.Append(UiText.Get(UiStrings.ModelLifetimeLoadedSession,(state.Loaded?1:0),state.Waiting,state.Created,state.Retired,state.Failed,(state.Retiring?UiText.Get(UiStrings.Yes):"no")));
         }
         if(catalogCoordinator is not null)
         {
             var state=catalogCoordinator.Snapshot;
-            lines.Append(UiText.Format($"Catálogo · generación {state.Generation}: {state.Active} activas · {state.Queued} en cola · {state.Failed} fallos · {state.Cancelled} cancelaciones · {state.Rejected} rechazos"));
+            lines.Append(UiText.Get(UiStrings.CatalogGenerationActiveQueued,state.Generation,state.Active,state.Queued,state.Failed,state.Cancelled,state.Rejected));
         }
         if(maintenanceCoordinator is not null)
         {
             var state=maintenanceCoordinator.Snapshot;
-            lines.Append(UiText.Format($"\nReconciliación: {(state.Active?1:0)} activa · {state.Queued} en cola · {state.ConfirmedRoots} confirmaciones de raíz · {state.Failed} fallos · {state.Cancelled} cancelaciones"));
+            lines.Append(UiText.Get(UiStrings.ReconciliationActiveQueuedRoot,(state.Active?1:0),state.Queued,state.ConfirmedRoots,state.Failed,state.Cancelled));
         }
         if(semanticWorker is not null)
         {
             var state=semanticWorker.Coordination;
-            lines.Append(UiText.Format($"\nInferencia: {state.Active} activa · {state.Waiting} esperando · {state.BufferedBytes/1048576.0:F2} MiB de payload en admisión · {state.Failed} fallos · {state.Cancelled} cancelaciones · {state.Rejected} rechazos"));
+            lines.Append(UiText.Get(UiStrings.InferenceActiveWaitingMiB,state.Active,state.Waiting,state.BufferedBytes/1048576.0,state.Failed,state.Cancelled,state.Rejected));
         }
         return lines.ToString();
     }
     string ShortcutReport()
     {
         var fallback=Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
-        var state=hotkeyAvailable?UiText.TranslateLabel("activo"):UiText.TranslateLabel("no disponible");
-        if(keyBridgeActive)return UiText.Get("Shortcut.Bridge",fallback,state)+"\n"+KeyBridgeHealthReport;
-        return windowsKey?.IsRunning==true?UiText.Format($"Principal: Windows (hilo dedicado activo; recepción no certificada)\nAlternativo: {fallback} ({state})\n{windowsKey.Report}"):UiText.Format($"Principal: {fallback} ({state})\nWindows sola: desactivada / no disponible");
+        var state=hotkeys.PrimaryAvailable?UiText.Get(UiStrings.Active):UiText.Get(UiStrings.UnavailableLowercase);
+        if(keyBridgeActive)return UiText.Get(UiStrings.ShortcutBridge,fallback,state)+"\n"+KeyBridgeHealthReport;
+        return windowsKey?.IsRunning==true?UiText.Get(UiStrings.PrimaryWindowsDedicatedThread,fallback,state,windowsKey.Report):UiText.Get(UiStrings.PrimaryWindowsKeyAlone,fallback,state);
     }
     void ShowDiagnostics()
     {
         var panel=new StatusView();
         var summary=panel.Phase;var progress=panel.Progress;var buttons=panel.Actions;var detail=panel.Technical;
-        Button Add(string label,Action run){var button=new Button{Content=UiText.TranslateLabel(label)};button.Click+=(_,_)=>run();buttons.Children.Add(button);return button;}
-        var pause=Add(UiText.TranslateLabel("Pausar"),()=>{if(semanticBusy)ToggleSemanticPause();});var stop=Add(UiText.TranslateLabel("Detener tarea"),StopSemanticIndexing);var cancel=Add(UiText.TranslateLabel("Cancelar consulta"),()=>{InvalidateSearch();queryCancellation?.Cancel();});
-        var retry=Add(UiText.TranslateLabel("Indexar / reanudar"),async()=>await IndexSemantic());
-        var verify=Add(UiText.TranslateLabel("Verificar motor"),async()=>await VerifySemanticProfile());
-        var retryMaintenance=Add(UiText.TranslateLabel("Reintentar mantenimiento"),RetryBackgroundMaintenance);
-        Add(UiText.TranslateLabel("Archivos pendientes"),async()=>
+        Button Add(UiString label,Action run){var button=new Button{Content=UiText.Get(label)};button.Click+=(_,_)=>run();buttons.Children.Add(button);return button;}
+        var pause=Add(UiStrings.Pause,()=>{if(semanticBusy)ToggleSemanticPause();});var stop=Add(UiStrings.StopTask,StopSemanticIndexing);var cancel=Add(UiStrings.CancelQuery,()=>{InvalidateSearch();queryCancellation?.Cancel();});
+        var retry=Add(UiStrings.IndexResume,async()=>await IndexSemantic());
+        var verify=Add(UiStrings.VerifyEngine,async()=>await VerifySemanticProfile());
+        var retryMaintenance=Add(UiStrings.RetryMaintenance,RetryBackgroundMaintenance);
+        Add(UiStrings.PendingFiles,async()=>
         {
             if(!await EnsureIndexReady())return;
-            var view=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=UiText.TranslateLabel("Consultando archivos y motivos…")};
-            ShowInternalPage(UiText.TranslateLabel("Archivos pendientes y motivos"),view);
+            var view=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=UiText.Get(UiStrings.ReadingFilesReasons)};
+            ShowInternalPage(UiText.Get(UiStrings.PendingFilesReasons),view);
             try
             {
             var report=await Task.Run(()=>
@@ -133,18 +134,18 @@ public partial class MainWindow
                     files=lines.ToString();
                 }
                 string jobs=semanticJobs?.PendingIssues(System.Linq.Enumerable.Concat(store.Documents(),store.MediaDocuments()))??"";
-                return UiText.TranslateLabel("COMPROBACIÓN ACTUAL / ÚLTIMA\n")+(files.Length>0?files:UiText.TranslateLabel("Sin errores registrados en esta comprobación."))+UiText.TranslateLabel("\n\nMULTIMEDIA Y TEXTO APLAZADOS\n")+(jobs.Length>0?jobs:UiText.TranslateLabel("Sin errores aplazados registrados."))+UiText.TranslateLabel("\n\nExcluidas de la comprobación: ")+store.ScanExcluded+UiText.TranslateLabel(" entradas (archivos o carpetas; no cuenta su contenido). Las exclusiones no son errores.");
+                return UiText.Get(UiStrings.CurrentLastCheckHeading)+(files.Length>0?files:UiText.Get(UiStrings.NoErrorsRecordedCheck))+UiText.Get(UiStrings.DeferredMediaTextHeading)+(jobs.Length>0?jobs:UiText.Get(UiStrings.NoDeferredErrorsRecorded))+UiText.Get(UiStrings.ExcludedFromChecking)+store.ScanExcluded+UiText.Get(UiStrings.EntriesFilesFoldersContents);
             });
             view.Text=report;
             }
-            catch(Exception ex){view.Text=UiText.TranslateLabel("No se pudo consultar la lista: ")+ex.Message;}
+            catch(Exception ex){view.Text=UiText.Get(UiStrings.CouldNotReadList)+ex.Message;}
         });
-        string gpu=UiText.TranslateLabel("Tarjetas: consultando…"),local=UiText.TranslateLabel("Índice local: consultando…"),stored=UiText.TranslateLabel("Índice semántico: consultando…");bool gpuRead=false,closed=false;
-        string tree=UiText.TranslateLabel("Árbol de procesos: sin muestra"),treeMemory=UiText.TranslateLabel("Pendiente de muestreo");int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;
+        string gpu=UiText.Get(UiStrings.GraphicsCardsReading),local=UiText.Get(UiStrings.LocalIndexReading),stored=UiText.Get(UiStrings.SemanticIndexReading);bool gpuRead=false,closed=false;
+        string tree=UiText.Get(UiStrings.ProcessTreeNoSample),treeMemory=UiText.Get(UiStrings.PendingSample);int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;
         async Task ReadGpu()
         {
             try{var value=await Task.Run(ProcessDiagnostics.Gpus);if(!closed)gpu=value;}
-            catch(Exception ex){if(!closed)gpu=UiText.TranslateLabel("No disponible")+" · "+ex.GetType().Name;}
+            catch(Exception ex){if(!closed)gpu=UiText.Get(UiStrings.StorageUnknown)+" · "+ex.GetType().Name;}
         }
         async void Sample()
         {
@@ -154,33 +155,33 @@ public partial class MainWindow
                 if(!gpuRead){gpuRead=true;_=ReadGpu();}
                 if(!await EnsureIndexReady())return;
                 retainedRepairCount=await Task.Run(store.RetainedRepairCount);
-                var names=await Task.Run(store.State);local=UiText.Format($"Índice local: {names.Names:N0} nombres · {names.ContentReady:N0} archivos comprobados para contenido · {names.Pending:N0} pendientes de extraer/comprobar");
+                var names=await Task.Run(store.State);local=UiText.Get(UiStrings.LocalIndexNamesFiles,names.Names,names.ContentReady,names.Pending);
                 var persistent=DiagnosticVectors;
-                if(persistent is null)stored=UiText.TranslateLabel("Perfil del motor pendiente de verificar. Usa Verificar motor para consultar su índice guardado sin generar embeddings. Este estado no significa que esté vacío.");
+                if(persistent is null)stored=UiText.Get(UiStrings.EngineProfilePendingVerification);
                 else
                 {
                     var state=await Task.Run(()=>persistent.State());
-                    stored=UiText.Format($"Índice guardado del motor elegido: {state.Documents:N0} documentos almacenados · {state.Chunks:N0} fragmentos completos · {state.Pending:N0} fragmentos reanudables");
+                    stored=UiText.Get(UiStrings.SelectedEngineSavedIndex,state.Documents,state.Chunks,state.Pending);
                     if(semanticVerifiedProfile is {} profile&&semanticStoreKey==CurrentEngineOptions.Key)
                     {
                         var documents=await Task.Run(store.Documents);var current=await Task.Run(()=>persistent.CurrentPaths(documents,profile));
-                        stored+=UiText.Format($"\nSignificado vigente para el texto registrado: {Percentage(current.Count,documents.Count)} documentos · {documents.Count-current.Count:N0} pendientes de actualizar. El acceso se comprueba al buscar.");
+                        stored+=UiText.Get(UiStrings.MeaningCurrentRecordedText,Percentage(current.Count,documents.Count),documents.Count-current.Count);
                     }
-                    else stored+=UiText.TranslateLabel("\nVigencia respecto al texto actual: pendiente de verificar el perfil.");
+                    else stored+=UiText.Get(UiStrings.CurrencyAgainstCurrentText);
                 }
                 if(pid.HasValue)
                 {
                     var sample=await Task.Run(()=>ProcessDiagnostics.OwnTree(pid.Value));tree=sample.Details;
-                    treeMemory=sample.MemoryBytes.HasValue?$"{sample.MemoryBytes.Value/1048576.0:F0} MB ({(sample.Complete?UiText.TranslateLabel("muestra puntual"):UiText.TranslateLabel("muestra parcial"))}, {DateTime.Now:T})":UiText.TranslateLabel("No disponible");
+                    treeMemory=sample.MemoryBytes.HasValue?$"{sample.MemoryBytes.Value/1048576.0:F0} MB ({(sample.Complete?UiText.Get(UiStrings.PointTimeSample):UiText.Get(UiStrings.PartialSample))}, {DateTime.Now:T})":UiText.Get(UiStrings.StorageUnknown);
                 }
-                else{tree=UiText.TranslateLabel("Worker descargado: no hay proceso de modelo activo");treeMemory=UiText.TranslateLabel("Sin proceso activo");}
+                else{tree=UiText.Get(UiStrings.WorkerUnloadedNoActive);treeMemory=UiText.Get(UiStrings.NoActiveProcess);}
                 treePid=pid;sampleTime=DateTime.UtcNow;
             }
-            catch(Exception ex){stored=UiText.TranslateLabel("No se pudo leer el estado persistente: ")+ex.Message;}
+            catch(Exception ex){stored=UiText.Get(UiStrings.CouldNotReadPersisted)+ex.Message;}
             finally{sampling=false;}
         }
-        string Report()=>UiText.Get("Diagnostics.OriginalNotice")+"\n"+UiText.TranslateLabel("Gestor de recursos: ")+Scout.Core.ResourceGovernor.Process.Policy.Reason+UiText.TranslateLabel(" · lotes <= ")+Scout.Core.ResourceGovernor.Process.Policy.BatchSize+UiText.TranslateLabel(" · admisión de fondo <= ")+Scout.Core.ResourceGovernor.Process.Policy.BackgroundParallelism+UiText.TranslateLabel(" · presupuestos propios de lectura/escritura ")+Scout.Core.ResourceGovernor.Process.Policy.ReadBytesPerSecond/1048576+"/"+Scout.Core.ResourceGovernor.Process.Policy.WriteBytesPerSecond/1048576+UiText.TranslateLabel(" MiB/s (no son cuotas del dispositivo)\n")+BackendAdmissionReport()+"\n"+CoordinatorReport()+"\n"+BuildIdentity.Report+"\n"+RenderRecovery.Status+"\n"+StartupReport()+"\n"+QueryRetrievalReport()+"\n"+SearchObservabilityReport()+"\n"+local+"\n"+stored+UiText.TranslateLabel("\nEntradas en índice local: ")+indexCount+UiText.TranslateLabel("\nEstado de archivos: ")+indexPhase+UiText.TranslateLabel("\nÚltima búsqueda hasta asignar lista (")+UiText.TranslateLabel(searchTimingScope)+UiText.TranslateLabel("): primeros resultados ")+SearchDuration(searchFirstMs)+UiText.TranslateLabel(" · primer archivo local ")+SearchDuration(searchLocalFirstMs)+UiText.TranslateLabel(" · completa ")+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+UiText.TranslateLabel("\nAplicaciones detectadas: ")+apps.Count+UiText.TranslateLabel("\nÚltima revisión de apps: ")+lastAppScan.ToLocalTime().ToString("T")+UiText.TranslateLabel("\nError de apps: ")+appDiscoveryError+"\nUI: "+resultPublications+UiText.TranslateLabel(" publicaciones · ")+resultChanges+UiText.TranslateLabel(" con cambios · ")+previewCardBuilds+UiText.TranslateLabel(" fichas construidas · ")+backdropApplications+UiText.TranslateLabel(" aplicaciones del fondo")+UiText.TranslateLabel("\nCristal: ")+backdropStatus+UiText.TranslateLabel("\nIdentidad de Windows: ")+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:UiText.TranslateLabel("Actualizando muestra…"))+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:UiText.TranslateLabel("Actualizando muestra de procesos…"));
-        Add(UiText.TranslateLabel("Copiar diagnóstico"),()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
+        string Report()=>UiText.Get(UiStrings.DiagnosticsOriginalNotice)+"\n"+UiText.Get(UiStrings.ResourceManager)+Scout.Core.ResourceGovernor.Process.Policy.Reason+UiText.Get(UiStrings.Batches)+Scout.Core.ResourceGovernor.Process.Policy.BatchSize+UiText.Get(UiStrings.BackgroundAdmission)+Scout.Core.ResourceGovernor.Process.Policy.BackgroundParallelism+UiText.Get(UiStrings.OwnReadWriteBudgets)+Scout.Core.ResourceGovernor.Process.Policy.ReadBytesPerSecond/1048576+"/"+Scout.Core.ResourceGovernor.Process.Policy.WriteBytesPerSecond/1048576+UiText.Get(UiStrings.MiBPerSecondNotQuotas)+BackendAdmissionReport()+"\n"+CoordinatorReport()+"\n"+BuildIdentity.Report+"\n"+RenderRecovery.Status+"\n"+StartupReport()+"\n"+QueryRetrievalReport()+"\n"+SearchObservabilityReport()+"\n"+local+"\n"+stored+UiText.Get(UiStrings.LocalIndexEntries)+indexCount+UiText.Get(UiStrings.FileStatus)+indexPhase+UiText.Get(UiStrings.LastSearchUntilList)+UiText.Get(searchTimingScope)+UiText.Get(UiStrings.FirstResults)+SearchDuration(searchFirstMs)+UiText.Get(UiStrings.FirstLocalFile)+SearchDuration(searchLocalFirstMs)+UiText.Get(UiStrings.Complete)+SearchDuration(searchCompleteMs)+"\n"+ShortcutReport()+UiText.Get(UiStrings.DetectedApplications)+apps.Count+UiText.Get(UiStrings.LastApplicationScan)+lastAppScan.ToLocalTime().ToString("T")+UiText.Get(UiStrings.ApplicationError)+appDiscoveryError+"\nUI: "+results.Publications+UiText.Get(UiStrings.Publications)+results.Changes+UiText.Get(UiStrings.Changed)+previewCardBuilds+UiText.Get(UiStrings.CardsBuilt)+backdropApplications+UiText.Get(UiStrings.BackdropApplications)+UiText.Get(UiStrings.Glass)+backdropStatus+UiText.Get(UiStrings.WindowsIdentity)+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.UpdatingSample))+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:UiText.Get(UiStrings.UpdatingProcessSample));
+        Add(UiStrings.CopyDiagnostics,()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         void Refresh()
         {
@@ -188,24 +189,24 @@ public partial class MainWindow
             Sample();if(panel.TechnicalDetails.IsExpanded){var report=Report();
             if(detail.Text!=report){var selection=detail.SelectionStart;var length=detail.SelectionLength;var scroll=detail.VerticalOffset;detail.Text=report;detail.Select(Math.Min(selection,detail.Text.Length),Math.Min(length,Math.Max(0,detail.Text.Length-selection)));detail.ScrollToVerticalOffset(scroll);}}
             var activities=new System.Collections.Generic.List<string>();
-            if(indexingBusy)activities.Add(UiText.TranslateLabel("Comprobando archivos y contenido"));else if(applyingFileChanges)activities.Add(UiText.TranslateLabel("Aplicando cambios de archivos"));
-            if(queryBusy)activities.Add(UiText.TranslateLabel("Consulta semántica activa"));
-            if(semanticBusy)activities.Add(semanticPaused?UiText.TranslateLabel("Indexación semántica pausada"):UiText.TranslateLabel("Indexación semántica activa"));
-            if(!semanticBusy&&automaticSemanticRequested&&!settings.SemanticAutomaticPaused&&!automaticSemanticFailed)activities.Add(automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiText.Format($"Reintento semántico programado: {next.ToLocalTime():HH:mm:ss}"):UiText.TranslateLabel("Siguiente lote semántico pendiente"));
-            if(checkingSemanticProfile)activities.Add(UiText.TranslateLabel("Verificando el motor y su índice guardado"));
-            summary.Text=activities.Count>0?string.Join(" · ",activities):semanticError.Length>0?UiText.TranslateLabel("La última tarea terminó con un error; puedes reintentar"):UiText.TranslateLabel("Sin tareas activas · los índices guardados siguen disponibles");
-            panel.FileState.Text=local.Replace("Índice local: ","")+"\n"+UiText.TranslateLabel(indexPhase)+UiText.Format($" · {store.ScanExcluded:N0} entradas excluidas (archivos/carpetas)")+"\n"+UiText.TranslateLabel(pdfTextStatus);
-            panel.SemanticState.Text=stored.Replace("Índice guardado: ","")+"\n"+((semanticBusy||semanticTotal>0)?SemanticPercentages()+"\n"+semanticStatus:checkingSemanticProfile?UiText.TranslateLabel("Verificando perfil; sin generar embeddings"):UiText.TranslateLabel("Sin indexación semántica en curso"))+"\n"+AutomaticSummary();
-            panel.MultimediaState.Text=NativeMediaSummary()+(nativeMediaWarning.Length>0?"\n"+nativeMediaWarning:"");
-            panel.Availability.Text=UiText.Get(indexReady?"Status.Available":"Status.Preparing");
-            panel.EngineState.Text=UiText.TranslateLabel("Motor: ")+((semanticWorker?.Options.Native??CurrentEngineOptions.Native)?"llama.cpp Q8 · experimental":"PyTorch FP32")+"\n"+(semanticWorker?.DeviceDescription??UiText.TranslateLabel("Sin proceso activo"))+UiText.TranslateLabel("\nModo: ")+UiText.TranslateLabel(settings.SemanticMode)+UiText.TranslateLabel("\nRAM del árbol: ")+(treePid==semanticWorker?.ProcessId?treeMemory:UiText.TranslateLabel("Actualizando…"));
-            panel.Timing.Text=(indexingBusy?UiText.TranslateLabel("Barrido de archivos: ")+Scout.Core.Personalization.Duration(fileScanElapsed.Elapsed.TotalSeconds)+"\n":"")+(semanticBusy||semanticElapsed.ElapsedTicks>0?UiText.TranslateLabel("Semántica")+(semanticBusy?"":UiText.TranslateLabel(" (última tarea)"))+": "+Scout.Core.Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds)+UiText.TranslateLabel("\nRestante de texto: ")+(semanticBusy&&!semanticPaused&&!mediaProcessing&&secondsPerFragment>0?Scout.Core.Personalization.Duration(Math.Max(0,fragmentTotal-fragmentDone)*secondsPerFragment):semanticBusy?UiText.TranslateLabel("Calculando"):UiText.TranslateLabel("Sin tarea semántica activa"))+UiText.TranslateLabel("\nVelocidad semántica: ")+(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2")+UiText.TranslateLabel(" fragmentos/s"):UiText.TranslateLabel("Sin muestra")):UiText.TranslateLabel("Semántica: sin tarea iniciada"));
-            panel.ActionHint.Text=!settings.SemanticEnabled?UiText.TranslateLabel("La búsqueda por significado está desactivada en Preferencias."):indexingBusy?UiText.TranslateLabel("Los lotes confirmados pueden indexarse mientras continúa la comprobación."):checkingSemanticProfile?UiText.TranslateLabel("Verificando el perfil del modelo; no se están calculando embeddings."):"";
-            panel.Issue.Text=semanticError.Length>0?semanticError:semanticWorker?.DeviceDescription.StartsWith("cpu",StringComparison.OrdinalIgnoreCase)==true?UiText.TranslateLabel("Motor en CPU · dispositivo elegido: ")+settings.SemanticDevice+UiText.TranslateLabel(". Máximo rendimiento no fuerza el uso de CUDA."):"";
+            if(indexingBusy)activities.Add(UiText.Get(UiStrings.CheckingFilesContent));else if(applyingFileChanges)activities.Add(UiText.Get(UiStrings.ApplyingFileChanges));
+            if(queryBusy)activities.Add(UiText.Get(UiStrings.SemanticQueryActive));
+            if(semanticBusy)activities.Add(semanticPaused?UiText.Get(UiStrings.SemanticIndexingPaused):UiText.Get(UiStrings.SemanticIndexingActive));
+            if(!semanticBusy&&automaticSemanticRequested&&!settings.SemanticAutomaticPaused&&!automaticSemanticFailed)activities.Add(automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiText.Get(UiStrings.SemanticRetryScheduled,next.ToLocalTime()):UiText.Get(UiStrings.NextSemanticBatchPending));
+            if(checkingSemanticProfile)activities.Add(UiText.Get(UiStrings.VerifyingEngineSavedIndex));
+            summary.Text=activities.Count>0?string.Join(" · ",activities):semanticError.Length>0?UiText.Get(UiStrings.LastTaskEndedError):UiText.Get(UiStrings.NoActiveTasksSaved);
+            panel.FileState.Text=local.Replace(UiText.Get(UiStrings.StatusLocalIndexPrefix),"")+"\n"+indexPhase.Show()+UiText.Get(UiStrings.ExcludedEntriesFilesFolders,store.ScanExcluded)+"\n"+pdfTextStatus.Show();
+            panel.SemanticState.Text=stored.Replace("Índice guardado: ","")+"\n"+((semanticBusy||semanticTotal>0)?SemanticPercentages()+"\n"+semanticStatus:checkingSemanticProfile?UiText.Get(UiStrings.VerifyingProfileNotGenerating):UiText.Get(UiStrings.NoSemanticIndexingProgress))+"\n"+AutomaticSummary();
+            panel.MultimediaState.Text=NativeMediaSummary()+(nativeMediaWarning.Show() is {Length:>0} warning?"\n"+warning:"");
+            panel.Availability.Text=UiText.Get(indexReady?UiStrings.StatusAvailable:UiStrings.StatusPreparing);
+            panel.EngineState.Text=UiText.Get(UiStrings.Engine)+((semanticWorker?.Options.Native??CurrentEngineOptions.Native)?"llama.cpp Q8 · experimental":"PyTorch FP32")+"\n"+(semanticWorker?.DeviceDescription??UiText.Get(UiStrings.NoActiveProcess))+UiText.Get(UiStrings.ModeLine)+UiText.Display(settings.SemanticMode,SemanticModes.Label)+UiText.Get(UiStrings.ProcessTreeRAMLine)+(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.Updating));
+            panel.Timing.Text=(indexingBusy?UiText.Get(UiStrings.FileScan)+Scout.Core.Personalization.Duration(fileScanElapsed.Elapsed.TotalSeconds)+"\n":"")+(semanticBusy||semanticElapsed.ElapsedTicks>0?UiText.Get(UiStrings.SemanticSearch)+(semanticBusy?"":UiText.Get(UiStrings.LastTask))+": "+Scout.Core.Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds)+UiText.Get(UiStrings.TextRemainingLine)+(semanticBusy&&!semanticPaused&&!mediaProcessing&&secondsPerFragment>0?Scout.Core.Personalization.Duration(Math.Max(0,fragmentTotal-fragmentDone)*secondsPerFragment):semanticBusy?UiText.Get(UiStrings.Calculating):UiText.Get(UiStrings.NoActiveSemanticTask))+UiText.Get(UiStrings.SemanticSpeedLine)+(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2")+UiText.Get(UiStrings.FragmentsPerSecond):UiText.Get(UiStrings.NoSample)):UiText.Get(UiStrings.SemanticSearchNoTask));
+            panel.ActionHint.Text=!settings.SemanticEnabled?UiText.Get(UiStrings.SearchMeaningDisabledPreferences):indexingBusy?UiText.Get(UiStrings.ConfirmedBatchesCanIndexed):checkingSemanticProfile?UiText.Get(UiStrings.VerifyingModelProfileNo):"";
+            panel.Issue.Text=semanticError.Length>0?semanticError:semanticWorker?.DeviceDescription.StartsWith("cpu",StringComparison.OrdinalIgnoreCase)==true?UiText.Get(UiStrings.EngineCPUChosenDevice)+settings.SemanticDevice+UiText.Get(UiStrings.MaximumPerformanceDoesNot):"";
             panel.Issue.Visibility=panel.Issue.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
             progress.Visibility=semanticBusy||queryBusy||indexingBusy||applyingFileChanges||checkingSemanticProfile?Visibility.Visible:Visibility.Collapsed;progress.IsIndeterminate=queryBusy||checkingSemanticProfile||(semanticBusy&&semanticTotal==0)||(!semanticBusy&&!fileProgressPercent.HasValue);progress.Value=semanticBusy?(semanticTotal>0?Math.Clamp(100.0*semanticDone/semanticTotal,0,100):0):fileProgressPercent??0;
-            pause.Visibility=stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;retry.Visibility=verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;pause.IsEnabled=stop.IsEnabled=semanticBusy;pause.Content=semanticPaused?UiText.TranslateLabel("Reanudar"):UiText.TranslateLabel("Pausar");cancel.IsEnabled=queryBusy;retry.IsEnabled=verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
+            pause.Visibility=stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;retry.Visibility=verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;pause.IsEnabled=stop.IsEnabled=semanticBusy;pause.Content=semanticPaused?UiText.Get(UiStrings.Resume):UiText.Get(UiStrings.Pause);cancel.IsEnabled=queryBusy;retry.IsEnabled=verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
         }
-        timer.Tick+=(_,_)=>Refresh();Refresh();timer.Start();ShowInternalPage(UiText.TranslateLabel("Estado de Scout"),panel,()=>{closed=true;timer.Stop();});
+        timer.Tick+=(_,_)=>Refresh();Refresh();timer.Start();ShowInternalPage(UiText.Get(UiStrings.ScoutStatus),panel,()=>{closed=true;timer.Stop();});
     }
 }

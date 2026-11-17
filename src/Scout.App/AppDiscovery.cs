@@ -53,7 +53,7 @@ public partial class MainWindow
             if(changed)
             {
 
-                if(!webVisible&&preview is null&&!semanticResultsVisible&&!queryBusy&&foregroundSearches==0&&!searchTimer.IsEnabled&&(mode is "Todo" or "Apps" or "Favoritos"))await RefreshResults(background:true);
+                if(!webVisible&&preview is null&&!semanticResultsVisible&&!queryBusy&&resultRefresh.ForegroundSearches==0&&!searchTimer.IsEnabled&&(mode is SearchModes.All or SearchModes.Apps or SearchModes.Favorites))await RefreshResults(background:true);
                 // Resolve COM metadata away from typing/rendering; the UI reads cached targets only.
 
                 await RefreshRunning();
@@ -70,7 +70,7 @@ public partial class MainWindow
     async Task WarmAppMetadata(List<Hit> found)
     {
         await metadataGate.WaitAsync();if(exiting){metadataGate.Release();return;}
-        try{var signatures=await Task.Run(()=>{var values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);foreach(var app in found){if(exiting)break;ShortcutMetadata.Read(app.Path);values[app.Path]=AppSignature(app.Path);}return values;});if(!exiting){foreach(var pair in signatures)if(appSignatures.ContainsKey(pair.Key)&&!changedApps.Contains(pair.Key))appSignatures[pair.Key]=pair.Value;foreach(var row in visibleResults.Where(r=>r.Hit.Kind=="App"))row.RefreshIcon();await RefreshRunning();}}
+        try{var signatures=await Task.Run(()=>{var values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);foreach(var app in found){if(exiting)break;ShortcutMetadata.Read(app.Path);values[app.Path]=AppSignature(app.Path);}return values;});if(!exiting){foreach(var pair in signatures)if(appSignatures.ContainsKey(pair.Key)&&!changedApps.Contains(pair.Key))appSignatures[pair.Key]=pair.Value;foreach(var row in results.Visible.Where(r=>r.Hit.Kind==HitKinds.App))row.RefreshIcon();await RefreshRunning();}}
         catch(Exception ex){appDiscoveryError="Metadatos: "+ex.Message;}
         finally{metadataGate.Release();}
     }

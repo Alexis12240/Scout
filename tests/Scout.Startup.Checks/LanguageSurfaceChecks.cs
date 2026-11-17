@@ -43,12 +43,12 @@ internal static partial class Program
                 var userHit=new Hit("Preferencias",@"C:\Fixture\Configuración\Español.txt","Proyecto","Texto: archivo personal","Archivo");
                 var untouched=new ResultItem(userHit,"Documentos");
                 Check(untouched.Title==userHit.Title&&untouched.Subtitle==userHit.Path,"File title and path are not translated");
-                Check(UiText.Format($"Buscar por significado: «{userHit.Preview}»")=="Search by meaning: “"+userHit.Preview+"”","Formatting translates wrapper and preserves user content");
+                Check(UiText.Get(UiStrings.SearchMeaning,userHit.Preview)=="Search by meaning: “"+userHit.Preview+"”","Formatting translates wrapper and preserves user content");
                 Set(window,"mode","Sistema");var query=(TextBox)Get(window,"QueryBox")!;
                 foreach(string search in new[]{"device manager","administrador de dispositivos"})
                 {
                     query.Text=search;((DispatcherTimer)Get(window,"searchTimer")!).Stop();await (Task)Call(window,"RefreshResults",false)!;
-                    var visible=((System.Collections.IEnumerable)Get(window,"visibleResults")!).Cast<ResultItem>().ToArray();
+                    var visible=((System.Collections.IEnumerable)((Scout.ResultPublisher<Scout.ResultItem>)Get(window,"results")!).Visible).Cast<ResultItem>().ToArray();
                     Check(visible.Any(r=>r.Command?.Id=="device-manager"&&r.Title=="Device Manager"),"Production search publishes English command for query: "+search);
                 }
                 SaveLanguageRender((FrameworkElement)window.Content,root,"command-results-en");
@@ -76,9 +76,9 @@ internal static partial class Program
                 Call(window,"CloseInternalPage",true);
                 var preview=new PreviewView();Check(LanguageWalk(preview).OfType<Button>().Any(b=>b.Content?.ToString()=="Back · Esc"),"Preview navigation uses English");preview.Dispose();
                 var settings=(ScoutSettings)Get(window,"settings")!;settings.UILanguage="es-MX";Call(window,"ApplyUiLanguage");
-                var esRows=((System.Collections.IEnumerable)Get(window,"visibleResults")!).Cast<ResultItem>().ToArray();
+                var esRows=((System.Collections.IEnumerable)((Scout.ResultPublisher<Scout.ResultItem>)Get(window,"results")!).Visible).Cast<ResultItem>().ToArray();
                 Check(esRows.Any(r=>r.Command?.Id=="device-manager"&&r.Title=="Administrador de dispositivos"),"Switching back updates existing command result title");
-                Check(UiText.TranslateLabel("Windows · Sistema")=="Windows · Sistema","Switching back preserves Spanish category");
+                Check(CommandCategories.Display(CommandCategories.WindowsSettingsPrefix+CommandCategories.System,UiText.Language)=="Windows · Sistema","Switching back preserves Spanish category");
                 Check(untouched.Title==userHit.Title&&untouched.Subtitle==userHit.Path,"Switching languages never alters user content");
                 SaveLanguageRender((FrameworkElement)window.Content,root,"command-results-es");
                 File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS {checks} checks; isolated profile; no system command executed.");

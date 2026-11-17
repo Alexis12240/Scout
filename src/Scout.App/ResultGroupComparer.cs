@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Windows.Data;
+using Scout.Core;
 namespace Scout;
 internal sealed class ResultGroupComparer : IComparer
 {
@@ -7,20 +8,20 @@ internal sealed class ResultGroupComparer : IComparer
     internal ResultGroupComparer(bool question=false,bool home=false){this.question=question;this.home=home;}
     int Rank(string name)=>name switch
     {
-        "Calculadora"=>-2,
-        "Internet"=>question?-1:90,
-        "Scout"=>home?4:0,
-        "Favoritos" or "Fijados"=>1,
-        "Favoritos automáticos" or "Frecuentes"=>2,
-        "Aplicaciones" or "Sugerencias"=>3,
-        "Comandos"=>home?5:4,
-        "Audio y video"=>9,
-        "Coincidencias de texto"=>20,
-        "Documentos"=>10,
-        "Archivos · nombre"=>10,
-        "Archivos · ruta"=>11,
-        "Coincidencias de contenido"=>20,
-        "Contenido · bibliotecas"=>30,
+        ResultGroups.Calculator=>-2,
+        ResultGroups.Web=>question?-1:90,
+        ResultGroups.Scout=>home?4:0,
+        ResultGroups.Favorites or ResultGroups.Pinned=>1,
+        ResultGroups.AutomaticFavorites or ResultGroups.Frequent=>2,
+        ResultGroups.Applications or ResultGroups.Suggestions=>3,
+        ResultGroups.Commands=>home?5:4,
+        ResultGroups.AudioVideo=>9,
+        ResultGroups.TextMatches=>20,
+        ResultGroups.Documents=>10,
+        ResultGroups.FileNames=>10,
+        ResultGroups.FilePaths=>11,
+        ResultGroups.ContentMatches=>20,
+        ResultGroups.Libraries=>30,
         _=>5
     };
     public int Compare(object? a,object? b)

@@ -410,7 +410,7 @@ public sealed partial class SemanticStore
                 if(canAdmit is not null){phase.Restart();bool allowed=canAdmit(match.Path);accessMs+=phase.Elapsed.TotalMilliseconds;accessChecks++;if(!allowed)continue;}
                 phase.Restart();
                 details.Parameters["$p"].Value=match.Path;details.Parameters["$ordinal"].Value=match.Ordinal;
-                using var rows=details.ExecuteReader();if(rows.Read())hits.Add(new(new(rows.GetString(0),match.Path,System.IO.Path.GetFileName(rows.GetString(1)),rows.GetString(2),"Archivo"),match.Score));
+                using var rows=details.ExecuteReader();if(rows.Read())hits.Add(new(new(rows.GetString(0),match.Path,System.IO.Path.GetFileName(rows.GetString(1)),rows.GetString(2),HitKinds.File),match.Score));
                 detailsMs+=phase.Elapsed.TotalMilliseconds;
             }
             token.ThrowIfCancellationRequested();LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,best.Count,resident is not null&&snapshotBuilds==buildsBefore&&SearchSnapshotRefreshes==refreshesBefore,SearchSnapshotRefreshes!=refreshesBefore);return hits;

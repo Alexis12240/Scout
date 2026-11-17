@@ -9,10 +9,10 @@ namespace Scout;
 
 public partial class MainWindow
 {
-    string nativeMediaReport="Medios nativos: sin pasada en esta sesión",nativeMediaWarning="";
+    StatusText nativeMediaReport=UiStrings.NativeMediaNoPass,nativeMediaWarning="";
     string NativeMediaStorePath=>Path.Combine(ScoutSettings.DataDirectory,"semantic-multimodal.sqlite");
     DateTime nativeMediaSummaryAt=DateTime.MinValue;
-    string nativeMediaStoredSummary="Multimedia: consultando el índice guardado";
+    StatusText nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
     bool nativeMediaSummarySampling;
     int mediaCurrent,mediaEmpty;
     string nativeMediaWarningPath="";
@@ -29,19 +29,19 @@ public partial class MainWindow
                 string? textProfile=semanticVerifiedProfile;var options=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;var engine=CurrentEngineOptions;
                 var snapshot=await Task.Run(()=>{var tools=FindMediaTools(engine);var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
                 var s=snapshot.State;var p=snapshot.Pages;var t=snapshot.Timeline;
-                nativeMediaStoredSummary=UiText.Format($"Multimedia guardada: {s.Documents:N0} archivos · {s.Units:N0} unidades visuales/texto/audio · {s.Partial:N0} coberturas parciales (vigencia y acceso se verifican al buscar)")+
-                    (p.Total>0?UiText.Format($"\nPDF visual y semántico por páginas: {CoveragePercent(p.Completed,p.Total)} · {p.Completed:N0}/{p.Total:N0} páginas registradas · {p.Pending:N0} documentos por continuar"):"")+
-                    (t.Duration>0?UiText.Format($"\nAudio/video · línea temporal: {CoveragePercent(t.Completed,t.Duration)} · {t.Completed:F1}/{t.Duration:F1} s examinados · {t.Pending} archivos por continuar; video por frames muestreados"):"");
+                nativeMediaStoredSummary=UiText.Get(UiStrings.SavedMediaFilesVisual,s.Documents,s.Units,s.Partial)+
+                    (p.Total>0?UiText.Get(UiStrings.VisualSemanticPDFPages,CoveragePercent(p.Completed,p.Total),p.Completed,p.Total,p.Pending):"")+
+                    (t.Duration>0?UiText.Get(UiStrings.AudioVideoTimeline,CoveragePercent(t.Completed,t.Duration),t.Completed,t.Duration,t.Pending):"");
             }
         }
-        catch(Exception ex){nativeMediaStoredSummary=UiText.TranslateLabel("Multimedia: no se pudo consultar el estado guardado · ")+ex.Message;}
+        catch(Exception ex){nativeMediaStoredSummary=UiText.Get(UiStrings.MediaCouldNotRead)+ex.Message;}
         finally{nativeMediaSummarySampling=false;}
     }
     string NativeMediaSummary()
     {
-        if(!CurrentEngineOptions.Native||!settings.Media.NativeMultimodalEnabled)return UiText.TranslateLabel("Multimedia nativa desactivada para el motor elegido");
+        if(!CurrentEngineOptions.Native||!settings.Media.NativeMultimodalEnabled)return UiText.Get(UiStrings.NativeMediaDisabledSelected);
         SampleNativeMediaSummary();
-        return UiText.TranslateLabel(nativeMediaStoredSummary)+"\n"+UiText.TranslateLabel(nativeMediaReport);
+        return nativeMediaStoredSummary.Show()+"\n"+nativeMediaReport.Show();
     }
     NativeMediaTools? FindMediaTools()=>FindMediaTools(CurrentEngineOptions);
     static NativeMediaTools? FindMediaTools(SemanticEngineOptions engine)
@@ -74,13 +74,13 @@ public partial class MainWindow
         var engine=CurrentEngineOptions;
         var paths = await Task.Run(()=>NativeSemanticEngineAdapter.ResolveRuntimePaths(engine, AppContext.BaseDirectory),token);
         string projector = Path.Combine(Path.GetDirectoryName(paths.ModelPath)!, "mmproj-embeddinggemma-2-Q8_0.gguf");
-        if (!await Task.Run(()=>File.Exists(projector),token)) { nativeMediaReport = "Medios pendientes: falta instalar el proyector multimodal emparejado"; return new(null, true); }
+        if (!await Task.Run(()=>File.Exists(projector),token)) { nativeMediaReport = UiStrings.MediaProjectorMissing; return new(null, true); }
         var tools = await Task.Run(()=>FindMediaTools(engine),token);
-        if (tools is null) { nativeMediaReport = "Medios pendientes: falta el manifiesto verificado de FFmpeg/ffprobe"; return new(null, true); }
+        if (tools is null) { nativeMediaReport = UiStrings.MediaToolsMissing; return new(null, true); }
         var options = await Task.Run(()=>SpeechTools.Resolve(configured, paths.ModelPath, tools.Ffmpeg),token);
         string profile = NativeMediaProfile(textProfile, options, tools);
         var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
-        var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope=="Documentos");
+        var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope==SemanticScopes.Documents);
         var planner=new MediaWorkPlanner(store,semanticJobs!,sidecar,graph,NativeMediaStorePath);
         var plan=await planner.PrepareAsync(definition,dispatcher,token);
         mediaEmpty=plan.Empty;mediaCurrent=plan.Current;mediaPlanned=plan.Documents;mediaProcessed=plan.Current;
@@ -95,7 +95,7 @@ public partial class MainWindow
     bool IsCurrentEmptyMediaWarning(string path)
     {try{return store.CanAccessPath(path)&&new FileInfo(path).Length==0;}catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}}
     void UpdateNativeMediaPass(NativeMediaPass pass) => nativeMediaReport =
-        $"Medios: {pass.Saved}/{pass.Total} archivos guardados · {pass.Encoded + pdfEncoded} unidades calculadas · {pass.Reused + pdfReused} reutilizadas · {pass.Errors} errores; límites y cobertura por resultado";
+        StatusText.Of(UiStrings.MediaPassSummary,pass.Saved,pass.Total,pass.Encoded + pdfEncoded,pass.Reused + pdfReused,pass.Errors);
 
     // One existing checkpoint quantum: at most four PDF pages, sixty seconds of
     // timeline, or one image. Each quantum returns to the global selector.
@@ -105,7 +105,7 @@ public partial class MainWindow
         var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
             Wait=ct=>WaitForMediaTurn(ct),
-            Preparing=()=>SemanticUi(()=>{semanticStatus=UiText.TranslateLabel("Preparando multimedia · ")+doc.Title;UpdateStatus();}),
+            Preparing=()=>SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.PreparingMedia)+doc.Title;UpdateStatus();}),
             Run=async(kind,lease,check,ct)=>kind switch
             {
                 MediaQuantumKind.Pdf=>await IndexPdfMedia(doc,pass.TextProfile,pass.Profile,pass.Tools,pass.Options,pass.Sidecar,lease,ct,check),
@@ -118,7 +118,7 @@ public partial class MainWindow
         if(result.State==MediaUnitState.Failed)
         {
             pass.Errors++;semanticErrors++;nativeMediaWarningPath=doc.Path;
-            nativeMediaWarning="Archivo multimedia pendiente: "+doc.Title+" · "+result.Reason+" · reintento automático en "+result.RetryAfter!.Value.TotalMinutes.ToString("0")+" min.";
+            nativeMediaWarning=StatusText.Of(UiStrings.MediaFilePending,doc.Title,result.Reason,result.RetryAfter!.Value.TotalMinutes.ToString("0"));
         }
         UpdateNativeMediaPass(pass);return result.State;
     }
@@ -141,7 +141,7 @@ public partial class MainWindow
             Progress=activity=>SemanticUi(()=>
             {
                 pass.Encoded+=activity.Encoded;pass.Reused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
-                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.TranslateLabel("Imagen · ")+doc.Title;UpdateNativeMediaPass(pass);UpdateStatus();
+                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);UpdateStatus();
             })
         },token);return true;
     }

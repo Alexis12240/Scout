@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
+using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
@@ -40,7 +41,7 @@ public partial class MainWindow
         try
         {
             var snapshot=await Task.Run(RunningApps.Snapshot);if(exiting)return;runningApps=snapshot;
-            foreach(var item in Results.Items.OfType<ResultItem>().Where(i=>i.Hit.Kind=="App"))item.IsRunning=runningApps.ContainsKey(ShortcutMetadata.CachedTarget(item.Hit.Path));
+            foreach(var item in Results.Items.OfType<ResultItem>().Where(i=>i.Hit.Kind==HitKinds.App))item.IsRunning=runningApps.ContainsKey(ShortcutMetadata.CachedTarget(item.Hit.Path));
         }
         finally{refreshingRunning=false;}
     }

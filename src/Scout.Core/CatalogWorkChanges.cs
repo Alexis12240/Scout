@@ -9,7 +9,7 @@ public sealed class CatalogWorkChanges
     {
         bool changed=progress.Updated>publishedUpdates;
         publishedUpdates=Math.Max(publishedUpdates,progress.Updated);
-        return changed||progress.Current.StartsWith("Actualizando contenido",StringComparison.Ordinal);
+        return changed||progress.Current.StartsWith(IndexPhases.UpdatingContent,StringComparison.Ordinal);
     }
     public bool Complete(int countBefore,int countAfter)=>countBefore!=countAfter;
 }

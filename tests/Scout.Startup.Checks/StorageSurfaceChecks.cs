@@ -49,8 +49,8 @@ internal static partial class Program
             foreach(string language in new[]{"es-MX","en-US"})
             {
                 settings.UILanguage=language;Call(window,"ApplyUiLanguage");
-                Check(((TextBlock)Get(view,"summary")!).Text==ScoutLocalization.Get("Storage.Total",language,StorageUsage.FormatBytes(250)),"retained storage summary uses selected language: "+language);
-                Check(AutomationProperties.GetName(bar).Contains(ScoutLocalization.Get("Storage.Free",language)),"storage chart accessibility labels use selected language: "+language);
+                Check(((TextBlock)Get(view,"summary")!).Text==ScoutLocalization.Get(UiStrings.StorageTotal,language,StorageUsage.FormatBytes(250)),"retained storage summary uses selected language: "+language);
+                Check(AutomationProperties.GetName(bar).Contains(ScoutLocalization.Get(UiStrings.StorageFree,language)),"storage chart accessibility labels use selected language: "+language);
                 Check(reads==1&&ReferenceEquals(fixture,Get(view,"snapshot")),"language change reuses measured snapshot without rereading files: "+language);
                 view.Measure(new Size(760,740));view.Arrange(new Rect(0,0,760,740));view.UpdateLayout();
                 var background=new DrawingVisual();using(var drawing=background.RenderOpen())drawing.DrawRectangle((Brush)Application.Current.FindResource("SurfaceBrush"),null,new Rect(0,0,760,740));
@@ -101,7 +101,7 @@ internal static partial class Program
             settings.UILanguage="es-MX";Call(window,"ApplyUiLanguage");typeof(Scout.StorageView).GetMethod("Render",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance,null,Type.EmptyTypes,null)!.Invoke(compact,null);CaptureReference(520,"storage-clove-narrow-es");
             settings.ThemeMode="Oscuro";Call(window,"ApplyAppearance");Call(compact,"RefreshTheme");CaptureReference(760,"storage-clove-dark-es");
             Check(new[]{"refresh","expandedScan","cleanup"}.All(name=>ReferenceEquals(((Button)Get(compact,name)!).Foreground,Application.Current.FindResource("Ink"))),"retained storage action buttons use the current dark palette instead of stale dark text");
-            Check(((Button)Get(compact,"cleanup")!).Content.ToString()==Scout.UiText.Get("Cleanup.ReviewTemp"),"retained cleanup action follows the selected language");
+            Check(((Button)Get(compact,"cleanup")!).Content.ToString()==Scout.UiText.Get(UiStrings.CleanupReviewTemp),"retained cleanup action follows the selected language");
             string cleanupRoot=Path.Combine(Path.GetTempPath(),"CodexRecycleFixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(cleanupRoot);
             string reviewFile=Path.Combine(cleanupRoot,"review.txt");File.WriteAllText(reviewFile,"Disposable review fixture");
             var policy=new StorageCleanupPolicy([cleanupRoot],[]);bool consent=false;int moves=0;
@@ -121,10 +121,10 @@ internal static partial class Program
             string recycleFile=Path.Combine(cleanupRoot,"Codex-disposable-recycle-"+Guid.NewGuid().ToString("N")+".txt");File.WriteAllText(recycleFile,"Only this newly created fixture may be recycled by the integration test.");
             var nativeCleaner=new Scout.StorageCleanupView(policy,token=>policy.Review([recycleFile],token),confirm:(_,_)=>true);
             await nativeCleaner.LoadReview();CaptureReference(760,"storage-cleanup-review",nativeCleaner);((List<Scout.StorageCleanupView.Row>)Get(nativeCleaner,"rows")!)[0].Selected=true;await nativeCleaner.Commit();
-            Check(!File.Exists(recycleFile)&&((TextBlock)Get(nativeCleaner,"status")!).Text==Scout.UiText.Get("Cleanup.Result",1,0),"Windows Shell confirms a newly created disposable fixture actually reached the Recycle Bin; no personal file or bin emptying involved");
+            Check(!File.Exists(recycleFile)&&((TextBlock)Get(nativeCleaner,"status")!).Text==Scout.UiText.Get(UiStrings.CleanupResult,1,0),"Windows Shell confirms a newly created disposable fixture actually reached the Recycle Bin; no personal file or bin emptying involved");
             Check(Scout.StorageRecycle.Usage(Path.GetPathRoot(recycleFile)!) is {Bytes:>=0,Items:>0},"Recycle Bin category reads actual current-user totals through the Windows API");
             Check(await (Task<bool>)Call(window,"ExecuteScoutCommand","scout-updates")!,"Scout update search action is connected to production command execution");
-            Check(((TextBlock)Get(window,"PageTitle")!).Text==ScoutLocalization.Get("Updates.Title",settings.UILanguage),"Scout update command opens the updates page rather than the application catalogue");
+            Check(((TextBlock)Get(window,"PageTitle")!).Text==ScoutLocalization.Get(UiStrings.UpdatesTitle,settings.UILanguage),"Scout update command opens the updates page rather than the application catalogue");
             phases.Add(new{phase="storage-surface",reads,ui_responsive=input,segments=new[]{.3,.5,.2},renders=new[]{"storage-es-MX.png","storage-en-US.png"}});
         }
         finally

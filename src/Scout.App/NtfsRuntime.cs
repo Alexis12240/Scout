@@ -57,15 +57,15 @@ public partial class MainWindow
     readonly NtfsRuntimeCoordinator ntfsRuntime=new(new WindowsNtfsRuntimeHost());
     string NtfsRuntimeSummary()=>ntfsRuntime.Snapshot.State switch
     {
-        NtfsRuntimeState.Ready=>UiText.TranslateLabel("Núcleo NTFS conectado · MFT/USN verificado"),
-        NtfsRuntimeState.NoRoots=>UiText.TranslateLabel("Núcleo NTFS · sin carpetas seleccionadas"),
-        NtfsRuntimeState.Compatible=>UiText.TranslateLabel("Las carpetas seleccionadas requieren acceso compatible"),
-        NtfsRuntimeState.AuthorizationRequired=>UiText.TranslateLabel("Núcleo NTFS pendiente de autorización · funcionamiento limitado"),
-        NtfsRuntimeState.ComponentMissing=>UiText.TranslateLabel("Falta el componente NTFS de Scout · preparación incompleta"),
-        NtfsRuntimeState.Checking=>UiText.TranslateLabel("Comprobando el núcleo NTFS"),
-        NtfsRuntimeState.Preparing=>UiText.TranslateLabel("Preparando el núcleo NTFS"),
-        NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted=>UiText.TranslateLabel("Núcleo NTFS requiere atención · funcionamiento limitado"),
-        _=>UiText.TranslateLabel("Núcleo NTFS pendiente de comprobar")
+        NtfsRuntimeState.Ready=>UiText.Get(UiStrings.NTFSCoreConnectedMFT),
+        NtfsRuntimeState.NoRoots=>UiText.Get(UiStrings.NTFSCoreNoFolders),
+        NtfsRuntimeState.Compatible=>UiText.Get(UiStrings.SelectedFoldersRequireCompatible),
+        NtfsRuntimeState.AuthorizationRequired=>UiText.Get(UiStrings.NTFSCoreAwaitingAuthorization),
+        NtfsRuntimeState.ComponentMissing=>UiText.Get(UiStrings.ScoutNTFSComponentMissing),
+        NtfsRuntimeState.Checking=>UiText.Get(UiStrings.CheckingNTFSCore),
+        NtfsRuntimeState.Preparing=>UiText.Get(UiStrings.PreparingNTFSCore),
+        NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted=>UiText.Get(UiStrings.NTFSCoreNeedsAttention),
+        _=>UiText.Get(UiStrings.NTFSCorePendingCheck)
     };
     bool preparingNtfs;
     async Task PrepareNtfsRuntimeAtStartup()

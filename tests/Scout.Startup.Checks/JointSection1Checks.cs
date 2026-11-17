@@ -32,7 +32,7 @@ internal static partial class Program
     Check(media.PdfProgress(pdf,profile,processor)==new PdfTextProgress(1,4),"PDF yields after its configured page batch");
     foreach(string name in new[]{"english-long.wav","spanish-long.wav","late-red.mp4"})Check(media.TimelineProgress(index.MediaDocuments().Single(d=>d.Title==name),profile,"timeline-v2-trim-edges-100ms")==new MediaTimelineProgress(60,70),name+" persists its first minute and stays pending");
     Check((int)Get(window,"mediaEmpty")! ==1,"zero-byte file is outside decoder and embedding work");
-    Set(window,"foregroundSearches",1);var yielding=(Task)Call(window,"WaitForIndexTurn",CancellationToken.None,null!)!;await Task.Delay(250);Check(!yielding.IsCompleted,"index admission waits while a foreground filename search is active");Set(window,"foregroundSearches",0);await yielding.WaitAsync(TimeSpan.FromSeconds(2));
+    ((Scout.ResultRefreshScheduler)Get(window,"resultRefresh")!).BeginForeground();var yielding=(Task)Call(window,"WaitForIndexTurn",CancellationToken.None,null!)!;await Task.Delay(250);Check(!yielding.IsCompleted,"index admission waits while a foreground filename search is active");((Scout.ResultRefreshScheduler)Get(window,"resultRefresh")!).EndForeground();await yielding.WaitAsync(TimeSpan.FromSeconds(2));
     for(int pass=0;pass<4;pass++)
     {
      await ((Task)Call(window,"IndexSemantic")!).WaitAsync(TimeSpan.FromMinutes(8));records.Add(new{pass,report=Get(window,"nativeMediaReport"),warning=Get(window,"nativeMediaWarning")});

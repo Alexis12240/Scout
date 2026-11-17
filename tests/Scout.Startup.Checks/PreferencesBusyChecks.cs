@@ -18,7 +18,7 @@ internal static partial class Program
         foreach(string flag in flags)
         {
             Set(window,flag,true);
-            var page=new PreferencesWindow(settings,"Semántica");
+            var page=new PreferencesWindow(settings,PreferenceSection.Semantic);
             try
             {
                 page.SetEngineBusy(true);page.Changed=()=>Call(window,"ApplyPreferences",page);
@@ -34,7 +34,7 @@ internal static partial class Program
                     "OCR and audio persist immediately while "+flag+" ["+((TextBlock)Get(page,"saveStatus")!).Text+"; "+((TextBlock)Get(page,"saveError")!).Text+"]");
                 Check(ocr.IsChecked==desiredOcr&&audio.IsChecked==desiredAudio&&((TextBlock)Get(page,"saveStatus")!).Text=="✓ Guardado · próximas tareas",
                     "busy save retains switches and explains next-task application: "+flag);
-                var reopenedPage=new PreferencesWindow(reopened,"Semántica");
+                var reopenedPage=new PreferencesWindow(reopened,PreferenceSection.Semantic);
                 Check(reopenedPage.Media.OcrEnabled==desiredOcr&&reopenedPage.Media.AsrEnabled==desiredAudio,
                     "reopened preferences retain busy edits: "+flag);
                 reopenedPage.Close();
@@ -49,7 +49,7 @@ internal static partial class Program
         ContentReader.ConfigureMedia((path,token)=>{entered.TrySetResult();release.Task.Wait(token);return new("old reader","fixture",101,ExtractionCoverage.Complete,"",[]);},_=>101);
         var captured=ContentReader.Capture();
         var extracting=Task.Run(()=>captured.Read(image,default));await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var editing=new PreferencesWindow(settings,"Semántica");
+        var editing=new PreferencesWindow(settings,PreferenceSection.Semantic);
         Set(window,"indexingBusy",true);
         try
         {
@@ -64,7 +64,7 @@ internal static partial class Program
         using(var active=context.Begin(SemanticEngineOperation.Index,configured))
         {
             Set(window,"semanticBusy",true);
-            var page=new PreferencesWindow(settings,"Semántica");
+            var page=new PreferencesWindow(settings,PreferenceSection.Semantic);
             try
             {
                 page.NativeDevice=settings.SemanticNativeDevice=="CPU"?"Auto":"CPU";

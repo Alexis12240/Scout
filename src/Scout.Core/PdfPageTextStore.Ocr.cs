@@ -54,7 +54,7 @@ public sealed partial class PdfPageTextStore
             token.ThrowIfCancellationRequested();var d=new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),RevisionEpoch:r.GetInt32(9));if(seen.Contains(d.Path)||!current(d))continue;seen.Add(d.Path);
             var evidence=JsonSerializer.Deserialize<MediaEvidence[]>(r.GetString(7))??[];
             string body=r.GetString(8);var terms=Ranking.Normalize(query).Split(' ',StringSplitOptions.RemoveEmptyEntries);
-            var exact=evidence.FirstOrDefault(e=>e.LengthUtf16>0&&e.StartUtf16>=0&&e.StartUtf16+e.LengthUtf16<=body.Length&&terms.Any(term=>Ranking.Normalize(body.Substring(e.StartUtf16,e.LengthUtf16)).StartsWith(term,StringComparison.Ordinal)));hits.Add(new(d.Title,d.Path,Path.GetFileName(d.Root),r.GetString(6),"Archivo"){Media=exact??new("pdf_ocr",0,0,r.GetInt32(5))});
+            var exact=evidence.FirstOrDefault(e=>e.LengthUtf16>0&&e.StartUtf16>=0&&e.StartUtf16+e.LengthUtf16<=body.Length&&terms.Any(term=>Ranking.Normalize(body.Substring(e.StartUtf16,e.LengthUtf16)).StartsWith(term,StringComparison.Ordinal)));hits.Add(new(d.Title,d.Path,Path.GetFileName(d.Root),r.GetString(6),HitKinds.File){Media=exact??new("pdf_ocr",0,0,r.GetInt32(5))});
         }
         return hits;
     }

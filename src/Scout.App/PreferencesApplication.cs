@@ -46,15 +46,12 @@ public partial class MainWindow
             bool forgettingQueryLearning=settings.QueryLearningEnabled&&!dialog.QueryLearning;
             if(keyChanged)
             {
-                Native.UnregisterHotKey(source.Handle,1);
-                if(!Native.RegisterHotKey(source.Handle,1,0x4000|dialog.Modifiers,dialog.VirtualKey))
+                if(!hotkeys.ChangePrimary(previousModifiers,previousKey,dialog.Modifiers,dialog.VirtualKey))
                 {
-                    if(!hotkeyCapture)hotkeyAvailable=Native.RegisterHotKey(source.Handle,1,0x4000|previousModifiers,previousKey);
                     dialog.RestoreHotkey(previousModifiers,previousKey);
                     dialog.SetSaveStatus(false,"La combinación está ocupada. Se conserva el atajo anterior.");return;
                 }
-                keyApplied=true;hotkeyAvailable=true;
-                if(hotkeyCapture){Native.UnregisterHotKey(source.Handle,1);hotkeyAvailable=false;}
+                keyApplied=true;
             }
             if(startupChanged)
             {
@@ -92,11 +89,7 @@ public partial class MainWindow
                 try{ApplyStartup();}
                 catch(Exception rollback){rollbackError=" No se pudo restaurar el inicio de Windows: "+rollback.Message;}
             }
-            if(keyApplied&&source is not null)
-            {
-                Native.UnregisterHotKey(source.Handle,1);
-                hotkeyAvailable=!hotkeyCapture&&Native.RegisterHotKey(source.Handle,1,0x4000|previousModifiers,previousKey);
-            }
+            if(keyApplied)hotkeys.RestorePrimary(previousModifiers,previousKey);
             dialog.SetSaveStatus(false,"No se guardaron los cambios: "+ex.Message+rollbackError);
         }
     }

@@ -28,7 +28,7 @@ internal static class Program
         var settings=new ScoutSettings{Typeface="Arial",SemanticDevice="CUDA",SemanticScope="Documentos",SemanticMode="Máximo rendimiento",MonitorMode="Anterior",IconPack="Tabler",BrandColor="Coral",UseWindowsKey=true,StartWithWindows=true,CompactLauncher=false,AutomaticFavorites=false,SmoothScrolling=false,SemanticEnabled=true,UseBackdrop=true,UseAnimations=false,BackdropTint=47,HotkeyModifiers=6,HotkeyKey=0x50};
         settings.SemanticBackend="LlamaCpp";settings.SemanticNativeDevice="Integrada";settings.SemanticNativeRuntimePath="C:/native/llama-server.exe";settings.SemanticNativeModelPath="C:/native/model.gguf";
         int storageCreated=0;
-        var page=new PreferencesWindow(settings,"Apariencia",storageContentFactory:()=>{storageCreated++;return new TextBlock{Text="storage-fixture"};});var content=(FrameworkElement)page.Content;page.Content=null;var host=new Grid{Background=(Brush)app.Resources["SurfaceBrush"]};host.SetResourceReference(TextBlock.ForegroundProperty,"Ink");host.SetResourceReference(TextBlock.FontFamilyProperty,"UiFont");host.Children.Add(content);
+        var page=new PreferencesWindow(settings,PreferenceSection.Appearance,storageContentFactory:()=>{storageCreated++;return new TextBlock{Text="storage-fixture"};});var content=(FrameworkElement)page.Content;page.Content=null;var host=new Grid{Background=(Brush)app.Resources["SurfaceBrush"]};host.SetResourceReference(TextBlock.ForegroundProperty,"Ink");host.SetResourceReference(TextBlock.FontFamilyProperty,"UiFont");host.Children.Add(content);
         Check(storageCreated==0,"Opening preferences does not start a storage measurement");
         Check(page.Typeface=="Arial"&&page.Device=="CUDA"&&page.Scope=="Documentos"&&page.SemanticMode=="Máximo rendimiento"&&page.BrandColor=="Coral"&&page.MonitorMode=="Anterior"&&page.IconPack=="Tabler"&&page.Tint==47&&!page.Animations&&!page.Smooth&&page.Modifiers==6&&page.VirtualKey==0x50,"All sections snapshot stored preferences before editing");
         int saves=0;page.Changed=()=>saves++;
@@ -75,9 +75,9 @@ internal static class Program
         Check(saves==1&&page.Tint==52,"Slider snapshots latest value without saving every drag tick");
         Pump(280);Check(saves==2,"Slider coalesces changes into one save after 200 ms");
         slider.Value=54;page.GoBack();Check(saves==3&&page.Tint==54,"Leaving preferences flushes the final pending slider value");Pump(260);Check(saves==3,"Flushed timer cannot save after navigation away");
-        string? changedSection=null;page.SectionChanged=value=>changedSection=value;
+        PreferenceSection? changedSection=null;page.SectionChanged=value=>changedSection=value;
         controls.OfType<Button>().Single(b=>Equals(b.Content,"General")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
-        Check(changedSection=="General"&&motion.Parent is Grid motionRow&&((Border)motionRow.Parent).Visibility==Visibility.Collapsed,"Horizontal navigation changes section and notifies host title");
+        Check(changedSection==PreferenceSection.General&&motion.Parent is Grid motionRow&&((Border)motionRow.Parent).Visibility==Visibility.Collapsed,"Horizontal navigation changes section and notifies host title");
         var filter=controls.OfType<TextBox>().Single(c=>c.Name=="SettingsFilter");filter.Text="tipografia";Layout(host,730,550);
         var hint=Walk(content).OfType<TextBlock>().Single(c=>c.Name=="SettingsFilterHint");
         host.UseLayoutRounding=true;host.SnapsToDevicePixels=true;
@@ -130,6 +130,16 @@ internal static class Program
         Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Theme")&&Walk(content).OfType<Button>().Any(b=>Equals(b.Content,"Appearance")),"Open preferences update translated labels without replacing control values");
         Check(VisualLabels(theme).Contains("Light")&&theme.SelectedItem as string=="Claro","Selected theme displays English while its stored value stays canonical");
         filter.Text="theme";Layout(host,730,550);Check(((Border)((Grid)theme.Parent).Parent).Visibility==Visibility.Visible,"English settings search finds the theme control");
+        // A Scout setting command types its title into the filter in the interface language; the row must still match.
+        var hiddenRows=(HashSet<FrameworkElement>)typeof(PreferencesWindow).GetField("hiddenRows",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(page)!;
+        FrameworkElement[] RowsNamed(UiString title)=>Walk(content).OfType<FrameworkElement>().Where(c=>AutomationProperties.GetName(c)==UiText.Get(title)&&c.Parent is Grid{Parent:Border}).Select(c=>(FrameworkElement)((Grid)c.Parent).Parent).ToArray();
+        foreach(var focusLanguage in new[]{"en-US","es-MX"})
+        {
+            UiText.Configure(focusLanguage);page.RefreshLanguage();
+            var missing=ScoutPreferenceCatalog.All.Where(target=>{page.FocusSetting(target.Title);Layout(host,730,550);var rows=RowsNamed(target.Title);return !rows.Any(row=>row.Visibility==Visibility.Visible)&&!rows.Any(hiddenRows.Contains);}).Select(target=>target.Id).ToList();
+            Check(filter.Text==UiText.Get(ScoutPreferenceCatalog.All[^1].Title)&&missing.Count==0,"Every Scout setting command finds its row through the "+focusLanguage+" filter: "+string.Join(", ",missing));
+        }
+        UiText.Configure("en-US");page.RefreshLanguage();filter.Text="";Layout(host,730,550);
         filter.Text="";page.SetSaveStatus(true);Render(host,730,550,Path.Combine(output,"preferences-light-en.png"));
         controls.OfType<Button>().Single(b=>Equals(b.Content,"Storage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
         Check(storageCreated==1&&Walk(content).OfType<TextBlock>().Any(t=>t.Text=="storage-fixture"&&t.Visibility==Visibility.Visible),"Storage is hosted inside preferences and created on first navigation");

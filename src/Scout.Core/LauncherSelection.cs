@@ -13,7 +13,7 @@ public static class LauncherSelection
         =>suggestions.Where(u=>query.Length==0||Ranking.Score(u.Title,query)>int.MinValue).ToArray();
     public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent)
     {
-        if(mode is not ("Todo" or "Apps"))return [];
+        if(mode is not (SearchModes.All or SearchModes.Apps))return [];
         int Score(Hit h)
         {
             var score=ApplicationSearch.Score(h.Title,query,uses.GetValueOrDefault(h.Path));
@@ -24,22 +24,22 @@ public static class LauncherSelection
             if(query.Length==0&&recent.Contains(h.Path))score+=250;return score;
         }
         return applications.Select(h=>(Hit:h,Score:Score(h))).Where(x=>x.Score!=int.MinValue)
-            .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(mode=="Apps"?60:query.Length==0?7:10).Select(x=>x.Hit).ToArray();
+            .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(mode==SearchModes.Apps?60:query.Length==0?7:10).Select(x=>x.Hit).ToArray();
     }
     public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses)
     {
-        if(mode is not ("Todo" or "Sistema"))return [];
+        if(mode is not (SearchModes.All or SearchModes.System))return [];
         var exactTool=WindowsSystemCommands.SuggestedIntent(query);
         var matches=CommandCatalog.All.Where(c=>ScoutActions.Available(c.Id,activity.SemanticBusy,activity.SemanticPaused,activity.Indexing,activity.Paused,activity.Querying,activity.ModelLoaded))
             .Select(c=>ScoutActions.Mode(c.Id)==activity.SemanticMode?c with{Detail="Seleccionado · "+c.Detail}:c)
-            .Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category=="Scout")
+            .Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category==CommandCategories.Scout)
             .Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id))
             .Select(c=>(Command:c,Score:c.Id==exactTool?2500:ScoutActions.Score(c,query,uses.GetValueOrDefault("cmd:"+c.Id))))
             .Where(x=>x.Score!=int.MinValue)
             .OrderByDescending(x=>x.Command.Id==exactTool)
             .ThenByDescending(x=>WindowsSystemCommands.IsSettingsIntent(query)&&x.Command.Id.StartsWith("win:",StringComparison.Ordinal))
             .ThenByDescending(x=>x.Score).ThenBy(x=>x.Command.Title).Select(x=>x.Command);
-        if(mode=="Todo"&&query.Length==0)return new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id)).ToArray();
-        return mode=="Todo"?matches.Take(12).ToArray():matches.ToArray();
+        if(mode==SearchModes.All&&query.Length==0)return new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id)).ToArray();
+        return mode==SearchModes.All?matches.Take(12).ToArray():matches.ToArray();
     }
 }

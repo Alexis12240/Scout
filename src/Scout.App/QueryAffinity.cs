@@ -43,7 +43,7 @@ public partial class MainWindow
     }
     Task LearnQuerySelectionAsync(string query,ResultItem item)=>backendActivities.RunAsync(async()=>
     {
-        if(!settings.QueryLearningEnabled||item.Hit.Kind!="Archivo"||query.Length is 0 or >256)return;
+        if(!settings.QueryLearningEnabled||item.Hit.Kind!=HitKinds.File||query.Length is 0 or >256)return;
         long revision=Interlocked.Read(ref queryAffinityPolicyRevision);
         await queryAffinityGate.WaitAsync(ntfsAccessLifetime.Token);
         try
