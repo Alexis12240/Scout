@@ -53,15 +53,10 @@ public partial class MainWindow
     GridLength pagePreviewWidth;
     void ShowScoutInformation()
     {
-        var panel=new StackPanel{Margin=new Thickness(18,8,18,18)};
-        panel.Children.Add(new Image{Source=BrandArt.Vector(settings.BrandColor),Width=64,Height=64,Margin=new Thickness(0,12,0,16)});
-        panel.Children.Add(new TextBlock{Text="Scout",FontSize=24,HorizontalAlignment=HorizontalAlignment.Center});
-        var detail=new TextBlock{Text=UiText.Get(UiStrings.AboutDescription,typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");panel.Children.Add(detail);
-        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,18,0,0)};updates.Click+=(_,_)=>ShowReleaseUpdates();panel.Children.Add(updates);
-        var done=new Button{Content=UiText.Get(UiStrings.AboutDone),MinWidth=108,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,24,0,0)};done.SetResourceReference(StyleProperty,"PrimaryButton");done.Click+=(_,_)=>BackInternalPage();panel.Children.Add(done);
+        var page=AboutPage.Build(settings.BrandColor,typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev",ShowReleaseUpdates,()=>BackInternalPage());
         // About is an internal page, never a file preview layered underneath an
         // existing preferences editor. This also flushes/closes that editor.
-        ShowInternalPage(UiText.Get(UiStrings.AboutTitle),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
     }
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
