@@ -63,6 +63,7 @@ await PassChecks.Run(Check);
 await CrossDomainChecks.Run(Check);
 await CrossDomainContentionChecks.Run(Check);
 await DerivedAdmissionChecks.Run(Check);
+CompactionChecks.Run(Check);
 Console.WriteLine($"{passed} checks passed");
 
 sealed class FixtureTime:TimeProvider

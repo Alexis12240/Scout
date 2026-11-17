@@ -2,10 +2,22 @@ using Microsoft.Data.Sqlite;
 
 namespace Scout.Core;
 
-/// <summary>Remove document links only after an explicit scope/exclusion change.
-/// Does not equate offline with deletion, vacuum databases, or erase shared caches.</summary>
+public sealed record DatabaseCompactionResult(
+    int PrunedRows,
+    bool WalCheckpointed,
+    bool WalTruncated,
+    long WalBytesBefore,
+    long WalBytesAfter,
+    long ReclaimedPages,
+    long DatabaseBytesBefore,
+    long DatabaseBytesAfter);
+
+/// <summary>Safe, bounded retention and SQLite/WAL compaction for derived databases.
+/// Preserves active semantic documents/chunks, user indexes, models, and legacy archives.</summary>
 public static class DerivedRetention
 {
+    static readonly TimeSpan DefaultRetentionAge = TimeSpan.FromDays(7);
+
     static readonly string[] DocumentLinkTables =
     [
         "semantic_pending", "semantic_documents", "semantic_job", "media_units", "media_documents",
@@ -16,34 +28,23 @@ public static class DerivedRetention
     public static int RemoveDocumentLinks(string database, IReadOnlyList<string> paths, CancellationToken token = default)
     {
         if (paths.Count == 0 || !File.Exists(database))
+        {
             return 0;
-        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = database,
-            Mode = SqliteOpenMode.ReadWrite,
-            DefaultTimeout = 10
-        }.ToString());
-        db.Open();
-        using (var pragma = db.CreateCommand())
-        {
-            pragma.CommandText = "PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;";
-            pragma.ExecuteNonQuery();
         }
+        using var db = OpenReadWrite(database, foreignKeys: true);
         using var transaction = db.BeginTransaction();
-        var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using (var tables = db.CreateCommand())
-        {
-            tables.Transaction = transaction;
-            tables.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
-            using var reader = tables.ExecuteReader();
-            while (reader.Read())
-                existingTables.Add(reader.GetString(0));
-        }
+        var existingTables = ReadTables(db, transaction);
         int removed = 0;
         foreach (var table in DocumentLinkTables)
         {
             if (!existingTables.Contains(table))
+            {
                 continue;
+            }
+            if (table == "semantic_job")
+            {
+                RemoveJobChildrenForPaths(db, transaction, existingTables, paths, token);
+            }
             // Table names above are fixed constants, never input or file content.
             using var command = db.CreateCommand();
             command.Transaction = transaction;
@@ -59,5 +60,331 @@ public static class DerivedRetention
         token.ThrowIfCancellationRequested();
         transaction.Commit();
         return removed;
+    }
+
+    /// <summary>Boundedly prunes stale derived artifacts, expired terminal jobs/nodes,
+    /// and orphan child rows without touching active semantic tables, user indexes, or models.</summary>
+    public static int PruneStaleDerivedArtifacts(
+        string database,
+        TimeSpan? retentionAge = null,
+        int maxBatch = 512,
+        CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        var age = retentionAge ?? DefaultRetentionAge;
+        if (age < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(retentionAge));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
+        token.ThrowIfCancellationRequested();
+        string fullPath = Path.GetFullPath(database);
+        if (!File.Exists(fullPath))
+        {
+            return 0;
+        }
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long cutoffMs = checked(nowMs - (long)Math.Ceiling(age.TotalMilliseconds));
+        long cutoffTicks = DateTime.UtcNow.Ticks - age.Ticks;
+        using var db = OpenReadWrite(fullPath, foreignKeys: true);
+        int pruned = 0;
+        HashSet<string> existingTables;
+        using (var tx = db.BeginTransaction())
+        {
+            existingTables = ReadTables(db, tx);
+            if (existingTables.Contains("semantic_job"))
+            {
+                pruned += SemanticJobStore.PruneTerminalJobsCore(db, tx, cutoffMs, maxBatch, token);
+            }
+            if (existingTables.Contains("work_node"))
+            {
+                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, tx, cutoffMs, maxBatch, token).TotalDeleted;
+            }
+            if (existingTables.Contains("catalog_integrity_history") || existingTables.Contains("catalog_body_history"))
+            {
+                pruned += IndexStore.PruneIntegrityHistoryCore(
+                    db,
+                    tx,
+                    IndexStore.DefaultIntegrityHistoryMaxRows,
+                    IndexStore.DefaultIntegrityHistoryMaxBodyBytes,
+                    maxBatch,
+                    token);
+            }
+            if (existingTables.Contains("catalog_location") && existingTables.Contains("catalog_revision"))
+            {
+                pruned += FileCatalog.PruneMissingRevisions(db, tx, cutoffTicks, maxBatch, token).TotalDeleted;
+            }
+            if (existingTables.Contains("semantic_pending_input") && existingTables.Contains("semantic_pending"))
+            {
+                pruned += DeleteOrphanPendingInputs(db, tx, maxBatch);
+            }
+            token.ThrowIfCancellationRequested();
+            tx.Commit();
+        }
+        if (existingTables.Contains("catalog_metadata_changes") && existingTables.Contains("catalog_metadata_generation"))
+        {
+            pruned += MetadataChangeLog.Compact(db, catalogue: true, retainRevisions: MetadataChangeLog.Capacity, maxBatch: maxBatch);
+        }
+        if (existingTables.Contains("semantic_maintenance_changes") && existingTables.Contains("semantic_maintenance_generation"))
+        {
+            pruned += MetadataChangeLog.Compact(db, catalogue: false, retainRevisions: MetadataChangeLog.Capacity, maxBatch: maxBatch);
+        }
+        return pruned;
+    }
+
+    /// <summary>Explicit bounded size-maintenance pass: prunes stale derived artifacts,
+    /// reclaims freelist pages incrementally, and checkpoints/truncates the WAL safely.</summary>
+    public static DatabaseCompactionResult CompactDatabase(
+        string database,
+        TimeSpan? retentionAge = null,
+        int maxBatch = 512,
+        long walThresholdBytes = 4L * 1024 * 1024,
+        int maxVacuumPages = 512,
+        bool allowFullVacuum = false,
+        CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        var age = retentionAge ?? DefaultRetentionAge;
+        if (age < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(retentionAge));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
+        token.ThrowIfCancellationRequested();
+        string fullPath = Path.GetFullPath(database);
+        if (!File.Exists(fullPath))
+        {
+            return new(0, false, false, 0, 0, 0, 0, 0);
+        }
+        long dbBytesBefore = new FileInfo(fullPath).Length;
+        int pruned = PruneStaleDerivedArtifacts(fullPath, age, maxBatch, token);
+        using var db = OpenReadWrite(fullPath, foreignKeys: true);
+        var wal = CompactWalAndPages(
+            db,
+            fullPath,
+            walThresholdBytes,
+            maxVacuumPages,
+            allowFullVacuum,
+            forceCheckpoint: pruned > 0,
+            token);
+        long dbBytesAfter = File.Exists(fullPath) ? new FileInfo(fullPath).Length : 0;
+        return new(
+            pruned,
+            wal.Checkpointed,
+            wal.Truncated,
+            wal.WalBytesBefore,
+            wal.WalBytesAfter,
+            wal.ReclaimedPages,
+            dbBytesBefore,
+            dbBytesAfter);
+    }
+
+    /// <summary>Compacts each existing database path in bounded fashion and returns per-path reports.</summary>
+    public static IReadOnlyDictionary<string, DatabaseCompactionResult> CompactDatabases(
+        IEnumerable<string> databases,
+        TimeSpan? retentionAge = null,
+        int maxBatch = 512,
+        long walThresholdBytes = 4L * 1024 * 1024,
+        int maxVacuumPages = 512,
+        bool allowFullVacuum = false,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(databases);
+        var results = new Dictionary<string, DatabaseCompactionResult>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in databases)
+        {
+            token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+            string fullPath = Path.GetFullPath(path);
+            if (results.ContainsKey(fullPath) || !File.Exists(fullPath))
+            {
+                continue;
+            }
+            results[fullPath] = CompactDatabase(
+                fullPath,
+                retentionAge,
+                maxBatch,
+                walThresholdBytes,
+                maxVacuumPages,
+                allowFullVacuum,
+                token);
+        }
+        return results;
+    }
+
+    internal static void EnableIncrementalAutoVacuumOnFreshDatabase(SqliteConnection db)
+    {
+        using var countCmd = db.CreateCommand();
+        countCmd.CommandText = "SELECT count(*) FROM sqlite_master";
+        if (Convert.ToInt64(countCmd.ExecuteScalar()) != 0)
+        {
+            return;
+        }
+        using var pragma = db.CreateCommand();
+        pragma.CommandText = "PRAGMA auto_vacuum=INCREMENTAL;";
+        pragma.ExecuteNonQuery();
+    }
+
+    internal static (bool Checkpointed, bool Truncated, long WalBytesBefore, long WalBytesAfter, long ReclaimedPages) CompactWalAndPages(
+        SqliteConnection db,
+        string databasePath,
+        long walThresholdBytes,
+        int maxVacuumPages,
+        bool allowFullVacuum,
+        bool forceCheckpoint,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string walPath = databasePath + "-wal";
+        long walBytesBefore = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        long reclaimedPages = 0;
+        try
+        {
+            if (maxVacuumPages > 0 || allowFullVacuum)
+            {
+                long autoVacuum = ReadPragmaInt64(db, "PRAGMA auto_vacuum;");
+                long freelistBefore = ReadPragmaInt64(db, "PRAGMA freelist_count;");
+                if (freelistBefore > 0)
+                {
+                    if (autoVacuum == 2 && maxVacuumPages > 0)
+                    {
+                        long pages = Math.Min(freelistBefore, maxVacuumPages);
+                        using var vacuumCmd = db.CreateCommand();
+                        vacuumCmd.CommandText = $"PRAGMA incremental_vacuum({pages});";
+                        vacuumCmd.ExecuteNonQuery();
+                        long freelistAfter = ReadPragmaInt64(db, "PRAGMA freelist_count;");
+                        reclaimedPages = Math.Max(0, freelistBefore - freelistAfter);
+                    }
+                    else if (allowFullVacuum)
+                    {
+                        using var vacuumCmd = db.CreateCommand();
+                        vacuumCmd.CommandText = "VACUUM;";
+                        vacuumCmd.ExecuteNonQuery();
+                        long freelistAfter = ReadPragmaInt64(db, "PRAGMA freelist_count;");
+                        reclaimedPages = Math.Max(0, freelistBefore - freelistAfter);
+                    }
+                }
+            }
+        }
+        catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
+        {
+            // Vacuum yields when readers/writers hold locks.
+        }
+
+        long walBytesCurrent = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        bool checkpointed = false;
+        bool truncated = false;
+        if (walBytesCurrent > 0 && (walBytesCurrent >= walThresholdBytes || forceCheckpoint || reclaimedPages > 0))
+        {
+            try
+            {
+                using var checkpointCmd = db.CreateCommand();
+                checkpointCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var rows = checkpointCmd.ExecuteReader();
+                if (rows.Read())
+                {
+                    int busy = rows.GetInt32(0);
+                    checkpointed = true;
+                    truncated = busy == 0;
+                }
+            }
+            catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
+            {
+                // Concurrent writer contention leaves WAL intact safely.
+            }
+        }
+        long walBytesAfter = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        return (checkpointed, truncated, walBytesBefore, walBytesAfter, reclaimedPages);
+    }
+
+    static SqliteConnection OpenReadWrite(string database, bool foreignKeys)
+    {
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = database,
+            Mode = SqliteOpenMode.ReadWrite,
+            ForeignKeys = foreignKeys,
+            DefaultTimeout = 10
+        }.ToString());
+        db.Open();
+        using var pragma = db.CreateCommand();
+        pragma.CommandText = "PRAGMA synchronous=NORMAL;";
+        pragma.ExecuteNonQuery();
+        return db;
+    }
+
+    static HashSet<string> ReadTables(SqliteConnection db, SqliteTransaction transaction)
+    {
+        var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var tables = db.CreateCommand();
+        tables.Transaction = transaction;
+        tables.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
+        using var reader = tables.ExecuteReader();
+        while (reader.Read())
+        {
+            existingTables.Add(reader.GetString(0));
+        }
+        return existingTables;
+    }
+
+    static void RemoveJobChildrenForPaths(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        HashSet<string> existingTables,
+        IReadOnlyList<string> paths,
+        CancellationToken token)
+    {
+        foreach (string childTable in new[] { "semantic_work_stage", "semantic_work_contract", "semantic_input_plan" })
+        {
+            if (!existingTables.Contains(childTable))
+            {
+                continue;
+            }
+            using var command = db.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = $"DELETE FROM {childTable} WHERE job_key IN (SELECT key FROM semantic_job WHERE path=$path)";
+            var pathParam = command.Parameters.Add("$path", SqliteType.Text);
+            command.Prepare();
+            foreach (string path in paths)
+            {
+                token.ThrowIfCancellationRequested();
+                pathParam.Value = path;
+                command.ExecuteNonQuery();
+            }
+        }
+    }
+
+    static int DeleteOrphanPendingInputs(SqliteConnection db, SqliteTransaction transaction, int maxBatch)
+    {
+        using var command = db.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            DELETE FROM semantic_pending_input
+            WHERE rowid IN (
+                SELECT i.rowid FROM semantic_pending_input i
+                WHERE NOT EXISTS(
+                    SELECT 1 FROM semantic_pending p
+                    WHERE p.path = i.path
+                      AND p.signature = i.signature
+                      AND p.profile = i.profile
+                      AND p.ordinal = i.ordinal
+                )
+                LIMIT $limit
+            )
+            """;
+        command.Parameters.AddWithValue("$limit", maxBatch);
+        return command.ExecuteNonQuery();
+    }
+
+    static long ReadPragmaInt64(SqliteConnection db, string pragmaSql)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = pragmaSql;
+        return Convert.ToInt64(command.ExecuteScalar());
     }
 }

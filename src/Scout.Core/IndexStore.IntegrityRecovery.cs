@@ -261,8 +261,9 @@ public sealed partial class IndexStore
                                 SELECT path,content_epoch,stamp,bytes,body,body_version
                                 FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e AND length(body)>0;
                                 DELETE FROM catalog_integrity_history
-                                WHERE path=$p AND epoch<$e
-                                  AND EXISTS(SELECT 1 FROM catalog_integrity_history WHERE path=$p AND epoch=$e AND length(body)>0);
+                                WHERE path=$p
+                                  AND (epoch<$e - 1
+                                    OR (epoch<$e AND EXISTS(SELECT 1 FROM catalog_integrity_history WHERE path=$p AND epoch=$e AND length(body)>0)));
                                 UPDATE files SET content_epoch=content_epoch+1,body='',body_stamp=-1,body_version=0
                                 WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e;
                                 """;
@@ -317,6 +318,10 @@ public sealed partial class IndexStore
                             c.Parameters.AddWithValue("$p", batch.Count == 0 ? after : batch[^1].Path);
                             c.Parameters.AddWithValue("$s", batch.Count < 128 ? "complete" : "running");
                             c.ExecuteNonQuery();
+                            if (batch.Count < 128)
+                            {
+                                PruneIntegrityHistoryCore(db, tx, DefaultIntegrityHistoryMaxRows, DefaultIntegrityHistoryMaxBodyBytes, 256, token);
+                            }
                             tx.Commit();
                             complete = batch.Count < 128;
                             examined += batchExamined;
@@ -341,5 +346,358 @@ public sealed partial class IndexStore
         {
             integrityProgress = new(false, selected.Length, examined, invalidated, preserved, pages);
         }
+    }
+
+    internal const int DefaultIntegrityHistoryMaxRows = 4096;
+    internal const long DefaultIntegrityHistoryMaxBodyBytes = 32L * 1024 * 1024;
+
+    /// <summary>Boundedly prunes obsolete or oversized body snapshots from integrity history
+    /// while preserving the active recovery epoch for files still awaiting re-extraction.</summary>
+    public int PruneIntegrityHistory(
+        int maxRows = DefaultIntegrityHistoryMaxRows,
+        long maxBodyBytes = DefaultIntegrityHistoryMaxBodyBytes,
+        int maxBatch = 512,
+        CancellationToken token = default)
+    {
+        if (readOnly)
+        {
+            throw new InvalidOperationException("No se puede compactar un índice de solo lectura.");
+        }
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRows);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBodyBytes);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
+        token.ThrowIfCancellationRequested();
+        writer.Wait(token);
+        try
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            int removed = PruneIntegrityHistoryCore(db, tx, maxRows, maxBodyBytes, maxBatch, token);
+            tx.Commit();
+            return removed;
+        }
+        finally
+        {
+            writer.Release();
+        }
+    }
+
+    /// <summary>Boundedly compacts catalog history, expired missing revisions, change-log slots,
+    /// and WAL pages while preserving all active, offline, and in-window recovery records.</summary>
+    public async Task<DatabaseCompactionResult> CompactCatalogAsync(
+        TimeSpan? missingRevisionMaxAge = null,
+        int maxBatch = 512,
+        int integrityHistoryMaxRows = DefaultIntegrityHistoryMaxRows,
+        long integrityHistoryMaxBytes = DefaultIntegrityHistoryMaxBodyBytes,
+        int changeLogRetainRevisions = MetadataChangeLog.Capacity,
+        long walThresholdBytes = 8L * 1024 * 1024,
+        int maxVacuumPages = 512,
+        CancellationToken token = default)
+    {
+        if (readOnly)
+        {
+            throw new InvalidOperationException("No se puede compactar un índice de solo lectura.");
+        }
+        var age = missingRevisionMaxAge ?? TimeSpan.FromDays(30);
+        if (age < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(missingRevisionMaxAge));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(integrityHistoryMaxRows);
+        ArgumentOutOfRangeException.ThrowIfNegative(integrityHistoryMaxBytes);
+        if (changeLogRetainRevisions is < 0 or > MetadataChangeLog.Capacity)
+        {
+            throw new ArgumentOutOfRangeException(nameof(changeLogRetainRevisions));
+        }
+        ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
+        token.ThrowIfCancellationRequested();
+        string path = DatabasePath;
+        long dbBytesBefore = File.Exists(path) ? new FileInfo(path).Length : 0;
+        long cutoffTicks = DateTime.UtcNow.Ticks - age.Ticks;
+        int pruned = 0;
+        await writer.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var db = Open();
+            using (var tx = db.BeginTransaction())
+            {
+                pruned += PruneIntegrityHistoryCore(db, tx, integrityHistoryMaxRows, integrityHistoryMaxBytes, maxBatch, token);
+                pruned += FileCatalog.PruneMissingRevisions(db, tx, cutoffTicks, maxBatch, token).TotalDeleted;
+                tx.Commit();
+            }
+            pruned += MetadataChangeLog.Compact(db, catalogue: true, retainRevisions: changeLogRetainRevisions, maxBatch: maxBatch);
+        }
+        finally
+        {
+            writer.Release();
+        }
+        using var walDb = Open();
+        var wal = DerivedRetention.CompactWalAndPages(
+            walDb,
+            path,
+            walThresholdBytes,
+            maxVacuumPages,
+            allowFullVacuum: false,
+            forceCheckpoint: pruned > 0,
+            token);
+        long dbBytesAfter = File.Exists(path) ? new FileInfo(path).Length : 0;
+        return new(
+            pruned,
+            wal.Checkpointed,
+            wal.Truncated,
+            wal.WalBytesBefore,
+            wal.WalBytesAfter,
+            wal.ReclaimedPages,
+            dbBytesBefore,
+            dbBytesAfter);
+    }
+
+    internal static int PruneIntegrityHistoryCore(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        int maxRows,
+        long maxBodyBytes,
+        int maxBatch,
+        CancellationToken token)
+    {
+        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var tableCmd = db.CreateCommand())
+        {
+            tableCmd.Transaction = tx;
+            tableCmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
+            using var tableRows = tableCmd.ExecuteReader();
+            while (tableRows.Read())
+            {
+                tables.Add(tableRows.GetString(0));
+            }
+        }
+        int deleted = 0;
+        if (tables.Contains("catalog_integrity_history"))
+        {
+            deleted += PruneIntegrityHistoryTable(db, tx, tables, maxRows, maxBodyBytes, maxBatch, token);
+        }
+        if (tables.Contains("catalog_body_history"))
+        {
+            deleted += PruneBodyHistoryTable(db, tx, tables, maxRows, maxBodyBytes, maxBatch, token);
+        }
+        return deleted;
+    }
+
+    static int PruneIntegrityHistoryTable(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        HashSet<string> tables,
+        int maxRows,
+        long maxBodyBytes,
+        int maxBatch,
+        CancellationToken token)
+    {
+        int deleted = 0;
+        if (tables.Contains("files"))
+        {
+            string locationGuard = tables.Contains("catalog_location")
+                ? "AND NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.path = catalog_integrity_history.path AND l.availability IN ('available','offline'))"
+                : "";
+            using var orphanCmd = db.CreateCommand();
+            orphanCmd.Transaction = tx;
+            orphanCmd.CommandText = $"""
+                DELETE FROM catalog_integrity_history
+                WHERE rowid IN (
+                    SELECT rowid FROM catalog_integrity_history
+                    WHERE NOT EXISTS(SELECT 1 FROM files f WHERE f.path = catalog_integrity_history.path)
+                      {locationGuard}
+                    LIMIT $limit
+                )
+                """;
+            orphanCmd.Parameters.AddWithValue("$limit", maxBatch);
+            deleted += orphanCmd.ExecuteNonQuery();
+
+            using var supersededCmd = db.CreateCommand();
+            supersededCmd.Transaction = tx;
+            supersededCmd.CommandText = """
+                DELETE FROM catalog_integrity_history
+                WHERE rowid IN (
+                    SELECT h.rowid FROM catalog_integrity_history h
+                    WHERE EXISTS(SELECT 1 FROM catalog_integrity_history newer WHERE newer.path = h.path AND newer.epoch > h.epoch)
+                       OR EXISTS(SELECT 1 FROM files f WHERE f.path = h.path AND h.epoch < f.content_epoch - 1)
+                    LIMIT $limit
+                )
+                """;
+            supersededCmd.Parameters.AddWithValue("$limit", maxBatch);
+            deleted += supersededCmd.ExecuteNonQuery();
+        }
+        long count;
+        long totalBytes;
+        using (var statsCmd = db.CreateCommand())
+        {
+            statsCmd.Transaction = tx;
+            statsCmd.CommandText = "SELECT count(*), coalesce(sum(length(body)), 0) FROM catalog_integrity_history";
+            using var stats = statsCmd.ExecuteReader();
+            stats.Read();
+            count = stats.GetInt64(0);
+            totalBytes = stats.GetInt64(1);
+        }
+        if (count <= maxRows && totalBytes <= maxBodyBytes)
+        {
+            return deleted;
+        }
+        if (tables.Contains("files"))
+        {
+            deleted += PruneHistoryWithinBudget(
+                db,
+                tx,
+                """
+                SELECT h.rowid, length(coalesce(h.body, '')) FROM catalog_integrity_history h
+                JOIN files f ON f.path = h.path
+                WHERE f.body_stamp = f.stamp AND f.body_stamp >= 0 AND length(f.body) > 0 AND h.epoch < f.content_epoch
+                ORDER BY h.epoch ASC, length(h.body) DESC, h.rowid ASC
+                LIMIT $limit
+                """,
+                "DELETE FROM catalog_integrity_history WHERE rowid = $id",
+                ref count,
+                ref totalBytes,
+                maxRows,
+                maxBodyBytes,
+                maxBatch,
+                token);
+        }
+        if (count > maxRows || totalBytes > maxBodyBytes)
+        {
+            deleted += PruneHistoryWithinBudget(
+                db,
+                tx,
+                """
+                SELECT h.rowid, length(coalesce(h.body, '')) FROM catalog_integrity_history h
+                ORDER BY h.epoch ASC, length(h.body) DESC, h.rowid ASC
+                LIMIT $limit
+                """,
+                "DELETE FROM catalog_integrity_history WHERE rowid = $id",
+                ref count,
+                ref totalBytes,
+                maxRows,
+                maxBodyBytes,
+                maxBatch,
+                token);
+        }
+        return deleted;
+    }
+
+    static int PruneBodyHistoryTable(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        HashSet<string> tables,
+        int maxRows,
+        long maxBodyBytes,
+        int maxBatch,
+        CancellationToken token)
+    {
+        int deleted = 0;
+        if (tables.Contains("files"))
+        {
+            string locationGuard = tables.Contains("catalog_location")
+                ? "AND NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.path = b.path AND l.availability IN ('available','offline'))"
+                : "";
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = $"""
+                DELETE FROM catalog_body_history
+                WHERE rowid IN (
+                    SELECT b.rowid FROM catalog_body_history b
+                    WHERE (NOT EXISTS(SELECT 1 FROM files f WHERE f.path = b.path) {locationGuard})
+                       OR EXISTS(SELECT 1 FROM files f WHERE f.path = b.path AND b.content_epoch < f.content_epoch - 1)
+                    LIMIT $limit
+                )
+                """;
+            cmd.Parameters.AddWithValue("$limit", maxBatch);
+            deleted += cmd.ExecuteNonQuery();
+        }
+        long count;
+        long totalBytes;
+        using (var statsCmd = db.CreateCommand())
+        {
+            statsCmd.Transaction = tx;
+            statsCmd.CommandText = "SELECT count(*), coalesce(sum(length(body)), 0) FROM catalog_body_history";
+            using var stats = statsCmd.ExecuteReader();
+            stats.Read();
+            count = stats.GetInt64(0);
+            totalBytes = stats.GetInt64(1);
+        }
+        if ((count > maxRows || totalBytes > maxBodyBytes) && tables.Contains("files"))
+        {
+            deleted += PruneHistoryWithinBudget(
+                db,
+                tx,
+                """
+                SELECT b.rowid, length(coalesce(b.body, '')) FROM catalog_body_history b
+                JOIN files f ON f.path = b.path
+                WHERE f.body_stamp = f.stamp AND f.body_stamp >= 0 AND length(f.body) > 0 AND b.content_epoch < f.content_epoch
+                ORDER BY b.archived_at ASC, length(b.body) DESC, b.rowid ASC
+                LIMIT $limit
+                """,
+                "DELETE FROM catalog_body_history WHERE rowid = $id",
+                ref count,
+                ref totalBytes,
+                maxRows,
+                maxBodyBytes,
+                maxBatch,
+                token);
+        }
+        return deleted;
+    }
+
+    static int PruneHistoryWithinBudget(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        string selectSql,
+        string deleteSql,
+        ref long count,
+        ref long totalBytes,
+        int maxRows,
+        long maxBodyBytes,
+        int maxBatch,
+        CancellationToken token)
+    {
+        var victims = new List<(long RowId, long BodyBytes)>();
+        using (var selectCmd = db.CreateCommand())
+        {
+            selectCmd.Transaction = tx;
+            selectCmd.CommandText = selectSql;
+            selectCmd.Parameters.AddWithValue("$limit", maxBatch);
+            using var rows = selectCmd.ExecuteReader();
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                victims.Add((rows.GetInt64(0), rows.GetInt64(1)));
+            }
+        }
+        if (victims.Count == 0)
+        {
+            return 0;
+        }
+        int deleted = 0;
+        using var deleteCmd = db.CreateCommand();
+        deleteCmd.Transaction = tx;
+        deleteCmd.CommandText = deleteSql;
+        var idParam = deleteCmd.Parameters.Add("$id", SqliteType.Integer);
+        deleteCmd.Prepare();
+        foreach (var victim in victims)
+        {
+            if (count <= maxRows && totalBytes <= maxBodyBytes)
+            {
+                break;
+            }
+            token.ThrowIfCancellationRequested();
+            idParam.Value = victim.RowId;
+            int rowsAffected = deleteCmd.ExecuteNonQuery();
+            if (rowsAffected > 0)
+            {
+                deleted += rowsAffected;
+                count--;
+                totalBytes = Math.Max(0, totalBytes - victim.BodyBytes);
+            }
+        }
+        return deleted;
     }
 }

@@ -188,6 +188,94 @@ try
         c.CommandText="SELECT count(*) FROM work_node WHERE stage='extract' AND state='retry'";
         Check(Convert.ToInt64(c.ExecuteScalar())==0,"AlreadyCurrent and RevisionChanged do not leave extraction nodes stuck in retry");
     }
+
+    string pruneJobsPath = Path.Combine(folder, "prune-jobs.sqlite");
+    var pruneNow = DateTimeOffset.FromUnixTimeMilliseconds(300_000_000_000);
+    using (var pruneJobs = new SemanticJobStore(pruneJobsPath, () => pruneNow, TimeSpan.FromMinutes(10)))
+    {
+        string committedOld = pruneJobs.Enqueue(doc with { Path = "C:/prune/committed-old.txt" }, "p1");
+        var committedLease = pruneJobs.Claim(committedOld)!;
+        pruneJobs.BindInputPlan(committedLease, SemanticInputPlan.ForText("old", new[] { "chunk" }), () => true);
+        pruneJobs.Checkpoint(committedLease, 1, () => true, () => { }, commit: true);
+
+        var emptyDoc = doc with { Path = "C:/prune/empty-old.txt", Bytes = 0 };
+        string emptyOld = pruneJobs.Enqueue(emptyDoc, "p1");
+        pruneJobs.ExcludeEmpty(emptyDoc, "p1", () => true);
+
+        string supersededOld = pruneJobs.Enqueue(doc with { Path = "C:/prune/superseded-old.txt" }, "p1");
+        var supLease = pruneJobs.Claim(supersededOld)!;
+        try { pruneJobs.Checkpoint(supLease, 1, () => false, () => { }); } catch (SemanticSourceChangedException) { }
+
+        pruneNow += TimeSpan.FromDays(10);
+
+        string committedRecent = pruneJobs.Enqueue(doc with { Path = "C:/prune/committed-recent.txt" }, "p1");
+        pruneJobs.Checkpoint(pruneJobs.Claim(committedRecent)!, 1, () => true, () => { }, commit: true);
+        string pendingKey = pruneJobs.Enqueue(doc with { Path = "C:/prune/pending.txt" }, "p1");
+        string runningKey = pruneJobs.Enqueue(doc with { Path = "C:/prune/running.txt" }, "p1");
+        var runningLease = pruneJobs.Claim(runningKey)!;
+        string retryKey = pruneJobs.Enqueue(doc with { Path = "C:/prune/retry.txt" }, "p1");
+        pruneJobs.Retry(pruneJobs.Claim(retryKey)!, "transient", TimeSpan.FromMinutes(5));
+        pruneJobs.Cursor("p1", "C:/prune/cursor.txt");
+        pruneJobs.Paused = true;
+
+        using (var raw = new SqliteConnection("Data Source=" + pruneJobsPath))
+        {
+            raw.Open();
+            using var cmd = raw.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO semantic_work_contract VALUES('orphan-job',1,'orphan-job','publish','{}');
+                INSERT INTO semantic_work_stage VALUES('orphan-job','publish','process','completed',0,NULL,1);
+                INSERT INTO semantic_input_plan VALUES('orphan-job','{}');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var reader = new SqliteConnection("Data Source=" + pruneJobsPath + ";Mode=ReadOnly"))
+        {
+            reader.Open();
+            using var readTx = reader.BeginTransaction(deferred: true);
+            using var readCmd = reader.CreateCommand();
+            readCmd.Transaction = readTx;
+            readCmd.CommandText = "SELECT count(*) FROM semantic_job";
+            long beforeCount = Convert.ToInt64(readCmd.ExecuteScalar());
+
+            var compaction = pruneJobs.PruneTerminalJobs(
+                maxAge: TimeSpan.FromDays(7),
+                maxJobs: 512,
+                walThresholdBytes: 0);
+            long afterCount = Convert.ToInt64(readCmd.ExecuteScalar());
+            Check(compaction.PrunedRows > 0 && beforeCount == afterCount,
+                "SemanticJobStore.PruneTerminalJobs runs safely alongside concurrent read snapshot");
+            readTx.Commit();
+        }
+
+        using (var verify = new SqliteConnection("Data Source=" + pruneJobsPath))
+        {
+            verify.Open();
+            long CountJobs(string sql)
+            {
+                using var cmd = verify.CreateCommand();
+                cmd.CommandText = sql;
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            }
+            Check(CountJobs($"SELECT count(*) FROM semantic_job WHERE key IN ('{committedOld}','{emptyOld}','{supersededOld}')") == 0
+                && CountJobs($"SELECT count(*) FROM semantic_work_stage WHERE job_key IN ('{committedOld}','{emptyOld}','{supersededOld}','orphan-job')") == 0
+                && CountJobs($"SELECT count(*) FROM semantic_work_contract WHERE job_key IN ('{committedOld}','{emptyOld}','{supersededOld}','orphan-job')") == 0
+                && CountJobs($"SELECT count(*) FROM semantic_input_plan WHERE job_key IN ('{committedOld}','orphan-job')") == 0,
+                "SemanticJobStore.PruneTerminalJobs removes expired terminal jobs and orphan child rows");
+            Check(CountJobs($"SELECT count(*) FROM semantic_job WHERE key IN ('{committedRecent}','{pendingKey}','{runningKey}','{retryKey}')") == 4
+                && pruneJobs.Cursor("p1") == "C:/prune/cursor.txt"
+                && pruneJobs.Paused,
+                "SemanticJobStore.PruneTerminalJobs preserves recent, pending, running, retry_wait jobs, cursors, and scheduler flags");
+        }
+
+        pruneJobs.Paused = false;
+        pruneJobs.Checkpoint(runningLease, 2, () => true, () => { }, commit: true);
+        var finalWal = pruneJobs.PruneTerminalJobs(maxAge: TimeSpan.FromDays(7), walThresholdBytes: 0);
+        Check(finalWal.WalCheckpointed && finalWal.WalTruncated && finalWal.WalBytesAfter == 0,
+            "SemanticJobStore.PruneTerminalJobs checkpoints and truncates WAL cleanly after readers close");
+    }
+
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

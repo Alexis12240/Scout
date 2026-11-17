@@ -28,7 +28,9 @@ public sealed partial class DurableWorkGraph
         DatabasePath=Path.GetFullPath(path);
         clock = timeProvider ?? TimeProvider.System;
         connection = new SqliteConnectionStringBuilder { DataSource = DatabasePath, DefaultTimeout = 10 }.ToString();
-        using var db = Open(); Execute(db, """
+        using var db = Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
+        Execute(db, """
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS work_node(id TEXT PRIMARY KEY,source TEXT NOT NULL,stage TEXT NOT NULL,
               state TEXT NOT NULL DEFAULT 'ready',owner TEXT,fence INTEGER NOT NULL DEFAULT 0,
@@ -214,7 +216,10 @@ public sealed partial class DurableWorkGraph
         using var db = Open(); using var tx = db.BeginTransaction(); Fence(db, lease);
         if (!current()) { Execute(db, "UPDATE work_node SET state='obsolete',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id)); ReleaseUnusedOwner(db,lease.Owner);tx.Commit(); throw new SemanticSourceChangedException("Revisión obsoleta al confirmar trabajo."); }
         Execute(db, "INSERT INTO work_outbox VALUES($id,$receipt,$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed", ("$id", lease.Id), ("$receipt", receipt), ("$now", Now));
-        Execute(db, "UPDATE work_node SET state='completed',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id)); ReleaseUnusedOwner(db,lease.Owner);tx.Commit();
+        Execute(db, "UPDATE work_node SET state='completed',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id));
+        ReleaseUnusedOwner(db, lease.Owner);
+        tx.Commit();
+        MaybeRunPeriodicMaintenance();
     }
     public void Yield(WorkLease lease, string reason, TimeSpan? retryAfter = null)
     {

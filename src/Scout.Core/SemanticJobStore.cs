@@ -11,20 +11,21 @@ public sealed record SemanticJobLease(string Key,string Token,string Revision);
 public sealed partial class SemanticJobStore : IDisposable
 {
     readonly FileStream coordinator;
-    readonly string connectionString,owner=Guid.NewGuid().ToString("N");
+    readonly string databasePath,connectionString,owner=Guid.NewGuid().ToString("N");
     readonly object gate=new();
     readonly Func<DateTimeOffset> clock;
     readonly TimeSpan duration;
     bool disposed;
     public SemanticJobStore(string path,Func<DateTimeOffset>? clock=null,TimeSpan? leaseDuration=null)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        databasePath=Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         // OS releases the handle after a crash. A new epoch alone cannot bypass this lock.
         coordinator=new FileStream(path+".coordinator",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         this.clock=clock??(()=>DateTimeOffset.UtcNow);duration=leaseDuration??TimeSpan.FromMinutes(10);
         if(duration<=TimeSpan.Zero){coordinator.Dispose();throw new ArgumentOutOfRangeException(nameof(leaseDuration));}
         connectionString=new SqliteConnectionStringBuilder{DataSource=path,DefaultTimeout=10}.ToString();
-        try{using var db=Open();Exec(db,"""
+        try{using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);Exec(db,"""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS semantic_job(key TEXT PRIMARY KEY,path TEXT NOT NULL,profile TEXT NOT NULL,revision TEXT NOT NULL,
               state TEXT NOT NULL,owner TEXT,token TEXT,until_ms INTEGER NOT NULL DEFAULT 0,retry_ms INTEGER NOT NULL DEFAULT 0,
@@ -214,4 +215,176 @@ public sealed partial class SemanticJobStore : IDisposable
         return new SemanticSessionClock(save??SaveSession,time);
     }
     public void Dispose(){lock(gate){if(disposed)return;disposed=true;coordinator.Dispose();}}
+
+    /// <summary>Boundedly prunes expired terminal jobs and orphaned stage/contract/plan rows
+    /// while preserving all active/pending/retry jobs, cursors, and scheduler state.</summary>
+    public DatabaseCompactionResult PruneTerminalJobs(
+        TimeSpan? maxAge = null,
+        int maxJobs = 512,
+        long walThresholdBytes = 8L * 1024 * 1024,
+        int maxVacuumPages = 256,
+        CancellationToken token = default)
+    {
+        var age = maxAge ?? TimeSpan.FromDays(7);
+        if (age < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxAge));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxJobs, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
+        token.ThrowIfCancellationRequested();
+        lock (gate)
+        {
+            long dbBytesBefore = File.Exists(databasePath) ? new FileInfo(databasePath).Length : 0;
+            long cutoffMs = checked(Now - (long)Math.Ceiling(age.TotalMilliseconds));
+            using var db = Open();
+            int pruned;
+            using (var tx = db.BeginTransaction())
+            {
+                pruned = PruneTerminalJobsCore(db, tx, cutoffMs, maxJobs, token);
+                tx.Commit();
+            }
+            var wal = DerivedRetention.CompactWalAndPages(
+                db,
+                databasePath,
+                walThresholdBytes,
+                maxVacuumPages,
+                allowFullVacuum: false,
+                forceCheckpoint: pruned > 0,
+                token);
+            long dbBytesAfter = File.Exists(databasePath) ? new FileInfo(databasePath).Length : 0;
+            return new(
+                pruned,
+                wal.Checkpointed,
+                wal.Truncated,
+                wal.WalBytesBefore,
+                wal.WalBytesAfter,
+                wal.ReclaimedPages,
+                dbBytesBefore,
+                dbBytesAfter);
+        }
+    }
+
+    internal static int PruneTerminalJobsCore(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        long cutoffMs,
+        int maxJobs,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(tx);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxJobs, 1);
+        token.ThrowIfCancellationRequested();
+        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var tableCmd = db.CreateCommand())
+        {
+            tableCmd.Transaction = tx;
+            tableCmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
+            using var tableRows = tableCmd.ExecuteReader();
+            while (tableRows.Read())
+            {
+                tables.Add(tableRows.GetString(0));
+            }
+        }
+        if (!tables.Contains("semantic_job"))
+        {
+            return 0;
+        }
+        int deleted = 0;
+        foreach (string childTable in new[] { "semantic_work_stage", "semantic_work_contract", "semantic_input_plan" })
+        {
+            if (!tables.Contains(childTable))
+            {
+                continue;
+            }
+            using var orphanCmd = db.CreateCommand();
+            orphanCmd.Transaction = tx;
+            orphanCmd.CommandText = $"""
+                DELETE FROM {childTable}
+                WHERE rowid IN (
+                    SELECT c.rowid FROM {childTable} c
+                    WHERE NOT EXISTS(SELECT 1 FROM semantic_job j WHERE j.key = c.job_key)
+                    LIMIT $limit
+                )
+                """;
+            orphanCmd.Parameters.AddWithValue("$limit", maxJobs);
+            deleted += orphanCmd.ExecuteNonQuery();
+        }
+        var expiredKeys = new List<string>();
+        using (var selectCmd = db.CreateCommand())
+        {
+            selectCmd.Transaction = tx;
+            selectCmd.CommandText = """
+                SELECT key FROM semantic_job
+                WHERE state IN ('committed', 'empty', 'superseded')
+                  AND updated_ms <= $cutoff
+                ORDER BY updated_ms ASC, key ASC
+                LIMIT $limit
+                """;
+            selectCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
+            selectCmd.Parameters.AddWithValue("$limit", maxJobs);
+            using var rows = selectCmd.ExecuteReader();
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                expiredKeys.Add(rows.GetString(0));
+            }
+        }
+        if (expiredKeys.Count > 0)
+        {
+            foreach (string childTable in new[] { "semantic_work_stage", "semantic_work_contract", "semantic_input_plan" })
+            {
+                if (!tables.Contains(childTable))
+                {
+                    continue;
+                }
+                deleted += DeleteKeys(db, tx, $"DELETE FROM {childTable} WHERE job_key = $k", expiredKeys, token);
+            }
+            deleted += DeleteKeys(db, tx, "DELETE FROM semantic_job WHERE key = $k", expiredKeys, token);
+        }
+        if (tables.Contains("semantic_session"))
+        {
+            using var sessionCmd = db.CreateCommand();
+            sessionCmd.Transaction = tx;
+            sessionCmd.CommandText = """
+                DELETE FROM semantic_session
+                WHERE id IN (
+                    SELECT id FROM semantic_session
+                    WHERE state IN ('Ended', 'Interrupted')
+                      AND last_ms <= $cutoff
+                      AND id NOT IN (SELECT id FROM semantic_session ORDER BY started_ms DESC LIMIT 100)
+                    ORDER BY started_ms ASC
+                    LIMIT $limit
+                )
+                """;
+            sessionCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
+            sessionCmd.Parameters.AddWithValue("$limit", maxJobs);
+            deleted += sessionCmd.ExecuteNonQuery();
+        }
+        return deleted;
+    }
+
+    static int DeleteKeys(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        string sql,
+        List<string> keys,
+        CancellationToken token)
+    {
+        int deleted = 0;
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = sql;
+        var keyParam = command.Parameters.Add("$k", SqliteType.Text);
+        command.Prepare();
+        foreach (string key in keys)
+        {
+            token.ThrowIfCancellationRequested();
+            keyParam.Value = key;
+            deleted += command.ExecuteNonQuery();
+        }
+        return deleted;
+    }
 }

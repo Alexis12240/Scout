@@ -108,6 +108,19 @@ try
     long writesBeforeHitPut=walCache.Writes;
     walCache.Put("p",2,new[]{"same"},new[]{new[]{1f,0f}},none);
     Check(walCache.Writes==writesBeforeHitPut,"Put skips rewriting identical BLOB pages for already-cached entries");
+    using(var reader=Open(path))using(var readTx=reader.BeginTransaction(deferred:true))
+    {
+        using var rc=reader.CreateCommand();rc.Transaction=readTx;rc.CommandText="SELECT count(*) FROM semantic_embedding_cache";
+        long snapshotCount=Convert.ToInt64(rc.ExecuteScalar());
+        var underReader=cache.Compact(walThresholdBytes:0);
+        Check(Convert.ToInt64(rc.ExecuteScalar())==snapshotCount&&underReader.WalBytesAfter>=0,"SemanticEmbeddingCache.Compact succeeds without corrupting under concurrent reader");
+        readTx.Commit();
+    }
+    var cacheCompact=cache.Compact(walThresholdBytes:0);
+    Check(cacheCompact.WalCheckpointed&&cacheCompact.WalTruncated&&cacheCompact.WalBytesAfter==0
+        &&Scalar(path,"SELECT count(*) FROM semantic_documents WHERE path='original' AND title='intacto'")==1
+        &&Scalar(path,"SELECT count(*) FROM semantic_pending WHERE path='original' AND ordinal=7")==1,
+        "SemanticEmbeddingCache.Compact truncates WAL and preserves active semantic documents and pending rows");
     Console.WriteLine($"{passed} cache checks passed; isolated SQLite only, no Scout data or GPU.");
 }
 finally

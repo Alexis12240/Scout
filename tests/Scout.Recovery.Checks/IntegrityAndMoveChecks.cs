@@ -135,5 +135,73 @@ static class IntegrityAndMoveChecks
             check(SemanticCount() == 0 && MediaMovesCount() == 0 && store.MediaRelocationPage("", 128).Count == 0,
                 "alternate available hard links are rejected symmetrically across SemanticMoves, MediaMovesForCandidates, and MediaRelocationPage");
         }
+
+        // 3. Bounded catalog_integrity_history retention preserves active recovery window
+        //    while pruning deleted files, superseded epochs, and oversized re-extracted snapshots.
+        {
+            string histRoot = Path.Combine(folder, "integrity-history-prune");
+            Directory.CreateDirectory(histRoot);
+            string activeRecovery = Path.Combine(histRoot, "awaiting-recovery.txt");
+            string reextracted = Path.Combine(histRoot, "reextracted.txt");
+            string deletedFile = Path.Combine(histRoot, "deleted.txt");
+            File.WriteAllText(activeRecovery, "active-body");
+            File.WriteAllText(reextracted, new string('R', 4096));
+            File.WriteAllText(deletedFile, "deleted-body");
+
+            string dbPath = Path.Combine(folder, "history-prune.sqlite");
+            var store = new IndexStore(dbPath);
+            store.ConfigureAccess([histRoot]);
+            await store.IndexAsync([histRoot], null, CancellationToken.None);
+
+            // Invalidate all 3 via forced gap so they archive epoch 0 and advance content_epoch to 1.
+            var gap = new ChangeSnapshot(10, [], [new(histRoot, "usn-gap", 10) { IntegrityGeneration = 10, RevisionDomainChanged = true }]) { JournalIdentity = "hist-j1" };
+            await store.PrepareGapRecoveryAsync(gap, [histRoot]);
+
+            // Re-extract reextracted.txt via IndexAsync, and delete deleted.txt from disk + re-index.
+            File.Delete(deletedFile);
+            await store.UpdatePathsAsync([reextracted], [histRoot]);
+            await store.IndexAsync([histRoot], null, CancellationToken.None);
+
+            // Re-invalidate awaiting-recovery.txt? Keep awaiting-recovery.txt un-extracted (body_stamp = -1)
+            // by inserting a stale superseded epoch on reextracted.txt and marking deletedFile missing.
+            using (var db = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = """
+                    UPDATE files SET content_epoch=2,body='',body_stamp=-1,body_version=0 WHERE path=$active;
+                    DELETE FROM catalog_integrity_history WHERE path=$active;
+                    INSERT INTO catalog_integrity_history VALUES($active,0,1,11,'old-epoch',1);
+                    INSERT INTO catalog_integrity_history VALUES($active,1,1,11,'latest-recovery',1);
+                    INSERT OR REPLACE INTO catalog_integrity_history VALUES($reex,0,1,4096,$big,1);
+                    DELETE FROM files WHERE path=$del;
+                    UPDATE catalog_location SET availability='missing' WHERE path=$del;
+                    """;
+                cmd.Parameters.AddWithValue("$active", activeRecovery);
+                cmd.Parameters.AddWithValue("$reex", reextracted);
+                cmd.Parameters.AddWithValue("$del", deletedFile);
+                cmd.Parameters.AddWithValue("$big", new string('B', 4096));
+                cmd.ExecuteNonQuery();
+            }
+
+            int pruned = store.PruneIntegrityHistory(maxRows: 10, maxBodyBytes: 512, maxBatch: 64);
+            using (var db = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                db.Open();
+                long Scalar(string sql, string p)
+                {
+                    using var cmd = db.CreateCommand();
+                    cmd.CommandText = sql;
+                    cmd.Parameters.AddWithValue("$p", p);
+                    return Convert.ToInt64(cmd.ExecuteScalar());
+                }
+                check(pruned >= 3
+                    && Scalar("SELECT count(*) FROM catalog_integrity_history WHERE path=$p", deletedFile) == 0
+                    && Scalar("SELECT count(*) FROM catalog_integrity_history WHERE path=$p", reextracted) == 0
+                    && Scalar("SELECT count(*) FROM catalog_integrity_history WHERE path=$p AND epoch=1", activeRecovery) == 1
+                    && Scalar("SELECT count(*) FROM catalog_integrity_history WHERE path=$p AND epoch=0", activeRecovery) == 0,
+                    "PruneIntegrityHistory deletes deleted/re-extracted/superseded snapshots while preserving active recovery epoch");
+            }
+        }
     }
 }
