@@ -118,6 +118,8 @@ public sealed class NtfsChangePump
                         gaps.UnionWith(selected);
                     }
                     long commitNext = next;
+                    var outside = new HashSet<ulong>();
+                    var unknown = new List<NtfsRecord>();
                     await Task.Run(() =>
                     {
                         int processed = 0;
@@ -134,66 +136,64 @@ public sealed class NtfsChangePump
                             }
                             processed++;
 
-                            // Deletes, old/new renames on directories, and hard links require root
-                            // reconciliation; ordinary parent directory metadata updates do not.
+                            bool cacheOnly = overBudget && processed > 1;
                             bool isDirectory = (record.Attributes & FileAttributes.Directory) != 0;
-                            bool requiresReconcile = (record.Reason & 0x00011200) != 0
-                                || (isDirectory && (record.Reason & 0x00002000) != 0);
-                            if (requiresReconcile)
+                            bool namespaceChange = (record.Reason & 0x00011200) != 0;
+                            string? present = ResolveOrNull(source, resolvedCache, record.File, cacheOnly);
+                            // The parent-derived name is the record's own location: it is
+                            // needed for old names and for files that no longer exist.
+                            string? parent = namespaceChange || present is null ? ResolveOrNull(source, resolvedCache, record.Parent, cacheOnly) : null;
+                            string? prior = parent is null ? null : Path.Combine(parent, record.Name);
+                            switch (NtfsRecordScope.Place(record, present, prior, selected))
                             {
-                                string? parent = ResolveOrNull(source, resolvedCache, record.Parent, overBudget && processed > 1);
-                                string? present = ResolveOrNull(source, resolvedCache, record.File, overBudget && processed > 1);
-                                if (parent is null && present is null)
-                                {
-                                    uncertain = true;
+                                case NtfsRecordScope.Kind.Unrelated:
+                                    // Volume-wide churn outside every root (temp files, caches,
+                                    // updates) is not evidence about the selected roots.
+                                    outside.Add(record.File);
+                                    continue;
+                                case NtfsRecordScope.Kind.Unknown:
+                                    unknown.Add(record);
+                                    continue;
+                                case NtfsRecordScope.Kind.RootAncestor:
                                     gaps.UnionWith(selected);
                                     continue;
-                                }
-                                string? prior = parent is null ? null : Path.Combine(parent, record.Name);
-                                foreach (var root in selected)
-                                {
-                                    bool affected = false;
-                                    if (prior is not null && ContentAccessPolicy.IsWithin(prior, root))
-                                    {
-                                        paths.Add((root, prior));
-                                        affected = true;
-                                    }
-                                    if (present is not null && ContentAccessPolicy.IsWithin(present, root))
-                                    {
-                                        paths.Add((root, present));
-                                        if (!isDirectory && (record.Reason & 0x77) != 0)
-                                        {
-                                            content.Add((root, present));
-                                        }
-                                        affected = true;
-                                    }
-                                    if (affected)
-                                    {
-                                        gaps.Add(root);
-                                    }
-                                }
-                                continue;
                             }
 
-                            string? path = ResolveOrNull(source, resolvedCache, record.File, overBudget && processed > 1);
-                            if (path is null)
-                            {
-                                // Real loss of resolution (or uncached record after budget): preserve safety.
-                                uncertain = true;
-                                gaps.UnionWith(selected);
-                                continue;
-                            }
+                            // Directory moves/deletes/renames and hard links require root
+                            // reconciliation: a folder event cannot confirm its descendants.
+                            // A file's delete/rename is exact: old and new paths are verified
+                            // by their receipts, without sweeping the whole root.
+                            bool requiresReconcile = (record.Reason & 0x00010000) != 0
+                                || (isDirectory && (record.Reason & 0x00013200) != 0);
                             foreach (var root in selected)
                             {
-                                if (ContentAccessPolicy.IsWithin(path, root))
+                                bool affected = false;
+                                if (prior is not null && (namespaceChange || present is null) && ContentAccessPolicy.IsWithin(prior, root))
                                 {
-                                    paths.Add((root, path));
+                                    paths.Add((root, prior));
+                                    affected = true;
+                                }
+                                if (present is not null && ContentAccessPolicy.IsWithin(present, root))
+                                {
+                                    paths.Add((root, present));
                                     if (!isDirectory && (record.Reason & 0x77) != 0)
                                     {
-                                        content.Add((root, path));
+                                        content.Add((root, present));
                                     }
+                                    affected = true;
+                                }
+                                if (affected && requiresReconcile)
+                                {
+                                    gaps.Add(root);
                                 }
                             }
+                        }
+                        // Children of a deleted out-of-root folder precede that folder's
+                        // own record; only records that still cannot be placed are a gap.
+                        if (NtfsRecordScope.Settle(unknown, r => r, outside).Unresolved.Count > 0)
+                        {
+                            uncertain = true;
+                            gaps.UnionWith(selected);
                         }
                     }, token);
                     var cursor = new NtfsCursor(source.Key, identity, commitNext);

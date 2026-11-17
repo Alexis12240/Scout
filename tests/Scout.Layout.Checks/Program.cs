@@ -96,7 +96,13 @@ internal static class Program
     static void CheckStatusView(string root,XNamespace w,XNamespace x)
     {
         var xml=XDocument.Load(Path.Combine(root,"StatusView.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
+        // The ring is compiled app code; loose XAML keeps its 72 px footprint.
+        foreach(var ring in xml.Descendants().Where(e=>e.Name.LocalName=="StatusRing").ToList())
+            ring.ReplaceWith(new XElement(w+"Ellipse",new XAttribute(x+"Name",(string)ring.Attribute(x+"Name")!),new XAttribute("Width",72),new XAttribute("Height",72),new XAttribute("Stroke","Gray"),new XAttribute("StrokeThickness",7)));
         var panel=(UserControl)XamlReader.Parse(xml.ToString());
+        foreach(var (prefix,title,headline,detail) in new[]{("File","Contenido de archivos","Leyendo contenido","1.240 de 27.819 archivos leídos\nRevisión de cambios: 91%"),("Semantic","Búsqueda por significado","Esperando texto","4 de 4 documentos\nFaltan 26.579 archivos por leer"),("Media","Imágenes, PDF y audio","Pendiente","4.829 archivos guardados\nPDF: 50% de las páginas\nAudio y video: 99%")})
+        {((TextBlock)panel.FindName(prefix+"Title")).Text=title;((TextBlock)panel.FindName(prefix+"Headline")).Text=headline;((TextBlock)panel.FindName(prefix+"Detail")).Text=detail;}
+        ((TextBlock)panel.FindName("EngineLine")).Text="Motor: CUDA · NVIDIA GeForce RTX 3060 Laptop GPU · Modo: Máximo rendimiento · Memoria: 2622 MB";
         foreach(var (name,text) in new[]{("Phase","Indexación semántica activa"),("FileState","38.753 archivos · índice actualizado"),("SemanticState","4.099 documentos completos · 61.164 fragmentos completos\n3.570 fragmentos recuperables · procesando documento"),("EngineState","CUDA · NVIDIA GeForce RTX 3060 Laptop GPU\nModo: Máximo rendimiento\nRAM del árbol: 2.622 MB"),("Timing","Transcurrido: 00 h 04 min 20 s\nRestante: calculando\nVelocidad: 1,51 fragmentos/s")})
             ((TextBlock)panel.FindName(name)).Text=text;
         var actions=(WrapPanel)panel.FindName("Actions");foreach(var label in new[]{"Pausar","Detener tarea","Copiar diagnóstico"})actions.Children.Add(new Button{Content=label});
@@ -105,11 +111,13 @@ internal static class Program
         {
             panel.Measure(new Size(width,420));panel.Arrange(new Rect(0,0,width,420));panel.UpdateLayout();
             if(actions.ActualHeight<20||technical.IsVisible)throw new Exception("Status view hides actions or exposes technical log by default.");
+            if(((FrameworkElement)panel.FindName("FileState")).IsVisible)throw new Exception("Status view shows raw counters before the plain summary.");
+            foreach(var prefix in new[]{"File","Semantic","Media"})if(((FrameworkElement)panel.FindName(prefix+"Detail")).ActualWidth>width/3.0)throw new Exception("Status tiles overflow their column.");
         }
         var bitmap=new RenderTargetBitmap(700,420,96,96,PixelFormats.Pbgra32);bitmap.Render(panel);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
         var output=Path.Combine(AppContext.BaseDirectory,"status-view.png");using(var stream=File.Create(output))encoder.Save(stream);
-        Console.WriteLine("PASS status: summary and action row fit narrow/wide layouts; technical report is initially collapsed. Render: "+output);
+        Console.WriteLine("PASS status: ring tiles, summary and action row fit narrow/wide layouts; technical report is initially collapsed. Render: "+output);
     }
     static void CheckDragTargets(string root,XNamespace w,XNamespace x)
     {

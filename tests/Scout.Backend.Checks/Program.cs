@@ -124,7 +124,22 @@ try
         await new NtfsChangePump(_=>(source,"fixture")).PollAsync([folder],journal);
         var snapshot=await journal.SnapshotAsync();
         Check(snapshot.Events.Any(e=>e.Path==doc.Path)&&snapshot.Events.Any(e=>e.Path==Path.Combine(folder,"deleted.txt")),"USN pump scopes current and deleted filenames through parent identity");
-        Check(snapshot.Gaps.Count==1&&snapshot.Events.All(e=>e.Path.StartsWith(folder))&&journal.ReadNtfsCursor(source.Key)!.NextUsn==200,"out-of-root directory changes do not enter the catalog; in-root deletion keeps a reconciliation gap");
+        Check(snapshot.Gaps.Single().Reason=="usn-unresolved"&&snapshot.Events.All(e=>e.Path.StartsWith(folder))&&journal.ReadNtfsCursor(source.Key)!.NextUsn==200,"out-of-root changes and exact in-root file deletions add no reconciliation gap");
+        await journal.ConfirmAsync(snapshot,[folder]);
+        source.State=new(10,0,300,0);source.Extra=
+        [
+            new(80,81,201,0x200,0,"temp.tmp"),          // deleted file inside a deleted out-of-root folder
+            new(81,71,202,0x200,FileAttributes.Directory,"cache"),
+            new(90,5,203,0x1000,FileAttributes.Directory,"moved-folder"),
+        ];
+        await new NtfsChangePump(_=>(source,"fixture")).PollAsync([folder],journal);
+        var churn=await journal.SnapshotAsync();
+        Check(churn.Gaps.Single().Reason=="usn-namespace-change"&&churn.Events.Any(e=>e.Path==Path.Combine(folder,"moved-folder")),"deleted out-of-root trees are dismissed; in-root folder moves still reconcile");
+        await journal.ConfirmAsync(churn,[folder]);
+        source.State=new(10,0,400,0);source.Extra=[new(95,96,301,0x200,0,"orphan.tmp")];
+        await new NtfsChangePump(_=>(source,"fixture")).PollAsync([folder],journal);
+        Check((await journal.SnapshotAsync()).Gaps.Single().Reason=="usn-unresolved","an unplaceable deletion still requests reconciliation");
+        await journal.ConfirmAsync(await journal.SnapshotAsync(),[folder]);source.Extra=null;
         source.State=new(11,0,300,0);
         await new NtfsChangePump(_=>(source,"fixture")).PollAsync([folder],journal);
         Check(journal.ReadNtfsCursor(source.Key) is {Journal:"000000000000000B",NextUsn:300}&&(await journal.SnapshotAsync()).Gaps.Single().Reason=="usn-baseline-or-gap","journal replacement is a durable baseline gap, never silent cursor reuse");
@@ -180,8 +195,9 @@ sealed class FixtureNtfs(string root) : INtfsChangeSource
     public NtfsJournalState State=new(10,0,200,0);
     public bool FailRead;
     public NtfsJournalState Query()=>State;
-    public NtfsPage Read(long start,ulong journal)=>FailRead?throw new Win32Exception(50):new(200,
-    [new(42,5,101,1,0,"source.txt"),new(43,5,102,0x200,0,"deleted.txt"),new(70,71,103,0x1000,FileAttributes.Directory,"unrelated")]);
-    public string? Resolve(ulong id)=>id switch{42=>Path.Combine(root,"source.txt"),5=>root,70=>Path.Combine(Path.GetPathRoot(root)!,"outside-scout-fixture","unrelated"),71=>Path.Combine(Path.GetPathRoot(root)!,"outside-scout-fixture"),_=>null};
+    public NtfsRecord[]? Extra;
+    public NtfsPage Read(long start,ulong journal)=>FailRead?throw new Win32Exception(50):start<200?new(200,
+    [new(42,5,101,1,0,"source.txt"),new(43,5,102,0x200,0,"deleted.txt"),new(70,71,103,0x1000,FileAttributes.Directory,"unrelated")]):new((ulong)State.Next,Extra??[]);
+    public string? Resolve(ulong id)=>id switch{42=>Path.Combine(root,"source.txt"),5=>root,90=>Path.Combine(root,"moved-folder"),70=>Path.Combine(Path.GetPathRoot(root)!,"outside-scout-fixture","unrelated"),71=>Path.Combine(Path.GetPathRoot(root)!,"outside-scout-fixture"),_=>null};
     public void Dispose(){}
 }

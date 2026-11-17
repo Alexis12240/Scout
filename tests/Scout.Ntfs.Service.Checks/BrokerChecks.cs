@@ -11,7 +11,7 @@ using Scout.Ntfs.Service;
 /// </summary>
 static class BrokerChecks
 {
-    const ulong InScopeFile=1,OutsideWithScopedParent=2,ScopedFolder=3,DeletedOutside=4,OutsideFolder=5,ModifiedOutside=6;
+    const ulong InScopeFile=1,OutsideWithScopedParent=2,ScopedFolder=3,DeletedOutside=4,OutsideFolder=5,ModifiedOutside=6,UnplacedFile=7,UnplacedParent=8;
 
     sealed class FakeVolume(string root):INtfsChangeSource
     {
@@ -37,12 +37,15 @@ static class BrokerChecks
                 _=>null,
             };
         }
-        static NtfsPage Page()=>new(200,
+        // Adds a deletion whose file and parent no longer resolve at all.
+        public bool Unplaced;
+        NtfsPage Page()=>new(200,
         [
             new(InScopeFile,ScopedFolder,10,0x2,FileAttributes.Normal,"a.txt"),
             new(OutsideWithScopedParent,ScopedFolder,11,0x100,FileAttributes.Normal,"moved-in.txt"),
             new(DeletedOutside,OutsideFolder,12,0x200,FileAttributes.Normal,"gone.txt"),
             new(ModifiedOutside,OutsideFolder,13,0x2,FileAttributes.Normal,"other.txt"),
+            ..(Unplaced?new NtfsRecord[]{new(UnplacedFile,UnplacedParent,14,0x200,FileAttributes.Normal,"lost.txt")}:[]),
         ]);
         public NtfsPage Read(long start,ulong journal)=>Page();
         public NtfsPage Enumerate(ulong start,long high)
@@ -142,7 +145,11 @@ static class BrokerChecks
                 check(enumerated.Records.Select(r=>r.File).SequenceEqual([InScopeFile])&&!enumerated.Reconcile,"enumeration keeps only records resolving inside the scope");
                 var read=(await Exchange(client,new("read",Position:5,Journal:7))).Page!;
                 check(read.Records.Select(r=>r.File).SequenceEqual([InScopeFile,OutsideWithScopedParent]),"journal read keeps in-scope files and records whose parent is in scope");
-                check(read.Reconcile,"deleted out-of-scope record requests reconciliation");
+                check(!read.Reconcile,"a deletion placed outside every root is volume churn and requests no reconciliation");
+                volume.Unplaced=true;
+                var unplaced=(await Exchange(client,new("read",Position:5,Journal:7))).Page!;
+                volume.Unplaced=false;
+                check(unplaced.Reconcile&&unplaced.Records.Select(r=>r.File).SequenceEqual([InScopeFile,OutsideWithScopedParent]),"a deletion that cannot be placed still requests reconciliation");
                 check((await Exchange(client,new("resolve",Position:InScopeFile))).Path==Path.Combine(root,"a.txt")
                     &&(await Exchange(client,new("resolve",Position:ModifiedOutside))).Path is null,"resolve answers in-scope paths only");
                 check(volume.Resolutions>=10&&volume.ResolutionsAsSelf==0,"every path resolution runs impersonating the caller, never as the service identity");

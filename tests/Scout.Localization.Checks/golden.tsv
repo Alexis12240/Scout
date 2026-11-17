@@ -1723,6 +1723,60 @@ K	Status.Preparing	es-MX	Preparando el índice local…
 K	Status.Preparing	en-US	Preparing the local index…
 K	Status.TextSemantic	es-MX	Texto · búsqueda por significado
 K	Status.TextSemantic	en-US	Text · semantic search
+K	StatusTile.ApplyingChanges	es-MX	Aplicando cambios
+K	StatusTile.ApplyingChanges	en-US	Applying changes
+K	StatusTile.AudioVideo	es-MX	Audio y video: {0}
+K	StatusTile.AudioVideo	en-US	Audio and video: {0}
+K	StatusTile.ChangeCheck	es-MX	Revisión de cambios: {0:F0}%
+K	StatusTile.ChangeCheck	en-US	Change check: {0:F0}%
+K	StatusTile.Checking	es-MX	Consultando…
+K	StatusTile.Checking	en-US	Checking…
+K	StatusTile.Documents	es-MX	{0:N0} de {1:N0} documentos
+K	StatusTile.Documents	en-US	{0:N0} of {1:N0} documents
+K	StatusTile.Engine	es-MX	Motor: {0} · Modo: {1}
+K	StatusTile.Engine	en-US	Engine: {0} · Mode: {1}
+K	StatusTile.FilesRead	es-MX	{0:N0} de {1:N0} archivos leídos
+K	StatusTile.FilesRead	en-US	{0:N0} of {1:N0} files read
+K	StatusTile.FilesSaved	es-MX	{0:N0} archivos guardados
+K	StatusTile.FilesSaved	en-US	{0:N0} files saved
+K	StatusTile.FilesTitle	es-MX	Contenido de archivos
+K	StatusTile.FilesTitle	en-US	File contents
+K	StatusTile.FilesToRead	es-MX	Faltan {0:N0} archivos por leer
+K	StatusTile.FilesToRead	en-US	{0:N0} files still to read
+K	StatusTile.MeaningTitle	es-MX	Búsqueda por significado
+K	StatusTile.MeaningTitle	en-US	Search by meaning
+K	StatusTile.MediaTitle	es-MX	Imágenes, PDF y audio
+K	StatusTile.MediaTitle	en-US	Images, PDF and audio
+K	StatusTile.Memory	es-MX	 · Memoria: {0}
+K	StatusTile.Memory	en-US	 · Memory: {0}
+K	StatusTile.NoDataYet	es-MX	Sin datos aún
+K	StatusTile.NoDataYet	en-US	No data yet
+K	StatusTile.NotChecked	es-MX	Sin verificar
+K	StatusTile.NotChecked	en-US	Not checked
+K	StatusTile.Paused	es-MX	En pausa
+K	StatusTile.Paused	en-US	Paused
+K	StatusTile.PdfPages	es-MX	PDF: {0} de las páginas
+K	StatusTile.PdfPages	en-US	PDF: {0} of pages
+K	StatusTile.Pending	es-MX	Pendiente
+K	StatusTile.Pending	en-US	Pending
+K	StatusTile.Processing	es-MX	Procesando
+K	StatusTile.Processing	en-US	Processing
+K	StatusTile.ReadingContents	es-MX	Leyendo contenido
+K	StatusTile.ReadingContents	en-US	Reading contents
+K	StatusTile.ReviewingChanges	es-MX	Revisando cambios
+K	StatusTile.ReviewingChanges	en-US	Checking for changes
+K	StatusTile.TurnOnInPreferences	es-MX	Actívala en Preferencias
+K	StatusTile.TurnOnInPreferences	en-US	Turn it on in Preferences
+K	StatusTile.TurnedOff	es-MX	Desactivada
+K	StatusTile.TurnedOff	en-US	Turned off
+K	StatusTile.UpToDate	es-MX	Al día
+K	StatusTile.UpToDate	en-US	Up to date
+K	StatusTile.UseVerifyEngine	es-MX	Usa «Verificar motor» para medirla
+K	StatusTile.UseVerifyEngine	en-US	Use “Verify engine” to measure it
+K	StatusTile.VerifyingEngine	es-MX	Verificando motor
+K	StatusTile.VerifyingEngine	en-US	Checking engine
+K	StatusTile.WaitingForText	es-MX	Esperando texto
+K	StatusTile.WaitingForText	en-US	Waiting for text
 K	Storage.AnalysisLimited	es-MX	Análisis parcial por límite de tiempo o entradas.
 K	Storage.AnalysisLimited	en-US	Partial analysis due to time or entry limit.
 K	Storage.AnalysisScope	es-MX	{0:N0} archivos clasificados · {1:N0} accesos no disponibles · {2:N0} enlaces omitidos. Tamaños lógicos de carpetas personales, programas y trabajo; el resto permanece sin atribuir. No se borra nada.

@@ -165,6 +165,15 @@ public sealed partial class IndexStore
                                     confirmed = r.Read() && (r.IsDBNull(2) || (live is not null && live.NativeId == r.GetString(2) && live.Created == r.GetInt64(3) && live.Volume == r.GetString(4)));
                                 }
                             }
+                            else if (File.Exists(path) && (File.GetAttributes(path) & (FileAttributes.Hidden | FileAttributes.ReparsePoint)) != 0)
+                            {
+                                // Hidden/reparse files (Office lock files, atomic-save temps) are
+                                // never cataloged; the event is exact once no row describes them.
+                                using var hiddenCommand = db.CreateCommand();
+                                hiddenCommand.CommandText = "SELECT 1 FROM files WHERE path=$p";
+                                hiddenCommand.Parameters.AddWithValue("$p", path);
+                                confirmed = hiddenCommand.ExecuteScalar() is null;
+                            }
                             else if (!Directory.Exists(path) && Directory.Exists(root) && ConfirmedMissing(path))
                             {
                                 var (from, to) = CatalogPathRange.Bounds(path);

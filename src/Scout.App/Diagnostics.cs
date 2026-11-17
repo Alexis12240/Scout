@@ -141,6 +141,7 @@ public partial class MainWindow
             catch(Exception ex){view.Text=UiText.Get(UiStrings.CouldNotReadList)+ex.Message;}
         });
         string gpu=UiText.Get(UiStrings.GraphicsCardsReading),local=UiText.Get(UiStrings.LocalIndexReading),stored=UiText.Get(UiStrings.SemanticIndexReading);bool gpuRead=false,closed=false;
+        long fileNames=-1,fileReady=0,filePending=0;int? semanticCurrent=null,semanticDocuments=null;
         string tree=UiText.Get(UiStrings.ProcessTreeNoSample),treeMemory=UiText.Get(UiStrings.PendingSample);int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;
         async Task ReadGpu()
         {
@@ -155,7 +156,7 @@ public partial class MainWindow
                 if(!gpuRead){gpuRead=true;_=ReadGpu();}
                 if(!await EnsureIndexReady())return;
                 retainedRepairCount=await Task.Run(store.RetainedRepairCount);
-                var names=await Task.Run(store.State);local=UiText.Get(UiStrings.LocalIndexNamesFiles,names.Names,names.ContentReady,names.Pending);
+                var names=await Task.Run(store.State);fileNames=names.Names;fileReady=names.ContentReady;filePending=names.Pending;local=UiText.Get(UiStrings.LocalIndexNamesFiles,names.Names,names.ContentReady,names.Pending);
                 var persistent=DiagnosticVectors;
                 if(persistent is null)stored=UiText.Get(UiStrings.EngineProfilePendingVerification);
                 else
@@ -165,9 +166,10 @@ public partial class MainWindow
                     if(semanticVerifiedProfile is {} profile&&semanticStoreKey==CurrentEngineOptions.Key)
                     {
                         var documents=await Task.Run(store.Documents);var current=await Task.Run(()=>persistent.CurrentPaths(documents,profile));
+                        semanticCurrent=current.Count;semanticDocuments=documents.Count;
                         stored+=UiText.Get(UiStrings.MeaningCurrentRecordedText,Percentage(current.Count,documents.Count),documents.Count-current.Count);
                     }
-                    else stored+=UiText.Get(UiStrings.CurrencyAgainstCurrentText);
+                    else{stored+=UiText.Get(UiStrings.CurrencyAgainstCurrentText);semanticCurrent=semanticDocuments=null;}
                 }
                 if(pid.HasValue)
                 {
@@ -199,6 +201,7 @@ public partial class MainWindow
             panel.SemanticState.Text=stored.Replace("Índice guardado: ","")+"\n"+((semanticBusy||semanticTotal>0)?SemanticPercentages()+"\n"+semanticStatus:checkingSemanticProfile?UiText.Get(UiStrings.VerifyingProfileNotGenerating):UiText.Get(UiStrings.NoSemanticIndexingProgress))+"\n"+AutomaticSummary();
             panel.MultimediaState.Text=NativeMediaSummary()+(nativeMediaWarning.Show() is {Length:>0} warning?"\n"+warning:"");
             panel.Availability.Text=UiText.Get(indexReady?UiStrings.StatusAvailable:UiStrings.StatusPreparing);
+            RefreshStatusTiles(panel,fileNames,fileReady,filePending,semanticCurrent,semanticDocuments,treePid==semanticWorker?.ProcessId?treeMemory:null);
             panel.EngineState.Text=UiText.Get(UiStrings.Engine)+((semanticWorker?.Options.Native??CurrentEngineOptions.Native)?"llama.cpp Q8 · experimental":"PyTorch FP32")+"\n"+(semanticWorker?.DeviceDescription??UiText.Get(UiStrings.NoActiveProcess))+UiText.Get(UiStrings.ModeLine)+UiText.Display(settings.SemanticMode,SemanticModes.Label)+UiText.Get(UiStrings.ProcessTreeRAMLine)+(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.Updating));
             panel.Timing.Text=(indexingBusy?UiText.Get(UiStrings.FileScan)+Scout.Core.Personalization.Duration(fileScanElapsed.Elapsed.TotalSeconds)+"\n":"")+(semanticBusy||semanticElapsed.ElapsedTicks>0?UiText.Get(UiStrings.SemanticSearch)+(semanticBusy?"":UiText.Get(UiStrings.LastTask))+": "+Scout.Core.Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds)+UiText.Get(UiStrings.TextRemainingLine)+(semanticBusy&&!semanticPaused&&!mediaProcessing&&secondsPerFragment>0?Scout.Core.Personalization.Duration(Math.Max(0,fragmentTotal-fragmentDone)*secondsPerFragment):semanticBusy?UiText.Get(UiStrings.Calculating):UiText.Get(UiStrings.NoActiveSemanticTask))+UiText.Get(UiStrings.SemanticSpeedLine)+(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2")+UiText.Get(UiStrings.FragmentsPerSecond):UiText.Get(UiStrings.NoSample)):UiText.Get(UiStrings.SemanticSearchNoTask));
             panel.ActionHint.Text=!settings.SemanticEnabled?UiText.Get(UiStrings.SearchMeaningDisabledPreferences):indexingBusy?UiText.Get(UiStrings.ConfirmedBatchesCanIndexed):checkingSemanticProfile?UiText.Get(UiStrings.VerifyingModelProfileNo):"";

@@ -1,0 +1,71 @@
+namespace Scout.Core;
+
+/// <summary>
+/// USN records describe a whole volume. Classify them against the selected roots so
+/// churn elsewhere on the volume (temp files, browser caches, updates) never forces a
+/// root reconciliation. Only records that may touch a root, or that cannot be placed
+/// at all, keep the conservative reconciliation path.
+/// </summary>
+public static class NtfsRecordScope
+{
+    public enum Kind {Unrelated,Relevant,RootAncestor,Unknown}
+    public readonly record struct Placement(Kind Kind,string? Present,string? Prior);
+    const uint Namespace=0x00011200;
+
+    /// <summary>Classifies a whole page; used where every record is resolved up front.</summary>
+    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve)
+    {
+        ArgumentNullException.ThrowIfNull(records);ArgumentNullException.ThrowIfNull(roots);ArgumentNullException.ThrowIfNull(resolve);
+        var cache=new Dictionary<ulong,string?>();
+        string? Resolve(ulong id){if(!cache.TryGetValue(id,out var path))cache[id]=path=resolve(id);return path;}
+        var result=new Placement[records.Count];
+        var outside=new HashSet<ulong>();var unknown=new List<int>();
+        for(int i=0;i<records.Count;i++)
+        {
+            var record=records[i];
+            string? present=Resolve(record.File),parent=Resolve(record.Parent);
+            string? prior=parent is null?null:Path.Combine(parent,record.Name);
+            var kind=Place(record,present,prior,roots);
+            result[i]=new(kind,present,prior);
+            if(kind==Kind.Unrelated)outside.Add(record.File);
+            else if(kind==Kind.Unknown)unknown.Add(i);
+        }
+        foreach(int i in Settle(unknown,index=>records[index],outside).Settled)
+            result[i]=result[i] with{Kind=Kind.Unrelated};
+        return result;
+    }
+
+    /// <summary>Places one record from its current path and its parent-derived path.</summary>
+    public static Kind Place(NtfsRecord record,string? present,string? prior,IReadOnlyList<string> roots)
+    {
+        if(present is null&&prior is null)return Kind.Unknown;
+        foreach(var candidate in new[]{present,prior})
+        {
+            if(candidate is null)continue;
+            if(roots.Any(root=>ContentAccessPolicy.IsWithin(candidate,root)))return Kind.Relevant;
+            if(roots.Any(root=>ContentAccessPolicy.IsWithin(root,candidate)))return Kind.RootAncestor;
+        }
+        // A namespace change whose previous location is unknown may have left a root.
+        if(prior is null&&(record.Reason&Namespace)!=0)return Kind.Unknown;
+        return Kind.Unrelated;
+    }
+
+    /// <summary>
+    /// A deleted folder tree is logged child-first, so its children cannot be placed
+    /// until the outermost folder's record shows it lived outside every root.
+    /// </summary>
+    public static (List<T> Settled,List<T> Unresolved) Settle<T>(IReadOnlyList<T> unknown,Func<T,NtfsRecord> record,HashSet<ulong> outside)
+    {
+        var pending=new List<T>(unknown);var settled=new List<T>();
+        for(bool changed=true;changed;)
+        {
+            changed=false;
+            for(int i=pending.Count-1;i>=0;i--)
+            {
+                var item=record(pending[i]);if(!outside.Contains(item.Parent))continue;
+                outside.Add(item.File);settled.Add(pending[i]);pending.RemoveAt(i);changed=true;
+            }
+        }
+        return (settled,pending);
+    }
+}

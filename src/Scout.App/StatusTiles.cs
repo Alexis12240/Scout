@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using Scout.Core;
+namespace Scout;
+
+/// <summary>Plain-language summary of the status page: one ring, one headline and
+/// one or two short lines per area. Technical counters stay in the expander.</summary>
+public partial class MainWindow
+{
+    static double Ratio(double done,double total)=>total>0?Math.Clamp(done/total,0,1):-1;
+    void RefreshStatusTiles(StatusView panel,long fileNames,long fileReady,long filePending,int? semanticCurrent,int? semanticDocuments,string? memory)
+    {
+        // Files: content checked for every cataloged name.
+        panel.FileTitle.Text=UiText.Get(UiStrings.StatusTileFilesTitle);
+        panel.FileRing.Fraction=fileNames>0?Ratio(fileReady,fileNames):-1;
+        panel.FileRing.IsDimmed=paused;
+        panel.FileHeadline.Text=UiText.Get(
+            fileNames<0?UiStrings.StatusTileChecking:
+            indexingBusy?UiStrings.StatusTileReviewingChanges:
+            applyingFileChanges?UiStrings.StatusTileApplyingChanges:
+            filePending>0?UiStrings.StatusTileReadingContents:UiStrings.StatusTileUpToDate);
+        var fileLines=new List<string>();
+        if(fileNames>=0)fileLines.Add(UiText.Get(UiStrings.StatusTileFilesRead,fileReady,fileNames));
+        if(indexingBusy&&fileProgressPercent is double scan)fileLines.Add(UiText.Get(UiStrings.StatusTileChangeCheck,scan));
+        panel.FileDetail.Text=string.Join("\n",fileLines);
+
+        // Meaning: documents whose saved vectors match the current text.
+        panel.SemanticTitle.Text=UiText.Get(UiStrings.StatusTileMeaningTitle);
+        var semanticLines=new List<string>();
+        if(!settings.SemanticEnabled)
+        {
+            panel.SemanticRing.Fraction=-1;panel.SemanticRing.IsDimmed=true;
+            panel.SemanticHeadline.Text=UiText.Get(UiStrings.StatusTileTurnedOff);
+            semanticLines.Add(UiText.Get(UiStrings.StatusTileTurnOnInPreferences));
+        }
+        else if(semanticDocuments is not int documents)
+        {
+            panel.SemanticRing.Fraction=-1;panel.SemanticRing.IsDimmed=false;
+            panel.SemanticHeadline.Text=UiText.Get(checkingSemanticProfile?UiStrings.StatusTileVerifyingEngine:semanticBusy?UiStrings.StatusTileProcessing:UiStrings.StatusTileNotChecked);
+            if(!checkingSemanticProfile&&!semanticBusy)semanticLines.Add(UiText.Get(UiStrings.StatusTileUseVerifyEngine));
+        }
+        else
+        {
+            int current=Math.Min(semanticCurrent??0,documents);
+            // A full ring while files are still unread would look finished; grey it.
+            panel.SemanticRing.Fraction=documents>0?Ratio(current,documents):-1;
+            panel.SemanticRing.IsDimmed=semanticPaused||(!semanticBusy&&current>=documents&&filePending>0);
+            panel.SemanticHeadline.Text=UiText.Get(
+                semanticBusy?(semanticPaused?UiStrings.StatusTilePaused:UiStrings.StatusTileProcessing):
+                current<documents?UiStrings.StatusTilePending:
+                filePending>0?UiStrings.StatusTileWaitingForText:UiStrings.StatusTileUpToDate);
+            semanticLines.Add(UiText.Get(UiStrings.StatusTileDocuments,current,documents));
+        }
+        // The model can only index text that has been read; say so instead of
+        // showing a full ring that looks finished.
+        if(settings.SemanticEnabled&&filePending>0)semanticLines.Add(UiText.Get(UiStrings.StatusTileFilesToRead,filePending));
+        panel.SemanticDetail.Text=string.Join("\n",semanticLines);
+
+        // Media: PDF pages and audio/video timeline coverage.
+        panel.MediaTitle.Text=UiText.Get(UiStrings.StatusTileMediaTitle);
+        var mediaLines=new List<string>();
+        if(!CurrentEngineOptions.Native||!settings.Media.NativeMultimodalEnabled)
+        {
+            panel.MediaRing.Fraction=-1;panel.MediaRing.IsDimmed=true;
+            panel.MediaHeadline.Text=UiText.Get(UiStrings.StatusTileTurnedOff);
+        }
+        else
+        {
+            double pages=Ratio(mediaPagesDone,mediaPagesTotal),timeline=Ratio(mediaSecondsDone,mediaSecondsTotal);
+            double fraction=pages>=0&&timeline>=0?(pages+timeline)/2:Math.Max(pages,timeline);
+            panel.MediaRing.Fraction=fraction;panel.MediaRing.IsDimmed=semanticPaused;
+            panel.MediaHeadline.Text=UiText.Get(
+                mediaProcessing?UiStrings.StatusTileProcessing:
+                mediaStoredFiles<0?UiStrings.StatusTileChecking:
+                fraction<0?UiStrings.StatusTileNoDataYet:
+                fraction<1?UiStrings.StatusTilePending:UiStrings.StatusTileUpToDate);
+            if(mediaStoredFiles>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileFilesSaved,mediaStoredFiles));
+            if(pages>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTilePdfPages,StatusRing.Percent(pages)));
+            if(timeline>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileAudioVideo,StatusRing.Percent(timeline)));
+        }
+        panel.MediaDetail.Text=string.Join("\n",mediaLines);
+
+        string device=semanticWorker?.DeviceDescription is {Length:>0} description?description:UiText.Get(UiStrings.NoActiveProcess);
+        panel.EngineLine.Text=UiText.Get(UiStrings.StatusTileEngine,device,UiText.Display(settings.SemanticMode,SemanticModes.Label))+
+            (memory is null?"":UiText.Get(UiStrings.StatusTileMemory,memory.Split(" (")[0]));
+    }
+}

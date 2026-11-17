@@ -245,20 +245,36 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
             bool reconcile=false;
             pipe.RunAsClient(()=>
             {
-                foreach(var record in page.Records)
+                if(!journalRead)
                 {
-                    token.ThrowIfCancellationRequested();
-                    if(ResolveImpersonated(record.File) is not null)
+                    foreach(var record in page.Records)
                     {
-                        kept.Add(record);
-                        continue;
+                        token.ThrowIfCancellationRequested();
+                        if(ResolveImpersonated(record.File) is not null)
+                            kept.Add(record);
                     }
-                    if(!journalRead)
-                        continue;
-                    if(ResolveImpersonated(record.Parent) is not null)
-                        kept.Add(record);
-                    else if((record.Reason&ReconcileReasons)!=0)
-                        reconcile=true;
+                    return;
+                }
+                // Placement resolves with the caller's own access; only in-scope records
+                // leave the broker. Volume-wide churn outside the roots is dropped instead
+                // of forcing every root into a full reconciliation.
+                var placements=NtfsRecordScope.Classify(page.Records,roots,id=>{token.ThrowIfCancellationRequested();return volume.Resolve(id);});
+                for(int index=0;index<page.Records.Count;index++)
+                {
+                    var record=page.Records[index];
+                    switch(placements[index].Kind)
+                    {
+                        case NtfsRecordScope.Kind.Relevant:
+                            kept.Add(record);
+                            break;
+                        case NtfsRecordScope.Kind.RootAncestor:
+                            reconcile=true;
+                            break;
+                        case NtfsRecordScope.Kind.Unknown:
+                            if((record.Reason&ReconcileReasons)!=0)
+                                reconcile=true;
+                            break;
+                    }
                 }
             });
             return page with{Records=kept,Reconcile=reconcile};

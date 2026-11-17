@@ -14,6 +14,7 @@ public partial class MainWindow
     DateTime nativeMediaSummaryAt=DateTime.MinValue;
     StatusText nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
     bool nativeMediaSummarySampling;
+    long mediaStoredFiles=-1;double mediaPagesDone,mediaPagesTotal,mediaSecondsDone,mediaSecondsTotal;
     int mediaCurrent,mediaEmpty;
     string nativeMediaWarningPath="";
     double mediaEmbedMilliseconds;
@@ -29,6 +30,7 @@ public partial class MainWindow
                 string? textProfile=semanticVerifiedProfile;var options=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;var engine=CurrentEngineOptions;
                 var snapshot=await Task.Run(()=>{var tools=FindMediaTools(engine);var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
                 var s=snapshot.State;var p=snapshot.Pages;var t=snapshot.Timeline;
+                mediaStoredFiles=s.Documents;mediaPagesDone=p.Completed;mediaPagesTotal=p.Total;mediaSecondsDone=t.Completed;mediaSecondsTotal=t.Duration;
                 nativeMediaStoredSummary=UiText.Get(UiStrings.SavedMediaFilesVisual,s.Documents,s.Units,s.Partial)+
                     (p.Total>0?UiText.Get(UiStrings.VisualSemanticPDFPages,CoveragePercent(p.Completed,p.Total),p.Completed,p.Total,p.Pending):"")+
                     (t.Duration>0?UiText.Get(UiStrings.AudioVideoTimeline,CoveragePercent(t.Completed,t.Duration),t.Completed,t.Duration,t.Pending):"");

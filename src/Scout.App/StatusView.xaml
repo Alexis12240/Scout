@@ -1,8 +1,11 @@
-<UserControl x:Class="Scout.StatusView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="{DynamicResource Ink}" FontFamily="{DynamicResource UiFont}">
+<UserControl x:Class="Scout.StatusView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Scout" Foreground="{DynamicResource Ink}" FontFamily="{DynamicResource UiFont}">
  <UserControl.Resources>
   <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
   <Style x:Key="Label" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="11"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
   <Style x:Key="Value" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/></Style>
+  <Style x:Key="TileTitle" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="11"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,10,0,2"/></Style>
+  <Style x:Key="TileHeadline" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style x:Key="TileDetail" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,4,0,0"/></Style>
  </UserControl.Resources>
  <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <ScrollViewer x:Name="StatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
@@ -11,15 +14,38 @@
     <TextBlock x:Name="Phase" FontSize="19" Margin="0,4,0,10" TextWrapping="Wrap"/>
     <ProgressBar x:Name="Progress" Height="3" Minimum="0" Maximum="100" Margin="0,0,0,14"/>
     <TextBlock x:Name="Issue" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
-    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.76}" Style="{StaticResource Label}"/><TextBlock x:Name="FileState" Style="{StaticResource Value}"/></StackPanel></Border>
-    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.TextSemantic}" Style="{StaticResource Label}"/><TextBlock x:Name="SemanticState" Style="{StaticResource Value}"/></StackPanel></Border>
-    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.Multimedia}" Style="{StaticResource Label}"/><TextBlock x:Name="MultimediaState" Style="{StaticResource Value}"/></StackPanel></Border>
-    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <Border Style="{StaticResource Card}" Margin="0,0,5,10"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.78}" Style="{StaticResource Label}"/><TextBlock x:Name="EngineState" Style="{StaticResource Value}"/></StackPanel></Border>
-     <Border Grid.Column="1" Style="{StaticResource Card}" Margin="5,0,0,10"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.79}" Style="{StaticResource Label}"/><TextBlock x:Name="Timing" Style="{StaticResource Value}"/></StackPanel></Border>
-    </Grid>
+    <UniformGrid Columns="3" Margin="-5,0,-5,0">
+     <Border Style="{StaticResource Card}" Margin="5,0,5,10"><StackPanel>
+      <local:StatusRing x:Name="FileRing"/>
+      <TextBlock x:Name="FileTitle" Style="{StaticResource TileTitle}"/>
+      <TextBlock x:Name="FileHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="FileDetail" Style="{StaticResource TileDetail}"/>
+     </StackPanel></Border>
+     <Border Style="{StaticResource Card}" Margin="5,0,5,10"><StackPanel>
+      <local:StatusRing x:Name="SemanticRing"/>
+      <TextBlock x:Name="SemanticTitle" Style="{StaticResource TileTitle}"/>
+      <TextBlock x:Name="SemanticHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="SemanticDetail" Style="{StaticResource TileDetail}"/>
+     </StackPanel></Border>
+     <Border Style="{StaticResource Card}" Margin="5,0,5,10"><StackPanel>
+      <local:StatusRing x:Name="MediaRing"/>
+      <TextBlock x:Name="MediaTitle" Style="{StaticResource TileTitle}"/>
+      <TextBlock x:Name="MediaHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="MediaDetail" Style="{StaticResource TileDetail}"/>
+     </StackPanel></Border>
+    </UniformGrid>
+    <TextBlock x:Name="EngineLine" Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="2,2,0,10"/>
     <Expander x:Name="TechnicalDetails" Header="{DynamicResource Ui.Surface.80}" Margin="0,4,0,8" Foreground="{DynamicResource Ink}" IsExpanded="False">
-     <TextBox x:Name="Technical" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="260" FontSize="11" Background="Transparent" Margin="0,10,0,0" AutomationProperties.Name="{DynamicResource Ui.Surface.81}"/>
+     <StackPanel Margin="0,10,0,0">
+      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.76}" Style="{StaticResource Label}"/><TextBlock x:Name="FileState" Style="{StaticResource Value}"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.TextSemantic}" Style="{StaticResource Label}"/><TextBlock x:Name="SemanticState" Style="{StaticResource Value}"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.Multimedia}" Style="{StaticResource Label}"/><TextBlock x:Name="MultimediaState" Style="{StaticResource Value}"/></StackPanel></Border>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <Border Style="{StaticResource Card}" Margin="0,0,5,10"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.78}" Style="{StaticResource Label}"/><TextBlock x:Name="EngineState" Style="{StaticResource Value}"/></StackPanel></Border>
+       <Border Grid.Column="1" Style="{StaticResource Card}" Margin="5,0,0,10"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.79}" Style="{StaticResource Label}"/><TextBlock x:Name="Timing" Style="{StaticResource Value}"/></StackPanel></Border>
+      </Grid>
+      <TextBox x:Name="Technical" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="260" FontSize="11" Background="Transparent" AutomationProperties.Name="{DynamicResource Ui.Surface.81}"/>
+     </StackPanel>
     </Expander>
    </StackPanel>
   </ScrollViewer>
