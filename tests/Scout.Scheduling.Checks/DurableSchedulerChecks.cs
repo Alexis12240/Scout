@@ -163,8 +163,109 @@ static class DurableSchedulerChecks
             check(revisionRejected && !first.Completed(priorNode) && first.ClaimScheduled(priorNode, roomy) is null
                 && first.ClaimScheduled(nextNode, roomy) is not null,
                 "obsolete epoch cannot publish or be reclaimed while the new epoch remains independently admissible");
+
+            using (var db = new SqliteConnection("Data Source=" + path))
+            {
+                db.Open();
+                using var indexCheck = db.CreateCommand();
+                indexCheck.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='work_edge_dependency'";
+                check(Convert.ToInt64(indexCheck.ExecuteScalar()) == 1, "work_edge dependency index exists for recursive invalidation");
+            }
+
+            string multiSource = "multi-part-doc";
+            graph.Bind(multiSource, new(multiSource + ".txt", multiSource, "root", 1, 1), "profile");
+            string multiNode = graph.Enqueue(multiSource, "embedding");
+            graph.Schedule(multiNode, new("text/embedding", 10));
+            long initialQueuedAt = graph.ReadyWork(roomy).Single(w => w.Id == multiNode).QueuedAt;
+            time.Advance(TimeSpan.FromMinutes(10));
+            var dispatcher = new DurableWorkDispatcher(graph);
+            dispatcher.Register(multiSource, WorkDispatchRoute.Text);
+            var multiClaim = graph.ClaimScheduled(multiNode, roomy)!;
+            graph.Yield(multiClaim, "quantum", TimeSpan.Zero);
+            dispatcher.Yield(multiSource);
+            string freshSource = "fresh-doc";
+            graph.Bind(freshSource, new(freshSource + ".txt", freshSource, "root", 1, 1), "profile");
+            string freshNode = graph.Enqueue(freshSource, "embedding");
+            graph.Schedule(freshNode, new("text/embedding", 10));
+            dispatcher.Register(freshSource, WorkDispatchRoute.Text);
+            long afterYieldQueuedAt = graph.ReadyWork(roomy).Single(w => w.Id == multiNode).QueuedAt;
+            check(afterYieldQueuedAt == initialQueuedAt && dispatcher.NextForDispatch(roomy)?.Work.Id == multiNode,
+                "cooperative yield rotation preserves queued_at so aged multi-part documents do not starve");
+
+            string coopSource = "coop-many";
+            string coopNode = graph.Enqueue(coopSource, "embedding");
+            for (int i = 0; i < 10; i++)
+            {
+                var coopClaim = graph.ClaimScheduled(coopNode, roomy);
+                check(coopClaim is not null, $"cooperative zero-delay yield #{i + 1} stays claimable");
+                graph.Yield(coopClaim!, "cooperative", TimeSpan.Zero);
+            }
+            graph.Complete(graph.ClaimScheduled(coopNode, roomy)!, "done", () => true);
+
+            string poisonSource = "poison-node";
+            string poisonNode = graph.Enqueue(poisonSource, "embedding");
+            for (int i = 0; i < 8; i++)
+            {
+                var poisonClaim = graph.ClaimScheduled(poisonNode, roomy);
+                check(poisonClaim is not null, $"failing node claim attempt #{i + 1} admitted up to limit");
+                graph.Yield(poisonClaim!, "persistent-failure", TimeSpan.FromSeconds(1));
+                time.Advance(TimeSpan.FromSeconds(2));
+            }
+            check(graph.ClaimScheduled(poisonNode, roomy) is null && graph.ReadyWork(roomy).All(w => w.Id != poisonNode),
+                "repeated failed attempts move node to dead_letter instead of retrying forever");
+            using (var db = new SqliteConnection("Data Source=" + path))
+            {
+                db.Open();
+                using var stateCheck = db.CreateCommand();
+                stateCheck.CommandText = "SELECT state,attempts FROM work_node WHERE id=$id";
+                stateCheck.Parameters.AddWithValue("$id", poisonNode);
+                using var r = stateCheck.ExecuteReader();
+                r.Read();
+                check(r.GetString(0) == "dead_letter" && r.GetInt32(1) == 8, "dead_letter state and attempt count are persisted");
+            }
+
+            string busyNode = graph.Enqueue("busy-heartbeat", "embedding");
+            var busyLease = graph.ClaimScheduled(busyNode, roomy)!;
+            var busyClock = new BusyTimerClock();
+            await using (var hb = new WorkLeaseHeartbeat(graph, busyLease, clock: busyClock))
+            {
+                using (var blocker = new SqliteConnection("Data Source=" + path))
+                {
+                    blocker.Open();
+                    using var begin = blocker.CreateCommand();
+                    begin.CommandText = "BEGIN IMMEDIATE";
+                    begin.ExecuteNonQuery();
+                    busyClock.Tick();
+                    begin.CommandText = "ROLLBACK";
+                    begin.ExecuteNonQuery();
+                }
+                check(!hb.Token.IsCancellationRequested, "WorkLeaseHeartbeat tolerates transient SQLITE_BUSY without cancelling a 10-minute lease");
+                busyClock.Tick();
+                hb.Complete("after-busy", () => true);
+                check(graph.Completed(busyNode), "WorkLeaseHeartbeat completes cleanly after transient SQLITE_BUSY clears");
+            }
         }
         finally { SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
+    }
+
+    sealed class BusyTimerClock : TimeProvider
+    {
+        readonly List<Timer> timers = [];
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var t = new Timer(callback, state);
+            timers.Add(t);
+            return t;
+        }
+        public void Tick() { foreach (var t in timers.ToArray()) t.Fire(); }
+        sealed class Timer(TimerCallback callback, object? state) : ITimer
+        {
+            bool disposed;
+            public void Fire() { if (!disposed) callback(state); }
+            public bool Change(TimeSpan dueTime, TimeSpan period) => !disposed;
+            public void Dispose() => disposed = true;
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
     }
 
     sealed class SchedulerTime : TimeProvider

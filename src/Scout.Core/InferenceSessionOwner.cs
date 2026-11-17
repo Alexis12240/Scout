@@ -24,8 +24,8 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
     TSession? current;
     string? currentKey;
     Task retirement=Task.CompletedTask;
-    bool closing;
-    int waiting;
+    bool closing, closeFinished, transitionDisposed;
+    int waiting, transitionUsers;
     long created,retired,failed;
     Task? close;
     public InferenceSessionOwner(Func<TOptions,TSession> create,Func<TOptions,string> key,int capacity=32,TimeProvider? clock=null,CoordinatorHealthSupervisor? health=null)
@@ -38,6 +38,20 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
     public TSession? Current {get{lock(state)return current;}}
     public InferenceSessionOwnerSnapshot Snapshot {get{lock(state)return new(current is not null,closing,waiting,created,retired,failed){Retiring=!retirement.IsCompleted,LastFailureClass=failureClass};}}
     public Task Retirement {get{lock(state)return retirement;}}
+    void TryDisposeTransition()
+    {
+        bool dispose = false;
+        lock (state)
+        {
+            if (closing && closeFinished && transitionUsers == 0 && !transitionDisposed)
+            {
+                transitionDisposed = true;
+                dispose = true;
+            }
+        }
+        if (dispose)
+            transition.Dispose();
+    }
     public async Task<TSession> GetAsync(TOptions options,CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();var requested=key(options);
@@ -46,6 +60,7 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
             ObjectDisposedException.ThrowIf(closing,this);
             if(waiting>=capacity)throw new InvalidOperationException("La cola de sesiones del modelo está llena.");
             waiting++;
+            transitionUsers++;
         }
         bool entered=false;
         try
@@ -54,6 +69,8 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
             lock(state)ObjectDisposedException.ThrowIf(closing,this);
             TSession? previous;lock(state)previous=currentKey==requested?null:current;
             if(previous is not null)await RetireCurrentAsync().ConfigureAwait(false);
+            // Preserve a failed retirement fence so unknown native teardown never
+            // allows silent model replacement (see SessionOwnerChecks / InferenceChecks).
             await Retirement.WaitAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             lock(state)
@@ -72,7 +89,17 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
                 return current;
             }
         }
-        finally{lock(state)waiting--;if(entered)transition.Release();}
+        finally
+        {
+            if (entered)
+                transition.Release();
+            lock (state)
+            {
+                waiting--;
+                transitionUsers--;
+            }
+            TryDisposeTransition();
+        }
     }
     async Task RetireCurrentAsync()
     {
@@ -90,25 +117,65 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
     }
     public async Task RetireAsync()
     {
-        await transition.WaitAsync().ConfigureAwait(false);
-        try{await RetireCurrentAsync().ConfigureAwait(false);}
-        finally{transition.Release();}
+        lock (state)
+        {
+            if (transitionDisposed)
+            {
+                return;
+            }
+            transitionUsers++;
+        }
+        bool entered = false;
+        try
+        {
+            await transition.WaitAsync().ConfigureAwait(false);
+            entered = true;
+            await RetireCurrentAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (entered)
+                transition.Release();
+            lock (state)
+                transitionUsers--;
+            TryDisposeTransition();
+        }
     }
     public async Task<bool> RetireIfIdleAsync(InferenceSessionActivity activity,Func<TSession,bool> busy)
     {
         ArgumentNullException.ThrowIfNull(busy);
-        TSession? expected;long acquisition;lock(state){if(closing)return false;expected=current;acquisition=lastAcquired;}
+        TSession? expected;long acquisition;
+        lock(state)
+        {
+            if(closing||transitionDisposed)return false;
+            expected=current;acquisition=lastAcquired;
+        }
         if(expected is null||activity.Querying||activity.Indexing&&!activity.Paused
             ||activity.Idle<=TimeSpan.FromSeconds(activity.Paused?30:60))return false;
-        await transition.WaitAsync().ConfigureAwait(false);
+        lock (state)
+        {
+            if (closing || transitionDisposed || !ReferenceEquals(current, expected) || acquisition != lastAcquired)
+                return false;
+            transitionUsers++;
+        }
+        bool entered = false;
         try
         {
+            await transition.WaitAsync().ConfigureAwait(false);
+            entered = true;
             lock(state)if(closing||!ReferenceEquals(current,expected)||acquisition!=lastAcquired
                 ||clock.GetElapsedTime(lastAcquired)<=TimeSpan.FromSeconds(activity.Paused?30:60))return false;
             if(busy(expected))return false;
             await RetireCurrentAsync().ConfigureAwait(false);return true;
         }
-        finally{transition.Release();}
+        finally
+        {
+            if (entered)
+                transition.Release();
+            lock (state)
+                transitionUsers--;
+            TryDisposeTransition();
+        }
     }
     public Task CloseAsync()
     {
@@ -123,8 +190,21 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
     }
     async Task FinishCloseAsync(TaskCompletionSource completion)
     {
-        try{await RetireAsync().ConfigureAwait(false);completion.TrySetResult();}
-        catch(Exception error){completion.TrySetException(error);}
+        try
+        {
+            await RetireAsync().ConfigureAwait(false);
+            completion.TrySetResult();
+        }
+        catch(Exception error)
+        {
+            completion.TrySetException(error);
+        }
+        finally
+        {
+            lock (state)
+                closeFinished = true;
+            TryDisposeTransition();
+        }
     }
     public ValueTask DisposeAsync()=>new(CloseAsync());
 }

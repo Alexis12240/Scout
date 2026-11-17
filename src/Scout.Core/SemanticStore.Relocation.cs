@@ -104,7 +104,7 @@ public sealed partial class SemanticStore
         if(!index.IsMoveCurrent(move,doc)){retry=true;return 0;}
         var body=index.DocumentBodySnapshot(doc);if(body is null){retry=true;return 0;}
         if(body.Length>ContentReader.MaxTextChars)return 0;
-        var expected=SemanticMath.Chunks(body);if(expected.Count==0)return 0;
+        var expected=SemanticDocumentProcessor.SelectChunks(doc.Path,profile,body);if(expected.Count==0)return 0;
         int ordinal=0;
         using(var c=Command("SELECT ordinal,text,vector FROM semantic_chunks WHERE path=$old ORDER BY ordinal"))
         using(var r=c.ExecuteReader())

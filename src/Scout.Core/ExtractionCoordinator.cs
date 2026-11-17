@@ -95,45 +95,87 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                 }
                 else
                 {
-                heartbeat=new(graph,claim,linked.Token);
-                var workToken=heartbeat.Token;
-                // Parser payload prediction, not a claim of observed physical RAM.
-                // Oversize sources only produce a bounded coverage record.
-                long payload = doc.Bytes > ContentReader.MaxFileBytes ? 1024 * 1024
-                    : checked(Math.Max(0, doc.Bytes) * 4 + 4L * 1024 * 1024);
-                using var admission = await supervisor.AcquireAsync(BackendWorkKind.Extraction,
-                    new(MemoryBytes: payload, ReadBytes: 64 * 1024, WriteBytes: 64 * 1024), workToken).ConfigureAwait(false);
-                try
-                {
-                    using var source = store.OpenExtractionSource(request.Revision, out var denied);
-                    if (source is null) result = new(denied ? ExtractionCommitState.AccessDenied : ExtractionCommitState.RevisionChanged);
-                    else
+                    heartbeat = new(graph, claim, linked.Token);
+                    var workToken = heartbeat.Token;
+                    // Parser payload prediction, not a claim of observed physical RAM.
+                    // Oversize sources only produce a bounded coverage record.
+                    long payload = doc.Bytes > ContentReader.MaxFileBytes ? 1024 * 1024
+                        : checked(Math.Max(0, doc.Bytes) * 4 + 4L * 1024 * 1024);
+                    long readBytes = Math.Clamp(doc.Bytes, 0, ContentReader.MaxFileBytes);
+                    long writeBytes = 0;
+                    bool admitted = false;
+                    var execution = System.Diagnostics.Stopwatch.StartNew();
+                    try
                     {
-                        governor.PaceIo(Math.Min(doc.Bytes, ContentReader.MaxFileBytes), false, workToken);
-                        var content = reader.Read(doc.Path, workToken);
-                        workToken.ThrowIfCancellationRequested();
-                        // Strong hashing remains explicit and bounded. Its own store
-                        // publication can invalidate the epoch; the final body CAS
-                        // then defers this extraction to the newly captured revision.
-                        if (!string.IsNullOrWhiteSpace(content.Text))
-                            await store.VerifyContentAsync(doc.Path, "local-user", ContentReader.MaxFileBytes, workToken).ConfigureAwait(false);
-                        using var prepared = PreparedExtraction.Create(request.Revision, content, source);
-                        governor.PaceIo(System.Text.Encoding.UTF8.GetByteCount(content.Text), true, workToken);
-                        result = await persistence.CommitAsync(prepared, workToken).ConfigureAwait(false);
+                        using var admission = await supervisor.AcquireAsync(BackendWorkKind.Extraction,
+                            new(MemoryBytes: payload, ReadBytes: 64 * 1024, WriteBytes: 64 * 1024), workToken).ConfigureAwait(false);
+                        admitted = true;
+                        try
+                        {
+                            using var source = store.OpenExtractionSource(request.Revision, out var denied);
+                            if (source is null)
+                                result = new(denied ? ExtractionCommitState.AccessDenied : ExtractionCommitState.RevisionChanged);
+                            else
+                            {
+                                await governor.PaceIoAsync(readBytes, false, workToken).ConfigureAwait(false);
+                                var content = reader.Read(doc.Path, workToken);
+                                workToken.ThrowIfCancellationRequested();
+                                // Strong hashing remains explicit and bounded. Its own store
+                                // publication can invalidate the epoch; the final body CAS
+                                // then defers this extraction to the newly captured revision.
+                                if (!string.IsNullOrWhiteSpace(content.Text))
+                                    await store.VerifyContentAsync(doc.Path, "local-user", ContentReader.MaxFileBytes, workToken).ConfigureAwait(false);
+                                using var prepared = PreparedExtraction.Create(request.Revision, content, source);
+                                writeBytes = System.Text.Encoding.UTF8.GetByteCount(content.Text);
+                                await governor.PaceIoAsync(writeBytes, true, workToken).ConfigureAwait(false);
+                                result = await persistence.CommitAsync(prepared, workToken).ConfigureAwait(false);
+                            }
+                        }
+                        catch (Exception error) { admission.Fail(error); throw; }
                     }
-                }
-                catch (Exception error) { admission.Fail(error); throw; }
-                heartbeat.Check();
-                if(result?.State==ExtractionCommitState.Published)
-                {
-                    heartbeat.Complete("body-fts-manifest-committed",()=>store.IsMediaCurrent(doc));claim=null;
-                    plan.Reconcile(workToken);
-                }
-                else if(result?.State==ExtractionCommitState.RetainedRepair)
-                {
-                    // A retained repair does not certify the new extractor output.
-                    graph.Yield(claim!,"retained-repair",TimeSpan.FromMinutes(30));claim=null;
-                }
+                    catch (OperationCanceledException error) when (!admitted && !linked.IsCancellationRequested && supervisor.Snapshot.Closing)
+                    {
+                        failure = error;
+                        wasCancelled = true;
+                        continue;
+                    }
+                    heartbeat.Check();
+                    if (result?.State == ExtractionCommitState.Published)
+                    {
+                        heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(doc));
+                        claim = null;
+                        plan.Reconcile(workToken);
+                        graph.RecordCost("extraction.body", new(execution.Elapsed.TotalMilliseconds, MemoryBytes: payload, ReadBytes: readBytes, WriteBytes: writeBytes));
+                    }
+                    else if (result?.State == ExtractionCommitState.AlreadyCurrent)
+                    {
+                        heartbeat.Complete("body-already-current", () => store.IsMediaCurrent(doc));
+                        claim = null;
+                        plan.Reconcile(workToken);
+                    }
+                    else if (result?.State == ExtractionCommitState.RevisionChanged)
+                    {
+                        claim = null;
+                        try { heartbeat.Complete("revision-changed", () => false); }
+                        catch (SemanticSourceChangedException) { }
+                    }
+                    else if (result?.State == ExtractionCommitState.RetainedRepair)
+                    {
+                        // A retained repair does not certify the new extractor output.
+                        graph.Yield(claim!, "retained-repair", TimeSpan.FromMinutes(30));
+                        claim = null;
+                    }
+                    else if (result?.State is ExtractionCommitState.AccessDenied or ExtractionCommitState.RepairFailed)
+                    {
+                        string reason = result.State == ExtractionCommitState.AccessDenied ? "access-denied" : "repair-failed";
+                        graph.Yield(claim!, reason, TimeSpan.FromMinutes(30));
+                        claim = null;
+                    }
+                    else if (result?.State == ExtractionCommitState.Deferred)
+                    {
+                        graph.Yield(claim!, "extraction-deferred", TimeSpan.FromSeconds(5));
+                        claim = null;
+                    }
                 }
 
             }

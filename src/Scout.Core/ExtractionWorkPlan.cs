@@ -15,11 +15,13 @@ internal sealed class ExtractionWorkPlan
     {
         this.graph=graph;this.store=store;this.revision=revision;
         string profile="extraction-v1|"+JsonSerializer.Serialize(new object[]{revision.RequestedVersion,revision.FileId,revision.RevisionId});
-        Source=DurableWorkGraph.Source(revision.Document,profile);graph.Bind(Source,revision.Document,profile);
-        var observed=graph.Enqueue(Source,"observe");var extracted=graph.Enqueue(Source,"extract",observed);var published=graph.Enqueue(Source,"publish",extracted);
-        graph.Schedule(observed,new("catalog.observation",10,new(MemoryBytes:4096)));
-        graph.Schedule(extracted,new("extraction.body",10,new(MemoryBytes:4*1024*1024,ReadBytes:65536,WriteBytes:65536)));
-        graph.Schedule(published,new("extraction.publication",100,new(MemoryBytes:4096)));
+        Source=DurableWorkGraph.Source(revision.Document,profile);
+        graph.RegisterPlan(Source,revision.Document,profile,
+        [
+            ("observe",[],new("catalog.observation",10,new(MemoryBytes:4096))),
+            ("extract",[Source+"/observe"],new("extraction.body",10,new(MemoryBytes:4*1024*1024,ReadBytes:65536,WriteBytes:65536))),
+            ("publish",[Source+"/extract"],new("extraction.publication",100,new(MemoryBytes:4096)))
+        ]);
     }
     bool Current()=>store.IsMediaCurrent(revision.Document);
     internal void RefreshMaterialization()

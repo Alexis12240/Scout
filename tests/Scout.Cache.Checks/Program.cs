@@ -97,6 +97,17 @@ try
     Check(Scalar(path,"SELECT clock FROM semantic_embedding_cache_state")>clockBeforeTouch,"Explicit touch opt-in flushes deferred LRU access records");
     Check(Scalar(path,"SELECT count(*) FROM semantic_documents WHERE path='original' AND title='intacto'")==1&&Scalar(path,"SELECT count(*) FROM semantic_pending WHERE path='original' AND ordinal=7")==1,"Document and pending tables remain untouched");
     Check(cache.Hits>0&&cache.Misses>0&&cache.Writes>0,"Cache metrics report committed activity");
+    string walPath=Path.Combine(root,"fresh-wal.sqlite");
+    var walCache=new SemanticEmbeddingCache(walPath);
+    using(var db=Open(walPath))
+    {
+        using var c=db.CreateCommand();c.CommandText="PRAGMA journal_mode;";
+        Check(string.Equals(c.ExecuteScalar() as string,"wal",StringComparison.OrdinalIgnoreCase),"Fresh SemanticEmbeddingCache enables WAL mode");
+    }
+    walCache.Put("p",2,new[]{"same"},new[]{new[]{1f,0f}},none);
+    long writesBeforeHitPut=walCache.Writes;
+    walCache.Put("p",2,new[]{"same"},new[]{new[]{1f,0f}},none);
+    Check(walCache.Writes==writesBeforeHitPut,"Put skips rewriting identical BLOB pages for already-cached entries");
     Console.WriteLine($"{passed} cache checks passed; isolated SQLite only, no Scout data or GPU.");
 }
 finally

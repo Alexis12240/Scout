@@ -69,10 +69,12 @@ public sealed class DurableWorkDispatcher
     {
         lock (gate)
         {
-            bool Available(ScheduledWork candidate) => candidate.Binding is not null
-                && routes.ContainsKey(candidate.Source) && !deferred.Contains(candidate.Source);
-            IReadOnlyList<ScheduledWork> Read(Func<ScheduledWork,bool> predicate)=>ordering?graph.DispatchCandidates(budget,predicate,1,token):graph.ReadyWork(budget,predicate,1,token);
-            var work = Read(Available).FirstOrDefault();
+            bool AvailableSource(string source, bool hasBinding) => hasBinding
+                && routes.ContainsKey(source) && !deferred.Contains(source);
+            IReadOnlyList<ScheduledWork> Read(Func<string, int, bool, bool> prefilter) => ordering
+                ? graph.DispatchCandidates(budget, prefilter, null, 1, token)
+                : graph.ReadyWork(budget, prefilter, null, 1, token);
+            var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
             if (work is not null && graph.DispatchLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
             {
                 // At most two attempted units from one route when another route has
@@ -80,8 +82,8 @@ public sealed class DurableWorkDispatcher
                 // bounds cross-route aging preference; aging still orders each lane.
                 // A lower-priority or unaffordable alternative never displaces it.
                 int priority = work.Priority;
-                work = Read(candidate => Available(candidate)
-                    && routes[candidate.Source] != lane.Route && candidate.Priority >= priority).FirstOrDefault() ?? work;
+                work = Read((source, candidatePriority, hasBinding) => AvailableSource(source, hasBinding)
+                    && routes[source] != lane.Route && candidatePriority >= priority).FirstOrDefault() ?? work;
             }
             return work is null ? null : new(work, routes[work.Source]);
         }

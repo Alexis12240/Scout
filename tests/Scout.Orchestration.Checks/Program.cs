@@ -143,9 +143,49 @@ using (var root = new BackendOrchestrator(capacity: 1, governor: delayedGovernor
 var portableBudget = new ResourceGovernor().WorkBudget;
 Check(portableBudget.MemoryBytes > 0 && portableBudget.MaxConcurrent >= 1 && portableBudget.VramBytes == long.MaxValue,
     "unknown platform uses nonzero conservative payload quota without inventing observed VRAM");
+using (var root = new BackendOrchestrator(governor: Governor(() => new(2, 1000, 1000, 1000, 1000))))
+{
+    using var catalog = await root.AcquireAsync(BackendWorkKind.Catalog);
+    using var discovery = await root.AcquireAsync(BackendWorkKind.Discovery);
+    using var extraction = await root.AcquireAsync(BackendWorkKind.Extraction);
+    var backgroundText = root.AcquireAsync(BackendWorkKind.Text);
+    using var query = await root.AcquireAsync(BackendWorkKind.Query).WaitAsync(TimeSpan.FromSeconds(2));
+    Check(root.Snapshot.Active == 4 && !backgroundText.IsCompleted,
+        "interactive query is admitted even when catalog, discovery and extraction occupy three active lanes");
+    query.Dispose();
+    extraction.Dispose();
+    using (await Admit(backgroundText)) { }
+}
+using (var root = new BackendOrchestrator(governor: Governor(() => new(1, 1000, 1000, 1000, 1000))))
+{
+    var health = new CoordinatorHealthSupervisor();
+    var runtime = new SyntheticDrainRuntime();
+    using var active = await root.AcquireAsync(BackendWorkKind.Text);
+    await using var inference = new InferenceCoordinator(runtime, 2, supervisor: root, health: health);
+    var queued = inference.TextAsync(["queued during orchestrator drain"], InferenceTextKind.Query);
+    while (root.Snapshot.Waiting == 0)
+        await Task.Delay(5);
+    var drain = root.DrainAsync();
+    await Reject<OperationCanceledException>(async () => await queued, "orchestrator drain cancels waiting inference request");
+    var snap = inference.Snapshot;
+    Check(snap.Cancelled == 1 && snap.Failed == 0 && snap.LastFailureClass is null,
+        "orchestrator shutdown cancellation is counted as cancelled, not degraded failure");
+    Check(health.Snapshot.Components.All(c => c.State == ComponentHealthState.Unobserved),
+        "orchestrator drain before runtime entry does not mark inference health degraded");
+    active.Dispose();
+    await drain.WaitAsync(TimeSpan.FromSeconds(3));
+}
 await DeadlineChecks.Run(Check);
 await DispatcherLifecycleChecks.Run(Check);
 Console.WriteLine($"{checks} orchestration checks passed");
+
+sealed class SyntheticDrainRuntime : IInferenceRuntime
+{
+    public Task<InferenceProfile> ProfileAsync(CancellationToken token) => Task.FromResult(new InferenceProfile("synthetic", 2));
+    public Task<float[][]> TextAsync(string[] texts, InferenceTextKind kind, CancellationToken token) => Task.FromResult(texts.Select(_ => new float[] { 1, 0 }).ToArray());
+    public Task<InferenceMediaBatch> MediaAsync(byte[] bytes, InferenceMediaKind kind, CancellationToken token) => throw new NotSupportedException();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
 
 sealed class FixtureTime : TimeProvider
 {

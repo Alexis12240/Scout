@@ -28,6 +28,7 @@ public sealed class TextUnitExecutor(IndexStore store,SemanticDocumentProcessor 
         }
         catch(OperationCanceledException)when(token.IsCancellationRequested){throw;}
         catch(MediaResourceBudgetException){throw;}
+        catch(BackendResourceBudgetException){return new(new(WorkUnitState.Deferred),null,readMs);}
         catch(SemanticSourceChangedException){return new(new(WorkUnitState.Changed),null,readMs);}
         catch(Exception error)when(error is IOException or InvalidDataException or InvalidOperationException or TimeoutException or System.Net.Http.HttpRequestException or OperationCanceledException)
         {return new(new(WorkUnitState.Failed),null,readMs,error);}

@@ -8,11 +8,14 @@ public sealed class SemanticResourceSession : IAsyncDisposable
 {
     readonly SemanticSessionClock clock;
     readonly Timer timer;
+    readonly object timerGate = new();
     readonly Channel<SemanticSessionSnapshot> snapshots=Channel.CreateBounded<SemanticSessionSnapshot>(new BoundedChannelOptions(1){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.DropOldest,AllowSynchronousContinuations=false});
     readonly Task writer;
     Exception? persistenceFailure;
     string? error;
     int flushing;
+    bool disposed;
+    SemanticSessionMode currentMode = SemanticSessionMode.Active;
     public SemanticResourceBudget Budget {get;}
     public SemanticResourceSession(SemanticJobStore jobs)
     {
@@ -30,11 +33,38 @@ public sealed class SemanticResourceSession : IAsyncDisposable
         });
         timer=new Timer(_=>
         {
-            if(Interlocked.Exchange(ref flushing,1)!=0)return;
-            try{clock.Flush();}catch(Exception ex){Volatile.Write(ref error,ex.Message);}finally{Volatile.Write(ref flushing,0);}
+            if (Volatile.Read(ref disposed))
+                return;
+            if (Interlocked.Exchange(ref flushing, 1) != 0)
+                return;
+            try
+            {
+                // Avoid periodic SQLite writes while paused, suspended, waiting, or ended.
+                lock (timerGate)
+                {
+                    if (disposed || currentMode != SemanticSessionMode.Active)
+                        return;
+                }
+                clock.Flush();
+            }
+            catch(Exception ex){Volatile.Write(ref error,ex.Message);}
+            finally{Volatile.Write(ref flushing,0);}
         },null,TimeSpan.FromSeconds(5),TimeSpan.FromSeconds(5));
     }
-    public void Transition(SemanticSessionMode mode)=>clock.Transition(mode);
+    public void Transition(SemanticSessionMode mode)
+    {
+        clock.Transition(mode);
+        lock (timerGate)
+        {
+            if (disposed)
+                return;
+            currentMode = mode;
+            if (mode == SemanticSessionMode.Active)
+                timer.Change(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+            else
+                timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
     public void ObserveBody(string body){SemanticResourceBudget.ValidateBody(body);clock.ObserveBytes(body:SemanticResourceBudget.TextBytes(body));}
     public void ObserveBatch(string[] inputs)
     {Budget.ValidateBatch(inputs,256,out var text,out var vectors);clock.ObserveBytes(batch:text,vectors:vectors);}
@@ -45,6 +75,8 @@ public sealed class SemanticResourceSession : IAsyncDisposable
     }
     public async ValueTask DisposeAsync()
     {
+        lock (timerGate)
+            disposed = true;
         await timer.DisposeAsync().ConfigureAwait(false);
         clock.Transition(SemanticSessionMode.Ended);snapshots.Writer.TryComplete();
         await writer.ConfigureAwait(false);

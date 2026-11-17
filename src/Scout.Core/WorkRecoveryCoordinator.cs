@@ -55,7 +55,7 @@ public sealed partial class DurableWorkGraph
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profile);if(limit<1||limit>1024)throw new ArgumentOutOfRangeException(nameof(limit));
         token.ThrowIfCancellationRequested();
-        using var db=Open();InitializeRecovery(db);using var c=db.CreateCommand();
+        using var db=Open();using var c=db.CreateCommand();
         string cursor=family?"work_recovery_family_cursor":"work_recovery_cursor";
         string selector=family?"EXISTS(SELECT 1 FROM work_node n JOIN work_schedule w ON w.node=n.id WHERE n.source=s.source AND w.family=$profile)":"s.profile=$profile";
         c.CommandText=$"SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document,s.profile FROM work_source s WHERE {selector} AND s.source>coalesce((SELECT source FROM {cursor} WHERE profile=$profile),'') ORDER BY s.source LIMIT $limit";
@@ -65,7 +65,7 @@ public sealed partial class DurableWorkGraph
     }
     internal void SaveRecoveryCursor(string profile,string source,bool family=false)
     {
-        using var db=Open();InitializeRecovery(db);string table=family?"work_recovery_family_cursor":"work_recovery_cursor";Execute(db,$"INSERT INTO {table} VALUES($p,$s) ON CONFLICT(profile) DO UPDATE SET source=excluded.source",("$p",profile),("$s",source));
+        using var db=Open();string table=family?"work_recovery_family_cursor":"work_recovery_cursor";Execute(db,$"INSERT INTO {table} VALUES($p,$s) ON CONFLICT(profile) DO UPDATE SET source=excluded.source",("$p",profile),("$s",source));
     }
     // 0=deferred/no change, 1=receipts recovered, 2=missing output reopened.
     public int RecoverMaterialization(string source,string stage,bool present,Func<bool> current,WorkBudget budget,CancellationToken token=default)
@@ -91,7 +91,7 @@ public sealed partial class DurableWorkGraph
         c.Parameters.AddWithValue("$id",id);c.Parameters.AddWithValue("$now",Now);if(Convert.ToInt32(c.ExecuteScalar())>0)return false;
         int changed=Execute(db,"""
             WITH RECURSIVE affected(id) AS (SELECT $id UNION SELECT e.node FROM work_edge e JOIN affected a ON e.dependency=a.id)
-            UPDATE work_node SET state='ready',owner=NULL,retry_at=0 WHERE id IN affected AND state='completed';
+            UPDATE work_node SET state='ready',owner=NULL,retry_at=0,attempts=0 WHERE id IN affected AND state='completed';
             """,("$id",id));
         if(changed>0)
         {

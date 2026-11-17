@@ -4,12 +4,14 @@ namespace Scout.Core;
 /// renewal cancels only this unit; disposal drains callbacks before its caller yields.</summary>
 public sealed class WorkLeaseHeartbeat : IAsyncDisposable
 {
+    const int MaxTransientBusyFailures = 10;
     readonly object gate=new();
     readonly DurableWorkGraph graph;
     readonly WorkLease lease;
     readonly CancellationTokenSource cancellation;
     readonly ITimer timer;
     Exception? failure;
+    int transientBusyFailures;
     bool finished;
     public WorkLeaseHeartbeat(DurableWorkGraph graph,WorkLease lease,CancellationToken token=default,TimeProvider? clock=null)
     {
@@ -23,7 +25,22 @@ public sealed class WorkLeaseHeartbeat : IAsyncDisposable
         lock(gate)
         {
             if(finished||failure is not null)return;
-            try{graph.Checkpoint(lease,0);}catch(Exception error){failure=error;cancel=true;}
+            try
+            {
+                graph.Checkpoint(lease,0);
+                transientBusyFailures = 0;
+            }
+            catch(Exception error) when (DurableWorkGraph.IsTransientBusy(error) && transientBusyFailures + 1 < MaxTransientBusyFailures)
+            {
+                // A transient SQLITE_BUSY / SQLITE_LOCKED does not invalidate a 10-minute lease;
+                // only sustained lockouts or an explicit ownership loss cancel the active unit.
+                transientBusyFailures++;
+            }
+            catch(Exception error)
+            {
+                failure=error;
+                cancel=true;
+            }
         }
         if(cancel)try{cancellation.Cancel();}catch(AggregateException){}
     }

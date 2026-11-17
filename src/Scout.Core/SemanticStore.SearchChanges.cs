@@ -19,6 +19,7 @@ public sealed partial class SemanticStore
         {
             command.CommandText="""
                 CREATE TABLE semantic_search_changes(slot INTEGER PRIMARY KEY,revision INTEGER NOT NULL,path TEXT NOT NULL,old_path TEXT);
+                CREATE INDEX IF NOT EXISTS semantic_search_changes_revision ON semantic_search_changes(revision);
                 UPDATE semantic_search_revision SET identity=hex(randomblob(16)),revision=0 WHERE singleton=1;
                 """;command.ExecuteNonQuery();
             foreach(string table in new[]{"semantic_documents","semantic_chunks"})
@@ -34,6 +35,15 @@ public sealed partial class SemanticStore
                         SELECT revision % {SearchChangeCapacity},revision,{path},{oldPath} FROM semantic_search_revision WHERE singleton=1;
                     END;
                     """;command.ExecuteNonQuery();
+            }
+        }
+        else
+        {
+            command.CommandText="SELECT count(*) FROM sqlite_master WHERE type='index' AND name='semantic_search_changes_revision'";
+            if(Convert.ToInt64(command.ExecuteScalar())==0)
+            {
+                command.CommandText="CREATE INDEX IF NOT EXISTS semantic_search_changes_revision ON semantic_search_changes(revision);";
+                command.ExecuteNonQuery();
             }
         }
         transaction.Commit();

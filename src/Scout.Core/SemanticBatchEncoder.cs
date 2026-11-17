@@ -14,6 +14,7 @@ public static class SemanticBatchEncoder
     sealed class Batch
     {
         public readonly CancellationTokenSource Cancellation=new();
+        public readonly TaskCompletionSource Completed=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Consumers;
         public bool Finished;
     }
@@ -37,26 +38,36 @@ public static class SemanticBatchEncoder
         var output=new float[snapshot.Length][];
         var missing=new Dictionary<string,Flight>(StringComparer.Ordinal);
         var owned=new List<(Key Key,Flight Flight)>();
+        token.ThrowIfCancellationRequested();
         var batch=new Batch();int duplicates=0;
-        lock(Gate)
-        {
-            token.ThrowIfCancellationRequested();
-            for(int i=0;i<snapshot.Length;i++)
-            {
-                if(cached.TryGetValue(i,out var vector)){output[i]=vector;continue;}
-                if(missing.ContainsKey(snapshot[i])){duplicates++;continue;}
-                var key=new Key(cache.ScopeIdentity,profile,dimension,snapshot[i]);
-                if(!Flights.TryGetValue(key,out var flight))
-                {flight=new(batch);Flights.Add(key,flight);owned.Add((key,flight));}
-                else duplicates++;
-                flight.Batch.Consumers++;missing.Add(snapshot[i],flight);
-            }
-        }
-        // Preserve the existing backend's batch boundaries and original order.
-        if(owned.Count>0)_=RunAsync(batch,owned,dimension,encode);
-        else batch.Cancellation.Dispose();
+        bool started=false;
         try
         {
+            lock(Gate)
+            {
+                token.ThrowIfCancellationRequested();
+                for(int i=0;i<snapshot.Length;i++)
+                {
+                    if(cached.TryGetValue(i,out var vector)){output[i]=vector;continue;}
+                    if(missing.ContainsKey(snapshot[i])){duplicates++;continue;}
+                    var key=new Key(cache.ScopeIdentity,profile,dimension,snapshot[i]);
+                    if(!Flights.TryGetValue(key,out var flight))
+                    {flight=new(batch);Flights.Add(key,flight);owned.Add((key,flight));}
+                    else duplicates++;
+                    flight.Batch.Consumers++;missing.Add(snapshot[i],flight);
+                }
+            }
+            // Preserve the existing backend's batch boundaries and original order.
+            if(owned.Count>0)
+            {
+                started=true;
+                _=RunAsync(batch,owned,dimension,encode);
+            }
+            else
+            {
+                batch.Cancellation.Dispose();
+                batch.Completed.TrySetResult();
+            }
             await Task.WhenAll(missing.Values.Select(f=>f.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             for(int i=0;i<snapshot.Length;i++)if(output[i] is null)output[i]=(float[])missing[snapshot[i]].Completion.Task.Result.Clone();
@@ -64,6 +75,11 @@ public static class SemanticBatchEncoder
         }
         finally
         {
+            if(!started && owned.Count>0)
+            {
+                batch.Cancellation.Dispose();
+                batch.Completed.TrySetResult();
+            }
             var cancel=new HashSet<Batch>();
             lock(Gate)
             {
@@ -74,6 +90,10 @@ public static class SemanticBatchEncoder
             }
             foreach(var pending in cancel)
                 try{pending.Cancellation.Cancel();}catch(ObjectDisposedException){/* Runner completed concurrently. */}
+            // When the final consumer departs, drain the cooperative backend runner cleanly
+            // before returning cancellation to the caller.
+            foreach(var pending in cancel)
+                await pending.Completed.Task.ConfigureAwait(false);
         }
     }
 
@@ -101,6 +121,7 @@ public static class SemanticBatchEncoder
                 foreach(var item in owned)if(Flights.TryGetValue(item.Key,out var current)&&ReferenceEquals(current,item.Flight))Flights.Remove(item.Key);
             }
             batch.Cancellation.Dispose();
+            batch.Completed.TrySetResult();
         }
     }
 }

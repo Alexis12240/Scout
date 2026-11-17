@@ -43,15 +43,18 @@ public sealed partial class DurableWorkGraph
         tx.Commit();
     }
 
-    public void Schedule(string id, WorkScheduleOptions options)
+    static void ValidateScheduleOptions(WorkScheduleOptions options)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Family);
         if (options.Family.Length > 256 || options.Priority is < -1000 or > 1000)
             throw new ArgumentOutOfRangeException(nameof(options));
-        var estimate = options.Estimate ?? new(); Validate(estimate);
-        using var db = Open(); using var tx = db.BeginTransaction();
+        Validate(options.Estimate ?? new());
+    }
+
+    static void ScheduleCore(SqliteConnection db, long now, string id, WorkScheduleOptions options)
+    {
+        var estimate = options.Estimate ?? new();
         int changed = Execute(db, """
             INSERT INTO work_schedule(node,family,priority,queued_at,estimated_ms,memory_bytes,vram_bytes,read_bytes,write_bytes)
             SELECT id,$family,$priority,$now,$ms,$memory,$vram,$read,$write FROM work_node WHERE id=$id
@@ -59,15 +62,26 @@ public sealed partial class DurableWorkGraph
               estimated_ms=excluded.estimated_ms,memory_bytes=excluded.memory_bytes,vram_bytes=excluded.vram_bytes,
               read_bytes=excluded.read_bytes,write_bytes=excluded.write_bytes
             WHERE EXISTS(SELECT 1 FROM work_node n WHERE n.id=$id AND n.state!='running');
-            """, ("$id", id), ("$family", options.Family), ("$priority", options.Priority), ("$now", Now),
+            """, ("$id", id), ("$family", options.Family), ("$priority", options.Priority), ("$now", now),
             ("$ms", estimate.Milliseconds), ("$memory", estimate.MemoryBytes), ("$vram", estimate.VramBytes),
             ("$read", estimate.ReadBytes), ("$write", estimate.WriteBytes));
         if (changed == 0)
         {
-            using var exists = db.CreateCommand(); exists.CommandText = "SELECT 1 FROM work_node WHERE id=$id";
+            using var exists = db.CreateCommand();
+            exists.CommandText = "SELECT 1 FROM work_node WHERE id=$id";
             exists.Parameters.AddWithValue("$id", id);
-            if (exists.ExecuteScalar() is null) throw new ArgumentException("El nodo de trabajo no existe.", nameof(id));
+            if (exists.ExecuteScalar() is null)
+                throw new ArgumentException("El nodo de trabajo no existe.", nameof(id));
         }
+    }
+
+    public void Schedule(string id, WorkScheduleOptions options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ValidateScheduleOptions(options);
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        ScheduleCore(db, Now, id, options);
         tx.Commit();
     }
 
@@ -80,38 +94,68 @@ public sealed partial class DurableWorkGraph
     /// The predicate must be read-only; this method is still an advisory snapshot.</summary>
     public IReadOnlyList<ScheduledWork> ReadyWork(WorkBudget budget, Func<ScheduledWork, bool>? eligible,
         int limit = 100, CancellationToken token = default)
+        => ReadyWork(budget, null, eligible, limit, token);
+
+    internal IReadOnlyList<ScheduledWork> ReadyWork(WorkBudget budget, Func<string, int, bool, bool>? prefilter,
+        Func<ScheduledWork, bool>? eligible, int limit = 100, CancellationToken token = default)
     {
-        Validate(budget); ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        token.ThrowIfCancellationRequested(); if (limit == 0) return [];
+        Validate(budget);
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        token.ThrowIfCancellationRequested();
+        if (limit == 0)
+            return [];
         using var db = Open();
         var active = ActiveReservation(db, token);
-        return Candidates(db, token).Where(work => Fits(budget, active, work.Estimate)
-            && (eligible is null || eligible(work))).Take(limit).ToArray();
+        return Candidates(db, token, budgetFilter: budget, activeReservation: active, prefilter: prefilter)
+            .Where(work => eligible is null || eligible(work))
+            .Take(limit)
+            .ToArray();
     }
 
     /// <summary>Eligibility for the shared ordering queue, including work waiting
     /// behind another domain's live reservation. Checks affordability of one unit;
     /// ClaimScheduled remains the atomic aggregate admission authority.</summary>
-    public IReadOnlyList<ScheduledWork> DispatchCandidates(WorkBudget budget,Func<ScheduledWork,bool>? eligible=null,int limit=100,CancellationToken token=default)
+    public IReadOnlyList<ScheduledWork> DispatchCandidates(WorkBudget budget, Func<ScheduledWork, bool>? eligible = null, int limit = 100, CancellationToken token = default)
+        => DispatchCandidates(budget, null, eligible, limit, token);
+
+    internal IReadOnlyList<ScheduledWork> DispatchCandidates(WorkBudget budget, Func<string, int, bool, bool>? prefilter,
+        Func<ScheduledWork, bool>? eligible = null, int limit = 100, CancellationToken token = default)
     {
-        Validate(budget);ArgumentOutOfRangeException.ThrowIfNegative(limit);token.ThrowIfCancellationRequested();if(limit==0)return [];
-        using var db=Open();var empty=(Count:0,Cost:new WorkCostEstimate());
-        return Candidates(db,token).Where(work=>Fits(budget,empty,work.Estimate)&&(eligible is null||eligible(work))).Take(limit).ToArray();
+        Validate(budget);
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        token.ThrowIfCancellationRequested();
+        if (limit == 0)
+            return [];
+        using var db = Open();
+        var empty = (Count: 0, Cost: new WorkCostEstimate());
+        return Candidates(db, token, budgetFilter: budget, activeReservation: empty, prefilter: prefilter)
+            .Where(work => eligible is null || eligible(work))
+            .Take(limit)
+            .ToArray();
     }
 
     // Called only after a coordinator has released its claims. It rotates the
-    // remaining source units without changing IDs, priorities, retry deadlines,
-    // checkpoints or live reservations. A durable turn breaks same-clock ties.
+    // remaining source units via dispatch-turn without resetting queued_at (which
+    // would erase accumulated aging and starve multi-part documents), priorities,
+    // retry deadlines, checkpoints or live reservations.
     internal bool RequeueSource(string source)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        using var db = Open(); using var tx = db.BeginTransaction();
-        int changed = Execute(db, """
-            UPDATE work_schedule SET queued_at=$now
-            WHERE node IN(SELECT id FROM work_node WHERE source=$source AND state IN('ready','retry'))
-              AND NOT EXISTS(SELECT 1 FROM work_node WHERE source=$source AND state='running' AND lease_until>=$now)
-            """, ("$source", source), ("$now", Now));
-        if (changed > 0)
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        using var check = db.CreateCommand();
+        check.Transaction = tx;
+        check.CommandText = """
+            SELECT EXISTS(
+              SELECT 1 FROM work_node n JOIN work_schedule s ON s.node=n.id
+              WHERE n.source=$source AND n.state IN('ready','retry')
+                AND NOT EXISTS(SELECT 1 FROM work_node r WHERE r.source=$source AND r.state='running' AND r.lease_until>=$now)
+            );
+            """;
+        check.Parameters.AddWithValue("$source", source);
+        check.Parameters.AddWithValue("$now", Now);
+        bool exists = Convert.ToInt64(check.ExecuteScalar()) == 1;
+        if (exists)
         {
             Execute(db, """
                 INSERT INTO work_scheduler_meta(key,value) VALUES('dispatch-turn',1)
@@ -121,7 +165,8 @@ public sealed partial class DurableWorkGraph
                 ON CONFLICT(source) DO UPDATE SET turn=excluded.turn;
                 """, ("$source", source));
         }
-        tx.Commit(); return changed > 0;
+        tx.Commit();
+        return exists;
     }
 
     internal (WorkDispatchRoute Route, int Burst)? DispatchLane()
@@ -150,7 +195,7 @@ public sealed partial class DurableWorkGraph
         Validate(budget); token.ThrowIfCancellationRequested();
         using var db = Open(); using var tx = db.BeginTransaction();
         var active = ActiveReservation(db, token);
-        var candidate = Candidates(db, token).FirstOrDefault(work => Fits(budget, active, work.Estimate));
+        var candidate = Candidates(db, token, budgetFilter: budget, activeReservation: active).FirstOrDefault();
         token.ThrowIfCancellationRequested();
         var lease = candidate is null ? null : ClaimCore(db, candidate.Id);
         if (lease is not null) ReserveCost(db, lease.Id, candidate!.Estimate);
@@ -203,7 +248,9 @@ public sealed partial class DurableWorkGraph
             ("$read", observed.ReadBytes), ("$write", observed.WriteBytes), ("$alpha", alpha));
     }
 
-    IEnumerable<ScheduledWork> Candidates(SqliteConnection db, CancellationToken token, string? id = null)
+    IEnumerable<ScheduledWork> Candidates(SqliteConnection db, CancellationToken token, string? id = null,
+        WorkBudget? budgetFilter = null, (int Count, WorkCostEstimate Cost)? activeReservation = null,
+        Func<string, int, bool, bool>? prefilter = null)
     {
         using var command = db.CreateCommand();
         command.CommandText = """
@@ -215,27 +262,39 @@ public sealed partial class DurableWorkGraph
             LEFT JOIN work_cost_sample c ON c.family=s.family LEFT JOIN work_source b ON b.source=n.source
             LEFT JOIN work_dispatch_order o ON o.source=n.source
             WHERE ($id IS NULL OR n.id=$id)
+              AND n.attempts < $maxAttempts
               AND ((n.state IN ('ready','retry') AND n.retry_at<=$now) OR (n.state='running' AND n.lease_until<$now))
               AND NOT EXISTS(SELECT 1 FROM work_edge e LEFT JOIN work_node d ON d.id=e.dependency
                 WHERE e.node=n.id AND (d.state IS NULL OR d.state!='completed'))
             ORDER BY s.priority + MAX(0,($now-s.queued_at)/$aging) DESC,COALESCE(o.turn,0),s.queued_at,n.id;
             """;
-        command.Parameters.AddWithValue("$id", (object?)id ?? DBNull.Value); command.Parameters.AddWithValue("$now", Now);
+        command.Parameters.AddWithValue("$id", (object?)id ?? DBNull.Value);
+        command.Parameters.AddWithValue("$now", Now);
         command.Parameters.AddWithValue("$aging", AgingMilliseconds);
-        using var registration = token.Register(command.Cancel); using var rows = command.ExecuteReader();
+        command.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);
+        using var registration = token.Register(command.Cancel);
+        using var rows = command.ExecuteReader();
         while (rows.Read())
         {
             token.ThrowIfCancellationRequested();
+            var estimate = new WorkCostEstimate(rows.GetDouble(6), rows.GetInt64(7), rows.GetInt64(8), rows.GetInt64(9), rows.GetInt64(10));
+            if (budgetFilter is not null && activeReservation is not null && !Fits(budgetFilter, activeReservation.Value, estimate))
+                continue;
+            string source = rows.GetString(1);
+            int priority = rows.GetInt32(4);
+            bool hasBinding = !rows.IsDBNull(11);
+            // Filter out deferred/other-route candidates before paying JSON deserialization for IndexedDocument.
+            if (prefilter is not null && !prefilter(source, priority, hasBinding))
+                continue;
             WorkBinding? binding = null;
-            if (!rows.IsDBNull(11))
+            if (hasBinding)
             {
                 string serialized = rows.GetString(18);
                 var document = serialized.Length > 0 ? System.Text.Json.JsonSerializer.Deserialize<IndexedDocument>(serialized)!
                     : new(rows.GetString(11), rows.GetString(12), rows.GetString(13), rows.GetInt64(14), rows.GetInt64(15), RevisionEpoch: rows.GetInt32(16));
-                binding = new(rows.GetString(1), document, rows.GetString(17));
+                binding = new(source, document, rows.GetString(17));
             }
-            yield return new(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt32(4), rows.GetInt64(5),
-                new(rows.GetDouble(6), rows.GetInt64(7), rows.GetInt64(8), rows.GetInt64(9), rows.GetInt64(10)), binding);
+            yield return new(rows.GetString(0), source, rows.GetString(2), rows.GetString(3), priority, rows.GetInt64(5), estimate, binding);
         }
     }
 

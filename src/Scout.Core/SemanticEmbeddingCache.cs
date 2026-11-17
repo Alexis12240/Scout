@@ -38,7 +38,13 @@ public sealed class SemanticEmbeddingCache
         if(maxBytes<0)throw new ArgumentOutOfRangeException(nameof(maxBytes));
         this.database=Path.GetFullPath(database);MaxBytes=maxBytes;
         Directory.CreateDirectory(Path.GetDirectoryName(this.database)!);
-        using var db=Open();using var tx=db.BeginTransaction();
+        using var db=Open();
+        using(var wal=db.CreateCommand())
+        {
+            wal.CommandText="PRAGMA journal_mode=WAL;";
+            wal.ExecuteNonQuery();
+        }
+        using var tx=db.BeginTransaction();
         using(var command=db.CreateCommand())
         {
             command.Transaction=tx;
@@ -77,8 +83,20 @@ public sealed class SemanticEmbeddingCache
 
     SqliteConnection Open(bool readOnly=false)
     {
-        var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate,DefaultTimeout=2}.ToString());
-        db.Open();return db;
+        var db=new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource=database,
+            Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate,
+            DefaultTimeout=10
+        }.ToString());
+        db.Open();
+        if(!readOnly)
+        {
+            using var pragma=db.CreateCommand();
+            pragma.CommandText="PRAGMA synchronous=NORMAL;";
+            pragma.ExecuteNonQuery();
+        }
+        return db;
     }
     long ReadState(string column)
     {
@@ -168,27 +186,93 @@ public sealed class SemanticEmbeddingCache
         }
         token.ThrowIfCancellationRequested();var deferred=TakeTouches();
         if(ready.Count==0&&deferred.Length==0)return;
-        using var db=Open();using var tx=db.BeginTransaction();
+        var touched=deferred.Length>0?new HashSet<Key>(deferred):null;
+        using var db=Open();
+        using var tx=db.BeginTransaction();
         try
         {
             long clock=Clock(db,tx);ApplyTouches(db,tx,deferred,ref clock,token);
-            using var command=db.CreateCommand();command.Transaction=tx;
-            command.CommandText="""
-                INSERT INTO semantic_embedding_cache(profile,dimension,input_hash,input_bytes,vector,vector_hash,charged_bytes,last_used)
-                VALUES($p,$d,$h,$input,$vector,$checksum,$charge,$used)
-                ON CONFLICT(profile,dimension,input_hash) DO UPDATE SET input_bytes=excluded.input_bytes,vector=excluded.vector,
-                    vector_hash=excluded.vector_hash,charged_bytes=excluded.charged_bytes,last_used=excluded.last_used;
+            using var insert=db.CreateCommand();insert.Transaction=tx;
+            insert.CommandText="""
+                INSERT OR IGNORE INTO semantic_embedding_cache(profile,dimension,input_hash,input_bytes,vector,vector_hash,charged_bytes,last_used)
+                VALUES($p,$d,$h,$input,$vector,$checksum,$charge,$used);
                 """;
-            command.Parameters.Add("$p",SqliteType.Text);command.Parameters.Add("$d",SqliteType.Integer);command.Parameters.Add("$h",SqliteType.Text);
-            command.Parameters.Add("$input",SqliteType.Blob);command.Parameters.Add("$vector",SqliteType.Blob);command.Parameters.Add("$checksum",SqliteType.Blob);command.Parameters.Add("$charge",SqliteType.Integer);command.Parameters.Add("$used",SqliteType.Integer);command.Prepare();
+            insert.Parameters.Add("$p",SqliteType.Text);insert.Parameters.Add("$d",SqliteType.Integer);insert.Parameters.Add("$h",SqliteType.Text);
+            insert.Parameters.Add("$input",SqliteType.Blob);insert.Parameters.Add("$vector",SqliteType.Blob);insert.Parameters.Add("$checksum",SqliteType.Blob);
+            insert.Parameters.Add("$charge",SqliteType.Integer);insert.Parameters.Add("$used",SqliteType.Integer);
+            insert.Prepare();
+
+            using var matches=db.CreateCommand();matches.Transaction=tx;
+            matches.CommandText="""
+                SELECT 1 FROM semantic_embedding_cache
+                WHERE profile=$p AND dimension=$d AND input_hash=$h AND input_bytes=$input AND vector_hash=$checksum;
+                """;
+            matches.Parameters.Add("$p",SqliteType.Text);matches.Parameters.Add("$d",SqliteType.Integer);matches.Parameters.Add("$h",SqliteType.Text);
+            matches.Parameters.Add("$input",SqliteType.Blob);matches.Parameters.Add("$checksum",SqliteType.Blob);
+            matches.Prepare();
+
+            using var touchOnly=db.CreateCommand();touchOnly.Transaction=tx;
+            touchOnly.CommandText="UPDATE semantic_embedding_cache SET last_used=$used WHERE profile=$p AND dimension=$d AND input_hash=$h;";
+            touchOnly.Parameters.Add("$p",SqliteType.Text);touchOnly.Parameters.Add("$d",SqliteType.Integer);touchOnly.Parameters.Add("$h",SqliteType.Text);
+            touchOnly.Parameters.Add("$used",SqliteType.Integer);
+            touchOnly.Prepare();
+
+            using var replace=db.CreateCommand();replace.Transaction=tx;
+            replace.CommandText="""
+                UPDATE semantic_embedding_cache
+                SET input_bytes=$input,vector=$vector,vector_hash=$checksum,charged_bytes=$charge,last_used=$used
+                WHERE profile=$p AND dimension=$d AND input_hash=$h;
+                """;
+            replace.Parameters.Add("$p",SqliteType.Text);replace.Parameters.Add("$d",SqliteType.Integer);replace.Parameters.Add("$h",SqliteType.Text);
+            replace.Parameters.Add("$input",SqliteType.Blob);replace.Parameters.Add("$vector",SqliteType.Blob);replace.Parameters.Add("$checksum",SqliteType.Blob);
+            replace.Parameters.Add("$charge",SqliteType.Integer);replace.Parameters.Add("$used",SqliteType.Integer);
+            replace.Prepare();
+
+            long actualWrites=0;
             foreach(var stored in ready.Values)
             {
-                token.ThrowIfCancellationRequested();SetKey(command,stored.Input.Key);
-                command.Parameters["$input"].Value=stored.Input.Bytes;command.Parameters["$vector"].Value=stored.Vector;command.Parameters["$checksum"].Value=stored.Checksum;
-                command.Parameters["$charge"].Value=stored.Input.Charge;command.Parameters["$used"].Value=checked(++clock);command.ExecuteNonQuery();
+                token.ThrowIfCancellationRequested();
+                SetKey(insert,stored.Input.Key);
+                insert.Parameters["$input"].Value=stored.Input.Bytes;
+                insert.Parameters["$vector"].Value=stored.Vector;
+                insert.Parameters["$checksum"].Value=stored.Checksum;
+                insert.Parameters["$charge"].Value=stored.Input.Charge;
+                long used=checked(++clock);
+                insert.Parameters["$used"].Value=used;
+                if(insert.ExecuteNonQuery()==1)
+                {
+                    actualWrites++;
+                    continue;
+                }
+                // Avoid rewriting identical BLOB pages for cache hits; only bump LRU if not already touched.
+                SetKey(matches,stored.Input.Key);
+                matches.Parameters["$input"].Value=stored.Input.Bytes;
+                matches.Parameters["$checksum"].Value=stored.Checksum;
+                if(matches.ExecuteScalar() is not null)
+                {
+                    if(touched is null||!touched.Contains(stored.Input.Key))
+                    {
+                        SetKey(touchOnly,stored.Input.Key);
+                        touchOnly.Parameters["$used"].Value=used;
+                        touchOnly.ExecuteNonQuery();
+                    }
+                    else
+                    {
+                        clock--;
+                    }
+                    continue;
+                }
+                SetKey(replace,stored.Input.Key);
+                replace.Parameters["$input"].Value=stored.Input.Bytes;
+                replace.Parameters["$vector"].Value=stored.Vector;
+                replace.Parameters["$checksum"].Value=stored.Checksum;
+                replace.Parameters["$charge"].Value=stored.Input.Charge;
+                replace.Parameters["$used"].Value=used;
+                replace.ExecuteNonQuery();
+                actualWrites++;
             }
             SaveClock(db,tx,clock);long removed=Evict(db,tx,token);token.ThrowIfCancellationRequested();tx.Commit();
-            Interlocked.Add(ref writes,ready.Count);Interlocked.Add(ref evictions,removed);
+            Interlocked.Add(ref writes,actualWrites);Interlocked.Add(ref evictions,removed);
         }
         catch{foreach(var key in deferred)Remember(key);throw;}
     }
@@ -196,7 +280,13 @@ public sealed class SemanticEmbeddingCache
     void FlushTouches(CancellationToken token)
     {
         var deferred=TakeTouches();if(deferred.Length==0)return;
-        using var db=Open();using var tx=db.BeginTransaction();
+        using var db=Open();
+        using(var wal=db.CreateCommand())
+        {
+            wal.CommandText="PRAGMA journal_mode=WAL;";
+            wal.ExecuteNonQuery();
+        }
+        using var tx=db.BeginTransaction();
         try{long clock=Clock(db,tx);ApplyTouches(db,tx,deferred,ref clock,token);SaveClock(db,tx,clock);token.ThrowIfCancellationRequested();tx.Commit();}
         catch{foreach(var key in deferred)Remember(key);throw;}
     }

@@ -161,42 +161,96 @@ public sealed class BackendOrchestrator : IDisposable
     static WorkCostEstimate Subtract(WorkCostEstimate a, WorkCostEstimate b) => new(Math.Max(0, a.Milliseconds - b.Milliseconds),
         a.MemoryBytes - b.MemoryBytes, a.VramBytes - b.VramBytes, a.ReadBytes - b.ReadBytes, a.WriteBytes - b.WriteBytes);
 
+    bool IsEligible(Pending request, long now, WorkBudget budget)
+    {
+        bool query = request.Kind == BackendWorkKind.Query;
+        if (clock.GetElapsedTime(request.Queued, now).TotalMilliseconds < request.DelayMilliseconds)
+            return false;
+        // Interactive queries retain a reserved admission lane even when
+        // catalog, discovery and extraction are concurrently active (active == 3).
+        if ((!query && budget.MaxConcurrent == 0)
+            || (Background(request.Kind) && background >= budget.MaxConcurrent)
+            || (!query && active >= 3)
+            || !Fits(request.Estimate, reservations, budget))
+            return false;
+        return request.Kind switch
+        {
+            BackendWorkKind.Catalog => catalog == 0,
+            BackendWorkKind.Discovery => discovery == 0,
+            BackendWorkKind.Extraction => extraction == 0,
+            _ => inference == 0
+        };
+    }
+
     void Dispatch(WorkBudget? available = null)
     {
-        if (closing) return;
+        if (closing)
+            return;
         WorkBudget budget = available ?? Budget();
         while (true)
         {
-            // Cancellation can race registration. Never grant an already obsolete
-            // query just because its callback has not acquired the lock yet.
-            foreach (var obsolete in waiting.Where(request => request.Token.IsCancellationRequested).ToArray())
-            {
-                Remove(obsolete); cancelled++; domains[obsolete.Kind].Cancelled++;
-                obsolete.Result.TrySetCanceled(obsolete.Token);
-            }
-            bool Eligible(Pending request)
-            {
-                bool query = request.Kind == BackendWorkKind.Query;
-                if (clock.GetElapsedTime(request.Queued).TotalMilliseconds < request.DelayMilliseconds) return false;
-                if ((!query && budget.MaxConcurrent == 0) || (Background(request.Kind) && background >= budget.MaxConcurrent)
-                    || active >= 3 || !Fits(request.Estimate, reservations, budget)) return false;
-                return request.Kind switch { BackendWorkKind.Catalog => catalog == 0, BackendWorkKind.Discovery => discovery == 0,
-                    BackendWorkKind.Extraction => extraction == 0, _ => inference == 0 };
-            }
-            var eligible = waiting.Where(Eligible).ToArray();
-            if (eligible.Length == 0) return;
             long now = clock.GetTimestamp();
-            var aged = eligible.FirstOrDefault(request => request.Kind != BackendWorkKind.Query && clock.GetElapsedTime(request.Queued, now) >= aging);
-            var next = aged ?? (interactiveBurst < 3
-                ? eligible.FirstOrDefault(request => request.Kind == BackendWorkKind.Query) ?? eligible[0]
-                : eligible.FirstOrDefault(request => Background(request.Kind)) ?? eligible[0]);
-            Remove(next); active++; if (Background(next.Kind)) background++;
-            if (next.Kind == BackendWorkKind.Catalog) catalog++;
-            else if (next.Kind == BackendWorkKind.Discovery) discovery++;
-            else if (next.Kind == BackendWorkKind.Extraction) { extraction++; interactiveBurst = 0; }
-            else { inference++; interactiveBurst = next.Kind == BackendWorkKind.Query ? Math.Min(3, interactiveBurst + 1) : 0; }
+            Pending? firstEligible = null;
+            Pending? firstAged = null;
+            Pending? firstQuery = null;
+            Pending? firstBackground = null;
+
+            var node = waiting.First;
+            while (node is not null)
+            {
+                var nextNode = node.Next;
+                var request = node.Value;
+                // Cancellation can race registration. Never grant an already obsolete
+                // query just because its callback has not acquired the lock yet.
+                if (request.Token.IsCancellationRequested)
+                {
+                    Remove(request);
+                    cancelled++;
+                    domains[request.Kind].Cancelled++;
+                    request.Result.TrySetCanceled(request.Token);
+                    node = nextNode;
+                    continue;
+                }
+                if (IsEligible(request, now, budget))
+                {
+                    firstEligible ??= request;
+                    if (firstAged is null && request.Kind != BackendWorkKind.Query && clock.GetElapsedTime(request.Queued, now) >= aging)
+                        firstAged = request;
+                    if (firstQuery is null && request.Kind == BackendWorkKind.Query)
+                        firstQuery = request;
+                    if (firstBackground is null && Background(request.Kind))
+                        firstBackground = request;
+                }
+                node = nextNode;
+            }
+
+            if (firstEligible is null)
+                return;
+            var next = firstAged ?? (interactiveBurst < 3
+                ? firstQuery ?? firstEligible
+                : firstBackground ?? firstEligible);
+            Remove(next);
+            active++;
+            if (Background(next.Kind))
+                background++;
+            if (next.Kind == BackendWorkKind.Catalog)
+                catalog++;
+            else if (next.Kind == BackendWorkKind.Discovery)
+                discovery++;
+            else if (next.Kind == BackendWorkKind.Extraction)
+            {
+                extraction++;
+                interactiveBurst = 0;
+            }
+            else
+            {
+                inference++;
+                interactiveBurst = next.Kind == BackendWorkKind.Query ? Math.Min(3, interactiveBurst + 1) : 0;
+            }
             reservations = Add(reservations, next.Estimate);
-            var domain = domains[next.Kind]; domain.Active++; domain.QueueMilliseconds = clock.GetElapsedTime(next.Queued, now).TotalMilliseconds;
+            var domain = domains[next.Kind];
+            domain.Active++;
+            domain.QueueMilliseconds = clock.GetElapsedTime(next.Queued, now).TotalMilliseconds;
             next.Result.SetResult(new Admission(this, next, now));
         }
     }

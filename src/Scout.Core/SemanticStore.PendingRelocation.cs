@@ -22,7 +22,7 @@ public sealed partial class SemanticStore
         if(!index.IsMoveCurrent(move,doc)){retry=true;return 0;}
         var body=index.DocumentBodySnapshot(doc);if(body is null){retry=true;return 0;}
         if(body.Length>ContentReader.MaxTextChars)return 0;
-        var chunks=SemanticMath.Chunks(body);
+        var chunks=SemanticDocumentProcessor.SelectChunks(doc.Path,profile,body);
         string? sourceSignature=null,inputTitle=null;int count=0;
         using(var c=Command("""
             SELECT p.signature,p.ordinal,p.vector,i.input_title,i.text
