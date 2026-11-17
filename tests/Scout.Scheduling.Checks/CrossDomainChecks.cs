@@ -61,12 +61,22 @@ static class CrossDomainChecks
                 check(actual is not null,"ordering turn introduces no second graph lease or resource reservation");
                 graph.Complete(actual!,"actual-work",()=>true);
             }
-            var fairClock=new Clock();await using(var fair=new CrossDomainDispatcher(graph,Budget,clock:fairClock))
+            // Own graph: the shared dispatcher above persists released routes
+            // asynchronously, and a late write would replace the Text burst this
+            // case prepares (it made the check time out, then hang in DisposeAsync
+            // on the turn already granted to the preferred work).
+            var fairGraph=new DurableWorkGraph(Path.Combine(root,"fair-graph.sqlite"));
+            WorkDispatch FairWork(string source,WorkDispatchRoute route,int priority=10)
             {
-                var heldModel=await fair.EnterAsync(Work("fair-held",WorkDispatchRoute.Text));
-                var lane=new DurableWorkDispatcher(graph);lane.Register("fair-a",WorkDispatchRoute.Text);lane.Defer("fair-a");lane.Register("fair-b",WorkDispatchRoute.Text);lane.Defer("fair-b");
-                var preferred=fair.EnterAsync(Work("fair-model",WorkDispatchRoute.Text,20));
-                var catalog=fair.EnterAsync(Work("fair-catalog",WorkDispatchRoute.Catalog,10));
+                fairGraph.Enqueue(source,"observe");
+                return new(new(source+"/observe",source,"observe","fixture",priority,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),new()),route);
+            }
+            var fairClock=new Clock();await using(var fair=new CrossDomainDispatcher(fairGraph,Budget,clock:fairClock))
+            {
+                var heldModel=await fair.EnterAsync(FairWork("fair-held",WorkDispatchRoute.Text));
+                var lane=new DurableWorkDispatcher(fairGraph);lane.Register("fair-a",WorkDispatchRoute.Text);lane.Defer("fair-a");lane.Register("fair-b",WorkDispatchRoute.Text);lane.Defer("fair-b");
+                var preferred=fair.EnterAsync(FairWork("fair-model",WorkDispatchRoute.Text,20));
+                var catalog=fair.EnterAsync(FairWork("fair-catalog",WorkDispatchRoute.Catalog,10));
                 fairClock.Advance(6000);heldModel.Dispose();
                 using(var turn=await catalog.WaitAsync(TimeSpan.FromSeconds(2)))check(!preferred.IsCompleted,"waiting catalog work gets a bounded fairness turn despite higher-priority background model work");
                 using(var turn=await preferred.WaitAsync(TimeSpan.FromSeconds(2))){}
