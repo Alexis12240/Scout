@@ -4,7 +4,12 @@
     <UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting>
     <EnableDefaultPageItems>false</EnableDefaultPageItems><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Scout.Setup</AssemblyName><RootNamespace>Scout.Setup</RootNamespace><ApplicationManifest>Scout.Setup.manifest</ApplicationManifest>
+    <ApplicationIcon>../Scout.App/Assets/Brand/Scout-Violet.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Taskbar/window icon follows the mascot colour picked in the panel. -->
+    <EmbeddedResource Include="../Scout.App/Assets/Brand/Scout-Violet.ico;../Scout.App/Assets/Brand/Scout-Cyan.ico;../Scout.App/Assets/Brand/Scout-Coral.ico;../Scout.App/Assets/Brand/Scout-Amber.ico" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Scout.Setup.Ui.Checks" />
     <Compile Include="../Shared/ScoutKeyBridgeProtocol.cs" Link="ScoutKeyBridgeProtocol.cs" />

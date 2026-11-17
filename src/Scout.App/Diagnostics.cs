@@ -207,7 +207,8 @@ public partial class MainWindow
             panel.ActionHint.Text=!settings.SemanticEnabled?UiText.Get(UiStrings.SearchMeaningDisabledPreferences):indexingBusy?UiText.Get(UiStrings.ConfirmedBatchesCanIndexed):checkingSemanticProfile?UiText.Get(UiStrings.VerifyingModelProfileNo):"";
             panel.Issue.Text=semanticError.Length>0?semanticError:semanticWorker?.DeviceDescription.StartsWith("cpu",StringComparison.OrdinalIgnoreCase)==true?UiText.Get(UiStrings.EngineCPUChosenDevice)+settings.SemanticDevice+UiText.Get(UiStrings.MaximumPerformanceDoesNot):"";
             panel.Issue.Visibility=panel.Issue.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
-            progress.Visibility=semanticBusy||queryBusy||indexingBusy||applyingFileChanges||checkingSemanticProfile?Visibility.Visible:Visibility.Collapsed;progress.IsIndeterminate=queryBusy||checkingSemanticProfile||(semanticBusy&&semanticTotal==0)||(!semanticBusy&&!fileProgressPercent.HasValue);progress.Value=semanticBusy?(semanticTotal>0?Math.Clamp(100.0*semanticDone/semanticTotal,0,100):0):fileProgressPercent??0;
+            // The rings show each area's progress; the page-wide bar repeated them.
+            progress.Visibility=Visibility.Collapsed;
             pause.Visibility=stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;retry.Visibility=verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;pause.IsEnabled=stop.IsEnabled=semanticBusy;pause.Content=semanticPaused?UiText.Get(UiStrings.Resume):UiText.Get(UiStrings.Pause);cancel.IsEnabled=queryBusy;retry.IsEnabled=verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
         }
         timer.Tick+=(_,_)=>Refresh();Refresh();timer.Start();ShowInternalPage(UiText.Get(UiStrings.ScoutStatus),panel,()=>{closed=true;timer.Stop();});

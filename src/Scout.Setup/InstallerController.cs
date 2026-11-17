@@ -311,7 +311,7 @@ internal sealed class InstallerController:IDisposable
             if(launchAllowed)await PrepareNtfsAsync();
             try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
-            percent=100;UpdateProgressWidth();Get<TextBlock>("PercentText").Text="100%";
+            percent=100;UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text="100%";
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
         }
         catch(OperationCanceledException)
@@ -328,7 +328,10 @@ internal sealed class InstallerController:IDisposable
     void OnProgress(InstallationProgress progress)
     {
         if(isClosing)return;
-        percent=Math.Min(95,Math.Max(0,(int)(progress.Percent*0.95)));UpdateProgressWidth();Get<TextBlock>("PercentText").Text=percent+"%";
+        // Within one run the bar only moves forward; restoring the previous
+        // installation is the one phase allowed to bring it back.
+        int reported=Math.Min(95,Math.Max(0,(int)(progress.Percent*0.95)));
+        percent=progress.Phase is InstallationPhase.RollingBack?reported:Math.Max(percent,reported);UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text=percent+"%";
         string stage=progress.Phase switch{
             InstallationPhase.Validating=>Tr("Validando el paquete","Validating package"),InstallationPhase.Copying=>Tr("Copiando archivos","Copying files"),
             InstallationPhase.Verifying=>Tr("Verificando SHA-256","Verifying SHA-256"),InstallationPhase.Committing=>Tr("Activando archivos verificados","Activating verified files"),
@@ -399,6 +402,13 @@ internal sealed class InstallerController:IDisposable
         {
             if (!colors.ContainsKey(name)) return;
             color = name;
+            // The borderless window had no icon, so the taskbar showed a blank one.
+            try
+            {
+                using var icon = Program.OpenResource("Scout-" + name + ".ico");
+                window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(icon, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            }
+            catch (Exception error) when (error is IOException or NotSupportedException or FileFormatException) { }
             string[] shades = colors[name];
             LinearGradientBrush gradient = (Get<ShapePath>("MascotBody").Fill as LinearGradientBrush).CloneCurrentValue();
             gradient.GradientStops[0].Color = (Color)ColorConverter.ConvertFromString(shades[0]);
@@ -471,11 +481,24 @@ internal sealed class InstallerController:IDisposable
             Get<Border>("PathInputBorder").Height = 50 * Math.Min(1.5, 1 + (textScale - 1) * 0.35);
         }
 
-        private void UpdateProgressWidth()
+        // The engine reports copy, verification and activation in steps (45 -> 90 -> 95)
+        // and the fill used to jump to each one. It now glides toward the latest value;
+        // a resize repositions it at once.
+        private void UpdateProgressWidth() => UpdateProgressWidth(false);
+        private void UpdateProgressWidth(bool animate)
         {
+            var fill = Get<Border>("ProgressFill");
             double track = Get<Border>("ProgressTrack").ActualWidth;
-            if (track > 0)
-                Get<Border>("ProgressFill").Width = track * percent / 100.0;
+            if (track <= 0) return;
+            double target = track * percent / 100.0;
+            if (!animate || !SystemParameters.ClientAreaAnimation)
+            {
+                fill.BeginAnimation(FrameworkElement.WidthProperty, null);
+                fill.Width = target;
+                return;
+            }
+            double from = double.IsNaN(fill.ActualWidth) ? 0 : fill.ActualWidth;
+            fill.BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(420)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         }
 
         private void Show(ViewState page, bool animate)

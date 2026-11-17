@@ -13,12 +13,16 @@ public partial class MainWindow
         // Files: content checked for every cataloged name.
         panel.FileTitle.Text=UiText.Get(UiStrings.StatusTileFilesTitle);
         panel.FileRing.Fraction=fileNames>0?Ratio(fileReady,fileNames):-1;
-        panel.FileRing.IsDimmed=paused;panel.FileRing.IsActive=!paused&&(indexingBusy||applyingFileChanges);
+        panel.FileRing.IsDimmed=paused;
+        // The headline names what the ring measures (contents read). A sweep for
+        // changes is separate work with its own percentage on the detail line.
         panel.FileHeadline.Text=UiText.Get(
             fileNames<0?UiStrings.StatusTileChecking:
+            paused&&filePending>0?UiStrings.StatusTilePaused:
+            filePending>0?UiStrings.StatusTileReadingContents:
             indexingBusy?UiStrings.StatusTileReviewingChanges:
-            applyingFileChanges?UiStrings.StatusTileApplyingChanges:
-            filePending>0?UiStrings.StatusTileReadingContents:UiStrings.StatusTileUpToDate);
+            applyingFileChanges?UiStrings.StatusTileApplyingChanges:UiStrings.StatusTileUpToDate);
+        panel.FileRing.IsActive=!paused&&(filePending>0||indexingBusy||applyingFileChanges);
         var fileLines=new List<string>();
         if(fileNames>=0)fileLines.Add(UiText.Get(UiStrings.StatusTileFilesRead,fileReady,fileNames));
         if(indexingBusy&&fileProgressPercent is double scan)fileLines.Add(UiText.Get(UiStrings.StatusTileChangeCheck,scan));
