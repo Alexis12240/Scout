@@ -1,43 +1,254 @@
 using System.Globalization;
 using System.Text;
 namespace Scout.Core;
-public static class Ranking
+public static partial class Ranking
 {
     public static string Normalize(string text)
     {
-        if(System.Text.Ascii.IsValid(text))return text.ToLowerInvariant();
-        var output=new StringBuilder();
-        foreach(var c in text.Normalize(NormalizationForm.FormD))
-            if(CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)output.Append(char.ToLowerInvariant(c));
+        if (System.Text.Ascii.IsValid(text))
+        {
+            foreach (char c in text)
+            {
+                if ((uint)(c - 'A') <= ('Z' - 'A'))
+                {
+                    return text.ToLowerInvariant();
+                }
+            }
+            return text;
+        }
+
+        var output = new StringBuilder();
+        foreach (var c in text.Normalize(NormalizationForm.FormD))
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+            {
+                output.Append(char.ToLowerInvariant(c));
+            }
+        }
         return output.ToString().Normalize(NormalizationForm.FormC);
     }
-    public static int Score(string title,string query,int uses=0,string aliases="")
+
+    public static int Score(string title, string query, int uses = 0, string aliases = "")
+        => ScoreCore(title, query, uses, aliases, applyAuxiliaryPenalty: true);
+
+    /// <summary>Scores a title/alias pair without per-call regex or token-string allocations.</summary>
+    internal static int ScoreCore(string title, string query, int uses, string aliases, bool applyAuxiliaryPenalty)
     {
-        var name=Normalize(title); var q=Normalize(query.Trim());
-        var words=System.Text.RegularExpressions.Regex.Matches(name+" "+Normalize(aliases),@"[\p{L}\p{N}]+").Select(m=>m.Value).ToArray();
-        var tokens=System.Text.RegularExpressions.Regex.Matches(q,@"[\p{L}\p{N}]+").Select(m=>m.Value).ToArray();
+        var name = Normalize(title);
+        var q = Normalize(query.Trim());
         int score;
-        if(q.Length==0)score=100;
-        else if(name==q)score=2000;
-        else if(name.StartsWith(q))score=1400;
-        else if(words.Any(w=>w.StartsWith(q,StringComparison.Ordinal)))score=1100;
-        // Short input is a word prefix, never an arbitrary interior syllable:
-        // "que" must not offer Bloquear equipo or VisualizeQueue.
-        else if(tokens.Length==1&&q.Length>=4&&name.Contains(q))score=800;
-        else if(tokens.Length>0&&tokens.All(t=>words.Any(w=>w.StartsWith(t,StringComparison.Ordinal))))score=500;
-        else if(q.Length>=4&&tokens.Length==1&&words.Any(word=>FuzzyPrefix(word,q)))score=300;
-        else return int.MinValue;
-        score-=AuxiliaryPenalty(name);
-        return score+Math.Min(uses,20)*8-Math.Min(title.Length,100);
-    }
-    static readonly string[] AuxiliaryNames=["activate ","deactivate ","uninstall","desinstalar","activation","documentation","release notes"];
-    internal static int AuxiliaryPenalty(string normalizedTitle)=>AuxiliaryNames.Any(normalizedTitle.Contains)?650:0;
-    static bool FuzzyPrefix(string word,string query)
-    {
-        if(word.Length<query.Length||word[0]!=query[0])return false;
-        int at=1,gaps=0;for(int i=1;i<query.Length;i++){int next=word.IndexOf(query[i],at);if(next<0)return false;gaps+=next-at;if(gaps>3)return false;at=next+1;}return true;
+        if (q.Length == 0)
+        {
+            score = 100;
+        }
+        else if (name == q)
+        {
+            score = 2000;
+        }
+        else if (name.StartsWith(q))
+        {
+            score = 1400;
+        }
+        else
+        {
+            var normalizedAliases = aliases.Length == 0 ? string.Empty : Normalize(aliases);
+            if (HasWordWithPrefix(name, q) || (normalizedAliases.Length > 0 && HasWordWithPrefix(normalizedAliases, q)))
+            {
+                score = 1100;
+            }
+            else
+            {
+                Span<(int Start, int Length)> stackTokens = stackalloc (int, int)[16];
+                List<(int Start, int Length)>? heapTokens = null;
+                int tokenCount = CollectTokens(q, stackTokens, ref heapTokens);
+                // Short input is a word prefix, never an arbitrary interior syllable:
+                // "que" must not offer Bloquear equipo or VisualizeQueue.
+                if (tokenCount == 1 && q.Length >= 4 && name.Contains(q))
+                {
+                    score = 800;
+                }
+                else if (tokenCount > 0 && AllTokensMatchWordPrefix(q, stackTokens, heapTokens, tokenCount, name, normalizedAliases))
+                {
+                    score = 500;
+                }
+                else if (q.Length >= 4 && tokenCount == 1 && (HasFuzzyPrefix(name, q) || (normalizedAliases.Length > 0 && HasFuzzyPrefix(normalizedAliases, q))))
+                {
+                    score = 300;
+                }
+                else
+                {
+                    return int.MinValue;
+                }
+            }
+        }
+
+        if (applyAuxiliaryPenalty)
+        {
+            score -= AuxiliaryPenalty(name);
+        }
+        return score + Math.Min(uses, 20) * 8 - Math.Min(title.Length, 100);
     }
 
+    static bool HasWordWithPrefix(ReadOnlySpan<char> text, ReadOnlySpan<char> prefix)
+    {
+        int i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+            if (i >= text.Length)
+            {
+                break;
+            }
+
+            int start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            if (text.Slice(start, i - start).StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static int CollectTokens(ReadOnlySpan<char> text, Span<(int Start, int Length)> stackTokens, ref List<(int Start, int Length)>? heapTokens)
+    {
+        int count = 0;
+        int i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+            if (i >= text.Length)
+            {
+                break;
+            }
+
+            int start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            var token = (start, i - start);
+            if (heapTokens is null && count < stackTokens.Length)
+            {
+                stackTokens[count] = token;
+            }
+            else
+            {
+                if (heapTokens is null)
+                {
+                    heapTokens = new List<(int Start, int Length)>(count + 8);
+                    for (int k = 0; k < count; k++)
+                    {
+                        heapTokens.Add(stackTokens[k]);
+                    }
+                }
+                heapTokens.Add(token);
+            }
+            count++;
+        }
+        return count;
+    }
+
+    static bool AllTokensMatchWordPrefix(
+        ReadOnlySpan<char> q,
+        Span<(int Start, int Length)> stackTokens,
+        List<(int Start, int Length)>? heapTokens,
+        int tokenCount,
+        ReadOnlySpan<char> name,
+        ReadOnlySpan<char> normalizedAliases)
+    {
+        for (int i = 0; i < tokenCount; i++)
+        {
+            var (start, length) = heapTokens is null ? stackTokens[i] : heapTokens[i];
+            var token = q.Slice(start, length);
+            if (!HasWordWithPrefix(name, token) && (normalizedAliases.Length == 0 || !HasWordWithPrefix(normalizedAliases, token)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool HasFuzzyPrefix(ReadOnlySpan<char> text, ReadOnlySpan<char> query)
+    {
+        int i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+            if (i >= text.Length)
+            {
+                break;
+            }
+
+            int start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            if (FuzzyPrefix(text.Slice(start, i - start), query))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static readonly string[] AuxiliaryNames = ["activate ", "deactivate ", "uninstall", "desinstalar", "activation", "documentation", "release notes"];
+
+    internal static int AuxiliaryPenalty(string normalizedTitle)
+    {
+        for (int i = 0; i < AuxiliaryNames.Length; i++)
+        {
+            if (normalizedTitle.Contains(AuxiliaryNames[i], StringComparison.Ordinal))
+            {
+                return 650;
+            }
+        }
+        return 0;
+    }
+
+    static bool FuzzyPrefix(ReadOnlySpan<char> word, ReadOnlySpan<char> query)
+    {
+        if (word.Length < query.Length || word[0] != query[0])
+        {
+            return false;
+        }
+
+        int at = 1;
+        int gaps = 0;
+        for (int i = 1; i < query.Length; i++)
+        {
+            int relative = word[at..].IndexOf(query[i]);
+            if (relative < 0)
+            {
+                return false;
+            }
+
+            gaps += relative;
+            if (gaps > 3)
+            {
+                return false;
+            }
+
+            at += relative + 1;
+        }
+        return true;
+    }
 }
 /// <summary>A launcher command. <see cref="Title"/> and <see cref="Detail"/> are the Spanish catalog texts (also
 /// the search title); <see cref="TitleText"/> and <see cref="DetailText"/> are their UI strings when the command has them.</summary>

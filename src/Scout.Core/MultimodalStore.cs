@@ -149,60 +149,125 @@ public sealed partial class MultimodalStore
         }
         if(!current())throw new DerivedPublicationChangedException("El archivo cambió durante publicación multimedia.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();
     }
+    /// <summary>Scores media units in a compact scan and materializes document metadata
+    /// and JSON payloads only for ranked candidates needed to satisfy limit.</summary>
     public List<SemanticHit> Search(float[] query, string profile, string? root,
         Func<MediaDocumentState, bool> canAdmit, CancellationToken token,
-        bool audioOnly = false, float[]? textQuery = null,int limit=100)
+        bool audioOnly = false, float[]? textQuery = null, int limit = 100)
     {
         ArgumentNullException.ThrowIfNull(canAdmit);
+        if (limit <= 0)
+        {
+            return [];
+        }
+
         query = SemanticMath.Normalize(query, 256);
         using var db = Open();
         using var command = db.CreateCommand();
-        command.CommandText = """
-            SELECT d.path,d.title,d.root,d.stamp,d.bytes,d.profile,d.coverage,d.detail,
-                   u.payload,u.vector,coalesce(e.epoch,0),json_extract(u.payload,'$.Channel')
+        bool needChannel = textQuery is not null;
+        string channelSelect = needChannel ? ", json_extract(u.payload,'$.Channel')" : "";
+        string audioFilter = audioOnly ? " AND json_extract(u.payload,'$.Channel')='audio_native'" : "";
+        command.CommandText = $"""
+            SELECT d.path, u.ordinal, u.vector{channelSelect}
             FROM media_documents d
-            JOIN media_units u ON d.path=u.path
-            LEFT JOIN derived_revision e ON e.path=d.path
-            WHERE d.profile=$p AND ($r IS NULL OR d.root=$r)
+            JOIN media_units u ON d.path = u.path
+            WHERE d.profile = $p AND ($r IS NULL OR d.root = $r){audioFilter}
             """;
         command.Parameters.AddWithValue("$p", profile);
         command.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
-        using var registration = token.Register(command.Cancel);
-        using var reader = command.ExecuteReader();
 
-        // GetBytes materializes the blob again on this provider. Read it once,
-        // score its float span directly and deserialize only winning evidence.
-        var best = new Dictionary<string, (MediaDocumentState Doc, string Json, float Score)>(StringComparer.OrdinalIgnoreCase);
-        while (reader.Read())
+        var best = new Dictionary<string, (string Path, int Ordinal, float Score)>(StringComparer.OrdinalIgnoreCase);
+        using (var registration = token.Register(command.Cancel))
+        using (var reader = command.ExecuteReader())
         {
-            token.ThrowIfCancellationRequested();
-            string channel = reader.IsDBNull(11) ? "" : reader.GetString(11);
-            if (audioOnly && channel != "audio_native") continue;
-            var bytes=(byte[])reader.GetValue(9);
-            if (bytes.Length != 256*sizeof(float))
-                throw new InvalidDataException("Dimensión multimedia inválida.");
-            var vector=System.Runtime.InteropServices.MemoryMarshal.Cast<byte,float>(bytes.AsSpan());
-            float score = SemanticMath.DotSpan(textQuery is not null && (channel is "pdf_text" or "pdf_ocr")
-                ? textQuery : query, vector);
-            string path = reader.GetString(0);
-            if (best.TryGetValue(path, out var old) && old.Score >= score) continue;
-            var document = new MediaDocumentState(path, reader.GetString(1), reader.GetString(2),
-                reader.GetInt64(3), reader.GetInt64(4), reader.GetString(5),
-                reader.GetString(6), reader.GetString(7), reader.GetInt32(10));
-            best[path] = (document, reader.GetString(8), score);
+            // GetBytes materializes the blob again on this provider. Read it once,
+            // score its float span directly and defer metadata/JSON until ranking.
+            while (reader.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                var bytes = (byte[])reader.GetValue(2);
+                if (bytes.Length != 256 * sizeof(float))
+                {
+                    throw new InvalidDataException("Dimensión multimedia inválida.");
+                }
+
+                var vector = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
+                float[] activeQuery = query;
+                if (needChannel)
+                {
+                    string channel = reader.IsDBNull(3) ? "" : reader.GetString(3);
+                    if (channel is "pdf_text" or "pdf_ocr")
+                    {
+                        activeQuery = textQuery!;
+                    }
+                }
+
+                float score = SemanticMath.DotSpan(activeQuery, vector);
+                string path = reader.GetString(0);
+                if (best.TryGetValue(path, out var old) && old.Score >= score)
+                {
+                    continue;
+                }
+
+                best[path] = (path, reader.GetInt32(1), score);
+            }
         }
+
+        if (best.Count == 0)
+        {
+            return [];
+        }
+
+        using var details = db.CreateCommand();
+        details.CommandText = """
+            SELECT d.title, d.root, d.stamp, d.bytes, d.profile, d.coverage, d.detail, coalesce(e.epoch, 0), u.payload
+            FROM media_documents d
+            JOIN media_units u ON u.path = d.path
+            LEFT JOIN derived_revision e ON e.path = d.path
+            WHERE d.path = $p AND u.ordinal = $ordinal AND d.profile = $prof
+            """;
+        details.Parameters.Add("$p", SqliteType.Text);
+        details.Parameters.Add("$ordinal", SqliteType.Integer);
+        details.Parameters.AddWithValue("$prof", profile);
+        using var detailsCancel = token.Register(details.Cancel);
 
         var results = new List<SemanticHit>();
         foreach (var match in best.Values.OrderByDescending(x => x.Score))
         {
             token.ThrowIfCancellationRequested();
-            if (results.Count >= limit) break;
-            if (!canAdmit(match.Doc)) continue;
-            var unit = JsonSerializer.Deserialize<MediaVectorUnit>(match.Json)
+            if (results.Count >= limit)
+            {
+                break;
+            }
+
+            details.Parameters["$p"].Value = match.Path;
+            details.Parameters["$ordinal"].Value = match.Ordinal;
+            using var dr = details.ExecuteReader();
+            if (!dr.Read())
+            {
+                continue;
+            }
+
+            var document = new MediaDocumentState(
+                match.Path,
+                dr.GetString(0),
+                dr.GetString(1),
+                dr.GetInt64(2),
+                dr.GetInt64(3),
+                dr.GetString(4),
+                dr.GetString(5),
+                dr.GetString(6),
+                dr.GetInt32(7));
+            if (!canAdmit(document))
+            {
+                continue;
+            }
+
+            var unit = JsonSerializer.Deserialize<MediaVectorUnit>(dr.GetString(8))
                 ?? throw new InvalidDataException("Unidad multimedia inválida.");
-            results.Add(new SemanticHit(new Hit(match.Doc.Title, match.Doc.Path,
-                System.IO.Path.GetFileName(match.Doc.Root),
-                Label(unit) + ScoutLocalization.Text(UiStrings.MediaCoverage,"es-MX") + $"{match.Doc.Coverage} · {match.Doc.Detail}",
+            results.Add(new SemanticHit(new Hit(document.Title, document.Path,
+                System.IO.Path.GetFileName(document.Root),
+                Label(unit) + ScoutLocalization.Text(UiStrings.MediaCoverage, "es-MX") + $"{document.Coverage} · {document.Detail}",
                 HitKinds.File)
             {
                 Media = new MediaEvidence(unit.Channel, 0, 0, unit.Page,
@@ -224,7 +289,44 @@ public sealed partial class IndexStore
     }
     public bool IsMediaCurrent(IndexedDocument document)
     {
-        if(!CanAccessPath(document.Path)||!IsObservedPathCurrent(document.Path))return false;
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$epoch";c.Parameters.AddWithValue("$epoch",document.RevisionEpoch);c.Parameters.AddWithValue("$p",document.Path);c.Parameters.AddWithValue("$s",document.Stamp);c.Parameters.AddWithValue("$b",document.Bytes);return c.ExecuteScalar() is not null;
+        using var db = Open();
+        return IsMediaCurrent(db, document);
+    }
+
+    /// <summary>Verifies access policy, catalog revision, and physical file identity
+    /// in a single SQLite lookup on the caller's open connection.</summary>
+    internal bool IsMediaCurrent(SqliteConnection db, IndexedDocument document)
+    {
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT f.root, f.stamp, f.bytes, f.content_epoch, i.native_id, i.created, v.native_serial
+            FROM files f
+            LEFT JOIN catalog_location l ON l.path = f.path
+            LEFT JOIN catalog_instance i ON i.id = l.file_id
+            LEFT JOIN catalog_volume v ON v.id = i.volume_id
+            WHERE f.path = $p
+            """;
+        c.Parameters.AddWithValue("$p", document.Path);
+        using var r = c.ExecuteReader();
+        if (!r.Read())
+        {
+            return false;
+        }
+
+        string root = r.GetString(0);
+        if (!CanAccessPath(document.Path, root))
+        {
+            return false;
+        }
+
+        if (r.GetInt64(1) != document.Stamp || r.GetInt64(2) != document.Bytes || r.GetInt64(3) != document.RevisionEpoch)
+        {
+            return false;
+        }
+
+        string? nativeId = r.IsDBNull(4) ? null : r.GetString(4);
+        long created = nativeId is null ? 0 : r.GetInt64(5);
+        string? nativeSerial = nativeId is null || r.IsDBNull(6) ? null : r.GetString(6);
+        return IsObservedFileCurrent(document.Path, document.Stamp, document.Bytes, nativeId, created, nativeSerial);
     }
 }

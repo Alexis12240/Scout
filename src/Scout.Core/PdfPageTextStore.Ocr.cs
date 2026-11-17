@@ -44,18 +44,128 @@ public sealed partial class PdfPageTextStore
         c.CommandText="INSERT INTO pdf_page_ocr(path,page,stamp,bytes,contract,text,evidence,coverage,reason) VALUES($p,$page,$s,$b,$c,$text,$e,$coverage,$reason) ON CONFLICT(path,page) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,contract=excluded.contract,text=excluded.text,evidence=excluded.evidence,coverage=excluded.coverage,reason=excluded.reason";
         Bind(c,doc);c.Parameters.AddWithValue("$page",page);c.Parameters.AddWithValue("$c",ocr.Contract);c.Parameters.AddWithValue("$text",ocr.Text);c.Parameters.AddWithValue("$e",JsonSerializer.Serialize(ocr.Evidence));c.Parameters.AddWithValue("$coverage",(object?)ocr.Coverage?.ToString()??DBNull.Value);c.Parameters.AddWithValue("$reason",(object?)(ocr.Reason is {Length:>512} reason?reason[..512]:ocr.Reason)??DBNull.Value);c.ExecuteNonQuery();if(!current())throw new IOException("PDF cambiado al confirmar OCR.");tx.Commit();
     }
-    List<Hit> SearchOcr(string query,string? root,Func<IndexedDocument,bool> current,CancellationToken token,int limit=100)
+    /// <summary>Streams OCR candidates in BM25 rank order and materializes snippets
+    /// and region evidence only for the admitted &lt;= limit winners.</summary>
+    internal void SearchOcr(
+        SqliteConnection db,
+        string query,
+        string fts,
+        string? root,
+        Func<IndexedDocument, bool> current,
+        HashSet<string> seen,
+        HashSet<string> rejected,
+        List<Hit> hits,
+        int limit,
+        CancellationToken token)
     {
-        var hits=new List<Hit>();string? fts=Queries.ToDocumentFts(query);if(fts is null)return hits;using var db=Open();using var c=db.CreateCommand();
-        c.CommandText="SELECT s.path,s.title,s.root,s.stamp,s.bytes,o.page,snippet(pdf_ocr_fts,0,'[',']',' … ',40),o.evidence,o.text,coalesce(d.epoch,0) FROM pdf_ocr_fts JOIN pdf_page_ocr o ON o.id=pdf_ocr_fts.rowid JOIN pdf_sources s ON s.path=o.path AND s.stamp=o.stamp AND s.bytes=o.bytes LEFT JOIN derived_revision d ON d.path=s.path WHERE pdf_ocr_fts MATCH $q AND ($r IS NULL OR s.root=$r) ORDER BY bm25(pdf_ocr_fts)";
-        c.Parameters.AddWithValue("$q",fts);c.Parameters.AddWithValue("$r",(object?)root??DBNull.Value);using var cancel=token.Register(c.Cancel);using var r=c.ExecuteReader();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while(hits.Count<limit&&r.Read())
+        int budget = limit - hits.Count;
+        if (budget <= 0)
         {
-            token.ThrowIfCancellationRequested();var d=new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),RevisionEpoch:r.GetInt32(9));if(seen.Contains(d.Path)||!current(d))continue;seen.Add(d.Path);
-            var evidence=JsonSerializer.Deserialize<MediaEvidence[]>(r.GetString(7))??[];
-            string body=r.GetString(8);var terms=Ranking.Normalize(query).Split(' ',StringSplitOptions.RemoveEmptyEntries);
-            var exact=evidence.FirstOrDefault(e=>e.LengthUtf16>0&&e.StartUtf16>=0&&e.StartUtf16+e.LengthUtf16<=body.Length&&terms.Any(term=>Ranking.Normalize(body.Substring(e.StartUtf16,e.LengthUtf16)).StartsWith(term,StringComparison.Ordinal)));hits.Add(new(d.Title,d.Path,Path.GetFileName(d.Root),r.GetString(6),HitKinds.File){Media=exact??new("pdf_ocr",0,0,r.GetInt32(5))});
+            return;
         }
-        return hits;
+
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT o.id, s.path, s.title, s.root, s.stamp, s.bytes, o.page, coalesce(d.epoch, 0)
+            FROM pdf_ocr_fts
+            JOIN pdf_page_ocr o ON o.id = pdf_ocr_fts.rowid
+            JOIN pdf_sources s ON s.path = o.path AND s.stamp = o.stamp AND s.bytes = o.bytes
+            LEFT JOIN derived_revision d ON d.path = s.path
+            WHERE pdf_ocr_fts MATCH $q AND ($r IS NULL OR s.root = $r)
+            ORDER BY bm25(pdf_ocr_fts)
+            """;
+        c.Parameters.AddWithValue("$q", fts);
+        c.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
+
+        var selected = new List<(long RowId, string Title, string Path, string Root, int Page)>();
+        using (var cancel = token.Register(c.Cancel))
+        using (var r = c.ExecuteReader())
+        {
+            while (selected.Count < budget && r.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                string path = r.GetString(1);
+                if (seen.Contains(path) || rejected.Contains(path))
+                {
+                    continue;
+                }
+
+                var d = new IndexedDocument(
+                    path,
+                    r.GetString(2),
+                    r.GetString(3),
+                    r.GetInt64(4),
+                    r.GetInt64(5),
+                    RevisionEpoch: r.GetInt32(7));
+                if (!current(d))
+                {
+                    rejected.Add(path);
+                    continue;
+                }
+
+                seen.Add(path);
+                selected.Add((r.GetInt64(0), d.Title, path, d.Root, r.GetInt32(6)));
+            }
+        }
+
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var terms = Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        using var detail = db.CreateCommand();
+        detail.CommandText = """
+            SELECT snippet(pdf_ocr_fts, 0, '[', ']', ' … ', 40), o.evidence, o.text
+            FROM pdf_ocr_fts
+            JOIN pdf_page_ocr o ON o.id = pdf_ocr_fts.rowid
+            WHERE pdf_ocr_fts.rowid = $id AND pdf_ocr_fts MATCH $q
+            """;
+        detail.Parameters.Add("$id", SqliteType.Integer);
+        detail.Parameters.AddWithValue("$q", fts);
+        using var cancelDetail = token.Register(detail.Cancel);
+
+        foreach (var row in selected)
+        {
+            token.ThrowIfCancellationRequested();
+            detail.Parameters["$id"].Value = row.RowId;
+            using var dr = detail.ExecuteReader();
+            if (!dr.Read())
+            {
+                continue;
+            }
+
+            var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(dr.GetString(1)) ?? [];
+            string body = dr.GetString(2);
+            MediaEvidence? exact = null;
+            foreach (var item in evidence)
+            {
+                if (item.LengthUtf16 <= 0 || item.StartUtf16 < 0 || item.StartUtf16 > body.Length - item.LengthUtf16)
+                {
+                    continue;
+                }
+
+                string normalized = Ranking.Normalize(body.Substring(item.StartUtf16, item.LengthUtf16));
+                bool matches = false;
+                for (int i = 0; i < terms.Length; i++)
+                {
+                    if (normalized.StartsWith(terms[i], StringComparison.Ordinal))
+                    {
+                        matches = true;
+                        break;
+                    }
+                }
+                if (matches)
+                {
+                    exact = item;
+                    break;
+                }
+            }
+
+            hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), dr.GetString(0), HitKinds.File)
+            {
+                Media = exact ?? new("pdf_ocr", 0, 0, row.Page)
+            });
+        }
     }
 }

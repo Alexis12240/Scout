@@ -160,6 +160,7 @@ try
     Check(reserve.Search(query,profile,2,null,default).SequenceEqual(new SemanticStore(reservePath,searchCacheBytes:0).Search(query,profile,2,null,default)),"ASCII path aliases retain the same canonical document and excerpt as SQLite joins");
     Check(reserve.LastSearchTiming is {AccessChecks:0,DocumentsScored:1}&&reserve.LastSearchTiming.SnapshotMs>=0,"search timings expose phase costs without retaining query or document text");
     IncrementalSnapshotChecks.Run(temp,Check);
+    SearchPerformanceChecks.Run(temp,Check);
     Console.WriteLine($"{checks}/{checks} checks passed; SIMD={Vector.IsHardwareAccelerated}, lanes={Vector<float>.Count}");
 }
 finally

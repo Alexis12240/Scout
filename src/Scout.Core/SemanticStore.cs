@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
+using System.Buffers;
 using System.Numerics;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 namespace Scout.Core;
 public record IndexedDocument(string Path,string Title,string Root,long Stamp,long Bytes,int Characters=0,int ContentVersion=0,int RevisionEpoch=0);
@@ -371,34 +373,113 @@ public sealed partial class SemanticStore
             var phase=Stopwatch.StartNew();long buildsBefore=snapshotBuilds,refreshesBefore=SearchSnapshotRefreshes;
             var resident=GetSearchSnapshot(db,transaction,profile,dimension,token);
             double snapshotMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
-            if(resident is not null)
+            if (resident is not null)
             {
-                foreach(var block in resident.Blocks)for(int i=0;i<block.Count;i++)
+                int docCount = resident.Documents.Length;
+                if (docCount > 0)
                 {
-                    token.ThrowIfCancellationRequested();int document=block.Documents[i];if(document<0)continue;var doc=resident.Documents[document];
-                    // SQLite's historical root comparison is BINARY, not NOCASE.
-                    if(root is not null&&!StringComparer.Ordinal.Equals(root,doc.Root))continue;
-                    if(eligiblePaths is not null&&!eligiblePaths.Contains(doc.Path))continue;
-                    Admit(doc.Path,block.Ordinals[i],SemanticMath.DotSpan(query,block.Vectors.AsSpan(i*dimension,dimension)));
+                    var docState = ArrayPool<byte>.Shared.Rent(docCount);
+                    var bestScore = ArrayPool<float>.Shared.Rent(docCount);
+                    var bestOrdinal = ArrayPool<int>.Shared.Rent(docCount);
+                    try
+                    {
+                        docState.AsSpan(0, docCount).Clear();
+                        foreach (var block in resident.Blocks)
+                        {
+                            for (int i = 0; i < block.Count; i++)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                int document = block.Documents[i];
+                                if (document < 0)
+                                {
+                                    continue;
+                                }
+
+                                byte state = docState[document];
+                                if (state == 2)
+                                {
+                                    continue;
+                                }
+
+                                if (state == 0)
+                                {
+                                    var doc = resident.Documents[document];
+                                    // SQLite's historical root comparison is BINARY, not NOCASE.
+                                    if ((root is not null && !StringComparer.Ordinal.Equals(root, doc.Root))
+                                        || (eligiblePaths is not null && !eligiblePaths.Contains(doc.Path)))
+                                    {
+                                        docState[document] = 2;
+                                        continue;
+                                    }
+                                    docState[document] = 1;
+                                    state = 1;
+                                }
+
+                                float score = SemanticMath.DotSpan(query, block.Vectors.AsSpan(i * dimension, dimension));
+                                if (!float.IsFinite(score))
+                                {
+                                    continue;
+                                }
+
+                                int ordinal = block.Ordinals[i];
+                                if (state == 1 || score > bestScore[document] || (score == bestScore[document] && ordinal < bestOrdinal[document]))
+                                {
+                                    bestScore[document] = score;
+                                    bestOrdinal[document] = ordinal;
+                                    docState[document] = 3;
+                                }
+                            }
+                        }
+
+                        for (int d = 0; d < docCount; d++)
+                        {
+                            if (docState[d] == 3)
+                            {
+                                Admit(resident.Documents[d].Path, bestOrdinal[d], bestScore[d]);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(docState);
+                        ArrayPool<float>.Shared.Return(bestScore);
+                        ArrayPool<int>.Shared.Return(bestOrdinal);
+                    }
                 }
             }
             else
             {
-                using var command=db.CreateCommand();command.Transaction=transaction;using var cancel=token.Register(command.Cancel);
-                command.CommandText="SELECT d.path,c.ordinal,c.vector FROM semantic_chunks c CROSS JOIN semantic_documents d ON d.path=c.path WHERE d.profile=$profile AND ($root IS NULL OR d.root=$root)";
-                command.Parameters.AddWithValue("$profile",profile);command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-                var vector=new float[dimension];using var rows=command.ExecuteReader();
-                while(rows.Read())
+                using var command = db.CreateCommand();
+                command.Transaction = transaction;
+                using var cancel = token.Register(command.Cancel);
+                command.CommandText = "SELECT d.path,c.ordinal,c.vector FROM semantic_chunks c CROSS JOIN semantic_documents d ON d.path=c.path WHERE d.profile=$profile AND ($root IS NULL OR d.root=$root)";
+                command.Parameters.AddWithValue("$profile", profile);
+                command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
+                using var rows = command.ExecuteReader();
+                while (rows.Read())
                 {
-                    token.ThrowIfCancellationRequested();var path=rows.GetString(0);
-                    if(eligiblePaths is not null&&!eligiblePaths.Contains(path))continue;
-                    var bytes=(byte[])rows.GetValue(2);if(bytes.Length!=dimension*sizeof(float))continue;
-                    Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);
-                    Admit(path,rows.GetInt32(1),SemanticMath.Dot(query,vector));
+                    token.ThrowIfCancellationRequested();
+                    var path = rows.GetString(0);
+                    if (eligiblePaths is not null && !eligiblePaths.Contains(path))
+                    {
+                        continue;
+                    }
+
+                    var bytes = (byte[])rows.GetValue(2);
+                    if (bytes.Length != dimension * sizeof(float))
+                    {
+                        continue;
+                    }
+
+                    var vectorSpan = MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
+                    Admit(path, rows.GetInt32(1), SemanticMath.DotSpan(query, vectorSpan));
                 }
             }
             double scoringMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
-            var ranked=best.Values.OrderBy(x=>x,order).ToArray();double sortingMs=phase.Elapsed.TotalMilliseconds;
+            var ranked = new (string Path, float Score, int Ordinal)[best.Count];
+            best.Values.CopyTo(ranked, 0);
+            Array.Sort(ranked, order);
+            double sortingMs=phase.Elapsed.TotalMilliseconds;
             double accessMs=0,detailsMs=0;int accessChecks=0;
             var hits=new List<SemanticHit>();using var details=db.CreateCommand();details.Transaction=transaction;using var cancelDetails=token.Register(details.Cancel);
             details.CommandText="SELECT d.title,d.root,c.text FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.path=$p AND c.ordinal=$ordinal";
