@@ -104,7 +104,6 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     long readBytes = Math.Clamp(doc.Bytes, 0, ContentReader.MaxFileBytes);
                     long writeBytes = 0;
                     bool admitted = false;
-                    var execution = System.Diagnostics.Stopwatch.StartNew();
                     try
                     {
                         using var admission = await supervisor.AcquireAsync(BackendWorkKind.Extraction,
@@ -145,7 +144,10 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                         heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(doc));
                         claim = null;
                         plan.Reconcile(workToken);
-                        graph.RecordCost("extraction.body", new(execution.Elapsed.TotalMilliseconds, MemoryBytes: payload, ReadBytes: readBytes, WriteBytes: writeBytes));
+                        // No RecordCost here: the sample feeds the family estimate that
+                        // Candidates() filters by budget, and byte fields keep a
+                        // high-water mark, so one large or slow source would make every
+                        // later extraction.body unit permanently non-dispatchable.
                     }
                     else if (result?.State == ExtractionCommitState.AlreadyCurrent)
                     {

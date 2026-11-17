@@ -176,8 +176,11 @@ try
         Check(published.State==ExtractionCommitState.Published
             &&already.State==ExtractionCommitState.AlreadyCurrent
             &&changed.State==ExtractionCommitState.RevisionChanged
-            &&graph.CostEstimate("extraction.body") is not null,
-            "ExtractionCoordinator records extraction.body cost and settles AlreadyCurrent/RevisionChanged without retry loops");
+            // A measured sample would become the family estimate that dispatch filters
+            // by budget (byte fields keep a high-water mark) and could make every later
+            // extraction.body unit permanently non-dispatchable under load.
+            &&graph.CostEstimate("extraction.body") is null,
+            "ExtractionCoordinator settles AlreadyCurrent/RevisionChanged without retry loops and leaves extraction.body estimate unmeasured");
     }
     using(var db=new SqliteConnection("Data Source="+index.WorkGraphPath))
     {
