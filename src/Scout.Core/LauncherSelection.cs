@@ -2,10 +2,68 @@ namespace Scout.Core;
 
 public sealed record LauncherActivity(bool SemanticBusy,bool SemanticPaused,bool Indexing,bool Paused,bool Querying,bool ModelLoaded,string SemanticMode);
 
+/// <summary>Origin of a discovered launcher application candidate.</summary>
+public enum AppCandidateSource
+{
+    Shortcut,
+    Registered,
+    PowerShell,
+    Shell
+}
+
+/// <summary>Application discovery candidate prior to health filtering and deduplication.</summary>
+public sealed record AppCatalogCandidate(
+    Hit Hit,
+    AppCandidateSource Source,
+    string? TargetPath = null,
+    bool HasDarwinId = false,
+    bool HasAppUserModelId = false,
+    bool HasIdListOnly = false);
+
 /// <summary>Launcher eligibility and ordering over captured metadata; execution,
 /// icons, shell integration and control publication stay in platform adapters.</summary>
 public static class LauncherSelection
 {
+    static readonly HashSet<string> AuxiliaryRegisteredStems = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "uninstall",
+        "uninst",
+        "uninstaller",
+        "setup",
+        "install",
+        "installer",
+        "updater",
+        "autoupdate",
+        "autoupdater",
+        "crashreporter",
+        "crashhandler",
+        "maintenancetool",
+        "vcredist",
+        "dxsetup",
+        "msiexec",
+        "squirrel"
+    };
+
+    static readonly string[] AuxiliaryRegisteredTitlePrefixes =
+    {
+        "uninstall ",
+        "desinstalar ",
+        "uninstaller ",
+        "desinstalador "
+    };
+
+    static readonly HashSet<string> AuxiliaryRegisteredExactTitles = new(StringComparer.Ordinal)
+    {
+        "uninstall",
+        "uninstaller",
+        "desinstalar",
+        "desinstalador",
+        "setup",
+        "installer",
+        "install",
+        "updater"
+    };
+
     public static IReadOnlyList<Favorite> Favorites(IEnumerable<Favorite> favorites,string query)
         =>favorites.Where(f=>query.Length==0||(!string.IsNullOrWhiteSpace(f.Alias)&&FavoriteRules.Alias(f.Alias).StartsWith(FavoriteRules.Alias(query)))||Ranking.Score(f.Title,query)>int.MinValue)
             .OrderByDescending(f=>query.Length>0&&FavoriteRules.Alias(f.Alias)==FavoriteRules.Alias(query)).ToArray();
@@ -41,5 +99,462 @@ public static class LauncherSelection
             .ThenByDescending(x=>x.Score).ThenBy(x=>x.Command.Title).Select(x=>x.Command);
         if(mode==SearchModes.All&&query.Length==0)return new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id)).ToArray();
         return mode==SearchModes.All?matches.Take(12).ToArray():matches.ToArray();
+    }
+
+    /// <summary>Normalizes a local or extended-length Windows executable path for consistent matching.</summary>
+    public static string? NormalizeExecutablePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+        string trimmed = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return null;
+        }
+        if (trimmed.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = @"\\" + trimmed[8..];
+        }
+        else if (trimmed.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[4..];
+        }
+        if (Path.IsPathFullyQualified(trimmed) && !IsUncPath(trimmed))
+        {
+            try
+            {
+                return Path.GetFullPath(trimmed);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return trimmed;
+            }
+        }
+        return trimmed;
+    }
+
+    /// <summary>Returns true only when a path resides on a ready, fixed local volume so offline removable or network drives never block or trigger false deletions.</summary>
+    public static bool IsReadyFixedLocalDrive(string fullPath)
+    {
+        try
+        {
+            string? root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return false;
+            }
+            var drive = new DriveInfo(root);
+            if (!OperatingSystem.IsWindows())
+            {
+                return drive.DriveType is not (DriveType.Network or DriveType.Removable or DriveType.CDRom);
+            }
+            return drive.DriveType is DriveType.Fixed or DriveType.Ram && drive.IsReady;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Detects whether an explicit local filesystem target is missing on a ready fixed drive while preserving shell, URI, network, offline, MSI, and Store/AppUserModelId entries.</summary>
+    public static bool IsLocalPathBroken(
+        string? target,
+        bool hasDarwinId = false,
+        bool hasAppUserModelId = false,
+        Func<string, bool>? pathExists = null,
+        Func<string, bool>? isReadyFixedDrive = null)
+    {
+        if (hasDarwinId)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return false;
+        }
+        string cleaned = target.Trim().Trim('"');
+        if (cleaned.Length == 0)
+        {
+            return false;
+        }
+        if (cleaned.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (IsNonFileUri(cleaned))
+        {
+            return false;
+        }
+        string expanded = Environment.ExpandEnvironmentVariables(cleaned);
+        if (HasUnexpandedEnvironmentVariable(expanded))
+        {
+            return false;
+        }
+        string normalized = NormalizeExecutablePath(expanded) ?? expanded;
+        if (IsUncPath(normalized) || !Path.IsPathFullyQualified(normalized))
+        {
+            return false;
+        }
+        bool readyFixed = (isReadyFixedDrive ?? IsReadyFixedLocalDrive)(normalized);
+        if (!readyFixed)
+        {
+            return false;
+        }
+        bool exists = (pathExists ?? DefaultPathExists)(normalized);
+        return !exists;
+    }
+
+    /// <summary>Distinguishes AppsFolder AppUserModelIds and KnownFolder paths from broken explicit Win32 disk paths.</summary>
+    public static bool IsShellAppsFolderSpecialPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+        string trimmed = path.Trim();
+        if (trimmed.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (trimmed.StartsWith('{') && trimmed.Contains('}'))
+        {
+            return true;
+        }
+        if (IsUncPath(trimmed))
+        {
+            return false;
+        }
+        return !Path.IsPathFullyQualified(trimmed);
+    }
+
+    /// <summary>Parses a registry App Paths value (supporting quotes, trailing arguments, %VAR%, and App Paths Path directories) and verifies executable existence on disk.</summary>
+    public static bool TryParseRegisteredAppTarget(
+        string? rawValue,
+        string? searchPaths,
+        out string resolvedPath,
+        Func<string, bool>? fileExists = null,
+        Func<string, bool>? isReadyFixedDrive = null)
+    {
+        resolvedPath = "";
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return false;
+        }
+        string expanded = Environment.ExpandEnvironmentVariables(rawValue.Trim());
+        if (string.IsNullOrWhiteSpace(expanded) || HasUnexpandedEnvironmentVariable(expanded))
+        {
+            return false;
+        }
+        Func<string, bool> exists = fileExists ?? File.Exists;
+        Func<string, bool> readyFixed = isReadyFixedDrive ?? IsReadyFixedLocalDrive;
+        if (expanded.StartsWith('"'))
+        {
+            int closing = expanded.IndexOf('"', 1);
+            string quoted = (closing > 1 ? expanded[1..closing] : expanded.Trim('"')).Trim();
+            return TryAcceptExecutableCandidate(quoted, searchPaths, exists, readyFixed, out resolvedPath);
+        }
+        if (TryAcceptExecutableCandidate(expanded, searchPaths, exists, readyFixed, out resolvedPath))
+        {
+            return true;
+        }
+        int offset = 0;
+        while (offset < expanded.Length)
+        {
+            int hit = expanded.IndexOf(".exe", offset, StringComparison.OrdinalIgnoreCase);
+            if (hit < 0)
+            {
+                break;
+            }
+            int end = hit + 4;
+            if (end == expanded.Length || char.IsWhiteSpace(expanded[end]))
+            {
+                string prefix = expanded[..end].Trim();
+                if (TryAcceptExecutableCandidate(prefix, searchPaths, exists, readyFixed, out resolvedPath))
+                {
+                    return true;
+                }
+            }
+            offset = end;
+        }
+        return false;
+    }
+
+    /// <summary>Identifies auxiliary uninstallers, installers, and crash handlers registered in App Paths so they do not clutter launcher results.</summary>
+    public static bool IsAuxiliaryRegisteredApp(string? subKeyName, string? targetPath, string? title)
+    {
+        if (IsAuxiliaryExecutableName(targetPath) || IsAuxiliaryExecutableName(subKeyName))
+        {
+            return true;
+        }
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return false;
+        }
+        string normalized = Ranking.Normalize(title.Trim());
+        if (AuxiliaryRegisteredExactTitles.Contains(normalized))
+        {
+            return true;
+        }
+        foreach (string prefix in AuxiliaryRegisteredTitlePrefixes)
+        {
+            if (normalized.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Filters out broken local entries and resolves title collisions so healthy App Paths or AppsFolder apps beat orphaned shortcuts.</summary>
+    public static IReadOnlyList<Hit> SelectHealthyCatalog(
+        IEnumerable<AppCatalogCandidate> candidates,
+        Func<string, bool>? pathExists = null,
+        Func<string, bool>? isReadyFixedDrive = null)
+    {
+        var healthy = new List<AppCatalogCandidate>();
+        foreach (var candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate.Hit.Title) || string.IsNullOrWhiteSpace(candidate.Hit.Path))
+            {
+                continue;
+            }
+            if (IsCandidateBroken(candidate, pathExists, isReadyFixedDrive))
+            {
+                continue;
+            }
+            healthy.Add(candidate);
+        }
+        return healthy
+            .OrderBy(c => SourcePriority(c.Source))
+            .ThenBy(c => c.Hit.Path.Length)
+            .ThenBy(c => c.Hit.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(c => c.Hit)
+            .DistinctBy(h => h.Title, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>Computes a deterministic metadata signature combining the entry, resolved target, icon file, and icon index.</summary>
+    public static string ComputeAppSignature(
+        string path,
+        string? target,
+        string? icon,
+        int iconIndex,
+        Func<string, string>? fileStamp = null)
+    {
+        Func<string, string> stamp = fileStamp ?? DefaultFileStamp;
+        string pathStamp = stamp(path);
+        if (target is null && icon is null)
+        {
+            return pathStamp + "|";
+        }
+        string targetValue = target ?? "";
+        string iconValue = icon ?? "";
+        return string.Concat(
+            pathStamp,
+            "|",
+            targetValue,
+            "@",
+            stamp(targetValue),
+            "|",
+            iconValue,
+            "#",
+            iconIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "@",
+            stamp(iconValue));
+    }
+
+    static bool IsCandidateBroken(
+        AppCatalogCandidate candidate,
+        Func<string, bool>? pathExists,
+        Func<string, bool>? isReadyFixedDrive)
+    {
+        if (candidate.Source == AppCandidateSource.Shortcut)
+        {
+            if (IsLocalPathBroken(candidate.Hit.Path, pathExists: pathExists, isReadyFixedDrive: isReadyFixedDrive))
+            {
+                return true;
+            }
+            return IsLocalPathBroken(
+                candidate.TargetPath,
+                candidate.HasDarwinId,
+                candidate.HasAppUserModelId,
+                pathExists,
+                isReadyFixedDrive);
+        }
+        if (candidate.Source == AppCandidateSource.Shell && candidate.Hit.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return IsLocalPathBroken(
+            candidate.TargetPath ?? candidate.Hit.Path,
+            candidate.HasDarwinId,
+            candidate.HasAppUserModelId,
+            pathExists,
+            isReadyFixedDrive);
+    }
+
+    static int SourcePriority(AppCandidateSource source)
+    {
+        return source switch
+        {
+            AppCandidateSource.Shortcut => 0,
+            AppCandidateSource.PowerShell => 1,
+            AppCandidateSource.Registered => 2,
+            AppCandidateSource.Shell => 3,
+            _ => 4
+        };
+    }
+
+    static bool TryAcceptExecutableCandidate(
+        string candidate,
+        string? searchPaths,
+        Func<string, bool> fileExists,
+        Func<string, bool> isReadyFixedDrive,
+        out string resolvedPath)
+    {
+        resolvedPath = "";
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+        string normalized = NormalizeExecutablePath(candidate) ?? candidate.Trim();
+        if (!Path.GetExtension(normalized).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (Path.IsPathFullyQualified(normalized))
+        {
+            if (IsUncPath(normalized) || !isReadyFixedDrive(normalized) || !fileExists(normalized))
+            {
+                return false;
+            }
+            resolvedPath = normalized;
+            return true;
+        }
+        if (normalized.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]) >= 0)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(searchPaths))
+        {
+            return false;
+        }
+        foreach (string rawDir in searchPaths.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string expandedDir = Environment.ExpandEnvironmentVariables(rawDir.Trim().Trim('"'));
+            if (string.IsNullOrWhiteSpace(expandedDir) || HasUnexpandedEnvironmentVariable(expandedDir) || !Path.IsPathFullyQualified(expandedDir) || IsUncPath(expandedDir))
+            {
+                continue;
+            }
+            string combined = NormalizeExecutablePath(Path.Combine(expandedDir, normalized)) ?? "";
+            if (!string.IsNullOrEmpty(combined) && isReadyFixedDrive(combined) && fileExists(combined))
+            {
+                resolvedPath = combined;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool IsAuxiliaryExecutableName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+        string stem;
+        try
+        {
+            stem = Path.GetFileNameWithoutExtension(value.Trim());
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(stem))
+        {
+            return false;
+        }
+        if (AuxiliaryRegisteredStems.Contains(stem))
+        {
+            return true;
+        }
+        if (stem.StartsWith("unins", StringComparison.OrdinalIgnoreCase) && stem.Length > 5 && stem[5..].All(char.IsAsciiDigit))
+        {
+            return true;
+        }
+        return stem.EndsWith("-uninstall", StringComparison.OrdinalIgnoreCase)
+            || stem.EndsWith("_uninstall", StringComparison.OrdinalIgnoreCase)
+            || stem.EndsWith("-uninstaller", StringComparison.OrdinalIgnoreCase)
+            || stem.EndsWith("_uninstaller", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string DefaultFileStamp(string file)
+    {
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            return "empty";
+        }
+        if (file.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+        {
+            return "shell";
+        }
+        if (IsNonFileUri(file))
+        {
+            return "uri";
+        }
+        string expanded = Environment.ExpandEnvironmentVariables(file.Trim().Trim('"'));
+        if (HasUnexpandedEnvironmentVariable(expanded))
+        {
+            return "unexpanded";
+        }
+        string normalized = NormalizeExecutablePath(expanded) ?? expanded;
+        if (IsUncPath(normalized) || (Path.IsPathFullyQualified(normalized) && !IsReadyFixedLocalDrive(normalized)))
+        {
+            return "remote";
+        }
+        try
+        {
+            var info = new FileInfo(normalized);
+            return info.Exists ? string.Concat(info.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), ":", info.LastWriteTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)) : "missing";
+        }
+        catch (ArgumentException)
+        {
+            return "unavailable";
+        }
+        catch (IOException)
+        {
+            return "unavailable";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return "denied";
+        }
+    }
+
+    static bool DefaultPathExists(string path) => File.Exists(path) || Directory.Exists(path);
+
+    static bool IsUncPath(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal);
+
+    static bool IsNonFileUri(string value)
+    {
+        if (value.Length >= 2 && char.IsAsciiLetter(value[0]) && value[1] == ':')
+        {
+            return false;
+        }
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) && !uri.IsFile;
+    }
+
+    static bool HasUnexpandedEnvironmentVariable(string value)
+    {
+        int first = value.IndexOf('%');
+        if (first < 0)
+        {
+            return false;
+        }
+        int second = value.IndexOf('%', first + 1);
+        return second > first + 1;
     }
 }
