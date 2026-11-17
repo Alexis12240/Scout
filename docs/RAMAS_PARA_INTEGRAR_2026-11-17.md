@@ -16,6 +16,7 @@ Rama lineal sobre `3036c17` (avance rápido, sin conflictos con `main`):
 | `f099d79` | Panel de desinstalación y reparación (conservar datos / borrar datos con confirmación / reparar) |
 | `21a4960` | Actualizador del diseño v3.5: descarga y verificación firmada, «Reiniciar y actualizar», instalador en modo `--update` |
 | `923ad38` | Animaciones aprobadas de los Bloques 1 y 2 en el modelo compartido de la mascota |
+| (siguiente) | Reposo del Bloque 3 · B «curiosidad natural» |
 | (este documento) | Guía de integración |
 
 Integración sugerida:
@@ -57,8 +58,8 @@ Luego volver a correr el conjunto completo antes de `git push`.
 
 ## 3. Pendientes que no son ramas
 
-- Bloque 3 de animaciones (reposo espontáneo): elegir A «reposo atento» o B
-  «curiosidad natural». Mientras tanto, el saludo y el reposo solo ensanchan los ojos.
+- Bloque 3 de animaciones: el usuario eligió B «curiosidad natural» (17-nov-2026),
+  ya integrada. El saludo y la aparición siguen sin diseño propio (ensanchan los ojos).
 - Aceptación en Windows: reinicio con `--background` sin destello, consumo en reposo,
   MFT/USN de extremo a extremo, relevo de teclado con solape, actualizador con una
   publicación real del canal Preview y desinstalación/reparación reales.

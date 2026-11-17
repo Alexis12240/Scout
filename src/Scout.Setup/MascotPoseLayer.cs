@@ -22,14 +22,15 @@ internal sealed class MascotPoseLayer : IDisposable
     readonly ScaleTransform scale,eyeHeight;readonly RotateTransform tilt;readonly TranslateTransform bob,eyes;
     readonly FrameworkElement rig;
     readonly DispatcherTimer frame=new(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(33)};
-    readonly DispatcherTimer idle=new(){Interval=TimeSpan.FromMilliseconds(4900)};
+    readonly DispatcherTimer idle=new(){Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay)};
     long revision;bool hovering,disposed;
 
     internal MascotPoseLayer(Window window,FrameworkElement rig,ScaleTransform scale,RotateTransform tilt,TranslateTransform bob,ScaleTransform eyeHeight,TranslateTransform eyes)
     {
         this.rig=rig;this.scale=scale;this.tilt=tilt;this.bob=bob;this.eyeHeight=eyeHeight;this.eyes=eyes;
         frame.Tick+=(_,_)=>Advance();
-        idle.Tick+=(_,_)=>Play(now=>reaction.IdleGesture(now));
+        // Block 3 · B rhythm: each glance schedules the next one of the 28 s cycle.
+        idle.Tick+=(_,_)=>Play(now=>idle.Interval=TimeSpan.FromMilliseconds(reaction.IdleGesture(now)));
         // The mascot sits under decorative, hit-test-free layers: greet on hover
         // by testing the pointer against its bounds instead of taking input.
         window.PreviewMouseMove+=Hover;window.MouseLeave+=(_,_)=>hovering=false;

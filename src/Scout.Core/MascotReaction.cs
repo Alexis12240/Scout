@@ -12,8 +12,9 @@ public readonly record struct MascotPose(double EyeX=0,double EyeY=0,double Tilt
 /// 26-oct-2026): Block 1 (no results, selection, "ceder el paso" B, typing peek,
 /// blink) and Block 2 v0.7 (v0.5 eye exploration, Found B, Updated A). The body is
 /// a rigid shape: only rotation, horizontal translation and gaze; never squash,
-/// stretch, vertical hops or a changed face. Idle personality (Block 3) and the
-/// greeting are not approved yet, so they stay a minimal eye-only notice.</summary>
+/// stretch, vertical hops or a changed face. Idle personality follows Block 3 v0.1
+/// variant B "curiosidad natural" (chosen 17-nov-2026): five eye-only glances per
+/// 28 s cycle. The greeting is not designed yet and stays a minimal eye notice.</summary>
 public sealed class MascotReaction
 {
     long revision,start,overlayAt,typingUntil;bool searching,found,pendingUpdate;
@@ -58,7 +59,22 @@ public sealed class MascotReaction
     public void Type(long now){if(searching)return;typingUntil=now+1400;if(overlay!=MascotPhase.Typing)React(MascotPhase.Typing,now);}
     public void Selection(long now)=>React(MascotPhase.Selected,now);
     public void Launch(long now){searching=false;pendingUpdate=false;React(MascotPhase.Launch,now);}
-    public void IdleGesture(long now){if(!searching&&overlay==MascotPhase.Idle)React(MascotPhase.IdleGesture,now);}
+    // Block 3 · B "curiosidad natural": start (ms in a 28 s cycle), duration, gaze.
+    static readonly (int Start,int Duration,double X,double Y)[] curious=[(2800,860,7,-2),(6650,900,-6,4),(11300,930,3,-5),(15100,780,7,2),(21100,870,-5,-2)];
+    const int IdleCycle=28000;
+    int idleIndex;(int Duration,double X,double Y) idleGlance;
+    /// <summary>Delay before the first idle glance after the mascot appears.</summary>
+    public static int FirstIdleDelay=>curious[0].Start;
+    /// <summary>Plays the next idle glance (only when nothing else is happening) and
+    /// returns the delay in ms until the following one, keeping the B cycle's rhythm.</summary>
+    public int IdleGesture(long now)
+    {
+        var glance=curious[idleIndex];
+        if(!searching&&overlay==MascotPhase.Idle){idleGlance=(glance.Duration,glance.X,glance.Y);React(MascotPhase.IdleGesture,now);}
+        int next=(idleIndex+1)%curious.Length;
+        int delay=next==0?IdleCycle-glance.Start+curious[0].Start:curious[next].Start-glance.Start;
+        idleIndex=next;return delay;
+    }
     void React(MascotPhase phase,long now){from=Sample(now);overlay=phase;overlayAt=now;}
     public void Reset(){searching=found=pendingUpdate=false;overlay=MascotPhase.Idle;from=MascotPose.Neutral;}
     MascotPose Base(long now)
@@ -84,14 +100,16 @@ public sealed class MascotReaction
         var target=Base(now);if(overlay==MascotPhase.Idle)return target;
         double ms=now-overlayAt;
         int duration=overlay switch{MascotPhase.Found=>480,MascotPhase.Updated=>320,MascotPhase.Empty=>840,MascotPhase.Error=>460,MascotPhase.Cancelled=>480,
-            MascotPhase.Selected=>680,MascotPhase.Launch=>720,MascotPhase.Typing=>(int)Math.Max(130,typingUntil-overlayAt)+240,_=>360};
+            MascotPhase.Selected=>680,MascotPhase.Launch=>720,MascotPhase.IdleGesture=>idleGlance.Duration,MascotPhase.Typing=>(int)Math.Max(130,typingUntil-overlayAt)+240,_=>360};
         double u=Math.Clamp(ms/duration,0,1),blend=Smooth(u),wave=Math.Pow(Math.Sin(Math.PI*u),2);
         // Each gesture starts from the pose it interrupts and settles on the base pose.
         var pose=new MascotPose(Mix(from.EyeX,target.EyeX,blend),Mix(from.EyeY,target.EyeY,blend),Mix(from.Tilt,target.Tilt,blend),Mix(from.EyeHeight,target.EyeHeight,blend),1,1,overlay,BodyX:Mix(from.BodyX,target.BodyX,blend));
         pose=overlay switch
         {
             // Start of a search / greeting: a short eye widening, no body motion.
-            MascotPhase.Attention or MascotPhase.Greeting or MascotPhase.IdleGesture=>pose with{EyeHeight=pose.EyeHeight*(1+.08*wave)},
+            MascotPhase.Attention or MascotPhase.Greeting=>pose with{EyeHeight=pose.EyeHeight*(1+.08*wave)},
+            // Block 3 · B: a brief glance, eased in and out; the body stays still.
+            MascotPhase.IdleGesture=>pose with{EyeX=pose.EyeX+idleGlance.X*Glance(u),EyeY=pose.EyeY+idleGlance.Y*Glance(u)},
             // Block 2 · Found B: a brief look toward the result, then the centre.
             MascotPhase.Found=>Found(pose,u),
             // Block 2 · Updated A: a quick glance at the new batch, no second celebration.
@@ -122,6 +140,11 @@ public sealed class MascotReaction
         };
         if(u>=1){overlay=MascotPhase.Idle;if(pendingUpdate){pendingUpdate=false;from=target;overlay=MascotPhase.Updated;overlayAt=now;}return target;}
         return pose;
+    }
+    static double Glance(double u)
+    {
+        static double Ease(double v){double t=Math.Clamp(v,0,1);return t*t*(3-2*t);}
+        return Math.Min(Ease(u/.27),1-Ease((u-.63)/.37));
     }
     static MascotPose Found(MascotPose pose,double u)
     {

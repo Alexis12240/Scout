@@ -31,7 +31,7 @@ public sealed class MascotView : FrameworkElement
     static readonly Brush eyeBrush=CreateEyes();
     static Geometry CreateBody(){var value=Geometry.Parse(BrandArt.Body);value.Freeze();return value;}
     static Brush CreateEyes(){var value=new SolidColorBrush(Color.FromRgb(23,35,51));value.Freeze();return value;}
-    readonly DispatcherTimer blinkTimer=new(),idleTimer=new(){Interval=TimeSpan.FromMilliseconds(4900)};
+    readonly DispatcherTimer blinkTimer=new(),idleTimer=new(){Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay)};
     Brush bodyBrush=Brushes.DodgerBlue;
     readonly MascotReaction reaction=new();
     MascotPose pose=MascotPose.Neutral;
@@ -39,13 +39,14 @@ public sealed class MascotView : FrameworkElement
     public MascotView()
     {
         IsHitTestVisible=true;MouseEnter+=(_,_)=>Greet();
-        idleTimer.Tick+=(_,_)=>{if(IsVisible&&ScoutMotion.Enabled){reaction.IdleGesture(Environment.TickCount64);reactionTimer.Start();}};
+        // Block 3 · B: each glance sets the delay to the next one in its 28 s cycle.
+        idleTimer.Tick+=(_,_)=>{if(IsVisible&&ScoutMotion.Enabled){idleTimer.Interval=TimeSpan.FromMilliseconds(reaction.IdleGesture(Environment.TickCount64));reactionTimer.Start();}};
         reactionTimer.Tick+=(_,_)=>AdvanceReaction();Loaded+=(_,_)=>{SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};Unloaded+=(_,_)=>{SystemParameters.StaticPropertyChanged-=MotionChanged;StopMotion();};
         blinkTimer.Tick+=(_,_)=>{blinkTimer.Stop();if(ScoutMotion.Enabled){var blink=new DoubleAnimationUsingKeyFrames();blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));blink.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));BeginAnimation(BlinkProperty,blink);}ScheduleBlink();};
         IsVisibleChanged+=(_,_)=>{if(IsVisible)ScheduleBlink();else{StopMotion();}};
     }
     void MotionChanged(object? sender,PropertyChangedEventArgs args){if(args.PropertyName is "ClientAreaAnimation" or "HighContrast"){StopMotion();ScheduleBlink();}}
-    void StopMotion(){blinkTimer.Stop();idleTimer.Stop();reactionTimer.Stop();reaction.Reset();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
+    void StopMotion(){blinkTimer.Stop();idleTimer.Stop();idleTimer.Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay);reactionTimer.Stop();reaction.Reset();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
     internal void RefreshMotion(){StopMotion();ScheduleBlink();InvalidateVisual();}
     internal void SetColor(string name){bodyBrush=BrandArt.Paint(name);InvalidateVisual();}
     void ScheduleBlink(){if(IsVisible&&ScoutMotion.Enabled){idleTimer.Start();blinkTimer.Interval=TimeSpan.FromMilliseconds(Random.Shared.Next(2400,5200));blinkTimer.Start();}}

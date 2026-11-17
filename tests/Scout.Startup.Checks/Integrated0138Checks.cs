@@ -74,6 +74,9 @@ internal static partial class Program
             var rigid=new MascotReaction();rigid.Begin(1,0);var rigidPoses=Enumerable.Range(0,120).Select(i=>rigid.Sample(i*50)).ToList();
             rigid.Publish(1,1,true,true,6000);rigidPoses.AddRange(Enumerable.Range(0,20).Select(i=>rigid.Sample(6000+i*30)));rigid.Selection(7000);rigid.Launch(7300);rigidPoses.AddRange(Enumerable.Range(0,40).Select(i=>rigid.Sample(7000+i*30)));
             Check(rigidPoses.All(p=>p.ScaleX==1&&p.ScaleY==1&&p.Bob==0&&p.Happy==0),"the body stays rigid: no squash, stretch, vertical hop or changed face in any reaction");
+            var idle=new MascotReaction();long idleAt=MascotReaction.FirstIdleDelay;int cycle=MascotReaction.FirstIdleDelay;var glances=new List<MascotPose>();
+            for(int i=0;i<5;i++){int delay=idle.IdleGesture(idleAt);glances.Add(idle.Sample(idleAt+300));idle.Sample(idleAt+2000);idleAt+=delay;cycle+=delay;}
+            Check(cycle-MascotReaction.FirstIdleDelay==28000&&glances[0] is {EyeX:> 6.9,EyeY:< -1.9}&&glances[1] is {EyeX:< -5.9,EyeY:> 3.9}&&glances.All(p=>p.BodyX==0&&p.Tilt==0),"idle follows Block 3 B: five eye-only glances per 28 s cycle with the approved gaze and a still body");
             var poses=new List<MascotPose>();
             foreach(var phase in new[]{MascotPhase.Greeting,MascotPhase.Typing,MascotPhase.Exploring,MascotPhase.Found,MascotPhase.Empty,MascotPhase.Selected,MascotPhase.Launch,MascotPhase.IdleGesture})
             {
