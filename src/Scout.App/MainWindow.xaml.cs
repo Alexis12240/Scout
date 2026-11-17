@@ -29,11 +29,12 @@ public partial class MainWindow : Window
     bool applyingFileChanges,startupVisibilityRequested;
     readonly CoordinatorHealthSupervisor coordinatorHealth=new();
     readonly SearchCoordinator searchCoordinator;
-    readonly System.Collections.ObjectModel.ObservableCollection<ResultItem> visibleResults=new();
+    readonly ResultPublisher<ResultItem> results=new(new(h=>h.Hit.Path,h=>h.Group,h=>h.Hit.Kind,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command),
+        query=>new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
     ListCollectionView? visibleResultsView;
-    bool reconcilingResults,backgroundResultsRunning,backgroundResultsPending;
+    bool backgroundResultsRunning,backgroundResultsPending;
     int foregroundSearches;
-    long resultPublications,resultChanges,previewCardBuilds,backdropApplications;
+    long previewCardBuilds,backdropApplications;
     double? searchFirstMs,searchLocalFirstMs,searchCompleteMs;
     long searchInputTimestamp;
     UiString searchTimingScope=UiStrings.InternalQuery;
@@ -48,8 +49,6 @@ public partial class MainWindow : Window
     CancellationTokenSource? indexing;
     string mode=SearchModes.All;
     long searchRevision;
-    string lastQueryKey="";
-    bool userSelectedResult;
     bool exiting,indexingBusy,paused,webVisible;
     int dirty,indexCount;
     DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow;
@@ -222,7 +221,7 @@ public partial class MainWindow : Window
     {if(Placeholder is null||internalPageOpen)return;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
     long lastSearchInput;
     bool ForegroundRecentlyActive=>foregroundSearches>0||searchTimer.IsEnabled||lastSearchInput>0&&System.Diagnostics.Stopwatch.GetElapsedTime(lastSearchInput)<TimeSpan.FromMilliseconds(600);
-    void ScheduleSearch(){lastSearchInput=System.Diagnostics.Stopwatch.GetTimestamp();ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;userSelectedResult=false;searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
+    void ScheduleSearch(){lastSearchInput=System.Diagnostics.Stopwatch.GetTimestamp();ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
@@ -360,53 +359,42 @@ public partial class MainWindow : Window
             }
         }
     }
+    // Ordering, de-duplication, the trailing web row and selection retention live in
+    // ResultPublisher; this method applies a publication to the list, scroll and empty state.
     void PublishResults(List<ResultItem> hits,string selectedMode,string query,bool complete=false)
     {
-        var queryKey=selectedMode+"|"+RootFilter.SelectedIndex+"|"+query;
-        bool queryChanged=queryKey!=lastQueryKey;
         var previousSelection=Results.SelectedItem;
-        var prior=!queryChanged&&userSelectedResult ? previousSelection as ResultItem : null;lastQueryKey=queryKey;
-        if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
-        hits=hits.OrderBy(h=>h.Group,System.Collections.Generic.Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b))).DistinctBy(h=>h.Hit.Path,StringComparer.OrdinalIgnoreCase).ToList();
-        if(selectedMode==SearchModes.All&&query.Length>0)
-        {
-            // Local results remain first, including natural-language questions.
-            var url=Queries.Google(query);hits.RemoveAll(h=>h.Hit.Kind==HitKinds.Web&&h.Hit.Path==url);
-            var web=new ResultItem(new(UiText.Get(UiStrings.SearchGoogle,query),url,SearchModes.Web,"",HitKinds.Web),ResultGroups.Web);
-            hits.Add(web);
-        }
+        var plan=results.Plan(hits,new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
+        var queryKey=plan.Query.Key;bool queryChanged=plan.QueryChanged;
+        if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
 
         var viewer=SmoothScroll.Find<ScrollViewer>(Results);var offset=viewer?.VerticalOffset??0;
-        reconcilingResults=true;bool changed;
-        try
+        bool changed;
+        using(results.BeginReconcile())
         {
-            if(visibleResultsView is null){visibleResultsView=new ListCollectionView(visibleResults);visibleResultsView.GroupDescriptions.Add(new PropertyGroupDescription("Group"){CustomSort=groupOrder});}
+            if(visibleResultsView is null){visibleResultsView=new ListCollectionView(results.Visible);visibleResultsView.GroupDescriptions.Add(new PropertyGroupDescription("Group"){CustomSort=groupOrder});}
             if(queryChanged)((PropertyGroupDescription)visibleResultsView.GroupDescriptions[0]).CustomSort=groupOrder;
             if(!ReferenceEquals(Results.ItemsSource,visibleResultsView))Results.ItemsSource=visibleResultsView;
-            changed=ResultReconciler.Apply(visibleResults,hits,h=>h.Hit.Path,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command);
-            var selected=visibleResults.FirstOrDefault(h=>h.Hit.Path.Equals(prior?.Hit.Path,StringComparison.OrdinalIgnoreCase));
-            Results.SelectedItem=selected??visibleResults.FirstOrDefault();
+            (changed,var selected)=results.Apply(plan);
+            Results.SelectedItem=selected;
         }
-        finally{reconcilingResults=false;}
-        resultPublications++;if(changed)resultChanges++;
-        BrandMascot.SearchPublished(searchRevision,hits.Count(item=>item.Hit.Kind is not (HitKinds.Web or HitKinds.Semantic)),changed,complete);
-        UpdateMoreResults(hits.Count(item=>item.Hit.Kind is HitKinds.File or HitKinds.Folder),complete);
+        BrandMascot.SearchPublished(searchRevision,plan.LocalCount,changed,complete);
+        UpdateMoreResults(plan.DocumentCount,complete);
         if(queryChanged)
         {
             var publishedRevision=searchRevision;
-            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&lastQueryKey==queryKey)SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}),DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&results.QueryKey==queryKey)SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}),DispatcherPriority.Loaded);
         }
         if(!ReferenceEquals(previousSelection,Results.SelectedItem)||queryChanged)UpdateResultSelection();
         else RefreshSelectionPreview();
         if(changed&&!queryChanged&&viewer is not null)
         {
             var publishedRevision=searchRevision;
-            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&lastQueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&results.QueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
         }
-        bool noLocal=query.Length>0&&selectedMode is not (SearchModes.Web or SearchModes.Semantic)&&!hits.Any(h=>h.Hit.Kind is not (HitKinds.Web or HitKinds.Semantic));
-        EmptyState.Visibility=noLocal?Visibility.Visible:Visibility.Collapsed;
-        EmptyWebButton.Visibility=hits.Any(h=>h.Hit.Kind==HitKinds.Web)?Visibility.Collapsed:Visibility.Visible;
+        EmptyState.Visibility=plan.NoLocal?Visibility.Visible:Visibility.Collapsed;
+        EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
         EmptyStateTitle.Text=UiText.Get(!indexReady&&startupError.Length>0?UiStrings.EmptyIndexUnavailable:complete?UiStrings.EmptyTitle:UiStrings.EmptySearching);
         EmptyStateDetail.Text=UiText.Get(!indexReady?UiStrings.EmptyIndexHint:indexingBusy||mediaProcessing?UiStrings.EmptyPendingHint:UiStrings.EmptyScopeHint);
         UpdateStatus();
@@ -415,7 +403,7 @@ public partial class MainWindow : Window
     {
         ModeChoice.SelectedIndex=5;
     }
-    void Result_Changed(object sender,SelectionChangedEventArgs e){if(!reconcilingResults){userSelectedResult=true;if(Results.SelectedItem is not null)BrandMascot.Selection();UpdateResultSelection();}}
+    void Result_Changed(object sender,SelectionChangedEventArgs e){if(results.NoteSelectionChanged()){if(Results.SelectedItem is not null)BrandMascot.Selection();UpdateResultSelection();}}
     void UpdateResultSelection()
     {
         if(OpenButton is null)return;
@@ -549,7 +537,7 @@ public partial class MainWindow : Window
                     case "scout-exit":if(ConfirmDialog.Ask(this,UiText.Get(UiStrings.QuitScout)))ExitScout();return;
                 }
                 var message=await SystemActions.Execute(command,this,previous);
-                if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in visibleResults.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-"))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
+                if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-"))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
             if(item.Hit.Kind==HitKinds.File&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}

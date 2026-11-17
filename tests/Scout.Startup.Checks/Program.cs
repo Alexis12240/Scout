@@ -224,5 +224,5 @@ internal static partial class Program
     }
     static void Set(object target,string name,object value)=>target.GetType().GetField(name,Fields)!.SetValue(target,value);
     static object? Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,Fields)!.Invoke(target,args);
-    static List<Hit> Hits(object target)=>((IEnumerable)Get(target,"visibleResults")!).Cast<object>().Select(x=>(Hit)x.GetType().GetProperty("Hit")!.GetValue(x)!).ToList();
+    static List<Hit> Hits(object target)=>((IEnumerable)((Scout.ResultPublisher<Scout.ResultItem>)Get(target,"results")!).Visible).Cast<object>().Select(x=>(Hit)x.GetType().GetProperty("Hit")!.GetValue(x)!).ToList();
 }

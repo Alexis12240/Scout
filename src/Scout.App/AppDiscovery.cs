@@ -70,7 +70,7 @@ public partial class MainWindow
     async Task WarmAppMetadata(List<Hit> found)
     {
         await metadataGate.WaitAsync();if(exiting){metadataGate.Release();return;}
-        try{var signatures=await Task.Run(()=>{var values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);foreach(var app in found){if(exiting)break;ShortcutMetadata.Read(app.Path);values[app.Path]=AppSignature(app.Path);}return values;});if(!exiting){foreach(var pair in signatures)if(appSignatures.ContainsKey(pair.Key)&&!changedApps.Contains(pair.Key))appSignatures[pair.Key]=pair.Value;foreach(var row in visibleResults.Where(r=>r.Hit.Kind==HitKinds.App))row.RefreshIcon();await RefreshRunning();}}
+        try{var signatures=await Task.Run(()=>{var values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);foreach(var app in found){if(exiting)break;ShortcutMetadata.Read(app.Path);values[app.Path]=AppSignature(app.Path);}return values;});if(!exiting){foreach(var pair in signatures)if(appSignatures.ContainsKey(pair.Key)&&!changedApps.Contains(pair.Key))appSignatures[pair.Key]=pair.Value;foreach(var row in results.Visible.Where(r=>r.Hit.Kind==HitKinds.App))row.RefreshIcon();await RefreshRunning();}}
         catch(Exception ex){appDiscoveryError="Metadatos: "+ex.Message;}
         finally{metadataGate.Release();}
     }

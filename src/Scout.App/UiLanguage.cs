@@ -13,7 +13,7 @@ public partial class MainWindow
         if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
         trayMenu?.Dismiss();actionPanel?.Close();
         if(RootFilter.Items.Count>0)RootFilter.Items[0]=UiText.Get(UiStrings.SearchAllFolders);
-        foreach(var item in visibleResults)item.RefreshLanguage();
+        foreach(var item in results.Visible)item.RefreshLanguage();
         visibleResultsView?.Refresh();
         UpdateResultSelection();UpdateStatus();
     }
