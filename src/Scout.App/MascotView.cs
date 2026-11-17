@@ -64,7 +64,7 @@ public sealed class MascotView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);dc.PushTransform(new ScaleTransform(ActualWidth/256,ActualHeight/256));
-        dc.PushTransform(new TranslateTransform(0,pose.Bob));dc.PushTransform(new RotateTransform(pose.Tilt,128,128));dc.PushTransform(new ScaleTransform(pose.ScaleX,pose.ScaleY,128,128));dc.DrawGeometry(bodyBrush,null,body);
+        dc.PushTransform(new TranslateTransform(pose.BodyX,pose.Bob));dc.PushTransform(new RotateTransform(pose.Tilt,128,128));dc.PushTransform(new ScaleTransform(pose.ScaleX,pose.ScaleY,128,128));dc.DrawGeometry(bodyBrush,null,body);
         dc.PushClip(body);
         var height=Math.Max(4,(ScoutMotion.Enabled?pose.EyeHeight*Blink:48));
         for(int i=0;i<2;i++)

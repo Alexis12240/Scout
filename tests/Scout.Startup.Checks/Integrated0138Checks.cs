@@ -62,9 +62,18 @@ internal static partial class Program
             var drag=(Grid)Get(window,"WindowDragHandle")!;var header=(Grid)Get(window,"HeaderDragRegion")!;CaptureIntegrated(header,730,44,Path.Combine(root,"header-0138.png"));
             Check(drag.ActualWidth>=38,"mascot header reserves the full activity ring width");
             var model=new MascotReaction();model.Begin(1,0);model.Publish(1,0,true,true,100);var empty=model.Sample(650);
-            Check(empty.Phase==MascotPhase.Empty&&empty.Curious>.8&&empty.Tilt>5,"no-results reaction follows the HTML curious tilt instead of an error shake");
+            Check(empty.Phase==MascotPhase.Empty,"no-results reaction plays after a completed empty query");
+            var negation=new MascotReaction();negation.Begin(1,0);negation.Publish(1,0,true,true,100);
+            Check(negation.Sample(100+120) is {Tilt:< -6.9,BodyX:< -1.9}&&negation.Sample(100+395) is {Tilt:> 7.9,BodyX:> 1.9}&&negation.Sample(100+840)==MascotPose.Neutral,"no-results follows the approved Block 1 negation keyframes (−7° at 120 ms, +8° at 395 ms, rest at 840 ms)");
             model.Selection(2000);Check(model.Sample(2300).Phase==MascotPhase.Selected,"selection has a dedicated mascot reaction");
-            model.Launch(3000);Check(model.Sample(3275) is {Phase:MascotPhase.Launch,Happy:>0.7,Bob:< -10},"launch reacts with the reference's upward movement and happy eyes");
+            model.Launch(3000);Check(model.Sample(3368) is {Phase:MascotPhase.Launch,BodyX:< -33.5,Tilt:< -2.7,EyeX:> 9.5,Bob:0,Happy:0,ScaleX:1,ScaleY:1},"opening an app plays the approved \"ceder el paso\" B: eyes +10 u, body −34 u and −2.8° at 368 ms, no hop");
+            var found=new MascotReaction();found.Begin(1,0);found.Publish(1,1,true,true,1000);
+            Check(found.Sample(1000+240).EyeX>5.5&&found.Sample(1000+480)==MascotPose.Neutral,"Found B glances toward the result and returns to the centre in 480 ms");
+            var typing=new MascotReaction();typing.Type(0);
+            Check(typing.Sample(130) is {EyeX:> 18.9,Tilt:> 4.9}&&typing.Sample(1400+240)==MascotPose.Neutral,"typing peek reaches +19 u / +5° in 130 ms and returns 240 ms after the 1400 ms hold");
+            var rigid=new MascotReaction();rigid.Begin(1,0);var rigidPoses=Enumerable.Range(0,120).Select(i=>rigid.Sample(i*50)).ToList();
+            rigid.Publish(1,1,true,true,6000);rigidPoses.AddRange(Enumerable.Range(0,20).Select(i=>rigid.Sample(6000+i*30)));rigid.Selection(7000);rigid.Launch(7300);rigidPoses.AddRange(Enumerable.Range(0,40).Select(i=>rigid.Sample(7000+i*30)));
+            Check(rigidPoses.All(p=>p.ScaleX==1&&p.ScaleY==1&&p.Bob==0&&p.Happy==0),"the body stays rigid: no squash, stretch, vertical hop or changed face in any reaction");
             var poses=new List<MascotPose>();
             foreach(var phase in new[]{MascotPhase.Greeting,MascotPhase.Typing,MascotPhase.Exploring,MascotPhase.Found,MascotPhase.Empty,MascotPhase.Selected,MascotPhase.Launch,MascotPhase.IdleGesture})
             {

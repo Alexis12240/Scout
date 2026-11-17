@@ -116,9 +116,6 @@
                     <TranslateTransform x:Name="PoseEyes" />
                   </TransformGroup></Canvas.RenderTransform>
                   <Path x:Name="EyeShapes" Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
-                  <!-- Smiling eyes, faded in by the pose layer when the mascot is happy. -->
-                  <Path x:Name="EyeSmile" Opacity="0" Stroke="#172333" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                        Data="M99.5,130 Q109.5,117 119.5,130 M136.5,130 Q146.5,117 156.5,130" />
                 </Canvas>
               </Canvas>
             </Viewbox>

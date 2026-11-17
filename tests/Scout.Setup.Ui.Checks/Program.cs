@@ -67,9 +67,10 @@ internal static class UiChecks
                 var pose=typeof(InstallerController).GetField("pose",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(controller)!;
                 pose.GetType().GetMethod("InstallBegin",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
                 pose.GetType().GetMethod("InstallFinished",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
-                double smiled=0;var smile=(UIElement)window.FindName("EyeSmile");
-                for(int i=0;i<60&&smiled<0.3;i++){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));System.Threading.Thread.Sleep(15);smiled=Math.Max(smiled,smile.Opacity);}
-                Check(smiled>=0.3,"the installer mascot shares the app reaction model: a finished install makes it smile");
+                // Block 2 · Found B: the eyes look toward the result and return; the body never hops.
+                double looked=0,hop=0;var eyes=(TranslateTransform)window.FindName("PoseEyes");var body=(TranslateTransform)window.FindName("PoseBob");
+                for(int i=0;i<60;i++){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));System.Threading.Thread.Sleep(15);looked=Math.Max(looked,eyes.X);hop=Math.Max(hop,Math.Abs(body.Y));}
+                Check(looked>=3&&hop==0,"the installer mascot shares the approved reactions: a finished install glances at the result without a body hop");
             }
             foreach(string name in new[]{"ConfigBack","ConfigInstall"})
             {

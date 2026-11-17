@@ -11,7 +11,7 @@ namespace Scout.Setup;
 
 /// <summary>The app mascot's life in the installer. The same MascotReaction
 /// state machine that drives Scout's header mascot (greeting, idle gestures,
-/// typing, selection, search attention, found/happy, error, launch) is sampled
+/// typing, selection, search attention, found, error, launch) is sampled
 /// here and applied to a separate pose layer of the large installer mascot, so
 /// it composes with the existing per-phase keyframe gestures instead of
 /// fighting them. It only ticks while a reaction is playing, and stays still
@@ -20,14 +20,14 @@ internal sealed class MascotPoseLayer : IDisposable
 {
     readonly MascotReaction reaction=new();
     readonly ScaleTransform scale,eyeHeight;readonly RotateTransform tilt;readonly TranslateTransform bob,eyes;
-    readonly UIElement eyeShapes,smile;readonly FrameworkElement rig;
+    readonly FrameworkElement rig;
     readonly DispatcherTimer frame=new(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(33)};
     readonly DispatcherTimer idle=new(){Interval=TimeSpan.FromMilliseconds(4900)};
     long revision;bool hovering,disposed;
 
-    internal MascotPoseLayer(Window window,FrameworkElement rig,ScaleTransform scale,RotateTransform tilt,TranslateTransform bob,ScaleTransform eyeHeight,TranslateTransform eyes,UIElement eyeShapes,UIElement smile)
+    internal MascotPoseLayer(Window window,FrameworkElement rig,ScaleTransform scale,RotateTransform tilt,TranslateTransform bob,ScaleTransform eyeHeight,TranslateTransform eyes)
     {
-        this.rig=rig;this.scale=scale;this.tilt=tilt;this.bob=bob;this.eyeHeight=eyeHeight;this.eyes=eyes;this.eyeShapes=eyeShapes;this.smile=smile;
+        this.rig=rig;this.scale=scale;this.tilt=tilt;this.bob=bob;this.eyeHeight=eyeHeight;this.eyes=eyes;
         frame.Tick+=(_,_)=>Advance();
         idle.Tick+=(_,_)=>Play(now=>reaction.IdleGesture(now));
         // The mascot sits under decorative, hit-test-free layers: greet on hover
@@ -68,10 +68,9 @@ internal sealed class MascotPoseLayer : IDisposable
     void Apply(MascotPose pose)
     {
         scale.ScaleX=pose.ScaleX;scale.ScaleY=pose.ScaleY;
-        tilt.Angle=pose.Tilt;bob.Y=pose.Bob;
+        tilt.Angle=pose.Tilt;bob.X=pose.BodyX;bob.Y=pose.Bob;
         eyes.X=pose.EyeX;eyes.Y=pose.EyeY-2.4*pose.Curious;
         eyeHeight.ScaleY=Math.Clamp(pose.EyeHeight/48.0,0.08,1.4);
-        eyeShapes.Opacity=1-pose.Happy;smile.Opacity=pose.Happy;
         if(pose.Phase==MascotPhase.Idle)frame.Stop();
     }
     void Reset(){frame.Stop();reaction.Reset();Apply(MascotPose.Neutral);}
