@@ -243,28 +243,22 @@ public partial class MainWindow : Window
         searchSession=searchCoordinator.Begin();searchRevision=searchSession.Revision;var token=searchSession.Token;
         static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
         searchTiming.Begin(Now());observationDebounce=searchTiming.DebounceMs;
-        var query=QueryBox.Text.Trim();var selectedMode=mode;
-        if(!background&&query.Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
-        var queryPlan=SearchQuery.Parse(query);query=queryPlan.Text;
-        if(queryPlan.HasFilters)selectedMode=queryPlan.Target switch{"apps"=>SearchModes.Apps,"system"=>SearchModes.System,"web"=>SearchModes.Web,_=>SearchModes.Files};
-        observe=query.Length>0&&(selectedMode is SearchModes.All or SearchModes.Files);
-        if(query.StartsWith("web:",StringComparison.OrdinalIgnoreCase)){selectedMode=SearchModes.Web;query=query[4..].Trim();}
-        bool settingsQuery=SettingsCatalog.IsCategoryQuery(query);
-        if(selectedMode==SearchModes.All&&settingsQuery)selectedMode=SearchModes.System;
+        if(!background&&QueryBox.Text.Trim().Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
+        // Source selection lives in LauncherQueryPlan; this method builds the rows and runs the searches.
+        var plan=LauncherQueryPlan.Resolve(QueryBox.Text,mode);
+        var query=plan.Query;var selectedMode=plan.Mode;var queryPlan=plan.Filter;
+        observe=plan.Observed;
         var hits=new List<ResultItem>();
-        var calculation=selectedMode is SearchModes.All or SearchModes.System?QuickCalculator.Evaluate(query):QuickCalculator.Evaluate(null);
-        if(CreateQuickCalculationItem(calculation) is {} calculationItem)hits.Add(calculationItem);
-        bool localUtility=calculation.IsExpression||!queryPlan.HasFilters&&(WindowsSystemCommands.IsToolQuery(query)||ScoutActions.Intent(query)=="scout-updates");
-        if(selectedMode is SearchModes.All or SearchModes.Favorites)
+        if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
+        if(plan.Favorites)
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
             hits.AddRange(matches.Select(FavoriteItem));
-        }
-        if(selectedMode is SearchModes.All or SearchModes.Favorites)
             hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),ResultGroups.Frequent)));
+        }
         if(selectedMode==SearchModes.Semantic)
         {
-            if(query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchMeaning,query),query,SearchModes.Semantic,"",HitKinds.Semantic),ResultGroups.SemanticPrompt));
+            if(plan.SemanticPrompt)hits.Add(new(new(UiText.Get(UiStrings.SearchMeaning,query),query,SearchModes.Semantic,"",HitKinds.Semantic),ResultGroups.SemanticPrompt));
         }
         else if(selectedMode==SearchModes.Web)
         {
@@ -273,18 +267,18 @@ public partial class MainWindow : Window
         }
         else
         {
-            if(selectedMode is SearchModes.All or SearchModes.Apps)
+            if(plan.Applications)
             {
                 hits.AddRange(LauncherSelection.Applications(apps,query,selectedMode,settings.UseCounts,settings.RecentPaths)
                     .Select(hit=>new ResultItem(hit,ResultGroups.Applications)));
             }
-            if(selectedMode is SearchModes.All or SearchModes.System)
+            if(plan.Commands)
             {
-                var selected=LauncherSelection.Commands(query,selectedMode,settingsQuery,
+                var selected=LauncherSelection.Commands(query,selectedMode,plan.SettingsQuery,
                     new(semanticBusy,semanticPaused,indexingBusy,paused,queryBusy,semanticWorker is not null,settings.SemanticMode),settings.UseCounts);
                 hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c)));
             }
-            if(!calculation.IsExpression&&(selectedMode is SearchModes.All or SearchModes.Files) && (query.Length>0||queryPlan.HasFilters))
+            if(plan.Documents)
             {
                 var root=RootFilter.SelectedIndex>0 ? RootFilter.SelectedItem as string : null;
                 try
@@ -315,7 +309,7 @@ public partial class MainWindow : Window
                     var documentSources=new WindowSearchSources(this,searchSession);
                     var documents=await searchCoordinator.SearchDocumentsAsync(searchSession,
                         documentRequest,documentSources,
-                        new SearchDocumentOptions(settings.SemanticEnabled&&!localUtility,hits.Any(h=>h.Hit.Kind==HitKinds.App||h.Command is not null),TimeSpan.FromMilliseconds(300)),Progress);
+                        new SearchDocumentOptions(settings.SemanticEnabled&&!plan.LocalUtility,hits.Any(h=>h.Hit.Kind==HitKinds.App||h.Command is not null),TimeSpan.FromMilliseconds(300)),Progress);
                     if(!searchSession.IsCurrent)return;
                     var personalized=await ApplyQueryAffinityAsync(query,documents.Documents,token);
                     if(!searchSession.IsCurrent)return;
@@ -329,7 +323,7 @@ public partial class MainWindow : Window
                 catch(OperationCanceledException){return;}
                 catch(Exception ex){if(!searchSession.IsCurrent)return;documentFailure=true;BrandMascot.SearchFailed(searchRevision);ReportSearchFailure(ex);}
             }
-            if(!calculation.IsExpression&&selectedMode==SearchModes.All && query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
+            if(plan.TrailingWeb)hits.Add(new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         searchTiming.Completed(Now());

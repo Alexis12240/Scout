@@ -16,4 +16,5 @@ ResultPublisherChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);
+LauncherQueryPlanChecks.Run(Check);
 Console.WriteLine($"{checks} launcher state checks passed.");
