@@ -4,6 +4,7 @@ namespace Scout.Core;
 /// in their native store; a receipt follows their idempotent publication.</summary>
 public sealed class DerivedWorkSession : IAsyncDisposable
 {
+    const int MaxTransientBusyFailures = 10;
     readonly DurableWorkGraph graph;
     readonly Func<bool> current;
     readonly string publication;
@@ -12,6 +13,7 @@ public sealed class DerivedWorkSession : IAsyncDisposable
     readonly ITimer heartbeat;
     WorkLease? active;
     Exception? failure;
+    int transientBusyFailures;
     bool disposed;
     long renewed = System.Diagnostics.Stopwatch.GetTimestamp();
     DerivedWorkSession(DurableWorkGraph graph, Func<bool> current, string publication, WorkLease active,
@@ -34,7 +36,16 @@ public sealed class DerivedWorkSession : IAsyncDisposable
         lock (gate)
         {
             if (disposed || active is null || failure is not null) return;
-            try { graph.Checkpoint(active, 0); renewed = System.Diagnostics.Stopwatch.GetTimestamp(); }
+            try
+            {
+                graph.Checkpoint(active, 0);
+                renewed = System.Diagnostics.Stopwatch.GetTimestamp();
+                transientBusyFailures = 0;
+            }
+            catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error) && transientBusyFailures + 1 < MaxTransientBusyFailures)
+            {
+                transientBusyFailures++;
+            }
             catch (Exception error) { failure = error; cancel = true; }
         }
         // Token callbacks may reenter the coordinator. Never run them under the
@@ -55,12 +66,13 @@ public sealed class DerivedWorkSession : IAsyncDisposable
     static string Prepare(DurableWorkGraph graph, IndexedDocument document, string profile, int priority)
     {
         string group = DurableWorkGraph.Source(document, profile);
-        graph.Bind(group, document, profile);
-        string observed = graph.Enqueue(group, "observe"), verified = graph.Enqueue(group, "verify", observed), derived = graph.Enqueue(group, "media", verified), publication = graph.Enqueue(group, "publish", derived);
-        graph.Schedule(observed, new("media.observe", priority + 10, new(MemoryBytes: 4096)));
-        graph.Schedule(verified, new("media.verify", priority + 10, new(MemoryBytes: 128 * 1024, ReadBytes: Math.Min(document.Bytes, 65536))));
-        graph.Schedule(derived, new("media.unit", priority + 10, new(MemoryBytes: 32 * 1024 * 1024, ReadBytes: 65536)));
-        graph.Schedule(publication, new("media.publish", priority + 100, new(MemoryBytes: 4096, WriteBytes: 65536)));
+        graph.RegisterPlan(group, document, profile,
+        [
+            ("observe", [], new("media.observe", priority + 10, new(MemoryBytes: 4096))),
+            ("verify", [group + "/observe"], new("media.verify", priority + 10, new(MemoryBytes: 128 * 1024, ReadBytes: Math.Min(document.Bytes, 65536)))),
+            ("media", [group + "/verify"], new("media.unit", priority + 10, new(MemoryBytes: 32 * 1024 * 1024, ReadBytes: 65536))),
+            ("publish", [group + "/media"], new("media.publish", priority + 100, new(MemoryBytes: 4096, WriteBytes: 65536)))
+        ]);
         return group;
     }
     public static async Task<DerivedWorkSession?> BeginAsync(IndexStore source, IndexedDocument document, string profile, CancellationToken token, int priority = 10, DurableWorkGraph? graph = null, TimeProvider? clock = null)

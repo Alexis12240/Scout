@@ -81,21 +81,52 @@ public sealed class ResourceGovernor
         if (current.DelayMilliseconds > 0) await Task.Delay(current.DelayMilliseconds, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
     }
-    public void PaceIo(long bytes, bool writing, CancellationToken token)
+    double ReserveIoWaitMilliseconds(long bytes, bool writing)
     {
-        if (bytes <= 0) return; long deadline;
+        if (bytes <= 0)
+            return 0;
+        long deadline;
         lock (gate)
         {
-            if (policyProvider is not null) policy = policyProvider(); else Sample();
-            long now = Stopwatch.GetTimestamp(); long rate = writing ? policy.WriteBytesPerSecond : policy.ReadBytesPerSecond;
-            if (rate <= 0) throw new InvalidOperationException("El presupuesto de E/S debe ser positivo.");
+            if (policyProvider is not null)
+                policy = policyProvider();
+            else
+                Sample();
+            long now = Stopwatch.GetTimestamp();
+            long rate = writing ? policy.WriteBytesPerSecond : policy.ReadBytesPerSecond;
+            if (rate <= 0)
+                throw new InvalidOperationException("El presupuesto de E/S debe ser positivo.");
             ref long cursor = ref (writing ? ref writeAt : ref readAt);
             // At most 250 ms of accumulated credit; large files cannot burst without bound.
             cursor = Math.Max(cursor, now - Stopwatch.Frequency / 4);
-            deadline = cursor; cursor = checked(cursor + (long)(bytes * (double)Stopwatch.Frequency / rate));
+            deadline = cursor;
+            cursor = checked(cursor + (long)(bytes * (double)Stopwatch.Frequency / rate));
         }
-        double wait = (deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency;
-        if (wait > 0 && token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(wait))) token.ThrowIfCancellationRequested();
+        return (deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency;
+    }
+
+    public void PaceIo(long bytes, bool writing, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        double wait = ReserveIoWaitMilliseconds(bytes, writing);
+        if (wait > 0)
+        {
+            var delay = TimeSpan.FromMilliseconds(wait);
+            // Avoid materializing a kernel WaitHandle when cancellation cannot occur.
+            if (!token.CanBeCanceled)
+                Thread.Sleep(delay);
+            else if (token.WaitHandle.WaitOne(delay))
+                token.ThrowIfCancellationRequested();
+        }
+        token.ThrowIfCancellationRequested();
+    }
+
+    public async Task PaceIoAsync(long bytes, bool writing, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        double wait = ReserveIoWaitMilliseconds(bytes, writing);
+        if (wait > 0)
+            await Task.Delay(TimeSpan.FromMilliseconds(wait), token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
     }
     [StructLayout(LayoutKind.Sequential)] struct PowerStatus { public byte Ac, Battery, Percent, Flag; public uint Life, Full; }

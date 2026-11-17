@@ -29,6 +29,9 @@ public sealed partial class SemanticJobStore : IDisposable
             CREATE TABLE IF NOT EXISTS semantic_job(key TEXT PRIMARY KEY,path TEXT NOT NULL,profile TEXT NOT NULL,revision TEXT NOT NULL,
               state TEXT NOT NULL,owner TEXT,token TEXT,until_ms INTEGER NOT NULL DEFAULT 0,retry_ms INTEGER NOT NULL DEFAULT 0,
               checkpoint INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 0,error TEXT,created_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS semantic_job_state_updated ON semantic_job(state, updated_ms DESC);
+            CREATE INDEX IF NOT EXISTS semantic_job_profile_state ON semantic_job(profile, state);
+            CREATE INDEX IF NOT EXISTS semantic_job_path ON semantic_job(path COLLATE NOCASE);
             CREATE TABLE IF NOT EXISTS semantic_scheduler(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL DEFAULT 0);
             INSERT OR IGNORE INTO semantic_scheduler VALUES(1,0);
             CREATE TABLE IF NOT EXISTS semantic_cursor(profile TEXT PRIMARY KEY,path TEXT);
@@ -43,8 +46,19 @@ public sealed partial class SemanticJobStore : IDisposable
     }
     SqliteConnection Open()
     {
-        ObjectDisposedException.ThrowIf(disposed,this);var db=new SqliteConnection(connectionString);
-        try{db.Open();return db;}catch{db.Dispose();throw;}
+        ObjectDisposedException.ThrowIf(disposed, this);
+        var db = new SqliteConnection(connectionString);
+        try
+        {
+            db.Open();
+            Exec(db, "PRAGMA synchronous=NORMAL;");
+            return db;
+        }
+        catch
+        {
+            db.Dispose();
+            throw;
+        }
     }
     long Now=>clock().ToUnixTimeMilliseconds();
     static int Exec(SqliteConnection db,string sql,params (string,object?)[] args)
@@ -71,9 +85,10 @@ public sealed partial class SemanticJobStore : IDisposable
             foreach(var (name,value) in new (string,object)[]{("$k",key),("$p",doc.Path),("$f",profile),("$r",revision),("$n",Now),("$parent",contract.Parent),("$stage",contract.Stage),("$json",json)})c.Parameters.AddWithValue(name,value);
             if(c.ExecuteScalar() as string!=json)throw new InvalidOperationException("The durable work contract changed; existing checkpoints are preserved.");
             EnsureStages(db,key);
+            if (rebuildMissing && Exec(db, "UPDATE semantic_job SET state='pending' WHERE key=$k AND state='committed'", ("$k", key)) == 1)
+                ResetStages(db, key);
             tx.Commit();
         }
-        if(rebuildMissing){lock(gate){using var db=Open();using var tx=db.BeginTransaction();if(Exec(db,"UPDATE semantic_job SET state='pending' WHERE key=$k AND state='committed'",("$k",key))==1)ResetStages(db,key);tx.Commit();}}
         return key;
     }
     public SemanticWorkContract? Contract(string key)

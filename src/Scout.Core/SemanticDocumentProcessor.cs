@@ -47,13 +47,6 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         BuildPlan(DurableWorkGraph graph, IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget)
     {
         string group = DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body ?? ""))));
-        graph.Bind(group, doc, profile);
-        string observed = graph.Enqueue(group, "observe");
-        string verified = graph.Enqueue(group, "verify", observed);
-        string extracted = graph.Enqueue(group, "extract", verified);
-        string lexical = graph.Enqueue(group, "fts", extracted);
-        string encoded = graph.Enqueue(group, "embedding", extracted);
-        string published = graph.Enqueue(group, "publish", lexical, encoded);
         // Admission budgets describe bounded payloads, not resident model memory or
         // total file I/O. Physical reads remain paced in the content reader.
         long bodyBytes = body is null ? 0 : SemanticResourceBudget.TextBytes(body);
@@ -63,6 +56,12 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         // receipt. Uniform entry priorities keep a continuation comparable to a new
         // document; only cheap final reconciliation has a higher priority.
         int priority = options.Automatic ? 0 : 10;
+        string observed = group + "/observe";
+        string verified = group + "/verify";
+        string extracted = group + "/extract";
+        string lexical = group + "/fts";
+        string encoded = group + "/embedding";
+        string published = group + "/publish";
         var stages = new[]
         {
             (Id: observed, Family: "text/observe", Priority: 10, Cost: new WorkCostEstimate()),
@@ -72,7 +71,15 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
             (Id: encoded, Family: "text/embedding", Priority: 10, Cost: new WorkCostEstimate(MemoryBytes: payloadBytes)),
             (Id: published, Family: "text/publication", Priority: 100, Cost: new WorkCostEstimate())
         };
-        foreach (var stage in stages) graph.Schedule(stage.Id, new(stage.Family, priority + stage.Priority, stage.Cost));
+        graph.RegisterPlan(group, doc, profile,
+        [
+            ("observe", [], new("text/observe", priority + 10, new())),
+            ("verify", [observed], new("source/verify", priority + 10, new(MemoryBytes: 65536))),
+            ("extract", [verified], new("text/snapshot", priority + 10, new(MemoryBytes: bodyBytes))),
+            ("fts", [extracted], new("text/fts-receipt", priority + 10, new())),
+            ("embedding", [extracted], new("text/embedding", priority + 10, new(MemoryBytes: payloadBytes))),
+            ("publish", [lexical, encoded], new("text/publication", priority + 100, new()))
+        ]);
         return (group, encoded, published, payloadBytes, stages);
     }
     public async Task<SemanticDocumentResult> ProcessAsync(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticDocumentHost host, CancellationToken token)
@@ -195,9 +202,11 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
             return new(present?MaterializationState.Present:MaterializationState.Missing,"embedding");
         }
     }
-    IReadOnlyList<string> Chunks(IndexedDocument doc, string body) =>
-        SearchQuery.IsCode(doc.Path) && profile.Contains("|ipc-b11671-v1", StringComparison.Ordinal)
+    internal static IReadOnlyList<string> SelectChunks(string path, string profile, string body) =>
+        SearchQuery.IsCode(path) && profile.Contains("|ipc-b11671-v1", StringComparison.Ordinal)
             ? CodeEvidence.Chunks(body) : SemanticMath.Chunks(body);
+
+    IReadOnlyList<string> Chunks(IndexedDocument doc, string body) => SelectChunks(doc.Path, profile, body);
 
     async Task<SemanticDocumentResult> ProcessCoreAsync(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticDocumentHost host, CancellationToken token)
     {
@@ -222,66 +231,98 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         int invalid = 0; bool changed = false;
         void Notify(string phase) => host.Progress?.Invoke(new(phase, offset, chunks.Count, advanced, reused, encoded, cacheHits, duplicates, loadMs, encodeMs, Volatile.Read(ref saveMs), microbatch, batchSeconds, calibration));
         Notify("prepared");
-        await SemanticBatchPipeline.RunAsync(async checkpoints =>
+        try
         {
-            while (offset < chunks.Count && (options.BoundedQuantum ? saved.ContainsKey(offset) || quantumWork < options.InitialBudget : offset < budget))
+            await SemanticBatchPipeline.RunAsync(async checkpoints =>
             {
-                await host.Wait(token, () => { checkpoints.ThrowIfFailed(); job.Check(); });
-                token.ThrowIfCancellationRequested();if(host.ShouldYield())break; job.Check(); await host.CheckBudget(token);
-                if (Volatile.Read(ref invalid) != 0 || !await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
-                if (saved.TryGetValue(offset, out var restored))
+                while (offset < chunks.Count && (options.BoundedQuantum ? saved.ContainsKey(offset) || quantumWork < options.InitialBudget : offset < budget))
                 {
-                    output.Add(restored); if (!options.Continuing) advanced++;
-                    offset++; Notify("restored"); continue;
+                    await host.Wait(token, () => { checkpoints.ThrowIfFailed(); job.Check(); });
+                    token.ThrowIfCancellationRequested();if(host.ShouldYield())break; job.Check(); await host.CheckBudget(token);
+                    if (Volatile.Read(ref invalid) != 0 || !await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
+                    if (saved.TryGetValue(offset, out var restored))
+                    {
+                        output.Add(restored); if (!options.Continuing) advanced++;
+                        offset++; Notify("restored"); continue;
+                    }
+                    bool reuse = reusable.TryGetValue(chunks[offset], out var identical);
+                    int desired = options.Economic && !reuse ? 1 : ResourceGovernor.Process.Policy.BatchSize;
+                    int available = options.BoundedQuantum ? options.InitialBudget - quantumWork : budget - offset;
+                    int take = Math.Min(host.Budget.BatchCount(inputTitle, chunks, offset, desired), Math.Min(chunks.Count - offset, available));
+                    var batch = new List<float[]>();
+                    if (reuse)
+                    {
+                        batch.Add(identical!);
+                        for (int i = 1; i < take; i++) { if (saved.ContainsKey(offset + i) || !reusable.TryGetValue(chunks[offset + i], out var value)) break; batch.Add(value); }
+                        take = batch.Count;
+                    }
+                    else for (int i = 1; i < take; i++) if (saved.ContainsKey(offset + i) || reusable.ContainsKey(chunks[offset + i])) { take = i; break; }
+                    var texts = chunks.Skip(offset).Take(take).Select(c => "title: " + inputTitle + " | text: " + c).ToArray(); host.ObserveBatch(texts);
+                    if (reuse) reused += take;
+                    else
+                    {
+                        Notify("encoding"); var watch = Stopwatch.StartNew(); var result = await host.Encode(texts, token); watch.Stop();
+                        batch = result.Batch.Vectors.ToList();
+                        if (batch.Count != take) throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
+                        encoded += result.Batch.EncodedInputs; cacheHits += result.Batch.CacheHits; duplicates += result.Batch.DuplicateHits;
+                        reused += result.Batch.CacheHits + result.Batch.DuplicateHits;
+                        loadMs += result.LoadMs; encodeMs += result.EncodeMs; microbatch = result.Microbatch; batchSeconds = watch.Elapsed.TotalSeconds; calibration = result.Calibration;
+                    }
+                    token.ThrowIfCancellationRequested(); job.Check();
+                    if (!await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
+                    int start = offset; var batchSnapshot = batch.ToArray(); var chunkSnapshot = chunks.Skip(start).Take(take).ToArray();
+                    await checkpoints.QueueSaveAsync(saveToken =>
+                    {
+                        saveToken.ThrowIfCancellationRequested(); job.Check();
+                        if (Volatile.Read(ref invalid) != 0 || !source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
+                        var watch = Stopwatch.StartNew(); cache.Put(profile, dimension, texts, batchSnapshot, saveToken);
+                        saveToken.ThrowIfCancellationRequested();
+                        if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
+                        jobs.Checkpoint(lease, start + batchSnapshot.Length, () => source.IsCurrent(doc), () => vectors.SavePending(doc, profile, start, batchSnapshot, dimension, chunkSnapshot, inputTitle));
+                        saveMs += watch.Elapsed.TotalMilliseconds; return Task.CompletedTask;
+                    }, token);
+                    for (int i = 0; i < take; i++) reusable.TryAdd(chunks[offset + i], batchSnapshot[i]);
+                    output.AddRange(batchSnapshot); offset += take; advanced += take; quantumWork += take; Notify(reuse ? "reused" : "encoded");
+                    if (options.Economic && !reuse) await Task.Delay(100, token);
                 }
-                bool reuse = reusable.TryGetValue(chunks[offset], out var identical);
-                int desired = options.Economic && !reuse ? 1 : ResourceGovernor.Process.Policy.BatchSize;
-                int available = options.BoundedQuantum ? options.InitialBudget - quantumWork : budget - offset;
-                int take = Math.Min(host.Budget.BatchCount(inputTitle, chunks, offset, desired), Math.Min(chunks.Count - offset, available));
-                var batch = new List<float[]>();
-                if (reuse)
-                {
-                    batch.Add(identical!);
-                    for (int i = 1; i < take; i++) { if (saved.ContainsKey(offset + i) || !reusable.TryGetValue(chunks[offset + i], out var value)) break; batch.Add(value); }
-                    take = batch.Count;
-                }
-                else for (int i = 1; i < take; i++) if (saved.ContainsKey(offset + i) || reusable.ContainsKey(chunks[offset + i])) { take = i; break; }
-                var texts = chunks.Skip(offset).Take(take).Select(c => "title: " + inputTitle + " | text: " + c).ToArray(); host.ObserveBatch(texts);
-                if (reuse) reused += take;
-                else
-                {
-                    Notify("encoding"); var watch = Stopwatch.StartNew(); var result = await host.Encode(texts, token); watch.Stop();
-                    batch = result.Batch.Vectors.ToList();
-                    if (batch.Count != take) throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
-                    encoded += result.Batch.EncodedInputs; cacheHits += result.Batch.CacheHits; duplicates += result.Batch.DuplicateHits;
-                    reused += result.Batch.CacheHits + result.Batch.DuplicateHits;
-                    loadMs += result.LoadMs; encodeMs += result.EncodeMs; microbatch = result.Microbatch; batchSeconds = watch.Elapsed.TotalSeconds; calibration = result.Calibration;
-                }
-                token.ThrowIfCancellationRequested(); job.Check();
-                if (!await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
-                int start = offset; var batchSnapshot = batch.ToArray(); var chunkSnapshot = chunks.Skip(start).Take(take).ToArray();
-                await checkpoints.QueueSaveAsync(saveToken =>
-                {
-                    saveToken.ThrowIfCancellationRequested(); job.Check();
-                    if (Volatile.Read(ref invalid) != 0 || !source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
-                    var watch = Stopwatch.StartNew(); cache.Put(profile, dimension, texts, batchSnapshot, saveToken);
-                    saveToken.ThrowIfCancellationRequested();
-                    if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
-                    jobs.Checkpoint(lease, start + batchSnapshot.Length, () => source.IsCurrent(doc), () => vectors.SavePending(doc, profile, start, batchSnapshot, dimension, chunkSnapshot, inputTitle));
-                    saveMs += watch.Elapsed.TotalMilliseconds; return Task.CompletedTask;
-                }, token);
-                for (int i = 0; i < take; i++) reusable.TryAdd(chunks[offset + i], batchSnapshot[i]);
-                output.AddRange(batchSnapshot); offset += take; advanced += take; quantumWork += take; Notify(reuse ? "reused" : "encoded");
-                if (options.Economic && !reuse) await Task.Delay(100, token);
+                await checkpoints.FlushAsync();
+            });
+            token.ThrowIfCancellationRequested(); job.Check();
+            if (changed || Volatile.Read(ref invalid) != 0 || !await Task.Run(() => source.IsCurrent(doc), token))
+            {
+                jobs.Yield(lease);
+                Notify("changed");
+                return new(SemanticDocumentState.Changed, offset, chunks.Count);
             }
-            await checkpoints.FlushAsync();
-        });
-        token.ThrowIfCancellationRequested(); job.Check();
-        if (changed || Volatile.Read(ref invalid) != 0 || !await Task.Run(() => source.IsCurrent(doc), token)) { Notify("changed"); return new(SemanticDocumentState.Changed, offset, chunks.Count); }
-        if (offset < chunks.Count) { Notify("partial"); return new(SemanticDocumentState.Partial, offset, chunks.Count); }
-        Notify("publishing"); var commitWatch = Stopwatch.StartNew();
-        await Task.Run(() => jobs.Checkpoint(lease, chunks.Count, () => source.IsCurrent(doc), () => vectors.Put(doc, profile, chunks, output, dimension, inputTitle), commit: true), token);
-        saveMs += commitWatch.Elapsed.TotalMilliseconds; Notify("committed");
-        return new(SemanticDocumentState.Committed, offset, chunks.Count);
+            if (offset < chunks.Count)
+            {
+                // Yield cooperative partial progress to pending instead of retry_wait,
+                // so normal multi-part continuation never pollutes PendingIssues.
+                jobs.Yield(lease);
+                Notify("partial");
+                return new(SemanticDocumentState.Partial, offset, chunks.Count);
+            }
+            Notify("publishing"); var commitWatch = Stopwatch.StartNew();
+            await Task.Run(() => jobs.Checkpoint(lease, chunks.Count, () => source.IsCurrent(doc), () => vectors.Put(doc, profile, chunks, output, dimension, inputTitle), commit: true), token);
+            saveMs += commitWatch.Elapsed.TotalMilliseconds; Notify("committed");
+            return new(SemanticDocumentState.Committed, offset, chunks.Count);
+        }
+        catch (BackendResourceBudgetException)
+        {
+            // Budget rejections are resource deferrals, never 30-minute faults in PendingIssues.
+            jobs.Yield(lease);
+            Notify("deferred");
+            return new(SemanticDocumentState.Deferred, offset, chunks.Count);
+        }
+        catch (MediaResourceBudgetException)
+        {
+            jobs.Yield(lease);
+            throw;
+        }
+        catch (Exception error) when (error is not OperationCanceledException and not SemanticSourceChangedException)
+        {
+            jobs.Retry(lease, doc.Title + " · " + error.Message, TimeSpan.FromMinutes(30));
+            throw;
+        }
     }
 }

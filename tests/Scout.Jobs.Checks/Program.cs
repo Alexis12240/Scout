@@ -104,6 +104,87 @@ try
         Reject(()=>closed.Claim(closedKey),"disposed coordinator cannot continue claiming after releasing its OS lock");
         Check(successor.Claim(closedKey) is not null,"successor coordinator retains exclusive control after disposal");
     }
+    using(var db=new SqliteConnection("Data Source="+path))
+    {
+        db.Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('semantic_job_state_updated','semantic_job_profile_state','semantic_job_path')";
+        Check(Convert.ToInt64(c.ExecuteScalar())==3,"semantic_job indexes for PendingIssues, decoder recovery and retention exist");
+    }
+    var corpus=Path.Combine(folder,"corpus");Directory.CreateDirectory(corpus);
+    var textFile=Path.Combine(corpus,"budget-doc.txt");
+    var partialFile=Path.Combine(corpus,"partial-doc.txt");
+    File.WriteAllText(textFile,string.Concat(Enumerable.Repeat("contenido estable de prueba ",200)));
+    File.WriteAllText(partialFile,string.Concat(Enumerable.Repeat("contenido parcial de prueba ",200)));
+    var index=new IndexStore(Path.Combine(folder,"index.sqlite"));index.ConfigureAccess([corpus]);await index.IndexAsync([corpus],null,default);
+    var docs=index.Documents().ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
+    var budgetDoc=docs[textFile];
+    var partialDoc=docs[partialFile];
+    var vecStore=new SemanticStore(Path.Combine(folder,"budget-vectors.sqlite"));
+    var cache=new SemanticEmbeddingCache(Path.Combine(folder,"budget-vectors.sqlite"));
+    var graph=new DurableWorkGraph(index.WorkGraphPath);
+    using(var jobs=new SemanticJobStore(Path.Combine(folder,"budget-jobs.sqlite"),()=>now))
+    {
+        var processor=new SemanticDocumentProcessor(index,vecStore,jobs,cache,"profile-budget",256);
+        var dispatcher=new DurableWorkDispatcher(graph);
+        string src=processor.PreparePlan(budgetDoc,index.DocumentBodySnapshot(budgetDoc),new(BoundedQuantum:true),new(),graph);
+        dispatcher.Register(src,WorkDispatchRoute.Text);
+        var executor=new TextUnitExecutor(index,processor,graph);
+        var host=new SemanticDocumentHost
+        {
+            Wait=(_,check)=>{check();return Task.CompletedTask;},
+            CheckBudget=_=>Task.CompletedTask,
+            Budget=new(),
+            ObserveBatch=_=>{},
+            Encode=(_,_)=>throw new BackendResourceBudgetException()
+        };
+        var outcome=await executor.RunAsync(dispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget)!,false,new(BoundedQuantum:true),host,default);
+        Check(outcome.Outcome.State==WorkUnitState.Deferred&&outcome.Failure is null&&string.IsNullOrEmpty(jobs.PendingIssues()),
+            "BackendResourceBudgetException defers work without recording a 30-minute error in PendingIssues");
+
+        var partialDispatcher=new DurableWorkDispatcher(graph);
+        string partialSrc=processor.PreparePlan(partialDoc,index.DocumentBodySnapshot(partialDoc),new(BoundedQuantum:true),new(),graph);
+        partialDispatcher.Register(partialSrc,WorkDispatchRoute.Text);
+        var partialHost=new SemanticDocumentHost
+        {
+            Wait=(_,check)=>{check();return Task.CompletedTask;},
+            CheckBudget=_=>Task.CompletedTask,
+            Budget=new(),
+            ObserveBatch=_=>{},
+            ShouldYield=()=>true,
+            Encode=(texts,_)=>Task.FromResult(new SemanticDocumentEncoding(new(texts.Select(_=>{var v=new float[256];v[0]=1;return v;}).ToArray(),0,0,texts.Length)))
+        };
+        var partialOutcome=await executor.RunAsync(partialDispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget)!,false,new(BoundedQuantum:true),partialHost,default);
+        Check(partialOutcome.Outcome.State==WorkUnitState.Partial&&string.IsNullOrEmpty(jobs.PendingIssues()),
+            "cooperative partial yield returns semantic_job to pending without polluting PendingIssues");
+
+        await using var resourceSession=new SemanticResourceSession(jobs);
+        resourceSession.Transition(SemanticSessionMode.Paused);
+        var waitUntil=DateTime.UtcNow.AddSeconds(5);
+        while(!jobs.Sessions().Any(s=>s.State=="Paused")&&DateTime.UtcNow<waitUntil)await Task.Delay(10);
+        Check(jobs.Sessions().Any(s=>s.State=="Paused"),"SemanticResourceSession persists Paused transition and stops idle timer writes");
+    }
+    string extractFile=Path.Combine(corpus,"extract-doc.txt");
+    File.WriteAllText(extractFile,"extractable body for coordinator lease check");
+    await index.UpdatePathsAsync([extractFile],[corpus]);
+    var extractRevision=index.CaptureExtractionRevision(extractFile,0,false)!;
+    await using(var extraction=new ExtractionCoordinator(index))
+    {
+        var published=await extraction.ExtractAsync(extractRevision);
+        var already=await extraction.ExtractAsync(extractRevision);
+        File.WriteAllText(extractFile,"updated body outside index");
+        var changed=await extraction.ExtractAsync(extractRevision);
+        Check(published.State==ExtractionCommitState.Published
+            &&already.State==ExtractionCommitState.AlreadyCurrent
+            &&changed.State==ExtractionCommitState.RevisionChanged
+            &&graph.CostEstimate("extraction.body") is not null,
+            "ExtractionCoordinator records extraction.body cost and settles AlreadyCurrent/RevisionChanged without retry loops");
+    }
+    using(var db=new SqliteConnection("Data Source="+index.WorkGraphPath))
+    {
+        db.Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT count(*) FROM work_node WHERE stage='extract' AND state='retry'";
+        Check(Convert.ToInt64(c.ExecuteScalar())==0,"AlreadyCurrent and RevisionChanged do not leave extraction nodes stuck in retry");
+    }
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

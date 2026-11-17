@@ -133,11 +133,15 @@ public sealed class InferenceCoordinator : IDisposable, IAsyncDisposable
 
     async Task ExecuteAsync(Command command)
     {
-        bool entered = false; long started = 0;CoordinatorHealthSupervisor.Operation? health=null;
+        bool entered = false;
+        bool acquired = false;
+        long started = 0;
+        CoordinatorHealthSupervisor.Operation? health = null;
         try
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(command.Token, lifetime.Token);
             using var admission = await supervisor.AcquireAsync(command.Kind, command.Cost, linked.Token).ConfigureAwait(false);
+            acquired = true;
             health=Health.Begin(command switch{ProfileCommand=>ScoutComponent.InferenceProfile,TextCommand=>ScoutComponent.InferenceText,_=>ScoutComponent.InferenceMedia});
             started = Stopwatch.GetTimestamp();
             lock (gate) { active++; entered = true; queueMilliseconds = Stopwatch.GetElapsedTime(command.Queued).TotalMilliseconds; }
@@ -149,8 +153,12 @@ public sealed class InferenceCoordinator : IDisposable, IAsyncDisposable
             }
             catch (Exception error) { admission.Fail(error); throw; }
         }
-        catch (OperationCanceledException error) when (command.Token.IsCancellationRequested || lifetime.IsCancellationRequested)
-        { command.Error = error; command.Cancelled = true; }
+        catch (OperationCanceledException error)
+            when (command.Token.IsCancellationRequested || lifetime.IsCancellationRequested || (!acquired && supervisor.Snapshot.Closing))
+        {
+            command.Error = error;
+            command.Cancelled = true;
+        }
         catch (Exception error) { command.Error = error; }
         finally
         {

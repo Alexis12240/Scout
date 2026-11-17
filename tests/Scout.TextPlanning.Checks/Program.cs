@@ -70,6 +70,34 @@ try
     await using(var resourceSession=new SemanticResourceSession(jobs))
     {resourceSession.ObserveBody("😀");resourceSession.Transition(SemanticSessionMode.Paused);}
     Check(jobs.Sessions().Any(s=>s.State=="Ended"&&s.PeakBodyBytes==4),"Core resource session persists payload metrics and drains to Ended before the queue closes");
+
+    using(var db=new SqliteConnection("Data Source="+Path.Combine(root,"vectors.sqlite")))
+    {
+        db.Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='index' AND name='semantic_search_changes_revision'";
+        Check(Convert.ToInt64(c.ExecuteScalar())==1,"semantic_search_changes(revision) index exists");
+    }
+
+    string codeRoot=Path.Combine(root,"code-move"),codeA=Path.Combine(codeRoot,"a"),codeB=Path.Combine(codeRoot,"b");
+    Directory.CreateDirectory(codeA);Directory.CreateDirectory(codeB);
+    string codeOld=Path.Combine(codeA,"Sample.cs"),codeNew=Path.Combine(codeB,"SampleRenamed.cs");
+    string partialOld=Path.Combine(codeA,"Partial.cs"),partialNew=Path.Combine(codeB,"PartialRenamed.cs");
+    string codeBody=string.Join("\n",Enumerable.Range(0,40).Select(i=>$"public class Type{i} {{ public int Value{i} => {i}; }}"));
+    File.WriteAllText(codeOld,codeBody);File.WriteAllText(partialOld,codeBody);
+    var codeIndex=new IndexStore(Path.Combine(root,"code-index.sqlite"));codeIndex.ConfigureAccess([codeA,codeB]);
+    await codeIndex.IndexAsync([codeA,codeB],null,default);
+    var codeVectors=new SemanticStore(Path.Combine(root,"code-vectors.sqlite"));
+    const string codeProfile="profile|ipc-b11671-v1";
+    var codeChunks=CodeEvidence.Chunks(codeBody);
+    var oldDocs=codeIndex.Documents().ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
+    codeVectors.Put(oldDocs[codeOld],codeProfile,codeChunks,codeChunks.Select(_=>Vector()).ToArray(),256);
+    codeVectors.SavePending(oldDocs[partialOld],codeProfile,0,[Vector()],256,codeChunks.Take(1).ToArray(),oldDocs[partialOld].Title);
+    File.Move(codeOld,codeNew);File.Move(partialOld,partialNew);
+    await codeIndex.UpdatePathsAsync([codeOld,codeNew,partialOld,partialNew],[codeA,codeB]);
+    await codeIndex.IndexAsync([codeA,codeB],null,default);
+    var codeRelocation=codeVectors.RelocateExactMoves(codeIndex,codeProfile,256);
+    Check(codeRelocation.MovedDocuments==2&&codeRelocation.ReusedChunks==codeChunks.Count+1&&codeRelocation.PendingDocuments==1,
+        "code files under |ipc-b11671-v1 relocate both committed and pending CodeEvidence.Chunks without re-inference");
     Console.WriteLine($"{checks} Core text planning checks passed; no WPF model Windows Search or native NTFS acceptance.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(root,true);}
