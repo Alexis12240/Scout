@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -11,6 +12,12 @@ namespace Scout.KeyBridge;
 
 internal static class Installer
 {
+    internal static string ProductVersion()
+    {
+        string? info=typeof(Installer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if(!string.IsNullOrWhiteSpace(info))return info.Split('+')[0];
+        return typeof(Installer).Assembly.GetName().Version?.ToString()??"0.13.12";
+    }
     static readonly XNamespace Ns="http://schemas.microsoft.com/windows/2004/02/mit/task";
     static string Entry=>@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Scout.Keyboard."+ScoutKeyBridgeProtocol.Scope(ScoutKeyBridgeProtocol.Sid);
     static dynamic Scheduler(){var type=Type.GetTypeFromProgID("Schedule.Service",true)!;dynamic service=Activator.CreateInstance(type)!;service.Connect();return service;}
@@ -161,10 +168,11 @@ internal static class Installer
             dynamic task=folder.RegisterTask(ScoutKeyBridgeProtocol.TaskName,TaskXml(),6,ScoutKeyBridgeProtocol.Sid,null,3,TaskSecurity);registered=true;
             string security=(string)task.GetSecurityDescriptor(7);
             if(!Owned((string)task.Xml)||!ProtectedTask(security))throw new UnauthorizedAccessException("No se pudo proteger la tarea del auxiliar.");
-            File.WriteAllText(Path.Combine(destination,"installation-receipt.json"),JsonSerializer.Serialize(new{Version="0.13.11",User=ScoutKeyBridgeProtocol.Sid,Client=client,Task=ScoutKeyBridgeProtocol.TaskName,Files=manifest.Count,TaskSecurity=security,NoLogonTrigger=true,Verified=true,PreviousDirectory=backup}));
+            string version=ProductVersion();
+            File.WriteAllText(Path.Combine(destination,"installation-receipt.json"),JsonSerializer.Serialize(new{Version=version,User=ScoutKeyBridgeProtocol.Sid,Client=client,Task=ScoutKeyBridgeProtocol.TaskName,Files=manifest.Count,TaskSecurity=security,NoLogonTrigger=true,Verified=true,PreviousDirectory=backup}));
             ProtectFile(Path.Combine(destination,"installation-receipt.json"));
             registryTouched=true;using var registration=Registry.CurrentUser.CreateSubKey(Entry);
-            registration.SetValue("DisplayName","Scout — atajo en ventanas administrativas");registration.SetValue("Publisher","Scout");registration.SetValue("DisplayVersion","0.13.11");
+            registration.SetValue("DisplayName","Scout — atajo en ventanas administrativas");registration.SetValue("Publisher","Scout");registration.SetValue("DisplayVersion",version);
             registration.SetValue("InstallLocation",destination);registration.SetValue("UninstallString","\""+ScoutKeyBridgeProtocol.Executable+"\" --remove");registration.SetValue("NoModify",1);registration.SetValue("NoRepair",1);
             registration.SetValue("SystemComponent",1,RegistryValueKind.DWord);registration.SetValue("ParentKeyName","Scout");registration.SetValue("ParentDisplayName","Scout");
             return 0;

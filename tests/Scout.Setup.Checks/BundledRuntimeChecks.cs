@@ -39,5 +39,45 @@ static class BundledRuntimeChecks
         try{await new TransactionalInstaller(new FixtureHost()).InstallAsync(new(payload,destination,Manifest(weights[0])));}
         catch(InvalidDataException){corrupt=true;}
         check(corrupt&&!Directory.Exists(destination),"official weight metadata never bypasses source-byte integrity before publication");
+
+        var nativeAssets = new[]
+        {
+            new PackageFile("runtime/llama-b11671-bin-win-vulkan-x64.zip", 1024, "53758a131e48b51b284a41cec997a89446286b90340dd30f33f7e2532d1b7195"),
+            new PackageFile("runtime/archives/poppler-26.09.0-0.zip", 1024, "7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0"),
+            new PackageFile("runtime/ffmpeg/ffmpeg.exe", 1024, "57c56e369d5b4873b4d93fc1a1d833cb7cd8bc9325c14b05c34ce60b22842d8a"),
+            new PackageFile("runtime/ffmpeg/ffprobe.exe", 1024, "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208"),
+            new PackageFile("runtime/archives/whisper-b5454.zip", 1024, "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb")
+        };
+
+        check(
+            Manifest(nativeAssets).ValidatedCopy().Files.Count == 7,
+            "official pinned native executables and archives from runtime-lock.json are accepted when hashes match");
+        check(
+            Manifest(nativeAssets.Select(asset => asset with { Sha256 = asset.Sha256.ToUpperInvariant() }).ToArray()).ValidatedCopy().Files.Count == 7,
+            "pinned native asset validation preserves hash case insensitivity");
+
+        foreach (var native in nativeAssets)
+        {
+            Reject(native with { Sha256 = new string('f', 64) }, "tampered native runtime hash rejected for " + native.Path);
+        }
+
+        // Also validate flat runtime/<file> placement and verify on-disk byte tampering fails.
+        Reject(new PackageFile("runtime/ffmpeg.exe", 1024, new string('e', 64)), "tampered runtime/ffmpeg.exe hash rejected");
+        string nativeCorruptPayload = Path.Combine(root, "native-corrupt-payload");
+        string nativeCorruptDest = Path.Combine(root, "native-corrupt-active");
+        Directory.CreateDirectory(Path.Combine(nativeCorruptPayload, "runtime", "ffmpeg"));
+        File.WriteAllText(Path.Combine(nativeCorruptPayload, "Scout.exe"), "x");
+        File.WriteAllText(Path.Combine(nativeCorruptPayload, "Scout.dll"), "x");
+        File.WriteAllText(Path.Combine(nativeCorruptPayload, "runtime", "ffmpeg", "ffmpeg.exe"), "not real ffmpeg");
+        bool nativeCorruptRejected = false;
+        try
+        {
+            await new TransactionalInstaller(new FixtureHost()).InstallAsync(new(nativeCorruptPayload, nativeCorruptDest, Manifest(nativeAssets[2])));
+        }
+        catch (InvalidDataException)
+        {
+            nativeCorruptRejected = true;
+        }
+        check(nativeCorruptRejected && !Directory.Exists(nativeCorruptDest), "pinned native runtime metadata never bypasses source-byte integrity before publication");
     }
 }

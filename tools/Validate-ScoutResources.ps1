@@ -4,8 +4,39 @@ $scoutRepo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $scoutEvidence = Join-Path $scoutRepo '.evaluation/resource-acceptance-current'
 New-Item -ItemType Directory -Path $scoutEvidence -Force | Out-Null
 if (-not $PythonPath) {
-    $PythonPath = 'C:/Users/alexis/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
-    if (-not (Test-Path -LiteralPath $PythonPath)) { $PythonPath = (Get-Command python.exe -ErrorAction Stop).Source }
+    if ($env:SCOUT_PYTHON -and (Test-Path -LiteralPath $env:SCOUT_PYTHON)) {
+        $PythonPath = $env:SCOUT_PYTHON
+    }
+    if (-not $PythonPath) {
+        $pythonCmd = Get-Command python.exe -ErrorAction SilentlyContinue
+        if ($pythonCmd) {
+            try {
+                $resolved = & $pythonCmd.Source -c "import sys; print(sys.executable)" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $resolved -and (Test-Path -LiteralPath $resolved.Trim())) {
+                    $PythonPath = $resolved.Trim()
+                }
+            } catch {}
+        }
+    }
+    if (-not $PythonPath) {
+        $pyCmd = Get-Command py.exe -ErrorAction SilentlyContinue
+        if ($pyCmd) {
+            try {
+                $resolved = & $pyCmd.Source -3 -c "import sys; print(sys.executable)" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $resolved -and (Test-Path -LiteralPath $resolved.Trim())) {
+                    $PythonPath = $resolved.Trim()
+                }
+            } catch {}
+        }
+    }
+    if (-not $PythonPath -and $env:USERPROFILE) {
+        $fallback = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
+        if (Test-Path -LiteralPath $fallback) { $PythonPath = $fallback }
+    }
+    if (-not $PythonPath) { throw 'Python no disponible. Indique -PythonPath o configure SCOUT_PYTHON.' }
+}
+elseif (-not (Test-Path -LiteralPath $PythonPath)) {
+    throw "No se encontro Python en: $PythonPath"
 }
 $scoutResults = [System.Collections.Generic.List[object]]::new()
 function Invoke-ScoutCheck([string]$Name, [string]$Project, [string[]]$Arguments) {

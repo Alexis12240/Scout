@@ -15,6 +15,10 @@ internal sealed class NativeLlamaApi : IDisposable
     // ggml installs a process-wide terminate handler in its DLL initializer.
     // Keep its module loaded while scoring/unloading CPU plugin candidates.
     static IntPtr baseModule;
+    static readonly object initLock = new();
+    static string? resolvedDirectory;
+    static bool resolverRegistered;
+    static bool backendInitialized;
     internal NativeLlamaApi(LlamaBackendOptions options)
     {
         this.options = options;
@@ -52,30 +56,76 @@ internal sealed class NativeLlamaApi : IDisposable
         }
         catch { Dispose(); throw; }
     }
+    static IntPtr ResolveNativeLibrary(string name, System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (name is not ("llama.dll" or "mtmd.dll" or "ggml-base.dll" or "ggml.dll"))
+        {
+            return IntPtr.Zero;
+        }
+        string? directory = System.Threading.Volatile.Read(ref resolvedDirectory);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return IntPtr.Zero;
+        }
+        return NativeLibrary.Load(Path.Combine(directory, name));
+    }
+
     static void Initialize(string directory, bool cpuOnly = false)
     {
-        SetDefaultDllDirectories(0x1000 | 0x400); AddDllDirectory(directory);
-        NativeLibrary.SetDllImportResolver(typeof(NativeLlamaApi).Assembly, (name, _, _) =>
-            name is "llama.dll" or "mtmd.dll" or "ggml-base.dll" or "ggml.dll" ? NativeLibrary.Load(Path.Combine(directory, name)) : IntPtr.Zero);
-        baseModule = NativeLibrary.Load(Path.Combine(directory, "ggml-base.dll"));
-        if (cpuOnly)
+        lock (initLock)
         {
-            string? best = null; int bestScore = 0;
-            foreach (string path in Directory.EnumerateFiles(directory, "ggml-cpu-*.dll").Order(StringComparer.Ordinal))
+            SetDefaultDllDirectories(0x1000 | 0x400);
+            AddDllDirectory(directory);
+            System.Threading.Volatile.Write(ref resolvedDirectory, directory);
+            if (!resolverRegistered)
             {
-                IntPtr library = NativeLibrary.Load(path);
-                try
-                {
-                    if (!NativeLibrary.TryGetExport(library, "ggml_backend_score", out var pointer)) continue;
-                    int score = Marshal.GetDelegateForFunctionPointer<BackendScore>(pointer)();
-                    if (score > bestScore) { best = path; bestScore = score; }
-                }
-                finally { NativeLibrary.Free(library); }
+                resolverRegistered = true;
+                NativeLibrary.SetDllImportResolver(typeof(NativeLlamaApi).Assembly, ResolveNativeLibrary);
             }
-            if (best is null || ggml_backend_load(best) == IntPtr.Zero) throw new InvalidOperationException("No hay backend CPU compatible.");
+            if (baseModule == IntPtr.Zero)
+            {
+                baseModule = NativeLibrary.Load(Path.Combine(directory, "ggml-base.dll"));
+            }
+            if (cpuOnly)
+            {
+                string? best = null;
+                int bestScore = 0;
+                foreach (string path in Directory.EnumerateFiles(directory, "ggml-cpu-*.dll").Order(StringComparer.Ordinal))
+                {
+                    IntPtr library = NativeLibrary.Load(path);
+                    try
+                    {
+                        if (!NativeLibrary.TryGetExport(library, "ggml_backend_score", out var pointer))
+                        {
+                            continue;
+                        }
+                        int score = Marshal.GetDelegateForFunctionPointer<BackendScore>(pointer)();
+                        if (score > bestScore)
+                        {
+                            best = path;
+                            bestScore = score;
+                        }
+                    }
+                    finally
+                    {
+                        NativeLibrary.Free(library);
+                    }
+                }
+                if (best is null || ggml_backend_load(best) == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException("No hay backend CPU compatible.");
+                }
+            }
+            else
+            {
+                ggml_backend_load_all_from_path(directory);
+            }
+            if (!backendInitialized)
+            {
+                llama_backend_init();
+                backendInitialized = true;
+            }
         }
-        else ggml_backend_load_all_from_path(directory);
-        llama_backend_init();
     }
     internal static LlamaDevice[] Devices(string directory)
     {
@@ -115,12 +165,25 @@ internal sealed class NativeLlamaApi : IDisposable
     internal float[] EmbedMedia(byte[] bytes)
     {
         if (projector == IntPtr.Zero) throw new InvalidOperationException("Proyector no cargado.");
-        var bitmap = mtmd_helper_bitmap_init_from_buf(projector, bytes, (nuint)bytes.Length, 0, mtmd_helper_init_opt_default());
-        if (bitmap.Bitmap == IntPtr.Zero || bitmap.Video != IntPtr.Zero) throw new InvalidDataException("Derivado multimedia no admitido.");
-        IntPtr chunks = mtmd_input_chunks_init(), text = Marshal.StringToCoTaskMemUTF8(Marshal.PtrToStringUTF8(mtmd_get_marker(projector))!);
+        BitmapWrapper bitmap = default;
+        IntPtr chunks = IntPtr.Zero;
+        IntPtr text = IntPtr.Zero;
         try
         {
-            var input = new InputText { Text = text, Length = (nuint)Encoding.UTF8.GetByteCount(Marshal.PtrToStringUTF8(text)!), Special = 1 };
+            bitmap = mtmd_helper_bitmap_init_from_buf(projector, bytes, (nuint)bytes.Length, 0, mtmd_helper_init_opt_default());
+            if (bitmap.Bitmap == IntPtr.Zero || bitmap.Video != IntPtr.Zero)
+            {
+                throw new InvalidDataException("Derivado multimedia no admitido.");
+            }
+            string marker = Marshal.PtrToStringUTF8(mtmd_get_marker(projector))
+                ?? throw new InvalidDataException("Marcador multimodal no disponible.");
+            chunks = mtmd_input_chunks_init();
+            if (chunks == IntPtr.Zero)
+            {
+                throw new InvalidOperationException("No se pudieron inicializar los fragmentos multimedia.");
+            }
+            text = Marshal.StringToCoTaskMemUTF8(marker);
+            var input = new InputText { Text = text, Length = (nuint)Encoding.UTF8.GetByteCount(marker), Special = 1 };
             if (mtmd_tokenize(projector, chunks, ref input, [bitmap.Bitmap], 1) != 0) throw new InvalidDataException("No se pudo preparar el medio.");
             if (mtmd_helper_get_n_tokens(chunks) > (nuint)Math.Min(options.ContextTokens, options.BatchTokens)) throw new InvalidDataException("Medio fuera del contexto.");
             Clear(); var mixed = llama_batch_ext_init(context); if (mixed == IntPtr.Zero) throw new InvalidOperationException("No se pudo crear el lote mixto.");
@@ -154,7 +217,12 @@ internal sealed class NativeLlamaApi : IDisposable
             }
             finally { llama_batch_ext_free(mixed); }
         }
-        finally { Marshal.FreeCoTaskMem(text); mtmd_input_chunks_free(chunks); mtmd_bitmap_free(bitmap.Bitmap); }
+        finally
+        {
+            if (text != IntPtr.Zero) Marshal.FreeCoTaskMem(text);
+            if (chunks != IntPtr.Zero) mtmd_input_chunks_free(chunks);
+            if (bitmap.Bitmap != IntPtr.Zero) mtmd_bitmap_free(bitmap.Bitmap);
+        }
     }
     void Clear() { var memory = llama_get_memory(context); if (memory != IntPtr.Zero) llama_memory_clear(memory, 1); }
     float[] Vector()

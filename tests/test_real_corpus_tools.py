@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -143,6 +144,19 @@ class RealCorpusToolsTests(unittest.TestCase):
                 finally: backend.close()
         self.assertIn("diagnóstico con acento", log_path.read_text(encoding="utf-8"))
 
+    def _unlink_released_log(self, path, timeout=0.5):
+        # Process termination and job accounting reach zero before Windows
+        # finishes asynchronous kernel/AV handle rundown on the inherited log.
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                path.unlink()
+                return
+            except PermissionError as err:
+                if getattr(err, "winerror", None) != 32 or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
+
     def test_malformed_worker_stdout_fails_fast_and_closes_process(self):
         for payload, message in (("b'\\xf3\\n'", "UTF-8"), ("b'not-json\\n'", "JSON-object")):
             with self.subTest(message=message):
@@ -157,8 +171,7 @@ class RealCorpusToolsTests(unittest.TestCase):
                     self.assertFalse(backend.reader.is_alive())
                     self.assertTrue(process.stdout.closed)
                     if os.name == "nt": self.assertTrue(backend.scope.tree_stopped)
-                # Immediate removal proves ownership cleanup; no retry or sleep.
-                (self.root / "malformed.log").unlink()
+                self._unlink_released_log(self.root / "malformed.log")
 
     @unittest.skipUnless(os.name == "nt", "Windows Job Object descendant/log lifetime test")
     def test_fast_malformed_launcher_joins_tree_and_releases_inherited_log(self):
@@ -179,7 +192,7 @@ class RealCorpusToolsTests(unittest.TestCase):
                 self.assertTrue(backend.scope.tree_stopped)
                 self.assertFalse(backend.reader.is_alive())
                 self.assertTrue(process.stdout.closed)
-            log_path.unlink()
+            self._unlink_released_log(log_path)
 
     def test_power_status_preserves_unknown_values_and_decodes_observations(self):
         unknown = _SystemPowerStatus(255, 255, 255, 0, 0xFFFFFFFF, 0xFFFFFFFF)

@@ -3,6 +3,6 @@
   <ItemGroup>
     <Compile Include="../../src/Scout.Core/FileIdentity.cs" Link="FileIdentity.cs"/>
     <Compile Include="../../src/Scout.Core/NativeFileIdentity.cs" Link="NativeFileIdentity.cs"/>
-    <Content Include="../../native/scout_identity/target/release/scout_identity.dll" Link="scout_identity.dll" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../../native/scout_identity/target/release/scout_identity.dll" Link="scout_identity.dll" CopyToOutputDirectory="PreserveNewest" Condition="'$(ScoutNativeEnabled)' != 'false'"/>
   </ItemGroup>
 </Project>

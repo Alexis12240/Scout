@@ -3,6 +3,12 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Scout.Setup.Core;
 
+if (args is ["--hold", var readyFile])
+{
+    File.WriteAllText(readyFile, "ready");
+    await Task.Delay(Timeout.InfiniteTimeSpan);
+    return;
+}
 if(args is ["--crash",var fixture,var boundary])
 {
     var engine=new TransactionalInstaller(new FixtureHost{Checkpoint=async(name,_)=>
@@ -46,6 +52,7 @@ try
 {
     await BundledRuntimeChecks.Run(root,Check);
     await ProductRepairChecks.Run(root,Check);
+    await UninstallerHardeningChecks.Run(root, Check);
     string payload=Path.Combine(root,"payload"),active=Path.Combine(root,"active");var manifest=await Payload(payload,"1.0");var restored=PackageManifest.Load(Path.Combine(payload,PackageManifest.FileName));
     Check(restored.Files.Count==3&&restored.Product=="Scout","real candidate manifest round-trips lengths hashes and payload paths");
     var progress=new List<InstallationProgress>();var installed=await installer.InstallAsync(new(payload,active,manifest),new InlineProgress(progress.Add));
@@ -176,6 +183,117 @@ try
         coalescing.Dispose();callbacks.Dequeue()();Check(displayed.Count==1,"disposing progress revokes a queued callback before another operation starts");
         coalescing.Report(new(InstallationPhase.Copying,1,100000,0,1));Check(callbacks.Count==0,"disposed progress cannot retain new queued updates");
     }
+
+    // Streaming IncrementalHash check for multi-chunk >= 1 MiB and small files.
+    string streamPayload = Path.Combine(root, "stream-payload");
+    string streamActive = Path.Combine(root, "stream-active");
+    Directory.CreateDirectory(streamPayload);
+    await File.WriteAllTextAsync(Path.Combine(streamPayload, "Scout.exe"), "small exec");
+    await File.WriteAllTextAsync(Path.Combine(streamPayload, "Scout.dll"), "small dll");
+    byte[] largeBytes = new byte[1280 * 1024];
+    for (int i = 0; i < largeBytes.Length; i++)
+    {
+        largeBytes[i] = (byte)(i * 31 + 7);
+    }
+    await File.WriteAllBytesAsync(Path.Combine(streamPayload, "large.bin"), largeBytes);
+    var streamManifest = await PackageManifest.CreateAsync(streamPayload, "2.0");
+    var streamResult = await installer.InstallAsync(new(streamPayload, streamActive, streamManifest));
+    Check(
+        streamResult.Files == 3 && Hash(Path.Combine(streamActive, "large.bin")) == Hash(Path.Combine(streamPayload, "large.bin")),
+        "streaming IncrementalHash copy verifies both small files and multi-buffer >=1MiB files accurately");
+
+    // Corrupting large.bin bytes with same length fails during streaming Copy before destination exists.
+    byte[] badLarge = (byte[])largeBytes.Clone();
+    badLarge[700 * 1024] ^= 0xFF;
+    await File.WriteAllBytesAsync(Path.Combine(streamPayload, "large.bin"), badLarge);
+    string streamCorruptTarget = Path.Combine(root, "stream-corrupt-active");
+    await Reject<InvalidDataException>(
+        () => installer.InstallAsync(new(streamPayload, streamCorruptTarget, streamManifest)),
+        "streaming IncrementalHash catches mid-file corruption without redundant post-copy re-reads");
+    Check(!Directory.Exists(streamCorruptTarget), "failed streaming hash check never publishes destination");
+
+    // RecoverLocked with requireComplete: false recovers partial uncommitted destination cleanup.
+    var partialCrash = await Fixture("partial-recovery");
+    string partialActive = Path.Combine(partialCrash.Root, "active");
+    string partialOldHash = Hash(Path.Combine(partialActive, "Scout.dll"));
+    using (await Crash(partialCrash.Root, "published"))
+    {
+    }
+    File.Delete(Path.Combine(partialActive, "Scout.dll"));
+    Check(await installer.RecoverAsync(partialActive), "RecoverLocked resumes partial uncommitted destination cleanup with requireComplete: false");
+    Check(Hash(Path.Combine(partialActive, "Scout.dll")) == partialOldHash, "partial uncommitted recovery restores the exact previous installation");
+    Check(!await installer.RecoverAsync(partialActive), "partial recovery is idempotent");
+
+    // Partial destination recovery must still refuse foreign files.
+    var partialForeign = await Fixture("partial-foreign");
+    string partialForeignActive = Path.Combine(partialForeign.Root, "active");
+    using (await Crash(partialForeign.Root, "published"))
+    {
+    }
+    File.Delete(Path.Combine(partialForeignActive, "Scout.dll"));
+    File.WriteAllText(Path.Combine(partialForeignActive, "user-note.txt"), "keep me");
+    await Reject<InstallationRecoveryException>(
+        () => installer.RecoverAsync(partialForeignActive),
+        "partial recovery still preserves uncommitted destination if an unknown file is present");
+    Check(File.ReadAllText(Path.Combine(partialForeignActive, "user-note.txt")) == "keep me", "foreign file survives rejected partial recovery");
+
+    // LocalInstallationHost.IsInstallationInUseAsync detects real process running under destination.
+    var localHost = new LocalInstallationHost();
+    Check(!await localHost.IsInstallationInUseAsync(Path.Combine(root, "nonexistent-dest"), CancellationToken.None), "LocalInstallationHost returns false for missing destination");
+    string exePath = Environment.ProcessPath!;
+    if (OperatingSystem.IsWindows() && !Path.GetFileNameWithoutExtension(exePath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+    {
+        string inUseDest = Path.Combine(root, "in-use-dest");
+        string otherDest = Path.Combine(root, "other-dest");
+        string subRuntime = Path.Combine(inUseDest, "runtime");
+        Directory.CreateDirectory(subRuntime);
+        Directory.CreateDirectory(otherDest);
+
+        string baseDir = AppContext.BaseDirectory;
+        foreach (string file in Directory.EnumerateFiles(baseDir))
+        {
+            string ext = Path.GetExtension(file);
+            if (ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".dll", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                File.Copy(file, Path.Combine(subRuntime, Path.GetFileName(file)), true);
+            }
+        }
+
+        string hostExe = Path.Combine(subRuntime, Path.GetFileName(exePath));
+        string holdReady = Path.Combine(root, "in-use-ready");
+        var holdStart = new ProcessStartInfo(hostExe)
+        {
+            UseShellExecute = false
+        };
+        holdStart.ArgumentList.Add("--hold");
+        holdStart.ArgumentList.Add(holdReady);
+
+        using var holdProcess = Process.Start(holdStart)!;
+        try
+        {
+            for (int i = 0; i < 500 && !File.Exists(holdReady) && !holdProcess.HasExited; i++)
+            {
+                await Task.Delay(10);
+            }
+
+            Check(File.Exists(holdReady), "in-use fixture process started inside destination");
+            Check(await localHost.IsInstallationInUseAsync(inUseDest, CancellationToken.None), "LocalInstallationHost detects running process inside destination via QueryFullProcessImageName");
+            Check(!await localHost.IsInstallationInUseAsync(otherDest, CancellationToken.None), "LocalInstallationHost ignores processes running outside destination");
+        }
+        finally
+        {
+            if (!holdProcess.HasExited)
+            {
+                holdProcess.Kill(true);
+            }
+            await holdProcess.WaitForExitAsync();
+        }
+
+        Check(!await localHost.IsInstallationInUseAsync(inUseDest, CancellationToken.None), "LocalInstallationHost clears busy state after child process exits");
+    }
+
     Console.WriteLine($"{checks} setup checks passed; temporary real files and process crashes only, no Windows UAC/SCM acceptance.");
 }
 finally{Directory.Delete(root,true);}

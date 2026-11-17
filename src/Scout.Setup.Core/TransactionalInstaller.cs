@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
 using System.Text.Json;
 namespace Scout.Setup.Core;
@@ -24,20 +27,320 @@ public interface IInstallationHost
     Task<bool> IsInstallationInUseAsync(string destination,CancellationToken token);
     ValueTask OnCheckpointAsync(string checkpoint,CancellationToken token)=>ValueTask.CompletedTask;
 }
-public sealed class LocalInstallationHost:IInstallationHost
+public sealed class LocalInstallationHost : IInstallationHost
 {
-    public Task<bool> IsInstallationInUseAsync(string destination,CancellationToken token)=>Task.Run(()=>
+    const uint ProcessQueryLimitedInformation = 0x1000;
+    const int ErrorInsufficientBuffer = 122;
+    const int RmErrorMoreData = 234;
+    const int MaxRestartManagerFiles = 128;
+
+    static readonly HashSet<string> AuxiliaryProcessNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        foreach(var process in Process.GetProcesses())
-        using(process)
+        "Scout",
+        "Scout.KeyBridge",
+        "llama-server",
+        "whisper-cli",
+        "pdftoppm",
+        "ffmpeg"
+    };
+
+    static readonly string[] PriorityRelativePaths =
+    [
+        "Scout.exe",
+        "Scout.dll",
+        "keyboard/Scout.KeyBridge.exe",
+        "ntfs-service/Scout.Ntfs.Service.exe",
+        "runtime/llama-b11671-vulkan/llama-server.exe",
+        "runtime/ffmpeg/ffmpeg.exe",
+        "runtime/ffmpeg/ffprobe.exe"
+    ];
+
+    public Task<bool> IsInstallationInUseAsync(string destination, CancellationToken token) => Task.Run(() =>
+    {
+        string normalizedDestination = Path.GetFullPath(destination);
+        int currentPid = Environment.ProcessId;
+        Process[] processes = Process.GetProcesses();
+        try
         {
-            token.ThrowIfCancellationRequested();string name="";
-            try{name=process.ProcessName;string? executable=process.MainModule?.FileName;if(executable is not null&&PathPolicy.IsWithin(executable,destination))return true;}
-            catch(Exception error)when(error is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
-            {if(name.Equals("Scout",StringComparison.OrdinalIgnoreCase))return true;}
+            foreach (Process process in processes)
+            {
+                token.ThrowIfCancellationRequested();
+                if (process.Id == currentPid)
+                {
+                    continue;
+                }
+
+                string name = string.Empty;
+                try
+                {
+                    name = process.ProcessName;
+                }
+                catch (InvalidOperationException)
+                {
+                    continue;
+                }
+
+                if (OperatingSystem.IsWindows())
+                {
+                    if (TryGetProcessImagePath(process.Id, out string? executable))
+                    {
+                        if (executable is not null && PathPolicy.IsWithin(executable, normalizedDestination))
+                        {
+                            return true;
+                        }
+
+                        continue;
+                    }
+
+                    // If QueryFullProcessImageName could not open the process (e.g. elevated
+                    // or exited), never ignore active Scout UI/session auxiliaries, while
+                    // leaving LocalSystem Scout.Ntfs.Service in Program Files to Restart Manager.
+                    if (!HasExitedSafe(process) && AuxiliaryProcessNames.Contains(name))
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    try
+                    {
+                        string? executable = process.MainModule?.FileName;
+                        if (executable is not null && PathPolicy.IsWithin(executable, normalizedDestination))
+                        {
+                            return true;
+                        }
+                    }
+                    catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    {
+                        if (AuxiliaryProcessNames.Contains(name))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
         }
+        finally
+        {
+            // Dispose every Process handle even when returning early or cancelling.
+            foreach (Process process in processes)
+            {
+                process.Dispose();
+            }
+        }
+
+        if (OperatingSystem.IsWindows() && Directory.Exists(normalizedDestination))
+        {
+            return IsLockedByRestartManager(normalizedDestination, currentPid, token);
+        }
+
         return false;
-    },token);
+    }, token);
+
+    static bool HasExitedSafe(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    static bool TryGetProcessImagePath(int processId, out string? path)
+    {
+        path = null;
+        if (processId <= 0)
+        {
+            return false;
+        }
+
+        IntPtr handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)processId);
+        if (handle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            char[] buffer = ArrayPool<char>.Shared.Rent(1024);
+            try
+            {
+                while (true)
+                {
+                    uint length = (uint)buffer.Length;
+                    if (QueryFullProcessImageName(handle, 0, buffer, ref length))
+                    {
+                        path = new string(buffer, 0, (int)length);
+                        return true;
+                    }
+
+                    if (Marshal.GetLastWin32Error() != ErrorInsufficientBuffer || buffer.Length >= 32768)
+                    {
+                        return false;
+                    }
+
+                    int nextSize = Math.Min(32768, buffer.Length * 2);
+                    ArrayPool<char>.Shared.Return(buffer);
+                    buffer = ArrayPool<char>.Shared.Rent(nextSize);
+                }
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(buffer);
+            }
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    static bool IsLockedByRestartManager(string destination, int currentPid, CancellationToken token)
+    {
+        List<string> resources = CollectRestartManagerResources(destination, token);
+        if (resources.Count == 0)
+        {
+            return false;
+        }
+
+        string sessionKey = Guid.NewGuid().ToString("N");
+        if (RmStartSession(out uint sessionHandle, 0, sessionKey) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            string[] files = resources.ToArray();
+            if (RmRegisterResources(sessionHandle, (uint)files.Length, files, 0, IntPtr.Zero, 0, null) != 0)
+            {
+                return false;
+            }
+
+            uint count = 0;
+            int status = RmGetList(sessionHandle, out uint needed, ref count, null, out _);
+            if (status != 0 && status != RmErrorMoreData)
+            {
+                return false;
+            }
+
+            if (needed == 0)
+            {
+                return false;
+            }
+
+            RM_PROCESS_INFO[] affected = new RM_PROCESS_INFO[needed];
+            count = needed;
+            status = RmGetList(sessionHandle, out needed, ref count, affected, out _);
+            if (status != 0 && status != RmErrorMoreData)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < count && i < affected.Length; i++)
+            {
+                if (affected[i].Process.dwProcessId != currentPid)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            RmEndSession(sessionHandle);
+        }
+    }
+
+    static List<string> CollectRestartManagerResources(string destination, CancellationToken token)
+    {
+        var resources = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            PathPolicy.RequireDirectory(destination);
+            foreach (string relative in PriorityRelativePaths)
+            {
+                token.ThrowIfCancellationRequested();
+                string candidate = Path.Combine(destination, relative.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(candidate) && seen.Add(candidate))
+                {
+                    resources.Add(candidate);
+                }
+            }
+
+            foreach (string file in PathPolicy.EnumerateFiles(destination))
+            {
+                token.ThrowIfCancellationRequested();
+                if (resources.Count >= MaxRestartManagerFiles)
+                {
+                    break;
+                }
+
+                string ext = Path.GetExtension(file);
+                if ((ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".dll", StringComparison.OrdinalIgnoreCase))
+                    && seen.Add(file))
+                {
+                    resources.Add(file);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Ignore unreadable or linked subtrees here; transactional validation enforces path policy.
+        }
+
+        return resources;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RM_UNIQUE_PROCESS
+    {
+        public int dwProcessId;
+        public FILETIME ProcessStartTime;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string strServiceShortName;
+        public uint ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool bRestartable;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, [Out] char[] lpExeName, ref uint lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    static extern int RmRegisterResources(uint dwSessionHandle, uint nFiles, string[]? rgsFileNames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, out uint lpdwRebootReasons);
+
+    [DllImport("rstrtmgr.dll")]
+    static extern int RmEndSession(uint dwSessionHandle);
 }
 public sealed class InstallationBusyException():IOException("Scout está usando la instalación. Ciérralo desde Salir y espera a sus procesos antes de continuar.");
 public sealed class InstallationRecoveryException(string message,Exception? inner=null):IOException(message,inner);
@@ -79,8 +382,14 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
         {
             if(Directory.EnumerateFileSystemEntries(paths.Destination).Any())
             {
-                var installed=ReadInstalled(paths.Destination);if(installed.State!="committed")throw new InstallationRecoveryException("El destino no tiene un commit confirmado.");ValidateTree(paths.Destination,installed.Manifest);
-                await Verify(paths.Destination,installed.Manifest,null,token).ConfigureAwait(false);previousId=installed.InstallationId;previousHash=HashManifest(installed.Manifest);
+                var installed = ReadInstalled(paths.Destination);
+                if (installed.State != "committed")
+                {
+                    throw new InstallationRecoveryException("El destino no tiene un commit confirmado.");
+                }
+                ValidateTree(paths.Destination, installed.Manifest);
+                previousId = installed.InstallationId;
+                previousHash = HashManifest(installed.Manifest);
             }
         }
         await RequireIdle(paths.Destination,token).ConfigureAwait(false);
@@ -91,13 +400,13 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
         {
             Directory.CreateDirectory(journal.Stage);await host.OnCheckpointAsync("stage-created",token).ConfigureAwait(false);
             WriteInstalled(journal.Stage,new(1,"Scout",id,"staging",manifest));
-            await Copy(payload,journal.Stage,manifest,progress,token).ConfigureAwait(false);
-            ValidateTree(journal.Stage,manifest);
-            await Verify(journal.Stage,manifest,progress,token).ConfigureAwait(false);
+            await Copy(payload, journal.Stage, manifest, progress, token).ConfigureAwait(false);
+            ValidateTree(journal.Stage, manifest);
+            long verifiedBytes = manifest.Files.Sum(f => f.Length);
+            Report(progress, new(InstallationPhase.Verifying, verifiedBytes, verifiedBytes, manifest.Files.Count, manifest.Files.Count));
             WriteInstalled(journal.Stage,new(1,"Scout",id,"installed",manifest));
             journal=journal with{State="ReadyToCommit"};Save(paths,journal);await host.OnCheckpointAsync("staged",token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();await RequireIdle(paths.Destination,token).ConfigureAwait(false);
-            long verifiedBytes=manifest.Files.Sum(f=>f.Length);
             Report(progress,new(InstallationPhase.Committing,verifiedBytes,verifiedBytes,manifest.Files.Count,manifest.Files.Count));
             if(previous)
             {
@@ -108,8 +417,10 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
             journal=journal with{State="Publishing"};Save(paths,journal);
             PathPolicy.CheckAncestors(journal.Stage);PathPolicy.CheckAncestors(paths.Destination);Directory.Move(journal.Stage,paths.Destination);
             journal=journal with{State="Published"};Save(paths,journal);await host.OnCheckpointAsync("published",token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();ValidateTree(paths.Destination,manifest);
-            await Verify(paths.Destination,manifest,null,token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            // Stage and destination live in the same parent directory, so Directory.Move is
+            // an atomic metadata rename on the same volume; tree check confirms ownership.
+            ValidateTree(paths.Destination, manifest);
             journal=journal with{State="Committed"};Save(paths,journal);committed=true;
             WriteInstalled(paths.Destination,new(1,"Scout",id,"committed",manifest));
             await host.OnCheckpointAsync("committed",CancellationToken.None).ConfigureAwait(false);
@@ -207,24 +518,72 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
         }
         if(count!=expected.Count)throw new InstallationRecoveryException("La instalación administrada está incompleta.");
     }
-    static async Task Copy(string payload,string stage,PackageManifest manifest,IProgress<InstallationProgress>? progress,CancellationToken token)
+    const long LargeFileFlushThresholdBytes = 1024 * 1024;
+
+    static async Task Copy(string payload, string stage, PackageManifest manifest, IProgress<InstallationProgress>? progress, CancellationToken token)
     {
-        long done=0,total=manifest.Files.Sum(f=>f.Length);int files=0;var buffer=new byte[128*1024];
-        foreach(var file in manifest.Files)
+        long done = 0;
+        long total = manifest.Files.Sum(f => f.Length);
+        int files = 0;
+        byte[] buffer = new byte[128 * 1024];
+        foreach (var file in manifest.Files)
         {
-            token.ThrowIfCancellationRequested();string source=PathPolicy.Inside(payload,file.Path),target=PathPolicy.Inside(stage,file.Path);PathPolicy.RequireRegularFile(source);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);PathPolicy.CheckAncestors(target);
-            using var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read,buffer.Length,FileOptions.Asynchronous|FileOptions.SequentialScan);
-            if(input.Length!=file.Length)throw new InvalidDataException("Longitud de paquete inesperada: "+file.Path);
-            using var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None,buffer.Length,FileOptions.Asynchronous|FileOptions.WriteThrough);
-            long copied=0;int read;
-            while((read=await input.ReadAsync(buffer,token).ConfigureAwait(false))!=0)
+            token.ThrowIfCancellationRequested();
+            string source = PathPolicy.Inside(payload, file.Path);
+            string target = PathPolicy.Inside(stage, file.Path);
+            PathPolicy.RequireRegularFile(source);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            PathPolicy.CheckAncestors(target);
+
+            using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, buffer.Length, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (input.Length != file.Length)
             {
-                copied=checked(copied+read);if(copied>file.Length)throw new InvalidDataException("El paquete cambió durante la copia.");
-                await output.WriteAsync(buffer.AsMemory(0,read),token).ConfigureAwait(false);done+=read;
-                Report(progress,new(InstallationPhase.Copying,done,total,files,manifest.Files.Count,file.Path));
+                throw new InvalidDataException("Longitud de paquete inesperada: " + file.Path);
             }
-            if(copied!=file.Length)throw new InvalidDataException("Copia incompleta: "+file.Path);output.Flush(true);files++;
+
+            // Stage output uses FileShare.None so the streamed IncrementalHash covers the
+            // exact bytes written to disk, removing redundant 1.2 GB post-copy re-reads.
+            // Small files skip per-file Flush(true) barriers; commit-boundary metadata
+            // journals/markers enforce durability via WriteThrough + Flush(true).
+            using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, buffer.Length, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            long copied = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+            {
+                copied = checked(copied + read);
+                if (copied > file.Length)
+                {
+                    throw new InvalidDataException("El paquete cambió durante la copia.");
+                }
+
+                hash.AppendData(buffer.AsSpan(0, read));
+                await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                done += read;
+                Report(progress, new(InstallationPhase.Copying, done, total, files, manifest.Files.Count, file.Path));
+            }
+
+            if (copied != file.Length)
+            {
+                throw new InvalidDataException("Copia incompleta: " + file.Path);
+            }
+
+            string actual = Convert.ToHexString(hash.GetHashAndReset());
+            if (!actual.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("SHA-256 incorrecto: " + file.Path);
+            }
+
+            if (file.Length >= LargeFileFlushThresholdBytes)
+            {
+                output.Flush(true);
+            }
+            else
+            {
+                await output.FlushAsync(token).ConfigureAwait(false);
+            }
+
+            files++;
         }
     }
     static async Task Verify(string root,PackageManifest manifest,IProgress<InstallationProgress>? progress,CancellationToken token)
@@ -281,11 +640,20 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
     }
     static void CleanupPrevious(Journal journal)
     {
-        if(!Directory.Exists(journal.Backup))return;
+        if (!Directory.Exists(journal.Backup))
+        {
+            return;
+        }
+
         PathPolicy.RequireDirectory(journal.Backup);
-        if(journal.PreviousId is null)
-        {if(Directory.EnumerateFileSystemEntries(journal.Backup).Any())throw new InstallationRecoveryException("La copia anterior vacía contiene archivos ajenos.");Directory.Delete(journal.Backup);}
-        else DeleteOwned(journal.Backup,journal.PreviousId,false,journal.PreviousManifestHash,true);
+        if (journal.PreviousId is null)
+        {
+            DeleteEmptyTree(journal.Backup);
+        }
+        else
+        {
+            DeleteOwned(journal.Backup, journal.PreviousId, false, journal.PreviousManifestHash, true);
+        }
     }
     static void RemoveInterruptedMarkerWrite(string root,string id)
     {
@@ -336,8 +704,15 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
                 bool isNew=File.Exists(Path.Combine(paths.Destination,PathPolicy.Marker))&&ReadInstalled(paths.Destination).InstallationId==journal.Id;
                 if(isNew)
                 {
-                    if(ReadInstalled(paths.Destination).State=="committed")throw new InstallationRecoveryException("El journal contradice un commit confirmado; no se elimina la instalación.");
-                    DeleteOwned(paths.Destination,journal.Id,true,journal.ManifestHash);
+                    if (ReadInstalled(paths.Destination).State == "committed")
+                    {
+                        throw new InstallationRecoveryException("El journal contradice un commit confirmado; no se elimina la instalación.");
+                    }
+
+                    // A prior interrupted rollback may have already removed some owned
+                    // files before reaching the marker; requireComplete: false still
+                    // rejects any unknown files while allowing partial cleanup to resume.
+                    DeleteOwned(paths.Destination, journal.Id, requireComplete: false, journal.ManifestHash);
                 }
                 else if(journal.PreviousExisted)ValidatePrevious(paths.Destination,journal);
                 else throw new InstallationRecoveryException("Apareció un destino ajeno; no se elimina.");

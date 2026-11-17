@@ -15,21 +15,15 @@ using Scout.Shell;
 
 namespace Scout.Setup;
 
-internal sealed class WindowsInstallationHost:IInstallationHost
+internal sealed class WindowsInstallationHost : IInstallationHost
 {
-    public async Task<bool> IsInstallationInUseAsync(string destination,CancellationToken token)
+    public Task<bool> IsInstallationInUseAsync(string destination, CancellationToken token)
     {
-        if(await Task.Run(()=>
-        {
-            foreach(var process in Process.GetProcessesByName("Scout"))
-            using(process){token.ThrowIfCancellationRequested();return true;}
-            return false;
-        },token))return true;
-        // Keep the core guard for every executable under the destination,
-        // including model and media workers that may outlive Scout's UI.
-        return await new LocalInstallationHost().IsInstallationInUseAsync(destination,token);
+        // Delegate to LocalInstallationHost so every Process handle is disposed,
+        // QueryFullProcessImageName filters by destination, session auxiliaries are
+        // checked, and Restart Manager (RmGetList) catches any locked binary handles.
+        return new LocalInstallationHost().IsInstallationInUseAsync(destination, token);
     }
-
 }
 
 internal static class WindowsIntegration
@@ -59,6 +53,35 @@ internal static class WindowsIntegration
             throw new SetupIntegrationException("La aplicación debe instalarse separada de la carpeta de datos de Scout.","Install the application separately from Scout's data folder.");
         return full;
     }
+    internal sealed record ExistingPreferences(string Language, string Color, bool HasStartup, bool StartWithWindows);
+
+    internal static ExistingPreferences ReadExistingPreferences()
+    {
+        try
+        {
+            if (!File.Exists(SettingsPath))
+            {
+                return new(null, "Violet", false, false);
+            }
+
+            NoLinks(SettingsPath);
+            var root = JsonNode.Parse(File.ReadAllText(SettingsPath));
+            string language = root?["UILanguage"]?.GetValue<string>();
+            if (language is not ("es-MX" or "en-US"))
+            {
+                language = null;
+            }
+
+            string color = root?["BrandColor"]?.GetValue<string>()?.Replace("Shell", "", StringComparison.Ordinal) ?? "Violet";
+            bool startWithWindows = root?["StartWithWindows"]?.GetValue<bool>() == true;
+            return new(language, color, true, startWithWindows);
+        }
+        catch
+        {
+            return new(null, "Violet", false, false);
+        }
+    }
+
     internal static string ExistingColor()
     {
         try{NoLinks(SettingsPath);string value=JsonNode.Parse(File.ReadAllText(SettingsPath))?["BrandColor"]?.GetValue<string>();return value?.Replace("Shell","",StringComparison.Ordinal)??"Violet";}catch{return "Violet";}
