@@ -16,6 +16,8 @@
     <Compile Include="../Shared/ScoutStartupRegistration.cs" Link="ScoutStartupRegistration.cs" />
     <Compile Include="../Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
     <Compile Include="../Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />
+    <!-- The same reaction model as the app mascot: pure state, no WPF or I/O. -->
+    <Compile Include="../Scout.Core/MascotReaction.cs" Link="MascotReaction.cs" />
     <ProjectReference Include="../Scout.Setup.Core/Scout.Setup.Core.csproj" />
     <EmbeddedResource Include="ScoutInstaller.xaml" LogicalName="ScoutInstaller.xaml" />
     <EmbeddedResource Include="ScoutBrand.xaml" LogicalName="ScoutBrand.xaml" />

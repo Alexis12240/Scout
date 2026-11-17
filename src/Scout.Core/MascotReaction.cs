@@ -1,3 +1,6 @@
+// Explicit usings: this file is also linked into Scout.Setup, which disables implicit usings.
+using System;
+using System.Linq;
 namespace Scout.Core;
 public enum MascotPhase { Idle,Attention,Exploring,Found,Updated,Empty,Error,Cancelled,Greeting,Typing,Selected,Launch,IdleGesture }
 public readonly record struct MascotPose(double EyeX=0,double EyeY=0,double Tilt=0,double EyeHeight=48,double ScaleX=1,double ScaleY=1,MascotPhase Phase=MascotPhase.Idle,double Bob=0,double Happy=0,double Curious=0)

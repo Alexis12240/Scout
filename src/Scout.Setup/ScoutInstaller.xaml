@@ -96,6 +96,10 @@
                 <Canvas.RenderTransform><TransformGroup>
                   <RotateTransform x:Name="BodyRotation" CenterX="128" CenterY="128" />
                   <TranslateTransform x:Name="BodyMove" />
+                  <!-- Pose layer shared with the app mascot (MascotReaction): squash, tilt, bob. -->
+                  <ScaleTransform x:Name="PoseScale" CenterX="128" CenterY="128" />
+                  <RotateTransform x:Name="PoseTilt" CenterX="128" CenterY="128" />
+                  <TranslateTransform x:Name="PoseBob" />
                 </TransformGroup></Canvas.RenderTransform>
                 <Path x:Name="MascotBody" Data="{DynamicResource ScoutGeometry}">
                   <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -107,9 +111,14 @@
                 <Canvas x:Name="Eyes" Width="256" Height="256">
                   <Canvas.RenderTransform><TransformGroup>
                     <ScaleTransform x:Name="EyeBlink" ScaleY="1" CenterX="128" CenterY="127" />
+                    <ScaleTransform x:Name="PoseEyeHeight" ScaleY="1" CenterX="128" CenterY="127" />
                     <TranslateTransform x:Name="EyeGaze" />
+                    <TranslateTransform x:Name="PoseEyes" />
                   </TransformGroup></Canvas.RenderTransform>
-                  <Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
+                  <Path x:Name="EyeShapes" Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
+                  <!-- Smiling eyes, faded in by the pose layer when the mascot is happy. -->
+                  <Path x:Name="EyeSmile" Opacity="0" Stroke="#172333" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        Data="M99.5,130 Q109.5,117 119.5,130 M136.5,130 Q146.5,117 156.5,130" />
                 </Canvas>
               </Canvas>
             </Viewbox>

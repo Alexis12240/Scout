@@ -23,6 +23,7 @@ internal sealed class InstallerController:IDisposable
     readonly Window window;
     readonly SetupArguments options;
     readonly MascotMotion motion;
+    readonly MascotPoseLayer pose;
     readonly DispatcherTimer themeTimer;
     readonly string[] screens={"WelcomeScreen","ConfigScreen","ProgressScreen","PermissionScreen","FinishScreen","CanceledScreen"};
     readonly Dictionary<string,string[]> colors=new(){
@@ -49,6 +50,7 @@ internal sealed class InstallerController:IDisposable
         window = win;
         options = arguments;
         motion = new(Get<ScaleTransform>("EyeBlink"), Get<TranslateTransform>("EyeGaze"), Get<RotateTransform>("BodyRotation"), Get<TranslateTransform>("BodyMove"));
+        pose = new(window, Get<Canvas>("MascotRig"), Get<ScaleTransform>("PoseScale"), Get<RotateTransform>("PoseTilt"), Get<TranslateTransform>("PoseBob"), Get<ScaleTransform>("PoseEyeHeight"), Get<TranslateTransform>("PoseEyes"), Get<ShapePath>("EyeShapes"), Get<ShapePath>("EyeSmile"));
         english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
         Get<TextBox>("InstallPathText").Text = options.Destination;
 
@@ -75,6 +77,7 @@ internal sealed class InstallerController:IDisposable
             themeTimer.Start();
             motion.StartIdle();
             motion.Blink();
+            pose.Start();
         };
         window.SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
         Get<Grid>("AppSurface").SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
@@ -232,9 +235,11 @@ internal sealed class InstallerController:IDisposable
                 {
                     colorChosenByUser = true;
                     motion.AttendChoice();
+                    pose.Selection();
                 }
             };
         }
+        Get<TextBox>("InstallPathText").TextChanged+=(_,_)=>{if(!running)pose.Typing();};
         Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr("Elige una carpeta dedicada a Scout dentro de tu perfil de usuario.","Choose a dedicated Scout folder in your user profile."),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
     }
     void SetLanguage()
@@ -267,6 +272,7 @@ internal sealed class InstallerController:IDisposable
             using var ownership = WindowsIntegration.AcquireApplicationOwnership();
             destination = WindowsIntegration.ValidateDestination(Get<TextBox>("InstallPathText").Text);
             Show(ViewState.Progress, true);
+            pose.InstallBegin();
             percent = 0;
             UpdateProgressWidth();
             Text("StageText", "Validando el paquete", "Validating package");
@@ -311,15 +317,17 @@ internal sealed class InstallerController:IDisposable
             if(launchAllowed)await PrepareNtfsAsync();
             try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
-            percent=100;UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text="100%";
+            percent=100;UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text="100%";pose.InstallFinished();
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
         }
         catch(OperationCanceledException)
         {
+            pose.InstallCancelled();
             Text("CancelTitle","Instalación cancelada","Installation canceled");Text("CancelDescription","La operación se detuvo. Se conserva la instalación anterior; los datos personales no se modificaron.","The operation stopped. The previous installation and personal data were preserved.");Show(ViewState.Canceled,true);
         }
         catch(Exception error)
         {
+            pose.InstallFailed();
             Text("CancelTitle",installed?"Scout instalado; configuración pendiente":"No se completó la instalación",installed?"Scout installed; configuration pending":"Installation did not complete");
             Get<TextBlock>("CancelDescription").Text=SetupNotice.FromException(error).Text(english)+"\n\n"+Tr("No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar.","Indexes and models were not deleted. Pending transactions are checked before retrying.");Show(ViewState.Canceled,true);
         }
@@ -361,12 +369,13 @@ internal sealed class InstallerController:IDisposable
     void OnClosing(object sender,CancelEventArgs args)
     {
         if(running){args.Cancel=true;closeRequested=true;cancellation?.Cancel();Text("StageText","Esperando que termine la operación en curso","Waiting for the active operation to finish");return;}
-        isClosing=true;themeTimer.Stop();motion.Dispose();
+        isClosing=true;themeTimer.Stop();motion.Dispose();pose.Dispose();
     }
     void LaunchScout()
     {
         if(!installed)return;
         if(!launchAllowed){ShowPreparationDetails();return;}
+        pose.Launch();
         try{var start=new ProcessStartInfo(Path.Combine(destination,"Scout.exe")){UseShellExecute=true,WorkingDirectory=destination};if(ntfsAttempted)start.ArgumentList.Add("--ntfs-preparation-attempted");Process.Start(start);window.Close();}
         catch(Exception error){MessageBox.Show(error.Message,"Scout",MessageBoxButton.OK,MessageBoxImage.Error);}
     }
@@ -396,6 +405,7 @@ internal sealed class InstallerController:IDisposable
         isClosing = true;
         themeTimer.Stop();
         motion.Dispose();
+        pose.Dispose();
         cancellation?.Dispose();
     }
         private void SetPalette(string name)

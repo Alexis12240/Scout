@@ -61,6 +61,16 @@ internal static class UiChecks
                 var choice=Get<RadioButton>("Color"+pair.Item1);choice.IsChecked=true;
                 Check(choice.IsEnabled&&((SolidColorBrush)window.Resources["Accent"]).Color.ToString()==pair.Item2,$"{language} {scale:P0}: {pair.Item1} applies to the actual palette");
             }
+            Check(window.Icon is not null,$"{language} {scale:P0}: the installer window carries the mascot icon for the taskbar");
+            if(language=="Es"&&scale==1.0&&SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
+            {
+                var pose=typeof(InstallerController).GetField("pose",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(controller)!;
+                pose.GetType().GetMethod("InstallBegin",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
+                pose.GetType().GetMethod("InstallFinished",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
+                double smiled=0;var smile=(UIElement)window.FindName("EyeSmile");
+                for(int i=0;i<60&&smiled<0.3;i++){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));System.Threading.Thread.Sleep(15);smiled=Math.Max(smiled,smile.Opacity);}
+                Check(smiled>=0.3,"the installer mascot shares the app reaction model: a finished install makes it smile");
+            }
             foreach(string name in new[]{"ConfigBack","ConfigInstall"})
             {
                 var control=Get<Button>(name);var bounds=control.TransformToAncestor(window).TransformBounds(new Rect(control.RenderSize));
