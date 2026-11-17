@@ -172,7 +172,7 @@ static class IntegrityAndMoveChecks
                     UPDATE files SET content_epoch=2,body='',body_stamp=-1,body_version=0 WHERE path=$active;
                     DELETE FROM catalog_integrity_history WHERE path=$active;
                     INSERT INTO catalog_integrity_history VALUES($active,0,1,11,'old-epoch',1);
-                    INSERT INTO catalog_integrity_history VALUES($active,1,1,11,'latest-recovery',1);
+                    INSERT INTO catalog_integrity_history VALUES($active,1,1,1024,$activeBig,1);
                     INSERT OR REPLACE INTO catalog_integrity_history VALUES($reex,0,1,4096,$big,1);
                     DELETE FROM files WHERE path=$del;
                     UPDATE catalog_location SET availability='missing' WHERE path=$del;
@@ -180,6 +180,7 @@ static class IntegrityAndMoveChecks
                 cmd.Parameters.AddWithValue("$active", activeRecovery);
                 cmd.Parameters.AddWithValue("$reex", reextracted);
                 cmd.Parameters.AddWithValue("$del", deletedFile);
+                cmd.Parameters.AddWithValue("$activeBig", new string('A', 1024));
                 cmd.Parameters.AddWithValue("$big", new string('B', 4096));
                 cmd.ExecuteNonQuery();
             }

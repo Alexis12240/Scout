@@ -387,7 +387,7 @@ public sealed partial class DurableWorkGraph
         WorkGraphPruneCounts counts;
         using (var tx = db.BeginTransaction())
         {
-            counts = CompactTerminalWorkCore(db, tx, cutoffMs, maxNodes, token);
+            counts = CompactTerminalWorkCore(db, tx, cutoffMs, maxNodes, requireTimestamp: age > TimeSpan.Zero, token);
             tx.Commit();
         }
         var wal = DerivedRetention.CompactWalAndPages(
@@ -444,6 +444,7 @@ public sealed partial class DurableWorkGraph
         SqliteTransaction tx,
         long cutoffMs,
         int maxNodes,
+        bool requireTimestamp,
         CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -496,6 +497,15 @@ public sealed partial class DurableWorkGraph
         string scheduleJoin = hasSchedule ? "LEFT JOIN work_schedule s ON s.node = n.id" : "";
         string outboxPredicate = hasOutbox ? "AND (o.node IS NULL OR (o.confirmed > 0 AND o.confirmed <= $cutoff))" : "";
         string schedulePredicate = hasSchedule ? "AND (s.node IS NULL OR s.queued_at <= $cutoff)" : "";
+        string timestampPresencePredicate = !requireTimestamp
+            ? ""
+            : hasOutbox && hasSchedule
+                ? "AND (o.node IS NOT NULL OR s.node IS NOT NULL)"
+                : hasOutbox
+                    ? "AND o.node IS NOT NULL"
+                    : hasSchedule
+                        ? "AND s.node IS NOT NULL"
+                        : "AND 0=1";
         string dependencyPredicate = hasEdge
             ? """
               AND NOT EXISTS(
@@ -534,6 +544,7 @@ public sealed partial class DurableWorkGraph
                     {scheduleJoin}
                     WHERE n.state IN ('completed', 'obsolete', 'dead_letter')
                       AND n.lease_until <= 0
+                      {timestampPresencePredicate}
                       {outboxPredicate}
                       {schedulePredicate}
                       {dependencyPredicate}

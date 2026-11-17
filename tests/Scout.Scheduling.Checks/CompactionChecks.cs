@@ -154,6 +154,20 @@ static class CompactionChecks
             var truncated = graph.CompactTerminalWork(minAge: TimeSpan.FromDays(7), maxNodes: 64, walCheckpointThresholdBytes: 0);
             check(truncated.WalCheckpointed && truncated.WalTruncated && truncated.WalBytesAfter == 0,
                 "DurableWorkGraph WAL checkpoint truncates WAL cleanly once readers release");
+
+            // Terminal node without outbox or schedule timestamp is preserved under minAge > 0 and pruned under TimeSpan.Zero.
+            using (var db = new SqliteConnection("Data Source=" + path))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "INSERT INTO work_node(id,source,stage,state) VALUES('timeless-src/step','timeless-src','step','obsolete')";
+                cmd.ExecuteNonQuery();
+            }
+            graph.CompactTerminalWork(minAge: TimeSpan.FromDays(7), maxNodes: 64, walCheckpointThresholdBytes: 0);
+            bool keptWithAge = Count("SELECT count(*) FROM work_node WHERE id='timeless-src/step'") == 1;
+            graph.CompactTerminalWork(minAge: TimeSpan.Zero, maxNodes: 64, walCheckpointThresholdBytes: 0);
+            check(keptWithAge && Count("SELECT count(*) FROM work_node WHERE id='timeless-src/step'") == 0,
+                "DurableWorkGraph.CompactTerminalWork preserves timeless terminal nodes when minAge > 0 and prunes them on TimeSpan.Zero");
         }
         finally
         {

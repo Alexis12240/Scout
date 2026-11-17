@@ -25,7 +25,11 @@ public sealed partial class SemanticJobStore : IDisposable
         this.clock=clock??(()=>DateTimeOffset.UtcNow);duration=leaseDuration??TimeSpan.FromMinutes(10);
         if(duration<=TimeSpan.Zero){coordinator.Dispose();throw new ArgumentOutOfRangeException(nameof(leaseDuration));}
         connectionString=new SqliteConnectionStringBuilder{DataSource=path,DefaultTimeout=10}.ToString();
-        try{using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);Exec(db,"""
+        try
+        {
+            using var db = Open();
+            DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
+            Exec(db, """
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS semantic_job(key TEXT PRIMARY KEY,path TEXT NOT NULL,profile TEXT NOT NULL,revision TEXT NOT NULL,
               state TEXT NOT NULL,owner TEXT,token TEXT,until_ms INTEGER NOT NULL DEFAULT 0,retry_ms INTEGER NOT NULL DEFAULT 0,

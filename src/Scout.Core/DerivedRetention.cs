@@ -98,7 +98,7 @@ public static class DerivedRetention
             }
             if (existingTables.Contains("work_node"))
             {
-                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, tx, cutoffMs, maxBatch, token).TotalDeleted;
+                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, tx, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
             }
             if (existingTables.Contains("catalog_integrity_history") || existingTables.Contains("catalog_body_history"))
             {

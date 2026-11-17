@@ -565,11 +565,15 @@ public sealed partial class IndexStore
         }
         if (count > maxRows || totalBytes > maxBodyBytes)
         {
+            string activeRecoveryGuard = tables.Contains("files")
+                ? "WHERE NOT EXISTS(SELECT 1 FROM files f WHERE f.path = h.path AND f.body_stamp < 0 AND h.epoch = f.content_epoch - 1)"
+                : "";
             deleted += PruneHistoryWithinBudget(
                 db,
                 tx,
-                """
+                $"""
                 SELECT h.rowid, length(coalesce(h.body, '')) FROM catalog_integrity_history h
+                {activeRecoveryGuard}
                 ORDER BY h.epoch ASC, length(h.body) DESC, h.rowid ASC
                 LIMIT $limit
                 """,
