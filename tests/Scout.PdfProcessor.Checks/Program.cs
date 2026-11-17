@@ -188,6 +188,79 @@ try
     var repairSecond=await legacy.Run([2]);
     Check(repairSecond.Complete&&legacy.OcrCalls==legacyReviewCalls+2&&legacy.Sidecar.PdfProgress(legacy.Document,legacy.Profile,PdfMediaProcessor.Contract(legacy.Options)).Completed==2,"legacy PDF repair continues with the next pending page and restores complete coverage");
     using(var db=new SqliteConnection("Data Source="+legacyPages)){db.Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM pdf_legacy_ocr_archive";Check(Convert.ToInt32(c.ExecuteScalar())==2,"production legacy OCR repair preserves both original page records in its archive");}
+
+    // Chunk-offset-mapped OCR regions: each pdf_ocr chunk receives the region at its own offset.
+    var regioned=Make("chunk-ocr-regions",1,true);
+    string firstHalf=new string('a',2900),secondHalf=new string('b',800);
+    string fullOcr=firstHalf+"\n"+secondHalf;
+    var r1=new MediaRegion(1,1,10,10,100,100);
+    var r2=new MediaRegion(50,60,20,20,100,100);
+    regioned.NativeText=_=>"";
+    regioned.OnOcr=_=>new(fullOcr,"windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],
+        Media:[new("image_ocr",10,5,Region:r1),new("image_ocr",3100,5,Region:r2)]);
+    await regioned.Run([1]);
+    using(var db=new SqliteConnection("Data Source="+regioned.Database))
+    {
+        db.Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT payload FROM media_units WHERE json_extract(payload,'$.Channel')='pdf_ocr' ORDER BY ordinal";
+        using var r=c.ExecuteReader();var regions=new List<MediaRegion?>();
+        while(r.Read())regions.Add(System.Text.Json.JsonSerializer.Deserialize<MediaVectorUnit>(r.GetString(0))?.Region);
+        Check(regions.Count==2&&regions[0]==r1&&regions[1]==r2,"OCR region per chunk maps by UTF-16 chunk offset rather than FirstOrDefault");
+    }
+
+    // InvalidOperationException from host.Ocr degrades cleanly to Partial coverage with pending OCR.
+    var ocrInvalidOp=Make("ocr-invalid-op",1,true);
+    ocrInvalidOp.OnOcr=_=>throw new InvalidOperationException("ocr-engine-error");
+    var partialInvalidOp=await ocrInvalidOp.Run([1]);
+    Check(!partialInvalidOp.Complete&&ocrInvalidOp.Sidecar.State().Units==2&&ocrInvalidOp.Sidecar.PendingPdfOcr(ocrInvalidOp.Document,ocrInvalidOp.Profile,PdfMediaProcessor.Contract(ocrInvalidOp.Options)) is not null,
+        "InvalidOperationException in OCR engine falls back to partial coverage while preserving native/visual");
+
+    // Reusing published pdf_text vectors via CachedPublished after media_cache eviction during OCR repair.
+    var textCacheReuse=Make("ocr-repair-text-reuse",1,true);
+    textCacheReuse.OnOcr=page=>Ocr("partial",page) with{Coverage=ExtractionCoverage.Partial};
+    await textCacheReuse.Run([1]);
+    int textCallsBeforeRepair=textCacheReuse.EncodedText;
+    using(var db=new SqliteConnection("Data Source="+textCacheReuse.Database))
+    {db.Open();using var c=db.CreateCommand();c.CommandText="DELETE FROM media_cache; UPDATE pdf_ocr_pending SET retry_ms=0";c.ExecuteNonQuery();}
+    using(var db=new SqliteConnection("Data Source="+Path.Combine(root,"jobs.sqlite")))
+    {db.Open();using var c=db.CreateCommand();c.CommandText="UPDATE semantic_job SET retry_ms=0 WHERE path=$p";c.Parameters.AddWithValue("$p",textCacheReuse.Document.Path);c.ExecuteNonQuery();}
+    textCacheReuse.OnOcr=page=>Ocr("complete",page);
+    await textCacheReuse.Run([1]);
+    Check(textCacheReuse.EncodedText==textCallsBeforeRepair+1,"OCR repair reuses published pdf_text vector after media_cache eviction and encodes only updated pdf_ocr");
+
+    // ContentReader: encrypted PDF, DOCX tabs/breaks + XmlException -> InvalidDataException.
+    string encPdf=Path.Combine(root,"encrypted.pdf");
+    {
+        var sb=new StringBuilder("%PDF-1.4\n");var offs=new List<int>{0};
+        void Obj(string body){offs.Add(sb.Length);sb.Append($"{offs.Count-1} 0 obj\n{body}\nendobj\n");}
+        Obj("<< /Type /Catalog /Pages 2 0 R >>");
+        Obj("<< /Type /Pages /Kids [] /Count 0 >>");
+        Obj("<< /Filter /Standard /V 1 /R 2 /O (01234567890123456789012345678901) /U (01234567890123456789012345678901) /P -4 >>");
+        int xref=sb.Length;sb.Append($"xref\n0 {offs.Count}\n0000000000 65535 f \n");
+        foreach(int o in offs.Skip(1))sb.Append(o.ToString("D10")+" 00000 n \n");
+        sb.Append($"trailer\n<< /Size {offs.Count} /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        File.WriteAllText(encPdf,sb.ToString(),Encoding.ASCII);
+    }
+    var encResult=ContentReader.ReadDetailed(encPdf);
+    Check(encResult.Coverage==ExtractionCoverage.Skipped&&encResult.Reason=="pdf_encrypted","encrypted PDF classifies cleanly as Skipped(pdf_encrypted)");
+
+    string tabDocx=Path.Combine(root,"tabs.docx");
+    using(var zip=System.IO.Compression.ZipFile.Open(tabDocx,System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var e=zip.CreateEntry("word/document.xml");using var w=new StreamWriter(e.Open());
+        w.Write("<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'><w:body><w:p><w:r><w:t>uno</w:t></w:r><w:tab/><w:r><w:t>dos</w:t></w:r><w:br/><w:r><w:t>tres</w:t></w:r></w:p></w:body></w:document>");
+    }
+    string tabText=ContentReader.ReadDetailed(tabDocx).Text;
+    Check(tabText=="uno\tdos\ntres","incremental DOCX XmlReader keeps tab and break separators between runs");
+
+    string badXmlDocx=Path.Combine(root,"bad-xml.docx");
+    using(var zip=System.IO.Compression.ZipFile.Open(badXmlDocx,System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var e=zip.CreateEntry("word/document.xml");using var w=new StreamWriter(e.Open());
+        w.Write("<w:document><w:p><w:t>broken");
+    }
+    await Reject<InvalidDataException>(()=>Task.Run(()=>ContentReader.ReadDetailed(badXmlDocx)),"malformed Office XML translates XmlException to InvalidDataException");
+
     Console.WriteLine($"{checks} PDF processor checks passed; native readers/OCR/model remain excluded from portable acceptance.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(root,true);}

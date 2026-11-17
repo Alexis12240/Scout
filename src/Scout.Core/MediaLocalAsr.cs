@@ -45,7 +45,7 @@ public static class MediaLocalAsr
                 text.Evidence.Select(e => new ExtractionUnit("audio_segment", e.StartUtf16, e.LengthUtf16)).ToArray(), Media: text.Evidence);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return Empty("media_timeout"); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { return Empty("media_engine_failed"); }
         finally
         {

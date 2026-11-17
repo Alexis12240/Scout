@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Scout.QueryAffinity.Checks")]
+
 namespace Scout.Core;
 
 /// <summary>Opt-in local query preferences, separate from diagnostics/telemetry.
@@ -18,6 +20,9 @@ public sealed class QueryAffinityStore
     readonly int capacity;
     readonly TimeSpan retention;
     const int PerQueryLimit=8;
+    static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    static readonly Regex WordRegex = new(@"[\p{L}\p{N}_]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     public QueryAffinityStore(string path,TimeProvider? clock=null,int capacity=2048,TimeSpan? retention=null)
     {
         if(capacity is <1 or >4096)throw new ArgumentOutOfRangeException(nameof(capacity));
@@ -36,14 +41,31 @@ public sealed class QueryAffinityStore
             CREATE INDEX IF NOT EXISTS query_affinity_retention ON query_affinity(last_used);
             """;c.ExecuteNonQuery();Prune();
     }
-    SqliteConnection Open(){var db=new SqliteConnection(connection);try{db.Open();return db;}catch{db.Dispose();throw;}}
+    SqliteConnection Open()
+    {
+        var db = new SqliteConnection(connection);
+        try
+        {
+            db.Open();
+            // Every QueryAffinityStore connection is read-write; NORMAL avoids fsync stalls under WAL.
+            using var pragma = db.CreateCommand();
+            pragma.CommandText = "PRAGMA synchronous=NORMAL;";
+            pragma.ExecuteNonQuery();
+            return db;
+        }
+        catch
+        {
+            db.Dispose();
+            throw;
+        }
+    }
     long Now=>clock.GetUtcNow().ToUnixTimeSeconds();
     long Cutoff=>clock.GetUtcNow().Subtract(retention).ToUnixTimeSeconds();
     static string? NormalizeQuery(string query)
     {
         ArgumentNullException.ThrowIfNull(query);
         if(query.Length>256||query.Any(c=>char.IsControl(c)&&!char.IsWhiteSpace(c)))return null;
-        var value=Regex.Replace(query.Normalize(NormalizationForm.FormKC).Trim(),@"\s+"," ").ToUpperInvariant();
+        var value = WhitespaceRegex.Replace(query.Normalize(NormalizationForm.FormKC).Trim(), " ").ToUpperInvariant();
         return value.Length is >0 and <=256?value:null;
     }
     static string? Scope(IndexStore index)
@@ -82,9 +104,22 @@ public sealed class QueryAffinityStore
         c.CommandText="DELETE FROM query_affinity WHERE scope=$scope AND query=$query AND path NOT IN (SELECT path FROM query_affinity WHERE scope=$scope AND query=$query ORDER BY last_used DESC,strength DESC,path COLLATE NOCASE LIMIT 8)";c.ExecuteNonQuery();
         Prune(db,tx,token);token.ThrowIfCancellationRequested();tx.Commit();return true;
     }
-    static bool Same(SqliteDataReader r,AffinityTarget d)
-        =>StringComparer.OrdinalIgnoreCase.Equals(r.GetString(0),d.Root)&&r.GetString(1)==d.FileId&&r.GetString(2)==d.RevisionId
-          &&r.GetInt64(3)==d.Stamp&&r.GetInt64(4)==d.Bytes&&r.GetInt32(5)==d.Epoch;
+    static bool Same(SqliteDataReader r, AffinityTarget d)
+        => StringComparer.OrdinalIgnoreCase.Equals(r.GetString(0), d.Root)
+            && r.GetString(1) == d.FileId
+            && r.GetString(2) == d.RevisionId
+            && r.GetInt64(3) == d.Stamp
+            && r.GetInt64(4) == d.Bytes
+            && r.GetInt32(5) == d.Epoch;
+
+    static bool Same(string root, string fileId, string revisionId, long stamp, long bytes, int epoch, AffinityTarget d)
+        => StringComparer.OrdinalIgnoreCase.Equals(root, d.Root)
+            && fileId == d.FileId
+            && revisionId == d.RevisionId
+            && stamp == d.Stamp
+            && bytes == d.Bytes
+            && epoch == d.Epoch;
+
     static double Decay(double strength,long then,long now)
         =>double.IsFinite(strength)&&strength>0?Math.Min(8,strength)*Math.Pow(.5,Math.Max(0,(double)now-then)/TimeSpan.FromDays(14).TotalSeconds):0;
     /// <summary>Only small adjacent promotions, within weak evidence. Exact name,
@@ -98,7 +133,8 @@ public sealed class QueryAffinityStore
         if(eligibleHits.Count<2||NormalizeQuery(query) is not {} normalized||Scope(index) is not {} scope)return eligibleHits.ToArray();
         var positions=eligibleHits.Select((hit,i)=>(hit.Path,i)).GroupBy(x=>x.Path,StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g=>g.Key,g=>g.First().i,StringComparer.OrdinalIgnoreCase);
-        var weights=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);long now=Now;
+        var candidates = new List<(string Path, string Root, string FileId, string RevisionId, long Stamp, long Bytes, int Epoch, double Strength, long LastUsed)>(PerQueryLimit);
+        long now=Now;
         using(var db=Open())
         using(var c=db.CreateCommand())
         {
@@ -107,9 +143,33 @@ public sealed class QueryAffinityStore
             using var cancelled=token.Register(c.Cancel);using var r=c.ExecuteReader();
             while(r.Read())
             {
-                token.ThrowIfCancellationRequested();string path=r.GetString(8);
-                if(!positions.ContainsKey(path)||index.CaptureAffinityTarget(path,token) is not {} target||!Same(r,target))continue;
-                double weight=Decay(r.GetDouble(6),r.GetInt64(7),now);if(weight>=.5)weights[path]=weight;
+                token.ThrowIfCancellationRequested();
+                string path = r.GetString(8);
+                if (!positions.ContainsKey(path))
+                {
+                    continue;
+                }
+                candidates.Add((path, r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetInt64(4), r.GetInt32(5), r.GetDouble(6), r.GetInt64(7)));
+            }
+        }
+        var weights=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+        if (candidates.Count > 0)
+        {
+            // Resolve up to 8 affinity bindings in one IndexStore connection before comparing revisions.
+            var targets = index.CaptureAffinityTargets(candidates.Select(x => x.Path).ToArray(), token);
+            foreach (var item in candidates)
+            {
+                if (!targets.TryGetValue(item.Path, out var target)
+                    || !Same(item.Root, item.FileId, item.RevisionId, item.Stamp, item.Bytes, item.Epoch, target))
+                {
+                    continue;
+                }
+
+                double weight = Decay(item.Strength, item.LastUsed, now);
+                if (weight >= .5)
+                {
+                    weights[item.Path] = weight;
+                }
             }
         }
         var result=eligibleHits.ToList();
@@ -130,13 +190,38 @@ public sealed class QueryAffinityStore
         }
         return result;
     }
-    static bool Strong(Hit hit,string query)
+    static bool Strong(Hit hit, string query)
     {
-        if(hit.PhraseMatch||DocumentNameRanking.Exact(hit.Title,query))return true;
-        var terms=Regex.Matches(Ranking.Normalize(query),@"[\p{L}\p{N}_]+").Select(m=>m.Value).Distinct(StringComparer.Ordinal).ToArray();
-        if(terms.Length<2)return false;
-        var evidence=Regex.Matches(Ranking.Normalize(hit.Preview),@"[\p{L}\p{N}_]+").Select(m=>m.Value).ToHashSet(StringComparer.Ordinal);
-        return terms.All(evidence.Contains);
+        if (hit.PhraseMatch || DocumentNameRanking.Exact(hit.Title, query))
+        {
+            return true;
+        }
+
+        string normalizedQuery = Ranking.Normalize(query);
+        var terms = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var match in WordRegex.EnumerateMatches(normalizedQuery.AsSpan()))
+        {
+            terms.Add(normalizedQuery.Substring(match.Index, match.Length));
+        }
+        if (terms.Count < 2)
+        {
+            return false;
+        }
+
+        string normalizedPreview = Ranking.Normalize(hit.Preview);
+        var evidence = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var match in WordRegex.EnumerateMatches(normalizedPreview.AsSpan()))
+        {
+            evidence.Add(normalizedPreview.Substring(match.Index, match.Length));
+        }
+        foreach (var term in terms)
+        {
+            if (!evidence.Contains(term))
+            {
+                return false;
+            }
+        }
+        return true;
     }
     public int ForgetQuery(string query,IndexStore index,CancellationToken token=default)
     {
@@ -163,18 +248,83 @@ public sealed class QueryAffinityStore
 internal sealed record AffinityTarget(string Path,string Root,string FileId,string RevisionId,long Stamp,long Bytes,int Epoch);
 public sealed partial class IndexStore
 {
-    internal AffinityTarget? CaptureAffinityTarget(string path,CancellationToken token)
+    internal AffinityTarget? CaptureAffinityTarget(string path, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if(string.IsNullOrWhiteSpace(path)||path.Length>32767)return null;
-        var docs=CatalogMetadataForPaths([path],token:token);if(docs.Count!=1||!IsMediaCurrent(docs[0]))return null;
-        var doc=docs[0];using var db=Open();using var c=db.CreateCommand();using var cancel=token.Register(c.Cancel);
-        c.CommandText="""
-            SELECT l.file_id,l.revision_id FROM catalog_location l JOIN files f ON f.path=l.path
-            WHERE l.path=$path AND l.availability='available' AND f.root=$root AND f.stamp=$stamp AND f.bytes=$bytes AND f.content_epoch=$epoch
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 32767)
+        {
+            return null;
+        }
+
+        return CaptureAffinityTargets([path], token).GetValueOrDefault(path);
+    }
+
+    internal Dictionary<string, AffinityTarget> CaptureAffinityTargets(IReadOnlyList<string> paths, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        token.ThrowIfCancellationRequested();
+        var results = new Dictionary<string, AffinityTarget>(StringComparer.OrdinalIgnoreCase);
+        if (paths.Count == 0)
+        {
+            return results;
+        }
+
+        var validPaths = new List<string>(paths.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            if (!string.IsNullOrWhiteSpace(path) && path.Length <= 32767 && seen.Add(path))
+            {
+                validPaths.Add(path);
+            }
+        }
+        if (validPaths.Count == 0)
+        {
+            return results;
+        }
+
+        // Resolve catalog location, volume/instance identity, and revision epoch in one SQLite connection.
+        using var db = Open();
+        using var c = db.CreateCommand();
+        using var cancel = token.Register(c.Cancel);
+        c.CommandText = """
+            SELECT f.path,f.root,f.stamp,f.bytes,f.content_epoch,
+                   l.file_id,l.revision_id,
+                   i.native_id,i.created,v.native_serial
+            FROM files f
+            JOIN catalog_location l ON l.path=f.path
+            LEFT JOIN catalog_instance i ON i.id=l.file_id
+            LEFT JOIN catalog_volume v ON v.id=i.volume_id
+            WHERE f.path IN (SELECT value FROM json_each($paths))
+              AND l.availability='available'
             """;
-        c.Parameters.AddWithValue("$path",doc.Path);c.Parameters.AddWithValue("$root",doc.Root);c.Parameters.AddWithValue("$stamp",doc.Stamp);
-        c.Parameters.AddWithValue("$bytes",doc.Bytes);c.Parameters.AddWithValue("$epoch",doc.RevisionEpoch);using var r=c.ExecuteReader();
-        return r.Read()?new(doc.Path,doc.Root,r.GetString(0),r.GetString(1),doc.Stamp,doc.Bytes,doc.RevisionEpoch):null;
+        c.Parameters.AddWithValue("$paths", JsonSerializer.Serialize(validPaths));
+        using var r = c.ExecuteReader();
+        while (r.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            string docPath = r.GetString(0);
+            string root = r.GetString(1);
+            if (!CanAccessPath(docPath, root))
+            {
+                continue;
+            }
+
+            long stamp = r.GetInt64(2);
+            long bytes = r.GetInt64(3);
+            int epoch = r.GetInt32(4);
+            string fileId = r.GetString(5);
+            string revisionId = r.GetString(6);
+            string? nativeId = r.IsDBNull(7) ? null : r.GetString(7);
+            long created = nativeId is null ? 0 : r.GetInt64(8);
+            string? nativeSerial = nativeId is null || r.IsDBNull(9) ? null : r.GetString(9);
+            if (!IsObservedFileCurrent(docPath, stamp, bytes, nativeId, created, nativeSerial))
+            {
+                continue;
+            }
+
+            results[docPath] = new(docPath, root, fileId, revisionId, stamp, bytes, epoch);
+        }
+        return results;
     }
 }

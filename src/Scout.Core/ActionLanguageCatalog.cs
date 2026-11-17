@@ -20,19 +20,87 @@ public static class ActionLanguageCatalog
         "einstellungen einstellung offnen anzeigen von der die das " +
         "configuracao configuracoes definicoes abrir mostrar da do dos das " +
         "impostazioni impostazione aprire mostra delle della di").Split(' ',StringSplitOptions.RemoveEmptyEntries));
+    static readonly Regex WordRegex = new(@"[\p{L}\p{N}]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    static readonly HashSet<string> openInvocation = new(
+        ("abrir abre abrirme mostrar muestra open show por favor please").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+        StringComparer.Ordinal);
+
+    static bool IsNegationWord(string word) => word is "no" or "not" or "ne" or "nicht" or "nao" or "non";
+
+    static List<string> ExtractWords(string query)
+    {
+        string normalized = Ranking.Normalize(query);
+        var words = new List<string>();
+        foreach (var match in WordRegex.EnumerateMatches(normalized.AsSpan()))
+        {
+            words.Add(normalized.Substring(match.Index, match.Length));
+        }
+        return words;
+    }
+
     public static string Subject(string query)
     {
-        var words=Regex.Matches(Ranking.Normalize(query),@"[\p{L}\p{N}]+").Select(m=>m.Value).ToArray();
-        if(words.Any(w=>w is "no" or "not" or "ne" or "nicht" or "nao" or "non"))return query;
-        return string.Join(' ',words.Where(w=>!invocation.Contains(w)));
+        var words = ExtractWords(query);
+        if (words.Any(IsNegationWord))
+        {
+            return string.Join(' ', words);
+        }
+
+        return string.Join(' ', words.Where(w => !invocation.Contains(w)));
     }
-    public static int Score(CommandSpec command,string query,int uses)
+
+    static string OpenSubject(string query)
     {
-        int literal=Ranking.Score(command.Title,query,uses,command.Aliases);
-        if(!command.Id.StartsWith("win:",StringComparison.Ordinal))return literal;
-        var subject=Subject(query);
-        if(subject.Length==0)return literal;
-        int intent=Ranking.Score(command.Title,subject,uses,command.Aliases);
-        return Math.Max(literal,intent);
+        var words = ExtractWords(query);
+        if (words.Count == 0 || words.Any(IsNegationWord))
+        {
+            return "";
+        }
+
+        var filtered = new List<string>(words.Count);
+        foreach (var word in words)
+        {
+            if (!openInvocation.Contains(word))
+            {
+                filtered.Add(word);
+            }
+        }
+        // Only retry when an opening verb was actually stripped and a subject remains.
+        if (filtered.Count == words.Count || filtered.Count == 0)
+        {
+            return "";
+        }
+        return string.Join(' ', filtered);
+    }
+
+    public static int Score(CommandSpec command, string query, int uses)
+    {
+        int literal = Ranking.Score(command.Title, query, uses, command.Aliases);
+        if (command.Id.StartsWith("win:", StringComparison.Ordinal))
+        {
+            var subject = Subject(query);
+            if (subject.Length == 0)
+            {
+                return literal;
+            }
+
+            int intent = Ranking.Score(command.Title, subject, uses, command.Aliases);
+            return Math.Max(literal, intent);
+        }
+
+        if (literal != int.MinValue)
+        {
+            return literal;
+        }
+
+        // For non-win commands, strip only opening verbs when literal matching fails;
+        // never strip configuration/settings terms so "configurar lupa" keeps win:magnifier.
+        var openSubject = OpenSubject(query);
+        if (openSubject.Length == 0)
+        {
+            return literal;
+        }
+
+        return Ranking.Score(command.Title, openSubject, uses, command.Aliases);
     }
 }

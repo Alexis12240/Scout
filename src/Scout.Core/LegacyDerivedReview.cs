@@ -6,16 +6,40 @@ namespace Scout.Core;
 public static class LegacyDerivedReview
 {
     public static int Review(IndexStore catalog,MultimodalStore sidecar,IndexedDocument doc,string profile,MediaOptions options,Func<bool> current,CancellationToken token=default)
+        =>Review(catalog,sidecar,doc,profile,options,current,pdfPages:null,transcriptWindows:null,token);
+
+    // Allows page-level planners to reuse opened store helpers instead of
+    // re-running schema and FTS initialization for every file in a 128-doc page.
+    internal static int Review(IndexStore catalog,MultimodalStore sidecar,IndexedDocument doc,string profile,MediaOptions options,Func<bool> current,
+        PdfPageTextStore? pdfPages,TranscriptStore? transcriptWindows,CancellationToken token=default)
     {
-        token.ThrowIfCancellationRequested();if(!current())return 0;
-        if(Path.GetExtension(doc.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&options.PdfSelectiveOcrEnabled&&File.Exists(catalog.PdfTextPath))
-            return ReviewPdf(new PdfPageTextStore(catalog.PdfTextPath),sidecar,doc,profile,PdfMediaProcessor.Contract(options),current,token);
-        var speech=MediaTimelineProcessor.SpeechContract(options);
-        string transcripts=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
-        if(speech is not null&&MediaFormats.IsAudioVideo(doc.Path)&&File.Exists(transcripts))
+        token.ThrowIfCancellationRequested();
+        if(!current())
         {
-            var windows=new TranscriptStore(transcripts,catalog.Health);
-            if(windows.NeedsLegacyReview(doc,speech))return sidecar.RequestLegacyAsrReview(doc,profile,MediaTimelineProcessor.Contract(options),current,token)?1:0;
+            return 0;
+        }
+        if(Path.GetExtension(doc.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)
+            &&options.PdfSelectiveOcrEnabled
+            &&(pdfPages is not null||File.Exists(catalog.PdfTextPath)))
+        {
+            return ReviewPdf(pdfPages??new PdfPageTextStore(catalog.PdfTextPath),sidecar,doc,profile,PdfMediaProcessor.Contract(options),current,token);
+        }
+        var speech=MediaTimelineProcessor.SpeechContract(options);
+        if(speech is not null&&MediaFormats.IsAudioVideo(doc.Path))
+        {
+            if(transcriptWindows is null)
+            {
+                string transcripts=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
+                if(!File.Exists(transcripts))
+                {
+                    return 0;
+                }
+                transcriptWindows=new TranscriptStore(transcripts,catalog.Health);
+            }
+            if(transcriptWindows.NeedsLegacyReview(doc,speech))
+            {
+                return sidecar.RequestLegacyAsrReview(doc,profile,MediaTimelineProcessor.Contract(options),current,token)?1:0;
+            }
         }
         return 0;
     }

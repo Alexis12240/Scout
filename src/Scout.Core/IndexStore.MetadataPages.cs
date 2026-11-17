@@ -4,11 +4,26 @@ namespace Scout.Core;
 public sealed partial class IndexStore
 {
     public string DatabasePath=>Path.GetFullPath(new SqliteConnectionStringBuilder(connectionString).DataSource);
-    internal (string Identity,long Revision) MetadataGeneration()
+    internal (string Identity, long Revision) MetadataGeneration()
     {
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM sqlite_master WHERE name='catalog_metadata_generation'";
-        if(Convert.ToInt64(c.ExecuteScalar())==0)return("",-1);
-        c.CommandText="SELECT identity,revision FROM catalog_metadata_generation WHERE singleton=1";using var row=c.ExecuteReader();row.Read();return(row.GetString(0),row.GetInt64(1));
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT identity,revision FROM catalog_metadata_generation WHERE singleton=1";
+        try
+        {
+            using var row = c.ExecuteReader();
+            if (!row.Read())
+            {
+                return ("", -1);
+            }
+
+            return (row.GetString(0), row.GetInt64(1));
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode == 1 && error.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase))
+        {
+            // Legacy or unmigrated databases without the generation table report an absent generation.
+            return ("", -1);
+        }
     }
     internal IReadOnlyList<string>? MetadataChanges(string identity,long from,long to)
     {

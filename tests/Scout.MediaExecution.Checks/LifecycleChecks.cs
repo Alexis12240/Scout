@@ -101,6 +101,69 @@ static class LifecycleChecks
             var result=await f.Execute();
             check(observed==(extension==".pdf"?MediaQuantumKind.Pdf:MediaQuantumKind.Timeline)&&result.PublishedNow,"same core lifecycle routes and confirms the "+extension+" processor contract");
         }
+        // OCR 30-min backoff alignment across PdfMediaProcessor, MediaUnitExecutor and DurableWorkGraph.
+        using(var f=await Fixture.Create(root,"ocr-backoff",".pdf"))
+        {
+            var pages=new PdfPageTextStore(f.Store.PdfTextPath);
+            string source=DerivedWorkSession.Prepare(f.Store,f.Doc,f.Definition.WorkProfile(f.Doc),graph:f.Graph);
+            var dispatcher=new DurableWorkDispatcher(f.Graph);
+            dispatcher.Register(source,WorkDispatchRoute.Media);
+            static async IAsyncEnumerable<PdfVisualPage> OnePage(int first,int total,int count,[System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken ct)
+            {ct.ThrowIfCancellationRequested();await Task.Yield();yield return new(1,[1,2,3]);}
+            f.Run=async(_,lease,_,ct)=>
+            {
+                pages.Commit(f.Doc,0,new(1,[new(1,"native",NeedsOcr:true)]),()=>f.Store.IsMediaCurrent(f.Doc));
+                var proc=new PdfMediaProcessor(f.Sidecar,pages,f.Jobs,f.Store.IsMediaCurrent,f.Clock);
+                var r=await proc.RunAsync(f.Doc,"text",f.Definition.Profile,f.Definition.CopyOptions(),lease,new()
+                {
+                    Read=OnePage,EnsureText=(_,_)=>Task.FromResult(pages.Progress(f.Doc)),
+                    EncodeVisual=(_,_)=>Task.FromResult(new PdfEncodedVector(f.Definition.Profile,Fixture.Vector(),1)),
+                    EncodeText=(_,_)=>Task.FromResult(new PdfEncodedVector("text",Fixture.Vector(),1)),
+                    Ocr=(_,_,_,_)=>Task.FromException<ContentExtraction>(new TimeoutException("ocr-timeout")),
+                    Wait=(_,renew)=>{renew();return Task.CompletedTask;},CheckBudget=_=>Task.CompletedTask
+                },ct);
+                return r.Complete;
+            };
+            var outcome=await f.Execute();
+            check(outcome.State==MediaUnitState.Deferred&&outcome.RetryAfter>TimeSpan.FromMinutes(29),"pending OCR backoff defers the unit instead of looping as partial");
+            check(dispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget) is null,"aligned OCR backoff keeps DurableWorkGraph node out of immediate hot dispatch");
+        }
+        using(var f=await Fixture.Create(root,"backend-budget"))
+        {
+            f.Run=(_,_,_,_)=>throw new BackendResourceBudgetException();
+            bool raised=false;try{await f.Execute();}catch(BackendResourceBudgetException){raised=true;}
+            check(raised&&f.JobState()=="retry_wait","backend budget exhaustion propagates without 30-minute failure penalty");
+        }
+        using(var f=await Fixture.Create(root,"failure-graph-backoff"))
+        {
+            string source=DerivedWorkSession.Prepare(f.Store,f.Doc,f.Definition.WorkProfile(f.Doc),graph:f.Graph);
+            var dispatcher=new DurableWorkDispatcher(f.Graph);dispatcher.Register(source,WorkDispatchRoute.Media);
+            f.Run=(_,_,_,_)=>throw new IOException("decoder-io");
+            var outcome=await f.Execute();
+            check(outcome.State==MediaUnitState.Failed&&dispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget) is null,"failed media unit aligns DurableWorkGraph retry deadline with 30-min job backoff");
+        }
+        {
+            string asrDir=Path.Combine(root,"asr-session");Directory.CreateDirectory(asrDir);
+            string exe=Path.Combine(asrDir,"whisper.exe"),model=Path.Combine(asrDir,"model.gguf"),wav=Path.Combine(asrDir,"clip.wav");
+            File.WriteAllBytes(exe,new byte[64]);File.WriteAllBytes(wav,new byte[64]);
+            var modelBytes=new byte[1_100_000];new Random(7).NextBytes(modelBytes);File.WriteAllBytes(model,modelBytes);
+            string exeHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exe)));
+            string modelHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(modelBytes));
+            var asrOptions=new MediaOptions{AsrEnabled=true,AllowExternalProcesses=true,
+                Whisper=new(){Path=exe,Sha256=exeHash,License="test",Build="test"},
+                WhisperModel=new(){Path=model,Sha256=modelHash,License="test",Build="test"}};
+            await using(var s1=await WhisperWindowSession.CreateAsync(asrOptions,default))check(s1 is not null,"WhisperWindowSession verifies >1MiB model initially");
+            await using(var s2=await WhisperWindowSession.CreateAsync(asrOptions,default))check(s2 is not null,"WhisperWindowSession reuses verified >1MiB model across 60s windows without re-hashing");
+            File.AppendAllBytes(model,[1]);
+            bool tampered=false;try{await WhisperWindowSession.CreateAsync(asrOptions,default);}catch(InvalidDataException){tampered=true;}
+            check(tampered,"WhisperWindowSession still detects modified >1MiB model");
+            var invalidAsrOptions=new MediaOptions{AsrEnabled=true,AllowExternalProcesses=true,
+                Ffmpeg=new(){Path=exe,Sha256=exeHash,License="test",Build="test"},
+                Whisper=new(){Path=exe,Sha256=exeHash,License="test",Build="test"},
+                WhisperModel=new(){Path=model,Sha256=modelHash,License="test",Build="test"}};
+            var invalidAsr=await MediaLocalAsr.ExtractAsync(wav,invalidAsrOptions,default);
+            check(invalidAsr.Coverage==ExtractionCoverage.Skipped&&invalidAsr.Reason=="media_engine_failed","MediaLocalAsr classifies InvalidDataException from mismatched model cleanly");
+        }
         await HeartbeatChecks.Run(root,check);
     }
 }

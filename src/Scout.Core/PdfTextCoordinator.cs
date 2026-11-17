@@ -54,7 +54,7 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
             lock(gate)active++;
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(request.Token,lifetime.Token);
             bool moreCandidates=false;
-            var token=linked.Token;IndexedDocument? doc=request.Document;PdfTextBatchResult? result=null;Exception? error=null;bool stopped=false;
+            var token=linked.Token;IndexedDocument? doc=request.Document;bool continuation=doc is null;PdfTextBatchResult? result=null;Exception? error=null;bool stopped=false;
             try
             {
                 token.ThrowIfCancellationRequested();
@@ -66,16 +66,26 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
                     DerivedMediaRelocation.Relocate(store,mediaDatabase,candidates,token);
                     moreCandidates=candidates.Count==128;
                     doc=pages.Next(candidates.Where(store.IsMediaCurrent).ToArray(),preferUnseen:false);
-                    // Selection itself is resumable. An offline source never loses
-                    // its page checkpoint and cannot trap the next catalog page.
-                    pages.ContinuationCursor(doc?.Path??candidates.LastOrDefault()?.Path??"");
+                    // Only advance past this page when no candidate on it can be worked;
+                    // a multi-batch PDF (>20 pages) keeps the cursor before it until finished.
+                    if(doc is null)
+                    {
+                        pages.ContinuationCursor(candidates.LastOrDefault()?.Path??"");
+                    }
                 }
                 if(doc is null)result=new("idle",null,new(0,0)){MoreCandidates=moreCandidates};
                 else
                 {
                     void Current(){token.ThrowIfCancellationRequested();if(!store.IsMediaCurrent(doc))throw new SemanticSourceChangedException("El PDF cambió o quedó fuera del alcance autorizado.");}
                     Current();var progress=pages.Progress(doc);
-                    if(progress.Total>0&&progress.Completed>=progress.Total)result=new("current",doc,progress);
+                    if(progress.Total>0&&progress.Completed>=progress.Total)
+                    {
+                        if(continuation)
+                        {
+                            pages.ContinuationCursor(doc.Path);
+                        }
+                        result=new("current",doc,progress);
+                    }
                     else
                     {
                         var batch=await reader.ReadAsync(new(doc.Path,doc.Stamp,doc.Bytes,progress.Completed+1,request.Count),token).ConfigureAwait(false);
@@ -85,7 +95,12 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
                             throw new InvalidDataException("Lote de texto PDF fuera de presupuesto.");
                         var proof=pages.PrepareSourceProof(doc,token);Current();
                         pages.Commit(doc,progress.Completed,batch,()=>!token.IsCancellationRequested&&store.IsMediaCurrent(doc),proof);
-                        result=new("published",doc,new(progress.Completed+batch.Pages.Count,batch.TotalPages));
+                        var nextProgress=new PdfTextProgress(progress.Completed+batch.Pages.Count,batch.TotalPages);
+                        if(continuation&&nextProgress.Completed>=nextProgress.Total)
+                        {
+                            pages.ContinuationCursor(doc.Path);
+                        }
+                        result=new("published",doc,nextProgress);
                     }
                 }
             }
@@ -96,7 +111,7 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
                 error=e;
                 // A superseded/offline source preserves existing pages. Only a
                 // current failed batch receives the durable retry deadline.
-                if(doc is not null&&e is not SemanticSourceChangedException&&(e is IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException))
+                if(doc is not null&&e is not SemanticSourceChangedException&&(e is IOException or InvalidDataException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException))
                     try{if(store.IsMediaCurrent(doc))pages.Fail(doc,e.GetType().Name);}catch(Exception save){error=save;}
             }
             finally

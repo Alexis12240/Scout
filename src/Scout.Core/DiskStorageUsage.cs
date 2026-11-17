@@ -50,19 +50,27 @@ public static class DiskStorageUsage
         bool Inside(string root)=>!string.IsNullOrWhiteSpace(root)&&(path.Equals(root,StringComparison.OrdinalIgnoreCase)||path.StartsWith(Path.TrimEndingDirectorySeparator(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase));
         if(scoutRoots.Any(Inside))return "Scout";
         if(applicationRoots.Any(Inside))return "Programs";
-        string segments=path.Replace('/', '\\');if(segments.Contains("\\Cache\\",StringComparison.OrdinalIgnoreCase)||segments.Contains("\\Caches\\",StringComparison.OrdinalIgnoreCase)||segments.Contains("\\Temp\\",StringComparison.OrdinalIgnoreCase))return "Caches";
-        string extension=Path.GetExtension(path).ToLowerInvariant();
+        string segments = path.Replace('/', '\\');
+        if (segments.Contains("\\Cache\\", StringComparison.OrdinalIgnoreCase)
+            || segments.Contains("\\Caches\\", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Caches";
+        }
+
+        string extension = Path.GetExtension(path).ToLowerInvariant();
         return extension switch
         {
-            ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".bmp" or ".tif" or ".tiff" or ".heic" or ".avif" or ".raw"=>"Images",
-            ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" or ".wmv" or ".m4v" or ".mpeg" or ".mpg"=>"Video",
-            ".mp3" or ".wav" or ".flac" or ".m4a" or ".ogg" or ".aac" or ".wma" or ".opus"=>"Audio",
-            ".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" or ".odt" or ".rtf" or ".txt" or ".epub"=>"Documents",
-            ".zip" or ".7z" or ".rar" or ".tar" or ".gz" or ".iso" or ".bz2" or ".xz"=>"Archives",
-            ".cs" or ".cpp" or ".h" or ".py" or ".js" or ".ts" or ".ino" or ".rs" or ".json" or ".git" or ".gguf" or ".onnx" or ".safetensors" or ".bin" or ".m" or ".pt" or ".pth" or ".tflite"=>"Development",
-            ".csv" or ".mat" or ".h5" or ".hdf5" or ".npy" or ".npz" or ".parquet" or ".sqlite" or ".sqlite3" or ".db" or ".feather" or ".sav" or ".dta"=>"Data",
-            ".exe" or ".dll" or ".msi" or ".msix"=>"Programs",
-            _=>"OtherFiles"
+            ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".bmp" or ".tif" or ".tiff" or ".heic" or ".avif" or ".raw" => "Images",
+            ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" or ".wmv" or ".m4v" or ".mpeg" or ".mpg" => "Video",
+            ".mp3" or ".wav" or ".flac" or ".m4a" or ".ogg" or ".aac" or ".wma" or ".opus" => "Audio",
+            ".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" or ".odt" or ".rtf" or ".txt" or ".epub" => "Documents",
+            ".zip" or ".7z" or ".rar" or ".tar" or ".gz" or ".iso" or ".bz2" or ".xz" => "Archives",
+            ".cs" or ".cpp" or ".h" or ".py" or ".js" or ".ts" or ".ino" or ".rs" or ".json" or ".git" or ".gguf" or ".onnx" or ".safetensors" or ".bin" or ".m" or ".pt" or ".pth" or ".tflite" => "Development",
+            ".csv" or ".mat" or ".h5" or ".hdf5" or ".npy" or ".npz" or ".parquet" or ".sqlite" or ".sqlite3" or ".db" or ".feather" or ".sav" or ".dta" => "Data",
+            ".exe" or ".dll" or ".msi" or ".msix" => "Programs",
+            // Known file extensions under \Temp\ keep their media/document/data category;
+            // only unrecognized extensions (such as .tmp) fall back to Caches.
+            _ => segments.Contains("\\Temp\\", StringComparison.OrdinalIgnoreCase) ? "Caches" : "OtherFiles"
         };
     }
     public static DiskStorageAnalysis Measure(IReadOnlyList<string> roots,IReadOnlyList<string> applicationRoots,IReadOnlyList<string> scoutRoots,

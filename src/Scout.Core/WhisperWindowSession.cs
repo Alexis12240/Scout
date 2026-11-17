@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 
@@ -7,6 +8,11 @@ namespace Scout.Core;
 /// no repeated full-model hash for every audio window.</summary>
 public sealed class WhisperWindowSession : IAsyncDisposable
 {
+    const long LargeArtifactThresholdBytes = 1024 * 1024;
+    const int MaxCachedArtifacts = 64;
+    readonly record struct VerifiedStamp(long Length, long LastWriteUtcTicks);
+    static readonly ConcurrentDictionary<string, VerifiedStamp> VerifiedLargeArtifacts = new(StringComparer.OrdinalIgnoreCase);
+
     readonly MediaOptions options;
     readonly List<FileStream> locks = [];
     WhisperWindowSession(MediaOptions options) => this.options = options;
@@ -24,8 +30,28 @@ public sealed class WhisperWindowSession : IAsyncDisposable
             {
                 if (!artifact.IsConfigured) throw new InvalidDataException("Artefacto ASR inválido.");
                 var stream = new FileStream(artifact.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan); session.locks.Add(stream);
+                string cacheKey = Path.GetFullPath(artifact.Path) + "|" + artifact.Sha256.ToUpperInvariant();
+                long length = stream.Length;
+                long lastWriteTicks = File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks;
+                // Large GGUF models are verified once per process when locked with FileShare.Read
+                // and unchanged on disk, avoiding full GB re-hashing on every 60s window.
+                if (length > LargeArtifactThresholdBytes
+                    && VerifiedLargeArtifacts.TryGetValue(cacheKey, out var cached)
+                    && cached.Length == length
+                    && cached.LastWriteUtcTicks == lastWriteTicks)
+                {
+                    continue;
+                }
                 var hash = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
                 if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(artifact.Sha256))) throw new InvalidDataException("Huella ASR incompatible.");
+                if (length > LargeArtifactThresholdBytes)
+                {
+                    if (VerifiedLargeArtifacts.Count >= MaxCachedArtifacts)
+                    {
+                        VerifiedLargeArtifacts.Clear();
+                    }
+                    VerifiedLargeArtifacts[cacheKey] = new(length, lastWriteTicks);
+                }
             }
             return session;
         }
@@ -43,18 +69,43 @@ public sealed class WhisperWindowSession : IAsyncDisposable
             await File.WriteAllBytesAsync(input, wave, deadline.Token).ConfigureAwait(false);
             var info = new ProcessStartInfo(options.Whisper.Path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(options.Whisper.Path)!, RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (string arg in new[] { "-m", options.WhisperModel.Path, "-f", input, "-l", options.AsrLanguage, "-t", ResourceGovernor.Process.Policy.BatchSize == 1 ? "2" : "4", "-ng", "-oj", "-of", prefix, "-nth", "0.6" }) info.ArgumentList.Add(arg);
-            using var process = Process.Start(info) ?? throw new IOException("No se pudo iniciar whisper.cpp.");
-            using var job = new ProcessResourceJob(2L * 1024 * 1024 * 1024, ResourceGovernor.Process.Policy.BatchSize == 1 ? 20 : 50); job.Assign(process);
-            Task stdout = Drain(process.StandardOutput), stderr = Drain(process.StandardError);
+            Process? process = null;
+            ProcessResourceJob? job = null;
+            Task? stdout = null;
+            Task? stderr = null;
             try
             {
+                process = Process.Start(info) ?? throw new IOException("No se pudo iniciar whisper.cpp.");
+                stdout = Drain(process.StandardOutput);
+                stderr = Drain(process.StandardError);
+                job = new ProcessResourceJob(2L * 1024 * 1024 * 1024, ResourceGovernor.Process.Policy.BatchSize == 1 ? 20 : 50);
+                job.Assign(process);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false); await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
                 if (process.ExitCode != 0) throw new IOException("Falló la transcripción local.");
                 string json = prefix + ".json"; if (!File.Exists(json) || new FileInfo(json).Length > 8_000_000) throw new InvalidDataException("Salida ASR inválida.");
                 var text = MediaTranscript.ParseWhisperJson(await File.ReadAllTextAsync(json, deadline.Token).ConfigureAwait(false), duration);
                 return text with { Evidence = text.Evidence.Select(e => e with { StartSeconds = e.StartSeconds + start, EndSeconds = e.EndSeconds + start }).ToArray() };
             }
-            finally { if (!process.HasExited) { try { process.Kill(true); } catch (InvalidOperationException) { } } await Task.WhenAll(stdout, stderr).ConfigureAwait(false); }
+            finally
+            {
+                if (process is not null)
+                {
+                    if (!process.HasExited)
+                    {
+                        try { process.Kill(true); }
+                        catch (InvalidOperationException) { }
+                    }
+                    // Wait for OS handle teardown before deleting the temp directory in %TEMP%.
+                    try { await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
+                    catch (InvalidOperationException) { }
+                    if (stdout is not null && stderr is not null)
+                    {
+                        await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                    }
+                    process.Dispose();
+                }
+                job?.Dispose();
+            }
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }

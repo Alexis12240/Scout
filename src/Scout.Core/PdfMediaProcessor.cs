@@ -87,7 +87,7 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                     await Wait();host.Progress?.Invoke(new(page.Page,total,"ocr"));
                     ContentExtraction? extraction=null;string? failure=null;
                     try{extraction=await host.Ocr(page.Page,page.Bytes,captured,token);}
-                    catch(Exception error) when(error is IOException or TimeoutException or NotSupportedException || error is OperationCanceledException&&!token.IsCancellationRequested)
+                    catch(Exception error) when(error is IOException or InvalidDataException or InvalidOperationException or ArgumentException or TimeoutException or NotSupportedException || error is OperationCanceledException&&!token.IsCancellationRequested)
                     {failure=error.GetType().Name;}
                     Check();
                     if(extraction is not null)
@@ -106,16 +106,21 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                     pendingReason=ocr.Coverage+": "+ocr.Reason;
             }
             foreach(var channel in new[]{(Text:pageText.Text,Name:"pdf_text"),(Text:ocr?.Text??"",Name:"pdf_ocr")})
-            foreach(string chunk in SemanticMath.Chunks(channel.Text))
             {
-                if(string.IsNullOrWhiteSpace(chunk))continue;await Wait();
-                if(units.Count>=4096)throw new InvalidDataException("La página supera el presupuesto de vectores.");
-                string input="title: "+doc.Title+" | text: "+chunk;
-                string textKey="pdf-text:"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(textProfile+"\n"+input)));
-                var cached=await Task.Run(()=>sidecar.Cached(textKey,profile),token);
-                var vector=await Vector(textKey,cached,textProfile,()=>host.EncodeText(input,token),channel.Name);
-                var region=channel.Name=="pdf_ocr"?ocr?.Evidence.FirstOrDefault()?.Region:null;
-                units.Add(new(textKey,channel.Name,page.Page,null,null,vector,region));
+                int chunkOffset=0;
+                foreach(string chunk in SemanticMath.Chunks(channel.Text))
+                {
+                    int currentOffset=chunkOffset;
+                    chunkOffset=NextChunkOffset(channel.Text,chunkOffset);
+                    if(string.IsNullOrWhiteSpace(chunk))continue;await Wait();
+                    if(units.Count>=4096)throw new InvalidDataException("La página supera el presupuesto de vectores.");
+                    string input="title: "+doc.Title+" | text: "+chunk;
+                    string textKey="pdf-text:"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(textProfile+"\n"+input)));
+                    var cached=await Task.Run(()=>sidecar.CachedPublished(textKey,profile,doc),token);
+                    var vector=await Vector(textKey,cached,textProfile,()=>host.EncodeText(input,token),channel.Name);
+                    var region=channel.Name=="pdf_ocr"?RegionForChunk(ocr,currentOffset,chunk.Length):null;
+                    units.Add(new(textKey,channel.Name,page.Page,null,null,vector,region));
+                }
             }
             Check();int frontier=revisit?progress.Completed:page.Page;
             var state=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,
@@ -174,5 +179,43 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                 evidence.Add(word with{Channel="pdf_ocr",Page=page,StartUtf16=destination+word.StartUtf16-starts[i]});
         }
         return new(output.ToString(),evidence,contract);
+    }
+
+    static int NextChunkOffset(string text,int offset)
+    {
+        int next=offset+3000-350;
+        if(next<text.Length&&char.IsLowSurrogate(text[next])&&char.IsHighSurrogate(text[next-1]))
+        {
+            next+=next-1>offset?-1:1;
+        }
+        return next;
+    }
+
+    static MediaRegion? RegionForChunk(PdfPageOcr? ocr,int chunkStart,int chunkLength)
+    {
+        if(ocr is null||ocr.Evidence.Count==0)
+        {
+            return null;
+        }
+        int chunkEnd=chunkStart+chunkLength;
+        MediaRegion? overlap=null;
+        MediaRegion? fallback=null;
+        foreach(var item in ocr.Evidence)
+        {
+            if(item.Region is null)
+            {
+                continue;
+            }
+            fallback??=item.Region;
+            if(item.StartUtf16>=chunkStart&&item.StartUtf16<chunkEnd)
+            {
+                return item.Region;
+            }
+            if(overlap is null&&item.StartUtf16<chunkEnd&&item.StartUtf16+item.LengthUtf16>chunkStart)
+            {
+                overlap=item.Region;
+            }
+        }
+        return overlap??fallback;
     }
 }
