@@ -19,7 +19,7 @@ internal sealed record PdfOutlineItem(PdfBookmark Bookmark)
 {
     public string Title=>Bookmark.Title;
     public int Page=>Bookmark.Page;
-    public string PageLabel=>UiText.Format($"Pág. {Bookmark.Page}");
+    public string PageLabel=>UiText.Get(UiStrings.PageNumberShort,Bookmark.Page);
     public Thickness Indent=>new(Math.Clamp(Bookmark.Depth,0,4)*8,0,0,0);
     public FontWeight TitleWeight=>Bookmark.Depth==0?FontWeights.SemiBold:FontWeights.Normal;
 }
@@ -34,7 +34,7 @@ internal sealed class PdfPageItem : INotifyPropertyChanged
     public BitmapSource? Image {get=>image;set{if(ReferenceEquals(image,value))return;image=value;Changed(nameof(Image));Changed(nameof(LoadingLabel));}}
     public BitmapSource? Thumbnail {get=>thumbnail;set{if(ReferenceEquals(thumbnail,value))return;thumbnail=value;Changed(nameof(Thumbnail));}}
     public string? Error {get=>error;set{if(error==value)return;error=value;Changed(nameof(Error));Changed(nameof(LoadingLabel));}}
-    public string LoadingLabel=>Image is not null?"":Error is not null?UiText.Format($"Página {Number} · No se pudo cargar\nUsa Reintentar"):UiText.Format($"Cargando página {Number}…");
+    public string LoadingLabel=>Image is not null?"":Error is not null?UiText.Get(UiStrings.PageCouldNotLoad,Number):UiText.Get(UiStrings.LoadingPage,Number);
     public IReadOnlyList<EvidenceBox> Highlights {get;set;}=Array.Empty<EvidenceBox>();
     PdfSelectablePage? textPage;
     public PdfSelectablePage? TextPage{get=>textPage;set{textPage=value;Changed(nameof(TextPage));}}
@@ -64,9 +64,9 @@ public partial class PreviewView
     async Task LoadPdf(Hit hit,string query)
     {
         InitializePdfSelection();
-        Text.Visibility=Visibility.Collapsed;PdfPanel.Visibility=Visibility.Visible;Note.Text=UiText.TranslateLabel("Cargando PDF local…");
+        Text.Visibility=Visibility.Collapsed;PdfPanel.Visibility=Visibility.Visible;Note.Text=UiText.Get(UiStrings.LoadingLocalPDF);
         pdfPath=hit.Path;pdfStamp=File.GetLastWriteTimeUtc(hit.Path).Ticks;pdfMatchedPage=hit.Media?.Page;
-        if(hit.Media is {Page:int ocrPage,Region:MediaRegion region})evidence=new(ocrPage,region.BitmapWidth,region.BitmapHeight,[new(region.X,region.Y,region.Width,region.Height)],UiText.TranslateLabel("OCR · página ")+ocrPage);
+        if(hit.Media is {Page:int ocrPage,Region:MediaRegion region})evidence=new(ocrPage,region.BitmapWidth,region.BitmapHeight,[new(region.X,region.Y,region.Width,region.Height)],UiText.Get(UiStrings.OCRPage)+ocrPage);
         var tools=preferences is null?null:await Task.Run(()=>NativeMediaTools.Load(NativeSemanticEngineAdapter.ResolveRuntimePaths(new SemanticEngineOptions(preferences.SemanticBackend,preferences.SemanticDevice,preferences.SemanticNativeDevice,preferences.SemanticNativeRuntimePath,preferences.SemanticNativeModelPath,preferences.SemanticMode),AppContext.BaseDirectory).ModelPath),cancellation.Token);
         if(tools?.Pdf is not null)
         {
@@ -79,7 +79,7 @@ public partial class PreviewView
                 // content stream. Keep native Poppler rendering for compatibility.
                 var geometryFile=await StorageFile.GetFileFromPathAsync(hit.Path).AsTask(cancellation.Token);
                 var geometryDocument=await PdfDocument.LoadFromFileAsync(geometryFile).AsTask(cancellation.Token);
-                if(geometryDocument.PageCount is <1 or >20000)throw new IOException(UiText.TranslateLabel("Número de páginas PDF incompatible."));
+                if(geometryDocument.PageCount is <1 or >20000)throw new IOException(UiText.Get(UiStrings.UnsupportedPDFPageCount));
                 geometry=new List<double>((int)geometryDocument.PageCount);
                 for(uint i=0;i<geometryDocument.PageCount;i++)
                 {
@@ -93,7 +93,7 @@ public partial class PreviewView
                 geometry=await Task.Run(()=>
                 {
                     using var source=UglyToad.PdfPig.PdfDocument.Open(hit.Path);
-                    if(source.NumberOfPages is <1 or >20000)throw new IOException(UiText.TranslateLabel("Número de páginas PDF incompatible."));
+                    if(source.NumberOfPages is <1 or >20000)throw new IOException(UiText.Get(UiStrings.UnsupportedPDFPageCount));
                     var sizes=new List<double>();
                     for(int i=1;i<=source.NumberOfPages;i++){cancellation.Token.ThrowIfCancellationRequested();var page=source.GetPage(i);sizes.Add(page.Height/Math.Max(1,page.Width));}
                     return sizes;
@@ -105,7 +105,7 @@ public partial class PreviewView
         {
         var file=await StorageFile.GetFileFromPathAsync(hit.Path).AsTask(cancellation.Token);var loaded=await PdfDocument.LoadFromFileAsync(file).AsTask(cancellation.Token);
         if(cancellation.IsCancellationRequested)return;
-        if(loaded.PageCount==0||loaded.PageCount>20000)throw new IOException(UiText.TranslateLabel("El documento no tiene un número de páginas compatible con esta vista."));
+        if(loaded.PageCount==0||loaded.PageCount>20000)throw new IOException(UiText.Get(UiStrings.DocumentHasPageCount));
         pdf=loaded;
         // Page placeholders have only geometry. Raster images are loaded near the viewport.
         for(uint i=0;i<pdf.PageCount;i++)
@@ -128,7 +128,7 @@ public partial class PreviewView
         int target=hit.Media?.Page is int resultPage?resultPage-1:saved is not null&&saved.Stamp==pdfStamp?saved.Page:0;
         double fraction=hit.Media?.Page is not null||saved?.Stamp!=pdfStamp?0:saved?.Fraction??0;
         JumpPdf(target,fraction);
-        Note.Text=UiText.TranslateLabel("Vista del documento · Desplázate para leer");
+        Note.Text=UiText.Get(UiStrings.DocumentViewScrollRead);
         PdfMatchButton.IsEnabled=false;
         await RenderVisiblePdf();
         // Text matching can inspect hundreds of pages. Never block the first raster on it.
@@ -152,14 +152,14 @@ public partial class PreviewView
     {
         bool located=evidence?.Boxes.Count>0;
         PdfMatchButton.IsEnabled=located||pdfMatchedPage.HasValue;
-        PdfMatchButton.Content=located?UiText.TranslateLabel("Ir a coincidencia"):pdfMatchedPage.HasValue?UiText.TranslateLabel("Ir a página"):UiText.TranslateLabel("Ir a coincidencia");
-        PdfMatchButton.ToolTip=located?evidence!.Label:pdfMatchedPage.HasValue?UiText.TranslateLabel("Volver a la página del resultado; no hay un pasaje localizado para resaltar."):UiText.TranslateLabel("No se ha localizado la coincidencia.");
+        PdfMatchButton.Content=located?UiText.Get(UiStrings.GoMatch):pdfMatchedPage.HasValue?UiText.Get(UiStrings.GoPage):UiText.Get(UiStrings.GoMatch);
+        PdfMatchButton.ToolTip=located?evidence!.Label:pdfMatchedPage.HasValue?UiText.Get(UiStrings.ReturnToResultPage):UiText.Get(UiStrings.MatchHasNotBeen);
         if(pdfMatchedPage is int page)
         {
-            string kind=hit.Media?.Channel=="pdf_visual"?UiText.TranslateLabel("Coincidencia visual"):UiText.TranslateLabel("Coincidencia de texto");
-            Note.Text=located?UiText.Format($"{evidence!.Label} · página {page:N0}"):UiText.Format($"{kind} · página {page:N0} · Sin pasaje localizado para resaltar");
+            string kind=hit.Media?.Channel=="pdf_visual"?UiText.Get(UiStrings.VisualMatch):UiText.Get(UiStrings.TextMatch);
+            Note.Text=located?UiText.Get(UiStrings.TitleAtPage,evidence!.Label,page):UiText.Get(UiStrings.PageNoLocatedPassage,kind,page);
         }
-        else Note.Text=!hasContent?UiText.TranslateLabel("Vista del documento · Desplázate para leer"):evidence?.Label??UiText.TranslateLabel("Vista del documento · No se pudo localizar el fragmento");
+        else Note.Text=!hasContent?UiText.Get(UiStrings.DocumentViewScrollRead):evidence?.Label??UiText.Get(UiStrings.DocumentViewCouldNot);
     }
     void LayoutPdf(bool preserve)
     {
@@ -231,7 +231,7 @@ public partial class PreviewView
     void UpdatePdfPage()
     {
         UpdatePdfOcrAction();
-        changingPdf=true;if(!PdfPageInput.IsKeyboardFocusWithin)PdfPageInput.Text=(pageIndex+1).ToString();PdfPageLabel.Text=UiText.Format($"de {pdfItems.Count}");changingPdf=false;
+        changingPdf=true;if(!PdfPageInput.IsKeyboardFocusWithin)PdfPageInput.Text=(pageIndex+1).ToString();PdfPageLabel.Text=UiText.Get(UiStrings.PageCountOf,pdfItems.Count);changingPdf=false;
     }
     void SchedulePdfRender(){if(pdfItems.Count==0||cancellation.IsCancellationRequested||suspended)return;if(pdfZoomActive){pdfZoomIdleTimer.Stop();pdfZoomIdleTimer.Start();return;}pdfRenderQueue.Request();if(!pdfRenderTimer.IsEnabled)pdfRenderTimer.Start();}
     void Pdf_Scrolled(object sender,ScrollChangedEventArgs e)
@@ -248,12 +248,12 @@ public partial class PreviewView
             string work=Path.Combine(Path.GetTempPath(),"Scout-pdf-preview-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(work);
             try
             {
-                if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.TranslateLabel("El PDF cambió; vuelve a abrir su vista previa."));
+                if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PDFChangedReopenPreview));
                 var reader=nativePdfPreview;
                 var rendering=reader.RenderPdfPage(pdfPath,index,work,pdfItems.Count,cancellation.Token,(int)width,preview:true,aspect:pdfItems[index].Aspect);pdfPhysicalRenders.Add(rendering);
                 try{await rendering;}finally{pdfPhysicalRenders.Remove(rendering);}
                 byte[] png=await File.ReadAllBytesAsync(Path.Combine(work,"image.png"),cancellation.Token);
-                if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.TranslateLabel("El PDF cambió durante la vista previa."));
+                if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PDFChangedDuringPreview));
                 return await Task.Run(()=>{using var input=new MemoryStream(png);var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=input;image.EndInit();image.Freeze();return (BitmapSource)image;},cancellation.Token);
             }
             finally{try{File.Delete(Path.Combine(work,"image.png"));Directory.Delete(work);}catch(IOException){}catch(UnauthorizedAccessException){}}
@@ -264,11 +264,11 @@ public partial class PreviewView
         try
         {
             var reader=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,new MediaArtifact(),new MediaArtifact());
-            if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.Get("Pdf.Changed"));
+            if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
             var rendering=reader.RenderWindowsPdfPreview(pdfPath,index,isolated,(int)width,cancellation.Token);pdfPhysicalRenders.Add(rendering);
             try{await rendering;}finally{pdfPhysicalRenders.Remove(rendering);}
             byte[] png=await File.ReadAllBytesAsync(Path.Combine(isolated,"image.png"),cancellation.Token);
-            if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.Get("Pdf.Changed"));
+            if(File.GetLastWriteTimeUtc(pdfPath).Ticks!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
             return await Task.Run(()=>{using var input=new MemoryStream(png);var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=input;image.EndInit();image.Freeze();return (BitmapSource)image;},cancellation.Token);
         }
         finally
@@ -311,7 +311,7 @@ public partial class PreviewView
                 {
                     if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
                     item.Error=ex.Message;PdfRetryButton.Visibility=Visibility.Visible;
-                    Note.Text=UiText.Format($"No se pudo cargar la página {item.Number}: {ex.Message}");
+                    Note.Text=UiText.Get(UiStrings.CouldNotLoadPageNumber,item.Number,ex.Message);
                 }
             }
             if(sidebar&&Current())
@@ -332,7 +332,7 @@ public partial class PreviewView
         }
         catch(Exception ex)
         {
-            if(!cancellation.IsCancellationRequested){Note.Text=UiText.TranslateLabel("No se pudo actualizar la vista PDF: ")+ex.Message;PdfRetryButton.Visibility=Visibility.Visible;}
+            if(!cancellation.IsCancellationRequested){Note.Text=UiText.Get(UiStrings.CouldNotRefreshPDF)+ex.Message;PdfRetryButton.Visibility=Visibility.Visible;}
         }
         finally
         {
@@ -357,14 +357,14 @@ public partial class PreviewView
     {
         foreach(int page in pdfTextLoads.Where(p=>p.Value.IsFaulted||p.Value.IsCanceled).Select(p=>p.Key).ToArray())pdfTextLoads.Remove(page);
         foreach(var item in pdfItems)item.Error=null;
-        PdfRetryButton.Visibility=Visibility.Collapsed;Note.Text=UiText.TranslateLabel("Reintentando páginas visibles…");SchedulePdfRender();
+        PdfRetryButton.Visibility=Visibility.Collapsed;Note.Text=UiText.Get(UiStrings.RetryingVisiblePages);SchedulePdfRender();
     }
     void Pdf_SizeChanged(object sender,SizeChangedEventArgs e){if(pdfItems.Count==0||suspended||Math.Abs(e.NewSize.Width-e.PreviousSize.Width)<1)return;pdfSizeTimer.Stop();pdfSizeTimer.Start();}
     void Pdf_PageKey(object sender,KeyEventArgs e)
     {
         if(e.Key!=Key.Enter)return;e.Handled=true;
         if(int.TryParse(PdfPageInput.Text,out int number)&&number>=1&&number<=pdfItems.Count){JumpPdf(number-1);PdfPages.Focus();}
-        else{Note.Text=UiText.Format($"Escribe una página entre 1 y {pdfItems.Count}.");PdfPageInput.SelectAll();}
+        else{Note.Text=UiText.Get(UiStrings.EnterPageBetween,pdfItems.Count);PdfPageInput.SelectAll();}
     }
     void ApplySidebar(){PdfSidebar.Visibility=sidebar?Visibility.Visible:Visibility.Collapsed;PdfSidebarColumn.Width=new GridLength(sidebar?Math.Clamp(PdfPanel.ActualWidth*.32,180,280):0);}
     void Pdf_Sidebar(object sender,RoutedEventArgs e){sidebar=!sidebar;ApplySidebar();pdfSizeTimer.Stop();pdfSizeTimer.Start();SchedulePdfRender();}

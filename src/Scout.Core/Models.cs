@@ -17,8 +17,8 @@ public sealed class ScoutSettings
     public bool StartWithWindows { get; set; }
     public bool NtfsSetupExplained { get; set; }
     public bool NtfsRuntimeAuthorizationAttempted { get; set; }
-    public string SemanticMode { get; set; } = "Economico";
-    public string SemanticScope { get; set; } = "Todo";
+    public string SemanticMode { get; set; } = SemanticModes.Economy;
+    public string SemanticScope { get; set; } = SemanticScopes.All;
     public string SemanticDevice { get; set; } = "Auto";
     public string SemanticBackend { get; set; } = "Pytorch";
     public string SemanticNativeDevice { get; set; } = "Auto";
@@ -27,7 +27,7 @@ public sealed class ScoutSettings
     public bool AutomaticFavorites { get; set; } = true;
     public List<UsageItem> UsageHistory { get; set; } = [];
     public List<string> HiddenSuggestions { get; set; } = [];
-    public string MonitorMode { get; set; } = "Cursor";
+    public string MonitorMode { get; set; } = MonitorModes.Cursor;
     public double WindowLeft { get; set; } = -100000;
     public double WindowTop { get; set; } = -100000;
     public double WindowWidth { get; set; } = 750;
@@ -41,9 +41,9 @@ public sealed class ScoutSettings
     public string BrandShape { get; set; } = "Scout";
     public int IdentityVersion { get; set; }
     public string BrandColor { get; set; } = "ShellCyan";
-    public string ThemeMode { get; set; } = "Sistema";
+    public string ThemeMode { get; set; } = ThemeModes.System;
     public string UILanguage { get; set; } = "";
-    public string UpdateCheckMode { get; set; } = "Notify";
+    public string UpdateCheckMode { get; set; } = UpdateModes.Notify;
     public string LastNotifiedUpdateOffer { get; set; } = "";
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;

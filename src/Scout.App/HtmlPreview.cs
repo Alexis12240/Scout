@@ -16,9 +16,9 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     internal readonly WebView2 Browser=new();
     readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0)};
     readonly TextBox source=new(){IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
-    readonly Button back=new(){Content=UiText.TranslateLabel("Anterior"),IsEnabled=false};
-    readonly Button forward=new(){Content=UiText.TranslateLabel("Siguiente"),IsEnabled=false};
-    readonly Button sourceToggle=new(){Content=UiText.TranslateLabel("Ver código")};
+    readonly Button back=new(){Content=UiText.Get(UiStrings.SettingsPreviousMonitor),IsEnabled=false};
+    readonly Button forward=new(){Content=UiText.Get(UiStrings.BrowserForward),IsEnabled=false};
+    readonly Button sourceToggle=new(){Content=UiText.Get(UiStrings.ViewSource)};
     LocalHtmlDocument? document;bool disposed,showingSource,mutedBeforePause,paused;
     readonly CancellationTokenSource lifetime=new();
     void UpdateTheme()
@@ -32,7 +32,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         var panel=new Grid();panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new());panel.RowDefinitions.Add(new(){Height=GridLength.Auto});Content=panel;
         var tools=new WrapPanel{Margin=new Thickness(0,0,0,8)};panel.Children.Add(tools);
         tools.Children.Add(back);tools.Children.Add(forward);
-        var home=new Button{Content=UiText.TranslateLabel("Documento")};var reload=new Button{Content=UiText.TranslateLabel("Recargar")};
+        var home=new Button{Content=UiText.Get(UiStrings.Document)};var reload=new Button{Content=UiText.Get(UiStrings.BrowserReload)};
         tools.Children.Add(home);tools.Children.Add(reload);tools.Children.Add(sourceToggle);
         var body=new Grid();Grid.SetRow(body,1);panel.Children.Add(body);body.Children.Add(Browser);body.Children.Add(source);
         Grid.SetRow(status,2);panel.Children.Add(status);status.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
@@ -45,7 +45,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     internal async Task LoadAsync(string path,string? profileDirectory=null)
     {
         if(disposed)return;
-        document=LocalHtmlDocument.Open(path);status.Text=UiText.TranslateLabel("Cargando documento HTML…");
+        document=LocalHtmlDocument.Open(path);status.Text=UiText.Get(UiStrings.LoadingHTMLDocument);
         CoreWebView2Environment environment;
         try{environment=await CoreWebView2Environment.CreateAsync(null,profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"HtmlPreviewProfile")).WaitAsync(lifetime.Token);}
         catch(OperationCanceledException) when(disposed){return;}
@@ -59,17 +59,17 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         core.Settings.AreDefaultScriptDialogsEnabled=false;core.Settings.AreDevToolsEnabled=false;
         core.Settings.IsStatusBarEnabled=false;
         core.SetVirtualHostNameToFolderMapping(document.Host,document.Folder,CoreWebView2HostResourceAccessKind.DenyCors);
-        core.NavigationStarting+=(_,e)=>{if(!LocalHtmlDocument.IsWebAddress(e.Uri)&&e.Uri!="about:blank"){e.Cancel=true;status.Text=UiText.TranslateLabel("Este enlace requiere otra aplicación.");}};
+        core.NavigationStarting+=(_,e)=>{if(!LocalHtmlDocument.IsWebAddress(e.Uri)&&e.Uri!="about:blank"){e.Cancel=true;status.Text=UiText.Get(UiStrings.LinkRequiresAnotherApplication);}};
         core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated&&LocalHtmlDocument.IsWebAddress(e.Uri))core.Navigate(e.Uri);};
         core.LaunchingExternalUriScheme+=(_,e)=>e.Cancel=true;
         core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-        core.DownloadStarting+=(_,e)=>{e.Cancel=true;e.Handled=true;status.Text=UiText.TranslateLabel("La vista previa no guarda descargas.");};
+        core.DownloadStarting+=(_,e)=>{e.Cancel=true;e.Handled=true;status.Text=UiText.Get(UiStrings.PreviewDoesNotSave);};
         core.HistoryChanged+=(_,_)=>{back.IsEnabled=Browser.CanGoBack;forward.IsEnabled=Browser.CanGoForward;};
-        core.NavigationCompleted+=(_,e)=>{sourceToggle.IsEnabled=document.LocalPath(core.Source) is not null;status.Text=e.IsSuccess?"HTML · "+(document.LocalPath(core.Source)??core.Source):UiText.TranslateLabel("No se pudo cargar la página: ")+e.WebErrorStatus;};
-        core.ProcessFailed+=(_,_)=>status.Text=UiText.TranslateLabel("El visor se interrumpió. Vuelve a los resultados y abre el documento de nuevo.");
+        core.NavigationCompleted+=(_,e)=>{sourceToggle.IsEnabled=document.LocalPath(core.Source) is not null;status.Text=e.IsSuccess?"HTML · "+(document.LocalPath(core.Source)??core.Source):UiText.Get(UiStrings.CouldNotLoadPage)+e.WebErrorStatus;};
+        core.ProcessFailed+=(_,_)=>status.Text=UiText.Get(UiStrings.ViewerStoppedReturnResults);
         core.Navigate(document.Address.AbsoluteUri);
     }
-    void ShowPage(){showingSource=false;source.Visibility=Visibility.Collapsed;Browser.Visibility=Visibility.Visible;sourceToggle.Content=UiText.TranslateLabel("Ver código");}
+    void ShowPage(){showingSource=false;source.Visibility=Visibility.Collapsed;Browser.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewSource);}
     async Task ToggleSource()
     {
         if(document is null||disposed)return;
@@ -77,10 +77,10 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         try
         {
             var path=document.LocalPath(Browser.CoreWebView2?.Source??document.Address.AbsoluteUri);if(path is null)return;
-            var text=await Task.Run(()=>{using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(file);var chars=new char[60001];int count=reader.ReadBlock(chars,0,chars.Length);return new string(chars,0,Math.Min(count,60000))+(count>60000?UiText.TranslateLabel("\n[Vista de código limitada]"):"");});
-            if(disposed)return;source.Text=text;showingSource=true;Browser.Visibility=Visibility.Collapsed;source.Visibility=Visibility.Visible;sourceToggle.Content=UiText.TranslateLabel("Ver página");
+            var text=await Task.Run(()=>{using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(file);var chars=new char[60001];int count=reader.ReadBlock(chars,0,chars.Length);return new string(chars,0,Math.Min(count,60000))+(count>60000?UiText.Get(UiStrings.SourceViewLimited):"");});
+            if(disposed)return;source.Text=text;showingSource=true;Browser.Visibility=Visibility.Collapsed;source.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewPage);
         }
-        catch(Exception ex){if(!disposed)status.Text=UiText.TranslateLabel("No se pudo leer el código: ")+ex.Message;}
+        catch(Exception ex){if(!disposed)status.Text=UiText.Get(UiStrings.CouldNotReadSource)+ex.Message;}
     }
     internal void Pause()
     {

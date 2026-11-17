@@ -40,7 +40,7 @@ public static class SemanticDevicePolicy
         var proven=capabilities.Where(c=>Eligible(c,request.RequiredProfileId)).OrderBy(c=>BackendOrder(c.Backend)).ThenBy(c=>c.DeviceId,StringComparer.Ordinal).ToArray();
         SemanticDeviceCapability? Find(SemanticAdapterKind kind)=>proven.FirstOrDefault(c=>c.Adapter==kind);
         var preference=ParsePreference(request.Preference);
-        bool integratedAuto=request.Preference?.Trim().Equals("Auto con integrada",StringComparison.OrdinalIgnoreCase)==true;
+        bool integratedAuto=request.Preference?.Trim().Equals(NativeDevices.AutoIntegrated,StringComparison.OrdinalIgnoreCase)==true;
         SemanticDeviceCapability? chosen;string reason;
         switch(preference)
         {

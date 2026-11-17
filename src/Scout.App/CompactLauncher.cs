@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Input;
+using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
@@ -12,7 +13,7 @@ public partial class MainWindow
         // Opening a menu from the compact bar keeps its compact layout state.
         // The menu sizes only the temporary body; expandedHeight belongs to results.
         bool compactMenu=actionPanelOpen&&actionPanelWasCompact;
-        bool collapse=compactMenu||settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode=="Todo"&&!webVisible&&!previewOpen&&!internalPageOpen&&ToastHost.Visibility!=Visibility.Visible;
+        bool collapse=compactMenu||settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode==SearchModes.All&&!webVisible&&!previewOpen&&!internalPageOpen&&ToastHost.Visibility!=Visibility.Visible;
         if(collapse!=compact)
         {
             if(collapse)

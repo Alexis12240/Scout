@@ -44,7 +44,7 @@ internal static partial class Program
             {
                 settings.UILanguage=language;Call(window,"ApplyUiLanguage");
                 Check(string.Equals(window.Language.IetfLanguageTag,language,StringComparison.OrdinalIgnoreCase),"Production language follows explicit "+language);
-                Check((string)Application.Current.FindResource("Ui.Search.Placeholder")==ScoutLocalization.Get("Search.Placeholder",language),"Search chrome uses the selected language "+language);
+                Check((string)Application.Current.FindResource("Ui.Search.Placeholder")==ScoutLocalization.Get(UiStrings.SearchPlaceholder,language),"Search chrome uses the selected language "+language);
                 Call(window,"OpenPreferences","Apariencia");
                 Check(((TextBlock)Get(window,"PageTitle")!).Text==(language=="en-US"?"Appearance":"Apariencia"),"Preferences title uses the selected language "+language);
                 Call(window,"CloseInternalPage",true);

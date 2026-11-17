@@ -136,20 +136,20 @@ public static class CommandLocalization
     };
     public static string Title(CommandSpec command,string? language)
     {
-        if(ScoutPreferenceCatalog.Find(command.Id) is {} preference)return ScoutLocalization.TranslateLabel(preference.Title,language)+" · Scout";
+        if(ScoutPreferenceCatalog.Find(command.Id) is {} preference)return ScoutLocalization.Text(preference.Title,language)+" · Scout";
         if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return command.Title;
         if(english.TryGetValue(command.Id,out var value))return value.Title;
         if(command.Id.StartsWith("volume-",StringComparison.Ordinal)&&int.TryParse(command.Id[7..],out int volume))return $"Volume at {volume}%";
         if(command.Id.StartsWith("brightness-",StringComparison.Ordinal)&&int.TryParse(command.Id[11..],out int brightness))return $"Brightness at {brightness}%";
         return command.Title;
     }
-    public static string Category(CommandSpec command,string? language)=>ScoutLocalization.TranslateLabel(command.Category,language);
+    public static string Category(CommandSpec command,string? language)=>CommandCategories.Display(command.Category,language);
     public static string Detail(CommandSpec command,string? language)
     {
         if(ScoutPreferenceCatalog.Find(command.Id) is not null)return ScoutLocalization.NormalizeLanguage(language)=="en-US"?"Open this Scout setting.":"Abrir este ajuste de Scout.";
         if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return command.Detail;
         if(command.Id=="win:network-properties")return "Open the available connection's properties to view its IP address and DNS; with multiple connections, you may need to select one.";
-        if(command.Id.StartsWith("win:",StringComparison.Ordinal))return "Open Windows Settings > "+Category(command,language).Replace("Windows · ","")+" > "+Title(command,language)+".";
+        if(command.Id.StartsWith("win:",StringComparison.Ordinal))return "Open Windows Settings > "+Category(command,language).Replace(CommandCategories.WindowsSettingsPrefix,"")+" > "+Title(command,language)+".";
         if(english.TryGetValue(command.Id,out var value))return value.Detail;
         if(command.Id.StartsWith("volume-",StringComparison.Ordinal))return "Adjust the default device's volume.";
         if(command.Id.StartsWith("brightness-",StringComparison.Ordinal))return "Compatible with displays that expose WMI brightness controls.";

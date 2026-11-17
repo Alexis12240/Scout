@@ -9,9 +9,9 @@ public partial class MainWindow
     void Learn(ResultItem item)
     {
         if(!settings.AutomaticFavorites)return;
-        if(item.Hit.Kind is not ("App" or "Archivo" or "Carpeta"))return;
-        var previous=(item.Hit.Kind=="App"?LauncherHistory.ReconcileApplications(settings.UsageHistory,apps,ShortcutMetadata.CachedTarget):settings.UsageHistory).FirstOrDefault(u=>u.Target.Equals(item.Hit.Path,StringComparison.OrdinalIgnoreCase));
-        if(item.Hit.Kind=="App"&&previous is not null)settings.UseCounts[item.Hit.Path]=Math.Max(settings.UseCounts.GetValueOrDefault(item.Hit.Path),previous.Uses);
+        if(item.Hit.Kind is not (HitKinds.App or HitKinds.File or HitKinds.Folder))return;
+        var previous=(item.Hit.Kind==HitKinds.App?LauncherHistory.ReconcileApplications(settings.UsageHistory,apps,ShortcutMetadata.CachedTarget):settings.UsageHistory).FirstOrDefault(u=>u.Target.Equals(item.Hit.Path,StringComparison.OrdinalIgnoreCase));
+        if(item.Hit.Kind==HitKinds.App&&previous is not null)settings.UseCounts[item.Hit.Path]=Math.Max(settings.UseCounts.GetValueOrDefault(item.Hit.Path),previous.Uses);
         settings.UsageHistory.RemoveAll(u=>u.Target.Equals(item.Hit.Path,StringComparison.OrdinalIgnoreCase));
         settings.UsageHistory.Add(new(item.Title,item.Hit.Path,item.Hit.Kind,item.Hit.Project,Math.Min(10000,(previous?.Uses??settings.UseCounts.GetValueOrDefault(item.Hit.Path))+1),DateTime.UtcNow));
         settings.UsageHistory=settings.UsageHistory.OrderByDescending(u=>u.LastUsed).Take(200).ToList();
@@ -24,9 +24,9 @@ public partial class MainWindow
         foreach(var target in settings.UseCounts.Keys.Concat(settings.RecentPaths).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var uses=settings.UseCounts.GetValueOrDefault(target,1);if(uses<2)continue;
-            if(knownApps.TryGetValue(target,out var app)){legacy.Add(new(app.Title,app.Path,"App",app.Project,uses,DateTime.UnixEpoch));continue;}
+            if(knownApps.TryGetValue(target,out var app)){legacy.Add(new(app.Title,app.Path,HitKinds.App,app.Project,uses,DateTime.UnixEpoch));continue;}
             if(target.StartsWith("cmd:",StringComparison.OrdinalIgnoreCase)||Queries.IsWeb(target)||Path.GetExtension(target).Equals(".lnk",StringComparison.OrdinalIgnoreCase))continue;
-            try{var name=Path.GetFileName(target.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar));var kind=Path.HasExtension(target)?"Archivo":"Carpeta";legacy.Add(new(name,target,kind,"",uses,DateTime.UnixEpoch));}catch(ArgumentException){ /* Ignore malformed legacy history. */ }
+            try{var name=Path.GetFileName(target.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar));var kind=Path.HasExtension(target)?HitKinds.File:HitKinds.Folder;legacy.Add(new(name,target,kind,"",uses,DateTime.UnixEpoch));}catch(ArgumentException){ /* Ignore malformed legacy history. */ }
         }
         return Personalization.Suggest(LauncherHistory.ReconcileApplications(Personalization.MergeUsage(settings.UsageHistory,legacy).Where(u=>!settings.HiddenSuggestions.Contains(u.Target)&&!settings.Favorites.Any(f=>f.Target.Equals(u.Target,StringComparison.OrdinalIgnoreCase))),apps,ShortcutMetadata.CachedTarget),settings.Favorites.Select(ResolveFavoriteTarget),settings.HiddenSuggestions,DateTime.UtcNow,limit)
             .ToArray();

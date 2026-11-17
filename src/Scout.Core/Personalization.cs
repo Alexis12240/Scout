@@ -9,7 +9,7 @@ public static class Personalization
     public static IReadOnlyList<UsageItem> Suggest(IEnumerable<UsageItem> usage,IEnumerable<string> pinned,IEnumerable<string> hidden,DateTime now,int limit=6)
     {
         var excluded=pinned.Concat(hidden).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return usage.Where(u=>u.Uses>=2&&u.Kind is "App" or "Archivo" or "Carpeta"&&!u.Target.StartsWith("cmd:")&&!Queries.IsWeb(u.Target)&&!excluded.Contains(u.Target))
+        return usage.Where(u=>u.Uses>=2&&u.Kind is HitKinds.App or HitKinds.File or HitKinds.Folder&&!u.Target.StartsWith("cmd:")&&!Queries.IsWeb(u.Target)&&!excluded.Contains(u.Target))
             .DistinctBy(u=>u.Target,StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(u=>Math.Log(1+u.Uses)*2+2*Math.Exp(-Math.Max(0,(now-u.LastUsed).TotalDays)/14)).ThenBy(u=>u.Title).Take(limit).ToArray();
     }

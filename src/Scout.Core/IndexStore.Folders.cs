@@ -110,7 +110,7 @@ public sealed partial class IndexStore
         {
             token.ThrowIfCancellationRequested();string path=rows.GetString(1),selected=rows.GetString(2);
             if(filter?.Matches(path)==false||!CanAccessDirectory(path,selected))continue;
-            hits.Add(new(rows.GetString(0),path,Path.GetFileName(selected),"","Carpeta"));
+            hits.Add(new(rows.GetString(0),path,Path.GetFileName(selected),"",HitKinds.Folder));
         }
         return hits;
     }

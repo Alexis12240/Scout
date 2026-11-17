@@ -158,7 +158,7 @@ internal sealed class PytorchSemanticEngineAdapter : ISemanticEngineAdapter
 {
     readonly SemanticWorker worker;
     internal PytorchSemanticEngineAdapter(SemanticEngineOptions options,string directory)
-    {worker=new SemanticWorker(Path.Combine(directory,"semantic-runtime",".venv","Scripts","python.exe")){DevicePolicy=options.Device,Threads=options.Mode=="Economico"?2:4,MaximumPerformance=options.Mode=="Máximo rendimiento"};}
+    {worker=new SemanticWorker(Path.Combine(directory,"semantic-runtime",".venv","Scripts","python.exe")){DevicePolicy=options.Device,Threads=options.Mode==SemanticModes.Economy?2:4,MaximumPerformance=options.Mode==SemanticModes.Maximum};}
     public Action<string>? Progress{set=>worker.Progress=value;}
     public async Task<SemanticEngineInfo> Info(CancellationToken token){var info=await worker.Info(token);return new(info.Profile??"",info.Dimension);}
     public Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)=>worker.Embed(texts,kind,token);
@@ -236,12 +236,12 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     async Task Ensure(CancellationToken token)
     {
         runtime??=await createRuntime(token).ConfigureAwait(false);
-        int threads=options.Mode=="Economico"?2:4;
+        int threads=options.Mode==SemanticModes.Economy?2:4;
         // The actual adapter defines its full pinned profile. It excludes device
         // ID, so switching AC/battery preserves this native index's identity.
         if(profile is null){using var template=new BackendProfileProbe(createBackend(runtime.CreateOptions("none",threads)));profile=template.Backend.Profile.Id;}
         bool onBattery=power.Resolve(ReadOnBattery(),Clock());var preference=SemanticDevicePolicy.ParsePreference(options.NativeDevice);
-        bool integratedAuto=options.NativeDevice.Trim().Equals("Auto con integrada",StringComparison.OrdinalIgnoreCase);
+        bool integratedAuto=options.NativeDevice.Trim().Equals(NativeDevices.AutoIntegrated,StringComparison.OrdinalIgnoreCase);
         bool conservativeBattery=preference==SemanticDevicePreference.Auto&&!integratedAuto&&onBattery;
         if(preference!=SemanticDevicePreference.Cpu&&!forceCpuAfterFailure&&!conservativeBattery)
         {

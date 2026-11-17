@@ -12,7 +12,7 @@ public static class LauncherHistory
         var result=new List<UsageItem>();
         foreach(var item in usage)
         {
-            if(item.Kind!="App"){result.Add(item);continue;}
+            if(item.Kind!=HitKinds.App){result.Add(item);continue;}
             if(byPath.TryGetValue(item.Target,out var exact)){result.Add(item with{Title=exact.Title,Target=exact.Path,Project=exact.Project});continue;}
             if(!byName.TryGetValue(Ranking.Normalize(item.Title),out var candidates))
             {
