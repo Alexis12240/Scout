@@ -143,6 +143,424 @@ K	Cleanup.Working	es-MX	Comprobando y enviando la selección a la Papelera…
 K	Cleanup.Working	en-US	Checking and moving the selection to the Recycle Bin…
 K	Clipboard.PathCopied	es-MX	Ruta copiada.
 K	Clipboard.PathCopied	en-US	Path copied.
+K	Command.BrightnessAt	es-MX	Brillo al {0}%
+K	Command.BrightnessAt	en-US	Brightness at {0}%
+K	Command.BrightnessDetail	es-MX	Compatible con pantallas que expongan control de brillo WMI.
+K	Command.BrightnessDetail	en-US	Compatible with displays that expose WMI brightness controls.
+K	Command.Confirm	es-MX	¿{0}?\n{1}
+K	Command.Confirm	en-US	{0}?\n{1}
+K	Command.PreferenceDetail	es-MX	Abrir este ajuste de Scout.
+K	Command.PreferenceDetail	en-US	Open this Scout setting.
+K	Command.VolumeAt	es-MX	Volumen al {0}%
+K	Command.VolumeAt	en-US	Volume at {0}%
+K	Command.VolumeDetail	es-MX	Ajusta el volumen del dispositivo predeterminado.
+K	Command.VolumeDetail	en-US	Adjust the default device's volume.
+K	Command.WinSettingsDetail	es-MX	Abrir Configuración de Windows > {0} > {1}.
+K	Command.WinSettingsDetail	en-US	Open Windows Settings > {0} > {1}.
+K	Command.character-map.Detail	es-MX	Abre el mapa de caracteres de Windows para consultar y copiar símbolos.
+K	Command.character-map.Detail	en-US	Open Windows Character Map to view and copy symbols.
+K	Command.character-map.Title	es-MX	Mapa de caracteres
+K	Command.character-map.Title	en-US	Character Map
+K	Command.clipboard-clear.Detail	es-MX	Borra el contenido actual del portapapeles.
+K	Command.clipboard-clear.Detail	en-US	Clear the current clipboard contents.
+K	Command.clipboard-clear.Title	es-MX	Limpiar portapapeles
+K	Command.clipboard-clear.Title	en-US	Clear clipboard
+K	Command.close-active.Detail	es-MX	Solicita cerrar la ventana que usabas antes de abrir Scout.
+K	Command.close-active.Detail	en-US	Request to close the window you used before opening Scout.
+K	Command.close-active.Title	es-MX	Cerrar la app anterior
+K	Command.close-active.Title	en-US	Close previous app
+K	Command.close-all.Detail	es-MX	Solicita cerrar las ventanas visibles. No termina procesos por la fuerza.
+K	Command.close-all.Detail	en-US	Request to close visible windows. Processes are not forcibly terminated.
+K	Command.close-all.Title	es-MX	Cerrar todas las apps
+K	Command.close-all.Title	en-US	Close all apps
+K	Command.close-others.Detail	es-MX	Conserva la ventana anterior y solicita cerrar las demás.
+K	Command.close-others.Detail	en-US	Keep the previous window and request to close the others.
+K	Command.close-others.Title	es-MX	Cerrar apps excepto la anterior
+K	Command.close-others.Title	en-US	Close apps except previous
+K	Command.computer-management.Detail	es-MX	Abre las herramientas de administración del equipo.
+K	Command.computer-management.Detail	en-US	Open computer administration tools.
+K	Command.computer-management.Title	es-MX	Administración de equipos
+K	Command.computer-management.Title	en-US	Computer Management
+K	Command.control-panel.Detail	es-MX	Abre el Panel de control clásico de Windows.
+K	Command.control-panel.Detail	en-US	Open the classic Windows Control Panel.
+K	Command.control-panel.Title	es-MX	Panel de control
+K	Command.control-panel.Title	en-US	Control Panel
+K	Command.desktop-folder.Detail	es-MX	Abrir carpeta Escritorio.
+K	Command.desktop-folder.Detail	en-US	Open the Desktop folder.
+K	Command.desktop-folder.Title	es-MX	Carpeta Escritorio
+K	Command.desktop-folder.Title	en-US	Desktop folder
+K	Command.desktop.Detail	es-MX	Alterna entre escritorio y ventanas.
+K	Command.desktop.Detail	en-US	Switch between the desktop and windows.
+K	Command.desktop.Title	es-MX	Mostrar escritorio
+K	Command.desktop.Title	en-US	Show desktop
+K	Command.device-manager.Detail	es-MX	Consulta dispositivos, controladores y su estado en Windows.
+K	Command.device-manager.Detail	en-US	View devices, drivers, and their status in Windows.
+K	Command.device-manager.Title	es-MX	Administrador de dispositivos
+K	Command.device-manager.Title	en-US	Device Manager
+K	Command.disk-cleanup.Detail	es-MX	Abre la herramienta de Windows; tú eliges qué revisar o eliminar.
+K	Command.disk-cleanup.Detail	en-US	Open the Windows tool; you choose what to review or delete.
+K	Command.disk-cleanup.Title	es-MX	Liberador de espacio en disco
+K	Command.disk-cleanup.Title	en-US	Disk Cleanup
+K	Command.disk-management.Detail	es-MX	Abre las unidades y particiones. Windows controla los permisos para modificarlas.
+K	Command.disk-management.Detail	en-US	Open drives and partitions. Windows controls permissions to modify them.
+K	Command.disk-management.Title	es-MX	Administración de discos
+K	Command.disk-management.Title	en-US	Disk Management
+K	Command.documents.Detail	es-MX	Abrir carpeta Documentos.
+K	Command.documents.Detail	en-US	Open the Documents folder.
+K	Command.documents.Title	es-MX	Documentos
+K	Command.documents.Title	en-US	Documents
+K	Command.downloads.Detail	es-MX	Abrir carpeta Descargas.
+K	Command.downloads.Detail	en-US	Open the Downloads folder.
+K	Command.downloads.Title	es-MX	Descargas
+K	Command.downloads.Title	en-US	Downloads
+K	Command.event-viewer.Detail	es-MX	Consulta los registros y eventos de Windows.
+K	Command.event-viewer.Detail	en-US	View Windows logs and events.
+K	Command.event-viewer.Title	es-MX	Visor de eventos
+K	Command.event-viewer.Title	en-US	Event Viewer
+K	Command.explorer.Detail	es-MX	Abre el Explorador.
+K	Command.explorer.Detail	en-US	Open File Explorer.
+K	Command.explorer.Title	es-MX	Explorador de archivos
+K	Command.explorer.Title	en-US	File Explorer
+K	Command.hibernate.Detail	es-MX	Requiere que Windows tenga habilitada la hibernación.
+K	Command.hibernate.Detail	en-US	Requires hibernation to be enabled in Windows.
+K	Command.hibernate.Title	es-MX	Hibernar equipo
+K	Command.hibernate.Title	en-US	Hibernate computer
+K	Command.lock.Detail	es-MX	Bloquea tu sesión de Windows.
+K	Command.lock.Detail	en-US	Lock your Windows session.
+K	Command.lock.Title	es-MX	Bloquear equipo
+K	Command.lock.Title	en-US	Lock computer
+K	Command.magnifier.Detail	es-MX	Abre la Lupa de Windows para ampliar la pantalla.
+K	Command.magnifier.Detail	en-US	Open Windows Magnifier to enlarge the screen.
+K	Command.magnifier.Title	es-MX	Lupa
+K	Command.magnifier.Title	en-US	Magnifier
+K	Command.media-next.Detail	es-MX	Envía la tecla multimedia de siguiente pista.
+K	Command.media-next.Detail	en-US	Send the next-track media key.
+K	Command.media-next.Title	es-MX	Siguiente pista
+K	Command.media-next.Title	en-US	Next track
+K	Command.media-prev.Detail	es-MX	Envía la tecla multimedia de pista anterior.
+K	Command.media-prev.Detail	en-US	Send the previous-track media key.
+K	Command.media-prev.Title	es-MX	Pista anterior
+K	Command.media-prev.Title	en-US	Previous track
+K	Command.mute.Detail	es-MX	Alterna el silencio del dispositivo de salida predeterminado.
+K	Command.mute.Detail	en-US	Toggle mute for the default output device.
+K	Command.mute.Title	es-MX	Silenciar / activar sonido
+K	Command.mute.Title	en-US	Mute / unmute sound
+K	Command.narrator.Detail	es-MX	Abre el lector de pantalla Narrador de Windows.
+K	Command.narrator.Detail	en-US	Open the Windows Narrator screen reader.
+K	Command.narrator.Title	es-MX	Narrador
+K	Command.narrator.Title	en-US	Narrator
+K	Command.notepad.Detail	es-MX	Abre el Bloc de notas de Windows.
+K	Command.notepad.Detail	en-US	Open Windows Notepad.
+K	Command.notepad.Title	es-MX	Bloc de notas
+K	Command.notepad.Title	en-US	Notepad
+K	Command.on-screen-keyboard.Detail	es-MX	Abre el teclado en pantalla de Windows.
+K	Command.on-screen-keyboard.Detail	en-US	Open the Windows on-screen keyboard.
+K	Command.on-screen-keyboard.Title	es-MX	Teclado en pantalla
+K	Command.on-screen-keyboard.Title	en-US	On-Screen Keyboard
+K	Command.play-pause.Detail	es-MX	Envía la tecla multimedia de reproducción.
+K	Command.play-pause.Detail	en-US	Send the media play/pause key.
+K	Command.play-pause.Title	es-MX	Reproducir / pausar
+K	Command.play-pause.Title	en-US	Play / pause
+K	Command.recycle-empty.Detail	es-MX	Windows muestra su confirmación de eliminación.
+K	Command.recycle-empty.Detail	en-US	Windows displays its deletion confirmation.
+K	Command.recycle-empty.Title	es-MX	Vaciar papelera
+K	Command.recycle-empty.Title	en-US	Empty Recycle Bin
+K	Command.resource-monitor.Detail	es-MX	Consulta el uso de CPU, memoria, disco y red.
+K	Command.resource-monitor.Detail	en-US	View CPU, memory, disk, and network usage.
+K	Command.resource-monitor.Title	es-MX	Monitor de recursos
+K	Command.resource-monitor.Title	en-US	Resource Monitor
+K	Command.restart.Detail	es-MX	Guarda tu trabajo antes de continuar.
+K	Command.restart.Detail	en-US	Save your work before continuing.
+K	Command.restart.Title	es-MX	Reiniciar equipo
+K	Command.restart.Title	en-US	Restart computer
+K	Command.scout-about.Detail	es-MX	Información y versión de la aplicación.
+K	Command.scout-about.Detail	en-US	Application information and version.
+K	Command.scout-about.Title	es-MX	Acerca de Scout
+K	Command.scout-about.Title	en-US	About Scout
+K	Command.scout-appearance.Detail	es-MX	Cristal, tipografía y movimiento.
+K	Command.scout-appearance.Detail	en-US	Glass, typography, and motion.
+K	Command.scout-appearance.Title	es-MX	Apariencia de Scout
+K	Command.scout-appearance.Title	en-US	Scout appearance
+K	Command.scout-center.Detail	es-MX	Centrar Scout en el área disponible de la pantalla actual.
+K	Command.scout-center.Detail	en-US	Center Scout in the current screen's available area.
+K	Command.scout-center.Title	es-MX	Centrar ventana de Scout
+K	Command.scout-center.Title	en-US	Center Scout window
+K	Command.scout-exit.Detail	es-MX	Cierra Scout y libera el atajo.
+K	Command.scout-exit.Detail	en-US	Close Scout and release its shortcut.
+K	Command.scout-exit.Title	es-MX	Salir de Scout
+K	Command.scout-exit.Title	en-US	Quit Scout
+K	Command.scout-favorites.Detail	es-MX	Fijados y frecuentes.
+K	Command.scout-favorites.Detail	en-US	Pinned and frequent items.
+K	Command.scout-favorites.Title	es-MX	Gestionar favoritos
+K	Command.scout-favorites.Title	en-US	Manage favorites
+K	Command.scout-folders.Detail	es-MX	Elegir qué carpetas indexar.
+K	Command.scout-folders.Detail	en-US	Choose which folders to index.
+K	Command.scout-folders.Title	es-MX	Carpetas de proyectos
+K	Command.scout-folders.Title	en-US	Project folders
+K	Command.scout-identity.Detail	es-MX	Color e identidad visual de la mascota.
+K	Command.scout-identity.Detail	en-US	Mascot color and visual identity.
+K	Command.scout-identity.Title	es-MX	Identidad de Scout
+K	Command.scout-identity.Title	en-US	Scout identity
+K	Command.scout-index.Detail	es-MX	Reanudar y revisar cambios.
+K	Command.scout-index.Detail	en-US	Resume and check for changes.
+K	Command.scout-index.Title	es-MX	Actualizar índice
+K	Command.scout-index.Title	en-US	Refresh index
+K	Command.scout-mode-balanced.Detail	es-MX	Procesamiento continuo con lotes limitados.
+K	Command.scout-mode-balanced.Detail	en-US	Continuous processing with limited batches.
+K	Command.scout-mode-balanced.Title	es-MX	Activar modo Equilibrado
+K	Command.scout-mode-balanced.Title	en-US	Enable Balanced mode
+K	Command.scout-mode-economy.Detail	es-MX	Un fragmento por solicitud y pausas breves.
+K	Command.scout-mode-economy.Detail	en-US	One fragment per request with short pauses.
+K	Command.scout-mode-economy.Title	es-MX	Activar modo Económico
+K	Command.scout-mode-economy.Title	en-US	Enable Economy mode
+K	Command.scout-mode-maximum.Detail	es-MX	Calibrar lotes al cargar el motor CUDA.
+K	Command.scout-mode-maximum.Detail	en-US	Calibrate batches when loading the CUDA engine.
+K	Command.scout-mode-maximum.Title	es-MX	Activar Máximo rendimiento
+K	Command.scout-mode-maximum.Title	en-US	Enable Maximum performance
+K	Command.scout-ntfs.Detail	es-MX	Consulta el estado de MFT/USN y completa la preparación de Scout cuando haga falta.
+K	Command.scout-ntfs.Detail	en-US	View MFT/USN status and complete Scout setup when needed.
+K	Command.scout-ntfs.Title	es-MX	Núcleo de indexación NTFS
+K	Command.scout-ntfs.Title	en-US	NTFS indexing core
+K	Command.scout-pause.Detail	es-MX	Pausa también las actualizaciones automáticas.
+K	Command.scout-pause.Detail	en-US	Also pause automatic updates.
+K	Command.scout-pause.Title	es-MX	Pausar indexación
+K	Command.scout-pause.Title	en-US	Pause indexing
+K	Command.scout-preferences.Detail	es-MX	Atajo, apariencia y búsqueda local.
+K	Command.scout-preferences.Detail	en-US	Shortcut, appearance, and local search.
+K	Command.scout-preferences.Title	es-MX	Preferencias de Scout
+K	Command.scout-preferences.Title	en-US	Scout preferences
+K	Command.scout-refresh-apps.Detail	es-MX	Revisar las aplicaciones y sus accesos disponibles.
+K	Command.scout-refresh-apps.Detail	en-US	Check applications and their available shortcuts.
+K	Command.scout-refresh-apps.Title	es-MX	Actualizar lista de apps
+K	Command.scout-refresh-apps.Title	en-US	Refresh app list
+K	Command.scout-release-model.Detail	es-MX	Descargar el motor cuando no hay tareas ni consultas activas.
+K	Command.scout-release-model.Detail	en-US	Unload the engine when no tasks or queries are active.
+K	Command.scout-release-model.Title	es-MX	Liberar modelo de memoria
+K	Command.scout-release-model.Title	en-US	Release model from memory
+K	Command.scout-resume.Detail	es-MX	Continuar el índice de archivos y sus actualizaciones automáticas.
+K	Command.scout-resume.Detail	en-US	Continue the file index and its automatic updates.
+K	Command.scout-resume.Title	es-MX	Reanudar indexación local
+K	Command.scout-resume.Title	en-US	Resume local indexing
+K	Command.scout-semantic-cancel.Detail	es-MX	Detener el procesamiento conservando los fragmentos guardados.
+K	Command.scout-semantic-cancel.Detail	en-US	Stop processing and keep saved fragments.
+K	Command.scout-semantic-cancel.Title	es-MX	Cancelar tarea semántica
+K	Command.scout-semantic-cancel.Title	en-US	Cancel semantic task
+K	Command.scout-semantic-pause.Detail	es-MX	Conserva el progreso guardado.
+K	Command.scout-semantic-pause.Detail	en-US	Keep saved progress.
+K	Command.scout-semantic-pause.Title	es-MX	Pausar semántica
+K	Command.scout-semantic-pause.Title	en-US	Pause semantic indexing
+K	Command.scout-semantic-resume.Detail	es-MX	Continuar la tarea pausada.
+K	Command.scout-semantic-resume.Detail	en-US	Continue the paused task.
+K	Command.scout-semantic-resume.Title	es-MX	Reanudar semántica
+K	Command.scout-semantic-resume.Title	en-US	Resume semantic indexing
+K	Command.scout-semantic-settings.Detail	es-MX	Dispositivo, alcance y procesamiento local.
+K	Command.scout-semantic-settings.Detail	en-US	Device, scope, and local processing.
+K	Command.scout-semantic-settings.Title	es-MX	Ajustes de semántica de Scout
+K	Command.scout-semantic-settings.Title	en-US	Scout semantic settings
+K	Command.scout-semantic-start.Detail	es-MX	Iniciar o continuar los fragmentos pendientes.
+K	Command.scout-semantic-start.Detail	en-US	Start or continue pending fragments.
+K	Command.scout-semantic-start.Title	es-MX	Indexar por significado
+K	Command.scout-semantic-start.Title	en-US	Index by meaning
+K	Command.scout-status.Detail	es-MX	Progreso, dispositivo, memoria y detalles técnicos.
+K	Command.scout-status.Detail	en-US	Progress, device, memory, and technical details.
+K	Command.scout-status.Title	es-MX	Estado y diagnóstico de Scout
+K	Command.scout-status.Title	en-US	Scout status and diagnostics
+K	Command.scout-storage.Detail	es-MX	Aplicación, índices y modelos.
+K	Command.scout-storage.Detail	en-US	Application, indexes, and models.
+K	Command.scout-storage.Title	es-MX	Almacenamiento de Scout
+K	Command.scout-storage.Title	en-US	Scout storage
+K	Command.scout-updates.Detail	es-MX	Comprobar nuevas versiones en el canal público firmado.
+K	Command.scout-updates.Detail	en-US	Check new versions on the signed public channel.
+K	Command.scout-updates.Title	es-MX	Buscar actualizaciones de Scout
+K	Command.scout-updates.Title	en-US	Check for Scout updates
+K	Command.screenshot.Detail	es-MX	Abre la herramienta de recorte de Windows.
+K	Command.screenshot.Detail	en-US	Open the Windows snipping tool.
+K	Command.screenshot.Title	es-MX	Recorte de pantalla
+K	Command.screenshot.Title	en-US	Snipping Tool
+K	Command.services.Detail	es-MX	Consulta los servicios. Windows solicita los permisos necesarios al realizar cambios.
+K	Command.services.Detail	en-US	View services. Windows requests the permissions needed for changes.
+K	Command.services.Title	es-MX	Servicios de Windows
+K	Command.services.Title	en-US	Windows Services
+K	Command.settings-apps.Detail	es-MX	Administrar aplicaciones desde Windows.
+K	Command.settings-apps.Detail	en-US	Manage applications in Windows.
+K	Command.settings-apps.Title	es-MX	Aplicaciones instaladas
+K	Command.settings-apps.Title	en-US	Installed apps
+K	Command.settings-bluetooth.Detail	es-MX	Dispositivos Bluetooth.
+K	Command.settings-bluetooth.Detail	en-US	Bluetooth devices.
+K	Command.settings-bluetooth.Title	es-MX	Ajustes de Bluetooth
+K	Command.settings-bluetooth.Title	en-US	Bluetooth settings
+K	Command.settings-display.Detail	es-MX	Resolución, escala y pantallas.
+K	Command.settings-display.Detail	en-US	Resolution, scaling, and displays.
+K	Command.settings-display.Title	es-MX	Ajustes de pantalla
+K	Command.settings-display.Title	en-US	Display settings
+K	Command.settings-power.Detail	es-MX	Batería y energía.
+K	Command.settings-power.Detail	en-US	Battery and power.
+K	Command.settings-power.Title	es-MX	Ajustes de energía
+K	Command.settings-power.Title	en-US	Power settings
+K	Command.settings-sound.Detail	es-MX	Dispositivos y audio.
+K	Command.settings-sound.Detail	en-US	Audio and devices.
+K	Command.settings-sound.Title	es-MX	Ajustes de sonido
+K	Command.settings-sound.Title	en-US	Sound settings
+K	Command.settings-wifi.Detail	es-MX	Conexiones inalámbricas.
+K	Command.settings-wifi.Detail	en-US	Wireless connections.
+K	Command.settings-wifi.Title	es-MX	Ajustes de Wi-Fi
+K	Command.settings-wifi.Title	en-US	Wi-Fi settings
+K	Command.settings.Detail	es-MX	Abrir configuración.
+K	Command.settings.Detail	en-US	Open Settings.
+K	Command.settings.Title	es-MX	Configuración de Windows
+K	Command.settings.Title	en-US	Windows Settings
+K	Command.shutdown.Detail	es-MX	Guarda tu trabajo antes de continuar.
+K	Command.shutdown.Detail	en-US	Save your work before continuing.
+K	Command.shutdown.Title	es-MX	Apagar equipo
+K	Command.shutdown.Title	en-US	Shut down computer
+K	Command.signout.Detail	es-MX	Solicita cerrar la sesión actual sin forzar las apps.
+K	Command.signout.Detail	en-US	Request sign-out without forcing apps to close.
+K	Command.signout.Title	es-MX	Cerrar sesión
+K	Command.signout.Title	en-US	Sign out
+K	Command.sleep.Detail	es-MX	Suspende según la configuración del equipo.
+K	Command.sleep.Detail	en-US	Sleep according to this computer's power settings.
+K	Command.sleep.Title	es-MX	Suspender equipo
+K	Command.sleep.Title	en-US	Sleep computer
+K	Command.system-information.Detail	es-MX	Consulta el hardware, los componentes y la configuración del sistema.
+K	Command.system-information.Detail	en-US	View hardware, components, and system configuration.
+K	Command.system-information.Title	es-MX	Información del sistema
+K	Command.system-information.Title	en-US	System Information
+K	Command.taskmgr.Detail	es-MX	Procesos y rendimiento.
+K	Command.taskmgr.Detail	en-US	Processes and performance.
+K	Command.taskmgr.Title	es-MX	Administrador de tareas
+K	Command.taskmgr.Title	en-US	Task Manager
+K	Command.terminal.Detail	es-MX	Abre PowerShell 7 si está instalado; si falta, Windows PowerShell.
+K	Command.terminal.Detail	en-US	Open PowerShell 7 if installed; otherwise Windows PowerShell.
+K	Command.terminal.Title	es-MX	Abrir terminal
+K	Command.terminal.Title	en-US	Open terminal
+K	Command.volume-down.Detail	es-MX	Ajusta el volumen de salida.
+K	Command.volume-down.Detail	en-US	Adjust output volume.
+K	Command.volume-down.Title	es-MX	Bajar volumen 10%
+K	Command.volume-down.Title	en-US	Volume down 10%
+K	Command.volume-up.Detail	es-MX	Ajusta el volumen de salida.
+K	Command.volume-up.Detail	en-US	Adjust output volume.
+K	Command.volume-up.Title	es-MX	Subir volumen 10%
+K	Command.volume-up.Title	en-US	Volume up 10%
+K	Command.win:about.Title	es-MX	Acerca de este equipo
+K	Command.win:about.Title	en-US	About this PC
+K	Command.win:accounts.Title	es-MX	Tu cuenta
+K	Command.win:accounts.Title	en-US	Your account
+K	Command.win:apps.Title	es-MX	Aplicaciones instaladas
+K	Command.win:apps.Title	en-US	Installed apps
+K	Command.win:background.Title	es-MX	Fondo de escritorio
+K	Command.win:background.Title	en-US	Desktop background
+K	Command.win:bluetooth.Title	es-MX	Bluetooth y dispositivos
+K	Command.win:bluetooth.Title	en-US	Bluetooth and devices
+K	Command.win:camera.Title	es-MX	Privacidad de la cámara
+K	Command.win:camera.Title	en-US	Camera privacy
+K	Command.win:captions.Title	es-MX	Subtítulos
+K	Command.win:captions.Title	en-US	Captions
+K	Command.win:clipboard.Title	es-MX	Configuración del portapapeles
+K	Command.win:clipboard.Title	en-US	Clipboard settings
+K	Command.win:colors.Title	es-MX	Colores y modo oscuro
+K	Command.win:colors.Title	en-US	Colors and dark mode
+K	Command.win:contrast.Title	es-MX	Temas de contraste
+K	Command.win:contrast.Title	en-US	Contrast themes
+K	Command.win:date.Title	es-MX	Fecha y hora
+K	Command.win:date.Title	en-US	Date and time
+K	Command.win:defaultapps.Title	es-MX	Aplicaciones predeterminadas
+K	Command.win:defaultapps.Title	en-US	Default apps
+K	Command.win:display-brightness.Title	es-MX	Brillo de pantalla
+K	Command.win:display-brightness.Title	en-US	Display brightness
+K	Command.win:display-resolution.Title	es-MX	Resolución de pantalla
+K	Command.win:display-resolution.Title	en-US	Display resolution
+K	Command.win:display-scale.Title	es-MX	Escala de pantalla
+K	Command.win:display-scale.Title	en-US	Display scaling
+K	Command.win:display.Title	es-MX	Pantalla, escala y resolución
+K	Command.win:display.Title	en-US	Display, scaling, and resolution
+K	Command.win:ethernet.Title	es-MX	Ethernet
+K	Command.win:ethernet.Title	en-US	Ethernet
+K	Command.win:fonts.Title	es-MX	Fuentes y tipografías
+K	Command.win:fonts.Title	en-US	Fonts and typography
+K	Command.win:gaming.Title	es-MX	Modo Juego
+K	Command.win:gaming.Title	en-US	Game Mode
+K	Command.win:hotspot.Title	es-MX	Zona con cobertura inalámbrica móvil
+K	Command.win:hotspot.Title	en-US	Mobile hotspot
+K	Command.win:keyboard.Title	es-MX	Teclado y accesibilidad
+K	Command.win:keyboard.Title	en-US	Keyboard and accessibility
+K	Command.win:language.Title	es-MX	Idioma y región
+K	Command.win:language.Title	en-US	Language and region
+K	Command.win:location.Title	es-MX	Ubicación y permisos
+K	Command.win:location.Title	en-US	Location and permissions
+K	Command.win:lockscreen.Title	es-MX	Pantalla de bloqueo
+K	Command.win:lockscreen.Title	en-US	Lock screen
+K	Command.win:magnifier.Title	es-MX	Configuración de la Lupa
+K	Command.win:magnifier.Title	en-US	Magnifier settings
+K	Command.win:microphone.Title	es-MX	Privacidad del micrófono
+K	Command.win:microphone.Title	en-US	Microphone privacy
+K	Command.win:mouse.Title	es-MX	Mouse y puntero
+K	Command.win:mouse.Title	en-US	Mouse and pointer
+K	Command.win:multitasking.Title	es-MX	Multitarea y ajuste de ventanas
+K	Command.win:multitasking.Title	en-US	Multitasking and window snapping
+K	Command.win:network-advanced.Title	es-MX	Configuración avanzada de red
+K	Command.win:network-advanced.Title	en-US	Advanced network settings
+K	Command.win:network-properties.Detail	es-MX	Abrir las propiedades de la conexión disponible para consultar su IP y DNS; si hay varias conexiones, puede requerir seleccionarla.
+K	Command.win:network-properties.Detail	en-US	Open the available connection's properties to view its IP address and DNS; with multiple connections, you may need to select one.
+K	Command.win:network-properties.Title	es-MX	Dirección IP y DNS
+K	Command.win:network-properties.Title	en-US	IP address and DNS
+K	Command.win:network.Title	es-MX	Red e Internet
+K	Command.win:network.Title	en-US	Network and Internet
+K	Command.win:notifications.Title	es-MX	Notificaciones
+K	Command.win:notifications.Title	en-US	Notifications
+K	Command.win:power.Title	es-MX	Energía y batería
+K	Command.win:power.Title	en-US	Power and battery
+K	Command.win:printers.Title	es-MX	Impresoras y escáneres
+K	Command.win:printers.Title	en-US	Printers and scanners
+K	Command.win:proxy.Title	es-MX	Proxy
+K	Command.win:proxy.Title	en-US	Proxy
+K	Command.win:recovery.Title	es-MX	Recuperación de Windows
+K	Command.win:recovery.Title	en-US	Windows recovery
+K	Command.win:security.Title	es-MX	Seguridad de Windows
+K	Command.win:security.Title	en-US	Windows Security
+K	Command.win:signin.Title	es-MX	Opciones de inicio de sesión
+K	Command.win:signin.Title	en-US	Sign-in options
+K	Command.win:sound-input.Title	es-MX	Dispositivo de entrada de audio
+K	Command.win:sound-input.Title	en-US	Audio input device
+K	Command.win:sound-output.Title	es-MX	Dispositivo de salida de audio
+K	Command.win:sound-output.Title	en-US	Audio output device
+K	Command.win:sound.Title	es-MX	Sonido y dispositivos de audio
+K	Command.win:sound.Title	en-US	Sound and audio devices
+K	Command.win:start.Title	es-MX	Menú Inicio
+K	Command.win:start.Title	en-US	Start menu
+K	Command.win:startup.Title	es-MX	Aplicaciones de inicio
+K	Command.win:startup.Title	en-US	Startup apps
+K	Command.win:storage.Title	es-MX	Almacenamiento
+K	Command.win:storage.Title	en-US	Storage
+K	Command.win:taskbar.Title	es-MX	Barra de tareas
+K	Command.win:taskbar.Title	en-US	Taskbar
+K	Command.win:textsize.Title	es-MX	Tamaño del texto
+K	Command.win:textsize.Title	en-US	Text size
+K	Command.win:themes.Title	es-MX	Temas de Windows
+K	Command.win:themes.Title	en-US	Windows themes
+K	Command.win:touchpad.Title	es-MX	Panel táctil
+K	Command.win:touchpad.Title	en-US	Touchpad
+K	Command.win:update.Title	es-MX	Windows Update
+K	Command.win:update.Title	en-US	Windows Update
+K	Command.win:usb.Title	es-MX	Dispositivos USB
+K	Command.win:usb.Title	en-US	USB devices
+K	Command.win:users.Title	es-MX	Otros usuarios
+K	Command.win:users.Title	en-US	Other users
+K	Command.win:visual.Title	es-MX	Efectos de transparencia y animaciones
+K	Command.win:visual.Title	en-US	Transparency and animation effects
+K	Command.win:vpn.Title	es-MX	VPN
+K	Command.win:vpn.Title	en-US	VPN
+K	Command.win:wifi-random.Title	es-MX	Direcciones de hardware aleatorias Wi-Fi
+K	Command.win:wifi-random.Title	en-US	Random Wi-Fi hardware addresses
+K	Command.win:wifi.Title	es-MX	Wi-Fi
+K	Command.win:wifi.Title	en-US	Wi-Fi
+K	Command.windows-calculator.Detail	es-MX	Abre la aplicación Calculadora de Windows.
+K	Command.windows-calculator.Detail	en-US	Open the Windows Calculator app.
+K	Command.windows-calculator.Title	es-MX	Calculadora de Windows
+K	Command.windows-calculator.Title	en-US	Windows Calculator
+K	Command.windows-terminal.Detail	es-MX	Abre Windows Terminal; si no está disponible, abre PowerShell.
+K	Command.windows-terminal.Detail	en-US	Open Windows Terminal; if unavailable, open PowerShell.
+K	Command.windows-terminal.Title	es-MX	Windows Terminal
+K	Command.windows-terminal.Title	en-US	Windows Terminal
 K	Diagnostics.Label.18	es-MX	disponible
 K	Diagnostics.Label.18	en-US	available
 K	Diagnostics.Label.19	es-MX	leyendo índices
@@ -387,6 +805,8 @@ K	Group.Suggestions	es-MX	Sugerencias
 K	Group.Suggestions	en-US	Suggestions
 K	Group.Text	es-MX	Coincidencias de texto
 K	Group.Text	en-US	Text matches
+K	Hotkey.Space	es-MX	Espacio
+K	Hotkey.Space	en-US	Space
 K	Kind.Application	es-MX	Aplicación
 K	Kind.Application	en-US	Application
 K	Kind.Calculator	es-MX	Calculadora

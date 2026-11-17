@@ -3,7 +3,7 @@ namespace Scout.Core;
 /// derived from the Spanish title once; it is now fixed and must not follow title changes.</param>
 public sealed record ScoutPreferenceTarget(string Id,PreferenceSection Section,UiString Title,string ExtraAliases="")
 {
-    public CommandSpec Command=>new(Id,ScoutLocalization.Text(Title,"es-MX")+" · Scout",CommandCategories.Scout,"","Abrir este ajuste de Scout.","scout "+ScoutLocalization.Text(Title,"es-MX")+" "+ScoutLocalization.Text(Title,"en-US")+" "+ExtraAliases);
+    public CommandSpec Command=>new(Id,ScoutLocalization.Text(Title,"es-MX")+" · Scout",CommandCategories.Scout,"\uE713",UiStrings.CommandPreferenceDetail.Spanish,"scout "+ScoutLocalization.Text(Title,"es-MX")+" "+ScoutLocalization.Text(Title,"en-US")+" "+ExtraAliases){DetailText=UiStrings.CommandPreferenceDetail};
 }
 public static class ScoutPreferenceCatalog
 {

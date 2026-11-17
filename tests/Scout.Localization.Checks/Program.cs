@@ -118,7 +118,8 @@ try
 finally{try{Directory.Delete(legacyDirectory,true);}catch(IOException){}}
 
 // 9. English is translated: a key may show the Spanish text in English only when the word is the same in both.
-var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Media.Audio","Media.Span","Menu.General","Mode.Apps","Mode.Web","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout"};
+var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Media.Audio","Media.Span","Menu.General","Mode.Apps","Mode.Web","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout",
+    "Command.win:ethernet.Title","Command.win:proxy.Title","Command.win:update.Title","Command.win:vpn.Title","Command.win:wifi.Title","Command.windows-terminal.Title"};
 var untranslated=Current.Keys().Where(key=>Current.Text(key,"es-MX")==Current.Text(key,"en-US")&&!identicalAllowed.Contains(key)).ToList();
 Check(untranslated.Count==0,"every en-US text differs from es-MX except the allowed identical words: "+string.Join(", ",untranslated));
 Check(identicalAllowed.All(key=>Current.Keys().Contains(key)),"the identical-word allow-list names existing keys");
@@ -138,6 +139,23 @@ string OldMediaLabel(string channel,int? page,double? start,double? end)=>(chann
 foreach(var (channel,page,start,end) in new (string,int?,double?,double?)[]{("pdf_visual",12,null,null),("video_frame",null,65.25,null),("audio_native",null,3.5,9.75),("image_visual",null,null,null),("other",null,1.0,null)})
     Check(MediaChannels.Label(channel,page,start,end,"es-MX")==OldMediaLabel(channel,page,start,end),"Spanish media label keeps the stored preview form: "+channel);
 Check(MediaChannels.Label("pdf_visual",3,null,null,"en-US")=="Visual page · page 3","English media label is translated");
+
+// 11. Commands and hotkeys use the same tables; ids, search titles and stored hotkeys are unchanged.
+var untexted=CommandCatalog.All.Where(command=>command.TitleText is null&&!command.Id.StartsWith("volume-",StringComparison.Ordinal)&&!command.Id.StartsWith("brightness-",StringComparison.Ordinal)&&!command.Id.StartsWith("scout-pref-",StringComparison.Ordinal)).Select(command=>command.Id).ToList();
+Check(untexted.Count==0,"every catalog command takes its title from UiStrings: "+string.Join(", ",untexted));
+Check(CommandCatalog.All.All(command=>command.TitleText is null||command.Title==ScoutLocalization.Text(command.TitleText,"es-MX")),"command search titles are the Spanish UI string text");
+var shutdown=CommandCatalog.All.Single(command=>command.Id=="shutdown");
+Check(CommandLocalization.Confirmation(shutdown,"es-MX")=="¿"+shutdown.Title+"?\n"+shutdown.Detail&&CommandLocalization.Confirmation(shutdown,"en-US")=="Shut down computer?\nSave your work before continuing.","command confirmations keep the Spanish form and translate English");
+Check(Hotkeys.Describe(3,32)=="Ctrl + Alt + Espacio"&&Hotkeys.Describe(3,32,"en-US")=="Ctrl + Alt + Space"&&Hotkeys.Describe(10,112,"en-US")=="Ctrl + Win + F1","hotkey descriptions keep Spanish and translate English");
+// Hotkeys are stored as numbers (HotkeyModifiers/HotkeyKey, favorite Modifiers/Key), never as their description.
+var hotkeyDirectory=Path.Combine(Path.GetTempPath(),"scout-localization-hotkeys-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(hotkeyDirectory);
+try
+{
+    File.WriteAllText(Path.Combine(hotkeyDirectory,"settings.json"),"""{"HotkeyModifiers":3,"HotkeyKey":32,"IdentityVersion":1,"Favorites":[{"Id":"a","Title":"Notas","Target":"C:\\notas","Kind":"Carpeta","Modifiers":2,"Key":32}]}""");
+    var hotkeys=ScoutSettings.Load(hotkeyDirectory);
+    Check(hotkeys.HotkeyModifiers==3&&hotkeys.HotkeyKey==32&&hotkeys.Favorites.Single().Key==32&&Hotkeys.Describe(hotkeys.HotkeyModifiers,hotkeys.HotkeyKey)=="Ctrl + Alt + Espacio","a stored Space hotkey still loads and is described as Espacio in Spanish");
+}
+finally{try{Directory.Delete(hotkeyDirectory,true);}catch(IOException){}}
 
 Console.WriteLine($"{checks} localization checks passed; {golden.Keys.Count} key texts, {golden.Labels.Count} label resolutions, {golden.Commands.Count} command fields pinned.");
 

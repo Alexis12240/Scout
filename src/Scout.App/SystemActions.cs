@@ -44,7 +44,7 @@ internal static class SystemActions
             var accepted=targets.Count(Native.RequestClose);
             return UiText.Get(UiStrings.CloseRequestsSent,accepted,targets.Count);
         }
-        if(command.Confirm && !Confirm(owner,UiText.Language=="en-US"?$"{CommandLocalization.Title(command,UiText.Language)}?\n{CommandLocalization.Detail(command,UiText.Language)}":$"¿{command.Title}?\n{command.Detail}"))return null;
+        if(command.Confirm && !Confirm(owner,CommandLocalization.Confirmation(command,UiText.Language)))return null;
         if(id is "restart" or "shutdown" or "signout")
         {
             var args=id=="signout" ? new[]{"/l"} : new[]{id=="restart" ? "/r" : "/s","/t","0"};
