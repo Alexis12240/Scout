@@ -41,7 +41,9 @@ static class PagingAndOrdering
             clock.Now+=PdfTextCoordinator.QuietSweep-TimeSpan.FromSeconds(1);
             var resting=await quiet.ContinueAsync();
             check(resting.State=="idle"&&!resting.MoreCandidates&&quietReader.Calls==0,"unchanged fruitless sweep rests for its quiet interval without traversing or reading candidates");
-            string arrived=Path.Combine(quietRoot,"b-new.pdf");File.WriteAllBytes(arrived,new byte[16]);await quietStore.UpdatePathsAsync([done,arrived],[quietRoot]);
+            string arrived=Path.Combine(quietRoot,"b-new.pdf");
+            File.WriteAllBytes(arrived,new byte[16]);
+            await quietStore.UpdatePathsAsync([done,arrived],[quietRoot]);
             var woke=await quiet.ContinueAsync();
             check(woke.State=="published"&&woke.Document?.Path==arrived&&quietReader.Calls==1,"newly arrived PDF wakes continuation immediately without waiting for the remaining quiet interval");
         }
@@ -85,14 +87,22 @@ static class PagingAndOrdering
 
         // Across multiple 128-entry pages, a long PDF on page 1 yields after InitialPageBurst
         // so an unseen PDF on page 2 gets its initial pages before page 1's tail completes.
-        string multiRoot=Path.Combine(temporary,"multi-page-digup");Directory.CreateDirectory(multiRoot);
+        string multiRoot=Path.Combine(temporary,"multi-page-digup");
+        Directory.CreateDirectory(multiRoot);
         var multiFiles=Enumerable.Range(0,129).Select(i=>Path.Combine(multiRoot,$"doc-{i:D3}.pdf")).ToArray();
-        foreach(string file in multiFiles)File.WriteAllBytes(file,new byte[16]);
-        var multiStore=new IndexStore(Path.Combine(multiRoot,"index.sqlite"));multiStore.ConfigureAccess([multiRoot]);
+        foreach(string file in multiFiles)
+        {
+            File.WriteAllBytes(file,new byte[16]);
+        }
+        var multiStore=new IndexStore(Path.Combine(multiRoot,"index.sqlite"));
+        multiStore.ConfigureAccess([multiRoot]);
         await multiStore.UpdatePathsAsync(multiFiles,[multiRoot]);
         var multiPages=new PdfPageTextStore(multiStore.PdfTextPath);
         var multiDocs=multiStore.PdfTextCandidates("");
-        for(int i=1;i<128;i++)multiPages.Commit(multiDocs[i],0,new(1,[new(1,"confirmed")]),()=>true);
+        for(int i=1;i<128;i++)
+        {
+            multiPages.Commit(multiDocs[i],0,new(1,[new(1,"confirmed")]),()=>true);
+        }
         var multiReader=new MultiPageReader(50,multiFiles[^1],2);
         await using(var multiCoordinator=new PdfTextCoordinator(multiStore,multiReader))
         {
