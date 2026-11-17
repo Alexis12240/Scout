@@ -66,8 +66,23 @@ public static class DerivedMediaRelocation
     {
         if(!File.Exists(database))return false;
         using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=10}.ToString());db.Open();
-        DerivedSourceProof.Initialize(db);if(!DerivedSourceProof.Matches(db,old,doc,token,completedOnly))return false;
+        DerivedSourceProof.Initialize(db);
+        // Cheap preconditions before the full-content proof: a move that cannot
+        // commit (no source row, or destination already populated) must not
+        // re-read and hash the original on every continuation sweep.
+        // MoveVerified re-checks both inside its transaction.
+        if(!MovePossible(db,parent,old,doc))return false;
+        if(!DerivedSourceProof.Matches(db,old,doc,token,completedOnly))return false;
         return MoveVerified(db,parent,children,old,doc,current,token,resetSpeech);
+    }
+    static bool MovePossible(SqliteConnection db,string parent,string old,IndexedDocument doc)
+    {
+        using var c=db.CreateCommand();
+        c.CommandText="SELECT 1 FROM sqlite_master WHERE type='table' AND name=$parent";c.Parameters.AddWithValue("$parent",parent);
+        if(c.ExecuteScalar() is null)return false;
+        c.CommandText=$"SELECT 1 FROM {parent} WHERE path=$old AND stamp=$stamp AND bytes=$bytes AND NOT EXISTS(SELECT 1 FROM {parent} WHERE path=$new)";
+        c.Parameters.AddWithValue("$old",old);c.Parameters.AddWithValue("$new",doc.Path);c.Parameters.AddWithValue("$stamp",doc.Stamp);c.Parameters.AddWithValue("$bytes",doc.Bytes);
+        return c.ExecuteScalar() is not null;
     }
     // Persistence-only boundary. The caller above has checked full-content proof;
     // no hashing occurs under the write transaction. Tests use synthetic evidence.

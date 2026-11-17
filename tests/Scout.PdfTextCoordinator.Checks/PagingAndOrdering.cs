@@ -27,6 +27,26 @@ static class PagingAndOrdering
             check(reader.Calls==1,"restart does not reread completed pages in the wrapped catalog");
         }
 
+        // A complete sweep that publishes nothing rests instead of restarting at once:
+        // each sweep re-runs relocation over every candidate (it pinned a core at 100%).
+        string quietRoot=Path.Combine(temporary,"quiet");Directory.CreateDirectory(quietRoot);
+        string done=Path.Combine(quietRoot,"a-done.pdf");File.WriteAllBytes(done,new byte[16]);
+        var quietStore=new IndexStore(Path.Combine(quietRoot,"index.sqlite"));quietStore.ConfigureAccess([quietRoot]);await quietStore.UpdatePathsAsync([done],[quietRoot]);
+        var quietPages=new PdfPageTextStore(quietStore.PdfTextPath);quietPages.Commit(quietStore.PdfTextCandidates("").Single(),0,new(1,[new(1,"confirmed")]),()=>true);
+        var clock=new ManualClock();var quietReader=new OnePageReader();
+        await using(var quiet=new PdfTextCoordinator(quietStore,quietReader,clock:clock))
+        {
+            var fruitless=await quiet.ContinueAsync();
+            check(fruitless.State=="idle"&&!fruitless.MoreCandidates&&quietPages.ContinuationCursor()=="","fruitless sweep reaching catalog end wraps its cursor and reports no further candidates");
+            string arrived=Path.Combine(quietRoot,"b-new.pdf");File.WriteAllBytes(arrived,new byte[16]);await quietStore.UpdatePathsAsync([done,arrived],[quietRoot]);
+            clock.Now+=PdfTextCoordinator.QuietSweep-TimeSpan.FromSeconds(1);
+            var resting=await quiet.ContinueAsync();
+            check(resting.State=="idle"&&!resting.MoreCandidates&&quietReader.Calls==0,"fruitless sweep rests for its quiet interval without traversing or reading candidates");
+            clock.Now+=TimeSpan.FromSeconds(2);
+            var resumed=await quiet.ContinueAsync();
+            check(resumed.State=="published"&&resumed.Document?.Path==arrived&&quietReader.Calls==1,"quiet interval expiry resumes continuation and reaches newly arrived PDFs");
+        }
+
         string fairRoot=Path.Combine(temporary,"fair");Directory.CreateDirectory(fairRoot);
         string a=Path.Combine(fairRoot,"a-partial.pdf"),b=Path.Combine(fairRoot,"b-new.pdf");File.WriteAllBytes(a,new byte[16]);File.WriteAllBytes(b,new byte[16]);
         var fairStore=new IndexStore(Path.Combine(fairRoot,"index.sqlite"));fairStore.ConfigureAccess([fairRoot]);await fairStore.UpdatePathsAsync([a,b],[fairRoot]);
@@ -92,6 +112,11 @@ static class PagingAndOrdering
             stop.Cancel();foreach(var turn in held)turn.Dispose();
             if(background is not null)try{await background;}catch(OperationCanceledException){}
         }
+    }
+    sealed class ManualClock:TimeProvider
+    {
+        public DateTimeOffset Now=new(2026,11,17,0,0,0,TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow()=>Now;
     }
     sealed class OnePageReader:IPdfTextBatchReader
     {

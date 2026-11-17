@@ -8,6 +8,13 @@ public sealed partial class TranscriptStore
         token.ThrowIfCancellationRequested();if(!File.Exists(database)||!current())return false;
         using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=10}.ToString());db.Open();
         DerivedSourceProof.Initialize(db);InitializeLegacy(db);
+        // Cheap preconditions before hashing the original; RelocateVerified re-checks them.
+        using(var c=db.CreateCommand())
+        {
+            c.CommandText="SELECT 1 FROM transcript_window WHERE path=$old AND NOT EXISTS(SELECT 1 FROM transcript_window WHERE path=$new) LIMIT 1";
+            c.Parameters.AddWithValue("$old",old);c.Parameters.AddWithValue("$new",document.Path);
+            if(c.ExecuteScalar() is null)return false;
+        }
         if(!DerivedSourceProof.Matches(db,old,document,token,completedOnly))return false;
         return RelocateVerified(db,old,document,current,token);
     }

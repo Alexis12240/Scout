@@ -23,10 +23,18 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
     readonly Channel<Request> requests;readonly int capacity;readonly CancellationTokenSource lifetime=new();
     readonly TaskCompletionSource cancellationSent=new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Task loop;readonly string mediaDatabase;int pending,active;long completed,cancelled,failed,rejected;bool closing;string? lastFailure;
-    public PdfTextCoordinator(IndexStore store,IPdfTextBatchReader reader,int capacity=16,string? mediaDatabase=null)
+    // A complete continuation sweep that published nothing rests for QuietSweep
+    // before the next sweep. Each sweep re-runs proof-gated relocation over every
+    // candidate; without this, "more candidates" kept the maintenance probe
+    // permanently awake and restarted the sweep every few seconds. Only the
+    // serial RunAsync loop touches these fields.
+    public static readonly TimeSpan QuietSweep=TimeSpan.FromSeconds(60);
+    readonly TimeProvider clock;
+    bool sweepPublished;DateTimeOffset quietUntil=DateTimeOffset.MinValue;
+    public PdfTextCoordinator(IndexStore store,IPdfTextBatchReader reader,int capacity=16,string? mediaDatabase=null,TimeProvider? clock=null)
     {
         ArgumentNullException.ThrowIfNull(store);ArgumentNullException.ThrowIfNull(reader);ArgumentOutOfRangeException.ThrowIfLessThan(capacity,1);
-        this.store=store;this.reader=reader;this.capacity=capacity;pageStore=new(()=>new PdfPageTextStore(store.PdfTextPath),LazyThreadSafetyMode.PublicationOnly);
+        this.store=store;this.reader=reader;this.capacity=capacity;this.clock=clock??TimeProvider.System;pageStore=new(()=>new PdfPageTextStore(store.PdfTextPath),LazyThreadSafetyMode.PublicationOnly);
         this.mediaDatabase=mediaDatabase??Path.Combine(Path.GetDirectoryName(store.PdfTextPath)!,"semantic-multimodal.sqlite");
         requests=Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait,AllowSynchronousContinuations=false});
         loop=Task.Run(RunAsync);
@@ -58,7 +66,7 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
             try
             {
                 token.ThrowIfCancellationRequested();
-                if(doc is null)
+                if(doc is null&&clock.GetUtcNow()>=quietUntil)
                 {
                     // Preserve the existing proof-gated relocation before deciding
                     // to reread a renamed PDF, including sessions without a model.
@@ -70,7 +78,14 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
                     // a multi-batch PDF (>20 pages) keeps the cursor before it until finished.
                     if(doc is null)
                     {
-                        pages.ContinuationCursor(candidates.LastOrDefault()?.Path??"");
+                        if(moreCandidates)pages.ContinuationCursor(candidates[^1].Path);
+                        else
+                        {
+                            // Catalog end: wrap now, and rest if this sweep published nothing.
+                            pages.ContinuationCursor("");
+                            if(!sweepPublished)quietUntil=clock.GetUtcNow()+QuietSweep;
+                            sweepPublished=false;
+                        }
                     }
                 }
                 if(doc is null)result=new("idle",null,new(0,0)){MoreCandidates=moreCandidates};
@@ -101,6 +116,7 @@ public sealed class PdfTextCoordinator:IAsyncDisposable
                             pages.ContinuationCursor(doc.Path);
                         }
                         result=new("published",doc,nextProgress);
+                        sweepPublished=true;quietUntil=DateTimeOffset.MinValue;
                     }
                 }
             }
