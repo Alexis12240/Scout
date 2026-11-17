@@ -7,6 +7,8 @@ namespace Scout.Core;
 public static class ScoutLocalization
 {
     public static string NormalizeLanguage(string? value)=>value is "en" or "en-US"?"en-US":"es-MX";
+    /// <summary>The interface language, for code that has no access to the WPF UiText (set by UiText.Configure).</summary>
+    public static string CurrentLanguage {get;set;}="es-MX";
     public static string DisplayName(string? value)=>NormalizeLanguage(value)=="en-US"?"English (US)":"Español (México)";
     /// <summary>Raw text of <paramref name="text"/> in <paramref name="language"/>, without formatting.</summary>
     public static string Text(UiString text,string? language)=>NormalizeLanguage(language)=="en-US"?text.English:text.Spanish;

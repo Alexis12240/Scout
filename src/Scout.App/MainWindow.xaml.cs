@@ -428,7 +428,7 @@ public partial class MainWindow : Window
     void UpdateStatus()
     {
         if(Status is null)return;UpdateProgressChip();
-        Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Untranslated+"\n"+NtfsRuntimeSummary();
+        Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Show()+"\n"+NtfsRuntimeSummary();
         // Routine background work belongs in Estado; keep the search surface stable.
         Status.Text=queryBusy ? UiText.Get(UiStrings.FooterSearching) : webVisible ? UiText.Get(UiStrings.FooterWeb) : paused ? UiText.Get(UiStrings.FooterPaused) : !indexReady ? UiText.Get(UiStrings.FooterPreparing) : UiText.Get(UiStrings.FooterCount,indexCount,windowsKey is not null||hotkeyAvailable ? PrimaryShortcut : UiText.Get(UiStrings.FooterShortcutBusy));
         if(indexReady&&!indexingBusy&&!semanticBusy&&!queryBusy&&(ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted))
@@ -486,7 +486,7 @@ public partial class MainWindow : Window
             await Catalog.UpdatePathsAsync(paths,settings.Roots.ToArray());if(exiting)return;
             indexCount=store.Count();RequestAutomaticSemantics();await RefreshIndexedResults();UpdateStatus();
         }
-        catch(Exception ex){if(!exiting){Interlocked.Exchange(ref dirty,1);indexPhase=UiText.Untranslated(UiStrings.PendingChangeCheck)+ex.Message;}}
+        catch(Exception ex){if(!exiting){Interlocked.Exchange(ref dirty,1);indexPhase=StatusText.WithSuffix(UiStrings.PendingChangeCheck,ex.Message);}}
         finally{applyingFileChanges=false;}
     }
     void ResetWatchers(bool recordGap=true)
@@ -574,7 +574,7 @@ public partial class MainWindow : Window
             Add(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase))?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,UiStrings.MenuPersonalize,"PaintIcon",async()=>await PinSelected(result));
             if(result.Group==ResultGroups.Frequent)Add(UiStrings.MenuHideSuggestion,UiStrings.MenuPersonalize,"CloseIcon",async()=>{settings.HiddenSuggestions.Add(result.Hit.Path);settings.Save();await RefreshResults();});
             if(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase)))Add(UiStrings.MenuRemoveFavorite,UiStrings.MenuPersonalize,"CloseIcon",async()=>{if(CommitFavorites(settings.Favorites.Where(f=>!f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase)).ToList()))await RefreshResults();});
-            if(result.Hit.Kind is HitKinds.File or HitKinds.App or HitKinds.Folder)Add(UiStrings.MenuPreview,UiStrings.MenuResult,"SearchIcon",async()=>await ShowPreview(),"Ctrl Espacio");
+            if(result.Hit.Kind is HitKinds.File or HitKinds.App or HitKinds.Folder)Add(UiStrings.MenuPreview,UiStrings.MenuResult,"SearchIcon",async()=>await ShowPreview(),UiText.Get(UiStrings.ShortcutPreview));
             Add(UiStrings.MenuOpenRun,UiStrings.MenuResult,"ExternalIcon",async()=>await ExecuteSelected(),"↵");
             if(result.Hit.Kind is HitKinds.App or HitKinds.File or HitKinds.Folder)
             {

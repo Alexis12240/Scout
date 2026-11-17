@@ -117,6 +117,28 @@ try
 }
 finally{try{Directory.Delete(legacyDirectory,true);}catch(IOException){}}
 
+// 9. English is translated: a key may show the Spanish text in English only when the word is the same in both.
+var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Media.Audio","Media.Span","Menu.General","Mode.Apps","Mode.Web","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout"};
+var untranslated=Current.Keys().Where(key=>Current.Text(key,"es-MX")==Current.Text(key,"en-US")&&!identicalAllowed.Contains(key)).ToList();
+Check(untranslated.Count==0,"every en-US text differs from es-MX except the allowed identical words: "+string.Join(", ",untranslated));
+Check(identicalAllowed.All(key=>Current.Keys().Contains(key)),"the identical-word allow-list names existing keys");
+var unlabeledGroups=new[]{ResultGroups.Calculator,ResultGroups.Favorites,ResultGroups.Pinned,ResultGroups.AutomaticFavorites,ResultGroups.Frequent,ResultGroups.Applications,ResultGroups.Suggestions,ResultGroups.Commands,ResultGroups.AudioVideo,ResultGroups.TextMatches,ResultGroups.Documents,ResultGroups.ByMeaning,ResultGroups.SemanticPrompt}
+    .Where(group=>ResultGroups.Display(group,"en-US")==group).ToList();
+Check(unlabeledGroups.Count==0,"every result group shown in the list has English text: "+string.Join(", ",unlabeledGroups));
+var unlabeledCategories=CommandCatalog.All.Select(command=>command.Category).Distinct().Where(category=>category!=CommandCategories.Scout&&CommandCategories.Label(category.StartsWith(CommandCategories.WindowsSettingsPrefix,StringComparison.Ordinal)?category[CommandCategories.WindowsSettingsPrefix.Length..]:category) is null).ToList();
+Check(unlabeledCategories.Count==0,"every command category has English text: "+string.Join(", ",unlabeledCategories));
+Check(new[]{HitKinds.File,HitKinds.Folder,HitKinds.App,HitKinds.Command,HitKinds.Semantic,HitKinds.Calculator}.All(kind=>HitKinds.Label(kind) is not null),"every displayed hit kind has a label");
+
+// 10. Composed Spanish text keeps its exact historical form; only English changes.
+foreach(var phase in new[]{IndexPhases.CheckingChanges,IndexPhases.MftNamesAvailable,IndexPhases.NamesAvailable,IndexPhases.Done,IndexPhases.UpdatingContent+" · 1.234/5.678",IndexPhases.UpdatingBatchContent+" · 5/10","otra fase"})
+    Check(IndexPhases.Display(phase,"es-MX")==phase,"Spanish index phase shows as reported: "+phase);
+Check(IndexPhases.Display(IndexPhases.UpdatingBatchContent+" · 5/10","en-US")=="Updating batch content · 5/10"&&IndexPhases.Display(IndexPhases.UpdatingContent+" · 5/10","en-US")=="Updating content · 5/10"&&IndexPhases.Display(IndexPhases.CheckingChanges,"en-US")=="Checking for changes","English index phases translate the phase and keep the counters");
+string OldMediaLabel(string channel,int? page,double? start,double? end)=>(channel switch{"image_visual"=>"Contenido visual","pdf_visual"=>"Página visual","pdf_text"=>"Texto PDF","pdf_ocr"=>"Texto OCR de página","audio_native"=>"Audio","video_frame"=>"Frame de video",_=>"Medio"})+
+    (page is int p?$" · página {p}":start is double s?channel=="video_frame"?$" · instante {s:F1} s":$" · {s:F1}–{end:F1} s":"");
+foreach(var (channel,page,start,end) in new (string,int?,double?,double?)[]{("pdf_visual",12,null,null),("video_frame",null,65.25,null),("audio_native",null,3.5,9.75),("image_visual",null,null,null),("other",null,1.0,null)})
+    Check(MediaChannels.Label(channel,page,start,end,"es-MX")==OldMediaLabel(channel,page,start,end),"Spanish media label keeps the stored preview form: "+channel);
+Check(MediaChannels.Label("pdf_visual",3,null,null,"en-US")=="Visual page · page 3","English media label is translated");
+
 Console.WriteLine($"{checks} localization checks passed; {golden.Keys.Count} key texts, {golden.Labels.Count} label resolutions, {golden.Commands.Count} command fields pinned.");
 
 static string[] Placeholders(string text)=>Regex.Matches(text.Replace("{{","").Replace("}}",""),@"\{(\d+)(,-?\d+)?(:[^}]*)?\}").Select(m=>m.Value).Distinct().Order(StringComparer.Ordinal).ToArray();

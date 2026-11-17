@@ -17,7 +17,7 @@ internal static class Launcher
         {
             if (!Directory.Exists(root)) continue;
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            try { foreach (var path in Directory.EnumerateFiles(root, "*.lnk", options)) hits.Add(new(Path.GetFileNameWithoutExtension(path),path,"Apps","Acceso del menú Inicio",HitKinds.App)); }
+            try { foreach (var path in Directory.EnumerateFiles(root, "*.lnk", options)) hits.Add(new(Path.GetFileNameWithoutExtension(path),path,"Apps",AppPreviews.StartMenu,HitKinds.App)); }
             catch (IOException) { }catch(UnauthorizedAccessException){}
         }
         // AppsFolder is Windows' own application catalogue, including Store apps.
@@ -28,7 +28,7 @@ internal static class Launcher
         if(modern is not null)
         {
             hits.RemoveAll(h=>h.Title.Contains("PowerShell",StringComparison.OrdinalIgnoreCase)&&ShortcutMetadata.Read(h.Path).Target.Equals(modern,StringComparison.OrdinalIgnoreCase));
-            hits.Add(new("PowerShell 7",modern,"Apps","PowerShell moderno · carpeta personal",HitKinds.App));
+            hits.Add(new("PowerShell 7",modern,"Apps",AppPreviews.PowerShell,HitKinds.App));
         }
         return hits.OrderBy(h=>Path.GetExtension(h.Path).Equals(".lnk",StringComparison.OrdinalIgnoreCase)?0:1).ThenBy(h=>h.Path.Length).DistinctBy(h => h.Title, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -55,7 +55,7 @@ internal static class Launcher
                         if(hits.Any(h=>h.Path.Equals(target,StringComparison.OrdinalIgnoreCase)))continue;
                         var title=FileVersionInfo.GetVersionInfo(target).FileDescription;
                         if(string.IsNullOrWhiteSpace(title))title=Path.GetFileNameWithoutExtension(target);
-                        hits.Add(new(title,target,"Apps","Aplicación registrada en Windows",HitKinds.App));
+                        hits.Add(new(title,target,"Apps",AppPreviews.Registered,HitKinds.App));
                     }
                     catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException){}
                 }
@@ -80,7 +80,7 @@ internal static class Launcher
                     string path=((dynamic)item).Path;
                     if(string.IsNullOrWhiteSpace(name)||string.IsNullOrWhiteSpace(path))continue;
                     if(!File.Exists(path)&&!path.StartsWith("shell:",StringComparison.OrdinalIgnoreCase))path="shell:AppsFolder\\"+path;
-                    hits.Add(new(name,path,"Apps","Catálogo de aplicaciones de Windows",HitKinds.App));
+                    hits.Add(new(name,path,"Apps",AppPreviews.Store,HitKinds.App));
                 }
                 catch(Exception)
                 {

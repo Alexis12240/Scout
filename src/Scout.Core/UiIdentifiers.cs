@@ -28,7 +28,7 @@ public static class HitKinds
     public const string File="Archivo",Folder="Carpeta",App="App",Command="Sistema",Web="Web",Semantic="Semántica",Calculator="Calculadora";
     public static UiString? Label(string kind)=>kind switch
     {
-        File=>UiStrings.KindFile,Folder=>UiStrings.KindFolder,App=>UiStrings.KindApplication,Command=>UiStrings.KindCommand,Semantic=>UiStrings.ModeSemantic,
+        File=>UiStrings.KindFile,Folder=>UiStrings.KindFolder,App=>UiStrings.KindApplication,Command=>UiStrings.KindCommand,Semantic=>UiStrings.ModeSemantic,Calculator=>UiStrings.KindCalculator,
         _=>null
     };
 }
@@ -47,6 +47,7 @@ public static class CommandCategories
         Session=>UiStrings.CategorySession,Power=>UiStrings.CategoryPower,Windows=>UiStrings.CategoryWindows,
         Audio=>UiStrings.CategoryAudio,
         Media=>UiStrings.CategoryMedia,Utilities=>UiStrings.CategoryUtilities,Tools=>UiStrings.CategoryTools,Screen=>UiStrings.CategoryDisplay,
+        Settings=>UiStrings.CategorySettings,Folders=>UiStrings.CategoryFolders,
         Accessibility=>UiStrings.CategoryAccessibility,Updates=>UiStrings.CategoryUpdates,Applications=>UiStrings.CategoryApplications,Accounts=>UiStrings.CategoryAccounts,
         Devices=>UiStrings.CategoryDevices,TimeLanguage=>UiStrings.CategoryTimeLanguage,Gaming=>UiStrings.CategoryGaming,Personalization=>UiStrings.CategoryPersonalization,
         Privacy=>UiStrings.CategoryPrivacy,Network=>UiStrings.CategoryNetwork,Security=>UiStrings.CategorySecurity,System=>UiStrings.CategorySystem,
@@ -71,6 +72,7 @@ public static class ResultGroups
         Web=>UiStrings.ModeWeb,Favorites=>UiStrings.ModeFavorites,Pinned=>UiStrings.GroupPinned,AutomaticFavorites=>UiStrings.SettingsFavorites,
         Frequent=>UiStrings.GroupAutomaticFavorites,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
         AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,SemanticPrompt=>UiStrings.PressEnterQueryLocal,
+        Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,
         _=>null
     };
     /// <summary>Group header text. Groups named after a command category show that category.</summary>
@@ -126,14 +128,34 @@ public static class UpdateModes
 }
 
 /// <summary>Phases reported in <see cref="IndexProgress.Current"/>. Content extraction reports
-/// <see cref="UpdatingContent"/> followed by its counters.</summary>
+/// <see cref="UpdatingContent"/> or <see cref="UpdatingBatchContent"/> followed by its counters.</summary>
 public static class IndexPhases
 {
-    public const string CheckingChanges="Comprobando cambios",MftNamesAvailable="Nombres MFT disponibles",NamesAvailable="Nombres disponibles",Done="Listo",UpdatingContent="Actualizando contenido";
-    public static string Display(string current,string? language)=>current switch
+    public const string CheckingChanges="Comprobando cambios",MftNamesAvailable="Nombres MFT disponibles",NamesAvailable="Nombres disponibles",Done="Listo",UpdatingContent="Actualizando contenido",UpdatingBatchContent="Actualizando contenido del lote";
+    public static string Display(string current,string? language)
     {
-        NamesAvailable=>ScoutLocalization.Text(UiStrings.NamesAvailable,language),
-        Done=>ScoutLocalization.Text(UiStrings.AboutDone,language),
-        _=>current
-    };
+        if(current.StartsWith(UpdatingBatchContent,StringComparison.Ordinal))return ScoutLocalization.Text(UiStrings.PhaseUpdatingBatchContent,language)+current[UpdatingBatchContent.Length..];
+        if(current.StartsWith(UpdatingContent,StringComparison.Ordinal))return ScoutLocalization.Text(UiStrings.PhaseUpdatingContent,language)+current[UpdatingContent.Length..];
+        return current switch
+        {
+            CheckingChanges=>ScoutLocalization.Text(UiStrings.PhaseCheckingChanges,language),
+            MftNamesAvailable=>ScoutLocalization.Text(UiStrings.PhaseMftNamesAvailable,language),
+            NamesAvailable=>ScoutLocalization.Text(UiStrings.NamesAvailable,language),
+            Done=>ScoutLocalization.Text(UiStrings.AboutDone,language),
+            _=>current
+        };
+    }
+}
+
+/// <summary>Media evidence channels (<see cref="MediaEvidence.Channel"/>) and their display label.</summary>
+public static class MediaChannels
+{
+    public static string Label(string channel,int? page,double? start,double? end,string? language)
+    {
+        var name=channel switch{"image_visual"=>UiStrings.MediaVisualContent,"pdf_visual"=>UiStrings.MediaVisualPage,"pdf_text"=>UiStrings.MediaPdfText,"pdf_ocr"=>UiStrings.MediaPageOcrText,"audio_native"=>UiStrings.MediaAudio,"video_frame"=>UiStrings.MediaVideoFrame,_=>UiStrings.MediaGeneric};
+        // Numbers keep the process culture, as the stored preview text always did.
+        string position=page is int number?ScoutLocalization.Get(UiStrings.MediaAtPage,language,number.ToString()):
+            start is double from?channel=="video_frame"?ScoutLocalization.Get(UiStrings.MediaAtInstant,language,from.ToString("F1")):ScoutLocalization.Get(UiStrings.MediaSpan,language,from.ToString("F1"),end?.ToString("F1")):"";
+        return ScoutLocalization.Text(name,language)+position;
+    }
 }

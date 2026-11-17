@@ -191,7 +191,7 @@ public partial class MainWindow
             catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException or OperationCanceledException)
             {
                 mediaPreparationPending = true;
-                nativeMediaWarning = "Multimedia pendiente: no se pudo preparar el procesamiento · " + ex.Message;
+                nativeMediaWarning = StatusText.WithSuffix(UiStrings.MediaPreparationFailed, ex.Message);
                 nativeMediaReport = nativeMediaWarning;
                 int unavailable = Math.Max(0, mediaPlanned - mediaCurrent);
                 semanticDeferred += unavailable; semanticDone += unavailable;

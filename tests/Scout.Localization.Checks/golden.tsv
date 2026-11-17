@@ -31,6 +31,14 @@ K	Actions.Search	es-MX	Buscar acciones
 K	Actions.Search	en-US	Search actions
 K	Actions.SearchHint	es-MX	Buscar acciones…
 K	Actions.SearchHint	en-US	Search actions…
+K	AppPreview.PowerShell	es-MX	PowerShell moderno · carpeta personal
+K	AppPreview.PowerShell	en-US	Modern PowerShell · home folder
+K	AppPreview.Registered	es-MX	Aplicación registrada en Windows
+K	AppPreview.Registered	en-US	App registered in Windows
+K	AppPreview.StartMenu	es-MX	Acceso del menú Inicio
+K	AppPreview.StartMenu	en-US	Start menu shortcut
+K	AppPreview.Store	es-MX	Catálogo de aplicaciones de Windows
+K	AppPreview.Store	en-US	Windows app catalog
 K	Browser.AccountHint	es-MX	Para usar tu cuenta, abre esta página en tu navegador habitual.
 K	Browser.AccountHint	en-US	To use your account, open this page in your default browser.
 K	Browser.Address	es-MX	Dirección web
@@ -97,6 +105,10 @@ K	Category.9	es-MX	Sistema
 K	Category.9	en-US	System
 K	Category.Audio	es-MX	Audio
 K	Category.Audio	en-US	Audio
+K	Category.Folders	es-MX	Carpetas
+K	Category.Folders	en-US	Folders
+K	Category.Settings	es-MX	Ajustes
+K	Category.Settings	en-US	Settings
 K	Cleanup.Back	es-MX	Volver al almacenamiento
 K	Cleanup.Back	en-US	Back to storage
 K	Cleanup.Confirm	es-MX	¿Enviar estos {0} archivos ({1} de tamaño lógico) a la Papelera de Windows? Se volverán a comprobar sus rutas e identidad. Los archivos cambiados, protegidos o en uso se omitirán. No se vaciará la Papelera.
@@ -205,6 +217,10 @@ K	Empty.Searching	es-MX	Buscando coincidencias locales…
 K	Empty.Searching	en-US	Searching for local matches…
 K	Empty.Title	es-MX	No se encontraron coincidencias locales
 K	Empty.Title	en-US	No local matches found
+K	Engine.PowerPending	es-MX	Pendiente
+K	Engine.PowerPending	en-US	Pending
+K	Engine.PythonNotApplicable	es-MX	No aplica al motor nativo
+K	Engine.PythonNotApplicable	en-US	Not applicable to the native engine
 K	Extra.1	es-MX	Comprobando archivos y contenido
 K	Extra.1	en-US	Checking files and content
 K	Extra.10	es-MX	Índice guardado disponible
@@ -357,6 +373,10 @@ K	Group.Audio	es-MX	Audio y video
 K	Group.Audio	en-US	Audio and video
 K	Group.AutomaticFavorites	es-MX	Frecuentes
 K	Group.AutomaticFavorites	en-US	Frequent
+K	Group.ByMeaning	es-MX	Por significado
+K	Group.ByMeaning	en-US	By meaning
+K	Group.Calculator	es-MX	Calculadora
+K	Group.Calculator	en-US	Calculator
 K	Group.Commands	es-MX	Comandos
 K	Group.Commands	en-US	Commands
 K	Group.Documents	es-MX	Documentos
@@ -369,6 +389,8 @@ K	Group.Text	es-MX	Coincidencias de texto
 K	Group.Text	en-US	Text matches
 K	Kind.Application	es-MX	Aplicación
 K	Kind.Application	en-US	Application
+K	Kind.Calculator	es-MX	Calculadora
+K	Kind.Calculator	en-US	Calculator
 K	Kind.Command	es-MX	Comando
 K	Kind.Command	en-US	Command
 K	Kind.File	es-MX	Archivo
@@ -377,6 +399,68 @@ K	Kind.Folder	es-MX	Carpeta
 K	Kind.Folder	en-US	Folder
 K	Kind.Settings	es-MX	Configuración
 K	Kind.Settings	en-US	Settings
+K	Media.AtInstant	es-MX	 · instante {0} s
+K	Media.AtInstant	en-US	 · at {0} s
+K	Media.AtPage	es-MX	 · página {0}
+K	Media.AtPage	en-US	 · page {0}
+K	Media.Audio	es-MX	Audio
+K	Media.Audio	en-US	Audio
+K	Media.Coverage	es-MX	 · cobertura 
+K	Media.Coverage	en-US	 · coverage 
+K	Media.FilePending	es-MX	Archivo multimedia pendiente: {0} · {1} · reintento automático en {2} min.
+K	Media.FilePending	en-US	Media file pending: {0} · {1} · automatic retry in {2} min.
+K	Media.Generic	es-MX	Medio
+K	Media.Generic	en-US	Media
+K	Media.PageOcrText	es-MX	Texto OCR de página
+K	Media.PageOcrText	en-US	Page OCR text
+K	Media.PassSummary	es-MX	Medios: {0}/{1} archivos guardados · {2} unidades calculadas · {3} reutilizadas · {4} errores; límites y cobertura por resultado
+K	Media.PassSummary	en-US	Media: {0}/{1} files saved · {2} units computed · {3} reused · {4} errors; limits and coverage per result
+K	Media.PdfText	es-MX	Texto PDF
+K	Media.PdfText	en-US	PDF text
+K	Media.PreparationFailed	es-MX	Multimedia pendiente: no se pudo preparar el procesamiento · 
+K	Media.PreparationFailed	en-US	Media pending: processing could not be prepared · 
+K	Media.ProjectorMissing	es-MX	Medios pendientes: falta instalar el proyector multimodal emparejado
+K	Media.ProjectorMissing	en-US	Media pending: the paired multimodal projector is not installed
+K	Media.Span	es-MX	 · {0}–{1} s
+K	Media.Span	en-US	 · {0}–{1} s
+K	Media.ToolsMissing	es-MX	Medios pendientes: falta el manifiesto verificado de FFmpeg/ffprobe
+K	Media.ToolsMissing	en-US	Media pending: the verified FFmpeg/ffprobe manifest is missing
+K	Media.VideoFrame	es-MX	Frame de video
+K	Media.VideoFrame	en-US	Video frame
+K	Media.VisualContent	es-MX	Contenido visual
+K	Media.VisualContent	en-US	Visual content
+K	Media.VisualPage	es-MX	Página visual
+K	Media.VisualPage	en-US	Visual page
+K	MediaReport.AsrEnabled	es-MX	habilitado; el motor se verifica al extraer, independientemente de la semántica
+K	MediaReport.AsrEnabled	en-US	enabled; the engine is verified during extraction, independently of semantic search
+K	MediaReport.Channels	es-MX	Canales multimedia locales: OCR {0} · ASR {1}
+K	MediaReport.Channels	en-US	Local media channels: OCR {0} · ASR {1}
+K	MediaReport.Disabled	es-MX	desactivado
+K	MediaReport.Disabled	en-US	disabled
+K	MediaReport.Enabled	es-MX	habilitado
+K	MediaReport.Enabled	en-US	enabled
+K	MediaReport.Multimodal	es-MX	Multimedia EmbeddingGemma 2: {0}
+K	MediaReport.Multimodal	en-US	EmbeddingGemma 2 media: {0}
+K	MediaReport.MultimodalDisabled	es-MX	desactivada
+K	MediaReport.MultimodalDisabled	en-US	disabled
+K	MediaReport.MultimodalEnabled	es-MX	habilitada para motor nativo; requiere proyector verificado
+K	MediaReport.MultimodalEnabled	en-US	enabled for the native engine; requires a verified projector
+K	MediaReport.OcrLanguages	es-MX	Idiomas OCR instalados: {0}
+K	MediaReport.OcrLanguages	en-US	Installed OCR languages: {0}
+K	MediaReport.OcrLanguagesUnavailable	es-MX	no disponibles en esta sesión
+K	MediaReport.OcrLanguagesUnavailable	en-US	unavailable in this session
+K	MediaReport.PdfOcr	es-MX	OCR selectivo por página PDF: {0}
+K	MediaReport.PdfOcr	en-US	Selective PDF page OCR: {0}
+K	MediaReport.PdfOcrEnabled	es-MX	habilitado; usa idiomas instalados
+K	MediaReport.PdfOcrEnabled	en-US	enabled; uses installed languages
+K	MediaReport.Transcription	es-MX	Transcripción literal: {0}
+K	MediaReport.Transcription	en-US	Literal transcription: {0}
+K	MediaReport.TranscriptionMissing	es-MX	motor no disponible: prepara FFmpeg, whisper.cpp y su modelo local
+K	MediaReport.TranscriptionMissing	en-US	engine unavailable: set up FFmpeg, whisper.cpp and its local model
+K	MediaReport.TranscriptionOff	es-MX	Transcripción literal desactivada
+K	MediaReport.TranscriptionOff	en-US	Literal transcription disabled
+K	MediaReport.TranscriptionReady	es-MX	motores locales configurados; pendientes de verificación al procesar
+K	MediaReport.TranscriptionReady	en-US	local engines configured; verified when processing
 K	Menu.ActionsTitle	es-MX	Scout · Acciones
 K	Menu.ActionsTitle	en-US	Scout · Actions
 K	Menu.Center	es-MX	Centrar ventana
@@ -473,6 +557,14 @@ K	Pdf.SelectionLimit	es-MX	La selección supera el límite de 256 páginas o dos
 K	Pdf.SelectionLimit	en-US	The selection exceeds 256 pages or two million characters. Select a smaller section.
 K	Pdf.TextUnavailable	es-MX	No se pudo preparar la selección de texto.
 K	Pdf.TextUnavailable	en-US	Text selection could not be prepared.
+K	Phase.CheckingChanges	es-MX	Comprobando cambios
+K	Phase.CheckingChanges	en-US	Checking for changes
+K	Phase.MftNamesAvailable	es-MX	Nombres MFT disponibles
+K	Phase.MftNamesAvailable	en-US	MFT names available
+K	Phase.UpdatingBatchContent	es-MX	Actualizando contenido del lote
+K	Phase.UpdatingBatchContent	en-US	Updating batch content
+K	Phase.UpdatingContent	es-MX	Actualizando contenido
+K	Phase.UpdatingContent	en-US	Updating content
 K	Presentation.0	es-MX	Automático desactivado en Preferencias
 K	Presentation.0	en-US	Automatic indexing disabled in Preferences
 K	Presentation.1	es-MX	Automático detenido por ti · usa Indexar / reanudar
@@ -1035,6 +1127,8 @@ K	Settings.Engine	es-MX	Motor
 K	Settings.Engine	en-US	Engine
 K	Settings.EngineHint	es-MX	El nativo crea su propio índice. El progreso FP32 se conserva para volver al motor anterior.
 K	Settings.EngineHint	en-US	The native engine creates its own index. FP32 progress is retained so you can return to the previous engine.
+K	Settings.EnginePathsPending	es-MX	Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita.
+K	Settings.EnginePathsPending	en-US	Check the status to verify the engine. Name and text search do not need it.
 K	Settings.EnginePathsStatus	es-MX	Runtime: {0}\nModelo: {1}\nNombres y texto guardado siguen disponibles.
 K	Settings.EnginePathsStatus	en-US	Runtime: {0}\nModel: {1}\nName and saved-text search remain available.
 K	Settings.FP32	es-MX	Dispositivo FP32
@@ -1165,6 +1259,8 @@ K	Settings.Shortcut	es-MX	Atajo alternativo
 K	Settings.Shortcut	en-US	Alternate shortcut
 K	Settings.ShortcutHint	es-MX	Pulsa modificadores y una tecla para cambiarlo.
 K	Settings.ShortcutHint	en-US	Press modifiers and a key to change it.
+K	Settings.ShortcutInvalid	es-MX	Usa modificadores + letra, número, Espacio o F1–F11.
+K	Settings.ShortcutInvalid	en-US	Use modifiers plus a letter, number, Space or F1–F11.
 K	Settings.Startup	es-MX	Inicio automático
 K	Settings.Startup	en-US	Start with Windows
 K	Settings.StartupHint	es-MX	Iniciar Scout al entrar en Windows.
@@ -1177,6 +1273,8 @@ K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows.
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme.
 K	Settings.Tint	es-MX	Oscurecimiento
 K	Settings.Tint	en-US	Glass tint
+K	Settings.TintAccessible	es-MX	Oscurecimiento del cristal
+K	Settings.TintAccessible	en-US	Glass tint level
 K	Settings.TintHint	es-MX	Cuánto se oscurece el cristal de la interfaz.
 K	Settings.TintHint	en-US	How much tint is applied to the interface glass.
 K	Settings.Transparency	es-MX	Transparencia
@@ -1193,8 +1291,12 @@ K	Shortcut.Health	es-MX	Renovaciones del capturador: {0} · pulsaciones atendida
 K	Shortcut.Health	en-US	Capture renewals: {0} · handled taps: {1} · pending: {2} · last UI delivery: {3} ms.
 K	Shortcut.LegacyHelper	es-MX	Auxiliar anterior conectado; la próxima actualización incorpora comprobación de salud.
 K	Shortcut.LegacyHelper	en-US	Previous helper connected; the next update adds health monitoring.
+K	Shortcut.Preview	es-MX	Ctrl Espacio
+K	Shortcut.Preview	en-US	Ctrl+Space
 K	Status.Available	es-MX	La búsqueda está disponible mientras Scout actualiza los índices.
 K	Status.Available	en-US	Search is available while Scout updates the indexes.
+K	Status.LocalIndexPrefix	es-MX	Índice local: 
+K	Status.LocalIndexPrefix	en-US	Local index: 
 K	Status.Multimedia	es-MX	Multimedia · imágenes, PDF, audio y vídeo
 K	Status.Multimedia	en-US	Media · images, PDF, audio and video
 K	Status.Preparing	es-MX	Preparando el índice local…
@@ -1641,6 +1743,26 @@ K	Surface.98	es-MX	No se pudo consultar la lista:
 K	Surface.98	en-US	Could not read the list: 
 K	Surface.99	es-MX	Tarjetas: consultando…
 K	Surface.99	en-US	Graphics cards: reading…
+K	Telemetry.Background	es-MX	Actualización en segundo plano
+K	Telemetry.Background	en-US	Background refresh
+K	Telemetry.Header	es-MX	Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n
+K	Telemetry.Header	en-US	This session's measurements (at most 128 per path; does not certify targets):\n
+K	Telemetry.Interactive	es-MX	Interactiva completa (incluye debounce y espera híbrida)
+K	Telemetry.Interactive	en-US	Full interactive (includes debounce and hybrid wait)
+K	Telemetry.Lexical	es-MX	Texto (ejecución del lector)
+K	Telemetry.Lexical	en-US	Text (reader run)
+K	Telemetry.LexicalFirst	es-MX	Frase exacta disponible (sin esperar texto amplio)
+K	Telemetry.LexicalFirst	en-US	Exact phrase available (without waiting for broad text)
+K	Telemetry.Names	es-MX	Nombres (ejecución)
+K	Telemetry.Names	en-US	Names (run)
+K	Telemetry.NoSample	es-MX	sin muestra
+K	Telemetry.NoSample	en-US	no sample
+K	Telemetry.Repairs	es-MX	\nReparaciones sin texto nuevo: {0} · texto anterior conservado; se reintenta al cambiar archivo o extractor.
+K	Telemetry.Repairs	en-US	\nRepairs without new text: {0} · previous text kept; retried when the file or extractor changes.
+K	Telemetry.Semantic	es-MX	Significado (preparación + inferencia + recuperación)
+K	Telemetry.Semantic	en-US	Meaning (preparation + inference + retrieval)
+K	Telemetry.Stage	es-MX	{0}: p50 {1} · p95 {2} · ventana {3} completadas · canceladas {4} · fallidas {5} · candidatos última {6}
+K	Telemetry.Stage	en-US	{0}: p50 {1} · p95 {2} · window {3} completed · cancelled {4} · failed {5} · last candidates {6}
 K	Tray.Appearance	es-MX	Apariencia y atajo…
 K	Tray.Appearance	en-US	Appearance and shortcut…
 K	Tray.CancelSemantic	es-MX	Cancelar tarea semántica
@@ -1904,7 +2026,7 @@ L	Además: {0} de archivos compartidos del modelo o motor.	en-US	Plus {0} of sha
 L	Ajustar al ancho	es-MX	Ajustar al ancho
 L	Ajustar al ancho	en-US	Fit to width
 L	Ajustes	es-MX	Ajustes
-L	Ajustes	en-US	Ajustes
+L	Ajustes	en-US	Settings
 L	Ajustes, registros y otros datos	es-MX	Ajustes, registros y otros datos
 L	Ajustes, registros y otros datos	en-US	Settings, logs and other data
 L	Alcance del siguiente plan	es-MX	Alcance del siguiente plan
@@ -2102,7 +2224,7 @@ L	Carpeta local	en-US	Local folder
 L	Carpeta o archivo no presente	es-MX	Carpeta o archivo no presente
 L	Carpeta o archivo no presente	en-US	Folder or file not present
 L	Carpetas	es-MX	Carpetas
-L	Carpetas	en-US	Carpetas
+L	Carpetas	en-US	Folders
 L	Carpetas a buscar	es-MX	Carpetas a buscar
 L	Carpetas a buscar	en-US	Folders to search
 L	Carpetas de proyectos…	es-MX	Carpetas de proyectos…
@@ -3472,7 +3594,7 @@ C	desktop	Aliases	*	show desktop  Show desktop
 C	desktop-folder	Title	es-MX	Carpeta Escritorio
 C	desktop-folder	Title	en-US	Desktop folder
 C	desktop-folder	Category	es-MX	Carpetas
-C	desktop-folder	Category	en-US	Carpetas
+C	desktop-folder	Category	en-US	Folders
 C	desktop-folder	Detail	es-MX	Abrir carpeta Escritorio.
 C	desktop-folder	Detail	en-US	Open the Desktop folder.
 C	desktop-folder	Aliases	*	desktop folder  Desktop folder
@@ -3500,14 +3622,14 @@ C	disk-management	Aliases	*	disk management disk manager diskmgmt diskmgmt.msc p
 C	documents	Title	es-MX	Documentos
 C	documents	Title	en-US	Documents
 C	documents	Category	es-MX	Carpetas
-C	documents	Category	en-US	Carpetas
+C	documents	Category	en-US	Folders
 C	documents	Detail	es-MX	Abrir carpeta Documentos.
 C	documents	Detail	en-US	Open the Documents folder.
 C	documents	Aliases	*	documents  Documents
 C	downloads	Title	es-MX	Descargas
 C	downloads	Title	en-US	Downloads
 C	downloads	Category	es-MX	Carpetas
-C	downloads	Category	en-US	Carpetas
+C	downloads	Category	en-US	Folders
 C	downloads	Detail	es-MX	Abrir carpeta Descargas.
 C	downloads	Detail	en-US	Open the Downloads folder.
 C	downloads	Aliases	*	downloads  Downloads
@@ -4046,49 +4168,49 @@ C	services	Aliases	*	services services.msc servicios windows abrir open show ser
 C	settings	Title	es-MX	Configuración de Windows
 C	settings	Title	en-US	Windows Settings
 C	settings	Category	es-MX	Ajustes
-C	settings	Category	en-US	Ajustes
+C	settings	Category	en-US	Settings
 C	settings	Detail	es-MX	Abrir configuración.
 C	settings	Detail	en-US	Open Settings.
 C	settings	Aliases	*	settings configuracion configuraciones ajustes windows settings windows configuration parametres windows configuration windows einstellungen configuracoes definicoes windows impostazioni windows Windows Settings
 C	settings-apps	Title	es-MX	Aplicaciones instaladas
 C	settings-apps	Title	en-US	Installed apps
 C	settings-apps	Category	es-MX	Ajustes
-C	settings-apps	Category	en-US	Ajustes
+C	settings-apps	Category	en-US	Settings
 C	settings-apps	Detail	es-MX	Administrar aplicaciones desde Windows.
 C	settings-apps	Detail	en-US	Manage applications in Windows.
 C	settings-apps	Aliases	*	installed apps uninstall  Installed apps
 C	settings-bluetooth	Title	es-MX	Ajustes de Bluetooth
 C	settings-bluetooth	Title	en-US	Bluetooth settings
 C	settings-bluetooth	Category	es-MX	Ajustes
-C	settings-bluetooth	Category	en-US	Ajustes
+C	settings-bluetooth	Category	en-US	Settings
 C	settings-bluetooth	Detail	es-MX	Dispositivos Bluetooth.
 C	settings-bluetooth	Detail	en-US	Bluetooth devices.
 C	settings-bluetooth	Aliases	*	bluetooth  Bluetooth settings
 C	settings-display	Title	es-MX	Ajustes de pantalla
 C	settings-display	Title	en-US	Display settings
 C	settings-display	Category	es-MX	Ajustes
-C	settings-display	Category	en-US	Ajustes
+C	settings-display	Category	en-US	Settings
 C	settings-display	Detail	es-MX	Resolución, escala y pantallas.
 C	settings-display	Detail	en-US	Resolution, scaling, and displays.
 C	settings-display	Aliases	*	display settings  Display settings
 C	settings-power	Title	es-MX	Ajustes de energía
 C	settings-power	Title	en-US	Power settings
 C	settings-power	Category	es-MX	Ajustes
-C	settings-power	Category	en-US	Ajustes
+C	settings-power	Category	en-US	Settings
 C	settings-power	Detail	es-MX	Batería y energía.
 C	settings-power	Detail	en-US	Battery and power.
 C	settings-power	Aliases	*	battery power settings  Power settings
 C	settings-sound	Title	es-MX	Ajustes de sonido
 C	settings-sound	Title	en-US	Sound settings
 C	settings-sound	Category	es-MX	Ajustes
-C	settings-sound	Category	en-US	Ajustes
+C	settings-sound	Category	en-US	Settings
 C	settings-sound	Detail	es-MX	Dispositivos y audio.
 C	settings-sound	Detail	en-US	Audio and devices.
 C	settings-sound	Aliases	*	sound settings  Sound settings
 C	settings-wifi	Title	es-MX	Ajustes de Wi-Fi
 C	settings-wifi	Title	en-US	Wi-Fi settings
 C	settings-wifi	Category	es-MX	Ajustes
-C	settings-wifi	Category	en-US	Ajustes
+C	settings-wifi	Category	en-US	Settings
 C	settings-wifi	Detail	es-MX	Conexiones inalámbricas.
 C	settings-wifi	Detail	en-US	Wireless connections.
 C	settings-wifi	Aliases	*	wifi network  Wi-Fi settings

@@ -15,7 +15,7 @@ internal static class UiText
     /// <c>{DynamicResource Ui.&lt;key&gt;}</c> and <see cref="Bind"/> follow it live.</summary>
     internal static void Configure(string? language)
     {
-        Language=ScoutLocalization.NormalizeLanguage(language);
+        Language=ScoutLocalization.NormalizeLanguage(language);ScoutLocalization.CurrentLanguage=Language;
         if(Application.Current is not {} app)return;
         foreach(var entry in UiStrings.All)app.Resources["Ui."+entry.Key]=ScoutLocalization.Text(entry,Language);
         app.Resources["Ui.ResultGroupConverter"]=new ResultGroupConverter();
@@ -30,21 +30,19 @@ internal static class UiText
     }
     /// <summary>Display text of a stored value: its label in the current language, or the value itself when it has none.</summary>
     internal static string Display(string value,Func<string,UiString?> label)=>label(value) is {} text?Get(text):value;
-    /// <summary>Spanish text regardless of the UI language. Only for surfaces that were never localized and must not
-    /// change visibly (listed in the localization report); do not use it for new text.</summary>
-    internal static string Untranslated(UiString text)=>ScoutLocalization.Text(text,"es-MX");
 }
 
-/// <summary>Status text kept until it is shown: a UI string, shown in the language current at that moment, or
-/// text already composed by its producer. <see cref="ToString"/> and <see cref="Untranslated"/> return the
-/// producer's text (Spanish for a UI string) for the surfaces that always showed it unlocalized.</summary>
-internal readonly record struct StatusText(UiString? Text,string Composed)
+/// <summary>Status text kept until it is shown: a UI string with its arguments and an optional literal suffix
+/// (for example an exception message), shown in the language current at that moment, or text already composed
+/// by its producer.</summary>
+internal readonly record struct StatusText(UiString? Text,string Composed,object?[]? Arguments=null,string Suffix="")
 {
-    public static implicit operator StatusText(UiString text)=>new(text,ScoutLocalization.Text(text,"es-MX"));
+    public static implicit operator StatusText(UiString text)=>new(text,"");
     public static implicit operator StatusText(string composed)=>new(null,composed);
-    internal string Show()=>Text is null?Composed:UiText.Get(Text);
-    internal string Untranslated=>Composed;
-    public override string ToString()=>Composed;
+    internal static StatusText Of(UiString text,params object?[] arguments)=>new(text,"",arguments);
+    internal static StatusText WithSuffix(UiString text,string suffix)=>new(text,"",null,suffix);
+    internal string Show()=>Text is null?Composed:UiText.Get(Text,Arguments??[])+Suffix;
+    public override string ToString()=>Show();
 }
 
 /// <summary>Result group header: <see cref="ResultGroups.Display"/> in the current language.</summary>

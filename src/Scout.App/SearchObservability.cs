@@ -53,17 +53,18 @@ public partial class MainWindow
     }
     string SearchObservabilityReport()
     {
-        static string Duration(double? value) => value.HasValue ? value.Value.ToString("F1") + " ms" : "sin muestra";
-        string Label(SearchStage stage) => stage switch
+        static string Duration(double? value) => value.HasValue ? value.Value.ToString("F1") + " ms" : UiText.Get(UiStrings.TelemetryNoSample);
+        UiString Label(SearchStage stage) => stage switch
         {
-            SearchStage.Names => "Nombres (ejecución)", SearchStage.Lexical => "Texto (ejecución del lector)",
-            SearchStage.Semantic => "Significado (preparación + inferencia + recuperación)",
-            SearchStage.LexicalFirst => "Frase exacta disponible (sin esperar texto amplio)",
-            SearchStage.Interactive => "Interactiva completa (incluye debounce y espera híbrida)",
-            _ => "Actualización en segundo plano"
+            SearchStage.Names => UiStrings.TelemetryNames, SearchStage.Lexical => UiStrings.TelemetryLexical,
+            SearchStage.Semantic => UiStrings.TelemetrySemantic,
+            SearchStage.LexicalFirst => UiStrings.TelemetryLexicalFirst,
+            SearchStage.Interactive => UiStrings.TelemetryInteractive,
+            _ => UiStrings.TelemetryBackground
         };
+        // Counters keep the process culture, as before.
         var lines = searchTelemetry.Snapshot().Stages.Select(s =>
-            $"{Label(s.Stage)}: p50 {Duration(s.P50Milliseconds)} · p95 {Duration(s.P95Milliseconds)} · ventana {s.WindowSamples} completadas · canceladas {s.Cancelled} · fallidas {s.Failed} · candidatos última {s.LastCandidates?.ToString() ?? "—"}");
-        return "Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n" + string.Join("\n", lines) + "\n" + telemetryPersistence + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+"\nReparaciones sin texto nuevo: "+(retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample))+" · texto anterior conservado; se reintenta al cambiar archivo o extractor.";
+            UiText.Get(UiStrings.TelemetryStage,UiText.Get(Label(s.Stage)),Duration(s.P50Milliseconds),Duration(s.P95Milliseconds),s.WindowSamples.ToString(),s.Cancelled.ToString(),s.Failed.ToString(),s.LastCandidates?.ToString() ?? "—"));
+        return UiText.Get(UiStrings.TelemetryHeader) + string.Join("\n", lines) + "\n" + telemetryPersistence + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
     }
 }
