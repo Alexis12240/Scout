@@ -321,7 +321,9 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         }
         catch (Exception error) when (error is not OperationCanceledException and not SemanticSourceChangedException)
         {
-            jobs.Retry(lease, doc.Title + " · " + error.Message, TimeSpan.FromMinutes(30));
+            // Record the failure message without stranding the job lease behind a
+            // 30-minute timer; DurableWorkGraph/WorkPassCoordinator owns retry backoff.
+            jobs.Retry(lease, doc.Title + " · " + error.Message);
             throw;
         }
     }
