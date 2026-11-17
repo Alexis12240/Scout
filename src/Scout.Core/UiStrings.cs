@@ -306,6 +306,7 @@ public static partial class UiStrings
     public static readonly UiString CategorySecurity=S("Category.16","Seguridad","Security");
     public static readonly UiString CategoryUpdates=S("Category.17","Actualizaciones","Updates");
     public static readonly UiString CategoryGaming=S("Category.18","Juegos","Gaming");
+    public static readonly UiString CategoryAudio=S("Category.Audio","Audio","Audio");
     public static readonly UiString SettingsEnginePathsStatus=S("Settings.EnginePathsStatus","Runtime: {0}\nModelo: {1}\nNombres y texto guardado siguen disponibles.","Runtime: {0}\nModel: {1}\nName and saved-text search remain available.");
     public static readonly UiString AdvancedEngineConfiguration=S("Surface.0","Configuración avanzada del motor","Advanced engine configuration");
     public static readonly UiString LocalEngineInstalledCustom=S("Surface.1","Motor local instalado. Las rutas personalizadas están en la configuración avanzada.","Local engine installed. Custom paths are in advanced configuration.");

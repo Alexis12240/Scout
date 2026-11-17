@@ -3,9 +3,10 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 
 // Localization safety net. golden.tsv pins, for every supported language, the text each
-// string key, each translatable label and each command presentation resolves to. It was
-// generated once, before the localization rework, with --write-golden: never regenerate
-// it to make this suite pass. A difference means users would see different text.
+// string key and each command presentation resolves to, plus the historical label
+// resolutions (L rows, captured before the rework and kept as they are). A difference means
+// users would see different text. Regenerate with --write-golden only for an intended text
+// change, and review the resulting diff row by row: es-MX rows must never change.
 int checks=0;
 void Check(bool value,string name){if(!value)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 string[] languages={"es-MX","en-US"};
@@ -14,10 +15,9 @@ string goldenPath=Path.Combine(root,"tests","Scout.Localization.Checks","golden.
 
 if(args.Length>0&&args[0]=="--write-golden")
 {
-    var labels=new SortedSet<string>(StringComparer.Ordinal);
-    foreach(var key in Current.Keys())labels.Add(Current.Text(key,"es-MX"));
-    if(args.Length>1)foreach(var line in File.ReadAllLines(args[1],Encoding.UTF8))if(line.Length>0)labels.Add(Golden.Unescape(line));
-    File.WriteAllText(goldenPath,Golden.Render(languages,labels),new UTF8Encoding(false));
+    // Keys, commands and preference ids come from the current tables; historical label rows are kept.
+    var previous=File.ReadAllLines(goldenPath,Encoding.UTF8);
+    File.WriteAllText(goldenPath,Golden.Render(languages,previous.Where(line=>line.StartsWith("L\t",StringComparison.Ordinal))),new UTF8Encoding(false));
     Console.WriteLine("Wrote "+goldenPath);return;
 }
 
@@ -138,8 +138,6 @@ static class Current
     static readonly Dictionary<string,UiString> byKey=UiStrings.All.ToDictionary(entry=>entry.Key,StringComparer.Ordinal);
     public static IEnumerable<string> Keys()=>byKey.Keys.Order(StringComparer.Ordinal);
     public static string Text(string key,string language)=>ScoutLocalization.Text(byKey[key],language);
-    // Only used by --write-golden, which ran once on the label lookup that no longer exists.
-    public static string Label(string label,string language)=>throw new InvalidOperationException("The golden snapshot is never regenerated.");
     // The label lookup is gone: every call site now names its UiString. A golden label keeps its text when
     // Spanish shows the label itself and English shows the text of one string with that Spanish text
     // (the "Windows · " prefix is kept, and a label without any string was shown unchanged).
@@ -170,12 +168,12 @@ static class Golden
     public sealed record PreferenceRow(int Index,string Id);
     public sealed record Snapshot(List<KeyRow> Keys,List<LabelRow> Labels,List<CommandRow> Commands,List<PreferenceRow> Preferences);
 
-    public static string Render(string[] languages,IEnumerable<string> labels)
+    public static string Render(string[] languages,IEnumerable<string> labelRows)
     {
         var text=new StringBuilder();
-        text.Append("# Scout localization golden snapshot (UTF-8, LF; \\\\ \\t \\n \\r escaped). Generated once before the rework; never regenerate.\n");
+        text.Append("# Scout localization golden snapshot (UTF-8, LF; \\\\ \\t \\n \\r escaped). Regenerate only for reviewed text changes; es-MX rows never change.\n");
         foreach(var key in Current.Keys())foreach(var language in languages)text.Append("K\t").Append(Escape(key)).Append('\t').Append(language).Append('\t').Append(Escape(Current.Text(key,language))).Append('\n');
-        foreach(var label in labels)foreach(var language in languages)text.Append("L\t").Append(Escape(label)).Append('\t').Append(language).Append('\t').Append(Escape(Current.Label(label,language))).Append('\n');
+        foreach(var row in labelRows)text.Append(row).Append('\n');
         foreach(var command in CommandCatalog.All.OrderBy(command=>command.Id,StringComparer.Ordinal))
         {
             foreach(var field in new[]{"Title","Category","Detail"})foreach(var language in languages)

@@ -45,8 +45,7 @@ public static class CommandCategories
     public static UiString? Label(string category)=>category switch
     {
         Session=>UiStrings.CategorySession,Power=>UiStrings.CategoryPower,Windows=>UiStrings.CategoryWindows,
-        // Shown as "Music" in English since the label lookup era; kept unchanged (see the localization report).
-        Audio=>UiStrings.StorageLegendAudio,
+        Audio=>UiStrings.CategoryAudio,
         Media=>UiStrings.CategoryMedia,Utilities=>UiStrings.CategoryUtilities,Tools=>UiStrings.CategoryTools,Screen=>UiStrings.CategoryDisplay,
         Accessibility=>UiStrings.CategoryAccessibility,Updates=>UiStrings.CategoryUpdates,Applications=>UiStrings.CategoryApplications,Accounts=>UiStrings.CategoryAccounts,
         Devices=>UiStrings.CategoryDevices,TimeLanguage=>UiStrings.CategoryTimeLanguage,Gaming=>UiStrings.CategoryGaming,Personalization=>UiStrings.CategoryPersonalization,

@@ -1,4 +1,4 @@
-# Scout localization golden snapshot (UTF-8, LF; \\ \t \n \r escaped). Generated once before the rework; never regenerate.
+# Scout localization golden snapshot (UTF-8, LF; \\ \t \n \r escaped). Regenerate only for reviewed text changes; es-MX rows never change.
 K	About.Description	es-MX	Lanzador y búsqueda local para Windows.\n\nArchivos, aplicaciones y acciones en un mismo buscador.\nBúsqueda por significado con EmbeddingGemma 2 opcional.\n\nVersión {0} · desarrollo sin firma de editor.
 K	About.Description	en-US	Launcher and local search for Windows.\n\nFiles, applications and actions in one search box.\nOptional semantic search with EmbeddingGemma 2.\n\nVersion {0} · development build without publisher signing.
 K	About.Done	es-MX	Listo
@@ -95,6 +95,8 @@ K	Category.8	es-MX	Personalización
 K	Category.8	en-US	Personalization
 K	Category.9	es-MX	Sistema
 K	Category.9	en-US	System
+K	Category.Audio	es-MX	Audio
+K	Category.Audio	en-US	Audio
 K	Cleanup.Back	es-MX	Volver al almacenamiento
 K	Cleanup.Back	en-US	Back to storage
 K	Cleanup.Confirm	es-MX	¿Enviar estos {0} archivos ({1} de tamaño lógico) a la Papelera de Windows? Se volverán a comprobar sus rutas e identidad. Los archivos cambiados, protegidos o en uso se omitirán. No se vaciará la Papelera.
@@ -3561,7 +3563,7 @@ C	media-prev	Aliases	*	previous track  Previous track
 C	mute	Title	es-MX	Silenciar / activar sonido
 C	mute	Title	en-US	Mute / unmute sound
 C	mute	Category	es-MX	Audio
-C	mute	Category	en-US	Music
+C	mute	Category	en-US	Audio
 C	mute	Detail	es-MX	Alterna el silencio del dispositivo de salida predeterminado.
 C	mute	Detail	en-US	Toggle mute for the default output device.
 C	mute	Aliases	*	mute unmute sound  Mute / unmute sound
@@ -4135,49 +4137,49 @@ C	terminal	Aliases	*	terminal powershell  Open terminal
 C	volume-0	Title	es-MX	Volumen al 0%
 C	volume-0	Title	en-US	Volume at 0%
 C	volume-0	Category	es-MX	Audio
-C	volume-0	Category	en-US	Music
+C	volume-0	Category	en-US	Audio
 C	volume-0	Detail	es-MX	Ajusta el volumen del dispositivo predeterminado.
 C	volume-0	Detail	en-US	Adjust the default device's volume.
 C	volume-0	Aliases	*	set volume 0  Volume at 0%
 C	volume-100	Title	es-MX	Volumen al 100%
 C	volume-100	Title	en-US	Volume at 100%
 C	volume-100	Category	es-MX	Audio
-C	volume-100	Category	en-US	Music
+C	volume-100	Category	en-US	Audio
 C	volume-100	Detail	es-MX	Ajusta el volumen del dispositivo predeterminado.
 C	volume-100	Detail	en-US	Adjust the default device's volume.
 C	volume-100	Aliases	*	set volume 100  Volume at 100%
 C	volume-25	Title	es-MX	Volumen al 25%
 C	volume-25	Title	en-US	Volume at 25%
 C	volume-25	Category	es-MX	Audio
-C	volume-25	Category	en-US	Music
+C	volume-25	Category	en-US	Audio
 C	volume-25	Detail	es-MX	Ajusta el volumen del dispositivo predeterminado.
 C	volume-25	Detail	en-US	Adjust the default device's volume.
 C	volume-25	Aliases	*	set volume 25  Volume at 25%
 C	volume-50	Title	es-MX	Volumen al 50%
 C	volume-50	Title	en-US	Volume at 50%
 C	volume-50	Category	es-MX	Audio
-C	volume-50	Category	en-US	Music
+C	volume-50	Category	en-US	Audio
 C	volume-50	Detail	es-MX	Ajusta el volumen del dispositivo predeterminado.
 C	volume-50	Detail	en-US	Adjust the default device's volume.
 C	volume-50	Aliases	*	set volume 50  Volume at 50%
 C	volume-75	Title	es-MX	Volumen al 75%
 C	volume-75	Title	en-US	Volume at 75%
 C	volume-75	Category	es-MX	Audio
-C	volume-75	Category	en-US	Music
+C	volume-75	Category	en-US	Audio
 C	volume-75	Detail	es-MX	Ajusta el volumen del dispositivo predeterminado.
 C	volume-75	Detail	en-US	Adjust the default device's volume.
 C	volume-75	Aliases	*	set volume 75  Volume at 75%
 C	volume-down	Title	es-MX	Bajar volumen 10%
 C	volume-down	Title	en-US	Volume down 10%
 C	volume-down	Category	es-MX	Audio
-C	volume-down	Category	en-US	Music
+C	volume-down	Category	en-US	Audio
 C	volume-down	Detail	es-MX	Ajusta el volumen de salida.
 C	volume-down	Detail	en-US	Adjust output volume.
 C	volume-down	Aliases	*	volume down sound  Volume down 10%
 C	volume-up	Title	es-MX	Subir volumen 10%
 C	volume-up	Title	en-US	Volume up 10%
 C	volume-up	Category	es-MX	Audio
-C	volume-up	Category	en-US	Music
+C	volume-up	Category	en-US	Audio
 C	volume-up	Detail	es-MX	Ajusta el volumen de salida.
 C	volume-up	Detail	en-US	Adjust output volume.
 C	volume-up	Aliases	*	volume up sound  Volume up 10%

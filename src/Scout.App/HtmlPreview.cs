@@ -16,7 +16,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     internal readonly WebView2 Browser=new();
     readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0)};
     readonly TextBox source=new(){IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
-    readonly Button back=new(){Content=UiText.Get(UiStrings.SettingsPreviousMonitor),IsEnabled=false};
+    readonly Button back=new(){Content=UiText.Get(UiStrings.BrowserBack),IsEnabled=false};
     readonly Button forward=new(){Content=UiText.Get(UiStrings.BrowserForward),IsEnabled=false};
     readonly Button sourceToggle=new(){Content=UiText.Get(UiStrings.ViewSource)};
     LocalHtmlDocument? document;bool disposed,showingSource,mutedBeforePause,paused;
