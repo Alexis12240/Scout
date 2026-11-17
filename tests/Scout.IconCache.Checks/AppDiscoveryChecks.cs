@@ -147,8 +147,9 @@ internal static class AppDiscoveryChecks
         check(
             ShortcutMetadata.TryReadBinary(storeShortcut, out var storeInfo)
             && storeInfo.HasAppUserModelId
-            && !LauncherSelection.IsLocalPathBroken(storeInfo.Target, storeInfo.HasDarwinId, storeInfo.HasAppUserModelId),
-            "AppUserModelId shortcuts parse cleanly and are preserved without disk target");
+            && !LauncherSelection.IsLocalPathBroken(storeInfo.Target, storeInfo.HasDarwinId, storeInfo.HasAppUserModelId)
+            && !LauncherSelection.IsLocalPathBroken(@"C:\Program Files\WindowsApps\Contoso.Calculator_1.0\calc.exe", hasAppUserModelId: true, pathExists: _ => false, isReadyFixedDrive: _ => true),
+            "AppUserModelId shortcuts parse cleanly and are preserved even when WindowsApps target is inaccessible");
 
         string networkShortcut = Path.Combine(root, "NetTool.lnk");
         WriteShellLink(networkShortcut, networkTarget: (@"\\offline-server\tools", @"bin\tool.exe"));

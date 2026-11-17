@@ -89,13 +89,13 @@ internal static class FileIcons
 
     internal static ImageSource? Custom(string path)
     {
-        if (!IsExistingLocalFile(path))
+        if (!TryGetExistingLocalFile(path, out string normalizedPath))
         {
             return null;
         }
         try
         {
-            var decoder = BitmapDecoder.Create(new Uri(path), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var decoder = BitmapDecoder.Create(new Uri(normalizedPath), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             var frame = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
             frame.Freeze();
             return frame;
@@ -172,13 +172,13 @@ internal static class FileIcons
     static bool TryExtractBitmap(string? sourcePath, int index, out ImageSource? bitmap)
     {
         bitmap = null;
-        if (!IsExistingLocalFile(sourcePath))
+        if (!TryGetExistingLocalFile(sourcePath, out string normalizedPath))
         {
             return false;
         }
         var handles = new IntPtr[1];
         var ids = new uint[1];
-        PrivateExtractIcons(sourcePath!, index, 64, 64, handles, ids, 1, 0);
+        PrivateExtractIcons(normalizedPath, index, 64, 64, handles, ids, 1, 0);
         IntPtr extracted = handles[0];
         if (extracted == IntPtr.Zero)
         {
@@ -197,8 +197,9 @@ internal static class FileIcons
         }
     }
 
-    static bool IsExistingLocalFile(string? path)
+    static bool TryGetExistingLocalFile(string? path, out string normalizedPath)
     {
+        normalizedPath = "";
         if (string.IsNullOrWhiteSpace(path))
         {
             return false;
@@ -208,7 +209,12 @@ internal static class FileIcons
         {
             return false;
         }
-        return LauncherSelection.IsReadyFixedLocalDrive(normalized) && File.Exists(normalized);
+        if (!LauncherSelection.IsReadyFixedLocalDrive(normalized) || !File.Exists(normalized))
+        {
+            return false;
+        }
+        normalizedPath = normalized;
+        return true;
     }
 
     [StructLayout(LayoutKind.Sequential)]

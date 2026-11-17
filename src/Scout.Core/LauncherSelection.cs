@@ -166,7 +166,9 @@ public static class LauncherSelection
         Func<string, bool>? pathExists = null,
         Func<string, bool>? isReadyFixedDrive = null)
     {
-        if (hasDarwinId)
+        // Store/UWP links with AppUserModelId may carry WindowsApps paths blocked by
+        // ACLs or version updates while remaining launchable through their AUMID.
+        if (hasDarwinId || hasAppUserModelId)
         {
             return false;
         }

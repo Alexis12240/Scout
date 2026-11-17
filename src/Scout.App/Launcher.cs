@@ -53,13 +53,17 @@ internal static class Launcher
         }
         // AppsFolder is Windows' own application catalogue, including Store apps.
         // Shell automation is isolated on an STA, never on the UI thread.
-        var thread = new Thread(() => ReadShellApps(candidates))
+        var shellCandidates = new List<AppCatalogCandidate>();
+        var thread = new Thread(() => ReadShellApps(shellCandidates))
         {
             IsBackground = true
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join(ShellAppsTimeout);
+        if (thread.Join(ShellAppsTimeout))
+        {
+            candidates.AddRange(shellCandidates);
+        }
         ReadRegisteredApps(candidates);
         string? modern = PowerShellLauncher.Modern();
         if (modern is not null)
