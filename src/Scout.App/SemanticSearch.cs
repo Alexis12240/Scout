@@ -71,10 +71,16 @@ public partial class MainWindow
     async Task<SemanticEngineSession> ReadyWorker(CancellationToken token)
     {await semanticRelease.WaitAsync(token);token.ThrowIfCancellationRequested();if(exiting)throw new OperationCanceledException("Scout está cerrándose.");return await ModelSessions.GetAsync(CurrentEngineOptions,token);}
     bool clearingIdleSearchCaches;
+    DateTime idleCachesClearedFor=DateTime.MinValue;
     async void ReleaseIdleModel()
     {
         var idle=DateTime.UtcNow-semanticLastUse;
-        if(modelSessions is not null)
+        // Called every 2 s by the running-apps timer. Once the model is unloaded and
+        // the caches were cleared for this period of disuse, there is nothing to do
+        // until the next semantic use moves semanticLastUse.
+        bool modelHeld=modelSessions is not null&&(modelSessions.Snapshot is var model&&(model.Loaded||model.Retiring||model.Waiting>0));
+        if(!modelHeld&&idleCachesClearedFor==semanticLastUse)return;
+        if(modelHeld&&modelSessions is not null)
         {
             if(semanticWorker is {} current)lastWorkerReport=current.DeviceDescription+"\n"+current.Telemetry;
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy),session=>session.RequestActive);
@@ -82,12 +88,12 @@ public partial class MainWindow
         }
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&!checkingSemanticProfile&&idle>TimeSpan.FromMinutes(5))
         {
-            clearingIdleSearchCaches=true;
+            clearingIdleSearchCaches=true;var clearedFor=semanticLastUse;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
             legacySearchStores.Clear();recentQueryVectors.Clear();
-            try{await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores)cached.ClearSearchCache();}));}
+            try{if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores)cached.ClearSearchCache();}));idleCachesClearedFor=clearedFor;}
             catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotReleaseSearch)+ex.Message;}
             finally{clearingIdleSearchCaches=false;}
         }

@@ -288,7 +288,11 @@ internal sealed class InstallerController:IDisposable
             var plan = new InstallationPlan(Path.GetDirectoryName(manifestPath), destination, manifest);
             using var progress=new CoalescingInstallationProgress(action=>window.Dispatcher.BeginInvoke(action),value=>{if(running&&current==ViewState.Progress&&!isClosing)OnProgress(value);});
             var installer=new TransactionalInstaller(new WindowsInstallationHost());
-            var result=await installer.InstallAsync(plan,progress,cancellation.Token);
+            // InstallAsync validates the payload and the installed tree synchronously
+            // whenever recovery has nothing to do; start it on the thread pool so the
+            // panel keeps animating. Its file lock has no thread affinity.
+            var token=cancellation.Token;
+            var result=await Task.Run(()=>installer.InstallAsync(plan,progress,token),token);
             progress.Dispose();
             OnProgress(new(InstallationPhase.Completed,result.Bytes,result.Bytes,result.Files,result.Files));
             installed=true;
@@ -305,7 +309,7 @@ internal sealed class InstallerController:IDisposable
             configurationWarnings.AddRange(requirements);
             launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
             if(launchAllowed)await PrepareNtfsAsync();
-            try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX");}
+            try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
             percent=100;UpdateProgressWidth();Get<TextBlock>("PercentText").Text="100%";
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);

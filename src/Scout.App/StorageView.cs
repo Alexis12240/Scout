@@ -124,7 +124,7 @@ internal sealed class StorageView : UserControl
     {
         scan?.Cancel();var current=scan=new CancellationTokenSource();
         measuredAt=null;
-        refresh.IsEnabled=false;expandedScan.IsEnabled=false;summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);
+        refresh.IsEnabled=false;expandedScan.IsEnabled=false;map.Scanning=true;summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);
         try
         {
             if(productionMeasurement&&snapshot is null)
@@ -151,7 +151,7 @@ internal sealed class StorageView : UserControl
         finally
         {
             bool resume=ReferenceEquals(scan,current)&&current.IsCancellationRequested&&IsLoaded&&IsVisible&&NeedsMeasurement;
-            if(ReferenceEquals(scan,current)){refresh.IsEnabled=true;expandedScan.IsEnabled=true;scan=null;}
+            if(ReferenceEquals(scan,current)){refresh.IsEnabled=true;expandedScan.IsEnabled=true;scan=null;map.Scanning=false;}
             current.Dispose();if(resume)_=Refresh();
         }
     }

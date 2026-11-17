@@ -112,7 +112,7 @@ internal static class Program
             panel.Measure(new Size(width,420));panel.Arrange(new Rect(0,0,width,420));panel.UpdateLayout();
             if(actions.ActualHeight<20||technical.IsVisible)throw new Exception("Status view hides actions or exposes technical log by default.");
             if(((FrameworkElement)panel.FindName("FileState")).IsVisible)throw new Exception("Status view shows raw counters before the plain summary.");
-            foreach(var prefix in new[]{"File","Semantic","Media"})if(((FrameworkElement)panel.FindName(prefix+"Detail")).ActualWidth>width/3.0)throw new Exception("Status tiles overflow their column.");
+            foreach(var prefix in new[]{"File","Semantic","Media"}){var ring=(FrameworkElement)panel.FindName(prefix+"Ring");var detail=(FrameworkElement)panel.FindName(prefix+"Detail");if(detail.ActualWidth<=0||ring.ActualWidth+detail.ActualWidth>width)throw new Exception("Status rows overflow the page or hide their text.");}
         }
         var bitmap=new RenderTargetBitmap(700,420,96,96,PixelFormats.Pbgra32);bitmap.Render(panel);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));

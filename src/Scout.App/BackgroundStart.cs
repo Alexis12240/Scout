@@ -1,0 +1,26 @@
+using System.Threading.Tasks;
+using System.Windows.Interop;
+namespace Scout;
+
+/// <summary>Start at sign-in without a frame on screen. "--background" used to
+/// Show() the window and hide it again in Loaded, which painted a visible flash
+/// at sign-in. The window handle is all the hidden launcher needs (hotkeys, tray,
+/// keyboard hooks, the activation event): create it, initialize the backend once,
+/// and let the first real ShowScout() run Loaded for the visual tree.</summary>
+public partial class MainWindow
+{
+    bool initializationStarted;
+    Task StartInitializationOnce()
+    {
+        if(initializationStarted)return Task.CompletedTask;
+        initializationStarted=true;
+        return InitializeAfterFirstFrame();
+    }
+    internal Task StartHidden()
+    {
+        // SourceInitialized registers hotkeys and the window hook on this handle.
+        new WindowInteropHelper(this).EnsureHandle();
+        ModeChoice.SelectedIndex=0;UpdateRoots();
+        return ManualInitialization?Task.CompletedTask:StartInitializationOnce();
+    }
+}

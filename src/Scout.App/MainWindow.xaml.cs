@@ -98,12 +98,12 @@ public partial class MainWindow : Window
             var viewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
             RestoreWindow();_ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);ModeChoice.SelectedIndex=0;UpdateRoots();UpdateLauncherLayout();QueryBox.Focus();
             if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
-            if(!ManualInitialization)await InitializeAfterFirstFrame();
+            if(!ManualInitialization)await StartInitializationOnce();
         };
         Activated+=(_,_)=>QueueBackdropRefresh();
         Deactivated+=(_,_)=>QueueBackdropRefresh();
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
-        IsVisibleChanged+=(_,_)=>{if(IsVisible)QueueBackdropRefresh();if(!IsVisible){actionPanel?.Close();if(previewOpen)ClosePreview();}};
+        IsVisibleChanged+=(_,_)=>{ApplyTimerCadence();if(IsVisible)QueueBackdropRefresh();if(!IsVisible){actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;}};
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;SaveBounds();Hide();}};
     }
     internal void ActivateExisting()=>ShowScout();
@@ -168,7 +168,7 @@ public partial class MainWindow : Window
             if(node is TextBox or Button or ComboBox)return;
             node=node is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
-        if(e.LeftButton==MouseButtonState.Pressed){MoveScoutWindow();e.Handled=true;}
+        if(e.LeftButton==MouseButtonState.Pressed&&sender is UIElement source){BeginPendingDrag(source,e);e.Handled=true;}
     }
     void Window_MouseDown(object sender,MouseButtonEventArgs e)
     {if((Keyboard.Modifiers&ModifierKeys.Alt)!=0 && e.LeftButton==MouseButtonState.Pressed){e.Handled=true;MoveScoutWindow();}}

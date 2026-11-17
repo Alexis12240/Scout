@@ -51,14 +51,14 @@ public partial class MainWindow
         await RefreshResults();
         await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
         if(exiting)return;
-        await RefreshRunning();if(exiting)return;runningTimer.Start();
+        await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {
             await PrepareNtfsRuntimeAtStartup();if(exiting)return;
             bool journalSessionInitialized=false;
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
-            ResetWatchers(recordGap:!journalSessionInitialized);fileChangesTimer.Start();
+            ResetWatchers(recordGap:!journalSessionInitialized);ApplyTimerCadence();fileChangesTimer.Start();
             await RefreshResults();
             if(settings.Roots.Count>0)
             {
@@ -67,7 +67,7 @@ public partial class MainWindow
                 // maintenance. Existing search remains usable while it runs.
                 if(changeJournal is null||catalogRefreshRequested)IndexNow().Observe("startup-index");
             }
-            updateTimer.Start();RequestAutomaticSemantics();_ = RunAutomaticSemantics();
+            ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();_ = RunAutomaticSemantics();
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }

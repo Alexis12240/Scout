@@ -18,7 +18,11 @@ internal static class ProductRepairChecks
                 SetupPreferences.SaveSelection(fresh,"Violet",false,false,language);
                 check(JsonNode.Parse(File.ReadAllText(fresh))!["UILanguage"]!.GetValue<string>()==language,"first installation persists explicit "+language+" despite opposite Windows UI culture");
                 SetupPreferences.SaveSelection(fresh,"Amber",true,false,language=="es-MX"?"en-US":"es-MX");
-                check(JsonNode.Parse(File.ReadAllText(fresh))!["UILanguage"]!.GetValue<string>()==language,"repair preserves the saved app language "+language+" instead of replacing it with installer language");
+                check(JsonNode.Parse(File.ReadAllText(fresh))!["UILanguage"]!.GetValue<string>()==language,"repair preserves the saved app language "+language+" when the panel language was not chosen");
+                string chosen=language=="es-MX"?"en-US":"es-MX";
+                SetupPreferences.SaveSelection(fresh,"Amber",true,false,chosen,languageChosen:true);
+                check(JsonNode.Parse(File.ReadAllText(fresh))!["UILanguage"]!.GetValue<string>()==chosen,"repair applies a language the user picked explicitly in the panel ("+chosen+")");
+                SetupPreferences.SaveSelection(fresh,"Amber",true,false,language,languageChosen:true);
             }
         }
         finally{System.Globalization.CultureInfo.CurrentUICulture=priorCulture;}

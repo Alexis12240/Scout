@@ -22,10 +22,19 @@ public partial class MainWindow
     readonly DispatcherTimer previewSelectionTimer=new(){Interval=TimeSpan.FromMilliseconds(100)};
     bool previewTimerReady;
     string? selectionCardSignature;
-    string SelectionCardSignature(ResultItem item)
+    // No disk access here: this runs on every selection change on the UI thread.
+    // A changed file reaches the card through its new index preview text.
+    string SelectionCardSignature(ResultItem item)=>PreviewSignature(item);
+    sealed record CardFileFacts(bool Exists,long Length,DateTime LastWriteLocal,long Stamp,string Extension);
+    static CardFileFacts ReadCardFacts(string path)
     {
-        var signature=PreviewSignature(item);
-        try{var file=new FileInfo(item.Hit.Path);return signature+"\n"+file.LastWriteTimeUtc.Ticks+"/"+file.Length;}catch{return signature;}
+        try
+        {
+            var info=new FileInfo(path);
+            if(info.Exists)return new(true,info.Length,info.LastWriteTime,info.LastWriteTimeUtc.Ticks,info.Extension);
+            return new(Directory.Exists(path),-1,default,-1,"");
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){return new(false,-1,default,-1,"");}
     }
     string PreviewSignature(ResultItem item)=>item.Hit.Path+"\n"+QueryBox.Text+"\n"+item.Hit.Preview;
     async Task ShowPreview()
@@ -78,6 +87,8 @@ public partial class MainWindow
         if(token.IsCancellationRequested||!ReferenceEquals(Results.SelectedItem,item))return;
         if(!allowed){HidePreviewCard();return;}
         Scout.Core.IndexedContentEvidence? evidence=null;
+        var facts=await Task.Run(()=>ReadCardFacts(item.Hit.Path),CancellationToken.None);
+        if(token.IsCancellationRequested||!ReferenceEquals(Results.SelectedItem,item))return;
         try{evidence=await Task.Run(()=>store.ContentEvidenceFor(item.Hit.Path,item.Hit.Preview),token);}
         catch(OperationCanceledException){return;}
         catch{ /* Missing metadata must not hide an otherwise eligible file. */ }
@@ -113,23 +124,23 @@ public partial class MainWindow
         }
         if(item.Hit.Kind==HitKinds.File)
         {
-            try{var info=new FileInfo(item.Hit.Path);Line($"{info.Extension.TrimStart('.').ToUpperInvariant()} · {FormatPreviewSize(info.Length)} · {info.LastWriteTime:g}",true);}
-            catch{ /* Optional metadata line: the file may vanish or deny access between search and preview. */ }
+            // Optional metadata line: the file may vanish or deny access between search and preview.
+            if(facts.Length>=0)Line($"{facts.Extension.TrimStart('.').ToUpperInvariant()} · {FormatPreviewSize(facts.Length)} · {facts.LastWriteLocal:g}",true);
             var preview=ResultText.Preview(item.Hit);Line(string.IsNullOrWhiteSpace(preview)?UiText.Get(UiStrings.ExpandReadFileContents):preview.Length>900?preview[..900]+"…":preview);
         }
         else Line(item.Hit.Kind,true);
         var buttons=new WrapPanel{Margin=new Thickness(0,18,0,0)};
         var expand=new Button{Content=item.Hit.Kind==HitKinds.File?UiText.Get(UiStrings.ExpandSpace):UiText.Get(UiStrings.Information),Margin=new Thickness(0,0,6,6)};expand.Click+=async(_,_)=>await ShowPreview();buttons.Children.Add(expand);
         var open=new Button{Content=UiText.Get(UiStrings.ActionOpen),Margin=new Thickness(0,0,6,6)};open.Click+=async(_,_)=>await ExecuteItem(item);buttons.Children.Add(open);
-        if(File.Exists(item.Hit.Path)||Directory.Exists(item.Hit.Path))
+        if(facts.Exists)
         {var location=new Button{Content=UiText.Get(UiStrings.ShowLocation),Margin=new Thickness(0,0,6,6)};location.Click+=(_,_)=>{try{Launcher.Reveal(item.Hit.Path);}catch(Exception ex){Notify(ex.Message);}};buttons.Children.Add(location);}
         panel.Children.Add(buttons);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         if(item.Hit.Kind!=HitKinds.File)return;
         try
         {
-            long stamp=File.GetLastWriteTimeUtc(item.Hit.Path).Ticks;
-            var bitmap=thumbnailPath==item.Hit.Path&&thumbnailStamp==stamp?thumbnailCache:await PreviewThumbnail.Load(item.Hit.Path,token);
+            long stamp=facts.Stamp;
+            var bitmap=thumbnailPath==item.Hit.Path&&thumbnailStamp==stamp?thumbnailCache:await LoadThumbnail(item.Hit.Path,token);
             if(!token.IsCancellationRequested&&bitmap is not null){thumbnailPath=item.Hit.Path;thumbnailStamp=stamp;thumbnailCache=bitmap;BindingOperations.ClearBinding(image,Image.SourceProperty);image.Source=bitmap;}
         }
         catch(OperationCanceledException){}catch{ /* The result card remains useful if its thumbnail cannot load. */ }
@@ -152,7 +163,9 @@ public partial class MainWindow
     }
     void ClosePreview()
     {
-        previewSelectionTimer.Stop();previewCardCancellation?.Cancel();previewOpen=false;if(preview?.IsHtml==true){preview.Dispose();preview=null;previewPath=previewSignature=null;}else preview?.PausePlayback();PreviewHost.Children.Clear();PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);Grid.SetColumn(PreviewHost,1);Grid.SetColumnSpan(PreviewHost,1);
+        // Always release the expanded view: keeping it paused retained the PDF
+        // document, decoded bitmaps and the media element after closing.
+        previewSelectionTimer.Stop();previewCardCancellation?.Cancel();previewOpen=false;preview?.Dispose();preview=null;previewPath=previewSignature=null;PreviewHost.Children.Clear();PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);Grid.SetColumn(PreviewHost,1);Grid.SetColumnSpan(PreviewHost,1);
         if(!webVisible)LauncherPanel.Visibility=Visibility.Visible;UpdateLauncherLayout();QueryBox.Focus();if(IsVisible&&!webVisible&&!internalPageOpen)RefreshSelectionPreview();
     }
 }
@@ -161,15 +174,8 @@ internal static class PreviewThumbnail
     internal static async Task<BitmapSource?> Load(string path,CancellationToken token)
     {
         var extension=Path.GetExtension(path).ToLowerInvariant();
-        if(extension==".pdf")
-        {
-            var file=await Windows.Storage.StorageFile.GetFileFromPathAsync(path).AsTask(token);var document=await Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file).AsTask(token);
-            if(document.PageCount==0)return null;
-            using var page=document.GetPage(0);using var stream=new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            double scale=360/Math.Max(page.Size.Width,page.Size.Height);
-            await page.RenderToStreamAsync(stream,new Windows.Data.Pdf.PdfPageRenderOptions{DestinationWidth=(uint)Math.Max(1,page.Size.Width*scale),DestinationHeight=(uint)Math.Max(1,page.Size.Height*scale)}).AsTask(token);
-            token.ThrowIfCancellationRequested();stream.Seek(0);using var bytes=stream.AsStreamForRead();var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=bytes;image.EndInit();image.Freeze();return image;
-        }
+        // PDFs are rendered out of process by MainWindow.LoadThumbnail.
+        if(extension==".pdf")return null;
         if(extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".ico"))return null;
         if(new FileInfo(path).Length>40*1024*1024)return null;
         return await Task.Run(()=>BoundedPreviewImage.Load(path,360,token).Bitmap,token);

@@ -13,7 +13,7 @@ public partial class MainWindow
         // Files: content checked for every cataloged name.
         panel.FileTitle.Text=UiText.Get(UiStrings.StatusTileFilesTitle);
         panel.FileRing.Fraction=fileNames>0?Ratio(fileReady,fileNames):-1;
-        panel.FileRing.IsDimmed=paused;
+        panel.FileRing.IsDimmed=paused;panel.FileRing.IsActive=!paused&&(indexingBusy||applyingFileChanges);
         panel.FileHeadline.Text=UiText.Get(
             fileNames<0?UiStrings.StatusTileChecking:
             indexingBusy?UiStrings.StatusTileReviewingChanges:
@@ -54,6 +54,7 @@ public partial class MainWindow
         // The model can only index text that has been read; say so instead of
         // showing a full ring that looks finished.
         if(settings.SemanticEnabled&&filePending>0)semanticLines.Add(UiText.Get(UiStrings.StatusTileFilesToRead,filePending));
+        panel.SemanticRing.IsActive=settings.SemanticEnabled&&semanticBusy&&!semanticPaused;
         panel.SemanticDetail.Text=string.Join("\n",semanticLines);
 
         // Media: PDF pages and audio/video timeline coverage.
@@ -78,6 +79,7 @@ public partial class MainWindow
             if(pages>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTilePdfPages,StatusRing.Percent(pages)));
             if(timeline>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileAudioVideo,StatusRing.Percent(timeline)));
         }
+        panel.MediaRing.IsActive=mediaProcessing&&!semanticPaused;
         panel.MediaDetail.Text=string.Join("\n",mediaLines);
 
         string device=semanticWorker?.DeviceDescription is {Length:>0} description?description:UiText.Get(UiStrings.NoActiveProcess);

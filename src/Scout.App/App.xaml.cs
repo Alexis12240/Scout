@@ -62,8 +62,12 @@ public partial class App : Application
             window.Loaded+=(_,_)=>{_=StartupReceipt.RecordAsync("window-loaded");};
             // Optional ordinary taskbar window for accessibility/desktop inspection.
             if(Array.IndexOf(e.Args,"--show-in-taskbar")>=0)window.ShowInTaskbar=true;
-            window.ShowActivated=Array.IndexOf(e.Args,"--background")<0;
-            MainWindow = window; window.Show();
+            bool background=Array.IndexOf(e.Args,"--background")>=0;
+            window.ShowActivated=!background;
+            MainWindow = window;
+            // A background start never shows a frame; the first activation shows it.
+            if(background){var started=window.StartHidden();_=StartupReceipt.RecordAsync("background-ready");started.Observe("background-start");}
+            else window.Show();
             RenderRecovery.ObserveAsync().Observe("render-recovery");
             exitWait=ThreadPool.RegisterWaitForSingleObject(exitRequest,(_,_)=>
             {

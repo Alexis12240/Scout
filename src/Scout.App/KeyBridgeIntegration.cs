@@ -21,7 +21,18 @@ public partial class MainWindow
     int keyBridgeRenewals,keyBridgePending,keyBridgeTaps,keyBridgeDispatchMs;
     bool KeyBridgeResponsive=>!keyBridgeSupportsHealth||DateTime.UtcNow-keyBridgeHeartbeat<=TimeSpan.FromSeconds(6);
     string KeyBridgeHealthReport=>!keyBridgeSupportsHealth?UiText.Get(UiStrings.ShortcutLegacyHelper):UiText.Get(UiStrings.ShortcutHealth,keyBridgeRenewals,keyBridgeTaps,keyBridgePending,keyBridgeDispatchMs);
-    Func<IntPtr,bool> keyBridgeMatchesPeer=handle=>ScoutKeyBridgeProtocol.Peer(handle,ScoutKeyBridgeProtocol.Executable);
+    // One identity cache for the session: the static Peer() opened the helper's
+    // process and queried its image path on every message and watch tick (about
+    // three times a second on the UI thread). A cache hit is IsWindow plus a
+    // zero-timeout wait on the retained process handle.
+    // One launcher window per process, so one cache; only the UI thread uses it.
+    static readonly ScoutKeyBridgeProtocol.PeerIdentityCache keyBridgePeerIdentity=new();
+    Func<IntPtr,bool> keyBridgeMatchesPeer=handle=>keyBridgePeerIdentity.Matches(handle,ScoutKeyBridgeProtocol.Executable);
+    // Ping/Ack handover: the local capture stays until the helper proves its own
+    // capture with a first heartbeat, so the Windows key never goes dead between
+    // StopLocalWindowsKey() and the helper's hook. A tap seen twice during that
+    // short overlap is collapsed.
+    bool keyBridgeHandoffPending;long keyBridgeLastToggle;
     DispatcherTimer? keyBridgeWatch;
     void PrepareKeyBridge()
     {
@@ -43,7 +54,11 @@ public partial class MainWindow
         keyBridgeTarget=new HwndSource(new HwndSourceParameters(ScoutKeyBridgeProtocol.TargetName){ParentWindow=new IntPtr(-3),WindowStyle=0});
         keyBridgeTarget.AddHook(KeyBridgeMessage);
         keyBridgeWatch=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(1)};
-        keyBridgeWatch.Tick+=(_,_)=>{if(keyBridgeActive&&(!keyBridgeMatchesPeer(keyBridgePeer)||!KeyBridgeResponsive))ApplyWindowsKey();};
+        keyBridgeWatch.Tick+=(_,_)=>
+        {
+            if(keyBridgeHandoffPending){if(DateTime.UtcNow-keyBridgeHeartbeat>TimeSpan.FromSeconds(3))AbandonKeyBridgeHandoff();return;}
+            if(keyBridgeActive&&(!keyBridgeMatchesPeer(keyBridgePeer)||!KeyBridgeResponsive))ApplyWindowsKey();
+        };
         keyBridgeWatch.Start();
     }
     IntPtr KeyBridgeMessage(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
@@ -60,9 +75,12 @@ public partial class MainWindow
         int operation=ScoutKeyBridgeProtocol.Operation(wParam),value=ScoutKeyBridgeProtocol.Value(wParam);
         if(operation==ScoutKeyBridgeProtocol.Ping)
         {
-            // The helper waits for this acknowledgment before installing its
-            // hook; therefore both captures are never active during handover.
-            StopLocalWindowsKey();keyBridgePeer=lParam;keyBridgeActive=true;keyBridgeProtocol=Math.Max(1,value);keyBridgeSupportsHealth=value>=2;keyBridgeDirectActivation=value>=3;keyBridgeForegroundGrant=null;keyBridgeActivationResult=null;keyBridgeHeartbeat=DateTime.UtcNow;
+            // The helper installs its hook only after this acknowledgment. A helper
+            // with health reports keeps the local capture alive until its first
+            // heartbeat proves the hook (see CompleteKeyBridgeHandoff); a legacy
+            // helper cannot prove it, so the local capture stops right away.
+            keyBridgePeer=lParam;keyBridgeActive=true;keyBridgeProtocol=Math.Max(1,value);keyBridgeSupportsHealth=value>=2;keyBridgeDirectActivation=value>=3;keyBridgeForegroundGrant=null;keyBridgeActivationResult=null;keyBridgeHeartbeat=DateTime.UtcNow;
+            keyBridgeHandoffPending=keyBridgeSupportsHealth&&windowsKey is not null;if(!keyBridgeHandoffPending)StopLocalWindowsKey();
             ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Ack),hwnd);
             if(keyBridgeDirectActivation&&source is not null)ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.ActivationTargetMessage,source.Handle,hwnd);
             if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-protected-ready");
@@ -71,18 +89,37 @@ public partial class MainWindow
         else if(keyBridgeActive&&keyBridgePeer==lParam)
         {
             if(operation==ScoutKeyBridgeProtocol.ChannelFailures)keyBridgeChannelFailures=value;
-            else if(operation==ScoutKeyBridgeProtocol.Heartbeat){keyBridgeHeartbeat=DateTime.UtcNow;keyBridgeRenewals=value;SaveKeyBridgeHealth();}
+            else if(operation==ScoutKeyBridgeProtocol.Heartbeat){keyBridgeHeartbeat=DateTime.UtcNow;keyBridgeRenewals=value;CompleteKeyBridgeHandoff();SaveKeyBridgeHealth();}
             else if(operation==ScoutKeyBridgeProtocol.Pending)keyBridgePending=value;
             else if(operation==ScoutKeyBridgeProtocol.ForegroundGrant)keyBridgeForegroundGrant=value!=0;
             else if(operation==ScoutKeyBridgeProtocol.ActivationResult)keyBridgeActivationResult=value;
             else if(operation==ScoutKeyBridgeProtocol.Tap||keyBridgeDirectActivation&&operation is ScoutKeyBridgeProtocol.TapShow or ScoutKeyBridgeProtocol.TapHide)
             {
+                // A delivered tap also proves the helper's capture.
+                bool overlap=keyBridgeHandoffPending;CompleteKeyBridgeHandoff();
+                if(overlap&&Environment.TickCount64-keyBridgeLastToggle<250)
+                {if(keyBridgeSupportsHealth)ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Delivered),hwnd);return new IntPtr(1);}
                 keyBridgeTaps++;if(keyBridgeSupportsHealth)keyBridgeDispatchMs=((Environment.TickCount&0xFFFFFF)-value)&0xFFFFFF;
                 ApplyShortcutRequest(true,operation==ScoutKeyBridgeProtocol.TapShow?true:operation==ScoutKeyBridgeProtocol.TapHide?false:null);
                 if(keyBridgeSupportsHealth)ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Delivered),hwnd);
             }
         }
         return new IntPtr(1);
+    }
+    void CompleteKeyBridgeHandoff()
+    {
+        if(!keyBridgeHandoffPending)return;
+        keyBridgeHandoffPending=false;StopLocalWindowsKey();
+        if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
+    }
+    // The helper acknowledged but never proved its capture: keep the local one
+    // and let it ping again.
+    void AbandonKeyBridgeHandoff()
+    {
+        keyBridgeHandoffPending=false;
+        if(keyBridgePeer!=IntPtr.Zero&&keyBridgeTarget is not null)
+            ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Stop),keyBridgeTarget.Handle);
+        keyBridgeActive=false;keyBridgeSupportsHealth=false;keyBridgeDirectActivation=false;keyBridgePeer=IntPtr.Zero;
     }
     void SaveKeyBridgeHealth()
     {
@@ -100,9 +137,9 @@ public partial class MainWindow
         keyBridgeWatch?.Stop();keyBridgeWatch=null;
         if(keyBridgePeer!=IntPtr.Zero&&keyBridgeTarget is not null)
             ScoutKeyBridgeProtocol.SendMessageTimeout(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Stop),keyBridgeTarget.Handle,2,150,out _);
-        keyBridgeActive=false;keyBridgeSupportsHealth=false;keyBridgeDirectActivation=false;keyBridgeActivationResult=null;keyBridgeForegroundGrant=null;keyBridgePeer=IntPtr.Zero;keyBridgeTarget?.Dispose();keyBridgeTarget=null;
+        keyBridgeHandoffPending=false;keyBridgeActive=false;keyBridgeSupportsHealth=false;keyBridgeDirectActivation=false;keyBridgeActivationResult=null;keyBridgeForegroundGrant=null;keyBridgePeer=IntPtr.Zero;keyBridgeTarget?.Dispose();keyBridgeTarget=null;
     }
-    void ToggleFromWindowsKey()=>ToggleFromShortcut(true);
+    void ToggleFromWindowsKey(){keyBridgeLastToggle=Environment.TickCount64;ToggleFromShortcut(true);}
     void ToggleFromShortcut(bool probe)=>ApplyShortcutRequest(probe,null);
     void ApplyShortcutRequest(bool probe,bool? requestedVisible)
     {
