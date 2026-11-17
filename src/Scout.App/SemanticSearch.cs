@@ -126,7 +126,7 @@ public partial class MainWindow
         if(jobs is not null)try{await PersistSemanticPause(jobs,paused);}
         catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotSavePause)+ex.Message;}
     }
-    IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled,Stopwatch.GetElapsedTime(searchInputTimestamp));
+    IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled,searchTiming.SinceInput(Stopwatch.GetTimestamp()));
     void UpdateSemanticResourceMode()=>semanticResources?.Transition(CaptureIndexActivity().Mode);
     async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false)
     {

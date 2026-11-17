@@ -34,9 +34,7 @@ public partial class MainWindow : Window
     ListCollectionView? visibleResultsView;
     readonly ResultRefreshScheduler resultRefresh=new();
     long previewCardBuilds,backdropApplications;
-    double? searchFirstMs,searchLocalFirstMs,searchCompleteMs;
-    long searchInputTimestamp;
-    UiString searchTimingScope=UiStrings.InternalQuery;
+    readonly SearchTiming searchTiming=new();
     StatusText indexPhase=UiStrings.SavedIndexAvailable;
     bool semanticResultsVisible;
     readonly System.Windows.Forms.NotifyIcon tray;
@@ -219,7 +217,7 @@ public partial class MainWindow : Window
     void Query_Changed(object sender,TextChangedEventArgs e)
     {if(Placeholder is null||internalPageOpen)return;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
     bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
-    void ScheduleSearch(){resultRefresh.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchInputTimestamp=System.Diagnostics.Stopwatch.GetTimestamp();InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
+    void ScheduleSearch(){resultRefresh.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchTiming.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
@@ -243,11 +241,8 @@ public partial class MainWindow : Window
         {
         semanticResultsVisible=false;semanticViewRefresh=null;refreshCurrentDocuments=null;
         searchSession=searchCoordinator.Begin();searchRevision=searchSession.Revision;var token=searchSession.Token;
-        var requested=System.Threading.Interlocked.Exchange(ref searchInputTimestamp,0L);
-        var debounceMs=requested>0?System.Diagnostics.Stopwatch.GetElapsedTime(requested).TotalMilliseconds:0;
-        observationDebounce=debounceMs;
-        searchTimingScope=requested>0?UiStrings.FromUIRequestIncluding:UiStrings.InternalQueryExcludingDebounce;
-        var watch=System.Diagnostics.Stopwatch.StartNew();searchFirstMs=searchLocalFirstMs=searchCompleteMs=null;
+        static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+        searchTiming.Begin(Now());observationDebounce=searchTiming.DebounceMs;
         var query=QueryBox.Text.Trim();var selectedMode=mode;
         if(!background&&query.Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         var queryPlan=SearchQuery.Parse(query);query=queryPlan.Text;
@@ -295,7 +290,7 @@ public partial class MainWindow : Window
                 try
                 {
                     // Apps and commands are usable before a disk/content query completes.
-                    if(!background&&!ExpandingCurrentResults&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))searchFirstMs=debounceMs+watch.Elapsed.TotalMilliseconds;
+                    if(!background&&!ExpandingCurrentResults&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))searchTiming.LauncherPublished(Now());
                     if(!await EnsureIndexReady())
                     {searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true));return;}
                     if(!searchSession.IsCurrent)return;
@@ -303,7 +298,7 @@ public partial class MainWindow : Window
                     {
                         hits.RemoveAll(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);
                         hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:ResultGroups.Documents)));
-                        if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))searchLocalFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;
+                        if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))searchTiming.LocalPublished(Now());
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
                     {
@@ -311,7 +306,7 @@ public partial class MainWindow : Window
                         {
                             if(exiting)return;
                             Documents(snapshot.Documents);PublishResults(hits,selectedMode,query);
-                            searchFirstMs??=debounceMs+watch.Elapsed.TotalMilliseconds;
+                            searchTiming.FirstPublished(Now());
                             if(snapshot.Semantic)semanticResultsVisible=true;
                         });
                         if(Dispatcher.CheckAccess())Apply();else Dispatcher.BeginInvoke(new Action(Apply));
@@ -337,7 +332,7 @@ public partial class MainWindow : Window
             if(!calculation.IsExpression&&selectedMode==SearchModes.All && query.Length>0)hits.Add(new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
-        searchCompleteMs=debounceMs+watch.Elapsed.TotalMilliseconds;searchFirstMs??=searchCompleteMs;
+        searchTiming.Completed(Now());
         observationCandidates=hits.Count(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
@@ -389,8 +384,9 @@ public partial class MainWindow : Window
         }
         EmptyState.Visibility=plan.NoLocal?Visibility.Visible:Visibility.Collapsed;
         EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
-        EmptyStateTitle.Text=UiText.Get(!indexReady&&startupError.Length>0?UiStrings.EmptyIndexUnavailable:complete?UiStrings.EmptyTitle:UiStrings.EmptySearching);
-        EmptyStateDetail.Text=UiText.Get(!indexReady?UiStrings.EmptyIndexHint:indexingBusy||mediaProcessing?UiStrings.EmptyPendingHint:UiStrings.EmptyScopeHint);
+        var empty=LauncherSurface.Empty(SurfaceState(),complete);
+        EmptyStateTitle.Text=UiText.Get(empty.Title);
+        EmptyStateDetail.Text=UiText.Get(empty.Detail);
         UpdateStatus();
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
@@ -411,11 +407,14 @@ public partial class MainWindow : Window
     {
         if(Status is null)return;UpdateProgressChip();
         Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Show()+"\n"+NtfsRuntimeSummary();
-        // Routine background work belongs in Estado; keep the search surface stable.
-        Status.Text=queryBusy ? UiText.Get(UiStrings.FooterSearching) : webVisible ? UiText.Get(UiStrings.FooterWeb) : paused ? UiText.Get(UiStrings.FooterPaused) : !indexReady ? UiText.Get(UiStrings.FooterPreparing) : UiText.Get(UiStrings.FooterCount,indexCount,windowsKey is not null||hotkeys.PrimaryAvailable ? PrimaryShortcut : UiText.Get(UiStrings.FooterShortcutBusy));
-        if(indexReady&&!indexingBusy&&!semanticBusy&&!queryBusy&&(ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted))
-            Status.Text+=" · "+UiText.Get(UiStrings.FooterNtfsPending);
+        var footer=LauncherSurface.Footer(SurfaceState());
+        Status.Text=footer.ShowsCount
+            ? UiText.Get(footer.Message,indexCount,windowsKey is not null||hotkeys.PrimaryAvailable ? PrimaryShortcut : UiText.Get(UiStrings.FooterShortcutBusy))
+            : UiText.Get(footer.Message);
+        if(footer.NtfsPending)Status.Text+=" · "+UiText.Get(UiStrings.FooterNtfsPending);
     }
+    LauncherSurfaceState SurfaceState()=>new(queryBusy,webVisible,paused,indexReady,indexingBusy,semanticBusy,mediaProcessing,
+        StartupFailed:startupError.Length>0,Ntfs:ntfsRuntime.Snapshot.State);
     void Notify(string message)
     {if(exiting)return;Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
     // Coalescing and priority against typing live in ResultRefreshScheduler; the window
