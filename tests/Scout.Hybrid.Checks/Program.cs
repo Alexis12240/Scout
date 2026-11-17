@@ -173,4 +173,27 @@ finally
     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(fixture,true);
 }
 ProjectRankingChecks.Run(Check);
+Check(Queries.ToFts("hola mundo") == "\"hola\"* AND \"mundo\"*", "Queries.ToFts preserves prefix FTS tokens");
+Check(Queries.ToContentFts("uno dos cuatro") == "\"uno\" AND \"dos\" AND \"cuatro\"*", "Queries.ToContentFts preserves >=4 prefix expansion rule");
+Check(Queries.ToHybridFts("alfa beta") == "(({name path} : (\"alfa\"*)) OR (body : (\"alfa\"*))) AND (({name path} : (\"beta\"*)) OR (body : (\"beta\"*)))", "Queries.ToHybridFts matches expected hybrid expression");
+Check(Queries.ToDocumentFts("de la") == "\"de\" AND \"la\"" && Queries.ToDocumentFts("de la casa") == "\"casa\"*", "Queries.ToDocumentFts drops stopwords only when meaningful tokens remain");
+Check(Queries.ToFts(string.Join(" ", Enumerable.Range(1, 20).Select(i => "w" + i)))!.Split(" AND ").Length == 16, "Queries.ToFts caps tokens at 16");
+Check(Queries.IsQuestion("¿Qué es Scout?") && !Queries.IsQuestion("Scout manual"), "Queries.IsQuestion normalizes accents and leading question marks");
+foreach (string filterOnly in new[]
+{
+    "tipo:pdf",
+    "fecha:ayer ext:docx",
+    "pdf de la semana pasada",
+    "archivos de este mes",
+    "documents modified today",
+    "web: inteligencia artificial",
+    "apps: vscode",
+    "15% de 200",
+    "100 km to miles"
+})
+{
+    Check(!HybridSearch.ShouldUseSemantic(filterOnly), "semantic gate skips filter-only, non-document target, and calculator queries: " + filterOnly);
+}
+Check(HybridSearch.ShouldUseSemantic("presupuesto pdf de la semana pasada"), "semantic gate stays enabled when meaningful text accompanies a natural filter");
+Check(HybridSearch.ShouldUseSemantic("\"tipo:pdf\""), "semantic gate preserves quoted filter-like tokens");
 Console.WriteLine($"{checks}/{checks} checks passed");

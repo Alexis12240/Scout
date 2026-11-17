@@ -29,4 +29,32 @@ Check(QuickCalculator.Evaluate("="+string.Concat(Enumerable.Repeat("1%",150))).S
 var localized=QuickCalculator.Evaluate("1.5+1");
 Check(localized.Format(CultureInfo.GetCultureInfo("es-MX"))=="2.5"&&localized.Format(CultureInfo.GetCultureInfo("es-ES"))=="2,5"&&localized.InvariantText=="2.5","display follows culture while clipboard identity stays invariant");
 Check(QuickCalculator.Evaluate("0.1+0.2").InvariantText=="0.3"&&QuickCalculator.Evaluate("=-0").InvariantText=="0","readable formatting avoids floating point noise and negative zero");
+foreach (var (expression, expected) in new (string, double)[]
+{
+    ("200 + 15%", 200.15),
+    ("15% de 200", 30),
+    ("15% of 200", 30),
+    ("200 + 15% de 200", 230),
+    ("(10+5)% of 200", 30),
+    ("12,5% de 80", 10),
+    ("100 km to miles", 100000.0 / 1609.344),
+    ("10 kg a lb", 10000.0 / 453.59237),
+    ("25 c to f", 77),
+    ("77 f a c", 25),
+    ("0 c to k", 273.15),
+    ("2,5 horas a minutos", 150),
+    ("1024 mib to gib", 1),
+    ("2 gb in mb", 2000),
+    ("90 km/h to m/s", 25)
+})
+{
+    Value(expression, expected);
+}
+foreach (string nonExpr in new[] { "15% de descuento", "50% of budget", "10 km to kg", "10 km", "10 km report" })
+{
+    Check(QuickCalculator.Evaluate(nonExpr).Status == QuickCalculationStatus.NotExpression, "ordinary text with units or percent phrase stays NotExpression: " + nonExpr);
+}
+Check(QuickCalculator.Evaluate("=15% of").Status == QuickCalculationStatus.Incomplete, "unfinished explicit percent-of remains incomplete");
+Check(QuickCalculator.Evaluate("-300 c to k").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("-300 c to k").ErrorCode == QuickCalculationError.Domain, "sub-absolute-zero conversion fails with Domain error");
+Check(QuickCalculator.Evaluate("=10 km to kg").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("=10 km to kg").ErrorCode == QuickCalculationError.Domain, "explicit incompatible unit conversion fails with Domain error");
 Console.WriteLine($"{checks} calculator checks passed; arithmetic only, no script engine or external process.");

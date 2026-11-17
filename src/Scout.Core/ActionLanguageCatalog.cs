@@ -4,34 +4,44 @@ using System.Text.RegularExpressions;
 namespace Scout.Core;
 
 /// <summary>Stable action IDs and editable language data, independent of Windows' UI language.</summary>
-public static class ActionLanguageCatalog
+public static partial class ActionLanguageCatalog
 {
-    static readonly Dictionary<string,Dictionary<string,string>> entries=Load();
-    static Dictionary<string,Dictionary<string,string>> Load()
+    static readonly Dictionary<string, Dictionary<string, string>> entries = Load();
+
+    static Dictionary<string, Dictionary<string, string>> Load()
     {
-        using var stream=typeof(ActionLanguageCatalog).Assembly.GetManifestResourceStream("Scout.Core.ActionLanguages.json")!;
-        return JsonSerializer.Deserialize<Dictionary<string,Dictionary<string,string>>>(stream)!;
+        using var stream = typeof(ActionLanguageCatalog).Assembly.GetManifestResourceStream("Scout.Core.ActionLanguages.json")!;
+        return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(stream)!;
     }
-    public static string Aliases(string id)=>entries.TryGetValue(id,out var languages)?string.Join(' ',languages.Values):"";
-    static readonly HashSet<string> invocation=new(("configuracion configuraciones ajustes ajuste configurar configuration configurations settings setting setup preferences preferencias opciones options " +
-        "abrir abre abrirme mostrar muestra ver cambiar de del la el las los a al en para por favor " +
-        "open show change configure the of for please " +
+
+    public static string Aliases(string id) =>
+        entries.TryGetValue(id, out var languages) ? string.Join(' ', languages.Values) : "";
+
+    static readonly HashSet<string> invocation = new(
+        ("configuracion configuraciones ajustes ajuste configurar configuration configurations settings setting setup preferences preferencias opciones options " +
+        "abrir abre abrirme abreme mostrar muestra muestrame ver cambiar de del la el las los a al en para por favor ejecutar ejecuta lanzar lanza " +
+        "open show change configure the of for please launch run " +
         "parametres reglage reglages configuration ouvrir afficher du des le les " +
         "einstellungen einstellung offnen anzeigen von der die das " +
         "configuracao configuracoes definicoes abrir mostrar da do dos das " +
-        "impostazioni impostazione aprire mostra delle della di").Split(' ',StringSplitOptions.RemoveEmptyEntries));
-    static readonly Regex WordRegex = new(@"[\p{L}\p{N}]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    static readonly HashSet<string> openInvocation = new(
-        ("abrir abre abrirme mostrar muestra open show por favor please").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+        "impostazioni impostazione aprire mostra delle della di").Split(' ', StringSplitOptions.RemoveEmptyEntries),
         StringComparer.Ordinal);
 
-    static bool IsNegationWord(string word) => word is "no" or "not" or "ne" or "nicht" or "nao" or "non";
+    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
+
+    static readonly HashSet<string> openInvocation = new(
+        ("abrir abre abrirme abreme mostrar muestra muestrame ejecutar ejecuta lanzar lanza open show launch run por favor please").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+        StringComparer.Ordinal);
+
+    static bool IsNegationWord(string word) =>
+        word is "no" or "not" or "ne" or "nicht" or "nao" or "non";
 
     static List<string> ExtractWords(string query)
     {
         string normalized = Ranking.Normalize(query);
         var words = new List<string>();
-        foreach (var match in WordRegex.EnumerateMatches(normalized.AsSpan()))
+        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
         {
             words.Add(normalized.Substring(match.Index, match.Length));
         }

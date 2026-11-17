@@ -6,8 +6,26 @@ namespace Scout.Core;
 
 /// <summary>Locale-independent search contract. Aliases are syntax, never encoder input.
 /// Unknown prefixes and quoted tokens remain literal; multiple filters intersect.</summary>
-public sealed record SearchQuery(string Text, IReadOnlyList<SearchFilter> Filters)
+public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter> Filters)
 {
+    const int MaxQueryLength = 16_384;
+    const int MaxRelativeDays = 3_650;
+
+    [GeneratedRegex("(?:[^\\s\"]|\"[^\"]*\")+", RegexOptions.CultureInvariant)]
+    private static partial Regex TokenRegex();
+
+    [GeneratedRegex(@"^\.?[a-zA-Z0-9]{1,12}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ExtensionTypeRegex();
+
+    [GeneratedRegex(@"^(?<amount>\d+(?:[.,]\d+)?)\s*(?<unit>B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex SizeRegex();
+
+    [GeneratedRegex(@"^(?:(?:los-)?ultim(?:o|os)-(\d+)-dias?|(?:the-)?(?:last|past)-(\d+)-days?)$", RegexOptions.CultureInvariant)]
+    private static partial Regex LastDaysStructuredRegex();
+
+    [GeneratedRegex(@"^(?:hace-(\d+)-dias?|(\d+)-days?-ago)$", RegexOptions.CultureInvariant)]
+    private static partial Regex DaysAgoStructuredRegex();
+
     static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["after"] = "after",
@@ -74,6 +92,7 @@ public sealed record SearchQuery(string Text, IReadOnlyList<SearchFilter> Filter
         ["fichier"] = "files",
         ["datei"] = "files"
     };
+
     static readonly Dictionary<string, string[]> Types = new(StringComparer.OrdinalIgnoreCase)
     {
         ["code"] = [".cs", ".rs", ".cpp", ".c", ".h", ".hpp", ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".go", ".swift", ".ps1", ".sh", ".sql", ".ipynb", ".html", ".css", ".xaml", ".vue", ".svelte", ".rb", ".php", ".m", ".ino"],
@@ -84,145 +103,954 @@ public sealed record SearchQuery(string Text, IReadOnlyList<SearchFilter> Filter
         ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xlsx", ".pptx"],
         ["pdf"] = [".pdf"]
     };
+
+    static readonly Dictionary<string, string> NaturalTypeNouns = new(StringComparer.Ordinal)
+    {
+        ["pdf"] = "pdf",
+        ["pdfs"] = "pdf",
+        ["documento"] = "document",
+        ["documentos"] = "document",
+        ["doc"] = "document",
+        ["docs"] = "document",
+        ["document"] = "document",
+        ["documents"] = "document",
+        ["imagen"] = "image",
+        ["imagenes"] = "image",
+        ["foto"] = "image",
+        ["fotos"] = "image",
+        ["image"] = "image",
+        ["images"] = "image",
+        ["photo"] = "image",
+        ["photos"] = "image",
+        ["picture"] = "image",
+        ["pictures"] = "image",
+        ["img"] = "image",
+        ["codigo"] = "code",
+        ["code"] = "code",
+        ["audio"] = "audio",
+        ["audios"] = "audio",
+        ["sonido"] = "audio",
+        ["sonidos"] = "audio",
+        ["musica"] = "audio",
+        ["sound"] = "audio",
+        ["video"] = "video",
+        ["videos"] = "video",
+        ["texto"] = "text",
+        ["textos"] = "text",
+        ["text"] = "text"
+    };
+
+    static readonly HashSet<string> NaturalScopeNouns = new(StringComparer.Ordinal)
+    {
+        "archivo",
+        "archivos",
+        "fichero",
+        "ficheros",
+        "file",
+        "files"
+    };
+
+    static readonly HashSet<string> NaturalModificationVerbs = new(StringComparer.Ordinal)
+    {
+        "modificado",
+        "modificada",
+        "modificados",
+        "modificadas",
+        "actualizado",
+        "actualizada",
+        "actualizados",
+        "actualizadas",
+        "creado",
+        "creada",
+        "creados",
+        "creadas",
+        "modified",
+        "updated",
+        "edited",
+        "changed"
+    };
+
+    static readonly HashSet<string> ExactConnectors = new(StringComparer.Ordinal)
+    {
+        "de",
+        "del",
+        "en",
+        "el",
+        "la",
+        "los",
+        "from",
+        "of",
+        "in",
+        "on",
+        "during",
+        "within"
+    };
+
+    readonly record struct QueryToken(string Raw, string Normalized, bool Quoted);
+
+    readonly record struct DateWindow(long StartTicks, long EndTicks);
+
+    enum DateRelation
+    {
+        Exact,
+        Since,
+        After,
+        Before
+    }
+
     public bool HasFilters => Filters.Count != 0;
-    public bool HasMetadataFilters => Filters.Any(f=>IsMetadataFilter(f.Kind));
-    static bool IsMetadataFilter(string kind)=>kind is "modified-from" or "modified-before" or "size-eq" or "size-min" or "size-max" or "size-above" or "size-below";
+
+    public bool HasMetadataFilters => Filters.Any(f => IsMetadataFilter(f.Kind));
+
+    static bool IsMetadataFilter(string kind) =>
+        kind is "modified-from" or "modified-before" or "size-eq" or "size-min" or "size-max" or "size-above" or "size-below";
+
     public string? Target => Filters.LastOrDefault(f => f.Kind == "target")?.Value;
+
     public bool CodeOnly => Filters.Any(f => f.Kind == "type" && f.Value == "code");
-    public static bool IsCode(string path) => Types["code"].Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
-    public static SearchQuery Parse(string input)
+
+    public static bool IsCode(string path) =>
+        Types["code"].Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    public static SearchQuery Parse(string input) =>
+        Parse(input, DateOnly.FromDateTime(DateTime.UtcNow));
+
+    /// <summary>Parses structured filters and unambiguous Spotlight-style natural queries against a fixed UTC calendar day.</summary>
+    public static SearchQuery Parse(string input, DateOnly todayUtc)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length > 16_384) throw new ArgumentException("Consulta demasiado larga.", nameof(input));
-        var filters = new List<SearchFilter>(); var text = new StringBuilder();
-        // Quoted values may contain spaces. A fully quoted token is always literal.
-        foreach (Match match in Regex.Matches(input, "(?:[^\\s\"]|\"[^\"]*\")+", RegexOptions.CultureInvariant))
+        if (input.Length > MaxQueryLength)
         {
-            string token = match.Value; int colon = token.IndexOf(':');
+            throw new ArgumentException("Consulta demasiado larga.", nameof(input));
+        }
+
+        var filters = new List<SearchFilter>();
+        var remaining = new List<QueryToken>();
+
+        // Quoted values may contain spaces. A fully quoted token is always literal.
+        foreach (var match in TokenRegex().EnumerateMatches(input.AsSpan()))
+        {
+            string token = input.Substring(match.Index, match.Length);
+            int colon = token.IndexOf(':');
             if (!token.StartsWith('"') && colon > 1 && Aliases.TryGetValue(token[..colon], out var kind))
             {
-                string value = token[(colon + 1)..].Trim('"');
-                if(kind is "after" or "before" or "modified" or "size" or "minsize" or "maxsize")
+                string rawValue = token[(colon + 1)..];
+                if (kind is "after" or "before" or "modified" or "size" or "minsize" or "maxsize")
                 {
-                    if(TryMetadata(kind,value,out var parsed)){filters.AddRange(parsed);continue;}
-                    // Invalid structured values stay literal. They never silently
-                    // become a different filter or disappear from encoder text.
+                    if (!rawValue.Contains('"') && TryMetadata(kind, rawValue, todayUtc, out var parsed))
+                    {
+                        filters.AddRange(parsed);
+                        continue;
+                    }
+                    // Quoted or invalid structured metadata values stay literal. They never
+                    // silently become a different filter or disappear from encoder text.
                 }
                 else if (kind is "type" or "ext" or "in")
                 {
+                    string value = rawValue.Trim('"');
                     if (value.Length > 0)
                     {
-                        if (kind == "type") value = CanonicalType(value);
-                        if (kind != "type" || Types.ContainsKey(value) || Regex.IsMatch(value, @"^\.?[a-zA-Z0-9]{1,12}$"))
-                        { filters.Add(new(kind, value)); continue; }
+                        if (kind == "type")
+                        {
+                            value = CanonicalType(value);
+                        }
+                        if (kind != "type" || Types.ContainsKey(value) || ExtensionTypeRegex().IsMatch(value))
+                        {
+                            filters.Add(new(kind, value));
+                            continue;
+                        }
                     }
                 }
                 else
                 {
+                    string value = rawValue.Trim('"');
                     filters.Add(new(kind is "apps" or "system" or "web" or "files" ? "target" : "type", kind));
-                    if (value.Length > 0) { if (text.Length > 0) text.Append(' '); text.Append(value); }
+                    if (value.Length > 0)
+                    {
+                        bool valueQuoted = rawValue.Contains('"');
+                        remaining.Add(new(value, valueQuoted ? "" : Ranking.Normalize(value), valueQuoted));
+                    }
                     continue;
                 }
             }
-            if (text.Length > 0) text.Append(' '); text.Append(token);
+
+            bool quoted = token.Contains('"');
+            remaining.Add(new(token, quoted ? "" : Ranking.Normalize(token), quoted));
         }
+
+        var text = new StringBuilder();
+        int index = 0;
+        while (index < remaining.Count)
+        {
+            var token = remaining[index];
+            if (!token.Quoted && TryConsumeNaturalClause(remaining, index, todayUtc, out int consumed, out var naturalFilters))
+            {
+                filters.AddRange(naturalFilters);
+                index += consumed;
+                continue;
+            }
+
+            if (text.Length > 0)
+            {
+                text.Append(' ');
+            }
+            text.Append(token.Raw);
+            index++;
+        }
+
         return new(text.ToString().Trim(), filters.AsReadOnly());
     }
+
     // Calendar dates describe UTC days, independent of machine locale/time zone.
-    // after/before exclude the given day; modified/date alone select that day.
+    // after/before exclude the given day or range; modified/date alone select that day or range.
     // modified:>=YYYY-MM-DD includes its start, <= includes the whole given day.
-    static bool TryMetadata(string kind,string value,out IReadOnlyList<SearchFilter> parsed)
+    static bool TryMetadata(string kind, string value, DateOnly todayUtc, out IReadOnlyList<SearchFilter> parsed)
     {
-        parsed=[];if(value.Length is <1 or >96)return false;
-        string operation="=";
-        foreach(string candidate in new[]{">=","<=",">","<","="})
-            if(value.StartsWith(candidate,StringComparison.Ordinal)){operation=candidate;value=value[candidate.Length..];break;}
-        if(kind is "after" or "before" or "modified")
+        parsed = [];
+        if (value.Length is < 1 or > 96)
         {
-            if(kind!="modified"&&operation!="=")return false;
-            if(!DateOnly.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date))return false;
-            long start=date.ToDateTime(TimeOnly.MinValue).Ticks,end=start+TimeSpan.TicksPerDay;
-            string Number(long ticks)=>ticks.ToString(CultureInfo.InvariantCulture);
-            parsed=kind switch
+            return false;
+        }
+
+        string operation = "=";
+        foreach (string candidate in new[] { ">=", "<=", ">", "<", "=" })
+        {
+            if (value.StartsWith(candidate, StringComparison.Ordinal))
             {
-                "after"=>[new("modified-from",Number(end))],
-                "before"=>[new("modified-before",Number(start))],
-                _=>operation switch
-                {
-                    ">="=>[new("modified-from",Number(start))],
-                    ">"=>[new("modified-from",Number(end))],
-                    "<="=>[new("modified-before",Number(end))],
-                    "<"=>[new("modified-before",Number(start))],
-                    _=>[new("modified-from",Number(start)),new("modified-before",Number(end))]
-                }
-            };
+                operation = candidate;
+                value = value[candidate.Length..];
+                break;
+            }
+        }
+
+        if (kind is "after" or "before" or "modified")
+        {
+            if (kind != "modified" && operation != "=")
+            {
+                return false;
+            }
+            if (!TryParseDateWindow(value, todayUtc, out var window))
+            {
+                return false;
+            }
+
+            parsed = BuildDateFilters(kind, operation, window);
             return true;
         }
-        if(kind!="size"&&operation!="=")return false;
-        var match=Regex.Match(value,@"^(?<amount>\d+(?:[.,]\d+)?)\s*(?<unit>B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
-        if(!match.Success||!decimal.TryParse(match.Groups["amount"].Value.Replace(',','.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out decimal amount))return false;
-        long multiplier=match.Groups["unit"].Value.ToUpperInvariant() switch
-        {"KB"=>1000L,"MB"=>1000000L,"GB"=>1000000000L,"TB"=>1000000000000L,"KIB"=>1024L,"MIB"=>1048576L,"GIB"=>1073741824L,"TIB"=>1099511627776L,_=>1L};
-        decimal bytes;try{bytes=amount*multiplier;}catch(OverflowException){return false;}
-        if(bytes>long.MaxValue||bytes!=decimal.Truncate(bytes))return false;
-        string filterKind=kind switch
-        {"minsize"=>"size-min","maxsize"=>"size-max",_=>operation switch{">="=>"size-min","<="=>"size-max",">"=>"size-above","<"=>"size-below",_=>"size-eq"}};
-        parsed=[new(filterKind,((long)bytes).ToString(CultureInfo.InvariantCulture))];return true;
+
+        if (kind != "size" && operation != "=")
+        {
+            return false;
+        }
+
+        var match = SizeRegex().Match(value);
+        if (!match.Success || !decimal.TryParse(match.Groups["amount"].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount))
+        {
+            return false;
+        }
+
+        long multiplier = match.Groups["unit"].Value.ToUpperInvariant() switch
+        {
+            "KB" => 1000L,
+            "MB" => 1000000L,
+            "GB" => 1000000000L,
+            "TB" => 1000000000000L,
+            "KIB" => 1024L,
+            "MIB" => 1048576L,
+            "GIB" => 1073741824L,
+            "TIB" => 1099511627776L,
+            _ => 1L
+        };
+
+        decimal bytes;
+        try
+        {
+            bytes = amount * multiplier;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+
+        if (bytes > long.MaxValue || bytes != decimal.Truncate(bytes))
+        {
+            return false;
+        }
+
+        string filterKind = kind switch
+        {
+            "minsize" => "size-min",
+            "maxsize" => "size-max",
+            _ => operation switch
+            {
+                ">=" => "size-min",
+                "<=" => "size-max",
+                ">" => "size-above",
+                "<" => "size-below",
+                _ => "size-eq"
+            }
+        };
+        parsed = [new(filterKind, ((long)bytes).ToString(CultureInfo.InvariantCulture))];
+        return true;
     }
+
+    static bool TryParseDateWindow(string value, DateOnly todayUtc, out DateWindow window)
+    {
+        window = default;
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            window = SingleDayWindow(date);
+            return true;
+        }
+
+        string key = Ranking.Normalize(value).Replace('_', '-');
+        if (key.Length == 0)
+        {
+            return false;
+        }
+
+        if (key is "hoy" or "today")
+        {
+            window = SingleDayWindow(todayUtc);
+            return true;
+        }
+        if (key is "ayer" or "yesterday")
+        {
+            return TrySingleDayOffset(todayUtc, -1, out window);
+        }
+        if (key is "anteayer" or "day-before-yesterday")
+        {
+            return TrySingleDayOffset(todayUtc, -2, out window);
+        }
+
+        var agoMatch = DaysAgoStructuredRegex().Match(key);
+        if (agoMatch.Success)
+        {
+            string digits = agoMatch.Groups[1].Success ? agoMatch.Groups[1].Value : agoMatch.Groups[2].Value;
+            return TryParsePositiveDays(digits, out int days) && TrySingleDayOffset(todayUtc, -days, out window);
+        }
+
+        var lastDaysMatch = LastDaysStructuredRegex().Match(key);
+        if (lastDaysMatch.Success)
+        {
+            string digits = lastDaysMatch.Groups[1].Success ? lastDaysMatch.Groups[1].Value : lastDaysMatch.Groups[2].Value;
+            return TryParsePositiveDays(digits, out int days) && TryLastDaysWindow(todayUtc, days, out window);
+        }
+
+        return TryNamedRangeWindow(key, todayUtc, out window);
+    }
+
+    static bool TryNamedRangeWindow(string key, DateOnly todayUtc, out DateWindow window)
+    {
+        window = default;
+        DateOnly weekStart = StartOfIsoWeek(todayUtc);
+        if (key is "esta-semana" or "this-week")
+        {
+            return TryRangeFromStart(weekStart, 7, out window);
+        }
+        if (key is "semana-pasada" or "la-semana-pasada" or "ultima-semana" or "la-ultima-semana" or "last-week" or "the-last-week" or "past-week" or "the-past-week")
+        {
+            return TryAddDays(weekStart, -7, out var lastWeekStart) && TryRangeFromDates(lastWeekStart, weekStart, out window);
+        }
+
+        var monthStart = new DateOnly(todayUtc.Year, todayUtc.Month, 1);
+        if (key is "este-mes" or "this-month")
+        {
+            return TryAddMonths(monthStart, 1, out var nextMonth) && TryRangeFromDates(monthStart, nextMonth, out window);
+        }
+        if (key is "mes-pasado" or "el-mes-pasado" or "ultimo-mes" or "el-ultimo-mes" or "last-month" or "the-last-month" or "past-month" or "the-past-month")
+        {
+            return TryAddMonths(monthStart, -1, out var lastMonthStart) && TryRangeFromDates(lastMonthStart, monthStart, out window);
+        }
+
+        var yearStart = new DateOnly(todayUtc.Year, 1, 1);
+        if (key is "este-ano" or "this-year")
+        {
+            return TryAddYears(yearStart, 1, out var nextYear) && TryRangeFromDates(yearStart, nextYear, out window);
+        }
+        if (key is "ano-pasado" or "el-ano-pasado" or "ultimo-ano" or "el-ultimo-ano" or "last-year" or "the-last-year" or "past-year" or "the-past-year")
+        {
+            return TryAddYears(yearStart, -1, out var lastYearStart) && TryRangeFromDates(lastYearStart, yearStart, out window);
+        }
+
+        return false;
+    }
+
+    static bool TryConsumeNaturalClause(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        DateOnly todayUtc,
+        out int consumed,
+        out IReadOnlyList<SearchFilter> filters)
+    {
+        consumed = 0;
+        filters = [];
+
+        if (TryMatchTypeOrScope(tokens, index, out int typeConsumed, out var primaryFilter))
+        {
+            int afterType = index + typeConsumed;
+            if (TryMatchConnectorAndDate(tokens, afterType, todayUtc, allowBareNaturalDate: true, out int dateConsumed, out var dateFilters))
+            {
+                var combined = new List<SearchFilter>(1 + dateFilters.Count) { primaryFilter };
+                combined.AddRange(dateFilters);
+                consumed = typeConsumed + dateConsumed;
+                filters = combined;
+                return true;
+            }
+        }
+
+        // Allow explicit modification verbs without a type/scope noun (e.g. "presupuesto modificado ayer"),
+        // while keeping ambiguous "<title> de ayer" phrases literal.
+        if (NaturalModificationVerbs.Contains(tokens[index].Normalized)
+            && TryMatchConnectorAndDate(tokens, index, todayUtc, allowBareNaturalDate: false, out int modDateConsumed, out var modDateFilters))
+        {
+            consumed = modDateConsumed;
+            filters = modDateFilters;
+            return true;
+        }
+
+        return false;
+    }
+
+    static bool TryMatchTypeOrScope(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        out int consumed,
+        out SearchFilter filter)
+    {
+        consumed = 0;
+        filter = default!;
+        var first = tokens[index];
+        if (first.Quoted)
+        {
+            return false;
+        }
+
+        // "<scope> <type>" (e.g. "archivos pdf", "files pdf") or "<scope> de <type>" (e.g. "archivos de codigo")
+        if (NaturalScopeNouns.Contains(first.Normalized))
+        {
+            if (index + 1 < tokens.Count && !tokens[index + 1].Quoted && NaturalTypeNouns.TryGetValue(tokens[index + 1].Normalized, out var directType))
+            {
+                consumed = 2;
+                filter = new("type", directType);
+                return true;
+            }
+            if (index + 2 < tokens.Count
+                && !tokens[index + 1].Quoted
+                && tokens[index + 1].Normalized is "de" or "of"
+                && !tokens[index + 2].Quoted
+                && NaturalTypeNouns.TryGetValue(tokens[index + 2].Normalized, out var prepType))
+            {
+                consumed = 3;
+                filter = new("type", prepType);
+                return true;
+            }
+
+            consumed = 1;
+            filter = new("target", "files");
+            return true;
+        }
+
+        if (NaturalTypeNouns.TryGetValue(first.Normalized, out var typeName))
+        {
+            if (index + 1 < tokens.Count && !tokens[index + 1].Quoted && NaturalScopeNouns.Contains(tokens[index + 1].Normalized))
+            {
+                consumed = 2;
+            }
+            else
+            {
+                consumed = 1;
+            }
+            filter = new("type", typeName);
+            return true;
+        }
+
+        if (first.Normalized == "source"
+            && index + 1 < tokens.Count
+            && !tokens[index + 1].Quoted
+            && tokens[index + 1].Normalized == "code")
+        {
+            consumed = index + 2 < tokens.Count && !tokens[index + 2].Quoted && NaturalScopeNouns.Contains(tokens[index + 2].Normalized)
+                ? 3
+                : 2;
+            filter = new("type", "code");
+            return true;
+        }
+
+        return false;
+    }
+
+    static bool TryMatchConnectorAndDate(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        DateOnly todayUtc,
+        bool allowBareNaturalDate,
+        out int consumed,
+        out IReadOnlyList<SearchFilter> filters)
+    {
+        consumed = 0;
+        filters = [];
+        if (index >= tokens.Count || tokens[index].Quoted)
+        {
+            return false;
+        }
+
+        int cursor = index;
+        bool hasConnector = false;
+        var relation = DateRelation.Exact;
+
+        if (NaturalModificationVerbs.Contains(tokens[cursor].Normalized))
+        {
+            hasConnector = true;
+            cursor++;
+        }
+
+        if (cursor < tokens.Count && !tokens[cursor].Quoted)
+        {
+            string word = tokens[cursor].Normalized;
+            if (word is "desde" or "since")
+            {
+                relation = DateRelation.Since;
+                hasConnector = true;
+                cursor++;
+            }
+            else if (word is "despues" or "after")
+            {
+                relation = DateRelation.After;
+                hasConnector = true;
+                cursor++;
+                if (word == "despues" && cursor < tokens.Count && !tokens[cursor].Quoted && tokens[cursor].Normalized == "de")
+                {
+                    cursor++;
+                }
+            }
+            else if (word is "antes" or "before")
+            {
+                // Keep "antes de ayer" intact when it is the date phrase itself after a connector (e.g. "pdf de antes de ayer").
+                bool dayBeforeYesterday = word == "antes"
+                    && cursor + 2 < tokens.Count
+                    && !tokens[cursor + 1].Quoted
+                    && tokens[cursor + 1].Normalized == "de"
+                    && !tokens[cursor + 2].Quoted
+                    && tokens[cursor + 2].Normalized == "ayer"
+                    && hasConnector;
+
+                if (!dayBeforeYesterday)
+                {
+                    relation = DateRelation.Before;
+                    hasConnector = true;
+                    cursor++;
+                    if (word == "antes" && cursor < tokens.Count && !tokens[cursor].Quoted && tokens[cursor].Normalized == "de")
+                    {
+                        cursor++;
+                    }
+                }
+            }
+            else if (ExactConnectors.Contains(word))
+            {
+                // Preserve "la semana pasada" / "los ultimos 7 dias" / "el mes pasado" when bare natural dates are allowed.
+                bool startsArticulatedDate = word is "el" or "la" or "los";
+                if (!startsArticulatedDate)
+                {
+                    hasConnector = true;
+                    cursor++;
+                }
+            }
+        }
+
+        if (!hasConnector && !allowBareNaturalDate)
+        {
+            return false;
+        }
+
+        if (!TryMatchNaturalDatePhrase(tokens, cursor, todayUtc, allowIsoDate: hasConnector, out int dateTokens, out var window))
+        {
+            return false;
+        }
+
+        filters = BuildNaturalDateFilters(relation, window);
+        consumed = (cursor - index) + dateTokens;
+        return true;
+    }
+
+    static bool TryMatchNaturalDatePhrase(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        DateOnly todayUtc,
+        bool allowIsoDate,
+        out int consumed,
+        out DateWindow window)
+    {
+        consumed = 0;
+        window = default;
+        if (index >= tokens.Count || tokens[index].Quoted)
+        {
+            return false;
+        }
+
+        string w0 = tokens[index].Normalized;
+        if (allowIsoDate && DateOnly.TryParseExact(tokens[index].Raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var isoDate))
+        {
+            consumed = 1;
+            window = SingleDayWindow(isoDate);
+            return true;
+        }
+
+        if (w0 is "hoy" or "today")
+        {
+            consumed = 1;
+            window = SingleDayWindow(todayUtc);
+            return true;
+        }
+        if (w0 is "ayer" or "yesterday")
+        {
+            consumed = 1;
+            return TrySingleDayOffset(todayUtc, -1, out window);
+        }
+        if (w0 == "anteayer")
+        {
+            consumed = 1;
+            return TrySingleDayOffset(todayUtc, -2, out window);
+        }
+
+        if (HasWords(tokens, index, "antes", "de", "ayer") || HasWords(tokens, index, "day", "before", "yesterday"))
+        {
+            consumed = 3;
+            return TrySingleDayOffset(todayUtc, -2, out window);
+        }
+
+        if (HasWords(tokens, index, "esta", "semana") || HasWords(tokens, index, "this", "week"))
+        {
+            consumed = 2;
+            return TryNamedRangeWindow("this-week", todayUtc, out window);
+        }
+        if (HasWords(tokens, index, "este", "mes") || HasWords(tokens, index, "this", "month"))
+        {
+            consumed = 2;
+            return TryNamedRangeWindow("this-month", todayUtc, out window);
+        }
+        if (HasWords(tokens, index, "este", "ano") || HasWords(tokens, index, "this", "year"))
+        {
+            consumed = 2;
+            return TryNamedRangeWindow("this-year", todayUtc, out window);
+        }
+
+        int articleOffset = w0 is "la" or "el" or "the" ? 1 : 0;
+        if (articleOffset == 1 && index + 1 < tokens.Count && tokens[index + 1].Quoted)
+        {
+            return false;
+        }
+
+        if (HasWords(tokens, index + articleOffset, "semana", "pasada")
+            || HasWords(tokens, index + articleOffset, "ultima", "semana")
+            || HasWords(tokens, index + articleOffset, "last", "week")
+            || HasWords(tokens, index + articleOffset, "past", "week"))
+        {
+            consumed = articleOffset + 2;
+            return TryNamedRangeWindow("last-week", todayUtc, out window);
+        }
+
+        if (HasWords(tokens, index + articleOffset, "mes", "pasado")
+            || HasWords(tokens, index + articleOffset, "ultimo", "mes")
+            || HasWords(tokens, index + articleOffset, "last", "month")
+            || HasWords(tokens, index + articleOffset, "past", "month"))
+        {
+            consumed = articleOffset + 2;
+            return TryNamedRangeWindow("last-month", todayUtc, out window);
+        }
+
+        if (HasWords(tokens, index + articleOffset, "ano", "pasado")
+            || HasWords(tokens, index + articleOffset, "ultimo", "ano")
+            || HasWords(tokens, index + articleOffset, "last", "year")
+            || HasWords(tokens, index + articleOffset, "past", "year"))
+        {
+            consumed = articleOffset + 2;
+            return TryNamedRangeWindow("last-year", todayUtc, out window);
+        }
+
+        // "(los) ultimos N dias" / "(the) last N days" / "(the) past N days"
+        int listArticle = w0 is "los" or "the" ? 1 : 0;
+        if (index + listArticle + 2 < tokens.Count
+            && !tokens[index + listArticle].Quoted
+            && !tokens[index + listArticle + 1].Quoted
+            && !tokens[index + listArticle + 2].Quoted)
+        {
+            string marker = tokens[index + listArticle].Normalized;
+            string countText = tokens[index + listArticle + 1].Normalized;
+            string unit = tokens[index + listArticle + 2].Normalized;
+            if (marker is "ultimos" or "ultimo" or "last" or "past"
+                && unit is "dias" or "dia" or "days" or "day"
+                && TryParsePositiveDays(countText, out int days)
+                && TryLastDaysWindow(todayUtc, days, out window))
+            {
+                consumed = listArticle + 3;
+                return true;
+            }
+        }
+
+        // "hace N dias" / "N days ago"
+        if (index + 2 < tokens.Count && !tokens[index + 1].Quoted && !tokens[index + 2].Quoted)
+        {
+            string w1 = tokens[index + 1].Normalized;
+            string w2 = tokens[index + 2].Normalized;
+            if (w0 == "hace" && w2 is "dias" or "dia" && TryParsePositiveDays(w1, out int esDays))
+            {
+                consumed = 3;
+                return TrySingleDayOffset(todayUtc, -esDays, out window);
+            }
+            if (w1 is "days" or "day" && w2 == "ago" && TryParsePositiveDays(w0, out int enDays))
+            {
+                consumed = 3;
+                return TrySingleDayOffset(todayUtc, -enDays, out window);
+            }
+        }
+
+        return false;
+    }
+
+    static bool HasWords(IReadOnlyList<QueryToken> tokens, int start, string first, string second) =>
+        start + 1 < tokens.Count
+        && !tokens[start].Quoted
+        && !tokens[start + 1].Quoted
+        && tokens[start].Normalized == first
+        && tokens[start + 1].Normalized == second;
+
+    static bool HasWords(IReadOnlyList<QueryToken> tokens, int start, string first, string second, string third) =>
+        start + 2 < tokens.Count
+        && !tokens[start].Quoted
+        && !tokens[start + 1].Quoted
+        && !tokens[start + 2].Quoted
+        && tokens[start].Normalized == first
+        && tokens[start + 1].Normalized == second
+        && tokens[start + 2].Normalized == third;
+
+    static bool TryParsePositiveDays(string text, out int days) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out days) && days is >= 1 and <= MaxRelativeDays;
+
+    static DateOnly StartOfIsoWeek(DateOnly date)
+    {
+        int offset = ((int)date.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
+        return date.AddDays(-offset);
+    }
+
+    static DateWindow SingleDayWindow(DateOnly date)
+    {
+        long start = date.ToDateTime(TimeOnly.MinValue).Ticks;
+        return new(start, start + TimeSpan.TicksPerDay);
+    }
+
+    static bool TrySingleDayOffset(DateOnly anchor, int offsetDays, out DateWindow window)
+    {
+        if (!TryAddDays(anchor, offsetDays, out var target))
+        {
+            window = default;
+            return false;
+        }
+        window = SingleDayWindow(target);
+        return true;
+    }
+
+    static bool TryLastDaysWindow(DateOnly todayUtc, int days, out DateWindow window)
+    {
+        if (!TryAddDays(todayUtc, -(days - 1), out var startDate))
+        {
+            window = default;
+            return false;
+        }
+        long startTicks = startDate.ToDateTime(TimeOnly.MinValue).Ticks;
+        long endTicks = todayUtc.ToDateTime(TimeOnly.MinValue).Ticks + TimeSpan.TicksPerDay;
+        window = new(startTicks, endTicks);
+        return true;
+    }
+
+    static bool TryRangeFromStart(DateOnly startDate, int spanDays, out DateWindow window)
+    {
+        if (!TryAddDays(startDate, spanDays - 1, out var lastDay))
+        {
+            window = default;
+            return false;
+        }
+        long startTicks = startDate.ToDateTime(TimeOnly.MinValue).Ticks;
+        long endTicks = lastDay.ToDateTime(TimeOnly.MinValue).Ticks + TimeSpan.TicksPerDay;
+        window = new(startTicks, endTicks);
+        return true;
+    }
+
+    static bool TryRangeFromDates(DateOnly startInclusive, DateOnly endExclusive, out DateWindow window)
+    {
+        long startTicks = startInclusive.ToDateTime(TimeOnly.MinValue).Ticks;
+        long endTicks = endExclusive.ToDateTime(TimeOnly.MinValue).Ticks;
+        window = new(startTicks, endTicks);
+        return true;
+    }
+
+    static bool TryAddDays(DateOnly date, int deltaDays, out DateOnly result)
+    {
+        int dayNumber = date.DayNumber + deltaDays;
+        if (dayNumber < DateOnly.MinValue.DayNumber || dayNumber > DateOnly.MaxValue.DayNumber)
+        {
+            result = default;
+            return false;
+        }
+        result = DateOnly.FromDayNumber(dayNumber);
+        return true;
+    }
+
+    static bool TryAddMonths(DateOnly date, int deltaMonths, out DateOnly result)
+    {
+        try
+        {
+            result = date.AddMonths(deltaMonths);
+            return true;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            result = default;
+            return false;
+        }
+    }
+
+    static bool TryAddYears(DateOnly date, int deltaYears, out DateOnly result)
+    {
+        try
+        {
+            result = date.AddYears(deltaYears);
+            return true;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            result = default;
+            return false;
+        }
+    }
+
+    static IReadOnlyList<SearchFilter> BuildDateFilters(string kind, string operation, DateWindow window)
+    {
+        static string Number(long ticks) => ticks.ToString(CultureInfo.InvariantCulture);
+
+        return kind switch
+        {
+            "after" => [new("modified-from", Number(window.EndTicks))],
+            "before" => [new("modified-before", Number(window.StartTicks))],
+            _ => operation switch
+            {
+                ">=" => [new("modified-from", Number(window.StartTicks))],
+                ">" => [new("modified-from", Number(window.EndTicks))],
+                "<=" => [new("modified-before", Number(window.EndTicks))],
+                "<" => [new("modified-before", Number(window.StartTicks))],
+                _ => [new("modified-from", Number(window.StartTicks)), new("modified-before", Number(window.EndTicks))]
+            }
+        };
+    }
+
+    static IReadOnlyList<SearchFilter> BuildNaturalDateFilters(DateRelation relation, DateWindow window)
+    {
+        static string Number(long ticks) => ticks.ToString(CultureInfo.InvariantCulture);
+
+        return relation switch
+        {
+            DateRelation.Since => [new("modified-from", Number(window.StartTicks))],
+            DateRelation.After => [new("modified-from", Number(window.EndTicks))],
+            DateRelation.Before => [new("modified-before", Number(window.StartTicks))],
+            _ => [new("modified-from", Number(window.StartTicks)), new("modified-before", Number(window.EndTicks))]
+        };
+    }
+
     static string CanonicalType(string value)
     {
         value = value.ToLowerInvariant();
         return Aliases.TryGetValue(value, out var canonical) && Types.ContainsKey(canonical) ? canonical : value;
     }
+
     public bool Matches(string path)
     {
         foreach (var filter in Filters)
         {
-            if (filter.Kind == "target" || IsMetadataFilter(filter.Kind)) continue;
+            if (filter.Kind == "target" || IsMetadataFilter(filter.Kind))
+            {
+                continue;
+            }
             if (filter.Kind == "in")
             {
                 // Absolute roots use path boundaries; relative fragments use directory segments.
                 if (Path.IsPathFullyQualified(filter.Value))
-                { if (!ContentAccessPolicy.IsWithin(path, filter.Value)) return false; }
-                else if (!(Path.GetDirectoryName(path) ?? "").Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    .Contains(filter.Value, StringComparer.OrdinalIgnoreCase)) return false;
+                {
+                    if (!ContentAccessPolicy.IsWithin(path, filter.Value))
+                    {
+                        return false;
+                    }
+                }
+                else if (!(Path.GetDirectoryName(path) ?? "")
+                    .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Contains(filter.Value, StringComparer.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
             }
             else
             {
                 var extension = Path.GetExtension(path);
                 if (filter.Kind == "type" && Types.TryGetValue(filter.Value, out var extensions))
-                { if (!extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) return false; }
-                else if (!extension.Equals("." + filter.Value.TrimStart('.'), StringComparison.OrdinalIgnoreCase)) return false;
+                {
+                    if (!extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+                else if (!extension.Equals("." + filter.Value.TrimStart('.'), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
             }
         }
         return true;
     }
+
     /// <summary>Evaluate captured catalogue metadata, never open an original to
     /// decide a filter. Date stamps are DateTime UTC ticks, sizes are exact bytes.</summary>
-    public bool MatchesMetadata(long stampUtcTicks,long bytes)
+    public bool MatchesMetadata(long stampUtcTicks, long bytes)
     {
-        foreach(var filter in Filters)
+        foreach (var filter in Filters)
         {
-            if(!IsMetadataFilter(filter.Kind))continue;
-            if(!long.TryParse(filter.Value,NumberStyles.None,CultureInfo.InvariantCulture,out long bound))return false;
-            bool date=filter.Kind.StartsWith("modified-",StringComparison.Ordinal);
-            if(date&&(stampUtcTicks<DateTime.MinValue.Ticks||stampUtcTicks>DateTime.MaxValue.Ticks)||!date&&bytes<0)return false;
-            bool valid=filter.Kind switch
+            if (!IsMetadataFilter(filter.Kind))
             {
-                "modified-from"=>stampUtcTicks>=bound,
-                "modified-before"=>stampUtcTicks<bound,
-                "size-eq"=>bytes==bound,
-                "size-min"=>bytes>=bound,
-                "size-max"=>bytes<=bound,
-                "size-above"=>bytes>bound,
-                "size-below"=>bytes<bound,
-                _=>true
+                continue;
+            }
+            if (!long.TryParse(filter.Value, NumberStyles.None, CultureInfo.InvariantCulture, out long bound))
+            {
+                return false;
+            }
+
+            bool date = filter.Kind.StartsWith("modified-", StringComparison.Ordinal);
+            if (date && (stampUtcTicks < DateTime.MinValue.Ticks || stampUtcTicks > DateTime.MaxValue.Ticks) || !date && bytes < 0)
+            {
+                return false;
+            }
+
+            bool valid = filter.Kind switch
+            {
+                "modified-from" => stampUtcTicks >= bound,
+                "modified-before" => stampUtcTicks < bound,
+                "size-eq" => bytes == bound,
+                "size-min" => bytes >= bound,
+                "size-max" => bytes <= bound,
+                "size-above" => bytes > bound,
+                "size-below" => bytes < bound,
+                _ => true
             };
-            if(!valid)return false;
+            if (!valid)
+            {
+                return false;
+            }
         }
         return true;
     }
-    public bool Matches(string path,long stampUtcTicks,long bytes)=>Matches(path)&&MatchesMetadata(stampUtcTicks,bytes);
-    public bool Matches(IndexedDocument document)=>Matches(document.Path,document.Stamp,document.Bytes);
+
+    public bool Matches(string path, long stampUtcTicks, long bytes) =>
+        Matches(path) && MatchesMetadata(stampUtcTicks, bytes);
+
+    public bool Matches(IndexedDocument document) =>
+        Matches(document.Path, document.Stamp, document.Bytes);
 }
+
 public sealed record SearchFilter(string Kind, string Value);
