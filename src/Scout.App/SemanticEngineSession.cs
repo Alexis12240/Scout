@@ -23,10 +23,10 @@ internal interface ISemanticEngineAdapter : IDisposable
     Task<float[][]> Embed(string[] texts,string kind,CancellationToken token);
     Task<EmbeddingBatch> EmbedMedia(byte[] bytes,NativeMediaKind kind,CancellationToken token)=>throw new NotSupportedException("Multimodalidad requiere llama.cpp nativo.");
     string DeviceDescription {get;}
-    string Telemetry=>"Sin muestra";
-    string PowerDescription=>"Pendiente";
+    string Telemetry=>ScoutLocalization.Text(UiStrings.NoSample,ScoutLocalization.CurrentLanguage);
+    string PowerDescription=>ScoutLocalization.Text(UiStrings.EnginePowerPending,ScoutLocalization.CurrentLanguage);
     string LastDiagnostic=>"";
-    string PythonPath=>"No aplica al motor nativo";
+    string PythonPath=>ScoutLocalization.Text(UiStrings.EnginePythonNotApplicable,ScoutLocalization.CurrentLanguage);
     int? ProcessId=>null;
     long MemoryBytes=>0;
     double LastLoadMilliseconds=>0;

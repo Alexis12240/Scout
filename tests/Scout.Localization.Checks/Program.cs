@@ -3,9 +3,10 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 
 // Localization safety net. golden.tsv pins, for every supported language, the text each
-// string key, each translatable label and each command presentation resolves to. It was
-// generated once, before the localization rework, with --write-golden: never regenerate
-// it to make this suite pass. A difference means users would see different text.
+// string key and each command presentation resolves to, plus the historical label
+// resolutions (L rows, captured before the rework and kept as they are). A difference means
+// users would see different text. Regenerate with --write-golden only for an intended text
+// change, and review the resulting diff row by row: es-MX rows must never change.
 int checks=0;
 void Check(bool value,string name){if(!value)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 string[] languages={"es-MX","en-US"};
@@ -14,10 +15,9 @@ string goldenPath=Path.Combine(root,"tests","Scout.Localization.Checks","golden.
 
 if(args.Length>0&&args[0]=="--write-golden")
 {
-    var labels=new SortedSet<string>(StringComparer.Ordinal);
-    foreach(var key in Current.Keys())labels.Add(Current.Text(key,"es-MX"));
-    if(args.Length>1)foreach(var line in File.ReadAllLines(args[1],Encoding.UTF8))if(line.Length>0)labels.Add(Golden.Unescape(line));
-    File.WriteAllText(goldenPath,Golden.Render(languages,labels),new UTF8Encoding(false));
+    // Keys, commands and preference ids come from the current tables; historical label rows are kept.
+    var previous=File.ReadAllLines(goldenPath,Encoding.UTF8);
+    File.WriteAllText(goldenPath,Golden.Render(languages,previous.Where(line=>line.StartsWith("L\t",StringComparison.Ordinal))),new UTF8Encoding(false));
     Console.WriteLine("Wrote "+goldenPath);return;
 }
 
@@ -117,6 +117,46 @@ try
 }
 finally{try{Directory.Delete(legacyDirectory,true);}catch(IOException){}}
 
+// 9. English is translated: a key may show the Spanish text in English only when the word is the same in both.
+var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Media.Audio","Media.Span","Menu.General","Mode.Apps","Mode.Web","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout",
+    "Command.win:ethernet.Title","Command.win:proxy.Title","Command.win:update.Title","Command.win:vpn.Title","Command.win:wifi.Title","Command.windows-terminal.Title"};
+var untranslated=Current.Keys().Where(key=>Current.Text(key,"es-MX")==Current.Text(key,"en-US")&&!identicalAllowed.Contains(key)).ToList();
+Check(untranslated.Count==0,"every en-US text differs from es-MX except the allowed identical words: "+string.Join(", ",untranslated));
+Check(identicalAllowed.All(key=>Current.Keys().Contains(key)),"the identical-word allow-list names existing keys");
+var unlabeledGroups=new[]{ResultGroups.Calculator,ResultGroups.Favorites,ResultGroups.Pinned,ResultGroups.AutomaticFavorites,ResultGroups.Frequent,ResultGroups.Applications,ResultGroups.Suggestions,ResultGroups.Commands,ResultGroups.AudioVideo,ResultGroups.TextMatches,ResultGroups.Documents,ResultGroups.ByMeaning,ResultGroups.SemanticPrompt}
+    .Where(group=>ResultGroups.Display(group,"en-US")==group).ToList();
+Check(unlabeledGroups.Count==0,"every result group shown in the list has English text: "+string.Join(", ",unlabeledGroups));
+var unlabeledCategories=CommandCatalog.All.Select(command=>command.Category).Distinct().Where(category=>category!=CommandCategories.Scout&&CommandCategories.Label(category.StartsWith(CommandCategories.WindowsSettingsPrefix,StringComparison.Ordinal)?category[CommandCategories.WindowsSettingsPrefix.Length..]:category) is null).ToList();
+Check(unlabeledCategories.Count==0,"every command category has English text: "+string.Join(", ",unlabeledCategories));
+Check(new[]{HitKinds.File,HitKinds.Folder,HitKinds.App,HitKinds.Command,HitKinds.Semantic,HitKinds.Calculator}.All(kind=>HitKinds.Label(kind) is not null),"every displayed hit kind has a label");
+
+// 10. Composed Spanish text keeps its exact historical form; only English changes.
+foreach(var phase in new[]{IndexPhases.CheckingChanges,IndexPhases.MftNamesAvailable,IndexPhases.NamesAvailable,IndexPhases.Done,IndexPhases.UpdatingContent+" · 1.234/5.678",IndexPhases.UpdatingBatchContent+" · 5/10","otra fase"})
+    Check(IndexPhases.Display(phase,"es-MX")==phase,"Spanish index phase shows as reported: "+phase);
+Check(IndexPhases.Display(IndexPhases.UpdatingBatchContent+" · 5/10","en-US")=="Updating batch content · 5/10"&&IndexPhases.Display(IndexPhases.UpdatingContent+" · 5/10","en-US")=="Updating content · 5/10"&&IndexPhases.Display(IndexPhases.CheckingChanges,"en-US")=="Checking for changes","English index phases translate the phase and keep the counters");
+string OldMediaLabel(string channel,int? page,double? start,double? end)=>(channel switch{"image_visual"=>"Contenido visual","pdf_visual"=>"Página visual","pdf_text"=>"Texto PDF","pdf_ocr"=>"Texto OCR de página","audio_native"=>"Audio","video_frame"=>"Frame de video",_=>"Medio"})+
+    (page is int p?$" · página {p}":start is double s?channel=="video_frame"?$" · instante {s:F1} s":$" · {s:F1}–{end:F1} s":"");
+foreach(var (channel,page,start,end) in new (string,int?,double?,double?)[]{("pdf_visual",12,null,null),("video_frame",null,65.25,null),("audio_native",null,3.5,9.75),("image_visual",null,null,null),("other",null,1.0,null)})
+    Check(MediaChannels.Label(channel,page,start,end,"es-MX")==OldMediaLabel(channel,page,start,end),"Spanish media label keeps the stored preview form: "+channel);
+Check(MediaChannels.Label("pdf_visual",3,null,null,"en-US")=="Visual page · page 3","English media label is translated");
+
+// 11. Commands and hotkeys use the same tables; ids, search titles and stored hotkeys are unchanged.
+var untexted=CommandCatalog.All.Where(command=>command.TitleText is null&&!command.Id.StartsWith("volume-",StringComparison.Ordinal)&&!command.Id.StartsWith("brightness-",StringComparison.Ordinal)&&!command.Id.StartsWith("scout-pref-",StringComparison.Ordinal)).Select(command=>command.Id).ToList();
+Check(untexted.Count==0,"every catalog command takes its title from UiStrings: "+string.Join(", ",untexted));
+Check(CommandCatalog.All.All(command=>command.TitleText is null||command.Title==ScoutLocalization.Text(command.TitleText,"es-MX")),"command search titles are the Spanish UI string text");
+var shutdown=CommandCatalog.All.Single(command=>command.Id=="shutdown");
+Check(CommandLocalization.Confirmation(shutdown,"es-MX")=="¿"+shutdown.Title+"?\n"+shutdown.Detail&&CommandLocalization.Confirmation(shutdown,"en-US")=="Shut down computer?\nSave your work before continuing.","command confirmations keep the Spanish form and translate English");
+Check(Hotkeys.Describe(3,32)=="Ctrl + Alt + Espacio"&&Hotkeys.Describe(3,32,"en-US")=="Ctrl + Alt + Space"&&Hotkeys.Describe(10,112,"en-US")=="Ctrl + Win + F1","hotkey descriptions keep Spanish and translate English");
+// Hotkeys are stored as numbers (HotkeyModifiers/HotkeyKey, favorite Modifiers/Key), never as their description.
+var hotkeyDirectory=Path.Combine(Path.GetTempPath(),"scout-localization-hotkeys-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(hotkeyDirectory);
+try
+{
+    File.WriteAllText(Path.Combine(hotkeyDirectory,"settings.json"),"""{"HotkeyModifiers":3,"HotkeyKey":32,"IdentityVersion":1,"Favorites":[{"Id":"a","Title":"Notas","Target":"C:\\notas","Kind":"Carpeta","Modifiers":2,"Key":32}]}""");
+    var hotkeys=ScoutSettings.Load(hotkeyDirectory);
+    Check(hotkeys.HotkeyModifiers==3&&hotkeys.HotkeyKey==32&&hotkeys.Favorites.Single().Key==32&&Hotkeys.Describe(hotkeys.HotkeyModifiers,hotkeys.HotkeyKey)=="Ctrl + Alt + Espacio","a stored Space hotkey still loads and is described as Espacio in Spanish");
+}
+finally{try{Directory.Delete(hotkeyDirectory,true);}catch(IOException){}}
+
 Console.WriteLine($"{checks} localization checks passed; {golden.Keys.Count} key texts, {golden.Labels.Count} label resolutions, {golden.Commands.Count} command fields pinned.");
 
 static string[] Placeholders(string text)=>Regex.Matches(text.Replace("{{","").Replace("}}",""),@"\{(\d+)(,-?\d+)?(:[^}]*)?\}").Select(m=>m.Value).Distinct().Order(StringComparer.Ordinal).ToArray();
@@ -138,8 +178,6 @@ static class Current
     static readonly Dictionary<string,UiString> byKey=UiStrings.All.ToDictionary(entry=>entry.Key,StringComparer.Ordinal);
     public static IEnumerable<string> Keys()=>byKey.Keys.Order(StringComparer.Ordinal);
     public static string Text(string key,string language)=>ScoutLocalization.Text(byKey[key],language);
-    // Only used by --write-golden, which ran once on the label lookup that no longer exists.
-    public static string Label(string label,string language)=>throw new InvalidOperationException("The golden snapshot is never regenerated.");
     // The label lookup is gone: every call site now names its UiString. A golden label keeps its text when
     // Spanish shows the label itself and English shows the text of one string with that Spanish text
     // (the "Windows · " prefix is kept, and a label without any string was shown unchanged).
@@ -170,12 +208,12 @@ static class Golden
     public sealed record PreferenceRow(int Index,string Id);
     public sealed record Snapshot(List<KeyRow> Keys,List<LabelRow> Labels,List<CommandRow> Commands,List<PreferenceRow> Preferences);
 
-    public static string Render(string[] languages,IEnumerable<string> labels)
+    public static string Render(string[] languages,IEnumerable<string> labelRows)
     {
         var text=new StringBuilder();
-        text.Append("# Scout localization golden snapshot (UTF-8, LF; \\\\ \\t \\n \\r escaped). Generated once before the rework; never regenerate.\n");
+        text.Append("# Scout localization golden snapshot (UTF-8, LF; \\\\ \\t \\n \\r escaped). Regenerate only for reviewed text changes; es-MX rows never change.\n");
         foreach(var key in Current.Keys())foreach(var language in languages)text.Append("K\t").Append(Escape(key)).Append('\t').Append(language).Append('\t').Append(Escape(Current.Text(key,language))).Append('\n');
-        foreach(var label in labels)foreach(var language in languages)text.Append("L\t").Append(Escape(label)).Append('\t').Append(language).Append('\t').Append(Escape(Current.Label(label,language))).Append('\n');
+        foreach(var row in labelRows)text.Append(row).Append('\n');
         foreach(var command in CommandCatalog.All.OrderBy(command=>command.Id,StringComparer.Ordinal))
         {
             foreach(var field in new[]{"Title","Category","Detail"})foreach(var language in languages)

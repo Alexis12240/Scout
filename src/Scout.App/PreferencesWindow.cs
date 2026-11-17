@@ -32,7 +32,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly TextBlock saveStatus=new(){Text=UiText.Get(UiStrings.SettingsAutoSave),FontSize=11,VerticalAlignment=VerticalAlignment.Center};
     readonly TextBlock empty=new(){Text=UiText.Get(UiStrings.SettingsEmpty),Margin=new Thickness(4,24,4,24)};
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
-    readonly TextBlock nativePathStatus=new(){Text="Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita.",TextWrapping=TextWrapping.Wrap,MaxWidth=235,FontSize=11};
+    readonly TextBlock nativePathStatus=new(){Text=UiText.Get(UiStrings.SettingsEnginePathsPending),TextWrapping=TextWrapping.Wrap,MaxWidth=235,FontSize=11};
     readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
     bool backdropRequested,backdropEffective;
     string backdropReason="";
@@ -101,7 +101,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var tintPanel=new Grid{Width=300};tintPanel.ColumnDefinitions.Add(new());tintPanel.ColumnDefinitions.Add(new(){Width=new GridLength(45)});
         var tint=new Slider{Name="BackdropTint",Minimum=30,Maximum=85,Value=Math.Clamp(Tint,30,85),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)};tint.SetResourceReference(StyleProperty,"ModernSlider");tintPanel.Children.Add(tint);
         var percent=new TextBlock{Text=$"{tint.Value:F0}%",VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(percent,1);tintPanel.Children.Add(percent);
-        Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHint,"\uE706",tintPanel,"cristal opacidad fondo");AutomationProperties.SetName(tint,"Oscurecimiento del cristal");
+        Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHint,"\uE706",tintPanel,"cristal opacidad fondo");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
         tint.ValueChanged+=(_,_)=>{Tint=(int)tint.Value;percent.Text=$"{Tint}%";MarkChanged(true);};
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"\uE768",Animations,value=>Animations=value);
         Choice(PreferenceSection.General,UiStrings.SettingsMonitor,UiStrings.SettingsMonitorHint,"\uE7F4",new[]{MonitorModes.Cursor,MonitorModes.Primary,MonitorModes.Previous},MonitorMode,value=>MonitorMode=value,MonitorModes.Label);
@@ -115,7 +115,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var key=e.Key==Key.System?e.SystemKey:e.Key;if(key==Key.Escape){e.Handled=true;shortcut.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));return;}e.Handled=true;
             if(key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)return;
             uint native=0;if((Keyboard.Modifiers&ModifierKeys.Alt)!=0)native|=1;if((Keyboard.Modifiers&ModifierKeys.Control)!=0)native|=2;if((Keyboard.Modifiers&ModifierKeys.Shift)!=0)native|=4;if((Keyboard.Modifiers&ModifierKeys.Windows)!=0)native|=8;
-            uint vk=(uint)KeyInterop.VirtualKeyFromKey(key);if(!Hotkeys.Valid(native,vk)){shortcut.ToolTip="Usa modificadores + letra, número, Espacio o F1–F11.";return;}
+            uint vk=(uint)KeyInterop.VirtualKeyFromKey(key);if(!Hotkeys.Valid(native,vk)){shortcut.ToolTip=UiText.Get(UiStrings.SettingsShortcutInvalid);return;}
             Modifiers=native;VirtualKey=vk;shortcut.Text=Hotkeys.Describe(native,vk,UiText.Language);MarkChanged();
         };
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
@@ -232,8 +232,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     static FrameworkElement EngineRow(FrameworkElement control)=>(FrameworkElement)((FrameworkElement)control.Parent).Parent;
     void HideEngineRow(FrameworkElement control){var row=EngineRow(control);hiddenRows.Add(row);row.Visibility=Visibility.Collapsed;}
-    // The filter receives the Spanish title in every language (as before); it matches both languages.
-    internal void FocusSetting(UiString title){filter.Text=Spanish(title);ApplyFilter();}
+    // The filter shows the title in the interface language; rows match both languages.
+    internal void FocusSetting(UiString title){filter.Text=UiText.Get(title);ApplyFilter();}
     static string Spanish(UiString text)=>ScoutLocalization.Text(text,"es-MX");
     void ApplyFilter()
     {

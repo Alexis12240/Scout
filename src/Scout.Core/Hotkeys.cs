@@ -6,6 +6,6 @@ public static class Hotkeys
     public static string Describe(uint modifiers,uint key,string? language)
     {
         var names=new List<string>();if((modifiers&2)!=0)names.Add("Ctrl");if((modifiers&1)!=0)names.Add("Alt");if((modifiers&4)!=0)names.Add("Shift");if((modifiers&8)!=0)names.Add("Win");
-        names.Add(key==32 ? ScoutLocalization.NormalizeLanguage(language)=="en-US"?"Space":"Espacio" : key>=112 && key<=122 ? "F"+(key-111) : ((char)key).ToString());return string.Join(" + ",names);
+        names.Add(key==32 ? ScoutLocalization.Text(UiStrings.HotkeySpace,language) : key>=112 && key<=122 ? "F"+(key-111) : ((char)key).ToString());return string.Join(" + ",names);
     }
 }

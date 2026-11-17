@@ -606,7 +606,7 @@ public sealed partial class IndexStore
 
             }
             catch(Exception ex) when(ex is not OperationCanceledException){errors++;ScanIssue(item.Path,"extracción",ex.Message);}
-            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"{IndexPhases.UpdatingContent}{(limit>0?" del lote":"")} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count,!lastPage));}
+            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"{(limit>0?IndexPhases.UpdatingBatchContent:IndexPhases.UpdatingContent)} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count,!lastPage));}
         }
         remaining-=pending.Count;
         if(lastPage)break;

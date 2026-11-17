@@ -115,11 +115,11 @@ public partial class MainWindow
         {
             try{var info=new FileInfo(item.Hit.Path);Line($"{info.Extension.TrimStart('.').ToUpperInvariant()} · {FormatPreviewSize(info.Length)} · {info.LastWriteTime:g}",true);}
             catch{ /* Optional metadata line: the file may vanish or deny access between search and preview. */ }
-            Line(string.IsNullOrWhiteSpace(item.Hit.Preview)?UiText.Get(UiStrings.ExpandReadFileContents):item.Hit.Preview.Length>900?item.Hit.Preview[..900]+"…":item.Hit.Preview);
+            var preview=ResultText.Preview(item.Hit);Line(string.IsNullOrWhiteSpace(preview)?UiText.Get(UiStrings.ExpandReadFileContents):preview.Length>900?preview[..900]+"…":preview);
         }
         else Line(item.Hit.Kind,true);
         var buttons=new WrapPanel{Margin=new Thickness(0,18,0,0)};
-        var expand=new Button{Content=item.Hit.Kind==HitKinds.File?UiText.Get(UiStrings.ExpandSpace):"Información",Margin=new Thickness(0,0,6,6)};expand.Click+=async(_,_)=>await ShowPreview();buttons.Children.Add(expand);
+        var expand=new Button{Content=item.Hit.Kind==HitKinds.File?UiText.Get(UiStrings.ExpandSpace):UiText.Get(UiStrings.Information),Margin=new Thickness(0,0,6,6)};expand.Click+=async(_,_)=>await ShowPreview();buttons.Children.Add(expand);
         var open=new Button{Content=UiText.Get(UiStrings.ActionOpen),Margin=new Thickness(0,0,6,6)};open.Click+=async(_,_)=>await ExecuteItem(item);buttons.Children.Add(open);
         if(File.Exists(item.Hit.Path)||Directory.Exists(item.Hit.Path))
         {var location=new Button{Content=UiText.Get(UiStrings.ShowLocation),Margin=new Thickness(0,0,6,6)};location.Click+=(_,_)=>{try{Launcher.Reveal(item.Hit.Path);}catch(Exception ex){Notify(ex.Message);}};buttons.Children.Add(location);}
@@ -146,7 +146,7 @@ public partial class MainWindow
         Detail(UiStrings.Type,item.Kind);Detail(UiStrings.Location,item.Hit.Path);
         if(item.Hit.Kind==HitKinds.App){try{var metadata=ShortcutMetadata.Read(item.Hit.Path);if(!string.Equals(metadata.Target,item.Hit.Path,StringComparison.OrdinalIgnoreCase))Detail(UiStrings.Target,metadata.Target);}
             catch{ /* Optional detail: arbitrary .lnk files can fail shell-link parsing in many ways. */ }}
-        Detail(UiStrings.Information,item.Hit.Preview);
+        Detail(UiStrings.Information,ResultText.Preview(item.Hit));
         var open=new Button{Content=UiText.Get(UiStrings.ActionOpen),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,20,0,0)};open.Click+=async(_,_)=>await ExecuteItem(item);panel.Children.Add(open);
         PreviewHost.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
     }

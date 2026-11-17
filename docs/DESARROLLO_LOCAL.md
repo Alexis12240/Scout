@@ -76,10 +76,14 @@ Un solo mecanismo, por claves estables:
 - Añadir un idioma: añadir el parámetro a `S`/`UiString`, la rama en
   `ScoutLocalization.NormalizeLanguage`, `Text` y `DisplayName`, la opción de Preferencias
   y el idioma en `languages` de la suite. El compilador señala cada texto sin traducir.
-- `tests/Scout.Localization.Checks` fija con `golden.tsv` (instantánea anterior a la
-  unificación: no se regenera) el texto de cada clave, etiqueta histórica y comando en cada
-  idioma, y comprueba completitud, marcadores de formato, recursos XAML, que no vuelvan las
-  búsquedas por texto español y que los identificadores guardados se lean igual.
+- Los comandos llevan su título y detalle como `UiStrings` (`Command.<id>.Title|Detail`);
+  `CommandSpec.Title` sigue siendo el texto español del catálogo (título de búsqueda).
+- `tests/Scout.Localization.Checks` fija con `golden.tsv` el texto de cada clave, etiqueta
+  histórica y comando en cada idioma, y comprueba completitud (ningún texto en inglés igual al
+  español salvo la lista de palabras idénticas), marcadores de formato, recursos XAML, que no
+  vuelvan las búsquedas por texto español y que los identificadores guardados se lean igual.
+  Tras un cambio de texto intencionado: `Scout.Localization.Checks --write-golden` y revisar
+  el diff fila a fila; una fila es-MX nunca debe cambiar.
 
 ## Ejecutar las pruebas
 

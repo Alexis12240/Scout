@@ -1,158 +1,28 @@
 namespace Scout.Core;
 
-/// <summary>Presentation only: stable IDs, original search labels and launch targets are unchanged.</summary>
+/// <summary>Presentation only: stable IDs, original search labels and launch targets are unchanged.
+/// Command texts are UiStrings carried by each <see cref="CommandSpec"/> (TitleText/DetailText).</summary>
 public static class CommandLocalization
 {
-    static readonly Dictionary<string,(string Title,string Detail)> english = new(StringComparer.Ordinal)
-    {
-        ["scout-updates"]=("Check for Scout updates","Check new versions on the signed public channel."),
-        ["lock"]=("Lock computer","Lock your Windows session."),
-        ["restart"]=("Restart computer","Save your work before continuing."),
-        ["shutdown"]=("Shut down computer","Save your work before continuing."),
-        ["sleep"]=("Sleep computer","Sleep according to this computer's power settings."),
-        ["hibernate"]=("Hibernate computer","Requires hibernation to be enabled in Windows."),
-        ["signout"]=("Sign out","Request sign-out without forcing apps to close."),
-        ["desktop"]=("Show desktop","Switch between the desktop and windows."),
-        ["close-active"]=("Close previous app","Request to close the window you used before opening Scout."),
-        ["close-all"]=("Close all apps","Request to close visible windows. Processes are not forcibly terminated."),
-        ["close-others"]=("Close apps except previous","Keep the previous window and request to close the others."),
-        ["mute"]=("Mute / unmute sound","Toggle mute for the default output device."),
-        ["volume-up"]=("Volume up 10%","Adjust output volume."),
-        ["volume-down"]=("Volume down 10%","Adjust output volume."),
-        ["play-pause"]=("Play / pause","Send the media play/pause key."),
-        ["media-next"]=("Next track","Send the next-track media key."),
-        ["media-prev"]=("Previous track","Send the previous-track media key."),
-        ["clipboard-clear"]=("Clear clipboard","Clear the current clipboard contents."),
-        ["recycle-empty"]=("Empty Recycle Bin","Windows displays its deletion confirmation."),
-        ["settings"]=("Windows Settings","Open Settings."),
-        ["settings-sound"]=("Sound settings","Audio and devices."),
-        ["settings-display"]=("Display settings","Resolution, scaling, and displays."),
-        ["settings-wifi"]=("Wi-Fi settings","Wireless connections."),
-        ["settings-bluetooth"]=("Bluetooth settings","Bluetooth devices."),
-        ["settings-power"]=("Power settings","Battery and power."),
-        ["settings-apps"]=("Installed apps","Manage applications in Windows."),
-        ["taskmgr"]=("Task Manager","Processes and performance."),
-        ["explorer"]=("File Explorer","Open File Explorer."),
-        ["terminal"]=("Open terminal","Open PowerShell 7 if installed; otherwise Windows PowerShell."),
-        ["screenshot"]=("Snipping Tool","Open the Windows snipping tool."),
-        ["downloads"]=("Downloads","Open the Downloads folder."),
-        ["documents"]=("Documents","Open the Documents folder."),
-        ["desktop-folder"]=("Desktop folder","Open the Desktop folder."),
-        ["scout-folders"]=("Project folders","Choose which folders to index."),
-        ["scout-index"]=("Refresh index","Resume and check for changes."),
-        ["scout-pause"]=("Pause indexing","Also pause automatic updates."),
-        ["scout-exit"]=("Quit Scout","Close Scout and release its shortcut."),
-        ["magnifier"]=("Magnifier","Open Windows Magnifier to enlarge the screen."),
-        ["on-screen-keyboard"]=("On-Screen Keyboard","Open the Windows on-screen keyboard."),
-        ["narrator"]=("Narrator","Open the Windows Narrator screen reader."),
-        ["character-map"]=("Character Map","Open Windows Character Map to view and copy symbols."),
-        ["windows-calculator"]=("Windows Calculator","Open the Windows Calculator app."),
-        ["notepad"]=("Notepad","Open Windows Notepad."),
-        ["disk-cleanup"]=("Disk Cleanup","Open the Windows tool; you choose what to review or delete."),
-        ["device-manager"]=("Device Manager","View devices, drivers, and their status in Windows."),
-        ["disk-management"]=("Disk Management","Open drives and partitions. Windows controls permissions to modify them."),
-        ["event-viewer"]=("Event Viewer","View Windows logs and events."),
-        ["services"]=("Windows Services","View services. Windows requests the permissions needed for changes."),
-        ["computer-management"]=("Computer Management","Open computer administration tools."),
-        ["system-information"]=("System Information","View hardware, components, and system configuration."),
-        ["resource-monitor"]=("Resource Monitor","View CPU, memory, disk, and network usage."),
-        ["control-panel"]=("Control Panel","Open the classic Windows Control Panel."),
-        ["windows-terminal"]=("Windows Terminal","Open Windows Terminal; if unavailable, open PowerShell."),
-        ["scout-about"]=("About Scout","Application information and version."),
-        ["scout-status"]=("Scout status and diagnostics","Progress, device, memory, and technical details."),
-        ["scout-preferences"]=("Scout preferences","Shortcut, appearance, and local search."),
-        ["scout-appearance"]=("Scout appearance","Glass, typography, and motion."),
-        ["scout-identity"]=("Scout identity","Mascot color and visual identity."),
-        ["scout-semantic-settings"]=("Scout semantic settings","Device, scope, and local processing."),
-        ["scout-favorites"]=("Manage favorites","Pinned and frequent items."),
-        ["scout-ntfs"]=("NTFS indexing core","View MFT/USN status and complete Scout setup when needed."),
-        ["scout-storage"]=("Scout storage","Application, indexes, and models."),
-        ["scout-center"]=("Center Scout window","Center Scout in the current screen's available area."),
-        ["scout-resume"]=("Resume local indexing","Continue the file index and its automatic updates."),
-        ["scout-refresh-apps"]=("Refresh app list","Check applications and their available shortcuts."),
-        ["scout-semantic-start"]=("Index by meaning","Start or continue pending fragments."),
-        ["scout-semantic-pause"]=("Pause semantic indexing","Keep saved progress."),
-        ["scout-semantic-resume"]=("Resume semantic indexing","Continue the paused task."),
-        ["scout-semantic-cancel"]=("Cancel semantic task","Stop processing and keep saved fragments."),
-        ["scout-release-model"]=("Release model from memory","Unload the engine when no tasks or queries are active."),
-        ["scout-mode-maximum"]=("Enable Maximum performance","Calibrate batches when loading the CUDA engine."),
-        ["scout-mode-balanced"]=("Enable Balanced mode","Continuous processing with limited batches."),
-        ["scout-mode-economy"]=("Enable Economy mode","One fragment per request with short pauses."),
-        ["win:visual"]=("Transparency and animation effects",""),
-        ["win:taskbar"]=("Taskbar",""),
-        ["win:colors"]=("Colors and dark mode",""),
-        ["win:background"]=("Desktop background",""),
-        ["win:themes"]=("Windows themes",""),
-        ["win:start"]=("Start menu",""),
-        ["win:lockscreen"]=("Lock screen",""),
-        ["win:fonts"]=("Fonts and typography",""),
-        ["win:display"]=("Display, scaling, and resolution",""),
-        ["win:display-resolution"]=("Display resolution",""),
-        ["win:display-scale"]=("Display scaling",""),
-        ["win:display-brightness"]=("Display brightness",""),
-        ["win:sound"]=("Sound and audio devices",""),
-        ["win:sound-input"]=("Audio input device",""),
-        ["win:sound-output"]=("Audio output device",""),
-        ["win:notifications"]=("Notifications",""),
-        ["win:power"]=("Power and battery",""),
-        ["win:storage"]=("Storage",""),
-        ["win:multitasking"]=("Multitasking and window snapping",""),
-        ["win:about"]=("About this PC",""),
-        ["win:network"]=("Network and Internet",""),
-        ["win:network-advanced"]=("Advanced network settings",""),
-        ["win:network-properties"]=("IP address and DNS",""),
-        ["win:wifi"]=("Wi-Fi",""),
-        ["win:wifi-random"]=("Random Wi-Fi hardware addresses",""),
-        ["win:ethernet"]=("Ethernet",""),
-        ["win:vpn"]=("VPN",""),
-        ["win:proxy"]=("Proxy",""),
-        ["win:hotspot"]=("Mobile hotspot",""),
-        ["win:bluetooth"]=("Bluetooth and devices",""),
-        ["win:printers"]=("Printers and scanners",""),
-        ["win:mouse"]=("Mouse and pointer",""),
-        ["win:touchpad"]=("Touchpad",""),
-        ["win:usb"]=("USB devices",""),
-        ["win:apps"]=("Installed apps",""),
-        ["win:defaultapps"]=("Default apps",""),
-        ["win:startup"]=("Startup apps",""),
-        ["win:accounts"]=("Your account",""),
-        ["win:signin"]=("Sign-in options",""),
-        ["win:users"]=("Other users",""),
-        ["win:date"]=("Date and time",""),
-        ["win:language"]=("Language and region",""),
-        ["win:microphone"]=("Microphone privacy",""),
-        ["win:camera"]=("Camera privacy",""),
-        ["win:location"]=("Location and permissions",""),
-        ["win:security"]=("Windows Security",""),
-        ["win:update"]=("Windows Update",""),
-        ["win:recovery"]=("Windows recovery",""),
-        ["win:textsize"]=("Text size",""),
-        ["win:magnifier"]=("Magnifier settings",""),
-        ["win:contrast"]=("Contrast themes",""),
-        ["win:keyboard"]=("Keyboard and accessibility",""),
-        ["win:captions"]=("Captions",""),
-        ["win:gaming"]=("Game Mode",""),
-        ["win:clipboard"]=("Clipboard settings",""),
-    };
     public static string Title(CommandSpec command,string? language)
     {
         if(ScoutPreferenceCatalog.Find(command.Id) is {} preference)return ScoutLocalization.Text(preference.Title,language)+" · Scout";
-        if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return command.Title;
-        if(english.TryGetValue(command.Id,out var value))return value.Title;
-        if(command.Id.StartsWith("volume-",StringComparison.Ordinal)&&int.TryParse(command.Id[7..],out int volume))return $"Volume at {volume}%";
-        if(command.Id.StartsWith("brightness-",StringComparison.Ordinal)&&int.TryParse(command.Id[11..],out int brightness))return $"Brightness at {brightness}%";
+        if(command.TitleText is {} title)return ScoutLocalization.Text(title,language);
+        if(command.Id.StartsWith("volume-",StringComparison.Ordinal)&&int.TryParse(command.Id[7..],out int volume))return ScoutLocalization.Get(UiStrings.CommandVolumeAt,language,volume);
+        if(command.Id.StartsWith("brightness-",StringComparison.Ordinal)&&int.TryParse(command.Id[11..],out int brightness))return ScoutLocalization.Get(UiStrings.CommandBrightnessAt,language,brightness);
         return command.Title;
     }
     public static string Category(CommandSpec command,string? language)=>CommandCategories.Display(command.Category,language);
     public static string Detail(CommandSpec command,string? language)
     {
-        if(ScoutPreferenceCatalog.Find(command.Id) is not null)return ScoutLocalization.NormalizeLanguage(language)=="en-US"?"Open this Scout setting.":"Abrir este ajuste de Scout.";
+        if(command.DetailText is {} detail)return ScoutLocalization.Text(detail,language);
         if(ScoutLocalization.NormalizeLanguage(language)!="en-US")return command.Detail;
-        if(command.Id=="win:network-properties")return "Open the available connection's properties to view its IP address and DNS; with multiple connections, you may need to select one.";
-        if(command.Id.StartsWith("win:",StringComparison.Ordinal))return "Open Windows Settings > "+Category(command,language).Replace(CommandCategories.WindowsSettingsPrefix,"")+" > "+Title(command,language)+".";
-        if(english.TryGetValue(command.Id,out var value))return value.Detail;
-        if(command.Id.StartsWith("volume-",StringComparison.Ordinal))return "Adjust the default device's volume.";
-        if(command.Id.StartsWith("brightness-",StringComparison.Ordinal))return "Compatible with displays that expose WMI brightness controls.";
+        // Windows Settings pages without their own detail name their category and page.
+        if(command.Id.StartsWith("win:",StringComparison.Ordinal))return ScoutLocalization.Get(UiStrings.CommandWinSettingsDetail,language,Category(command,language).Replace(CommandCategories.WindowsSettingsPrefix,""),Title(command,language));
         return command.Detail;
     }
+    /// <summary>Confirmation question for a command that asks before running.</summary>
+    public static string Confirmation(CommandSpec command,string? language)=>ScoutLocalization.NormalizeLanguage(language)=="en-US"
+        ?ScoutLocalization.Get(UiStrings.CommandConfirm,language,Title(command,language),Detail(command,language))
+        :ScoutLocalization.Get(UiStrings.CommandConfirm,language,command.Title,command.Detail);
 }

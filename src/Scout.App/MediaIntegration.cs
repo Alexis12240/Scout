@@ -29,12 +29,11 @@ public partial class MainWindow
         var options = settings.Media;
         string languages;
         try{languages=string.Join(", ", MediaContentReader.InstalledOcrLanguages);}
-        catch{languages="no disponibles en esta sesión";}
-        return "Canales multimedia locales: OCR " + (options.OcrEnabled ? "habilitado" : "desactivado") +
-            " · ASR " + (options.AsrEnabled ? "habilitado; el motor se verifica al extraer, independientemente de la semántica" : "desactivado") +
-            "\n"+(lexicalMediaDiagnostic.Length>0?lexicalMediaDiagnostic:options.AsrEnabled?"Transcripción literal: "+(mediaContentReader?.SpeechConfigured==true?"motores locales configurados; pendientes de verificación al procesar":"motor no disponible: prepara FFmpeg, whisper.cpp y su modelo local"):"Transcripción literal desactivada")+
-            "\nOCR selectivo por página PDF: "+(options.PdfSelectiveOcrEnabled?"habilitado; usa idiomas instalados":"desactivado")+
-            "\nIdiomas OCR instalados: " + languages +
-            "\nMultimedia EmbeddingGemma 2: "+(options.NativeMultimodalEnabled?"habilitada para motor nativo; requiere proyector verificado":"desactivada")+"\n"+nativeMediaReport.Untranslated+"\n"+NativeMediaPerformanceReport();
+        catch{languages=UiText.Get(UiStrings.MediaReportOcrLanguagesUnavailable);}
+        return UiText.Get(UiStrings.MediaReportChannels,UiText.Get(options.OcrEnabled?UiStrings.MediaReportEnabled:UiStrings.MediaReportDisabled),UiText.Get(options.AsrEnabled?UiStrings.MediaReportAsrEnabled:UiStrings.MediaReportDisabled))+
+            "\n"+(lexicalMediaDiagnostic.Length>0?lexicalMediaDiagnostic:options.AsrEnabled?UiText.Get(UiStrings.MediaReportTranscription,UiText.Get(mediaContentReader?.SpeechConfigured==true?UiStrings.MediaReportTranscriptionReady:UiStrings.MediaReportTranscriptionMissing)):UiText.Get(UiStrings.MediaReportTranscriptionOff))+
+            "\n"+UiText.Get(UiStrings.MediaReportPdfOcr,UiText.Get(options.PdfSelectiveOcrEnabled?UiStrings.MediaReportPdfOcrEnabled:UiStrings.MediaReportDisabled))+
+            "\n"+UiText.Get(UiStrings.MediaReportOcrLanguages,languages)+
+            "\n"+UiText.Get(UiStrings.MediaReportMultimodal,UiText.Get(options.NativeMultimodalEnabled?UiStrings.MediaReportMultimodalEnabled:UiStrings.MediaReportMultimodalDisabled))+"\n"+nativeMediaReport.Show()+"\n"+NativeMediaPerformanceReport();
     }
 }

@@ -202,7 +202,7 @@ public sealed partial class MultimodalStore
                 ?? throw new InvalidDataException("Unidad multimedia inválida.");
             results.Add(new SemanticHit(new Hit(match.Doc.Title, match.Doc.Path,
                 System.IO.Path.GetFileName(match.Doc.Root),
-                Label(unit) + $" · cobertura {match.Doc.Coverage} · {match.Doc.Detail}",
+                Label(unit) + ScoutLocalization.Text(UiStrings.MediaCoverage,"es-MX") + $"{match.Doc.Coverage} · {match.Doc.Detail}",
                 HitKinds.File)
             {
                 Media = new MediaEvidence(unit.Channel, 0, 0, unit.Page,
@@ -211,8 +211,8 @@ public sealed partial class MultimodalStore
         }
         return results;
     }
-    static string Label(MediaVectorUnit unit)=>(unit.Channel switch{"image_visual"=>"Contenido visual","pdf_visual"=>"Página visual","pdf_text"=>"Texto PDF","pdf_ocr"=>"Texto OCR de página","audio_native"=>"Audio","video_frame"=>"Frame de video",_=>"Medio"})+
-        (unit.Page is int page?$" · página {page}":unit.StartSeconds is double start?unit.Channel=="video_frame"?$" · instante {start:F1} s":$" · {start:F1}–{unit.EndSeconds:F1} s":"");
+    // The preview keeps the Spanish label and " · cobertura " separator: Scout.App parses and localizes it.
+    static string Label(MediaVectorUnit unit)=>MediaChannels.Label(unit.Channel,unit.Page,unit.StartSeconds,unit.EndSeconds,"es-MX");
 }
 
 public sealed partial class IndexStore

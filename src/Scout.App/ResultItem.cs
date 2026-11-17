@@ -43,8 +43,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         subtitle=command?.Category==CommandCategories.Scout?"Scout · "+command.Detail:command?.Category ?? (hit.Kind is HitKinds.File or HitKinds.Folder ? hit.Path : hit.Kind==HitKinds.Web ? "Google" : "");
         if(hit.Media is not null)
         {
-            int detail=hit.Preview.IndexOf(" · cobertura ",StringComparison.Ordinal);
-            subtitle=detail>=0?hit.Preview[..detail]:hit.Preview;
+            subtitle=ResultText.MediaSubtitle(hit);
         }
         // A result row has two lines. Embedded PDF newlines must not push its title outside the row.
         subtitle=System.Text.RegularExpressions.Regex.Replace(subtitle,@"\s+"," ").Trim();
