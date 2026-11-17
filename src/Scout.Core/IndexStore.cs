@@ -6,11 +6,13 @@ public sealed partial class IndexStore
     [GeneratedRegex(@"^\.[\p{L}\p{N}]{1,12}$", RegexOptions.CultureInvariant)]
     private static partial Regex ExtensionQueryRegex();
 
+    sealed record CachedPdfTextStore(string Path, PdfPageTextStore Store);
+    sealed record CachedTranscriptStore(string Path, TranscriptStore Store);
+
     readonly string connectionString;
     readonly bool readOnly;
-    PdfPageTextStore? cachedPdfTextStore;
-    TranscriptStore? cachedTranscriptStore;
-    string? cachedTranscriptPath;
+    CachedPdfTextStore? cachedPdfTextStore;
+    CachedTranscriptStore? cachedTranscriptStore;
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string PdfTextPath {get;private set;}="";
@@ -196,20 +198,21 @@ public sealed partial class IndexStore
     }
     PdfPageTextStore? GetReadOnlyPdfTextStore()
     {
-        if (!File.Exists(PdfTextPath))
+        string path = PdfTextPath;
+        if (!File.Exists(path))
         {
             return null;
         }
 
-        var store = Volatile.Read(ref cachedPdfTextStore);
-        if (store is not null)
+        var cached = Volatile.Read(ref cachedPdfTextStore);
+        if (cached is not null && string.Equals(cached.Path, path, StringComparison.OrdinalIgnoreCase))
         {
-            return store;
+            return cached.Store;
         }
 
-        var created = new PdfPageTextStore(PdfTextPath, readOnly: true);
-        Interlocked.CompareExchange(ref cachedPdfTextStore, created, null);
-        return Volatile.Read(ref cachedPdfTextStore);
+        var created = new CachedPdfTextStore(path, new PdfPageTextStore(path, readOnly: true));
+        Volatile.Write(ref cachedPdfTextStore, created);
+        return created.Store;
     }
 
     TranscriptStore? GetReadOnlyTranscriptStore(string transcriptPath)
@@ -219,16 +222,15 @@ public sealed partial class IndexStore
             return null;
         }
 
-        var store = Volatile.Read(ref cachedTranscriptStore);
-        if (store is not null && string.Equals(Volatile.Read(ref cachedTranscriptPath), transcriptPath, StringComparison.OrdinalIgnoreCase))
+        var cached = Volatile.Read(ref cachedTranscriptStore);
+        if (cached is not null && string.Equals(cached.Path, transcriptPath, StringComparison.OrdinalIgnoreCase))
         {
-            return store;
+            return cached.Store;
         }
 
-        var created = new TranscriptStore(transcriptPath, readOnly: true);
-        Volatile.Write(ref cachedTranscriptPath, transcriptPath);
+        var created = new CachedTranscriptStore(transcriptPath, new TranscriptStore(transcriptPath, readOnly: true));
         Volatile.Write(ref cachedTranscriptStore, created);
-        return created;
+        return created.Store;
     }
 
     // Content is its own ranked retrieval source. A name/path hit must not
@@ -304,19 +306,22 @@ public sealed partial class IndexStore
                 }
             }
             selected.AddRange(repeated.Take(budget - selected.Count));
-            foreach (var row in selected)
+            if (selected.Count > 0)
             {
-                token.ThrowIfCancellationRequested();
-                // Generating snippets before sorting forces SQLite to decode
-                // bodies for losing rows. Only admitted candidates need text.
-                snippet.Parameters["$id"].Value = row.Id;
                 using var cancelSnippet = token.Register(snippet.Cancel);
-                var preview = snippet.ExecuteScalar() as string ?? "";
-                hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
+                foreach (var row in selected)
                 {
-                    PhraseMatch = exact,
-                    Media = ReadContentMediaEvidence(db, row.Id, text, token)
-                });
+                    token.ThrowIfCancellationRequested();
+                    // Generating snippets before sorting forces SQLite to decode
+                    // bodies for losing rows. Only admitted candidates need text.
+                    snippet.Parameters["$id"].Value = row.Id;
+                    var preview = snippet.ExecuteScalar() as string ?? "";
+                    hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
+                    {
+                        PhraseMatch = exact,
+                        Media = ReadContentMediaEvidence(db, row.Id, text, token)
+                    });
+                }
             }
         }
         if (phrase is not null)
