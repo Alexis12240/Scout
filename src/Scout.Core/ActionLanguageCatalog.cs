@@ -85,7 +85,9 @@ public static partial class ActionLanguageCatalog
 
     public static int Score(CommandSpec command, string query, int uses)
     {
-        int literal = Ranking.Score(command.Title, query, uses, command.Aliases);
+        var extra = WindowsSystemCommands.SupplementalSearchAliases(command.Id);
+        var aliases = extra.Length == 0 ? command.Aliases : command.Aliases + " " + extra;
+        int literal = Ranking.Score(command.Title, query, uses, aliases);
         if (command.Id.StartsWith("win:", StringComparison.Ordinal))
         {
             var subject = Subject(query);
@@ -94,7 +96,7 @@ public static partial class ActionLanguageCatalog
                 return literal;
             }
 
-            int intent = Ranking.Score(command.Title, subject, uses, command.Aliases);
+            int intent = Ranking.Score(command.Title, subject, uses, aliases);
             return Math.Max(literal, intent);
         }
 
@@ -111,6 +113,6 @@ public static partial class ActionLanguageCatalog
             return literal;
         }
 
-        return Ranking.Score(command.Title, openSubject, uses, command.Aliases);
+        return Ranking.Score(command.Title, openSubject, uses, aliases);
     }
 }

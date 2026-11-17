@@ -15,23 +15,47 @@ public static partial class WindowsSystemCommands
 
     static readonly Tool[] tools =
     [
-        new(new("magnifier", UiStrings.CommandMagnifierTitle, CommandCategories.Tools, "\uE71E", UiStrings.CommandMagnifierDetail, "lupa magnifier magnify magnify.exe ampliar zoom pantalla screen magnifier abrir open"), "Magnify.exe"),
-        new(new("on-screen-keyboard", UiStrings.CommandOnScreenKeyboardTitle, CommandCategories.Tools, "\uE765", UiStrings.CommandOnScreenKeyboardDetail, "teclado pantalla virtual digital on screen keyboard onscreen keyboard virtual keyboard touch keyboard osk osk.exe abrir open"), "osk.exe"),
-        new(new("narrator", UiStrings.CommandNarratorTitle, CommandCategories.Tools, "\uE8D4", UiStrings.CommandNarratorDetail, "narrador narrator narrator.exe lector pantalla screen reader windows narrator abrir open"), "Narrator.exe"),
-        new(new("character-map", UiStrings.CommandCharacterMapTitle, CommandCategories.Tools, "\uE8D2", UiStrings.CommandCharacterMapDetail, "mapa caracteres character map charmap charmap.exe simbolos especiales symbols special characters abrir open"), "charmap.exe"),
-        new(new("windows-calculator", UiStrings.CommandWindowsCalculatorTitle, CommandCategories.Tools, "\uE8EF", UiStrings.CommandWindowsCalculatorDetail, "calculadora calculator calc calc.exe windows calculator abrir open"), "calc.exe"),
-        new(new("notepad", UiStrings.CommandNotepadTitle, CommandCategories.Tools, "\uE70B", UiStrings.CommandNotepadDetail, "bloc notas bloc de notas block de notas editor notas notepad notepad.exe abrir open"), "notepad.exe"),
-        new(new("disk-cleanup", UiStrings.CommandDiskCleanupTitle, CommandCategories.Tools, "\uE7F1", UiStrings.CommandDiskCleanupDetail, "liberador espacio disco limpieza limpiar disco disk cleanup disk clean cleanmgr cleanmgr.exe abrir open"), "cleanmgr.exe"),
-        new(new("device-manager", UiStrings.CommandDeviceManagerTitle, CommandCategories.Tools, "\uE772", UiStrings.CommandDeviceManagerDetail, "device manager device mgr gestor dispositivos devmgmt devmgmt.msc dispositivos controladores drivers hardware abrir open show"), "mmc.exe", "devmgmt.msc"),
-        new(new("disk-management", UiStrings.CommandDiskManagementTitle, CommandCategories.Tools, "\uEDA2", UiStrings.CommandDiskManagementDetail, "disk management disk manager gestor discos administrador discos diskmgmt diskmgmt.msc particiones partition partitions discos abrir open show"), "mmc.exe", "diskmgmt.msc"),
-        new(new("event-viewer", UiStrings.CommandEventViewerTitle, CommandCategories.Tools, "\uE9D9", UiStrings.CommandEventViewerDetail, "event viewer event logs visor eventos sucesos eventvwr eventvwr.msc registros eventos logs abrir open show"), "mmc.exe", "eventvwr.msc"),
-        new(new("services", UiStrings.CommandServicesTitle, CommandCategories.Tools, "\uE713", UiStrings.CommandServicesDetail, "services services.msc servicios windows gestor servicios service manager abrir open show"), "mmc.exe", "services.msc"),
-        new(new("computer-management", UiStrings.CommandComputerManagementTitle, CommandCategories.Tools, "\uE770", UiStrings.CommandComputerManagementDetail, "computer management compmgmt compmgmt.msc administracion administrador gestion equipos equipo abrir open show"), "mmc.exe", "compmgmt.msc"),
-        new(new("system-information", UiStrings.CommandSystemInformationTitle, CommandCategories.Tools, "\uE946", UiStrings.CommandSystemInformationDetail, "system information system info info sistema msinfo msinfo32 msinfo32.exe informacion sistema hardware especificaciones abrir open show"), "msinfo32.exe"),
+        // CommandSpec.Aliases stay byte-identical to golden.tsv; expanded runtime synonyms
+        // live in supplementalAliases below and are consulted by ScoutActions.Score.
+        new(new("magnifier", UiStrings.CommandMagnifierTitle, CommandCategories.Tools, "\uE71E", UiStrings.CommandMagnifierDetail, "lupa magnifier magnify magnify.exe ampliar zoom abrir open"), "Magnify.exe"),
+        new(new("on-screen-keyboard", UiStrings.CommandOnScreenKeyboardTitle, CommandCategories.Tools, "\uE765", UiStrings.CommandOnScreenKeyboardDetail, "teclado pantalla virtual on screen keyboard onscreen keyboard osk osk.exe abrir open"), "osk.exe"),
+        new(new("narrator", UiStrings.CommandNarratorTitle, CommandCategories.Tools, "\uE8D4", UiStrings.CommandNarratorDetail, "narrador narrator narrator.exe lector pantalla screen reader abrir open"), "Narrator.exe"),
+        new(new("character-map", UiStrings.CommandCharacterMapTitle, CommandCategories.Tools, "\uE8D2", UiStrings.CommandCharacterMapDetail, "mapa caracteres character map charmap charmap.exe simbolos symbols abrir open"), "charmap.exe"),
+        new(new("windows-calculator", UiStrings.CommandWindowsCalculatorTitle, CommandCategories.Tools, "\uE8EF", UiStrings.CommandWindowsCalculatorDetail, "calculadora calculator calc calc.exe abrir open"), "calc.exe"),
+        new(new("notepad", UiStrings.CommandNotepadTitle, CommandCategories.Tools, "\uE70B", UiStrings.CommandNotepadDetail, "bloc notas bloc de notas notepad notepad.exe abrir open"), "notepad.exe"),
+        new(new("disk-cleanup", UiStrings.CommandDiskCleanupTitle, CommandCategories.Tools, "\uE7F1", UiStrings.CommandDiskCleanupDetail, "liberador espacio disco limpieza disk cleanup cleanmgr cleanmgr.exe abrir open"), "cleanmgr.exe"),
+        new(new("device-manager", UiStrings.CommandDeviceManagerTitle, CommandCategories.Tools, "\uE772", UiStrings.CommandDeviceManagerDetail, "device manager device mgr devmgmt devmgmt.msc dispositivos controladores drivers hardware abrir open show"), "mmc.exe", "devmgmt.msc"),
+        new(new("disk-management", UiStrings.CommandDiskManagementTitle, CommandCategories.Tools, "\uEDA2", UiStrings.CommandDiskManagementDetail, "disk management disk manager diskmgmt diskmgmt.msc particiones partition partitions discos abrir open show"), "mmc.exe", "diskmgmt.msc"),
+        new(new("event-viewer", UiStrings.CommandEventViewerTitle, CommandCategories.Tools, "\uE9D9", UiStrings.CommandEventViewerDetail, "event viewer event logs eventvwr eventvwr.msc registros eventos logs abrir open show"), "mmc.exe", "eventvwr.msc"),
+        new(new("services", UiStrings.CommandServicesTitle, CommandCategories.Tools, "\uE713", UiStrings.CommandServicesDetail, "services services.msc servicios windows abrir open show"), "mmc.exe", "services.msc"),
+        new(new("computer-management", UiStrings.CommandComputerManagementTitle, CommandCategories.Tools, "\uE770", UiStrings.CommandComputerManagementDetail, "computer management compmgmt compmgmt.msc administracion equipos equipo abrir open show"), "mmc.exe", "compmgmt.msc"),
+        new(new("system-information", UiStrings.CommandSystemInformationTitle, CommandCategories.Tools, "\uE946", UiStrings.CommandSystemInformationDetail, "system information msinfo32 msinfo32.exe informacion sistema hardware especificaciones abrir open show"), "msinfo32.exe"),
         new(new("resource-monitor", UiStrings.CommandResourceMonitorTitle, CommandCategories.Tools, "\uE9D9", UiStrings.CommandResourceMonitorDetail, "resource monitor resmon resmon.exe monitor recursos rendimiento abrir open show"), "resmon.exe"),
-        new(new("control-panel", UiStrings.CommandControlPanelTitle, CommandCategories.Tools, "\uE713", UiStrings.CommandControlPanelDetail, "control panel control.exe panel control clasico classic control panel abrir open show"), "control.exe"),
-        new(new("windows-terminal", UiStrings.CommandWindowsTerminalTitle, CommandCategories.Tools, "\uE756", UiStrings.CommandWindowsTerminalDetail, "windows terminal wt wt.exe terminal windows consola windows console abrir open show"), "wt.exe", UserAlias: true)
+        new(new("control-panel", UiStrings.CommandControlPanelTitle, CommandCategories.Tools, "\uE713", UiStrings.CommandControlPanelDetail, "control panel control.exe panel control clasico abrir open show"), "control.exe"),
+        new(new("windows-terminal", UiStrings.CommandWindowsTerminalTitle, CommandCategories.Tools, "\uE756", UiStrings.CommandWindowsTerminalDetail, "windows terminal wt wt.exe terminal windows abrir open show"), "wt.exe", UserAlias: true)
     ];
+
+    static readonly Dictionary<string, string> supplementalAliases = new(StringComparer.Ordinal)
+    {
+        ["magnifier"] = "pantalla screen magnifier",
+        ["on-screen-keyboard"] = "digital virtual keyboard touch keyboard",
+        ["narrator"] = "windows narrator",
+        ["character-map"] = "simbolos especiales special characters",
+        ["windows-calculator"] = "windows calculator",
+        ["notepad"] = "block de notas editor notas",
+        ["disk-cleanup"] = "limpiar disco disk clean",
+        ["device-manager"] = "gestor dispositivos",
+        ["disk-management"] = "gestor discos administrador discos",
+        ["event-viewer"] = "visor eventos sucesos",
+        ["services"] = "gestor servicios service manager",
+        ["computer-management"] = "administrador gestion equipos",
+        ["system-information"] = "system info info sistema msinfo",
+        ["control-panel"] = "classic control panel",
+        ["windows-terminal"] = "consola windows console"
+    };
+
+    internal static string SupplementalSearchAliases(string id) =>
+        supplementalAliases.TryGetValue(id, out var extra) ? extra : "";
 
     public static IReadOnlyList<CommandSpec> Commands { get; } = Array.AsReadOnly(tools.Select(t => t.Command).ToArray());
 
