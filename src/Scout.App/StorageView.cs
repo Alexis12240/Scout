@@ -85,7 +85,7 @@ internal sealed class StorageView : UserControl
         cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);
         expandedScan.Content=UiText.Get(UiStrings.StorageExpandedScan);expandedScan.ToolTip=UiText.Get(UiStrings.StorageExpandedScanHint);
         if(snapshot is not null)Render();
-        else{refresh.Content=UiText.Get(UiStrings.StorageRefresh);summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);}
+        else{refresh.Content=UiText.Get(UiStrings.StorageRefresh);summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);note.ToolTip=null;}
     }
 
     static StorageSnapshot Measure(CancellationToken token,Action<int>? progress=null,bool expanded=false,Action<StorageSnapshot>? partial=null)
@@ -124,7 +124,7 @@ internal sealed class StorageView : UserControl
     {
         scan?.Cancel();var current=scan=new CancellationTokenSource();
         measuredAt=null;
-        refresh.IsEnabled=false;expandedScan.IsEnabled=false;map.Scanning=true;summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);
+        refresh.IsEnabled=false;expandedScan.IsEnabled=false;map.Scanning=true;summary.Text=UiText.Get(UiStrings.StorageMeasuring);note.Text=UiText.Get(UiStrings.StorageReadOnly);note.ToolTip=null;
         try
         {
             if(productionMeasurement&&snapshot is null)
@@ -147,7 +147,7 @@ internal sealed class StorageView : UserControl
             Render();
         }
         catch(OperationCanceledException){}
-        catch(Exception){if(ReferenceEquals(scan,current)){summary.Text=UiText.Get(UiStrings.StorageError);note.Text=UiText.Get(UiStrings.StorageUnknown);}}
+        catch(Exception){if(ReferenceEquals(scan,current)){summary.Text=UiText.Get(UiStrings.StorageError);note.Text=UiText.Get(UiStrings.StorageUnknown);note.ToolTip=null;}}
         finally
         {
             bool resume=ReferenceEquals(scan,current)&&current.IsCancellationRequested&&IsLoaded&&IsVisible&&NeedsMeasurement;
@@ -185,11 +185,12 @@ internal sealed class StorageView : UserControl
         cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);
         expandedScan.Content=UiText.Get(UiStrings.StorageExpandedScan);expandedScan.ToolTip=UiText.Get(UiStrings.StorageExpandedScanHint);
         summary.Text=result.Buckets.Count==0?UiText.Get(UiStrings.StorageMeasuring):UiText.Get(UiStrings.StorageTotal,StorageUsage.FormatBytes(result.ExclusiveBytes));
-        note.Text=UiText.Get(UiStrings.StorageShared,StorageUsage.FormatBytes(result.SharedBytes))+" "+
-            UiText.Get(UiStrings.StorageNote)+(result.Incomplete?" "+UiText.Get(UiStrings.StoragePartial):"");
-        if(result.General is {} analysis)note.Text=UiText.Get(UiStrings.StorageAnalysisScope,analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?" "+UiText.Get(UiStrings.StorageAnalysisLimited):"");
-        if(result.General is {MeasuresAllocation:true} physical)note.Text=UiText.Get(UiStrings.StorageLocalScope,physical.Files,physical.OnlineOnlySkipped,physical.AllocationUnavailable)+(physical.Limited?" "+UiText.Get(UiStrings.StorageAnalysisLimited):"");
-        if(measuredAt is {} timestamp)note.Text+=" "+UiText.Get(UiStrings.StorageMeasuredAt,timestamp.ToString("g"));
+        // The visible note is one line of counts; how the measurement works is in its tooltip.
+        note.Text=UiText.Get(UiStrings.StorageShared,StorageUsage.FormatBytes(result.SharedBytes))+(result.Incomplete?" "+UiText.Get(UiStrings.StoragePartial):"");
+        note.ToolTip=UiText.Get(UiStrings.StorageNote);
+        if(result.General is {} analysis){note.Text=UiText.Get(UiStrings.StorageAnalysisScopeBrief,analysis.Files,analysis.Unreadable,analysis.SkippedLinks)+(analysis.Limited?". "+UiText.Get(UiStrings.StorageAnalysisLimited):"");note.ToolTip=UiText.Get(UiStrings.StorageAnalysisScope,analysis.Files,analysis.Unreadable,analysis.SkippedLinks);}
+        if(result.General is {MeasuresAllocation:true} physical){note.Text=UiText.Get(UiStrings.StorageLocalScopeBrief,physical.Files,physical.OnlineOnlySkipped,physical.AllocationUnavailable)+(physical.Limited?". "+UiText.Get(UiStrings.StorageAnalysisLimited):"");note.ToolTip=UiText.Get(UiStrings.StorageLocalScope,physical.Files,physical.OnlineOnlySkipped,physical.AllocationUnavailable);}
+        if(measuredAt is {} timestamp)note.Text+=" · "+UiText.Get(UiStrings.StorageMeasuredAtBrief,timestamp.ToString("g"));
         summary.ToolTip=UiText.Get(UiStrings.StorageShared,StorageUsage.FormatBytes(result.SharedBytes))+" "+UiText.Get(UiStrings.StorageNote);
         refresh.Content=UiText.Get(UiStrings.StorageRefresh);AutomationProperties.SetName(volumes,UiText.Get(UiStrings.StorageDrive));
         SetVolumes(result);RenderVolume();

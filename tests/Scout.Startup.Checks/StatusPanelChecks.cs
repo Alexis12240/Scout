@@ -18,7 +18,7 @@ internal static partial class Program
         Check(Text(scan,"Phase").Contains("Comprobando archivos"),"status reports file scan as active without a semantic task");
         Check(((ProgressBar)scan.FindName("Progress")).IsIndeterminate,"file scan displays indeterminate activity");
         Check(Text(scan,"Timing").Contains("Barrido de archivos")&&Text(scan,"Timing").Contains("sin tarea iniciada"),"scan timing is separate from idle semantic timing");
-        Check(Button(scan,"Indexar / reanudar").IsEnabled&&Text(scan,"ActionHint").Contains("mientras continúa"),"semantic action remains available during file scanning");
+        Check(Button(scan,"Indexar / reanudar").IsEnabled&&Text(scan,"ActionHint").Length==0,"semantic action remains available during file scanning (the running scan is already in the summary, not repeated as a hint)");
         Set(window,"fileProgressPercent",42.5);var measured=Open();
         Check(!((ProgressBar)measured.FindName("Progress")).IsIndeterminate&&((ProgressBar)measured.FindName("Progress")).Value==42.5,"known file progress is rendered as a determinate percentage");
         Set(window,"semanticBusy",true);var both=Open();
