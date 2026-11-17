@@ -34,7 +34,16 @@ using(var own=new HwndSource(new HwndSourceParameters("Scout.KeyBridge.Checks"){
 {
  Check(ScoutKeyBridgeProtocol.Peer(own.Handle,Environment.ProcessPath!),"peer validation accepts an actual same-session process at its exact path");
  Check(!ScoutKeyBridgeProtocol.Peer(own.Handle,ScoutKeyBridgeProtocol.Executable)&&!ScoutKeyBridgeProtocol.Peer(IntPtr.Zero,Environment.ProcessPath!),"ordinary test process and invalid window cannot impersonate protected helper");
+ using var cache=new ScoutKeyBridgeProtocol.PeerIdentityCache();
+ Check(cache.Matches(own.Handle,Environment.ProcessPath!)&&cache.Matches(own.Handle,Environment.ProcessPath!),"peer identity cache validates and reuses retained process handle across repeated polls");
+ Check(!cache.Matches(own.Handle,ScoutKeyBridgeProtocol.Executable)&&!cache.Matches(IntPtr.Zero,Environment.ProcessPath!),"peer identity cache rejects mismatched executable and resets cleanly");
+ Check(ScoutKeyBridgeProtocol.IsResponsive(own.Handle)&&!ScoutKeyBridgeProtocol.IsResponsive(IntPtr.Zero),"SMTO_ABORTIFHUNG responsiveness probe accepts responsive receiver and rejects invalid handle");
+ Check(ScoutKeyBridgeProtocol.IsMessageOnlyTarget(own.Handle,"Scout.KeyBridge.Checks")&&!ScoutKeyBridgeProtocol.IsMessageOnlyTarget(own.Handle,"Other.Target"),"message-only target check binds HWND_MESSAGE parent and exact window title");
 }
+Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(false,0,0),"hung UI is released even before pending taps accumulate");
+Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold,0),"unacknowledged tap threshold releases capture even if window pump answers");
+Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold-1,0),"responsive UI below unacknowledged tap threshold retains capture");
+Check(Installer.ProductVersion().StartsWith("0.13.12",StringComparison.Ordinal),"installer reads product version from assembly metadata instead of stale constant");
 using(var top=new HwndSource(new HwndSourceParameters("Scout.Activation.TopLevel"){WindowStyle=unchecked((int)0x80000000)}))
 using(var receiver=new HwndSource(new HwndSourceParameters("Scout.Activation.MessageOnly"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
 {

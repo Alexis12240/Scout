@@ -15,16 +15,31 @@ internal static class WindowsKeyboardComponent
         if(!File.Exists(component))throw new SetupIntegrationException("El paquete de Scout no incluye su componente de teclado. Repara con un paquete completo.","The Scout package is missing its keyboard component. Repair with a complete package.");
         return await RunAsync(component,"--install-client",Path.Combine(destination,"Scout.exe")).ConfigureAwait(false);
     }
-    internal static async Task RemoveAsync(string destination)
+    internal static async Task<bool> RemoveAsync(string destination)
     {
-        string owner=Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath,"owner.json");
-        if(!File.Exists(owner))return;
-        using(var document=System.Text.Json.JsonDocument.Parse(File.ReadAllText(owner)))
+        string owner = Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath, "owner.json");
+        if (!File.Exists(owner))
         {
-            string expected=Path.Combine(WindowsIntegration.ValidateDestination(destination),"Scout.exe");
-            if(!string.Equals(document.RootElement.GetProperty("Client").GetString(),expected,StringComparison.OrdinalIgnoreCase))return;
+            return true;
         }
-        if(!await RunAsync(ScoutKeyBridgeProtocol.Executable,"--remove",null).ConfigureAwait(false))throw new SetupIntegrationException("No se autorizo retirar la integracion de teclado; Scout se conserva.","Keyboard integration removal was not authorized; Scout is preserved.");
+
+        using (var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(owner)))
+        {
+            string expected = Path.Combine(WindowsIntegration.ValidateDestination(destination), "Scout.exe");
+            if (!string.Equals(document.RootElement.GetProperty("Client").GetString(), expected, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        if (!File.Exists(ScoutKeyBridgeProtocol.Executable))
+        {
+            return false;
+        }
+
+        // Return false when UAC is canceled (Win32 1223) so WindowsUninstaller
+        // can complete the non-elevated app removal and report keyboard pending.
+        return await RunAsync(ScoutKeyBridgeProtocol.Executable, "--remove", null).ConfigureAwait(false);
     }
     static async Task<bool> RunAsync(string executable,string operation,string client)
     {

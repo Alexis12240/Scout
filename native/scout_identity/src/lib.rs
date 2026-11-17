@@ -53,8 +53,8 @@ pub extern "C" fn scout_identity_abi_version() -> u32 { 1 }
 /// must hold `handle` open throughout the call. The handle remains caller-owned.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scout_identity_read(handle: *mut c_void, output: *mut Identity, size: u32) -> i32 {
-    if output.is_null() || size as usize != size_of::<Identity>() { return 1; }
-    // SAFETY: writable output is part of the ABI precondition above.
+    if output.is_null() || !output.is_aligned() || size as usize != size_of::<Identity>() { return 1; }
+    // SAFETY: output was validated as non-null, aligned, and matching Identity size.
     unsafe { output.write(Identity::default()); }
     if handle.is_null() || handle as isize == -1 { return 1; }
     let mut id = FileId::default();
@@ -88,5 +88,14 @@ mod tests {
         assert_eq!(output, Identity::default());
         assert_eq!(unsafe { scout_identity_read(std::ptr::null_mut(), std::ptr::null_mut(), 48) }, 1);
         assert_eq!(unsafe { scout_identity_read(std::ptr::null_mut(), &mut output, 1) }, 1);
+    }
+    #[test]
+    fn unaligned_output_is_rejected() {
+        #[repr(C, align(8))]
+        struct Aligned([u8; 64]);
+        let mut buffer = Aligned([0xAA; 64]);
+        let unaligned = unsafe { buffer.0.as_mut_ptr().add(1).cast::<Identity>() };
+        assert_eq!(unsafe { scout_identity_read(std::ptr::null_mut(), unaligned, size_of::<Identity>() as u32) }, 1);
+        assert!(buffer.0.iter().all(|&byte| byte == 0xAA));
     }
 }

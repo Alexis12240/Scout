@@ -34,6 +34,8 @@ internal sealed class InstallerController:IDisposable
     double textScale=1;
     bool english,isClosing,running,closeRequested,installed,ntfsPrepared,ntfsAttempted,keyboardPrepared;
     bool launchAllowed=true;
+    bool languageChosenByUser,startupToggledByUser,colorChosenByUser,applyingInitialPreferences;
+    int themePollInFlight;
     string color="Violet",destination="";
     readonly List<SetupNotice> configurationWarnings=new();
     string ConfigurationWarning=>string.Join("\n",configurationWarnings.Select(w=>w.Text(english)));
@@ -42,29 +44,146 @@ internal sealed class InstallerController:IDisposable
     CancellationTokenSource cancellation;
     Task operation=Task.CompletedTask;
 
-    internal InstallerController(Window win,SetupArguments arguments)
+    internal InstallerController(Window win, SetupArguments arguments)
     {
-        window=win;options=arguments;
-        motion=new(Get<ScaleTransform>("EyeBlink"),Get<TranslateTransform>("EyeGaze"),Get<RotateTransform>("BodyRotation"),Get<TranslateTransform>("BodyMove"));
-        english=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en";
-        if(WindowsIntegration.ExistingLanguage() is string existingLanguage)english=existingLanguage=="en-US";
-        Get<TextBox>("InstallPathText").Text=options.Destination;
-        if(File.Exists(WindowsIntegration.SettingsPath))
+        window = win;
+        options = arguments;
+        motion = new(Get<ScaleTransform>("EyeBlink"), Get<TranslateTransform>("EyeGaze"), Get<RotateTransform>("BodyRotation"), Get<TranslateTransform>("BodyMove"));
+        english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+        Get<TextBox>("InstallPathText").Text = options.Destination;
+
+        themeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
+        themeTimer.Tick += (_, _) => _ = PollWindowsThemeAndScaleAsync();
+
+        Wire();
+
+        applyingInitialPreferences = true;
+        Get<RadioButton>("ColorViolet").IsChecked = true;
+        SetPalette("Violet");
+        applyingInitialPreferences = false;
+
+        SetLanguage();
+        Show(ViewState.Welcome, false);
+
+        window.Loaded += (_, _) =>
         {
-            Get<CheckBox>("StartWithWindows").IsChecked=WindowsIntegration.ExistingStartup();
-        }
-        themeTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1300)};
-        themeTimer.Tick+=(_,_)=>
-        {
-            if(ScoutTheme.RefreshFromWindows())WindowAppearance.UpdateFrameTheme(window);
-            if(accessibility is not null&&accessibility.Apply(ScoutAccessibility.ReadWindowsTextScale())){textScale=ScoutAccessibility.ReadWindowsTextScale();UpdateResponsiveLayout();UpdateScaleStatus();}
+            accessibility = new ScoutAccessibility(window);
+            textScale = ScoutAccessibility.ReadWindowsTextScale();
+            accessibility.Apply(textScale);
+            UpdateResponsiveLayout();
+            UpdateScaleStatus();
+            themeTimer.Start();
+            motion.StartIdle();
+            motion.Blink();
         };
-        Wire();string existing=WindowsIntegration.ExistingColor();if(!colors.ContainsKey(existing))existing="Violet";Get<RadioButton>("Color"+existing).IsChecked=true;SetPalette(existing);SetLanguage();Show(ViewState.Welcome,false);
-        window.Loaded+=(_,_)=>{accessibility=new ScoutAccessibility(window);textScale=ScoutAccessibility.ReadWindowsTextScale();accessibility.Apply(textScale);UpdateResponsiveLayout();UpdateScaleStatus();themeTimer.Start();motion.StartIdle();motion.Blink();};
-        window.SizeChanged+=(_,_)=>{UpdateResponsiveLayout();UpdateProgressWidth();};
-        Get<Grid>("AppSurface").SizeChanged+=(_,_)=>{UpdateResponsiveLayout();UpdateProgressWidth();};
-        window.StateChanged+=(_,_)=>UpdateResponsiveLayout();
-        window.Closing+=OnClosing;
+        window.SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
+        Get<Grid>("AppSurface").SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
+        window.StateChanged += (_, _) => UpdateResponsiveLayout();
+        window.Closing += OnClosing;
+
+        // Load existing settings off the UI thread so startup never blocks on disk I/O.
+        _ = LoadExistingPreferencesAsync();
+    }
+
+    async Task LoadExistingPreferencesAsync()
+    {
+        var existing = await Task.Run(WindowsIntegration.ReadExistingPreferences);
+        if (isClosing)
+        {
+            return;
+        }
+
+        if (!languageChosenByUser && existing.Language is string existingLanguage)
+        {
+            english = existingLanguage == "en-US";
+            SetLanguage();
+        }
+
+        if (!startupToggledByUser && existing.HasStartup)
+        {
+            applyingInitialPreferences = true;
+            Get<CheckBox>("StartWithWindows").IsChecked = existing.StartWithWindows;
+            applyingInitialPreferences = false;
+        }
+
+        if (!colorChosenByUser && colors.ContainsKey(existing.Color))
+        {
+            applyingInitialPreferences = true;
+            Get<RadioButton>("Color" + existing.Color).IsChecked = true;
+            SetPalette(existing.Color);
+            applyingInitialPreferences = false;
+        }
+    }
+
+    async Task PollWindowsThemeAndScaleAsync()
+    {
+        if (isClosing || Interlocked.CompareExchange(ref themePollInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var (darkMode, scale) = await Task.Run(() =>
+            {
+                bool dark = false;
+                try
+                {
+                    object value = Microsoft.Win32.Registry.GetValue(
+                        @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                        "AppsUseLightTheme",
+                        1);
+                    dark = Convert.ToInt32(value, CultureInfo.InvariantCulture) == 0;
+                }
+                catch
+                {
+                }
+
+                double registryScale = 1.0;
+                try
+                {
+                    object stored = Microsoft.Win32.Registry.GetValue(
+                        @"HKEY_CURRENT_USER\Software\Microsoft\Accessibility",
+                        "TextScaleFactor",
+                        100);
+                    int numeric = Convert.ToInt32(stored, CultureInfo.InvariantCulture);
+                    if (numeric >= 100 && numeric <= 225)
+                    {
+                        registryScale = numeric / 100.0;
+                    }
+                }
+                catch
+                {
+                }
+
+                return (dark, registryScale);
+            });
+
+            if (isClosing)
+            {
+                return;
+            }
+
+            if (darkMode != ScoutTheme.Dark && ScoutTheme.RefreshFromWindows())
+            {
+                WindowAppearance.UpdateFrameTheme(window);
+            }
+
+            if (accessibility is not null && Math.Abs(scale - textScale) >= 0.005)
+            {
+                double currentScale = ScoutAccessibility.ReadWindowsTextScale();
+                if (accessibility.Apply(currentScale))
+                {
+                    textScale = currentScale;
+                    UpdateResponsiveLayout();
+                    UpdateScaleStatus();
+                }
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref themePollInFlight, 0);
+        }
     }
     T Get<T>(string name)where T:DependencyObject=>window.FindName(name) as T??throw new InvalidOperationException("Falta el control WPF: "+name);
     string Tr(string es,string en)=>english?en:es;
@@ -82,13 +201,40 @@ internal sealed class InstallerController:IDisposable
         Click("PermissionRetry",()=>operation=RetryNtfsAsync());
         Click("PermissionDetails",ShowPreparationDetails);
         Click("LanguageButton",()=>{var flyout=Get<Border>("LanguageFlyout");flyout.Visibility=flyout.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;});
-        Click("LanguageEs",()=>{english=false;SetLanguage();Get<Border>("LanguageFlyout").Visibility=Visibility.Collapsed;});
-        Click("LanguageEn",()=>{english=true;SetLanguage();Get<Border>("LanguageFlyout").Visibility=Visibility.Collapsed;});
+        Click("LanguageEs", () =>
+        {
+            languageChosenByUser = true;
+            english = false;
+            SetLanguage();
+            Get<Border>("LanguageFlyout").Visibility = Visibility.Collapsed;
+        });
+        Click("LanguageEn", () =>
+        {
+            languageChosenByUser = true;
+            english = true;
+            SetLanguage();
+            Get<Border>("LanguageFlyout").Visibility = Visibility.Collapsed;
+        });
         Click("MinimizeButton",()=>window.WindowState=WindowState.Minimized);
         Click("MaximizeButton",()=>window.WindowState=window.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
         Click("CloseButton",()=>window.Close());
         window.MouseLeftButtonDown+=(_,e)=>{var p=e.GetPosition(window);if(p.Y<=66&&p.X<window.ActualWidth-180&&e.ButtonState==MouseButtonState.Pressed)try{window.DragMove();}catch(InvalidOperationException){}};
-        foreach(string name in colors.Keys){string selected=name;Get<RadioButton>("Color"+name).Checked+=(_,_)=>{SetPalette(selected);motion.AttendChoice();};}
+        var startupBox = Get<CheckBox>("StartWithWindows");
+        startupBox.Checked += (_, _) => { if (!applyingInitialPreferences) startupToggledByUser = true; };
+        startupBox.Unchecked += (_, _) => { if (!applyingInitialPreferences) startupToggledByUser = true; };
+        foreach (string name in colors.Keys)
+        {
+            string selected = name;
+            Get<RadioButton>("Color" + name).Checked += (_, _) =>
+            {
+                SetPalette(selected);
+                if (!applyingInitialPreferences)
+                {
+                    colorChosenByUser = true;
+                    motion.AttendChoice();
+                }
+            };
+        }
         Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr("Elige una carpeta dedicada a Scout dentro de tu perfil de usuario.","Choose a dedicated Scout folder in your user profile."),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
     }
     void SetLanguage()
@@ -116,25 +262,46 @@ internal sealed class InstallerController:IDisposable
         running=true;installed=false;ntfsPrepared=false;ntfsAttempted=false;configurationWarnings.Clear();cancellation?.Dispose();cancellation=new();
         try
         {
-            using var ownership=WindowsIntegration.AcquireApplicationOwnership();
-            destination=WindowsIntegration.ValidateDestination(Get<TextBox>("InstallPathText").Text);
-            if(!File.Exists(options.ManifestPath))throw new FileNotFoundException(Tr("Falta el manifiesto del paquete real. Usa --payload con la carpeta preparada de Scout.","The real payload manifest is missing. Use --payload with a prepared Scout package."));
-            var manifest=PackageManifest.Load(options.ManifestPath);
-            var plan=new InstallationPlan(Path.GetDirectoryName(options.ManifestPath),destination,manifest);
-            Show(ViewState.Progress,true);percent=0;UpdateProgressWidth();
+            // AcquireApplicationOwnership opens a Mutex with thread affinity; keep its
+            // acquisition and disposal on the UI thread (awaits resume on UI context).
+            using var ownership = WindowsIntegration.AcquireApplicationOwnership();
+            destination = WindowsIntegration.ValidateDestination(Get<TextBox>("InstallPathText").Text);
+            Show(ViewState.Progress, true);
+            percent = 0;
+            UpdateProgressWidth();
+            Text("StageText", "Validando el paquete", "Validating package");
+
+            string manifestPath = options.ManifestPath;
+            bool isEnglish = english;
+            var manifest = await Task.Run(() =>
+            {
+                if (!File.Exists(manifestPath))
+                {
+                    throw new FileNotFoundException(isEnglish
+                        ? "The real payload manifest is missing. Use --payload with a prepared Scout package."
+                        : "Falta el manifiesto del paquete real. Usa --payload con la carpeta preparada de Scout.");
+                }
+
+                return PackageManifest.Load(manifestPath);
+            }, cancellation.Token);
+
+            var plan = new InstallationPlan(Path.GetDirectoryName(manifestPath), destination, manifest);
             using var progress=new CoalescingInstallationProgress(action=>window.Dispatcher.BeginInvoke(action),value=>{if(running&&current==ViewState.Progress&&!isClosing)OnProgress(value);});
             var installer=new TransactionalInstaller(new WindowsInstallationHost());
             var result=await installer.InstallAsync(plan,progress,cancellation.Token);
             progress.Dispose();
             OnProgress(new(InstallationPhase.Completed,result.Bytes,result.Bytes,result.Files,result.Files));
             installed=true;
-            try{WindowsUninstaller.Register(destination,manifest.Version);}
+            try
+            {
+                await Task.Run(() => WindowsUninstaller.Register(destination, manifest.Version));
+            }
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Desinstalación en Windows pendiente: ","Windows uninstall registration pending: "));}
             if(result.CleanupDeferred)configurationWarnings.Add(new("La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.","The version is verified; removing the previous transaction backup remains pending."));
             if(closeRequested||cancellation.IsCancellationRequested){configurationWarnings.Add(new("La configuración adicional sigue pendiente.","Additional configuration remains pending."));Show(ViewState.Permission,true);return;}
             Get<Button>("ProgressCancel").IsEnabled=false;
             Text("StageText","Configurando integración con Windows","Configuring Windows integration");
-            var requirements=WindowsIntegration.Requirements(destination);
+            var requirements = await Task.Run(() => WindowsIntegration.Requirements(destination));
             configurationWarnings.AddRange(requirements);
             launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
             if(launchAllowed)await PrepareNtfsAsync();
@@ -217,7 +384,13 @@ internal sealed class InstallerController:IDisposable
         var frames=new DoubleAnimationUsingKeyFrames{Duration=new Duration(TimeSpan.FromMilliseconds(175)),FillBehavior=FillBehavior.Stop};
         frames.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));frames.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));frames.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));target.BeginAnimation(ScaleTransform.ScaleYProperty,frames);
     }
-    public void Dispose(){themeTimer.Stop();motion.Dispose();cancellation?.Dispose();}
+    public void Dispose()
+    {
+        isClosing = true;
+        themeTimer.Stop();
+        motion.Dispose();
+        cancellation?.Dispose();
+    }
         private void SetPalette(string name)
         {
             if (!colors.ContainsKey(name)) return;

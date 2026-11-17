@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+<PropertyGroup>
+  <OutputType>Exe</OutputType>
+  <TargetFramework>net10.0</TargetFramework>
+  <ImplicitUsings>enable</ImplicitUsings>
+  <Nullable>enable</Nullable>
+  <DefineConstants>$(DefineConstants);SCOUT_SETUP_PORTABLE_TESTS</DefineConstants>
+</PropertyGroup>
 <ItemGroup><ProjectReference Include="../../src/Scout.Setup.Core/Scout.Setup.Core.csproj" /></ItemGroup>
 <ItemGroup><Compile Include="../../src/Scout.Setup/CoalescingInstallationProgress.cs" Link="CoalescingInstallationProgress.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../src/Scout.Setup/SetupNotice.cs" Link="SetupNotice.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.Setup/WindowsUninstaller.cs" Link="WindowsUninstaller.cs" /></ItemGroup>
 </Project>

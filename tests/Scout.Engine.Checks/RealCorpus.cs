@@ -65,7 +65,7 @@ internal static partial class Program
             var options=new SemanticEngineOptions("LlamaCpp","Auto",args[3],Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),"Equilibrado");
             stage="native-session-initialize";session=new SemanticEngineSession(options,output);var info=await session.Info(token);if(session.ProcessId is int pid)ownedPids.Add(pid);
             var path=session.StorePath!;Require(Path.GetDirectoryName(path)==output&&Path.GetFileName(path).StartsWith("semantic-native-",StringComparison.Ordinal)&&Path.GetFileName(path)!="semantic.sqlite"&&!IsWithin(path,ScoutSettings.DataDirectory),"El índice no está aislado en la salida de prueba.");
-            Require(info.Profile.StartsWith("llama.cpp-experimental|",StringComparison.Ordinal)&&info.Dimension==SemanticWorker.Dimension,"El motor no devuelve el perfil nativo esperado.");
+            Require(info.Profile.StartsWith("llama.cpp-experimental|",StringComparison.Ordinal)&&info.Dimension==SemanticModelContract.Dimension,"El motor no devuelve el perfil nativo esperado.");
             report["profile"]=info.Profile;report["database"]=path;report["device"]=session.DeviceDescription;report["dimension"]=info.Dimension;
             var store=new SemanticStore(path);Require(store.Count()==0,"La base de prueba ya contiene documentos.");stage="native-index-checkpoint-commit";
             var fixtureDocuments=new List<IndexedDocument>();var embeddingCache=new SemanticEmbeddingCache(path);int computedInputs=0,cacheHits=0,duplicateHits=0;
