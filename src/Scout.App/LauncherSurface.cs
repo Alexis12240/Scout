@@ -58,8 +58,8 @@ internal static class LauncherSurface
         var title = !state.IndexReady && state.StartupFailed ? UiStrings.EmptyIndexUnavailable
             : complete ? UiStrings.EmptyTitle
             : UiStrings.EmptySearching;
-        var detail = !state.IndexReady ? UiStrings.EmptyIndexHint
-            : state.IndexingBusy || state.MediaProcessing ? UiStrings.EmptyPendingHint
+        var detail = !state.IndexReady ? UiStrings.EmptyIndexHintBrief
+            : state.IndexingBusy || state.MediaProcessing ? UiStrings.EmptyPendingHintBrief
             : UiStrings.EmptyScopeHint;
         return new(title, detail);
     }

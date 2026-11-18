@@ -16,7 +16,7 @@ public partial class MainWindow
             dialog.SetResolvedEnginePaths(paths.RuntimePath,paths.ModelPath);
         }
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
-        {dialog.SetResolvedEnginePaths("","","Motor pendiente: "+error.Message+"\nNombres y texto guardado siguen disponibles.");}
+        {dialog.SetResolvedEnginePaths("","",error.Message);}
     }
     void ApplyPreferences(PreferencesWindow dialog)
     {

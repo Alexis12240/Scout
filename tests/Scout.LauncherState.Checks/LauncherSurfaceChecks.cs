@@ -42,14 +42,14 @@ static class LauncherSurfaceChecks
             "final empty results on a ready idle index suggest checking the search scope");
         check(ReferenceEquals(LauncherSurface.Empty(ready, complete: false).Title, UiStrings.EmptySearching),
             "empty panel says searching while results are not final");
-        check(ReferenceEquals(LauncherSurface.Empty(ready with { IndexingBusy = true }, true).Detail, UiStrings.EmptyPendingHint)
-            && ReferenceEquals(LauncherSurface.Empty(ready with { MediaProcessing = true }, true).Detail, UiStrings.EmptyPendingHint),
+        check(ReferenceEquals(LauncherSurface.Empty(ready with { IndexingBusy = true }, true).Detail, UiStrings.EmptyPendingHintBrief)
+            && ReferenceEquals(LauncherSurface.Empty(ready with { MediaProcessing = true }, true).Detail, UiStrings.EmptyPendingHintBrief),
             "indexing or media processing explains that matches may still be pending");
         var failed = LauncherSurface.Empty(ready with { IndexReady = false, StartupFailed = true }, complete: true);
-        check(ReferenceEquals(failed.Title, UiStrings.EmptyIndexUnavailable) && ReferenceEquals(failed.Detail, UiStrings.EmptyIndexHint),
+        check(ReferenceEquals(failed.Title, UiStrings.EmptyIndexUnavailable) && ReferenceEquals(failed.Detail, UiStrings.EmptyIndexHintBrief),
             "failed startup reports the index as unavailable instead of no matches");
         var starting = LauncherSurface.Empty(ready with { IndexReady = false }, complete: true);
-        check(ReferenceEquals(starting.Title, UiStrings.EmptyTitle) && ReferenceEquals(starting.Detail, UiStrings.EmptyIndexHint),
+        check(ReferenceEquals(starting.Title, UiStrings.EmptyTitle) && ReferenceEquals(starting.Detail, UiStrings.EmptyIndexHintBrief),
             "unready index without failure keeps the plain title and explains the index is not ready");
     }
 }

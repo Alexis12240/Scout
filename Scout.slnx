@@ -80,6 +80,7 @@
     <Project Path="tests/Scout.Security.Checks/Scout.Security.Checks.csproj" />
     <Project Path="tests/Scout.Semantic.Checks/Scout.Semantic.Checks.csproj" />
     <Project Path="tests/Scout.Setup.Checks/Scout.Setup.Checks.csproj" />
+    <Project Path="tests/Scout.Shortcut.Checks/Scout.Shortcut.Checks.csproj" />
     <Project Path="tests/Scout.Setup.Ui.Checks/Scout.Setup.Ui.Checks.csproj" />
     <Project Path="tests/Scout.Startup.Checks/Scout.Startup.Checks.csproj" />
     <Project Path="tests/Scout.StartupRegistration.Checks/Scout.StartupRegistration.Checks.csproj" />

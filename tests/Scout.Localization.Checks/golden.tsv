@@ -3,8 +3,12 @@ K	About.Description	es-MX	Lanzador y búsqueda local para Windows.\n\nArchivos, 
 K	About.Description	en-US	Launcher and local search for Windows.\n\nFiles, applications and actions in one search box.\nOptional semantic search with EmbeddingGemma 2.\n\nVersion {0} · development build without publisher signing.
 K	About.Done	es-MX	Listo
 K	About.Done	en-US	Done
+K	About.Summary	es-MX	Archivos, apps y acciones en un solo buscador para Windows.
+K	About.Summary	en-US	Files, apps and actions in one search box for Windows.
 K	About.Title	es-MX	Acerca de Scout
 K	About.Title	en-US	About Scout
+K	About.Version	es-MX	Versión {0} · sin firma de editor
+K	About.Version	en-US	Version {0} · not publisher-signed
 K	Action.Actions	es-MX	Acciones
 K	Action.Actions	en-US	Actions
 K	Action.Open	es-MX	Abrir
@@ -625,10 +629,14 @@ K	Empty.Hint	es-MX	Prueba otro término o busca en Internet.
 K	Empty.Hint	en-US	Try another term or search the web.
 K	Empty.IndexHint	es-MX	El índice local aún no está disponible. Puedes buscar en Internet.
 K	Empty.IndexHint	en-US	The local index is not available yet. You can search the web.
+K	Empty.IndexHint.Brief	es-MX	Puedes buscar en Internet mientras se prepara.
+K	Empty.IndexHint.Brief	en-US	You can search the web while it gets ready.
 K	Empty.IndexUnavailable	es-MX	Índice local no disponible
 K	Empty.IndexUnavailable	en-US	Local index unavailable
 K	Empty.PendingHint	es-MX	Hay contenido pendiente de comprobar. Puedes buscar por nombre, revisar las carpetas incluidas en Estado o buscar en Internet.
 K	Empty.PendingHint	en-US	Some content is still pending. Search by name, review included folders in Status, or search the web.
+K	Empty.PendingHint.Brief	es-MX	Aún se está leyendo contenido. Prueba con el nombre o busca en Internet.
+K	Empty.PendingHint.Brief	en-US	Content is still being read. Try the name or search the web.
 K	Empty.ScopeHint	es-MX	Prueba otro término, revisa las carpetas incluidas en Estado o busca en Internet.
 K	Empty.ScopeHint	en-US	Try another term, review included folders in Status, or search the web.
 K	Empty.Searching	es-MX	Buscando coincidencias locales…
@@ -1509,6 +1517,8 @@ K	Settings.Audio	es-MX	Transcribir audio
 K	Settings.Audio	en-US	Transcribe audio
 K	Settings.AudioHint	es-MX	Canal complementario para texto literal. Requiere los motores de transcripción locales configurados.
 K	Settings.AudioHint	en-US	Additional channel for literal text. Requires configured local transcription engines.
+K	Settings.AudioHint.Brief	es-MX	Busca por lo que se dice. Requiere transcripción local.
+K	Settings.AudioHint.Brief	en-US	Finds spoken words. Requires local transcription.
 K	Settings.Auto	es-MX	Automático
 K	Settings.Auto	en-US	Automatic
 K	Settings.AutoSave	es-MX	Cambios automáticos
@@ -1547,18 +1557,34 @@ K	Settings.Engine	es-MX	Motor
 K	Settings.Engine	en-US	Engine
 K	Settings.EngineHint	es-MX	El nativo crea su propio índice. El progreso FP32 se conserva para volver al motor anterior.
 K	Settings.EngineHint	en-US	The native engine creates its own index. FP32 progress is retained so you can return to the previous engine.
+K	Settings.EngineHint.Brief	es-MX	El nativo crea su propio índice; el de FP32 se conserva.
+K	Settings.EngineHint.Brief	en-US	The native engine builds its own index; the FP32 one is kept.
+K	Settings.EngineInstalled	es-MX	Motor local instalado.
+K	Settings.EngineInstalled	en-US	Local engine installed.
+K	Settings.EngineModelLabel	es-MX	Modelo
+K	Settings.EngineModelLabel	en-US	Model
 K	Settings.EnginePathsPending	es-MX	Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita.
 K	Settings.EnginePathsPending	en-US	Check the status to verify the engine. Name and text search do not need it.
+K	Settings.EnginePathsPending.Brief	es-MX	Aún sin comprobar.
+K	Settings.EnginePathsPending.Brief	en-US	Not checked yet.
 K	Settings.EnginePathsStatus	es-MX	Runtime: {0}\nModelo: {1}\nNombres y texto guardado siguen disponibles.
 K	Settings.EnginePathsStatus	en-US	Runtime: {0}\nModel: {1}\nName and saved-text search remain available.
+K	Settings.EnginePending	es-MX	Motor pendiente: {0}
+K	Settings.EnginePending	en-US	Engine pending: {0}
+K	Settings.EngineRuntimeLabel	es-MX	Ejecutable
+K	Settings.EngineRuntimeLabel	en-US	Executable
 K	Settings.FP32	es-MX	Dispositivo FP32
 K	Settings.FP32	en-US	FP32 device
 K	Settings.FP32Hint	es-MX	Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.
 K	Settings.FP32Hint	en-US	Only for PyTorch FP32. For llama.cpp use Native engine device. In FP32, Auto uses NVIDIA on AC power and CPU on battery; CUDA forces NVIDIA.
+K	Settings.FP32Hint.Brief	es-MX	Sólo PyTorch FP32. CUDA fuerza NVIDIA.
+K	Settings.FP32Hint.Brief	en-US	PyTorch FP32 only. CUDA forces NVIDIA.
 K	Settings.Favorites	es-MX	Favoritos automáticos
 K	Settings.Favorites	en-US	Automatic favorites
 K	Settings.FavoritesHint	es-MX	Aprender de las aperturas realizadas desde Scout.
 K	Settings.FavoritesHint	en-US	Learn from items opened through Scout.
+K	Settings.FavoritesHint.Brief	es-MX	Según lo que abres desde Scout.
+K	Settings.FavoritesHint.Brief	en-US	Based on what you open from Scout.
 K	Settings.Filter	es-MX	Buscar en ajustes…
 K	Settings.Filter	en-US	Search settings…
 K	Settings.Font	es-MX	Tipografía
@@ -1583,16 +1609,22 @@ K	Settings.Language	es-MX	Idioma de la interfaz
 K	Settings.Language	en-US	Interface language
 K	Settings.LanguageHint	es-MX	El idioma elegido se conserva al actualizar Scout.
 K	Settings.LanguageHint	en-US	Your selected language is preserved when Scout is updated.
+K	Settings.LanguageHint.Brief	es-MX	Menús y mensajes de Scout.
+K	Settings.LanguageHint.Brief	en-US	Scout's menus and messages.
 K	Settings.Learning	es-MX	Recordar mis elecciones de búsqueda
 K	Settings.Learning	en-US	Remember my search choices
 K	Settings.LearningHint	es-MX	Guarda consultas y archivos elegidos sólo en este equipo, hasta 90 días. Desactivarlo borra este aprendizaje; la telemetría no guarda consultas.
 K	Settings.LearningHint	en-US	Store queries and selected files only on this computer for up to 90 days. Turning this off deletes that learning; telemetry does not store queries.
+K	Settings.LearningHint.Brief	es-MX	Sólo en este equipo, hasta 90 días. Al desactivarlo se borra.
+K	Settings.LearningHint.Brief	en-US	Only on this PC, for up to 90 days. Turning it off erases it.
 K	Settings.Light	es-MX	Claro
 K	Settings.Light	en-US	Light
 K	Settings.LocalSearch	es-MX	Preferencias de búsqueda locales
 K	Settings.LocalSearch	en-US	Local search preferences
 K	Settings.LocalSearchHint	es-MX	Elimina las asociaciones guardadas entre consultas y archivos.
 K	Settings.LocalSearchHint	en-US	Delete saved associations between queries and files.
+K	Settings.LocalSearchHint.Brief	es-MX	Borra lo aprendido de tus búsquedas.
+K	Settings.LocalSearchHint.Brief	en-US	Erase what Scout learned from your searches.
 K	Settings.MainMonitor	es-MX	Principal
 K	Settings.MainMonitor	en-US	Primary
 K	Settings.Mascot	es-MX	Mascota de Scout
@@ -1607,10 +1639,14 @@ K	Settings.Media	es-MX	Contenido multimedia
 K	Settings.Media	en-US	Multimedia content
 K	Settings.MediaHint	es-MX	Buscar imágenes, páginas PDF, audio y frames de video con EmbeddingGemma 2. Requiere el motor nativo y sus componentes instalados; Indexar por significado incorpora los medios.
 K	Settings.MediaHint	en-US	Search images, PDF pages, audio, and video frames with EmbeddingGemma 2. Requires the native engine and its installed components; semantic indexing incorporates media.
+K	Settings.MediaHint.Brief	es-MX	Busca imágenes, páginas PDF, audio y video con el motor nativo.
+K	Settings.MediaHint.Brief	en-US	Finds images, PDF pages, audio and video with the native engine.
 K	Settings.Model	es-MX	Modelo nativo
 K	Settings.Model	en-US	Native model
 K	Settings.ModelHint	es-MX	Vacío: detectar el modelo GGUF Q8 instalado. No se descarga automáticamente; no es necesario para buscar nombres y texto.
 K	Settings.ModelHint	en-US	Leave empty to detect the installed GGUF Q8 model. It is not downloaded automatically and is not needed for name and text search.
+K	Settings.ModelHint.Brief	es-MX	Modelo GGUF Q8. Déjalo vacío para usar el instalado.
+K	Settings.ModelHint.Brief	en-US	GGUF Q8 model. Leave empty to use the installed one.
 K	Settings.Monitor	es-MX	Monitor de apertura
 K	Settings.Monitor	en-US	Opening monitor
 K	Settings.MonitorHint	es-MX	Dónde aparece Scout al abrirlo.
@@ -1623,16 +1659,24 @@ K	Settings.NativeDevice	es-MX	Dispositivo del motor nativo
 K	Settings.NativeDevice	en-US	Native engine device
 K	Settings.NativeDeviceHint	es-MX	Auto usa una GPU dedicada compatible con corriente y CPU en batería. Auto con integrada permite una GPU integrada al desconectar; también puedes elegir un dispositivo fijo.
 K	Settings.NativeDeviceHint	en-US	Auto uses a compatible dedicated GPU on AC power and CPU on battery. Auto with integrated GPU allows an integrated GPU on battery; you can also choose a fixed device.
+K	Settings.NativeDeviceHint.Brief	es-MX	Auto usa la GPU dedicada con corriente y la CPU con batería.
+K	Settings.NativeDeviceHint.Brief	en-US	Auto uses the dedicated GPU when plugged in and the CPU on battery.
 K	Settings.NativeOnlyHint	es-MX	Esta edición usa llama.cpp. Los índices FP32 anteriores se conservan; continuarlos requiere la compilación de referencia.
 K	Settings.NativeOnlyHint	en-US	This edition uses llama.cpp. Previous FP32 indexes are retained; continuing them requires the reference build.
+K	Settings.NativeOnlyHint.Brief	es-MX	Esta edición usa llama.cpp; los índices FP32 se conservan.
+K	Settings.NativeOnlyHint.Brief	en-US	This edition uses llama.cpp; FP32 indexes are kept.
 K	Settings.Ntfs	es-MX	Núcleo de indexación NTFS
 K	Settings.Ntfs	en-US	NTFS indexing core
 K	Settings.NtfsHint	es-MX	Componente integrado de Scout para MFT/USN. Consulta su estado o completa su autorización.
 K	Settings.NtfsHint	en-US	Scout's integrated MFT/USN component. Check its status or complete authorization.
+K	Settings.NtfsHint.Brief	es-MX	Lectura rápida del disco (MFT/USN): estado y autorización.
+K	Settings.NtfsHint.Brief	en-US	Fast disk reading (MFT/USN): status and authorization.
 K	Settings.Ocr	es-MX	Leer texto de imágenes
 K	Settings.Ocr	en-US	Read image text
 K	Settings.OcrHint	es-MX	OCR local de imágenes y PDF sin texto. La siguiente actualización procesa los formatos pendientes con límites de páginas y tamaño.
 K	Settings.OcrHint	en-US	Local OCR for images and PDFs without text. The next index refresh processes pending formats within page and size limits.
+K	Settings.OcrHint.Brief	es-MX	Reconoce texto en imágenes y PDF escaneados.
+K	Settings.OcrHint.Brief	en-US	Recognizes text in images and scanned PDFs.
 K	Settings.OcrLanguageHint	es-MX	Usar un idioma ya instalado en Windows.
 K	Settings.OcrLanguageHint	en-US	Use a language already installed in Windows.
 K	Settings.OcrMissing	es-MX	No hay idiomas OCR instalados en Windows.
@@ -1643,10 +1687,14 @@ K	Settings.Paths	es-MX	Rutas efectivas del motor
 K	Settings.Paths	en-US	Effective engine paths
 K	Settings.PathsHint	es-MX	Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.
 K	Settings.PathsHint	en-US	Detecting files does not confirm that the engine works. It is verified when used.
+K	Settings.PathsHint.Brief	es-MX	Se comprueban al usar el motor.
+K	Settings.PathsHint.Brief	en-US	Checked when the engine runs.
 K	Settings.PdfOcr	es-MX	OCR selectivo de páginas PDF
 K	Settings.PdfOcr	en-US	Selective PDF page OCR
 K	Settings.PdfOcrHint	es-MX	Reconocer páginas escaneadas y zonas de imagen de PDF mixtos; conserva texto, página y región sin reprocesar páginas confirmadas.
 K	Settings.PdfOcrHint	en-US	Recognize scanned pages and image regions in mixed PDFs; retain text, page, and region without reprocessing confirmed pages.
+K	Settings.PdfOcrHint.Brief	es-MX	Lee páginas escaneadas e imágenes dentro de PDF con texto.
+K	Settings.PdfOcrHint.Brief	en-US	Reads scanned pages and images inside PDFs with text.
 K	Settings.Performance	es-MX	Máximo rendimiento
 K	Settings.Performance	en-US	Maximum performance
 K	Settings.PreviousMonitor	es-MX	Anterior
@@ -1655,12 +1703,16 @@ K	Settings.Processing	es-MX	Procesamiento
 K	Settings.Processing	en-US	Processing
 K	Settings.ProcessingHint	es-MX	Se aplica a las siguientes tareas. Máximo rendimiento calibra los lotes de FP32; llama.cpp conserva su límite de tokens por entrada.
 K	Settings.ProcessingHint	en-US	Applies to subsequent tasks. Maximum performance calibrates FP32 batches; llama.cpp retains its per-input token limit.
+K	Settings.ProcessingHint.Brief	es-MX	Recursos que usa la indexación.
+K	Settings.ProcessingHint.Brief	en-US	Resources used for indexing.
 K	Settings.Retry	es-MX	Reintentar
 K	Settings.Retry	en-US	Retry
 K	Settings.Runtime	es-MX	Ejecutable nativo
 K	Settings.Runtime	en-US	Native executable
 K	Settings.RuntimeHint	es-MX	Vacío: detectar el runtime instalado. Si no está instalado, indica su ruta absoluta; la búsqueda de nombres y texto sigue disponible.
 K	Settings.RuntimeHint	en-US	Leave empty to detect the installed runtime. If absent, specify its absolute path; name and text search remain available.
+K	Settings.RuntimeHint.Brief	es-MX	Déjalo vacío para usar el instalado.
+K	Settings.RuntimeHint.Brief	en-US	Leave empty to use the installed one.
 K	Settings.SaveFailed	es-MX	No se pudo guardar
 K	Settings.SaveFailed	en-US	Could not save
 K	Settings.Saved	es-MX	✓ Guardado
@@ -1669,6 +1721,8 @@ K	Settings.Scope	es-MX	Alcance del siguiente plan
 K	Settings.Scope	en-US	Next plan scope
 K	Settings.ScopeHint	es-MX	Documentos omite código y datos. Los cambios se guardan para las siguientes tareas.
 K	Settings.ScopeHint	en-US	Documents excludes code and data. Changes are saved for subsequent tasks.
+K	Settings.ScopeHint.Brief	es-MX	Documentos omite código y datos.
+K	Settings.ScopeHint.Brief	en-US	Documents skips code and data.
 K	Settings.Scroll	es-MX	Desplazamiento suavizado
 K	Settings.Scroll	en-US	Smooth scrolling
 K	Settings.ScrollHint	es-MX	Suavizar el recorrido de listas y paneles.
@@ -1781,6 +1835,8 @@ K	Storage.AnalysisLimited	es-MX	Análisis parcial por límite de tiempo o entrad
 K	Storage.AnalysisLimited	en-US	Partial analysis due to time or entry limit.
 K	Storage.AnalysisScope	es-MX	{0:N0} archivos clasificados · {1:N0} accesos no disponibles · {2:N0} enlaces omitidos. Tamaños lógicos de carpetas personales, programas y trabajo; el resto permanece sin atribuir. No se borra nada.
 K	Storage.AnalysisScope	en-US	{0:N0} files classified · {1:N0} inaccessible entries · {2:N0} skipped links. Logical sizes from personal, program, and work folders; the remainder stays unattributed. Nothing is deleted.
+K	Storage.AnalysisScope.Brief	es-MX	{0:N0} archivos clasificados · {1:N0} sin acceso · {2:N0} enlaces omitidos
+K	Storage.AnalysisScope.Brief	en-US	{0:N0} files classified · {1:N0} inaccessible · {2:N0} links skipped
 K	Storage.Analyzing	es-MX	Clasificando almacenamiento · {0:N0} archivos medidos…
 K	Storage.Analyzing	en-US	Classifying storage · {0:N0} files measured…
 K	Storage.Available	es-MX	{0} disponibles
@@ -1883,8 +1939,12 @@ K	Storage.Legend.Video	es-MX	Video
 K	Storage.Legend.Video	en-US	Movies
 K	Storage.LocalScope	es-MX	{0:N0} archivos medidos por espacio asignado en el disco local · {1:N0} elementos de nube no locales omitidos · {2:N0} tamaños no disponibles. No se descargan archivos para medirlos. El resto permanece sin clasificar; el desglose de Scout conserva tamaños lógicos.
 K	Storage.LocalScope	en-US	{0:N0} files measured by space allocated on the local disk · {1:N0} non-local cloud entries skipped · {2:N0} unavailable sizes. Files are not downloaded for measurement. The remainder stays unclassified; Scout's own breakdown retains logical sizes.
+K	Storage.LocalScope.Brief	es-MX	{0:N0} archivos medidos · {1:N0} sólo en la nube · {2:N0} sin tamaño
+K	Storage.LocalScope.Brief	en-US	{0:N0} files measured · {1:N0} cloud-only · {2:N0} without size
 K	Storage.MeasuredAt	es-MX	Medición: {0}. Actualiza para revisar cambios.
 K	Storage.MeasuredAt	en-US	Measured: {0}. Refresh to check changes.
+K	Storage.MeasuredAt.Brief	es-MX	Medido: {0}
+K	Storage.MeasuredAt.Brief	en-US	Measured: {0}
 K	Storage.MeasuredFiles	es-MX	{0:N0} archivos medidos en las carpetas analizadas.
 K	Storage.MeasuredFiles	en-US	{0:N0} files measured in the analyzed folders.
 K	Storage.Measuring	es-MX	Midiendo almacenamiento…
@@ -2299,6 +2359,8 @@ K	Updates.Available	es-MX	Scout {0} está disponible. Puedes revisar los detalle
 K	Updates.Available	en-US	Scout {0} is available. You can review the release details.
 K	Updates.Check	es-MX	Buscar actualizaciones
 K	Updates.Check	en-US	Check for updates
+K	Updates.CheckHint	es-MX	Consulta si hay una versión nueva.
+K	Updates.CheckHint	en-US	See whether a new version is out.
 K	Updates.Checking	es-MX	Comprobando versiones…
 K	Updates.Checking	en-US	Checking for updates…
 K	Updates.Current	es-MX	No hay actualizaciones publicadas para tu versión en este canal.

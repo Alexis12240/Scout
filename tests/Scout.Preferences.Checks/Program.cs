@@ -113,7 +113,18 @@ internal static class Program
         page.Changed=()=>page.SetSaveStatus(false,"simulated final flush failure");slider.Value=36;
         Check(page.GoBack(),"Navigation keeps the editor visible when its final pending save fails");
         page.SetResolvedEnginePaths("missing-runtime","missing-model");
-        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text.Contains("Runtime: no disponible")&&t.Text.Contains("Nombres y texto guardado siguen disponibles")),"Missing semantic artifacts are explicit without disabling base search");
+        var pathTexts=Walk(content).OfType<TextBlock>().Select(t=>t.Text).ToList();
+        Check(pathTexts.Contains("Ejecutable")&&pathTexts.Contains("Modelo")&&pathTexts.Count(t=>t=="no disponible")==2,"Missing semantic artifacts are explicit, one compact line each");
+        var existing=Path.Combine(Path.GetTempPath(),"Scout-preference-checks-"+Guid.NewGuid().ToString("N")+"-llama-server.exe");File.WriteAllText(existing,"");
+        try
+        {
+            page.SetResolvedEnginePaths(existing,"missing-model");
+            var runtimeLine=Walk(content).OfType<DockPanel>().Single(d=>d.Children.OfType<TextBlock>().Any(t=>t.Text=="Ejecutable"));
+            Check(runtimeLine.Children.OfType<TextBlock>().Any(t=>t.Text==Path.GetFileName(existing))&&Equals(runtimeLine.ToolTip,existing)&&runtimeLine.ContextMenu is not null,"Resolved engine path shows the file name, with the full path in its tooltip and copy menu");
+        }
+        finally{File.Delete(existing);}
+        page.SetResolvedEnginePaths("","","fixture access denied");
+        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Motor pendiente: fixture access denied"),"Engine path resolution failure is shown in the interface language");
         page.Changed=null;
         var theme=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Tema");
         var language=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Idioma de la interfaz");

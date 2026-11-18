@@ -32,7 +32,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly TextBlock saveStatus=new(){Text=UiText.Get(UiStrings.SettingsAutoSave),FontSize=11,VerticalAlignment=VerticalAlignment.Center};
     readonly TextBlock empty=new(){Text=UiText.Get(UiStrings.SettingsEmpty),Margin=new Thickness(4,24,4,24)};
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
-    readonly TextBlock nativePathStatus=new(){Text=UiText.Get(UiStrings.SettingsEnginePathsPending),TextWrapping=TextWrapping.Wrap,MaxWidth=235,FontSize=11};
+    // Resolved engine files: one compact line each (file name; full path in tooltip and copy menu).
+    readonly StackPanel nativePathStatus=new(){Width=235};
     readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
     bool backdropRequested,backdropEffective;
     string backdropReason="";
@@ -51,6 +52,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     Expander? advancedEngine;
     string resolvedRuntime="",resolvedModel="";
     string? resolvedError;
+    bool enginePathsResolved;
     readonly List<FrameworkElement> advancedEngineRows=new();
     Action? updateMascot;
     TextBox? shortcutEditor;
@@ -92,10 +94,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
         saveError.SetResourceReference(TextBlock.ForegroundProperty,"Ink");top.Children.Add(saveError);
         retrySave.Click+=(_,_)=>{pending=true;Flush();};state.Children.Add(retrySave);
         root.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-        Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHint,"\uE774",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
+        Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"\uE774",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"\uE790",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);
         Choice(PreferenceSection.General,UiStrings.UpdatesTitle,UiStrings.UpdatesPreferenceHint,"\uE895",new[]{UpdateModes.Notify,UpdateModes.Manual},UpdateMode==UpdateModes.Manual?UpdateModes.Manual:UpdateModes.Notify,value=>UpdateMode=value,UpdateModes.Label);
-        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesNow),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.General,UiStrings.UpdatesCheck,UiStrings.UpdatesPrivacyHint,"\uE895",updates);
+        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesNow),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.General,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"\uE895",updates);
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHint,"\uE790",Backdrop,value=>Backdrop=value,backdropFeedback);
         var tintPanel=new Grid{Width=300};tintPanel.ColumnDefinitions.Add(new());tintPanel.ColumnDefinitions.Add(new(){Width=new GridLength(45)});
@@ -121,30 +123,30 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
         var ntfs=new Button{Content=UiText.Get(UiStrings.SettingsConfigure),MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
-        Row(PreferenceSection.General,UiStrings.SettingsNtfs,UiStrings.SettingsNtfsHint,"\uE8B7",ntfs,"MFT USN permisos disco");
+        Row(PreferenceSection.General,UiStrings.SettingsNtfs,UiStrings.SettingsNtfsHintBrief,"\uE8B7",ntfs,"MFT USN permisos disco");
         Toggle(PreferenceSection.General,UiStrings.SettingsCompact,UiStrings.SettingsCompactHint,"\uE721",Compact,value=>Compact=value);
-        Toggle(PreferenceSection.General,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHint,"\uE734",AutoFavorites,value=>AutoFavorites=value);
-        Toggle(PreferenceSection.General,UiStrings.SettingsLearning,UiStrings.SettingsLearningHint,"\uE734",QueryLearning,value=>QueryLearning=value);
+        Toggle(PreferenceSection.General,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHintBrief,"\uE734",AutoFavorites,value=>AutoFavorites=value);
+        Toggle(PreferenceSection.General,UiStrings.SettingsLearning,UiStrings.SettingsLearningHintBrief,"\uE734",QueryLearning,value=>QueryLearning=value);
         var forgetQueries=new Button{Content=UiText.Get(UiStrings.SettingsForget),MinWidth=150};forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
-        Row(PreferenceSection.General,UiStrings.SettingsLocalSearch,UiStrings.SettingsLocalSearchHint,"\uE8BB",forgetQueries,"privacidad historial consultas olvidar");
+        Row(PreferenceSection.General,UiStrings.SettingsLocalSearch,UiStrings.SettingsLocalSearchHintBrief,"\uE8BB",forgetQueries,"privacidad historial consultas olvidar");
         Toggle(PreferenceSection.General,UiStrings.SettingsScroll,UiStrings.SettingsScrollHint,"\uE8CB",Smooth,value=>Smooth=value);
         Choice(PreferenceSection.General,UiStrings.SettingsIcons,UiStrings.SettingsIconHint,"\uE8A9",new[]{"Lucide","Tabler"},IconPack,value=>IconPack=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsMeaning,UiStrings.SettingsMeaningHint,"\uE8D4",Semantic,value=>Semantic=value);
-        Toggle(PreferenceSection.Semantic,UiStrings.SettingsOcr,UiStrings.SettingsOcrHint,"\uE8B9",Media.OcrEnabled,value=>Media.OcrEnabled=value);
-        Toggle(PreferenceSection.Semantic,UiStrings.SettingsPdfOcr,UiStrings.SettingsPdfOcrHint,"\uE8B9",Media.PdfSelectiveOcrEnabled,value=>Media.PdfSelectiveOcrEnabled=value);
+        Toggle(PreferenceSection.Semantic,UiStrings.SettingsOcr,UiStrings.SettingsOcrHintBrief,"\uE8B9",Media.OcrEnabled,value=>Media.OcrEnabled=value);
+        Toggle(PreferenceSection.Semantic,UiStrings.SettingsPdfOcr,UiStrings.SettingsPdfOcrHintBrief,"\uE8B9",Media.PdfSelectiveOcrEnabled,value=>Media.PdfSelectiveOcrEnabled=value);
         var languages=ocrLanguages??Array.Empty<string>();
         Choice(PreferenceSection.Semantic,UiStrings.SettingsImageLanguage,languages.Length==0?UiStrings.SettingsOcrMissing:UiStrings.SettingsOcrLanguageHint,"\uE8C1",new[]{AutomaticOcrLanguage}.Concat(languages).ToArray(),Media.OcrLanguage,value=>Media.OcrLanguage=value,value=>value==AutomaticOcrLanguage?UiStrings.SettingsAuto:null);
-        Toggle(PreferenceSection.Semantic,UiStrings.SettingsMedia,UiStrings.SettingsMediaHint,"\uE8B9",Media.NativeMultimodalEnabled,value=>Media.NativeMultimodalEnabled=value);
-        Toggle(PreferenceSection.Semantic,UiStrings.SettingsAudio,UiStrings.SettingsAudioHint,"\uE720",Media.AsrEnabled,value=>Media.AsrEnabled=value);
-        var backend=Choice(PreferenceSection.Semantic,UiStrings.SettingsEngine,SemanticEngineSession.ReferenceAvailable?UiStrings.SettingsEngineHint:UiStrings.SettingsNativeOnlyHint,"\uE945",SemanticEngineSession.ReferenceAvailable||Backend!="LlamaCpp"?new[]{"PyTorch FP32","llama.cpp Q8 · experimental"}:new[]{"llama.cpp Q8 · experimental"},Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32",value=>Backend=value.StartsWith("llama.cpp",StringComparison.Ordinal)?"LlamaCpp":"Pytorch");engineControls.Add(backend);
+        Toggle(PreferenceSection.Semantic,UiStrings.SettingsMedia,UiStrings.SettingsMediaHintBrief,"\uE8B9",Media.NativeMultimodalEnabled,value=>Media.NativeMultimodalEnabled=value);
+        Toggle(PreferenceSection.Semantic,UiStrings.SettingsAudio,UiStrings.SettingsAudioHintBrief,"\uE720",Media.AsrEnabled,value=>Media.AsrEnabled=value);
+        var backend=Choice(PreferenceSection.Semantic,UiStrings.SettingsEngine,SemanticEngineSession.ReferenceAvailable?UiStrings.SettingsEngineHintBrief:UiStrings.SettingsNativeOnlyHintBrief,"\uE945",SemanticEngineSession.ReferenceAvailable||Backend!="LlamaCpp"?new[]{"PyTorch FP32","llama.cpp Q8 · experimental"}:new[]{"llama.cpp Q8 · experimental"},Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32",value=>Backend=value.StartsWith("llama.cpp",StringComparison.Ordinal)?"LlamaCpp":"Pytorch");engineControls.Add(backend);
         restoreEngineControls.Add(()=>backend.SelectedItem=Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32");
         bool nativeOnly=!SemanticEngineSession.ReferenceAvailable&&Backend=="LlamaCpp";
         if(nativeOnly)
         {
             HideEngineRow(backend);
-            Row(PreferenceSection.Semantic,UiStrings.SettingsEngine,UiStrings.LocalEngineInstalledCustom,"\uE945",new TextBlock{Text="llama.cpp · GGUF Q8",TextWrapping=TextWrapping.Wrap,MaxWidth=235});
+            Row(PreferenceSection.Semantic,UiStrings.SettingsEngine,UiStrings.SettingsEngineInstalled,"\uE945",new TextBlock{Text="llama.cpp · GGUF Q8",TextWrapping=TextWrapping.Wrap,MaxWidth=235});
         }
-        var nativeDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsNativeDevice,UiStrings.SettingsNativeDeviceHint,"\uE7F4",new[]{NativeDevices.Auto,NativeDevices.AutoIntegrated,NativeDevices.Gpu,NativeDevices.Nvidia,NativeDevices.Integrated,NativeDevices.Cpu},NativeDevice,value=>NativeDevice=value,NativeDevices.Label);engineControls.Add(nativeDevice);restoreEngineControls.Add(()=>nativeDevice.SelectedItem=NativeDevice);
+        var nativeDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsNativeDevice,UiStrings.SettingsNativeDeviceHintBrief,"\uE7F4",new[]{NativeDevices.Auto,NativeDevices.AutoIntegrated,NativeDevices.Gpu,NativeDevices.Nvidia,NativeDevices.Integrated,NativeDevices.Cpu},NativeDevice,value=>NativeDevice=value,NativeDevices.Label);engineControls.Add(nativeDevice);restoreEngineControls.Add(()=>nativeDevice.SelectedItem=NativeDevice);
         TextBox EnginePath(UiString title,UiString detail,string value,Action<string> assign)
         {
             var input=new TextBox{Text=value,Width=235,ToolTip=UiText.Get(detail)};Row(PreferenceSection.Semantic,title,detail,"\uE8B7",input);engineControls.Add(input);
@@ -153,17 +155,17 @@ internal sealed class PreferencesWindow : InternalPageWindow
             input.TextChanged+=(_,_)=>{hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;assign(input.Text.Trim());MarkChanged(true);};
             restoreEngineControls.Add(()=>input.Text=title==UiStrings.SettingsRuntime?NativeRuntimePath:NativeModelPath);return input;
         }
-        var runtimeInput=EnginePath(UiStrings.SettingsRuntime,UiStrings.SettingsRuntimeHint,NativeRuntimePath,value=>NativeRuntimePath=value);
-        var modelInput=EnginePath(UiStrings.SettingsModel,UiStrings.SettingsModelHint,NativeModelPath,value=>NativeModelPath=value);
-        var resolvedPaths=Row(PreferenceSection.Semantic,UiStrings.SettingsPaths,UiStrings.SettingsPathsHint,"\uE945",nativePathStatus);
+        var runtimeInput=EnginePath(UiStrings.SettingsRuntime,UiStrings.SettingsRuntimeHintBrief,NativeRuntimePath,value=>NativeRuntimePath=value);
+        var modelInput=EnginePath(UiStrings.SettingsModel,UiStrings.SettingsModelHintBrief,NativeModelPath,value=>NativeModelPath=value);
+        ShowEnginePaths();var resolvedPaths=Row(PreferenceSection.Semantic,UiStrings.SettingsPaths,UiStrings.SettingsPathsHintBrief,"\uE945",nativePathStatus);
         var advancedContent=new StackPanel();
         foreach(var row in new[]{EngineRow(runtimeInput),EngineRow(modelInput),resolvedPaths}){rows.Children.Remove(row);advancedContent.Children.Add(row);advancedEngineRows.Add(row);}
         advancedEngine=new Expander{Content=advancedContent,Margin=new Thickness(0,12,0,6),Padding=new Thickness(0,6,0,6)};
         UiText.Bind(advancedEngine,HeaderedContentControl.HeaderProperty,UiStrings.AdvancedEngineConfiguration);
         entries.Add((PreferenceSection.Semantic,Ranking.Normalize("configuración avanzada advanced engine runtime model rutas paths "+string.Join(" ",entries.Where(e=>advancedEngineRows.Contains(e.Row)).Select(e=>e.Search))),advancedEngine));rows.Children.Add(advancedEngine);
-        var referenceDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsFP32,UiStrings.SettingsFP32Hint,"\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
-        var scopeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsScope,UiStrings.SettingsScopeHint,"\uE8B7",new[]{SemanticScopes.All,SemanticScopes.Documents},Scope,value=>Scope=value,SemanticScopes.Label);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
-        var modeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsProcessing,UiStrings.SettingsProcessingHint,"\uE945",new[]{SemanticModes.Economy,SemanticModes.Balanced,SemanticModes.Maximum},SemanticMode,value=>SemanticMode=value,SemanticModes.Label);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
+        var referenceDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsFP32,UiStrings.SettingsFP32HintBrief,"\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
+        var scopeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsScope,UiStrings.SettingsScopeHintBrief,"\uE8B7",new[]{SemanticScopes.All,SemanticScopes.Documents},Scope,value=>Scope=value,SemanticScopes.Label);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
+        var modeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsProcessing,UiStrings.SettingsProcessingHintBrief,"\uE945",new[]{SemanticModes.Economy,SemanticModes.Balanced,SemanticModes.Maximum},SemanticMode,value=>SemanticMode=value,SemanticModes.Label);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
         if(nativeOnly){HideEngineRow(referenceDevice);HideEngineRow(modeChoice);}
         Choice(PreferenceSection.Identity,UiStrings.SettingsColor,UiStrings.SettingsColorHint,"\uE790",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},BrandColor,value=>BrandColor=value);
         var mascot=new Image{Source=BrandArt.Vector(BrandColor),Width=56,Height=56,HorizontalAlignment=HorizontalAlignment.Right};Row(PreferenceSection.Identity,UiStrings.SettingsMascot,UiStrings.SettingsMascotHint,"\uE734",mascot);
@@ -183,7 +185,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var grid=new Grid();grid.ColumnDefinitions.Add(new(){Width=new GridLength(36)});grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});border.Child=grid;
         var glyph=new TextBlock{Text=icon,FontSize=22,VerticalAlignment=VerticalAlignment.Center};if(icon!="Aa")glyph.FontFamily=new FontFamily("Segoe MDL2 Assets");glyph.SetResourceReference(TextBlock.ForegroundProperty,"Ink");grid.Children.Add(glyph);
         var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,18,0)};Grid.SetColumn(text,1);grid.Children.Add(text);
-        var label=new TextBlock{FontSize=15,TextWrapping=TextWrapping.Wrap};UiText.Bind(label,TextBlock.TextProperty,title);text.Children.Add(label);var note=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};UiText.Bind(note,TextBlock.TextProperty,detail);note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
+        var label=new TextBlock{FontSize=15,TextWrapping=TextWrapping.Wrap};label.SetResourceReference(TextBlock.ForegroundProperty,"Ink");UiText.Bind(label,TextBlock.TextProperty,title);text.Children.Add(label);var note=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};UiText.Bind(note,TextBlock.TextProperty,detail);note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
         if(extra is not null){extra.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(extra);}
         control.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(control,2);grid.Children.Add(control);AutomationProperties.SetName(control,UiText.Get(title));accessibleNames[control]=title;
         // The filter matches both languages, plus the Spanish section name.
@@ -221,7 +223,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         foreach(var choice in choices){choice.ItemTemplate=ChoiceLabelTemplate(choiceLabels[choice]);choice.Items.Refresh();}
         foreach(var entry in accessibleNames)AutomationProperties.SetName(entry.Key,UiText.Get(entry.Value));
         if(shortcutEditor is not null)shortcutEditor.Text=Hotkeys.Describe(Modifiers,VirtualKey,UiText.Language);
-        SetResolvedEnginePaths(resolvedRuntime,resolvedModel,resolvedError);
+        ShowEnginePaths();
         if(backdropFeedback.Visibility==Visibility.Visible)SetBackdropStatus(backdropRequested,backdropEffective,backdropReason);
         Title="Scout · "+UiText.Get(PreferenceSections.Label(section));SectionChanged?.Invoke(section);
     }
@@ -260,9 +262,35 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     internal void SetResolvedEnginePaths(string runtime,string model,string? error=null)
     {
-        resolvedRuntime=runtime;resolvedModel=model;resolvedError=error;
-        nativePathStatus.Text=error??UiText.Get(UiStrings.SettingsEnginePathsStatus,System.IO.File.Exists(runtime)?runtime:UiText.Get(UiStrings.UnavailableLowercase),System.IO.File.Exists(model)?model:UiText.Get(UiStrings.UnavailableLowercase));
-        AutomationProperties.SetName(nativePathStatus,UiText.Get(UiStrings.SettingsPaths));AutomationProperties.SetHelpText(nativePathStatus,nativePathStatus.Text);
+        resolvedRuntime=runtime;resolvedModel=model;resolvedError=error;enginePathsResolved=true;ShowEnginePaths();
+    }
+    void ShowEnginePaths()
+    {
+        nativePathStatus.Children.Clear();string help;
+        if(!enginePathsResolved)nativePathStatus.Children.Add(PathNote(help=UiText.Get(UiStrings.SettingsEnginePathsPendingBrief)));
+        else if(resolvedError is not null)nativePathStatus.Children.Add(PathNote(help=UiText.Get(UiStrings.SettingsEnginePending,resolvedError)));
+        else
+        {
+            nativePathStatus.Children.Add(PathLine(UiStrings.SettingsEngineRuntimeLabel,resolvedRuntime));nativePathStatus.Children.Add(PathLine(UiStrings.SettingsEngineModelLabel,resolvedModel));
+            help=UiText.Get(UiStrings.SettingsEngineRuntimeLabel)+": "+PathOrUnavailable(resolvedRuntime)+"\n"+UiText.Get(UiStrings.SettingsEngineModelLabel)+": "+PathOrUnavailable(resolvedModel);
+        }
+        AutomationProperties.SetName(nativePathStatus,UiText.Get(UiStrings.SettingsPaths));AutomationProperties.SetHelpText(nativePathStatus,help);
+    }
+    static string PathOrUnavailable(string path)=>System.IO.File.Exists(path)?path:UiText.Get(UiStrings.UnavailableLowercase);
+    static TextBlock PathNote(string text){var note=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=12};note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");return note;}
+    // Label and file name on one line; the full path is in the tooltip and can be copied.
+    static FrameworkElement PathLine(UiString label,string path)
+    {
+        bool exists=System.IO.File.Exists(path);
+        var line=new DockPanel{Margin=new Thickness(0,1,0,1),Background=Brushes.Transparent,ToolTip=exists?path:null};
+        var caption=new TextBlock{Text=UiText.Get(label),FontSize=12,MinWidth=64,Margin=new Thickness(0,0,8,0)};caption.SetResourceReference(TextBlock.ForegroundProperty,"Muted");line.Children.Add(caption);
+        var value=new TextBlock{Text=exists?System.IO.Path.GetFileName(path):UiText.Get(UiStrings.UnavailableLowercase),FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis};value.SetResourceReference(TextBlock.ForegroundProperty,exists?"Ink":"Muted");line.Children.Add(value);
+        if(exists)
+        {
+            var copy=new MenuItem{Header=UiText.Get(UiStrings.MenuCopyPath)};copy.Click+=(_,_)=>{try{Clipboard.SetText(path);}catch(System.Runtime.InteropServices.ExternalException){}};
+            line.ContextMenu=new ContextMenu{Items={copy}};
+        }
+        return line;
     }
     internal void SetBackdropStatus(bool requested,bool effective,string reason)
     {
