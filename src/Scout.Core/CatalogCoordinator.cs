@@ -15,6 +15,7 @@ public interface ICatalogBackend
     Task<bool> ContinueExtractionAsync(CancellationToken token)=>Task.FromResult(false);
     Task<bool> ContinueContentHashAsync(CancellationToken token) => Task.FromResult(false);
     Task<bool> ContinuePdfTextAsync(CancellationToken token) => Task.FromResult(false);
+    Task<bool> ContinueStorageCompactionAsync(CancellationToken token) => Task.FromResult(false);
 }
 
 public sealed record CatalogCoordinatorSnapshot(long Generation, int Queued, int Active, long Completed,
@@ -204,27 +205,38 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         return result??throw new InvalidOperationException("Falta resultado incremental.");
     }
     public Task<bool> ContinueExtractionAsync(IEnumerable<string> roots,CancellationToken token=default)=>Submit(Operation.ContinueExtraction,roots,[],null,token);
+    public Task<bool> ContinueStorageCompactionAsync(CancellationToken token = default) => Submit(Operation.ContinueStorageCompaction, [], [], null, token, preserveCurrentScope: true);
 
     Task<bool> Submit(Operation operation, IEnumerable<string> selectedRoots, string[] paths,
-        IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance = null, ChangeJournal? journal = null,Action<CatalogChangeResult>? changeResult=null,bool force=false)
+        IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance = null, ChangeJournal? journal = null,Action<CatalogChangeResult>? changeResult=null,bool force=false, bool preserveCurrentScope = false)
     {
         token.ThrowIfCancellationRequested();
-        var roots = Capture(selectedRoots, 256).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        string[]? roots = preserveCurrentScope ? null : Capture(selectedRoots, 256).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
         Scope? retired = null;
         Request request;
         bool accepted;
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(closing, this);
-            // Once preferences explicitly establish authority, an old timer/request
-            // cannot silently replace that policy by carrying an earlier root list.
-            if (explicitConfiguration && scope is not null && !scope.Roots.SequenceEqual(roots, StringComparer.OrdinalIgnoreCase))
-            { rejected++; throw new CatalogScopeChangedException(); }
-            retired = SelectScope(roots);
+            if (roots is null)
+            {
+                if (scope is null)
+                {
+                    retired = SelectScope([]);
+                }
+            }
+            else
+            {
+                // Once preferences explicitly establish authority, an old timer/request
+                // cannot silently replace that policy by carrying an earlier root list.
+                if (explicitConfiguration && scope is not null && !scope.Roots.SequenceEqual(roots, StringComparer.OrdinalIgnoreCase))
+                { rejected++; throw new CatalogScopeChangedException(); }
+                retired = SelectScope(roots);
+            }
             request = new(operation, scope!, paths, progress, token, maintenance, journal,changeResult,force);
             scope!.Pending++;
             var lane=operation is Operation.Update or Operation.ApplyChanges or Operation.PollChanges or Operation.RetryNative or Operation.InitializeSession ? metadata
-                :operation is Operation.ContinueExtraction or Operation.ContinueContentHash or Operation.ContinuePdfText?derived:discovery;
+                :operation is Operation.ContinueExtraction or Operation.ContinueContentHash or Operation.ContinuePdfText or Operation.ContinueStorageCompaction?derived:discovery;
             accepted = lane.Writer.TryWrite(request);
             if (accepted) queued++;
             else { rejected++; scope.Finished(); }
@@ -323,6 +335,9 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         break;
                     case Operation.ContinuePdfText:
                         result = await backend.ContinuePdfTextAsync(token).ConfigureAwait(false);
+                        break;
+                    case Operation.ContinueStorageCompaction:
+                        result = await backend.ContinueStorageCompactionAsync(token).ConfigureAwait(false);
                         break;
                 }
                 token.ThrowIfCancellationRequested();
@@ -431,7 +446,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         }
     }
 
-    enum Operation { Scan, Update, Seed, ContinueMft, Reconcile, PollChanges, RetryNative, ContinueContentHash, ContinuePdfText, ApplyChanges, ContinueExtraction, InitializeSession }
+    enum Operation { Scan, Update, Seed, ContinueMft, Reconcile, PollChanges, RetryNative, ContinueContentHash, ContinuePdfText, ApplyChanges, ContinueExtraction, InitializeSession, ContinueStorageCompaction }
     sealed class Request(Operation operation, Scope scope, string[] paths, IProgress<IndexProgress>? progress, CancellationToken token, MaintenanceCoordinator? maintenance, ChangeJournal? journal,Action<CatalogChangeResult>? changeResult,bool force)
     {
         public Action<CatalogChangeResult>? ChangeResult {get;}=changeResult;
@@ -484,6 +499,43 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         }
         public async Task<bool> ContinueContentHashAsync(CancellationToken token)
             => await store.ContinueContentHashAsync(token).ConfigureAwait(false) is {BytesRead:>0};
+        public async Task<bool> ContinueStorageCompactionAsync(CancellationToken token)
+        {
+            var catalogResult = await store.CompactCatalogAsync(
+                TimeSpan.FromDays(7),
+                256,
+                4096,
+                128L * 1024 * 1024,
+                token: token).ConfigureAwait(false);
+            string sidecarDirectory = Path.GetDirectoryName(store.WorkGraphPath)!;
+            string[] candidates =
+            [
+                store.WorkGraphPath,
+                store.PdfTextPath,
+                Path.Combine(sidecarDirectory, "work-graph.sqlite"),
+                Path.Combine(sidecarDirectory, "semantic-jobs.sqlite"),
+                Path.Combine(sidecarDirectory, "pdf-text.sqlite"),
+                Path.Combine(sidecarDirectory, "multimodal.sqlite"),
+                Path.Combine(sidecarDirectory, "semantic-multimodal.sqlite"),
+                Path.Combine(sidecarDirectory, "transcripts.sqlite")
+            ];
+            var existingPaths = candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var sidecarResults = existingPaths.Length == 0
+                ? null
+                : DerivedRetention.CompactDatabases(
+                    existingPaths,
+                    TimeSpan.FromDays(7),
+                    256,
+                    8L * 1024 * 1024,
+                    128,
+                    token: token);
+            return DidCompact(catalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));
+        }
+
+        static bool DidCompact(DatabaseCompactionResult result) =>
+            result.PrunedRows > 0
+            || result.WalTruncated
+            || result.ReclaimedPages > 0;
         public void ConfigureAccess(IReadOnlyList<string> roots, IReadOnlyList<string> exclusions)
             => store.ConfigureAccess(roots, exclusions);
         public Task ScanAsync(IReadOnlyList<string> roots, IProgress<IndexProgress>? progress, CancellationToken token)
