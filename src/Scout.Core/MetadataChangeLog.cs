@@ -59,4 +59,51 @@ internal static class MetadataChangeLog
         c.CommandText=$"SELECT path FROM {changes} WHERE revision>$from AND revision<=$to UNION SELECT old_path FROM {changes} WHERE revision>$from AND revision<=$to AND old_path IS NOT NULL LIMIT $limit";c.Parameters.AddWithValue("$limit",limit+1);
         var result=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int read=0;using(var rows=c.ExecuteReader())while(rows.Read()){if(++read>limit)return null;if(rows.GetString(0).Length==0)return null;result.Add(rows.GetString(0));}return result.ToArray();
     }
+
+    /// <summary>Boundedly prunes change-log slots older than the retained cursor window
+    /// without resetting generation identity/revision or altering EnsureCatalogRelations triggers.</summary>
+    internal static int Compact(SqliteConnection db, bool catalogue, int retainRevisions = Capacity, int maxBatch = 4096)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        if (retainRevisions is < 0 or > Capacity)
+        {
+            throw new ArgumentOutOfRangeException(nameof(retainRevisions));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
+        string generation = catalogue ? "catalog_metadata_generation" : "semantic_maintenance_generation";
+        string changes = catalogue ? "catalog_metadata_changes" : "semantic_maintenance_changes";
+        using var check = db.CreateCommand();
+        check.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ($g,$c)";
+        check.Parameters.AddWithValue("$g", generation);
+        check.Parameters.AddWithValue("$c", changes);
+        if (Convert.ToInt64(check.ExecuteScalar()) != 2)
+        {
+            return 0;
+        }
+        using var tx = db.BeginTransaction();
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = $"SELECT revision FROM {generation} WHERE singleton=1";
+        if (command.ExecuteScalar() is not long currentRevision)
+        {
+            tx.Commit();
+            return 0;
+        }
+        long cutoffRevision = Math.Max(0, currentRevision - retainRevisions);
+        command.CommandText = $"""
+            DELETE FROM {changes}
+            WHERE slot IN (
+                SELECT slot FROM {changes}
+                WHERE revision <= $cutoff OR slot < 0 OR slot >= $capacity
+                ORDER BY revision ASC
+                LIMIT $limit
+            )
+            """;
+        command.Parameters.AddWithValue("$cutoff", cutoffRevision);
+        command.Parameters.AddWithValue("$capacity", Capacity);
+        command.Parameters.AddWithValue("$limit", maxBatch);
+        int removed = command.ExecuteNonQuery();
+        tx.Commit();
+        return removed;
+    }
 }

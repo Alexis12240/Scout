@@ -9,7 +9,7 @@ public sealed record HybridSearchHit(Hit Hit,double Score,int? LexicalRank,int? 
 }
 
 /// <summary>Document-only fusion. Applications, commands and eligibility belong to the caller.</summary>
-public static class HybridSearch
+public static partial class HybridSearch
 {
     public const int MaximumResults=100;
     public const int RankConstant=60;
@@ -19,9 +19,14 @@ public static class HybridSearch
         "the","a","an","and","or","of","to","in","on","for","with","is","are","what","how","where","when","my"
     };
 
-    static readonly Regex DrivePrefixRegex = new(@"^[a-zA-Z]:", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    static readonly Regex DomainRegex = new(@"^[\w-]+\.[a-zA-Z]{2,}(?:\s|$)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    static readonly Regex WordRegex = new(@"[\p{L}\p{N}_]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^[a-zA-Z]:", RegexOptions.CultureInvariant)]
+    private static partial Regex DrivePrefixRegex();
+
+    [GeneratedRegex(@"^[\w-]+\.[a-zA-Z]{2,}(?:\s|$)", RegexOptions.CultureInvariant)]
+    private static partial Regex DomainRegex();
+
+    [GeneratedRegex(@"[\p{L}\p{N}_]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
 
     /// <summary>Conservative inference gate, not an intent classifier or a lexical query rewrite.</summary>
     public static bool ShouldUseSemantic(string query)
@@ -33,16 +38,30 @@ public static class HybridSearch
             || Queries.IsWeb(text)
             || text.Contains('/')
             || text.Contains('\\')
-            || DrivePrefixRegex.IsMatch(text)
-            || DomainRegex.IsMatch(text)
-            || QuickCalculator.Evaluate(text).IsExpression
-            || WindowsSystemCommands.SuggestedIntent(text) is not null
-            || ScoutActions.Intent(text) is not null)
+            || DrivePrefixRegex().IsMatch(text)
+            || DomainRegex().IsMatch(text))
         {
             return false;
         }
 
-        var terms = Terms(text)
+        // Filter-only or non-document target queries (e.g. "tipo:pdf", "pdf de la semana pasada",
+        // "web: ...") are already answered without semantic retrieval.
+        var parsed = SearchQuery.Parse(text);
+        if (parsed.Target is "apps" or "system" or "web")
+        {
+            return false;
+        }
+
+        var effective = parsed.Text.Trim();
+        if (effective.Length == 0
+            || QuickCalculator.Evaluate(effective).IsExpression
+            || WindowsSystemCommands.SuggestedIntent(effective) is not null
+            || ScoutActions.Intent(effective) is not null)
+        {
+            return false;
+        }
+
+        var terms = Terms(effective)
             .Where(t => t.Length >= 2 && !StopWords.Contains(t))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -202,7 +221,7 @@ public static class HybridSearch
     {
         var normalized = Ranking.Normalize(text);
         var terms = new List<string>();
-        foreach (var match in WordRegex.EnumerateMatches(normalized.AsSpan()))
+        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
         {
             terms.Add(normalized.Substring(match.Index, match.Length));
         }
@@ -213,7 +232,7 @@ public static class HybridSearch
     {
         var normalized = Ranking.Normalize(text);
         var words = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var match in WordRegex.EnumerateMatches(normalized.AsSpan()))
+        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
         {
             words.Add(normalized.Substring(match.Index, match.Length));
         }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 namespace Scout.Core;
 public record Hit(string Title, string Path, string Project, string Preview, string Kind)
 {
@@ -105,39 +106,120 @@ public sealed class ScoutSettings
         File.Move(file + ".tmp", file, true);
     }
 }
-public static class Queries
+/// <summary>Tokenization and FTS query builders. Caps query width at 16 tokens to keep SQLite FTS bounded.</summary>
+public static partial class Queries
 {
+    const int MaxQueryTokens = 16;
+
+    [GeneratedRegex(@"[\p{L}\p{N}_]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
+
+    static readonly string[] QuestionPrefixes =
+    [
+        "que es ",
+        "que significa ",
+        "que son ",
+        "como ",
+        "por que ",
+        "cuando ",
+        "donde ",
+        "what is ",
+        "what does ",
+        "how ",
+        "why ",
+        "where ",
+        "who is "
+    ];
+
+    static readonly HashSet<string> DocumentStopwords = new(StringComparer.Ordinal)
+    {
+        "un", "una", "unos", "unas", "el", "la", "los", "las", "de", "del", "en", "con", "por", "para", "que", "y", "o", "a",
+        "the", "a", "an", "of", "in", "and", "for", "to"
+    };
+
+    static List<string> ExtractTokens(string input)
+    {
+        var words = new List<string>(MaxQueryTokens);
+        foreach (var match in WordRegex().EnumerateMatches(input.AsSpan()))
+        {
+            words.Add(input.Substring(match.Index, match.Length));
+            if (words.Count == MaxQueryTokens)
+            {
+                break;
+            }
+        }
+        return words;
+    }
+
+    static string FormatPrefixToken(string word) => "\"" + word + "\"*";
+
+    static string FormatContentToken(string word) => "\"" + word + "\"" + (word.Length >= 4 ? "*" : "");
+
     public static string? ToFts(string input)
     {
-        var words = System.Text.RegularExpressions.Regex.Matches(input, @"[\p{L}\p{N}_]+")
-            .Select(m => m.Value).Take(16).ToArray();
-        return words.Length == 0 ? null : string.Join(" AND ", words.Select(w => "\"" + w + "\"*"));
+        var words = ExtractTokens(input);
+        if (words.Count == 0)
+        {
+            return null;
+        }
+        return string.Join(" AND ", words.Select(FormatPrefixToken));
     }
+
     public static bool IsQuestion(string input)
     {
-        var value=Ranking.Normalize(input.Trim()).TrimStart('¿','?');
-        return new[]{"que es ","que significa ","que son ","como ","por que ","cuando ","donde ","what is ","what does ","how ","why ","where ","who is "}.Any(value.StartsWith);
+        var value = Ranking.Normalize(input.Trim()).TrimStart('¿', '?');
+        foreach (var prefix in QuestionPrefixes)
+        {
+            if (value.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
+
     public static string? ToContentFts(string input)
     {
-        var words=System.Text.RegularExpressions.Regex.Matches(input,@"[\p{L}\p{N}_]+").Select(m=>m.Value).Take(16).ToArray();
-        return words.Length==0?null:string.Join(" AND ",words.Select(w=>"\""+w+"\""+(w.Length>=4?"*":"")));
+        var words = ExtractTokens(input);
+        if (words.Count == 0)
+        {
+            return null;
+        }
+        return string.Join(" AND ", words.Select(FormatContentToken));
     }
+
     public static string? ToHybridFts(string input)
     {
-        var words=System.Text.RegularExpressions.Regex.Matches(input,@"[\p{L}\p{N}_]+").Select(m=>m.Value).Take(16).ToArray();
-        return words.Length==0?null:string.Join(" AND ",words.Select(w=>"(({name path} : ("+ToFts(w)+")) OR (body : ("+ToContentFts(w)+")))"));
+        var words = ExtractTokens(input);
+        if (words.Count == 0)
+        {
+            return null;
+        }
+        return string.Join(" AND ", words.Select(w => "(({name path} : (" + FormatPrefixToken(w) + ")) OR (body : (" + FormatContentToken(w) + ")))"));
     }
-    static readonly HashSet<string> DocumentStopwords=new(StringComparer.Ordinal)
-    {"un","una","unos","unas","el","la","los","las","de","del","en","con","por","para","que","y","o","a","the","a","an","of","in","and","for","to"};
+
     public static string? ToDocumentFts(string input)
     {
-        var words=System.Text.RegularExpressions.Regex.Matches(input,@"[\p{L}\p{N}_]+").Select(m=>m.Value).Take(16).ToArray();
-        var useful=words.Where(w=>!DocumentStopwords.Contains(Ranking.Normalize(w))).ToArray();
+        var words = ExtractTokens(input);
+        if (words.Count == 0)
+        {
+            return null;
+        }
+        var useful = new List<string>(words.Count);
+        foreach (var word in words)
+        {
+            if (!DocumentStopwords.Contains(Ranking.Normalize(word)))
+            {
+                useful.Add(word);
+            }
+        }
         // Keep a query consisting only of such words literal instead of returning
         // all documents. This affects content only; filenames keep every token.
-        return ToContentFts(string.Join(" ",useful.Length==0?words:useful));
+        var effective = useful.Count == 0 ? words : useful;
+        return string.Join(" AND ", effective.Select(FormatContentToken));
     }
+
     public static string Google(string input) => "https://www.google.com/search?hl=es&q=" + Uri.EscapeDataString(input.Trim());
+
     public static bool IsWeb(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http");
 }

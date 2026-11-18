@@ -70,4 +70,176 @@ try
     Check(stopped,"cancelled filtered search cannot publish cached eligible names");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}
+var fixedToday = new DateOnly(2026, 10, 28);
+SearchQuery FixedQ(string value) => SearchQuery.Parse(value, fixedToday);
+bool FixedMatches(string value, string path, long stamp, long bytes = 1024) => FixedQ(value).Matches(path, stamp, bytes);
+Check(
+    FixedMatches("date:hoy", "/fixture/a.pdf", At(2026, 10, 28, 12))
+    && !FixedMatches("date:hoy", "/fixture/a.pdf", At(2026, 10, 27, 23, 59, 59))
+    && FixedMatches("fecha:today", "/fixture/a.pdf", At(2026, 10, 28, 23, 59, 59))
+    && !FixedMatches("fecha:today", "/fixture/a.pdf", At(2026, 10, 29, 0, 0, 0)),
+    "structured relative today filter spans only the fixed UTC day in Spanish and English");
+Check(
+    FixedMatches("fecha:ayer", "/fixture/a.pdf", At(2026, 10, 27, 0))
+    && FixedMatches("date:yesterday", "/fixture/a.pdf", At(2026, 10, 27, 23, 59, 59))
+    && !FixedMatches("date:yesterday", "/fixture/a.pdf", At(2026, 10, 28, 0))
+    && FixedMatches("fecha:anteayer", "/fixture/a.pdf", At(2026, 10, 26, 12)),
+    "structured relative yesterday and day-before-yesterday filters use fixed UTC day bounds");
+Check(
+    FixedMatches("after:last-week", "/fixture/a.pdf", At(2026, 10, 26, 0))
+    && !FixedMatches("after:last-week", "/fixture/a.pdf", At(2026, 10, 25, 23, 59, 59)),
+    "after:last-week begins at the start of the current ISO UTC week");
+Check(
+    FixedMatches("despues:hace-7-dias", "/fixture/a.pdf", At(2026, 10, 22, 0))
+    && !FixedMatches("despues:hace-7-dias", "/fixture/a.pdf", At(2026, 10, 21, 23, 59, 59)),
+    "despues:hace-7-dias excludes the day seven days before fixedToday");
+Check(
+    FixedMatches("modified:this-month", "/fixture/a.pdf", At(2026, 10, 1, 0))
+    && FixedMatches("modificado:este-mes", "/fixture/a.pdf", At(2026, 10, 31, 23, 59, 59))
+    && !FixedMatches("modificado:este-mes", "/fixture/a.pdf", At(2026, 11, 1, 0)),
+    "this-month and este-mes cover the full UTC calendar month");
+Check(
+    FixedMatches("modified:>=last-month", "/fixture/a.pdf", At(2026, 9, 1, 0))
+    && !FixedMatches("modified:>=last-month", "/fixture/a.pdf", At(2026, 8, 31, 23, 59, 59))
+    && FixedMatches("before:this-week", "/fixture/a.pdf", At(2026, 10, 25, 23, 59, 59))
+    && !FixedMatches("before:this-week", "/fixture/a.pdf", At(2026, 10, 26, 0)),
+    "structured comparators compose with relative week and month ranges");
+Check(
+    FixedMatches("modified:ultimos-7-dias", "/fixture/a.pdf", At(2026, 10, 22, 0))
+    && !FixedMatches("modified:ultimos-7-dias", "/fixture/a.pdf", At(2026, 10, 21, 23, 59, 59))
+    && FixedMatches("date:last-7-days", "/fixture/a.pdf", At(2026, 10, 28, 23, 59, 59))
+    && FixedMatches("fecha:este-año", "/fixture/a.pdf", At(2026, 1, 1, 0))
+    && FixedMatches("modified:last-year", "/fixture/a.pdf", At(2025, 12, 31, 23, 59, 59)),
+    "structured last-N-days and year relative filters honor UTC bounds");
+foreach (string literalBad in new[] { "fecha:\"ayer\"", "\"date:hoy\"", "date:hace-0-dias", "date:ultimos-9999-dias", "modified:tomorrow" })
+{
+    var parsedBad = FixedQ(literalBad);
+    Check(parsedBad.Filters.Count == 0 && parsedBad.Text == literalBad, "quoted or invalid relative filter remains literal: " + literalBad);
+}
+
+var pdfLastWeek = FixedQ("pdf de la semana pasada");
+Check(
+    pdfLastWeek.Text == ""
+    && pdfLastWeek.Matches("/fixture/informe.pdf", At(2026, 10, 19, 0), 10)
+    && pdfLastWeek.Matches("/fixture/informe.pdf", At(2026, 10, 25, 23, 59, 59), 10)
+    && !pdfLastWeek.Matches("/fixture/informe.pdf", At(2026, 10, 26, 0), 10)
+    && !pdfLastWeek.Matches("/fixture/informe.txt", At(2026, 10, 22, 0), 10),
+    "Spotlight ES 'pdf de la semana pasada' parses type:pdf and last-week UTC bounds");
+
+var docsYesterday = FixedQ("documentos de ayer");
+Check(
+    docsYesterday.Text == ""
+    && docsYesterday.Matches("/fixture/contrato.docx", At(2026, 10, 27, 10), 10)
+    && !docsYesterday.Matches("/fixture/foto.png", At(2026, 10, 27, 10), 10)
+    && !docsYesterday.Matches("/fixture/contrato.docx", At(2026, 10, 28, 0), 10),
+    "Spotlight ES 'documentos de ayer' parses type:document and yesterday");
+
+var codeToday = FixedQ("código de hoy");
+Check(
+    codeToday.Text == ""
+    && codeToday.CodeOnly
+    && codeToday.Matches("/fixture/program.cs", At(2026, 10, 28, 9), 10)
+    && !codeToday.Matches("/fixture/program.cs", At(2026, 10, 27, 23), 10),
+    "Spotlight ES 'código de hoy' parses type:code and today");
+
+var filesThisMonth = FixedQ("archivos de este mes");
+Check(
+    filesThisMonth.Text == ""
+    && filesThisMonth.Target == "files"
+    && filesThisMonth.Matches("/fixture/cualquiera.bin", At(2026, 10, 1, 0), 10)
+    && !filesThisMonth.Matches("/fixture/cualquiera.bin", At(2026, 9, 30, 23, 59, 59), 10),
+    "Spotlight ES 'archivos de este mes' targets files within the current UTC month");
+
+var imagesLast7Days = FixedQ("imágenes de los últimos 7 días");
+Check(
+    imagesLast7Days.Text == ""
+    && imagesLast7Days.Matches("/fixture/captura.png", At(2026, 10, 22, 0), 10)
+    && imagesLast7Days.Matches("/fixture/captura.png", At(2026, 10, 28, 20), 10)
+    && !imagesLast7Days.Matches("/fixture/captura.png", At(2026, 10, 21, 23, 59, 59), 10)
+    && !imagesLast7Days.Matches("/fixture/doc.pdf", At(2026, 10, 28, 20), 10),
+    "Spotlight ES 'imágenes de los últimos 7 días' parses type:image and 7-day UTC window");
+
+var enPdfsLastWeek = FixedQ("pdfs from last week");
+Check(
+    enPdfsLastWeek.Text == ""
+    && enPdfsLastWeek.Matches("/fixture/a.pdf", At(2026, 10, 20, 12), 10)
+    && !enPdfsLastWeek.Matches("/fixture/a.pdf", At(2026, 10, 26, 0), 10),
+    "Spotlight EN 'pdfs from last week' parses type:pdf and last-week");
+
+var enFilesYesterday = FixedQ("files from yesterday");
+Check(
+    enFilesYesterday.Text == ""
+    && enFilesYesterday.Target == "files"
+    && enFilesYesterday.Matches("/fixture/any.dat", At(2026, 10, 27, 15), 10)
+    && !enFilesYesterday.Matches("/fixture/any.dat", At(2026, 10, 28, 0), 10),
+    "Spotlight EN 'files from yesterday' targets files modified yesterday");
+
+var enDocsToday = FixedQ("documents modified today");
+Check(
+    enDocsToday.Text == ""
+    && enDocsToday.Matches("/fixture/notes.md", At(2026, 10, 28, 8), 10)
+    && !enDocsToday.Matches("/fixture/notes.md", At(2026, 10, 27, 8), 10),
+    "Spotlight EN 'documents modified today' parses type:document and today");
+
+var budgetPdfLastWeek = FixedQ("presupuesto pdf de la semana pasada");
+Check(
+    budgetPdfLastWeek.Text == "presupuesto"
+    && budgetPdfLastWeek.Matches("/fixture/presupuesto.pdf", At(2026, 10, 21, 12), 10)
+    && !budgetPdfLastWeek.Matches("/fixture/presupuesto.docx", At(2026, 10, 21, 12), 10)
+    && !budgetPdfLastWeek.Matches("/fixture/presupuesto.pdf", At(2026, 10, 28, 12), 10),
+    "Spotlight query preserves free document terms alongside extracted type and date filters");
+
+var scopeAndType = FixedQ("archivos de código de hoy");
+Check(
+    scopeAndType.Text == ""
+    && scopeAndType.CodeOnly
+    && scopeAndType.Matches("/fixture/app.ts", At(2026, 10, 28, 1), 10),
+    "compound 'archivos de código de hoy' emits type:code without leftover 'archivos'");
+
+var enScopeAndType = FixedQ("pdf files from yesterday");
+Check(
+    enScopeAndType.Text == ""
+    && enScopeAndType.Matches("/fixture/bill.pdf", At(2026, 10, 27, 12), 10)
+    && !enScopeAndType.Matches("/fixture/bill.txt", At(2026, 10, 27, 12), 10),
+    "compound 'pdf files from yesterday' emits type:pdf without leftover 'files'");
+
+var modifiedVerbOnly = FixedQ("informe modificado ayer");
+Check(
+    modifiedVerbOnly.Text == "informe"
+    && modifiedVerbOnly.Matches("/fixture/informe.pdf", At(2026, 10, 27, 14), 10)
+    && !modifiedVerbOnly.Matches("/fixture/informe.pdf", At(2026, 10, 28, 14), 10),
+    "explicit modification verb extracts date filter while keeping document title words");
+
+var combinedStructuredAndNatural = FixedQ("in:finanzas pdf desde hace 7 días");
+Check(
+    combinedStructuredAndNatural.Text == ""
+    && combinedStructuredAndNatural.Matches("/fixture/finanzas/q4.pdf", At(2026, 10, 21, 0), 10)
+    && !combinedStructuredAndNatural.Matches("/fixture/personal/q4.pdf", At(2026, 10, 21, 0), 10)
+    && !combinedStructuredAndNatural.Matches("/fixture/finanzas/q4.pdf", At(2026, 10, 20, 23), 10),
+    "structured scope filters compose cleanly with natural Spotlight phrases");
+
+var quotedFreeTerm = FixedQ("\"presupuesto\" pdf de la semana pasada");
+Check(
+    quotedFreeTerm.Text == "\"presupuesto\""
+    && quotedFreeTerm.Matches("/fixture/presupuesto.pdf", At(2026, 10, 22, 0), 10),
+    "quoted free term stays intact while unquoted Spotlight phrase becomes filters");
+
+foreach (string literalQuery in new[]
+{
+    "\"pdf de la semana pasada\"",
+    "presupuesto \"pdf de la semana pasada\"",
+    "pdf \"de ayer\"",
+    "manual de pdf",
+    "notas de ayer",
+    "acta de la semana pasada",
+    "resumen de este mes",
+    "device manager manual PDF",
+    "hoy",
+    "ayer",
+    "last week"
+})
+{
+    var parsedLiteral = FixedQ(literalQuery);
+    Check(parsedLiteral.Filters.Count == 0 && parsedLiteral.Text == literalQuery, "quoted or ambiguous query remains literal: " + literalQuery);
+}
 Console.WriteLine($"{checks} structured filter checks passed; temporary catalogue only, no model or Windows acceptance.");

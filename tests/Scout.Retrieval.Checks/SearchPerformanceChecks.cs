@@ -1,0 +1,471 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+using Scout.Core;
+
+internal static class SearchPerformanceChecks
+{
+    internal static void Run(string directory, Action<bool, string> check)
+    {
+        CheckTranscriptReadOnlyAndSearch(directory, check);
+        CheckPdfReadOnlyDeduplicationAndOrdering(directory, check);
+        CheckIndexStoreReadOnlySidecarCaching(directory, check);
+        CheckRankingAndDocumentNameEquivalence(check);
+        CheckMultimodalSearchParity(directory, check);
+    }
+
+    static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
+
+    static void SetJournalDelete(string database)
+    {
+        using var db = new SqliteConnection($"Data Source={database};Pooling=False");
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode=DELETE";
+        command.ExecuteScalar();
+    }
+
+    static void CheckTranscriptReadOnlyAndSearch(string directory, Action<bool, string> check)
+    {
+        string dbPath = Path.Combine(directory, "perf-transcripts.sqlite");
+        var writer = new TranscriptStore(dbPath);
+        var doc1 = new IndexedDocument(Path.Combine(directory, "reunion.wav"), "reunion.wav", directory, 10, 500);
+        var doc2 = new IndexedDocument(Path.Combine(directory, "clase.wav"), "clase.wav", directory, 20, 600);
+
+        // Segment 0 matches 1 term ("información"); segment 1 matches both terms ("información", "técnica");
+        // segment 2 also matches both terms to verify tie-breaking chooses the first max-scoring segment.
+        const string text1 = "intro información general luego información técnica avanzada y otra información técnica final";
+        int seg0Start = text1.IndexOf("intro", StringComparison.Ordinal);
+        int seg0Len = "intro información general".Length;
+        int seg1Start = text1.IndexOf("luego", StringComparison.Ordinal);
+        int seg1Len = "luego información técnica avanzada".Length;
+        int seg2Start = text1.IndexOf("y otra", StringComparison.Ordinal);
+        int seg2Len = "y otra información técnica final".Length;
+
+        writer.Put(doc1, "speech", 0, 12, new(text1,
+        [
+            new("transcript", seg0Start, seg0Len, StartSeconds: 0, EndSeconds: 4),
+            new("transcript", seg1Start, seg1Len, StartSeconds: 4, EndSeconds: 8),
+            new("transcript", seg2Start, seg2Len, StartSeconds: 8, EndSeconds: 12),
+            new("transcript", -1, 5, StartSeconds: 99, EndSeconds: 100)
+        ]), () => true);
+
+        const string text2 = "resumen de canción sobre física cuántica";
+        writer.Put(doc2, "speech", 0, 6, new(text2,
+        [
+            new("transcript", 0, text2.Length, StartSeconds: 0, EndSeconds: 6)
+        ]), () => true);
+
+        var writerHits = writer.Search("informacion tecnica", p => p == doc1.Path ? doc1 : null, CancellationToken.None);
+
+        SetJournalDelete(dbPath);
+        byte[] hashBefore = HashFile(dbPath);
+
+        var readOnlyStore = new TranscriptStore(dbPath, readOnly: true);
+        var accentlessHits = readOnlyStore.Search("informacion tecnica", p => p == doc1.Path ? doc1 : null, CancellationToken.None);
+
+        check(
+            accentlessHits.Count == 1
+            && accentlessHits.SequenceEqual(writerHits)
+            && accentlessHits[0].Media is { StartSeconds: 4, EndSeconds: 8 }
+            && accentlessHits[0].Preview == "luego información técnica avanzada",
+            "TranscriptStore readOnly searches diacritic-insensitively and selects first max-scoring segment");
+
+        var songHits = readOnlyStore.Search("cancion cuantica", p => p == doc2.Path ? doc2 : null, CancellationToken.None);
+        check(
+            songHits.Count == 1 && songHits[0].Path == doc2.Path,
+            "TranscriptStore new FTS tokenizer normalizes diacritics for speech queries");
+
+        byte[] hashAfter = HashFile(dbPath);
+        check(
+            hashBefore.SequenceEqual(hashAfter) && !File.Exists(dbPath + "-wal"),
+            "TranscriptStore(readOnly: true) performs zero writes or WAL creation during Search");
+
+        bool readOnlyRejected = false;
+        try
+        {
+            readOnlyStore.Put(doc1, "speech", 20, 25, new("nuevo", []), () => true);
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 8)
+        {
+            readOnlyRejected = true;
+        }
+        check(readOnlyRejected, "TranscriptStore(readOnly: true) rejects write operations at SQLite boundary");
+    }
+
+    static void CheckPdfReadOnlyDeduplicationAndOrdering(string directory, Action<bool, string> check)
+    {
+        string dbPath = Path.Combine(directory, "perf-pdf.sqlite");
+        var writer = new PdfPageTextStore(dbPath);
+
+        IndexedDocument MakeDoc(string name, long stamp = 1)
+            => new(Path.Combine(directory, name), name, directory, stamp, 1024);
+
+        var deniedHigh = MakeDoc("denied-high.pdf");
+        var deniedPages = Enumerable.Range(1, 10)
+            .Select(p => new PdfTextPage(p, "alpha beta gamma alpha beta gamma exacto"))
+            .ToArray();
+        writer.Commit(deniedHigh, 0, new(10, deniedPages), () => true);
+
+        var multiPage = MakeDoc("multi-page.pdf");
+        var multiPages = new List<PdfTextPage>
+        {
+            new(1, "alpha context"),
+            new(2, "alpha sep beta sep alpha sep beta"),
+            new(3, "beta context")
+        };
+        for (int p = 4; p <= 12; p++)
+        {
+            multiPages.Add(new(p, "alpha token filler"));
+        }
+        writer.Commit(multiPage, 0, new(12, multiPages), () => true);
+
+        var exactDoc = MakeDoc("exact-phrase.pdf");
+        writer.Commit(exactDoc, 0, new(1, [new(1, "esto contiene alpha beta en frase exacta")]), () => true);
+
+        var tokenHigh = MakeDoc("token-high.pdf");
+        writer.Commit(tokenHigh, 0, new(1, [new(1, "alpha sep beta alpha sep beta alpha sep beta alpha sep beta")]), () => true);
+
+        var tokenLow = MakeDoc("token-low.pdf");
+        writer.Commit(tokenLow, 0, new(1, [new(1, "alpha filler one two three four five six seven eight beta")]), () => true);
+
+        var ocrOnly = MakeDoc("ocr-only.pdf");
+        writer.Commit(ocrOnly, 0, new(1, [new(1, "sin coincidencia nativa", NeedsOcr: true)]), () => true);
+        writer.SaveOcr(ocrOnly, 1, new PdfPageOcr("texto ocr con alpha beta detectado", [new("pdf_ocr", 14, 10, 1, Region: new MediaRegion(10, 20, 100, 20, 800, 600))], "ocr-v1"), () => true);
+
+        var writerHits = writer.Search("alpha beta", directory, d => !d.Path.Equals(deniedHigh.Path, StringComparison.OrdinalIgnoreCase), CancellationToken.None, limit: 4);
+
+        SetJournalDelete(dbPath);
+        byte[] hashBefore = HashFile(dbPath);
+
+        var readOnlyStore = new PdfPageTextStore(dbPath, readOnly: true);
+        var validationCalls = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        bool Filter(IndexedDocument doc)
+        {
+            validationCalls[doc.Path] = validationCalls.GetValueOrDefault(doc.Path) + 1;
+            return !doc.Path.Equals(deniedHigh.Path, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var readOnlyHits = readOnlyStore.Search("alpha beta", directory, Filter, CancellationToken.None, limit: 4);
+
+        check(
+            readOnlyHits.Count == 4
+            && readOnlyHits.Select(h => (h.Path, h.Preview, h.PhraseMatch, h.Media)).SequenceEqual(
+                writerHits.Select(h => (h.Path, h.Preview, h.PhraseMatch, h.Media))),
+            "PdfPageTextStore(readOnly: true) produces identical snippets, phrase flags, and ordering as writable store");
+
+        check(
+            readOnlyHits[0].Path == exactDoc.Path
+            && readOnlyHits[0].PhraseMatch
+            && readOnlyHits.Select(h => h.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 4
+            && !readOnlyHits.Any(h => h.Path == deniedHigh.Path),
+            "PdfPageTextStore.Search ranks phrase first, deduplicates multi-page hits, and skips denied docs without starving limit");
+
+        check(
+            validationCalls[deniedHigh.Path] == 1,
+            "PdfPageTextStore.Search caches rejected paths so multi-page stale/denied PDFs are checked once");
+
+        var withOcr = readOnlyStore.Search("alpha beta", directory, Filter, CancellationToken.None, limit: 10);
+        check(
+            withOcr.Any(h => h.Path == ocrOnly.Path && h.Media is { Channel: "pdf_ocr", Page: 1 })
+            && withOcr.Select(h => h.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() == withOcr.Count,
+            "PdfPageTextStore.Search includes OCR hits within budget without duplicating native text paths");
+
+        byte[] hashAfter = HashFile(dbPath);
+        check(
+            hashBefore.SequenceEqual(hashAfter) && !File.Exists(dbPath + "-wal"),
+            "PdfPageTextStore(readOnly: true) performs zero writes or WAL creation during Search");
+    }
+
+    static void CheckIndexStoreReadOnlySidecarCaching(string directory, Action<bool, string> check)
+    {
+        string folder = Path.Combine(directory, "index-sidecars");
+        Directory.CreateDirectory(folder);
+        string indexPath = Path.Combine(folder, "index.sqlite");
+        string pdfFile = Path.Combine(folder, "manual.pdf");
+        string audioFile = Path.Combine(folder, "audio.wav");
+        File.WriteAllText(pdfFile, "pdf placeholder");
+        File.WriteAllText(audioFile, "wav placeholder");
+
+        var index = new IndexStore(indexPath);
+        index.ConfigureAccess([folder]);
+        index.UpdatePathsAsync([pdfFile, audioFile], [folder]).GetAwaiter().GetResult();
+
+        var docs = index.MediaDocuments().ToDictionary(d => d.Title, StringComparer.OrdinalIgnoreCase);
+        var pdfDoc = docs["manual.pdf"];
+        var audioDoc = docs["audio.wav"];
+
+        var pdfStore = new PdfPageTextStore(index.PdfTextPath);
+        pdfStore.Commit(pdfDoc, 0, new(1, [new(1, "protocolo estelar verificado")]), () => index.IsMediaCurrent(pdfDoc));
+
+        string transcriptPath = Path.Combine(Path.GetDirectoryName(index.WorkGraphPath)!, "transcripts.sqlite");
+        var transcriptStore = new TranscriptStore(transcriptPath);
+        const string speechText = "grabación del protocolo estelar confirmada";
+        transcriptStore.Put(audioDoc, "speech", 0, 5, new(speechText, [new("transcript", 0, speechText.Length, 0, 5)]), () => index.IsMediaCurrent(audioDoc));
+
+        SetJournalDelete(index.PdfTextPath);
+        SetJournalDelete(transcriptPath);
+        byte[] pdfHash = HashFile(index.PdfTextPath);
+        byte[] transcriptHash = HashFile(transcriptPath);
+
+        for (int i = 0; i < 5; i++)
+        {
+            var hits = index.SearchContent("protocolo estelar");
+            check(
+                hits.Any(h => h.Path == pdfFile) && hits.Any(h => h.Path == audioFile),
+                $"IndexStore.SearchContent pass {i + 1} finds current PDF and transcript sidecar results");
+        }
+
+        check(
+            pdfHash.SequenceEqual(HashFile(index.PdfTextPath))
+            && transcriptHash.SequenceEqual(HashFile(transcriptPath))
+            && !File.Exists(index.PdfTextPath + "-wal")
+            && !File.Exists(transcriptPath + "-wal"),
+            "Repeated IndexStore.SearchContent queries use read-only sidecars with zero DDL or journal writes");
+    }
+
+    static void CheckRankingAndDocumentNameEquivalence(Action<bool, string> check)
+    {
+        var titles = new[]
+        {
+            "", "a", "MATLAB", "MATLAB R2025b", "Activate MATLAB R2025b", "Deactivate MATLAB R2025b",
+            "Configuración de pantalla", "Gestión de favoritos", "Bloquear equipo", "VisualizeQueue",
+            "Copiar ruta", "Efectos de transparencia y animaciones", "sample_v01.002.pdf",
+            "sample_REV00.pdf", "sample_revision02.md", "nebula_documentation.txt", "doc_v1_rev2.txt",
+            "foo - v1 _ bar.txt", "_v1_a.md", "sensor_32.c", ".gitignore", "___",
+            "informe_técnico_año_2026_versión_03.04.docx",
+            new string('x', 320) + "_v12.pdf"
+        };
+        var queries = new[]
+        {
+            "", "   ", "a", "matlab", "matl", "que", "alize", "que significa scout",
+            "configuracion", "pantalla config", "ruta copiar", "ru cop", "tras", "trans",
+            "sample", "sample_v01.002.pdf", "nebula", "foo bar", "tecnico ano",
+            "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen",
+            "!!!", "32", "v1"
+        };
+        var aliasesList = new[] { "", "restart reboot", "settings configuracion", "documentation release notes", "ver más opciones" };
+
+        int comparisons = 0;
+        foreach (var title in titles)
+        {
+            foreach (var query in queries)
+            {
+                foreach (var aliases in aliasesList)
+                {
+                    foreach (int uses in new[] { 0, 5, 25 })
+                    {
+                        int actual = Ranking.Score(title, query, uses, aliases);
+                        int expected = LegacyRankingOracle.Score(title, query, uses, aliases);
+                        if (actual != expected)
+                        {
+                            throw new Exception($"Ranking.Score mismatch for title='{title}', query='{query}', uses={uses}, aliases='{aliases}': actual={actual}, expected={expected}");
+                        }
+                        comparisons++;
+                    }
+                }
+
+                int docActual = DocumentNameRanking.Score(title, query);
+                int docExpected = LegacyRankingOracle.DocumentScore(title, query);
+                if (docActual != docExpected)
+                {
+                    throw new Exception($"DocumentNameRanking.Score mismatch for title='{title}', query='{query}': actual={docActual}, expected={docExpected}");
+                }
+
+                bool exactActual = DocumentNameRanking.Exact(title, query);
+                bool exactExpected = LegacyRankingOracle.DocumentExact(title, query);
+                if (exactActual != exactExpected)
+                {
+                    throw new Exception($"DocumentNameRanking.Exact mismatch for title='{title}', query='{query}'");
+                }
+            }
+
+            string famActual = DocumentNameRanking.Family(title);
+            string famExpected = LegacyRankingOracle.DocumentFamily(title);
+            if (famActual != famExpected)
+            {
+                throw new Exception($"DocumentNameRanking.Family mismatch for title='{title}': actual='{famActual}', expected='{famExpected}'");
+            }
+
+            string? verActual = DocumentNameRanking.Version(title);
+            string? verExpected = LegacyRankingOracle.DocumentVersion(title);
+            if (verActual != verExpected)
+            {
+                throw new Exception($"DocumentNameRanking.Version mismatch for title='{title}': actual='{verActual}', expected='{verExpected}'");
+            }
+        }
+        check(true, $"Ranking and DocumentNameRanking match legacy regex oracle across {comparisons} combinations");
+
+        // Verify hot-path Scoring + Family eliminates regex/token-array heap bloat vs legacy regex oracle.
+        _ = Ranking.Score("Efectos de transparencia y animaciones", "tras");
+        _ = DocumentNameRanking.Family("nebula_protocol_v02.h");
+        _ = LegacyRankingOracle.Score("Efectos de transparencia y animaciones", "tras");
+        _ = LegacyRankingOracle.DocumentFamily("nebula_protocol_v02.h");
+
+        long beforeLegacy = GC.GetAllocatedBytesForCurrentThread();
+        long legacySum = 0;
+        for (int i = 0; i < 1000; i++)
+        {
+            legacySum += LegacyRankingOracle.Score("Efectos de transparencia y animaciones", "tras");
+            legacySum += LegacyRankingOracle.DocumentFamily("nebula_protocol_v02.h").Length;
+        }
+        long legacyAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeLegacy;
+
+        long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+        long sum = 0;
+        for (int i = 0; i < 1000; i++)
+        {
+            sum += Ranking.Score("Efectos de transparencia y animaciones", "tras");
+            sum += DocumentNameRanking.Family("nebula_protocol_v02.h").Length;
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
+        check(sum == legacySum && allocated * 4 <= legacyAllocated, $"Hot-path Ranking.Score + Family reduces allocations vs regex ({allocated} B vs {legacyAllocated} B for 2000 calls)");
+    }
+
+    static void CheckMultimodalSearchParity(string directory, Action<bool, string> check)
+    {
+        string dbPath = Path.Combine(directory, "perf-multimodal.sqlite");
+        var store = new MultimodalStore(dbPath);
+        const string profile = "mm-parity";
+
+        float[] Vec(float x, float y)
+        {
+            var v = new float[256];
+            v[0] = x;
+            v[1] = y;
+            return v;
+        }
+
+        var docPdf = new MediaDocumentState(Path.Combine(directory, "a.pdf"), "a.pdf", directory, 1, 100, profile, "complete", "ok", 2);
+        var docImg = new MediaDocumentState(Path.Combine(directory, "b.jpg"), "b.jpg", directory, 2, 200, profile, "complete", "ok", 3);
+        var docAudio = new MediaDocumentState(Path.Combine(directory, "c.wav"), "c.wav", directory, 3, 300, profile, "complete", "ok", 4);
+
+        store.Publish(docPdf, [new("p1", "pdf_text", 1, null, null, Vec(0.6f, 0.8f))], () => true);
+        store.Publish(docImg, [new("img", "image_visual", null, null, null, Vec(0.9f, 0.43589f))], () => true);
+        store.Publish(docAudio, [new("aud", "audio_native", null, 1.5, 4.5, Vec(0.8f, 0.6f))], () => true);
+
+        var all = store.Search(Vec(1, 0), profile, directory, _ => true, CancellationToken.None, limit: 10);
+        var textPref = store.Search(Vec(1, 0), profile, directory, _ => true, CancellationToken.None, textQuery: Vec(0, 1), limit: 10);
+        var audio = store.Search(Vec(1, 0), profile, directory, _ => true, CancellationToken.None, audioOnly: true, limit: 10);
+
+        check(
+            all.Count == 3
+            && all[0].Hit.Path == docImg.Path
+            && textPref.Count == 3
+            && textPref.Single(h => h.Hit.Path == docPdf.Path).Score > 0.79f
+            && audio.Single().Hit.Path == docAudio.Path
+            && audio.Single().Hit.Media is { Channel: "audio_native", StartSeconds: 1.5, EndSeconds: 4.5 },
+            "MultimodalStore.Search deferred metadata fetch preserves exact scoring, textQuery routing, and audioOnly filter");
+    }
+
+    static class LegacyRankingOracle
+    {
+        static readonly Regex VersionRegex = new(
+            @"[._ -]+(?:v(?:ersion|ersi[oó]n)?|rev(?:ision|isi[oó]n)?)[._ -]?(?<number>\d+(?:[._ -]\d+)*)(?=$|[._ -])",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly Regex SeparatorRegex = new(@"[._ -]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly Regex DigitsRegex = new(@"\d+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly string[] AuxiliaryNames = ["activate ", "deactivate ", "uninstall", "desinstalar", "activation", "documentation", "release notes"];
+
+        static string Normalize(string text)
+        {
+            if (Ascii.IsValid(text))
+            {
+                return text.ToLowerInvariant();
+            }
+            var output = new StringBuilder();
+            foreach (var c in text.Normalize(NormalizationForm.FormD))
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                {
+                    output.Append(char.ToLowerInvariant(c));
+                }
+            }
+            return output.ToString().Normalize(NormalizationForm.FormC);
+        }
+
+        static bool FuzzyPrefix(string word, string query)
+        {
+            if (word.Length < query.Length || word[0] != query[0])
+            {
+                return false;
+            }
+            int at = 1, gaps = 0;
+            for (int i = 1; i < query.Length; i++)
+            {
+                int next = word.IndexOf(query[i], at);
+                if (next < 0)
+                {
+                    return false;
+                }
+                gaps += next - at;
+                if (gaps > 3)
+                {
+                    return false;
+                }
+                at = next + 1;
+            }
+            return true;
+        }
+
+        public static int Score(string title, string query, int uses = 0, string aliases = "")
+        {
+            var name = Normalize(title);
+            var q = Normalize(query.Trim());
+            var words = Regex.Matches(name + " " + Normalize(aliases), @"[\p{L}\p{N}]+").Select(m => m.Value).ToArray();
+            var tokens = Regex.Matches(q, @"[\p{L}\p{N}]+").Select(m => m.Value).ToArray();
+            int score;
+            if (q.Length == 0) score = 100;
+            else if (name == q) score = 2000;
+            else if (name.StartsWith(q)) score = 1400;
+            else if (words.Any(w => w.StartsWith(q, StringComparison.Ordinal))) score = 1100;
+            else if (tokens.Length == 1 && q.Length >= 4 && name.Contains(q)) score = 800;
+            else if (tokens.Length > 0 && tokens.All(t => words.Any(w => w.StartsWith(t, StringComparison.Ordinal)))) score = 500;
+            else if (q.Length >= 4 && tokens.Length == 1 && words.Any(word => FuzzyPrefix(word, q))) score = 300;
+            else return int.MinValue;
+            score -= AuxiliaryNames.Any(name.Contains) ? 650 : 0;
+            return score + Math.Min(uses, 20) * 8 - Math.Min(title.Length, 100);
+        }
+
+        public static int DocumentScore(string title, string query)
+        {
+            int Literal(string t)
+            {
+                var score = Score(t, query);
+                return score == int.MinValue ? score : score + (AuxiliaryNames.Any(Normalize(t).Contains) ? 650 : 0);
+            }
+            return Math.Max(Literal(title), Literal(Path.GetFileNameWithoutExtension(title)));
+        }
+
+        public static string DocumentFamily(string title)
+        {
+            var stem = Path.GetFileNameWithoutExtension(title);
+            stem = VersionRegex.Replace(stem, "");
+            stem = SeparatorRegex.Replace(stem, "_").Trim('_');
+            return (stem.Length > 0 ? stem : title).ToUpperInvariant();
+        }
+
+        public static string? DocumentVersion(string title)
+        {
+            var match = VersionRegex.Match(Path.GetFileNameWithoutExtension(title));
+            if (!match.Success) return null;
+            var parts = new List<string>();
+            foreach (Match digitMatch in DigitsRegex.Matches(match.Groups["number"].Value))
+            {
+                var number = digitMatch.Value.TrimStart('0');
+                parts.Add(number.Length == 0 ? "0" : number);
+            }
+            return string.Join(".", parts);
+        }
+
+        public static bool DocumentExact(string title, string query)
+        {
+            var normalizedQuery = Normalize(query.Trim());
+            return Normalize(title) == normalizedQuery
+                || Normalize(Path.GetFileNameWithoutExtension(title)) == normalizedQuery;
+        }
+    }
+}

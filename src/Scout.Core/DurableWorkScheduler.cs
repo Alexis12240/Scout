@@ -11,12 +11,27 @@ public sealed record WorkBudget(int MaxConcurrent, long MemoryBytes, long VramBy
 public sealed record WorkScheduleOptions(string Family, int Priority = 0, WorkCostEstimate? Estimate = null);
 public sealed record ScheduledWork(string Id, string Source, string Stage, string Family, int Priority,
     long QueuedAt, WorkCostEstimate Estimate, WorkBinding? Binding = null);
+public sealed record WorkGraphCompactionResult(
+    int DeletedNodes,
+    int DeletedEdges,
+    int DeletedOutbox,
+    int DeletedSchedules,
+    int DeletedSources,
+    int DeletedOwners,
+    bool WalCheckpointed,
+    bool WalTruncated,
+    long WalBytesBefore,
+    long WalBytesAfter,
+    long ReclaimedPages);
 
 /// <summary>Persisted priority, aging, cost learning and aggregate reservation admission.
 /// Side-store commits still belong to their owning stores and existing work fences.</summary>
 public sealed partial class DurableWorkGraph
 {
     const long AgingMilliseconds = 5000;
+    const int PeriodicMaintenanceEveryCompletions = 256;
+    const long PeriodicWalCheckpointBytes = 8L * 1024 * 1024;
+    long completionCounter;
 
     void InitializeScheduling(SqliteConnection db)
     {
@@ -335,5 +350,352 @@ public sealed partial class DurableWorkGraph
         if (budget.MaxConcurrent < 0 || !double.IsFinite(budget.EstimatedMilliseconds) || budget.EstimatedMilliseconds < 0
             || budget.MemoryBytes < 0 || budget.VramBytes < 0 || budget.ReadBytes < 0 || budget.WriteBytes < 0)
             throw new ArgumentOutOfRangeException(nameof(budget));
+    }
+
+    internal readonly record struct WorkGraphPruneCounts(
+        int DeletedNodes,
+        int DeletedEdges,
+        int DeletedOutbox,
+        int DeletedSchedules,
+        int DeletedSources,
+        int DeletedOwners)
+    {
+        public int TotalDeleted => DeletedNodes + DeletedEdges + DeletedOutbox + DeletedSchedules + DeletedSources + DeletedOwners;
+    }
+
+    /// <summary>Boundedly prunes old terminal work nodes, confirmed outbox receipts, and
+    /// unreferenced sources while preserving all pending/running/failed nodes, unconfirmed
+    /// outbox rows (confirmed=0), active leases, and dependency invariants, then checkpoints WAL.</summary>
+    public WorkGraphCompactionResult CompactTerminalWork(
+        TimeSpan? minAge = null,
+        int maxNodes = 512,
+        long walCheckpointThresholdBytes = PeriodicWalCheckpointBytes,
+        int maxVacuumPages = 256,
+        CancellationToken token = default)
+    {
+        var age = minAge ?? TimeSpan.FromDays(7);
+        if (age < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minAge));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(walCheckpointThresholdBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
+        token.ThrowIfCancellationRequested();
+        long cutoffMs = checked(Now - (long)Math.Ceiling(age.TotalMilliseconds));
+        using var db = Open();
+        WorkGraphPruneCounts counts;
+        using (var tx = db.BeginTransaction())
+        {
+            counts = CompactTerminalWorkCore(db, tx, cutoffMs, maxNodes, requireTimestamp: age > TimeSpan.Zero, token);
+            tx.Commit();
+        }
+        var wal = DerivedRetention.CompactWalAndPages(
+            db,
+            DatabasePath,
+            walCheckpointThresholdBytes,
+            maxVacuumPages,
+            allowFullVacuum: false,
+            forceCheckpoint: counts.TotalDeleted > 0,
+            token);
+        return new(
+            counts.DeletedNodes,
+            counts.DeletedEdges,
+            counts.DeletedOutbox,
+            counts.DeletedSchedules,
+            counts.DeletedSources,
+            counts.DeletedOwners,
+            wal.Checkpointed,
+            wal.Truncated,
+            wal.WalBytesBefore,
+            wal.WalBytesAfter,
+            wal.ReclaimedPages);
+    }
+
+    void MaybeRunPeriodicMaintenance()
+    {
+        if (Interlocked.Increment(ref completionCounter) % PeriodicMaintenanceEveryCompletions != 0)
+        {
+            return;
+        }
+        string walPath = DatabasePath + "-wal";
+        long walBytes = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        if (walBytes < PeriodicWalCheckpointBytes)
+        {
+            return;
+        }
+        try
+        {
+            CompactTerminalWork(
+                minAge: TimeSpan.FromDays(7),
+                maxNodes: 256,
+                walCheckpointThresholdBytes: PeriodicWalCheckpointBytes,
+                maxVacuumPages: 128,
+                token: CancellationToken.None);
+        }
+        catch (Exception error) when (IsTransientBusy(error))
+        {
+            // Periodic background compaction yields under writer contention.
+        }
+    }
+
+    internal static WorkGraphPruneCounts CompactTerminalWorkCore(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        long cutoffMs,
+        int maxNodes,
+        bool requireTimestamp,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(tx);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
+        token.ThrowIfCancellationRequested();
+        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var tableCmd = db.CreateCommand())
+        {
+            tableCmd.Transaction = tx;
+            tableCmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
+            using var tableRows = tableCmd.ExecuteReader();
+            while (tableRows.Read())
+            {
+                tables.Add(tableRows.GetString(0));
+            }
+        }
+        if (!tables.Contains("work_node"))
+        {
+            return default;
+        }
+        bool hasEdge = tables.Contains("work_edge");
+        bool hasOutbox = tables.Contains("work_outbox");
+        bool hasSchedule = tables.Contains("work_schedule");
+        bool hasSource = tables.Contains("work_source");
+        bool hasOwner = tables.Contains("work_owner");
+        bool hasDispatchOrder = tables.Contains("work_dispatch_order");
+
+        int deletedNodes = 0;
+        int deletedEdges = 0;
+        int deletedOutbox = 0;
+        int deletedSchedules = 0;
+        if (hasEdge)
+        {
+            using var orphanEdgeCmd = db.CreateCommand();
+            orphanEdgeCmd.Transaction = tx;
+            orphanEdgeCmd.CommandText = """
+                DELETE FROM work_edge
+                WHERE rowid IN (
+                    SELECT e.rowid FROM work_edge e
+                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = e.node)
+                    LIMIT $limit
+                )
+                """;
+            orphanEdgeCmd.Parameters.AddWithValue("$limit", maxNodes);
+            deletedEdges += orphanEdgeCmd.ExecuteNonQuery();
+        }
+
+        string outboxJoin = hasOutbox ? "LEFT JOIN work_outbox o ON o.node = n.id" : "";
+        string scheduleJoin = hasSchedule ? "LEFT JOIN work_schedule s ON s.node = n.id" : "";
+        string outboxPredicate = hasOutbox ? "AND (o.node IS NULL OR (o.confirmed > 0 AND o.confirmed <= $cutoff))" : "";
+        string schedulePredicate = hasSchedule ? "AND (s.node IS NULL OR s.queued_at <= $cutoff)" : "";
+        string timestampPresencePredicate = !requireTimestamp
+            ? ""
+            : hasOutbox && hasSchedule
+                ? "AND (o.node IS NOT NULL OR s.node IS NOT NULL)"
+                : hasOutbox
+                    ? "AND o.node IS NOT NULL"
+                    : hasSchedule
+                        ? "AND s.node IS NOT NULL"
+                        : "AND 0=1";
+        string dependencyPredicate = hasEdge
+            ? """
+              AND NOT EXISTS(
+                  SELECT 1 FROM work_edge e
+                  JOIN work_node d ON d.id = e.dependency
+                  WHERE e.node = n.id
+                    AND d.state NOT IN ('completed', 'obsolete', 'dead_letter')
+              )
+              AND NOT EXISTS(
+                  SELECT 1 FROM work_edge e
+                  JOIN work_node child ON child.id = e.node
+                  WHERE e.dependency = n.id
+              )
+              """
+            : "";
+        string orderBy = hasOutbox && hasSchedule
+            ? "ORDER BY COALESCE(o.confirmed, s.queued_at, 0) ASC, n.id ASC"
+            : hasOutbox
+                ? "ORDER BY COALESCE(o.confirmed, 0) ASC, n.id ASC"
+                : hasSchedule
+                    ? "ORDER BY COALESCE(s.queued_at, 0) ASC, n.id ASC"
+                    : "ORDER BY n.id ASC";
+
+        while (deletedNodes < maxNodes)
+        {
+            token.ThrowIfCancellationRequested();
+            int remaining = maxNodes - deletedNodes;
+            var batch = new List<string>();
+            using (var selectCmd = db.CreateCommand())
+            {
+                selectCmd.Transaction = tx;
+                selectCmd.CommandText = $"""
+                    SELECT n.id
+                    FROM work_node n
+                    {outboxJoin}
+                    {scheduleJoin}
+                    WHERE n.state IN ('completed', 'obsolete', 'dead_letter')
+                      AND n.lease_until <= 0
+                      {timestampPresencePredicate}
+                      {outboxPredicate}
+                      {schedulePredicate}
+                      {dependencyPredicate}
+                    {orderBy}
+                    LIMIT $limit
+                    """;
+                selectCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
+                selectCmd.Parameters.AddWithValue("$limit", remaining);
+                using var rows = selectCmd.ExecuteReader();
+                while (rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    batch.Add(rows.GetString(0));
+                }
+            }
+            if (batch.Count == 0)
+            {
+                break;
+            }
+            if (hasEdge)
+            {
+                deletedEdges += DeleteNodeRows(db, tx, "DELETE FROM work_edge WHERE node = $id", batch, token);
+            }
+            if (hasSchedule)
+            {
+                deletedSchedules += DeleteNodeRows(db, tx, "DELETE FROM work_schedule WHERE node = $id", batch, token);
+            }
+            if (hasOutbox)
+            {
+                using var outboxCmd = db.CreateCommand();
+                outboxCmd.Transaction = tx;
+                outboxCmd.CommandText = "DELETE FROM work_outbox WHERE node = $id AND confirmed > 0 AND confirmed <= $cutoff";
+                var idParam = outboxCmd.Parameters.Add("$id", SqliteType.Text);
+                outboxCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
+                outboxCmd.Prepare();
+                foreach (string id in batch)
+                {
+                    token.ThrowIfCancellationRequested();
+                    idParam.Value = id;
+                    deletedOutbox += outboxCmd.ExecuteNonQuery();
+                }
+            }
+            deletedNodes += DeleteNodeRows(db, tx, "DELETE FROM work_node WHERE id = $id", batch, token);
+            if (!hasEdge)
+            {
+                break;
+            }
+        }
+
+        if (hasOutbox)
+        {
+            using var orphanOutboxCmd = db.CreateCommand();
+            orphanOutboxCmd.Transaction = tx;
+            orphanOutboxCmd.CommandText = """
+                DELETE FROM work_outbox
+                WHERE node IN (
+                    SELECT o.node FROM work_outbox o
+                    WHERE o.confirmed > 0
+                      AND o.confirmed <= $cutoff
+                      AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = o.node)
+                    LIMIT $limit
+                )
+                """;
+            orphanOutboxCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
+            orphanOutboxCmd.Parameters.AddWithValue("$limit", maxNodes);
+            deletedOutbox += orphanOutboxCmd.ExecuteNonQuery();
+        }
+        if (hasSchedule)
+        {
+            using var orphanScheduleCmd = db.CreateCommand();
+            orphanScheduleCmd.Transaction = tx;
+            orphanScheduleCmd.CommandText = """
+                DELETE FROM work_schedule
+                WHERE node IN (
+                    SELECT s.node FROM work_schedule s
+                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = s.node)
+                    LIMIT $limit
+                )
+                """;
+            orphanScheduleCmd.Parameters.AddWithValue("$limit", maxNodes);
+            deletedSchedules += orphanScheduleCmd.ExecuteNonQuery();
+        }
+        int deletedSources = 0;
+        if (hasSource)
+        {
+            using var sourceCmd = db.CreateCommand();
+            sourceCmd.Transaction = tx;
+            sourceCmd.CommandText = """
+                DELETE FROM work_source
+                WHERE source IN (
+                    SELECT s.source FROM work_source s
+                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = s.source)
+                    LIMIT $limit
+                )
+                """;
+            sourceCmd.Parameters.AddWithValue("$limit", maxNodes);
+            deletedSources = sourceCmd.ExecuteNonQuery();
+        }
+        if (hasDispatchOrder)
+        {
+            using var dispatchCmd = db.CreateCommand();
+            dispatchCmd.Transaction = tx;
+            dispatchCmd.CommandText = """
+                DELETE FROM work_dispatch_order
+                WHERE source IN (
+                    SELECT o.source FROM work_dispatch_order o
+                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = o.source)
+                    LIMIT $limit
+                )
+                """;
+            dispatchCmd.Parameters.AddWithValue("$limit", maxNodes);
+            dispatchCmd.ExecuteNonQuery();
+        }
+        int deletedOwners = 0;
+        if (hasOwner)
+        {
+            using var ownerCmd = db.CreateCommand();
+            ownerCmd.Transaction = tx;
+            ownerCmd.CommandText = """
+                DELETE FROM work_owner
+                WHERE owner IN (
+                    SELECT o.owner FROM work_owner o
+                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.owner = o.owner AND n.state = 'running')
+                    LIMIT $limit
+                )
+                """;
+            ownerCmd.Parameters.AddWithValue("$limit", maxNodes);
+            deletedOwners = ownerCmd.ExecuteNonQuery();
+        }
+        return new(deletedNodes, deletedEdges, deletedOutbox, deletedSchedules, deletedSources, deletedOwners);
+    }
+
+    static int DeleteNodeRows(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        string sql,
+        List<string> ids,
+        CancellationToken token)
+    {
+        int deleted = 0;
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = sql;
+        var idParam = command.Parameters.Add("$id", SqliteType.Text);
+        command.Prepare();
+        foreach (string id in ids)
+        {
+            token.ThrowIfCancellationRequested();
+            idParam.Value = id;
+            deleted += command.ExecuteNonQuery();
+        }
+        return deleted;
     }
 }

@@ -31,3 +31,73 @@ var mediaOptions=new MediaOptions{OcrEnabled=true,AsrEnabled=true};int ocrVersio
 mediaOptions.WhisperModel.Sha256="changed";
 if(mediaOptions.Version("image.png")!=ocrVersion)throw new Exception("Audio settings invalidated unrelated OCR channel");
 Console.WriteLine("PASS unchanged scan avoids location writes; evidence revalidates source; media channel invalidation stays independent");
+
+// Verify RemoveDocumentLinks also cleans child semantic_work_* rows in jobs.sqlite.
+using (var db = new SqliteConnection("Data Source=" + jobsPath))
+{
+    db.Open();
+    using var c = db.CreateCommand();
+    c.CommandText = "SELECT (SELECT count(*) FROM semantic_work_stage)+(SELECT count(*) FROM semantic_work_contract)";
+    if (Convert.ToInt64(c.ExecuteScalar()) != 4)
+    {
+        throw new Exception("Expected only remaining job b's 3 stages and 1 contract");
+    }
+}
+Console.WriteLine("PASS RemoveDocumentLinks removes semantic_job child stage and contract rows without leaving orphans");
+
+// Verify CompactDatabase / PruneStaleDerivedArtifacts preserves active semantic_documents/chunks,
+// legacy archive tables, and checkpoints WAL safely even under concurrent readers.
+using (var db = new SqliteConnection("Data Source=" + database))
+{
+    db.Open();
+    using var c = db.CreateCommand();
+    c.CommandText = """
+        PRAGMA foreign_keys=OFF;
+        CREATE TABLE IF NOT EXISTS transcript_legacy_archive(window_id INTEGER, path TEXT, text TEXT);
+        INSERT INTO transcript_legacy_archive VALUES(1,'legacy.mp3','intacto');
+        INSERT INTO semantic_pending_input VALUES('orphan.txt','sig','profile',0,'title','orphan input');
+        """;
+    c.ExecuteNonQuery();
+}
+using (var reader = new SqliteConnection("Data Source=" + database + ";Mode=ReadOnly"))
+{
+    reader.Open();
+    using var readTx = reader.BeginTransaction(deferred: true);
+    using var readCmd = reader.CreateCommand();
+    readCmd.Transaction = readTx;
+    readCmd.CommandText = "SELECT count(*) FROM semantic_documents";
+    long beforeDocs = Convert.ToInt64(readCmd.ExecuteScalar());
+    var underReader = DerivedRetention.CompactDatabase(database, TimeSpan.FromDays(7), walThresholdBytes: 0);
+    if (Convert.ToInt64(readCmd.ExecuteScalar()) != beforeDocs || underReader.PrunedRows < 1)
+    {
+        throw new Exception("CompactDatabase corrupted reader or failed to prune orphan pending input");
+    }
+    readTx.Commit();
+}
+var compacted = DerivedRetention.CompactDatabases(
+    [database, jobsPath, Path.Combine(directory, "nonexistent.sqlite")],
+    TimeSpan.FromDays(7),
+    walThresholdBytes: 0);
+if (compacted.Count != 2
+    || !compacted[Path.GetFullPath(database)].WalCheckpointed
+    || !compacted[Path.GetFullPath(database)].WalTruncated
+    || compacted[Path.GetFullPath(database)].WalBytesAfter != 0)
+{
+    throw new Exception("CompactDatabases failed to checkpoint and truncate WAL safely");
+}
+using (var db = new SqliteConnection("Data Source=" + database))
+{
+    db.Open();
+    using var c = db.CreateCommand();
+    c.CommandText = "SELECT (SELECT count(*) FROM semantic_documents)+(SELECT count(*) FROM semantic_chunks)+(SELECT count(*) FROM transcript_legacy_archive WHERE text='intacto')+(SELECT count(*) FROM semantic_pending_input)";
+    if (Convert.ToInt64(c.ExecuteScalar()) != 3)
+    {
+        throw new Exception("CompactDatabase altered active semantic tables or legacy archive");
+    }
+}
+if (store.Search([1, 0], "profile", 2, null, default).Count != 1
+    || cache.Find("profile", 2, ["shared"], default).Count != 1)
+{
+    throw new Exception("Active semantic search or shared cache degraded after CompactDatabase");
+}
+Console.WriteLine("PASS CompactDatabase prunes orphan artifacts, truncates WAL, and preserves active semantic docs, chunks, cache, and legacy tables");

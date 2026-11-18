@@ -1,3 +1,4 @@
+using System.Text;
 using System.Threading.Channels;
 
 namespace Scout.Core;
@@ -10,10 +11,10 @@ public sealed record ExtractionCommitResult(ExtractionCommitState State, string 
 public sealed record ExtractionCoordinatorSnapshot(int Active, int Waiting, long Completed, long Cancelled,
     long Failed, long Rejected, bool Closing, string? LastFailureClass);
 
-/// <summary>Owns the bounded extraction mailbox for one captured reader contract.
-/// Only metadata is queued. One physical parser result remains owned, including its
-/// stable source handle and supervisor reservation, until persistence finishes.
-/// Closing cancels queued work and drains the actual parser/commit before returning.</summary>
+/// <summary>Owns the bounded, safely concurrent extraction mailbox for one captured reader
+/// contract. Only metadata is queued. Each physical parser result remains owned by its
+/// worker, including its stable source handle and supervisor reservation, until persistence
+/// finishes. Closing cancels queued work and drains all workers before returning.</summary>
 public sealed class ExtractionCoordinator : IAsyncDisposable
 {
     readonly object gate = new();
@@ -34,64 +35,132 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
     string? failureClass;
 
     public ExtractionCoordinator(IndexStore store, ContentReaderSnapshot? reader = null,
-        BackendOrchestrator? supervisor = null, ResourceGovernor? governor = null, int capacity = 32)
+        BackendOrchestrator? supervisor = null, ResourceGovernor? governor = null, int capacity = 32, int? maxConcurrency = null)
     {
-        ArgumentNullException.ThrowIfNull(store); ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
-        this.store = store; this.reader = reader ?? ContentReader.Capture();
-        this.supervisor = supervisor ?? BackendOrchestrator.Process; this.governor = governor ?? ResourceGovernor.Process;
-        this.capacity = capacity; persistence = new(store); graph=new(store.WorkGraphPath);
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        this.store = store;
+        this.reader = reader ?? ContentReader.Capture();
+        this.supervisor = supervisor ?? BackendOrchestrator.Process;
+        this.governor = governor ?? ResourceGovernor.Process;
+        this.capacity = capacity;
+        MaxConcurrency = ResolveMaxConcurrency(this.governor, capacity, maxConcurrency);
+        persistence = new(store);
+        graph = new(store.WorkGraphPath);
         requests = Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity)
-        { SingleReader = true, SingleWriter = false, AllowSynchronousContinuations = false, FullMode = BoundedChannelFullMode.Wait });
-        completion = Task.Run(RunAsync);
+        {
+            SingleReader = MaxConcurrency == 1,
+            SingleWriter = false,
+            AllowSynchronousContinuations = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+        var workers = new Task[MaxConcurrency];
+        for (int i = 0; i < workers.Length; i++)
+        {
+            workers[i] = Task.Run(RunWorkerAsync);
+        }
+        completion = DrainWorkersAsync(workers);
     }
 
-    internal DurableWorkGraph WorkGraph=>graph;
+    static int ResolveMaxConcurrency(ResourceGovernor governor, int capacity, int? maxConcurrency)
+    {
+        if (maxConcurrency.HasValue)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrency.Value, 1);
+            return Math.Min(maxConcurrency.Value, capacity);
+        }
+        int budgetConcurrent = Math.Max(1, governor.WorkBudget.MaxConcurrent);
+        int defaultBound = Math.Clamp(Environment.ProcessorCount, 2, 4);
+        int resolved = budgetConcurrent > 1
+            ? Math.Clamp(budgetConcurrent, 2, 8)
+            : (governor.Policy.DelayMilliseconds == 0 ? defaultBound : 1);
+        return Math.Min(resolved, capacity);
+    }
+
+    internal DurableWorkGraph WorkGraph => graph;
+    public int MaxConcurrency { get; }
     public ContentReaderSnapshot Reader => reader;
-    public WorkRecoveryResult RecoverCommitted(CancellationToken token=default)
-        =>new WorkRecoveryCoordinator(graph).RunFamily("extraction.body",new ExtractionRecoveryStore(store,reader),governor.WorkBudget,token:token);
+    public WorkRecoveryResult RecoverCommitted(CancellationToken token = default)
+        => new WorkRecoveryCoordinator(graph).RunFamily("extraction.body", new ExtractionRecoveryStore(store, reader), governor.WorkBudget, token: token);
     public ExtractionCoordinatorSnapshot Snapshot
-    { get { lock (gate) return new(active, pending - active, completed, cancelled, failed, rejected, closing, failureClass); } }
+    {
+        get
+        {
+            lock (gate)
+            {
+                return new(active, pending - active, completed, cancelled, failed, rejected, closing, failureClass);
+            }
+        }
+    }
     public PersistenceCoordinatorSnapshot Persistence => persistence.Snapshot;
 
     public Task<ExtractionCommitResult> ExtractAsync(ExtractionRevision revision, CancellationToken token = default)
     {
-        ArgumentNullException.ThrowIfNull(revision); token.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(revision);
+        token.ThrowIfCancellationRequested();
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(closing, this);
-            if (pending >= capacity) { rejected++; throw new InvalidOperationException("La cola de extracción está llena; el archivo conserva su trabajo pendiente."); }
+            if (pending >= capacity)
+            {
+                rejected++;
+                throw new InvalidOperationException("La cola de extracción está llena; el archivo conserva su trabajo pendiente.");
+            }
             var request = new Request(revision, token);
-            if (!requests.Writer.TryWrite(request)) throw new InvalidOperationException("La cola de extracción no admite más trabajo.");
-            pending++; return request.Result.Task;
+            if (!requests.Writer.TryWrite(request))
+            {
+                throw new InvalidOperationException("La cola de extracción no admite más trabajo.");
+            }
+            pending++;
+            return request.Result.Task;
         }
     }
 
-    async Task RunAsync()
+    async Task DrainWorkersAsync(Task[] workers)
+    {
+        await Task.WhenAll(workers).ConfigureAwait(false);
+        await cancellationSent.Task.ConfigureAwait(false);
+        await persistence.DisposeAsync().ConfigureAwait(false);
+        lifetime.Dispose();
+    }
+
+    async Task RunWorkerAsync()
     {
         await foreach (var request in requests.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            ExtractionCommitResult? result = null; Exception? failure = null; bool wasCancelled = false;
+            ExtractionCommitResult? result = null;
+            Exception? failure = null;
+            bool wasCancelled = false;
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(request.Token, lifetime.Token);
-            WorkLease? claim=null;WorkLeaseHeartbeat? heartbeat=null;CrossDomainDispatcher.Turn? turn=null;
-            lock (gate) active++;
+            WorkLease? claim = null;
+            WorkLeaseHeartbeat? heartbeat = null;
+            CrossDomainDispatcher.Turn? turn = null;
+            lock (gate)
+            {
+                active++;
+            }
             try
             {
                 linked.Token.ThrowIfCancellationRequested();
                 var doc = request.Revision.Document;
-                if(!store.IsMediaCurrent(doc)){result=new(ExtractionCommitState.RevisionChanged);continue;}
-                var plan=new ExtractionWorkPlan(graph,store,request.Revision);
-                plan.RefreshMaterialization();
-                var candidate=graph.DispatchCandidates(governor.WorkBudget,work=>work.Source==plan.Source,1,linked.Token).FirstOrDefault();
-                if(candidate is null)
+                if (!store.IsMediaCurrent(doc))
                 {
-                    result=new(plan.Materialized?ExtractionCommitState.AlreadyCurrent:ExtractionCommitState.Deferred,"durable-work-not-admitted");
+                    result = new(ExtractionCommitState.RevisionChanged);
                     continue;
                 }
-                turn=await CrossDomainDispatcher.ForGraph(graph).EnterAsync(new(candidate,WorkDispatchRoute.Extraction),linked.Token).ConfigureAwait(false);
-                claim=plan.Claim(linked.Token);
-                if(claim is null)
+                var plan = new ExtractionWorkPlan(graph, store, request.Revision);
+                plan.RefreshMaterialization();
+                var candidate = graph.DispatchCandidates(governor.WorkBudget, work => work.Source == plan.Source, 1, linked.Token).FirstOrDefault();
+                if (candidate is null)
                 {
-                    result=new(plan.Materialized?ExtractionCommitState.AlreadyCurrent:ExtractionCommitState.Deferred,"durable-work-not-admitted");
+                    result = new(plan.Materialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
+                    continue;
+                }
+                turn = await CrossDomainDispatcher.ForGraph(graph).EnterAsync(new(candidate, WorkDispatchRoute.Extraction), linked.Token).ConfigureAwait(false);
+                claim = plan.Claim(linked.Token);
+                if (claim is null)
+                {
+                    result = new(plan.Materialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
                 }
                 else
                 {
@@ -113,7 +182,9 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                         {
                             using var source = store.OpenExtractionSource(request.Revision, out var denied);
                             if (source is null)
+                            {
                                 result = new(denied ? ExtractionCommitState.AccessDenied : ExtractionCommitState.RevisionChanged);
+                            }
                             else
                             {
                                 await governor.PaceIoAsync(readBytes, false, workToken).ConfigureAwait(false);
@@ -123,14 +194,20 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                                 // publication can invalidate the epoch; the final body CAS
                                 // then defers this extraction to the newly captured revision.
                                 if (!string.IsNullOrWhiteSpace(content.Text))
+                                {
                                     await store.VerifyContentAsync(doc.Path, "local-user", ContentReader.MaxFileBytes, workToken).ConfigureAwait(false);
+                                }
                                 using var prepared = PreparedExtraction.Create(request.Revision, content, source);
-                                writeBytes = System.Text.Encoding.UTF8.GetByteCount(content.Text);
+                                writeBytes = Encoding.UTF8.GetByteCount(content.Text);
                                 await governor.PaceIoAsync(writeBytes, true, workToken).ConfigureAwait(false);
                                 result = await persistence.CommitAsync(prepared, workToken).ConfigureAwait(false);
                             }
                         }
-                        catch (Exception error) { admission.Fail(error); throw; }
+                        catch (Exception error)
+                        {
+                            admission.Fail(error);
+                            throw;
+                        }
                     }
                     catch (OperationCanceledException error) when (!admitted && !linked.IsCancellationRequested && supervisor.Snapshot.Closing)
                     {
@@ -158,8 +235,13 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     else if (result?.State == ExtractionCommitState.RevisionChanged)
                     {
                         claim = null;
-                        try { heartbeat.Complete("revision-changed", () => false); }
-                        catch (SemanticSourceChangedException) { }
+                        try
+                        {
+                            heartbeat.Complete("revision-changed", () => false);
+                        }
+                        catch (SemanticSourceChangedException)
+                        {
+                        }
                     }
                     else if (result?.State == ExtractionCommitState.RetainedRepair)
                     {
@@ -179,46 +261,112 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                         claim = null;
                     }
                 }
-
             }
-            catch (SemanticSourceChangedException) { result=new(ExtractionCommitState.RevisionChanged); }
-            catch (OperationCanceledException error) when (linked.IsCancellationRequested) { failure = error; wasCancelled = true; }
-            catch (Exception error) { failure = error; }
+            catch (SemanticSourceChangedException)
+            {
+                result = new(ExtractionCommitState.RevisionChanged);
+            }
+            catch (OperationCanceledException error) when (linked.IsCancellationRequested)
+            {
+                failure = error;
+                wasCancelled = true;
+            }
+            catch (Exception error)
+            {
+                failure = error;
+            }
             finally
             {
                 try
                 {
-                    if(heartbeat is not null)await heartbeat.DisposeAsync().ConfigureAwait(false);
-                    if(claim is not null)try{graph.Yield(claim,"extraction-interrupted",TimeSpan.Zero);}catch(SemanticSourceChangedException){}
+                    if (heartbeat is not null)
+                    {
+                        await heartbeat.DisposeAsync().ConfigureAwait(false);
+                    }
+                    if (claim is not null)
+                    {
+                        try
+                        {
+                            graph.Yield(claim, "extraction-interrupted", TimeSpan.Zero);
+                        }
+                        catch (SemanticSourceChangedException)
+                        {
+                        }
+                    }
                 }
-                catch(Exception cleanup){failure??=cleanup;wasCancelled=false;}
-                finally{turn?.Dispose();}
+                catch (Exception cleanup)
+                {
+                    failure ??= cleanup;
+                    wasCancelled = false;
+                }
+                finally
+                {
+                    turn?.Dispose();
+                }
                 lock (gate)
                 {
-                    active--; pending--;
-                    if (wasCancelled) cancelled++;
-                    else if (failure is not null) { failed++; failureClass = failure.GetType().Name; }
-                    else completed++;
+                    active--;
+                    pending--;
+                    if (wasCancelled)
+                    {
+                        cancelled++;
+                    }
+                    else if (failure is not null)
+                    {
+                        failed++;
+                        failureClass = failure.GetType().Name;
+                    }
+                    else
+                    {
+                        completed++;
+                    }
                 }
-                if (wasCancelled) request.Result.TrySetCanceled(request.Token.IsCancellationRequested ? request.Token : new CancellationToken(true));
-                else if (failure is not null) request.Result.TrySetException(failure);
-                else request.Result.TrySetResult(result!);
+                if (wasCancelled)
+                {
+                    request.Result.TrySetCanceled(request.Token.IsCancellationRequested ? request.Token : new CancellationToken(true));
+                }
+                else if (failure is not null)
+                {
+                    request.Result.TrySetException(failure);
+                }
+                else
+                {
+                    request.Result.TrySetResult(result!);
+                }
             }
         }
-        await cancellationSent.Task.ConfigureAwait(false);
-        await persistence.DisposeAsync().ConfigureAwait(false);
-        lifetime.Dispose();
     }
 
     public ValueTask DisposeAsync()
     {
         bool stop;
-        lock (gate) { stop = !closing; closing = true; if (stop) requests.Writer.TryComplete(); }
+        lock (gate)
+        {
+            stop = !closing;
+            closing = true;
+            if (stop)
+            {
+                requests.Writer.TryComplete();
+            }
+        }
         if (stop)
         {
-            try { lifetime.Cancel(); }
-            catch (AggregateException error) { lock (gate) { failed++; failureClass = error.GetType().Name; } }
-            finally { cancellationSent.TrySetResult(); }
+            try
+            {
+                lifetime.Cancel();
+            }
+            catch (AggregateException error)
+            {
+                lock (gate)
+                {
+                    failed++;
+                    failureClass = error.GetType().Name;
+                }
+            }
+            finally
+            {
+                cancellationSent.TrySetResult();
+            }
         }
         return new(completion);
     }
@@ -228,3 +376,4 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
         internal TaskCompletionSource<ExtractionCommitResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }
+

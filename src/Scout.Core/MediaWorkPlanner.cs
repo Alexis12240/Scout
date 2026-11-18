@@ -4,17 +4,38 @@ namespace Scout.Core;
 public sealed class MediaPlanDefinition
 {
     readonly string optionsJson;
-    public string TextProfile{get;}public string Profile{get;}public int Priority{get;}public bool DocumentsOnly{get;}
-    public string PdfContract{get;}public string TimelineContract{get;}
-    public MediaPlanDefinition(string textProfile,string profile,MediaOptions options,int priority,bool documentsOnly)
+    readonly string pdfWorkProfile;
+    readonly string timelineWorkProfile;
+
+    public string TextProfile { get; }
+    public string Profile { get; }
+    public int Priority { get; }
+    public bool DocumentsOnly { get; }
+    public string PdfContract { get; }
+    public string TimelineContract { get; }
+
+    public MediaPlanDefinition(string textProfile, string profile, MediaOptions options, int priority, bool documentsOnly)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(textProfile);ArgumentException.ThrowIfNullOrWhiteSpace(profile);
-        optionsJson=JsonSerializer.Serialize(options);var captured=CopyOptions();if(!captured.IsValid)throw new InvalidDataException("Opciones multimedia inválidas.");
-        TextProfile=textProfile;Profile=profile;Priority=priority;DocumentsOnly=documentsOnly;
-        PdfContract=PdfMediaProcessor.Contract(captured);TimelineContract=MediaTimelineProcessor.Contract(captured);
+        ArgumentException.ThrowIfNullOrWhiteSpace(textProfile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        optionsJson = JsonSerializer.Serialize(options);
+        var captured = CopyOptions();
+        if (!captured.IsValid)
+        {
+            throw new InvalidDataException("Opciones multimedia inválidas.");
+        }
+        TextProfile = textProfile;
+        Profile = profile;
+        Priority = priority;
+        DocumentsOnly = documentsOnly;
+        PdfContract = PdfMediaProcessor.Contract(captured);
+        TimelineContract = MediaTimelineProcessor.Contract(captured);
+        pdfWorkProfile = Profile + "|" + PdfContract;
+        timelineWorkProfile = Profile + "|" + TimelineContract;
     }
-    public MediaOptions CopyOptions()=>JsonSerializer.Deserialize<MediaOptions>(optionsJson)!;
-    public string WorkProfile(IndexedDocument doc)=>Profile+"|"+(MediaFormats.IsAudioVideo(doc.Path)?TimelineContract:PdfContract);
+
+    public MediaOptions CopyOptions() => JsonSerializer.Deserialize<MediaOptions>(optionsJson)!;
+    public string WorkProfile(IndexedDocument doc) => MediaFormats.IsAudioVideo(doc.Path) ? timelineWorkProfile : pdfWorkProfile;
 }
 public sealed record MediaPlanProgress(int Documents,int Current,int Empty,int Scheduled,int Unavailable);
 public sealed record MediaPlanningResult(MediaPlanDefinition Definition,int Documents,int Current,int Empty,int Scheduled,int Unavailable);
@@ -35,6 +56,9 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
             string source="media-planning/"+Guid.NewGuid().ToString("N");
             await Task.Run(()=>jobs.RearmImageDimensionRetries(definition.Profile),token).ConfigureAwait(false);
             var options=definition.CopyOptions();
+            bool selectiveOcrEnabled=options.PdfSelectiveOcrEnabled;
+            bool speechEnabled=MediaTimelineProcessor.SpeechContract(options) is not null;
+            string pdfTextPath=store.PdfTextPath;
             string transcriptsPath=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
             PdfPageTextStore? pdfPages=null;
             TranscriptStore? transcriptWindows=null;
@@ -71,15 +95,33 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                                 else unavailable++;
                                 continue;
                             }
-                            if(pdfPages is null&&options.PdfSelectiveOcrEnabled&&File.Exists(store.PdfTextPath))
+                            // Only run legacy PDF/ASR review when the file's media type
+                            // and captured options can actually trigger one, avoiding an
+                            // extra IsMediaCurrent filesystem/SQLite check per image.
+                            bool isPdf=selectiveOcrEnabled&&Path.GetExtension(doc.Path.AsSpan()).Equals(".pdf",StringComparison.OrdinalIgnoreCase);
+                            bool isAudioVideo=!isPdf&&speechEnabled&&MediaFormats.IsAudioVideo(doc.Path);
+                            if(isPdf)
                             {
-                                pdfPages=new PdfPageTextStore(store.PdfTextPath);
+                                if(pdfPages is null&&File.Exists(pdfTextPath))
+                                {
+                                    pdfPages=new PdfPageTextStore(pdfTextPath);
+                                }
+                                if(pdfPages is not null)
+                                {
+                                    LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,options,()=>store.IsMediaCurrent(doc),pdfPages,transcriptWindows,token);
+                                }
                             }
-                            if(transcriptWindows is null&&MediaTimelineProcessor.SpeechContract(options) is not null&&File.Exists(transcriptsPath))
+                            else if(isAudioVideo)
                             {
-                                transcriptWindows=new TranscriptStore(transcriptsPath,store.Health);
+                                if(transcriptWindows is null&&File.Exists(transcriptsPath))
+                                {
+                                    transcriptWindows=new TranscriptStore(transcriptsPath,store.Health);
+                                }
+                                if(transcriptWindows is not null)
+                                {
+                                    LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,options,()=>store.IsMediaCurrent(doc),pdfPages,transcriptWindows,token);
+                                }
                             }
-                            LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,options,()=>store.IsMediaCurrent(doc),pdfPages,transcriptWindows,token);
                             eligible.Add(doc);
                         }
                         if(eligible.Count>0)

@@ -71,4 +71,31 @@ foreach(var (query,id) in new[]{("abrir descargas","downloads"),("open downloads
     Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id==id,$"non-win command accepts opening verb fallback: '{query}' -> '{id}'");
 Check(LauncherSelection.Commands("no abrir descargas","Todo",false,activity,uses).All(c=>c.Id!="downloads"),"negated opening verb never invokes non-win command");
 Check(ActionLanguageCatalog.Score(CommandCatalog.All.Single(c=>c.Id=="downloads"),"configurar descargas",0)==int.MinValue,"non-win command never strips configuration terms");
+foreach (var (query, id) in new[]
+{
+    ("gestor de tareas", "taskmgr"),
+    ("task mgr", "taskmgr"),
+    ("herramienta de recortes", "screenshot"),
+    ("pantallazo", "screenshot"),
+    ("gestor de dispositivos", "device-manager"),
+    ("gestor de discos", "disk-management"),
+    ("visor de sucesos", "event-viewer"),
+    ("info del sistema", "system-information"),
+    ("system info", "system-information"),
+    ("consola windows", "windows-terminal"),
+    ("block de notas", "notepad"),
+    ("limpiar disco", "disk-cleanup"),
+    ("ejecutar calculadora", "windows-calculator"),
+    ("lanzar bloc de notas", "notepad"),
+    ("launch notepad", "notepad"),
+    ("run taskmgr", "taskmgr")
+})
+{
+    var matches = LauncherSelection.Commands(query, "Todo", SettingsCatalog.IsCategoryQuery(query), activity, uses);
+    Check(matches.FirstOrDefault()?.Id == id, $"expanded synonym '{query}' resolves to '{id}'");
+}
+foreach (string ambiguous in new[] { "services", "windows", "configurar lupa", "settings", "acerca de scout" })
+{
+    Check(WindowsSystemCommands.ExactIntent(ambiguous) is null, "existing settings or general query does not collide with Windows tool intent: " + ambiguous);
+}
 Console.WriteLine($"{checks} Windows action contracts passed; no Windows tool was executed.");

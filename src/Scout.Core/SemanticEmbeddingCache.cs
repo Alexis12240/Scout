@@ -39,6 +39,7 @@ public sealed class SemanticEmbeddingCache
         this.database=Path.GetFullPath(database);MaxBytes=maxBytes;
         Directory.CreateDirectory(Path.GetDirectoryName(this.database)!);
         using var db=Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using(var wal=db.CreateCommand())
         {
             wal.CommandText="PRAGMA journal_mode=WAL;";
@@ -281,6 +282,7 @@ public sealed class SemanticEmbeddingCache
     {
         var deferred=TakeTouches();if(deferred.Length==0)return;
         using var db=Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using(var wal=db.CreateCommand())
         {
             wal.CommandText="PRAGMA journal_mode=WAL;";
@@ -333,5 +335,45 @@ public sealed class SemanticEmbeddingCache
         for(int index=0;index<dimension;index++)
         {float value=BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(index*4,4)));if(!float.IsFinite(value))return null;result[index]=value;norm+=(double)value*value;}
         return norm<1e-24?null:result;
+    }
+
+    /// <summary>Enforces cache byte budget and checkpoints WAL/reclaims pages safely
+    /// without touching semantic_documents, semantic_chunks, or legacy tables.</summary>
+    public DatabaseCompactionResult Compact(
+        long walThresholdBytes = 4L * 1024 * 1024,
+        int maxVacuumPages = 256,
+        CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
+        token.ThrowIfCancellationRequested();
+        long dbBytesBefore = File.Exists(database) ? new FileInfo(database).Length : 0;
+        using var db = Open();
+        long removed;
+        using (var tx = db.BeginTransaction())
+        {
+            removed = Evict(db, tx, token);
+            token.ThrowIfCancellationRequested();
+            tx.Commit();
+        }
+        Interlocked.Add(ref evictions, removed);
+        var wal = DerivedRetention.CompactWalAndPages(
+            db,
+            database,
+            walThresholdBytes,
+            maxVacuumPages,
+            allowFullVacuum: false,
+            forceCheckpoint: removed > 0,
+            token);
+        long dbBytesAfter = File.Exists(database) ? new FileInfo(database).Length : 0;
+        return new(
+            (int)Math.Min(int.MaxValue, removed),
+            wal.Checkpointed,
+            wal.Truncated,
+            wal.WalBytesBefore,
+            wal.WalBytesAfter,
+            wal.ReclaimedPages,
+            dbBytesBefore,
+            dbBytesAfter);
     }
 }

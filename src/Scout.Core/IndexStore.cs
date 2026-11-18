@@ -1,9 +1,18 @@
 using Microsoft.Data.Sqlite;
+using System.Text.RegularExpressions;
 namespace Scout.Core;
 public sealed partial class IndexStore
 {
+    [GeneratedRegex(@"^\.[\p{L}\p{N}]{1,12}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ExtensionQueryRegex();
+
+    sealed record CachedPdfTextStore(string Path, PdfPageTextStore Store);
+    sealed record CachedTranscriptStore(string Path, TranscriptStore Store);
+
     readonly string connectionString;
     readonly bool readOnly;
+    CachedPdfTextStore? cachedPdfTextStore;
+    CachedTranscriptStore? cachedTranscriptStore;
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string PdfTextPath {get;private set;}="";
@@ -187,83 +196,206 @@ public sealed partial class IndexStore
         if(hits.Count<limit)Read("{name path} : ("+query+")");
         hits.AddRange(repeated.Take(limit-hits.Count));return MergeFolderNames(hits,text,root,token,filter,limit);
     }
+    PdfPageTextStore? GetReadOnlyPdfTextStore()
+    {
+        string path = PdfTextPath;
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        var cached = Volatile.Read(ref cachedPdfTextStore);
+        if (cached is not null && string.Equals(cached.Path, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return cached.Store;
+        }
+
+        var created = new CachedPdfTextStore(path, new PdfPageTextStore(path, readOnly: true));
+        Volatile.Write(ref cachedPdfTextStore, created);
+        return created.Store;
+    }
+
+    TranscriptStore? GetReadOnlyTranscriptStore(string transcriptPath)
+    {
+        if (!File.Exists(transcriptPath))
+        {
+            return null;
+        }
+
+        var cached = Volatile.Read(ref cachedTranscriptStore);
+        if (cached is not null && string.Equals(cached.Path, transcriptPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return cached.Store;
+        }
+
+        var created = new CachedTranscriptStore(transcriptPath, new TranscriptStore(transcriptPath, readOnly: true));
+        Volatile.Write(ref cachedTranscriptStore, created);
+        return created.Store;
+    }
+
     // Content is its own ranked retrieval source. A name/path hit must not
     // consume the document budget before the content source gets a chance.
-    public List<Hit> SearchContent(string text,string? root=null,CancellationToken token=default,Action<IReadOnlyList<Hit>>? phraseReady=null,SearchQuery? filter=null,int limit=100)
+    public List<Hit> SearchContent(string text, string? root = null, CancellationToken token = default, Action<IReadOnlyList<Hit>>? phraseReady = null, SearchQuery? filter = null, int limit = 100)
     {
-        if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter);
-        var query=Queries.ToDocumentFts(text);if(query is null)return [];
-        using var db=Open();RegisterStructuredFilter(db,filter);var hits=new List<Hit>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (ExtensionQueryRegex().IsMatch(text.Trim()))
+        {
+            return SearchExtension(text.Trim(), root, token, filter);
+        }
+
+        var query = Queries.ToDocumentFts(text);
+        if (query is null)
+        {
+            return [];
+        }
+
+        using var db = Open();
+        RegisterStructuredFilter(db, filter);
+        var hits = new List<Hit>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // Search the complete phrase first (including stopwords). Broad token
         // recall remains a second source within this channel. No path/category
         // penalty and no arbitrary restriction on code or library documents.
-        var phraseQuery=ContentCandidateFusion.PhraseQuery(text);
-        var phrase=phraseQuery is null?null:"body : "+phraseQuery;
-        void Read(string fts,bool exact)
+        var phraseQuery = ContentCandidateFusion.PhraseQuery(text);
+        var phrase = phraseQuery is null ? null : "body : " + phraseQuery;
+        void Read(string fts, bool exact)
         {
-            using var command=db.CreateCommand();
+            using var command = db.CreateCommand();
             // Stream ranked candidates, then check access until the eligible
             // budget is full. A SQL LIMIT before ACL would starve valid results;
             // a filesystem UDF in WHERE checks every matching row before sort.
-            command.CommandText="""
+            command.CommandText = """
                 SELECT f.name,f.path,f.root,f.id
                 FROM search JOIN files f ON f.id=search.rowid
                 WHERE f.body_stamp=f.stamp AND search MATCH $query AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1
                 ORDER BY bm25(search,0.0,0.0,1.0),f.path
                 """;
-            command.Parameters.AddWithValue("$query",fts);command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-            using var snippet=db.CreateCommand();snippet.CommandText="SELECT snippet(search,2,'[',']',' … ',40) FROM search WHERE rowid=$id AND search MATCH $query";
-            snippet.Parameters.AddWithValue("$query",fts);snippet.Parameters.AddWithValue("$id",0L);
-            token.ThrowIfCancellationRequested();using var cancel=token.Register(command.Cancel);using var reader=command.ExecuteReader();
+            command.Parameters.AddWithValue("$query", fts);
+            command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
+            using var snippet = db.CreateCommand();
+            snippet.CommandText = "SELECT snippet(search,2,'[',']',' … ',40) FROM search WHERE rowid=$id AND search MATCH $query";
+            snippet.Parameters.AddWithValue("$query", fts);
+            snippet.Parameters.AddWithValue("$id", 0L);
+            token.ThrowIfCancellationRequested();
+            using var cancel = token.Register(command.Cancel);
+            using var reader = command.ExecuteReader();
             // Reserve recall for distinct names before filling the channel with
             // copies of one document. Fusion cannot diversify candidates which
             // were discarded before it saw them. Keep repeated paths eligible.
-            int budget=limit-hits.Count;
-            var families=hits.Select(h=>DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
-            var selected=new List<(string Name,string Path,string Root,long Id)>();
-            var repeated=new List<(string Name,string Path,string Root,long Id)>();
-            while(selected.Count<budget&&reader.Read())
-            {
-                token.ThrowIfCancellationRequested();var path=reader.GetString(1);var candidateRoot=reader.GetString(2);
-                if(filter?.Matches(path)==false||!seen.Add(path)||!CanAccessPath(path,candidateRoot))continue;
-                var row=(Name:reader.GetString(0),Path:path,Root:candidateRoot,Id:reader.GetInt64(3));
-                if(families.Add(DocumentNameRanking.Family(row.Name)))selected.Add(row);
-                else if(repeated.Count<budget)repeated.Add(row);
-            }
-            selected.AddRange(repeated.Take(budget-selected.Count));
-            foreach(var row in selected)
+            int budget = limit - hits.Count;
+            var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
+            var selected = new List<(string Name, string Path, string Root, long Id)>();
+            var repeated = new List<(string Name, string Path, string Root, long Id)>();
+            while (selected.Count < budget && reader.Read())
             {
                 token.ThrowIfCancellationRequested();
-                // Generating snippets before sorting forces SQLite to decode
-                // bodies for losing rows. Only admitted candidates need text.
-                snippet.Parameters["$id"].Value=row.Id;using var cancelSnippet=token.Register(snippet.Cancel);
-                var preview=snippet.ExecuteScalar() as string??"";
-                hits.Add(new(row.Name,row.Path,System.IO.Path.GetFileName(row.Root),preview,HitKinds.File){PhraseMatch=exact,Media=ReadContentMediaEvidence(db,row.Id,text,token)});
+                var path = reader.GetString(1);
+                var candidateRoot = reader.GetString(2);
+                if (filter?.Matches(path) == false || !seen.Add(path) || !CanAccessPath(path, candidateRoot))
+                {
+                    continue;
+                }
+
+                var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3));
+                if (families.Add(DocumentNameRanking.Family(row.Name)))
+                {
+                    selected.Add(row);
+                }
+                else if (repeated.Count < budget)
+                {
+                    repeated.Add(row);
+                }
+            }
+            selected.AddRange(repeated.Take(budget - selected.Count));
+            if (selected.Count > 0)
+            {
+                using var cancelSnippet = token.Register(snippet.Cancel);
+                foreach (var row in selected)
+                {
+                    token.ThrowIfCancellationRequested();
+                    // Generating snippets before sorting forces SQLite to decode
+                    // bodies for losing rows. Only admitted candidates need text.
+                    snippet.Parameters["$id"].Value = row.Id;
+                    var preview = snippet.ExecuteScalar() as string ?? "";
+                    hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
+                    {
+                        PhraseMatch = exact,
+                        Media = ReadContentMediaEvidence(db, row.Id, text, token)
+                    });
+                }
             }
         }
-        if(phrase is not null)Read(phrase,true);
+        if (phrase is not null)
+        {
+            Read(phrase, true);
+        }
+
         // Each source gets its own admission budget. Body matches must not
         // consume the page channel before cross-source ranking sees its head.
-        var pages=File.Exists(PdfTextPath)?new PdfPageTextStore(PdfTextPath,readOnly).Search(text,root,d=>filter?.Matches(d)!=false&&IsMediaCurrent(d),token,limit):new List<Hit>();
-        string transcriptPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WorkGraphPath)!,"transcripts.sqlite");
-        if(File.Exists(transcriptPath))
+        var pages = GetReadOnlyPdfTextStore() is { } pdfStore
+            ? pdfStore.Search(text, root, d => filter?.Matches(d) != false && IsMediaCurrent(db, d), token, limit)
+            : new List<Hit>();
+        string transcriptPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WorkGraphPath)!, "transcripts.sqlite");
+        if (GetReadOnlyTranscriptStore(transcriptPath) is { } transcriptStore)
         {
-            using var lookup=db.CreateCommand();lookup.CommandText="SELECT name,root,stamp,bytes,content_epoch FROM files WHERE path=$path AND ($root IS NULL OR root=$root)";
-            lookup.Parameters.Add("$path",SqliteType.Text);lookup.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
+            using var lookup = db.CreateCommand();
+            lookup.CommandText = """
+                SELECT f.name, f.root, f.stamp, f.bytes, f.content_epoch, i.native_id, i.created, v.native_serial
+                FROM files f
+                LEFT JOIN catalog_location l ON l.path = f.path
+                LEFT JOIN catalog_instance i ON i.id = l.file_id
+                LEFT JOIN catalog_volume v ON v.id = i.volume_id
+                WHERE f.path = $path AND ($root IS NULL OR f.root = $root)
+                """;
+            lookup.Parameters.Add("$path", SqliteType.Text);
+            lookup.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
             IndexedDocument? EligibleSpeech(string path)
             {
-                if(filter?.Matches(path)==false)return null;
-                lookup.Parameters["$path"].Value=path;IndexedDocument? document;
-                using(var row=lookup.ExecuteReader())document=row.Read()?new(path,row.GetString(0),row.GetString(1),row.GetInt64(2),row.GetInt64(3),RevisionEpoch:row.GetInt32(4)):null;
-                return document is not null&&filter?.Matches(document)!=false&&IsMediaCurrent(document)?document:null;
+                if (filter?.Matches(path) == false)
+                {
+                    return null;
+                }
+
+                lookup.Parameters["$path"].Value = path;
+                using var row = lookup.ExecuteReader();
+                if (!row.Read())
+                {
+                    return null;
+                }
+
+                string docRoot = row.GetString(1);
+                if (!CanAccessPath(path, docRoot))
+                {
+                    return null;
+                }
+
+                long stamp = row.GetInt64(2);
+                long bytes = row.GetInt64(3);
+                var document = new IndexedDocument(path, row.GetString(0), docRoot, stamp, bytes, RevisionEpoch: row.GetInt32(4));
+                if (filter?.Matches(document) == false)
+                {
+                    return null;
+                }
+
+                string? nativeId = row.IsDBNull(5) ? null : row.GetString(5);
+                long created = nativeId is null ? 0 : row.GetInt64(6);
+                string? nativeSerial = nativeId is null || row.IsDBNull(7) ? null : row.GetString(7);
+                return IsObservedFileCurrent(path, stamp, bytes, nativeId, created, nativeSerial) ? document : null;
             }
-            var speech=new TranscriptStore(transcriptPath).Search(text,EligibleSpeech,token,limit);
-            pages=ContentCandidateFusion.Merge(pages,speech,limit);
+            var speech = transcriptStore.Search(text, EligibleSpeech, token, limit);
+            pages = ContentCandidateFusion.Merge(pages, speech, limit);
         }
-        var initial=ContentCandidateFusion.Merge(hits,pages.Where(h=>h.PhraseMatch).ToArray(),limit);
-        if(initial.Count>0){token.ThrowIfCancellationRequested();phraseReady?.Invoke(initial);}
-        if(hits.Count<limit)Read("body : ("+query+")",false);
-        return ContentCandidateFusion.Merge(hits,pages,limit);
+
+        var initial = ContentCandidateFusion.Merge(hits, pages.Where(h => h.PhraseMatch).ToArray(), limit);
+        if (initial.Count > 0)
+        {
+            token.ThrowIfCancellationRequested();
+            phraseReady?.Invoke(initial);
+        }
+        if (hits.Count < limit)
+        {
+            Read("body : (" + query + ")", false);
+        }
+        return ContentCandidateFusion.Merge(hits, pages, limit);
     }
     List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null,int limit=100)
     {
@@ -295,11 +427,48 @@ public sealed partial class IndexStore
         c.CommandText="SELECT body FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND body_stamp=stamp AND body_version=$v AND content_epoch=$epoch";
         c.Parameters.AddWithValue("$p",document.Path);c.Parameters.AddWithValue("$s",document.Stamp);c.Parameters.AddWithValue("$b",document.Bytes);c.Parameters.AddWithValue("$v",document.ContentVersion);c.Parameters.AddWithValue("$epoch",document.RevisionEpoch);return c.ExecuteScalar() as string;
     }
+    /// <summary>Verifies access policy, stored body revision, and physical file
+    /// identity in a single SQLite query.</summary>
     public bool IsCurrent(IndexedDocument document)
     {
-        if(!CanAccessPath(document.Path)||!IsObservedPathCurrent(document.Path))return false;
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND body_stamp=stamp AND body_version=$v AND content_epoch=$epoch";
-        c.Parameters.AddWithValue("$p",document.Path);c.Parameters.AddWithValue("$s",document.Stamp);c.Parameters.AddWithValue("$b",document.Bytes);c.Parameters.AddWithValue("$v",document.ContentVersion);c.Parameters.AddWithValue("$epoch",document.RevisionEpoch);return c.ExecuteScalar() is not null;
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT f.root, f.stamp, f.bytes, f.body_stamp, f.body_version, f.content_epoch, i.native_id, i.created, v.native_serial
+            FROM files f
+            LEFT JOIN catalog_location l ON l.path = f.path
+            LEFT JOIN catalog_instance i ON i.id = l.file_id
+            LEFT JOIN catalog_volume v ON v.id = i.volume_id
+            WHERE f.path = $p
+            """;
+        c.Parameters.AddWithValue("$p", document.Path);
+        using var r = c.ExecuteReader();
+        if (!r.Read())
+        {
+            return false;
+        }
+
+        string root = r.GetString(0);
+        if (!CanAccessPath(document.Path, root))
+        {
+            return false;
+        }
+
+        long stamp = r.GetInt64(1);
+        long bytes = r.GetInt64(2);
+        if (stamp != document.Stamp
+            || bytes != document.Bytes
+            || r.GetInt64(3) != stamp
+            || r.GetInt64(4) != document.ContentVersion
+            || r.GetInt64(5) != document.RevisionEpoch)
+        {
+            return false;
+        }
+
+        string? nativeId = r.IsDBNull(6) ? null : r.GetString(6);
+        long created = nativeId is null ? 0 : r.GetInt64(7);
+        string? nativeSerial = nativeId is null || r.IsDBNull(8) ? null : r.GetString(8);
+        return IsObservedFileCurrent(document.Path, stamp, bytes, nativeId, created, nativeSerial);
     }
     public (int Names,int ContentReady,int Pending) State()
     {

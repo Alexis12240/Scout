@@ -11,12 +11,31 @@ public sealed record PdfTextProgress(int Completed,int Total);
 public sealed partial class PdfPageTextStore
 {
     readonly string connection;
-    public PdfPageTextStore(string path,bool readOnly=false)
+    public PdfPageTextStore(string path, bool readOnly = false)
     {
-        if(!readOnly)Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        connection=new SqliteConnectionStringBuilder{DataSource=path,Pooling=false,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate}.ToString();
-        if(readOnly)return;
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="""
+        if (!readOnly)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        }
+
+        // Read-only mode skips directory creation, WAL PRAGMA, and schema DDL/table_info,
+        // while Pooling=false ensures read handles close immediately so callers can
+        // switch journal modes or delete temp files without SQLITE_BUSY on Windows.
+        connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Pooling = false,
+            DefaultTimeout = 10,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate
+        }.ToString();
+        if (readOnly)
+        {
+            return;
+        }
+
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS pdf_sources(path TEXT COLLATE NOCASE PRIMARY KEY,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,total INTEGER,completed INTEGER,error TEXT,retry_ms INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS pdf_text_continuation(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);
@@ -25,7 +44,10 @@ public sealed partial class PdfPageTextStore
         CREATE TRIGGER IF NOT EXISTS pdf_pages_ai AFTER INSERT ON pdf_pages BEGIN INSERT INTO pdf_fts(rowid,body) VALUES(new.id,new.body); END;
         CREATE TRIGGER IF NOT EXISTS pdf_pages_ad AFTER DELETE ON pdf_pages BEGIN INSERT INTO pdf_fts(pdf_fts,rowid,body) VALUES('delete',old.id,old.body); END;
         CREATE TRIGGER IF NOT EXISTS pdf_pages_au AFTER UPDATE OF body ON pdf_pages BEGIN INSERT INTO pdf_fts(pdf_fts,rowid,body) VALUES('delete',old.id,old.body); INSERT INTO pdf_fts(rowid,body) VALUES(new.id,new.body); END;
-        """;c.ExecuteNonQuery();InitializeOcr(db);DerivedSourceProof.Initialize(db);
+        """;
+        c.ExecuteNonQuery();
+        InitializeOcr(db);
+        DerivedSourceProof.Initialize(db);
     }
     SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
     public PdfTextProgress Progress(IndexedDocument doc)
@@ -83,25 +105,116 @@ public sealed partial class PdfPageTextStore
         Bind(c,doc);c.Parameters.AddWithValue("$first",first);c.Parameters.AddWithValue("$end",first+count);var pages=new List<PdfTextPage>();int total=0;
         using var r=c.ExecuteReader();while(r.Read()){pages.Add(new(r.GetInt32(0),r.GetString(1),r.GetInt32(3)!=0));total=r.GetInt32(2);}return new(total,pages);
     }
-    public List<Hit> Search(string query,string? root,Func<IndexedDocument,bool> current,CancellationToken token,int limit=100)
+    /// <summary>Searches page text and OCR in BM25 order, deferring FTS snippet
+    /// generation until &lt;= limit unique, admitted candidates are selected.</summary>
+    public List<Hit> Search(string query, string? root, Func<IndexedDocument, bool> current, CancellationToken token, int limit = 100)
     {
-        string? fts=Queries.ToDocumentFts(query);if(fts is null)return [];
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT s.path,s.title,s.root,s.stamp,s.bytes,p.page,snippet(pdf_fts,0,'[',']',' … ',40),coalesce(d.epoch,0) FROM pdf_fts JOIN pdf_pages p ON p.id=pdf_fts.rowid JOIN pdf_sources s ON s.path=p.path LEFT JOIN derived_revision d ON d.path=s.path WHERE pdf_fts MATCH $q AND ($r IS NULL OR s.root=$r) ORDER BY bm25(pdf_fts),s.path,p.page";
-        c.Parameters.Add("$q",SqliteType.Text);c.Parameters.AddWithValue("$r",(object?)root??DBNull.Value);using var cancel=token.Register(c.Cancel);
-        var hits=new List<Hit>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Read(string expression,bool phrase)
+        if (limit <= 0)
         {
-            c.Parameters["$q"].Value=expression;using var rows=c.ExecuteReader();
-            while(hits.Count<limit&&rows.Read())
+            return [];
+        }
+
+        string? fts = Queries.ToDocumentFts(query);
+        if (fts is null)
+        {
+            return [];
+        }
+
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT p.id, s.path, s.title, s.root, s.stamp, s.bytes, p.page, coalesce(d.epoch, 0)
+            FROM pdf_fts
+            JOIN pdf_pages p ON p.id = pdf_fts.rowid
+            JOIN pdf_sources s ON s.path = p.path
+            LEFT JOIN derived_revision d ON d.path = s.path
+            WHERE pdf_fts MATCH $q AND ($r IS NULL OR s.root = $r)
+            ORDER BY bm25(pdf_fts), s.path, p.page
+            """;
+        c.Parameters.Add("$q", SqliteType.Text);
+        c.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
+
+        using var snippet = db.CreateCommand();
+        snippet.CommandText = "SELECT snippet(pdf_fts, 0, '[', ']', ' … ', 40) FROM pdf_fts WHERE rowid = $id AND pdf_fts MATCH $q";
+        snippet.Parameters.Add("$id", SqliteType.Integer);
+        snippet.Parameters.Add("$q", SqliteType.Text);
+
+        using var cancel = token.Register(c.Cancel);
+        using var cancelSnippet = token.Register(snippet.Cancel);
+        var hits = new List<Hit>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rejected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Read(string expression, bool phrase)
+        {
+            int budget = limit - hits.Count;
+            if (budget <= 0)
             {
-                token.ThrowIfCancellationRequested();string path=rows.GetString(0);if(seen.Contains(path))continue;
-                if(!current(new(path,rows.GetString(1),rows.GetString(2),rows.GetInt64(3),rows.GetInt64(4),RevisionEpoch:rows.GetInt32(7))))continue;seen.Add(path);
-                hits.Add(new(rows.GetString(1),path,Path.GetFileName(rows.GetString(2)),rows.GetString(6),HitKinds.File){PhraseMatch=phrase,Media=new("pdf_text",0,0,rows.GetInt32(5))});
+                return;
+            }
+
+            c.Parameters["$q"].Value = expression;
+            var selected = new List<(long PageId, string Title, string Path, string Root, int Page)>();
+            using (var rows = c.ExecuteReader())
+            {
+                while (selected.Count < budget && rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    string path = rows.GetString(1);
+                    if (seen.Contains(path) || rejected.Contains(path))
+                    {
+                        continue;
+                    }
+
+                    var doc = new IndexedDocument(
+                        path,
+                        rows.GetString(2),
+                        rows.GetString(3),
+                        rows.GetInt64(4),
+                        rows.GetInt64(5),
+                        RevisionEpoch: rows.GetInt32(7));
+                    if (!current(doc))
+                    {
+                        rejected.Add(path);
+                        continue;
+                    }
+
+                    seen.Add(path);
+                    selected.Add((rows.GetInt64(0), doc.Title, path, doc.Root, rows.GetInt32(6)));
+                }
+            }
+
+            if (selected.Count == 0)
+            {
+                return;
+            }
+
+            snippet.Parameters["$q"].Value = expression;
+            foreach (var row in selected)
+            {
+                token.ThrowIfCancellationRequested();
+                snippet.Parameters["$id"].Value = row.PageId;
+                string preview = snippet.ExecuteScalar() as string ?? "";
+                hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
+                {
+                    PhraseMatch = phrase,
+                    Media = new("pdf_text", 0, 0, row.Page)
+                });
             }
         }
-        if(ContentCandidateFusion.PhraseQuery(query) is {} exact)Read(exact,true);
-        if(hits.Count<limit)Read(fts,false);
-        foreach(var hit in SearchOcr(query,root,current,token,limit))if(seen.Add(hit.Path))hits.Add(hit);
-        return hits.Take(limit).ToList();
+
+        if (ContentCandidateFusion.PhraseQuery(query) is { } exact)
+        {
+            Read(exact, true);
+        }
+        if (hits.Count < limit)
+        {
+            Read(fts, false);
+        }
+        if (hits.Count < limit)
+        {
+            SearchOcr(db, query, fts, root, current, seen, rejected, hits, limit, token);
+        }
+        return hits;
     }
 }
