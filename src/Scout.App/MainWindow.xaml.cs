@@ -65,7 +65,7 @@ public partial class MainWindow : Window
         Application.Current.Resources["UseAnimations"]=settings.UseAnimations;
         InitializeComponent();Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiText.Language);ApplyTypeface();
         ResultItem.OverridePath=null;
-        ResultItem.Running=path=>runningApps.ContainsKey(ShortcutMetadata.CachedTarget(path));
+        ResultItem.Running=path=>RunningApps.TryMatch(runningApps,ShortcutMetadata.CachedTarget(path),out _);
         using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
         tray=new(){Text="Scout · "+PrimaryShortcut,Icon=trayIcon,Visible=true};
         tray.MouseUp+=(_,e)=>{if(e.Button==System.Windows.Forms.MouseButtons.Right)Dispatcher.BeginInvoke(new Action(ShowTrayMenu));};
@@ -528,7 +528,7 @@ public partial class MainWindow : Window
             }
             if(item.Hit.Kind==HitKinds.File&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
             BrandMascot.Launch();
-            if(item.Hit.Kind!=HitKinds.App || !runningApps.TryGetValue(ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
+            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
         }
         catch(Exception ex){Notify(ex.Message);}
     }

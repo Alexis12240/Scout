@@ -41,7 +41,7 @@ public partial class MainWindow
         try
         {
             var snapshot=await Task.Run(RunningApps.Snapshot);if(exiting)return;runningApps=snapshot;
-            foreach(var item in Results.Items.OfType<ResultItem>().Where(i=>i.Hit.Kind==HitKinds.App))item.IsRunning=runningApps.ContainsKey(ShortcutMetadata.CachedTarget(item.Hit.Path));
+            foreach(var item in Results.Items.OfType<ResultItem>().Where(i=>i.Hit.Kind==HitKinds.App))item.IsRunning=RunningApps.TryMatch(runningApps,ShortcutMetadata.CachedTarget(item.Hit.Path),out _);
         }
         finally{refreshingRunning=false;}
     }
