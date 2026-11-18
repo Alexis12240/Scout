@@ -169,32 +169,38 @@ public sealed partial class IndexStore
     public List<Hit> SearchNames(string text,string? root=null,CancellationToken token=default,SearchQuery? filter=null,int limit=100)
     {
         token.ThrowIfCancellationRequested();
-        if(string.IsNullOrWhiteSpace(text)&&filter?.HasFilters==true)return SearchExtension("",root,token,filter,limit);
-        if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token,filter,limit);
+        string trimmed=text.Trim();
+        if(trimmed.Length==0&&filter?.HasFilters==true)return SearchExtension("",root,token,filter,limit);
+        if(ExtensionQueryRegex().IsMatch(trimmed))return SearchExtension(trimmed,root,token,filter,limit);
         var query=Queries.ToFts(text);if(query is null)return [];
-        using var db=Open();RegisterStructuredFilter(db,filter);using var c=db.CreateCommand();
-        db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,text));
-        // Name matches precede path-only matches. Query them separately so a
-        // common parent-directory token does not force scoring the full subtree
-        // before the first eligible name can be returned.
-        c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
-        c.Parameters.AddWithValue("$q","");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-        using var registration=token.Register(c.Cancel);var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Read(string expression)
+        string normalizedQuery=Ranking.Normalize(trimmed);
+        using var db=Open();RegisterStructuredFilter(db,filter);
+        db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,normalizedQuery));
+        var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using(var c=db.CreateCommand())
         {
-            c.Parameters["$q"].Value=expression;using var rows=c.ExecuteReader();
-            while(hits.Count<limit&&rows.Read())
+            // Name matches precede path-only matches. Query them separately so a
+            // common parent-directory token does not force scoring the full subtree
+            // before the first eligible name can be returned.
+            c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+            c.Parameters.AddWithValue("$q","");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
+            using var registration=token.Register(c.Cancel);
+            void Read(string expression)
             {
-                token.ThrowIfCancellationRequested();string path=rows.GetString(1);
-                if(!seen.Add(path)||filter?.Matches(path)==false||!CanAccessPath(path,rows.GetString(2)))continue;
-                var hit=new Hit(rows.GetString(0),path,System.IO.Path.GetFileName(rows.GetString(2)),"",HitKinds.File);
-                if(DocumentNameRanking.Exact(hit.Title,text)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
-                else if(repeated.Count<limit)repeated.Add(hit);
+                c.Parameters["$q"].Value=expression;using var rows=c.ExecuteReader();
+                while(hits.Count<limit&&rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();string path=rows.GetString(1);
+                    if(!seen.Add(path)||filter?.Matches(path)==false||!CanAccessPath(path,rows.GetString(2)))continue;
+                    var hit=new Hit(rows.GetString(0),path,System.IO.Path.GetFileName(rows.GetString(2)),"",HitKinds.File);
+                    if(DocumentNameRanking.Exact(hit.Title,normalizedQuery)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
+                    else if(repeated.Count<limit)repeated.Add(hit);
+                }
             }
+            Read("name : ("+query+")");
+            if(hits.Count<limit)Read("{name path} : ("+query+")");
         }
-        Read("name : ("+query+")");
-        if(hits.Count<limit)Read("{name path} : ("+query+")");
-        hits.AddRange(repeated.Take(limit-hits.Count));return MergeFolderNames(hits,text,root,token,filter,limit);
+        hits.AddRange(repeated.Take(limit-hits.Count));return MergeFolderNames(db,hits,text,root,token,filter,limit,normalizedQuery,query);
     }
     PdfPageTextStore? GetReadOnlyPdfTextStore()
     {

@@ -15,6 +15,7 @@ internal static class SearchPerformanceChecks
         CheckIndexStoreReadOnlySidecarCaching(directory, check);
         CheckRankingAndDocumentNameEquivalence(check);
         CheckMultimodalSearchParity(directory, check);
+        CheckSearchNamesAndFoldersParity(directory, check);
     }
 
     static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
@@ -467,5 +468,93 @@ internal static class SearchPerformanceChecks
             return Normalize(title) == normalizedQuery
                 || Normalize(Path.GetFileNameWithoutExtension(title)) == normalizedQuery;
         }
+    }
+
+    static void CheckSearchNamesAndFoldersParity(string directory, Action<bool, string> check)
+    {
+        string workspace = Path.Combine(directory, "names-folders-parity");
+        string rootA = Path.Combine(workspace, "rootA");
+        string rootB = Path.Combine(workspace, "rootB");
+        string folderInforme = Path.Combine(rootA, "informe");
+        string folderPrefix = Path.Combine(rootA, "informe_archivo");
+        string folderExcluded = Path.Combine(rootA, "informe_oculto");
+        string folderRootB = Path.Combine(rootB, "informe_b");
+        Directory.CreateDirectory(folderInforme);
+        Directory.CreateDirectory(folderPrefix);
+        Directory.CreateDirectory(folderExcluded);
+        Directory.CreateDirectory(folderRootB);
+
+        string exactPdf = Path.Combine(rootA, "informe.pdf");
+        string version1 = Path.Combine(folderInforme, "informe_v1.txt");
+        string version2 = Path.Combine(folderInforme, "informe_v2.txt");
+        string pathOnly = Path.Combine(folderInforme, "resumen.txt");
+        string excludedFile = Path.Combine(folderExcluded, "informe_secreto.txt");
+        string accentedFile = Path.Combine(rootB, "nota_técnica.md");
+
+        File.WriteAllText(exactPdf, "pdf");
+        File.WriteAllText(version1, "v1");
+        File.WriteAllText(version2, "v2");
+        File.WriteAllText(pathOnly, "resumen");
+        File.WriteAllText(excludedFile, "secreto");
+        File.WriteAllText(accentedFile, "nota");
+
+        var store = new IndexStore(Path.Combine(workspace, "index.sqlite"));
+        store.ConfigureAccess([rootA, rootB], [folderExcluded]);
+        store.IndexAsync([rootA, rootB], null, CancellationToken.None).GetAwaiter().GetResult();
+
+        var combined = store.SearchNames("informe");
+        check(
+            combined.Count >= 6
+            && combined[0].Kind == HitKinds.Folder
+            && combined[0].Path == folderInforme
+            && combined[1].Kind == HitKinds.File
+            && combined[1].Path == exactPdf
+            && combined.Any(h => h.Kind == HitKinds.Folder && h.Path == folderPrefix)
+            && combined.Any(h => h.Kind == HitKinds.Folder && h.Path == folderRootB)
+            && combined.Any(h => h.Path == version1)
+            && combined.Any(h => h.Path == version2)
+            && combined.Any(h => h.Path == pathOnly)
+            && combined.All(h => h.Path != folderExcluded && h.Path != excludedFile),
+            "SearchNames merges files and folders on one connection while preserving exact-title precedence, family recovery, and exclusions");
+
+        var rootScoped = store.SearchNames("informe", root: rootB);
+        check(
+            rootScoped.Count == 1
+            && rootScoped[0].Kind == HitKinds.Folder
+            && rootScoped[0].Path == folderRootB,
+            "SearchNames root filter applies consistently to both file and folder results");
+
+        var extFiltered = store.SearchNames("informe", filter: SearchQuery.Parse("ext:pdf"));
+        check(
+            extFiltered.Count == 1 && extFiltered[0].Path == exactPdf,
+            "SearchNames file-only extension filter suppresses folder hits without breaking file matches");
+
+        var pathFilter = SearchQuery.Parse("in:rootA");
+        var inRootAOnlyFiles = store.SearchNames(pathFilter.Text, filter: pathFilter);
+        var inRootA = store.SearchNames("informe", filter: pathFilter);
+        var inInforme = store.SearchNames("informe", filter: SearchQuery.Parse("in:informe"));
+        check(
+            inRootAOnlyFiles.Count == 4
+            && inRootAOnlyFiles.All(h => h.Path.StartsWith(rootA, StringComparison.OrdinalIgnoreCase))
+            && inRootA.Any(h => h.Kind == HitKinds.Folder && h.Path == folderInforme)
+            && inRootA.All(h => h.Path.StartsWith(rootA, StringComparison.OrdinalIgnoreCase))
+            && inInforme.Count == 3
+            && inInforme.All(h => h.Path.StartsWith(folderInforme, StringComparison.OrdinalIgnoreCase) && !h.Path.Equals(folderInforme, StringComparison.OrdinalIgnoreCase)),
+            "SearchNames structured filters preserve scout_filter behavior across reused connection");
+
+        var limited = store.SearchNames("informe", limit: 2);
+        check(
+            limited.Count == 2 && limited.SequenceEqual(combined.Take(2)),
+            "SearchNames limit slices merged file and folder ranking identically");
+
+        var accented = store.SearchNames("tecnica");
+        var accentedExact = store.SearchNames("técnica");
+        var plainRootA = store.SearchNames("informe", root: rootA);
+        check(
+            accented.Count == 1
+            && accented[0].Path == accentedFile
+            && accented.SequenceEqual(accentedExact)
+            && plainRootA.All(h => !h.Path.StartsWith(rootB, StringComparison.OrdinalIgnoreCase)),
+            "SearchNames diacritic-normalized query produces identical results for accented and unaccented terms");
     }
 }
