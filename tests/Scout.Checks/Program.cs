@@ -43,6 +43,9 @@ try
     Assert(!ScoutActions.Available("scout-index",false,false,localBusy:true)&&!ScoutActions.Available("scout-resume",false,false,localBusy:true,localPaused:true),"Index commands wait until an existing pass finishes cancelling");
     Assert(!ScoutActions.Available("scout-release-model",false,false,queryBusy:true)&&!ScoutActions.Available("scout-release-model",false,false,hasModel:false),"Model release is unavailable during a query or when already unloaded");
     Assert(CommandCatalog.All.Select(c=>c.Id).Distinct().Count()==CommandCatalog.All.Count,"General and Scout action catalogs have no duplicate IDs");
+    foreach(var id in new[]{"window-maximize","window-minimize","window-restore","window-snap-left","window-snap-right"})
+        Assert(CommandCatalog.All.Any(c=>c.Id==id&&c.Category==CommandCategories.Windows&&!c.Confirm),"Daily window command registered without confirmation: "+id);
+    Assert(ScoutActions.Score(CommandCatalog.All.Single(c=>c.Id=="window-snap-left"),"snap left")>int.MinValue&&ScoutActions.Score(CommandCatalog.All.Single(c=>c.Id=="window-snap-left"),"no acoplar izquierda")==int.MinValue,"Window snap command matches English alias and rejects negation");
     foreach(var (query,id) in new[]{("maximo","scout-mode-maximum"),("diagnostico","scout-status"),("favoritos","scout-favorites"),("apariencia","scout-appearance"),("pausar semantica","scout-semantic-pause")})
         Assert(ScoutActions.All.Any(c=>c.Id==id&&Ranking.Score(c.Title,query,0,c.Aliases)>int.MinValue),"Scout action discoverable: "+query);
     Assert(!ScoutActions.Available("scout-semantic-pause",false,false)&&ScoutActions.Available("scout-semantic-pause",true,false)&&!ScoutActions.Available("scout-semantic-pause",true,true),"Semantic pause is offered only for a running task");

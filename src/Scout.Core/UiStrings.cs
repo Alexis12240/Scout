@@ -1218,4 +1218,14 @@ public static partial class UiStrings
     public static readonly UiString StorageLocalScopeBrief=S("Storage.LocalScope.Brief","{0:N0} archivos medidos · {1:N0} sólo en la nube · {2:N0} sin tamaño","{0:N0} files measured · {1:N0} cloud-only · {2:N0} without size");
     public static readonly UiString StorageAnalysisScopeBrief=S("Storage.AnalysisScope.Brief","{0:N0} archivos clasificados · {1:N0} sin acceso · {2:N0} enlaces omitidos","{0:N0} files classified · {1:N0} inaccessible · {2:N0} links skipped");
     public static readonly UiString StorageMeasuredAtBrief=S("Storage.MeasuredAt.Brief","Medido: {0}","Measured: {0}");
+    public static readonly UiString CommandWindowMaximizeTitle=S("Command.window-maximize.Title","Maximizar ventana anterior","Maximize previous window");
+    public static readonly UiString CommandWindowMaximizeDetail=S("Command.window-maximize.Detail","Maximiza la ventana que usabas antes de abrir Scout.","Maximize the window you used before opening Scout.");
+    public static readonly UiString CommandWindowMinimizeTitle=S("Command.window-minimize.Title","Minimizar ventana anterior","Minimize previous window");
+    public static readonly UiString CommandWindowMinimizeDetail=S("Command.window-minimize.Detail","Minimiza la ventana que usabas antes de abrir Scout.","Minimize the window you used before opening Scout.");
+    public static readonly UiString CommandWindowRestoreTitle=S("Command.window-restore.Title","Restaurar ventana anterior","Restore previous window");
+    public static readonly UiString CommandWindowRestoreDetail=S("Command.window-restore.Detail","Restaura el tamaño y posición normales de la ventana anterior.","Restore the previous window to its normal size and position.");
+    public static readonly UiString CommandWindowSnapLeftTitle=S("Command.window-snap-left.Title","Acoplar ventana a la izquierda","Snap previous window left");
+    public static readonly UiString CommandWindowSnapLeftDetail=S("Command.window-snap-left.Detail","Ajusta la ventana anterior a la mitad izquierda de su pantalla.","Snap the previous window to the left half of its screen.");
+    public static readonly UiString CommandWindowSnapRightTitle=S("Command.window-snap-right.Title","Acoplar ventana a la derecha","Snap previous window right");
+    public static readonly UiString CommandWindowSnapRightDetail=S("Command.window-snap-right.Detail","Ajusta la ventana anterior a la mitad derecha de su pantalla.","Snap the previous window to the right half of its screen.");
 }

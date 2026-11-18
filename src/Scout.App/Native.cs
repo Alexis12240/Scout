@@ -8,7 +8,7 @@ internal readonly record struct WindowTarget(IntPtr Handle,uint ProcessId,string
 internal readonly record struct WindowsKeyboardEvent(ushort Key,ushort Scan,bool Extended);
 internal readonly record struct WindowsMouseEvent(uint Message,uint Data);
 internal sealed record WindowsReplay(int[] Prefix,WindowsKeyboardEvent? Keyboard=null,WindowsMouseEvent? Mouse=null);
-internal static class Native
+internal static partial class Native
 {
     [DllImport("user32.dll", SetLastError=true)] internal static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(IntPtr hwnd,int id);
@@ -24,6 +24,16 @@ internal static class Native
     delegate bool EnumProc(IntPtr window,IntPtr parameter);
     [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wParam,IntPtr lParam);
     [DllImport("user32.dll")] internal static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hWnd,int nCmdShow);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd,uint dwFlags);
+    [DllImport("user32.dll",ExactSpelling=true)] static extern bool GetMonitorInfoW(IntPtr hMonitor,ref MonitorInfo lpmi);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPos(IntPtr hWnd,IntPtr hWndInsertAfter,int x,int y,int cx,int cy,uint uFlags);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
+    [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public uint Size; public NativeRect Monitor,Work; public uint Flags; }
+    const int SwMaximize=3,SwMinimize=6,SwRestore=9;
+    const uint MonitorDefaultToNearest=2,SwpNoZOrder=0x0004,SwpAsyncWindowPos=0x4000;
     [DllImport("user32.dll",SetLastError=true)] static extern uint SendInput(uint count,Input[] inputs,int size);
     [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public InputUnion Data; }
     [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public KeyboardInput Keyboard; [FieldOffset(0)] public MouseInput Mouse; }
@@ -51,6 +61,39 @@ internal static class Native
         },IntPtr.Zero);return result;
     }
     internal static bool RequestClose(WindowTarget target) => ValidExternal(target) && PostMessage(target.Handle,0x10,IntPtr.Zero,IntPtr.Zero);
+    internal static bool MaximizeWindow(WindowTarget target)
+    {
+        if(!ValidExternal(target))return false;
+        if(!IsZoomed(target.Handle)&&!ShowWindowAsync(target.Handle,SwMaximize))return false;
+        SetForegroundWindow(target.Handle);
+        return true;
+    }
+    internal static bool MinimizeWindow(WindowTarget target)
+    {
+        if(!ValidExternal(target))return false;
+        return IsIconic(target.Handle)||ShowWindowAsync(target.Handle,SwMinimize);
+    }
+    internal static bool RestoreWindow(WindowTarget target)
+    {
+        if(!ValidExternal(target))return false;
+        if(!ShowWindowAsync(target.Handle,SwRestore))return false;
+        SetForegroundWindow(target.Handle);
+        return true;
+    }
+    internal static bool SnapWindow(WindowTarget target,Func<int,int,int,int,(int X,int Y,int Width,int Height)> computePlacement)
+    {
+        if(!ValidExternal(target))return false;
+        var monitor=MonitorFromWindow(target.Handle,MonitorDefaultToNearest);
+        if(monitor==IntPtr.Zero)return false;
+        var info=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
+        if(!GetMonitorInfoW(monitor,ref info))return false;
+        if(info.Work.Right<=info.Work.Left||info.Work.Bottom<=info.Work.Top)return false;
+        var placement=computePlacement(info.Work.Left,info.Work.Top,info.Work.Right,info.Work.Bottom);
+        if((IsIconic(target.Handle)||IsZoomed(target.Handle))&&!ShowWindowAsync(target.Handle,SwRestore))return false;
+        if(!SetWindowPos(target.Handle,IntPtr.Zero,placement.X,placement.Y,placement.Width,placement.Height,SwpNoZOrder|SwpAsyncWindowPos))return false;
+        SetForegroundWindow(target.Handle);
+        return true;
+    }
     internal static void KeyChord(params ushort[] keys)
     {
         var inputs=new List<Input>();

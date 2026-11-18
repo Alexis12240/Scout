@@ -557,6 +557,26 @@ K	Command.win:wifi-random.Title	es-MX	Direcciones de hardware aleatorias Wi-Fi
 K	Command.win:wifi-random.Title	en-US	Random Wi-Fi hardware addresses
 K	Command.win:wifi.Title	es-MX	Wi-Fi
 K	Command.win:wifi.Title	en-US	Wi-Fi
+K	Command.window-maximize.Detail	es-MX	Maximiza la ventana que usabas antes de abrir Scout.
+K	Command.window-maximize.Detail	en-US	Maximize the window you used before opening Scout.
+K	Command.window-maximize.Title	es-MX	Maximizar ventana anterior
+K	Command.window-maximize.Title	en-US	Maximize previous window
+K	Command.window-minimize.Detail	es-MX	Minimiza la ventana que usabas antes de abrir Scout.
+K	Command.window-minimize.Detail	en-US	Minimize the window you used before opening Scout.
+K	Command.window-minimize.Title	es-MX	Minimizar ventana anterior
+K	Command.window-minimize.Title	en-US	Minimize previous window
+K	Command.window-restore.Detail	es-MX	Restaura el tamaño y posición normales de la ventana anterior.
+K	Command.window-restore.Detail	en-US	Restore the previous window to its normal size and position.
+K	Command.window-restore.Title	es-MX	Restaurar ventana anterior
+K	Command.window-restore.Title	en-US	Restore previous window
+K	Command.window-snap-left.Detail	es-MX	Ajusta la ventana anterior a la mitad izquierda de su pantalla.
+K	Command.window-snap-left.Detail	en-US	Snap the previous window to the left half of its screen.
+K	Command.window-snap-left.Title	es-MX	Acoplar ventana a la izquierda
+K	Command.window-snap-left.Title	en-US	Snap previous window left
+K	Command.window-snap-right.Detail	es-MX	Ajusta la ventana anterior a la mitad derecha de su pantalla.
+K	Command.window-snap-right.Detail	en-US	Snap the previous window to the right half of its screen.
+K	Command.window-snap-right.Title	es-MX	Acoplar ventana a la derecha
+K	Command.window-snap-right.Title	en-US	Snap previous window right
 K	Command.windows-calculator.Detail	es-MX	Abre la aplicación Calculadora de Windows.
 K	Command.windows-calculator.Detail	en-US	Open the Windows Calculator app.
 K	Command.windows-calculator.Title	es-MX	Calculadora de Windows
@@ -5254,6 +5274,41 @@ C	win:wifi-random	Category	en-US	Windows · Network
 C	win:wifi-random	Detail	es-MX	Abrir Configuración de Windows > Red > Direcciones de hardware aleatorias Wi-Fi.
 C	win:wifi-random	Detail	en-US	Open Windows Settings > Network > Random Wi-Fi hardware addresses.
 C	win:wifi-random	Aliases	*	mac aleatoria wifi random hardware addresses adresses aleatoires zufallige enderecos aleatorios indirizzi casuali windows settings configuracion de windows ajustes de windows  Random Wi-Fi hardware addresses
+C	window-maximize	Title	es-MX	Maximizar ventana anterior
+C	window-maximize	Title	en-US	Maximize previous window
+C	window-maximize	Category	es-MX	Ventanas
+C	window-maximize	Category	en-US	Windows
+C	window-maximize	Detail	es-MX	Maximiza la ventana que usabas antes de abrir Scout.
+C	window-maximize	Detail	en-US	Maximize the window you used before opening Scout.
+C	window-maximize	Aliases	*	maximize zoom ventana maxima  Maximize previous window
+C	window-minimize	Title	es-MX	Minimizar ventana anterior
+C	window-minimize	Title	en-US	Minimize previous window
+C	window-minimize	Category	es-MX	Ventanas
+C	window-minimize	Category	en-US	Windows
+C	window-minimize	Detail	es-MX	Minimiza la ventana que usabas antes de abrir Scout.
+C	window-minimize	Detail	en-US	Minimize the window you used before opening Scout.
+C	window-minimize	Aliases	*	minimize hide ventana minimiza  Minimize previous window
+C	window-restore	Title	es-MX	Restaurar ventana anterior
+C	window-restore	Title	en-US	Restore previous window
+C	window-restore	Category	es-MX	Ventanas
+C	window-restore	Category	en-US	Windows
+C	window-restore	Detail	es-MX	Restaura el tamaño y posición normales de la ventana anterior.
+C	window-restore	Detail	en-US	Restore the previous window to its normal size and position.
+C	window-restore	Aliases	*	restore unmaximize unminimize ventana restaurar  Restore previous window
+C	window-snap-left	Title	es-MX	Acoplar ventana a la izquierda
+C	window-snap-left	Title	en-US	Snap previous window left
+C	window-snap-left	Category	es-MX	Ventanas
+C	window-snap-left	Category	en-US	Windows
+C	window-snap-left	Detail	es-MX	Ajusta la ventana anterior a la mitad izquierda de su pantalla.
+C	window-snap-left	Detail	en-US	Snap the previous window to the left half of its screen.
+C	window-snap-left	Aliases	*	snap left half split screen mitad izquierda acoplar  Snap previous window left
+C	window-snap-right	Title	es-MX	Acoplar ventana a la derecha
+C	window-snap-right	Title	en-US	Snap previous window right
+C	window-snap-right	Category	es-MX	Ventanas
+C	window-snap-right	Category	en-US	Windows
+C	window-snap-right	Detail	es-MX	Ajusta la ventana anterior a la mitad derecha de su pantalla.
+C	window-snap-right	Detail	en-US	Snap the previous window to the right half of its screen.
+C	window-snap-right	Aliases	*	snap right half split screen mitad derecha acoplar  Snap previous window right
 C	windows-calculator	Title	es-MX	Calculadora de Windows
 C	windows-calculator	Title	en-US	Windows Calculator
 C	windows-calculator	Category	es-MX	Herramientas

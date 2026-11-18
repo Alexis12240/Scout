@@ -44,6 +44,21 @@ internal static class SystemActions
             var accepted=targets.Count(Native.RequestClose);
             return UiText.Get(UiStrings.CloseRequestsSent,accepted,targets.Count);
         }
+        if(id is "window-maximize" or "window-minimize" or "window-restore" or "window-snap-left" or "window-snap-right")
+        {
+            if(!Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.NoValidPreviousWindow));
+            var ok=id switch
+            {
+                "window-maximize"=>Native.MaximizeWindow(previous),
+                "window-minimize"=>Native.MinimizeWindow(previous),
+                "window-restore"=>Native.RestoreWindow(previous),
+                "window-snap-left"=>Native.SnapWindow(previous,true),
+                "window-snap-right"=>Native.SnapWindow(previous,false),
+                _=>false
+            };
+            if(!ok)throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
+            return "";
+        }
         if(command.Confirm && !Confirm(owner,CommandLocalization.Confirmation(command,UiText.Language)))return null;
         if(id is "restart" or "shutdown" or "signout")
         {
@@ -112,4 +127,12 @@ internal static class SystemActions
         using var process=Launcher.Start(info)??throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
         await process.WaitForExitAsync();if(process.ExitCode!=0)throw new InvalidOperationException(UiText.Get(UiStrings.WindowsRejectedActionCode)+process.ExitCode);
     }
+}
+internal static partial class Native
+{
+    internal static bool SnapWindow(WindowTarget target,bool left)=>SnapWindow(target,(leftEdge,topEdge,rightEdge,bottomEdge)=>
+    {
+        var placement=WindowLayoutMath.ComputeHalfSnap(new WindowWorkRect(leftEdge,topEdge,rightEdge,bottomEdge),left);
+        return (placement.X,placement.Y,placement.Width,placement.Height);
+    });
 }
