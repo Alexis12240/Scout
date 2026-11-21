@@ -30,12 +30,18 @@ internal static partial class Program
             Check(Get(window,"semanticWorker") is null&&vectors.SearchCacheState.SnapshotBytes>0,"model retirement preserves the independent retrieval snapshot without starting inference");
             vectors.Search([1,0],"retrieval-fixture",2,null,default);
             Check(vectors.SearchCacheState.SnapshotBuilds==1&&vectors.SearchCacheState.CacheHits==1,"query after model retirement reuses vectors instead of reloading SQLite");
-            Set(window,"semanticLastUse",DateTime.UtcNow-TimeSpan.FromMinutes(6));Call(window,"ReleaseIdleModel");
+            Set(window,"semanticLastUse",DateTime.UtcNow-TimeSpan.FromMinutes(6));
+            Set(window,"backgroundSearchReads",1);Call(window,"ReleaseIdleModel");
+            Check(vectors.SearchCacheState.SnapshotBytes>0,"idle release never clears resident vectors under an in-flight background view refresh");
+            Set(window,"backgroundSearchReads",0);Set(window,"backgroundSearchLastUse",DateTime.UtcNow);Call(window,"ReleaseIdleModel");
+            Check(vectors.SearchCacheState.SnapshotBytes>0,"a background view refresh restarts the cache idle window");
+            Set(window,"backgroundSearchLastUse",DateTime.UtcNow-TimeSpan.FromMinutes(6));Call(window,"ReleaseIdleModel");
             Check(vectors.SearchCacheState.SnapshotBytes==0,"five-minute idle policy releases cached vectors even after the model is already retired");
         }
         finally
         {
             Set(window,"semanticLastUse",DateTime.UtcNow);
+            Set(window,"backgroundSearchReads",0);Set(window,"backgroundSearchLastUse",DateTime.MinValue);
             Set(window,"semanticStore",previousStore!);
         }
     }

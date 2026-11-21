@@ -41,11 +41,16 @@ public partial class MainWindow
     async Task<List<SemanticHit>> ReadSavedSemanticHits(SemanticViewRefresh view,CancellationToken token)
     {
         if(!SemanticRefreshMatches(view))throw new OperationCanceledException("La consulta guardada ya no coincide.",token);
-        SemanticStore? legacy=null;
-        if(view.LegacyPath is {} path&&File.Exists(path))
-        {if(!legacySearchStores.TryGetValue(path,out legacy)){legacy=await Task.Run(()=>OpenLegacySearchStore(path),token);legacySearchStores[path]=legacy;}}
-        var media=await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
-        return (await view.Query.SearchAsync(store,view.Vectors,media,InSemanticScope,token,legacy,view.LegacyProfile)).ToList();
+        // Counted so idle release never clears the resident snapshots under this read.
+        backgroundSearchReads++;
+        try
+        {
+            SemanticStore? legacy=null;
+            if(view.LegacyPath is {} path&&File.Exists(path))legacy=await LegacySearchStoreAsync(path,token);
+            var media=await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
+            return (await view.Query.SearchAsync(store,view.Vectors,media,InSemanticScope,token,legacy,view.LegacyProfile)).ToList();
+        }
+        finally{backgroundSearchReads--;backgroundSearchLastUse=DateTime.UtcNow;}
     }
     async Task RefreshSemanticViewAfterRepair(CancellationToken scopeToken)
     {

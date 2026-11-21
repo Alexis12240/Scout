@@ -226,7 +226,20 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                             else
                             {
                                 await governor.PaceIoAsync(readBytes, false, workToken).ConfigureAwait(false);
-                                var content = reader.Read(doc.Path, workToken);
+                                ContentExtraction content;
+                                try
+                                {
+                                    content = reader.Read(doc.Path, workToken);
+                                }
+                                catch (InvalidDataException)
+                                {
+                                    // A malformed source (0-byte or corrupt PDF, broken DOCX/ODT)
+                                    // is a stable fact about this revision: record it as skipped
+                                    // so the batch continues and the file is not re-read until it
+                                    // changes. The name stays searchable.
+                                    content = new("", "unreadable-source-v1", request.Revision.RequestedVersion,
+                                        ExtractionCoverage.Skipped, "source_malformed", []);
+                                }
                                 workToken.ThrowIfCancellationRequested();
                                 // Strong hashing remains explicit and bounded. Its own store
                                 // publication can invalidate the epoch; the final body CAS
@@ -325,7 +338,16 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     {
                         try
                         {
-                            graph.Yield(claim, "extraction-interrupted", TimeSpan.Zero);
+                            // A cooperative interruption is not a failed attempt; a real
+                            // failure keeps its attempt so MaxFailedAttempts can dead-letter it.
+                            if (failure is null || wasCancelled)
+                            {
+                                graph.Yield(claim, "extraction-interrupted", TimeSpan.Zero);
+                            }
+                            else
+                            {
+                                graph.Yield(claim, "extraction-failed:" + failure.GetType().Name, TimeSpan.FromMinutes(5));
+                            }
                         }
                         catch (SemanticSourceChangedException)
                         {

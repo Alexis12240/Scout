@@ -88,6 +88,33 @@ static class UsnPumpAndJournalChecks
             check(journal.ReadNtfsCursor(source.Key)!.NextUsn == 200 && after.Events.Any(e => e.Path == Path.Combine(root, "c.txt") && e.ContentChanged), "next USN poll resumes at unprocessed USN and preserves contentChanges");
         }
 
+        // 2b. A content write through an out-of-root hard link still reaches the in-root name.
+        {
+            var clock = new FakeClock();
+            var source = new MockNtfsSource(root);
+            string outsideDir = Path.Combine(folder, "usn-outside");
+            string outsideAlias = Path.Combine(outsideDir, "alias.txt"), inRoot = Path.Combine(root, "linked.txt");
+            source.Extra[9] = outsideDir; source.Extra[77] = outsideAlias; source.Extra[78] = Path.Combine(outsideDir, "churn.tmp");
+            source.LinkMap[77] = [outsideAlias, inRoot];
+            await using var journal = new ChangeJournal(Path.Combine(folder, "usn-hardlink.sqlite"));
+            await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
+            await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+            source.Pages[100] = new(110, [new(77, 9, 101, 0x01, 0, "alias.txt"), new(78, 9, 102, 0x01, 0, "churn.tmp")]);
+            source.State = new(10, 0, 110, 0);
+            await new NtfsChangePump(_ => (source, "fixture"), clock).PollAsync([root], journal);
+            var snapshot = await journal.SnapshotAsync();
+            check(snapshot.Events.Any(e => e.Path == inRoot && e.ContentChanged) && journal.ReadNtfsCursor(source.Key)!.NextUsn == 110,
+                "content written through an out-of-root hard link is recorded for its in-root name");
+            check(snapshot.Gaps.Count == 0 && !snapshot.Events.Any(e => e.Path.StartsWith(outsideDir, StringComparison.OrdinalIgnoreCase)),
+                "single-link churn outside the roots stays unrelated and out-of-root names are never recorded");
+
+            // Broker-side filtering: the same page classified with links keeps the record
+            // and answers only with the in-root name.
+            var placements = NtfsRecordScope.Classify(source.Pages[100].Records, [root], source.Resolve, source.Links);
+            check(placements[0] is { Kind: NtfsRecordScope.Kind.Relevant } p0 && p0.Present == inRoot && placements[1].Kind == NtfsRecordScope.Kind.Unrelated,
+                "broker classification keeps a hard-linked write by its in-root name and drops single-link churn");
+        }
+
         // 3. DirectoryId high-64-bit validation.
         {
             var parseMethod = typeof(NtfsVolume).GetMethod("TryParseDirectoryId", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -176,8 +203,16 @@ static class UsnPumpAndJournalChecks
             return Pages.TryGetValue(start, out var page) ? page : new((ulong)State.Next, []);
         }
 
+        public Dictionary<ulong, string> Extra = new();
+        public Dictionary<ulong, string[]> LinkMap = new();
+        public IReadOnlyList<string> Links(ulong id) => LinkMap.TryGetValue(id, out var links) ? links : [];
+
         public string? Resolve(ulong id)
         {
+            if (Extra.TryGetValue(id, out var extra))
+            {
+                return extra;
+            }
             ResolveCalls[id] = ResolveCalls.GetValueOrDefault(id) + 1;
             if (ResolveDelayMs > 0)
             {

@@ -28,8 +28,10 @@ public sealed partial class IndexStore
     readonly SemaphoreSlim writer = new(1);
     public void ConfigureAccess(IEnumerable<string> roots,IEnumerable<string>? exclusions=null)
     {
-        accessRoots=roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if(exclusions is not null)ExcludedFolders=exclusions.ToArray();
+        var configured=roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        IReadOnlyList<string>? excluded=exclusions?.ToArray();
+        // One publication: a concurrent check sees the old pair or the new pair, never a mix.
+        PublishAccess(current=>new(configured,excluded??current.Exclusions));
     }
     public bool CanAccessPath(string path)
     {

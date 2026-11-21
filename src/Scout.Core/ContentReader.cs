@@ -256,6 +256,12 @@ public static class ContentReader
             {
                 return Empty(ExtractionCoverage.Skipped, "pdf_encrypted");
             }
+            catch (UglyToad.PdfPig.Core.PdfDocumentFormatException error)
+            {
+                // Same contract as malformed Office XML: an unreadable source is
+                // InvalidDataException, never a raw parser-library exception.
+                throw new InvalidDataException("Documento PDF inválido.", error);
+            }
         }
         if (isOffice)
         {

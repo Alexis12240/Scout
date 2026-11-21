@@ -258,7 +258,9 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
                 // Placement resolves with the caller's own access; only in-scope records
                 // leave the broker. Volume-wide churn outside the roots is dropped instead
                 // of forcing every root into a full reconciliation.
-                var placements=NtfsRecordScope.Classify(page.Records,roots,id=>{token.ThrowIfCancellationRequested();return volume.Resolve(id);});
+                var placements=NtfsRecordScope.Classify(page.Records,roots,
+                    id=>{token.ThrowIfCancellationRequested();return volume.Resolve(id);},
+                    id=>{token.ThrowIfCancellationRequested();return volume.Links(id);});
                 for(int index=0;index<page.Records.Count;index++)
                 {
                     var record=page.Records[index];
@@ -283,7 +285,10 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
         string? ResolveImpersonated(ulong id)
         {
             string? path=volume.Resolve(id);
-            return path is not null&&roots.Any(root=>ContentAccessPolicy.IsWithin(path,root))?path:null;
+            if(path is not null&&roots.Any(root=>ContentAccessPolicy.IsWithin(path,root)))return path;
+            // A hard-linked file may resolve through an out-of-root name; answer with
+            // one of its in-root names. Out-of-root names never leave the broker.
+            return path is null?null:NtfsRecordScope.InScope(volume.Links(id),roots).FirstOrDefault();
         }
     }
 }
