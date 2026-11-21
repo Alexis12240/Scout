@@ -1,33 +1,190 @@
+using System.Text.RegularExpressions;
+
 namespace Scout.Core;
 
-public static class ScoutActions
+public static partial class ScoutActions
 {
+    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
+
+    static readonly HashSet<string> Fillers = new(
+        "quiero quisiera necesito ver abrir abre mostrar muestra cambiar cambia cambio modificar modifica editar personalizar personaliza poner pon usar como donde cual que es tengo instalado instalada puedo puede podemos se hace hago acceder entrar llevar llevame ir me la las el los de del al a un una mis mi su sus para por favor scout".Split(' '),
+        StringComparer.Ordinal);
+
+    static readonly string[] AppearanceRoots =
+        ["aparien", "aspect", "interfaz", "transpar", "cristal", "color", "tema", "tipograf", "fuent", "diseno", "fondo"];
+
+    static readonly string[] PreferenceRoots =
+        ["config", "ajust", "opcio", "preferenc"];
+
+    static readonly string[] AboutWords =
+        ["acerca", "sobre", "informacion", "info", "version", "credito", "about"];
+
+    static readonly HashSet<string> IdentityWords = new(
+        ["identidad", "mascota", "icono", "iconos", "color", "colores", "acento"],
+        StringComparer.Ordinal);
+
+    static readonly HashSet<string> SemanticWords = new(
+        ["semantica", "semantico", "significado", "busqueda"],
+        StringComparer.Ordinal);
+
+    static readonly HashSet<string> AppearanceValues = new(
+        ["oscuro", "oscura", "claro", "clara", "letra", "letras", "tamano", "opacidad", "animacion", "animaciones"],
+        StringComparer.Ordinal);
+
+    static bool MatchesRoot(string word, string[] roots)
+    {
+        if (word.Length < 4)
+        {
+            return false;
+        }
+        for (int i = 0; i < roots.Length; i++)
+        {
+            if (word.StartsWith(roots[i], StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool MatchesAboutWord(string word)
+    {
+        for (int i = 0; i < AboutWords.Length; i++)
+        {
+            string about = AboutWords[i];
+            if (word == about || (word.Length >= 4 && about.StartsWith(word, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // A small, deterministic intent vocabulary. Unknown subjects keep normal
     // matching, so "configurar sonido" is not claimed as Scout preferences.
     public static string? Intent(string query)
     {
-        var words=System.Text.RegularExpressions.Regex.Matches(Ranking.Normalize(query),@"[\p{L}\p{N}]+").Select(m=>m.Value).ToArray();
+        string normalized = Ranking.Normalize(query);
         // Keep unknown subjects and negation: they must not become a request to
         // configure Scout simply because a familiar word appears in the sentence.
-        var fillers=new HashSet<string>("quiero quisiera necesito ver abrir abre mostrar muestra cambiar cambia cambio modificar modifica editar personalizar personaliza poner pon usar como donde cual que es tengo instalado instalada puedo puede podemos se hace hago acceder entrar llevar llevame ir me la las el los de del al a un una mis mi su sus para por favor scout".Split(' '));
-        var meaningful=words.Where(w=>!fillers.Contains(w)).ToArray();
-        if(meaningful.Length==0)return null;
-        bool Match(string word,string[] roots)=>word.Length>=4&&roots.Any(root=>word.StartsWith(root,StringComparison.Ordinal));
-        string[] appearance={"aparien","aspect","interfaz","transpar","cristal","color","tema","tipograf","fuent","diseno","fondo"};
-        string[] preferences={"config","ajust","opcio","preferenc"};
-        if(meaningful.All(w=>w.Length>=5&&("actualizaciones".StartsWith(w,StringComparison.Ordinal)||"actualizar".StartsWith(w,StringComparison.Ordinal))||w is "buscar" or "comprobar" or "updates" or "update" or "check")&&meaningful.Any(w=>w.StartsWith("actualiz",StringComparison.Ordinal)||w is "updates" or "update"))return "scout-updates";
-        string[] about={"acerca","sobre","informacion","info","version","credito","about"};
-        if(meaningful.All(w=>about.Any(a=>w==a||a.StartsWith(w,StringComparison.Ordinal)&&w.Length>=4)))return "scout-about";
-        string[] identity={"identidad","mascota","icono","iconos","color","colores","acento"};
-        if(meaningful.All(w=>identity.Contains(w)||Match(w,preferences))&&meaningful.Any(identity.Contains))return "scout-identity";
-        string[] semantic={"semantica","semantico","significado","busqueda"};
-        if(meaningful.All(w=>semantic.Contains(w)||Match(w,preferences))&&meaningful.Any(w=>w is "semantica" or "semantico" or "significado"))return "scout-semantic-settings";
-        var appearanceValues=new HashSet<string>(new[]{"oscuro","oscura","claro","clara","letra","letras","tamano","opacidad","animacion","animaciones"});
-        if(meaningful.All(w=>Match(w,appearance)||Match(w,preferences)||appearanceValues.Contains(w))&&meaningful.Any(w=>Match(w,appearance)||appearanceValues.Contains(w)))return "scout-appearance";
-        if(meaningful.All(w=>Match(w,preferences)))return "scout-preferences";
+        var meaningful = new List<string>();
+        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
+        {
+            string word = normalized.Substring(match.Index, match.Length);
+            if (!Fillers.Contains(word))
+            {
+                meaningful.Add(word);
+            }
+        }
+        if (meaningful.Count == 0)
+        {
+            return null;
+        }
+
+        bool allUpdates = true, anyUpdateCore = false;
+        bool allAbout = true;
+        bool allIdentity = true, anyIdentity = false;
+        bool allSemantic = true, anySemanticCore = false;
+        bool allAppearance = true, anyAppearanceCore = false;
+        bool allPreferences = true;
+
+        for (int i = 0; i < meaningful.Count; i++)
+        {
+            string w = meaningful[i];
+            bool isPref = MatchesRoot(w, PreferenceRoots);
+            bool isAppRoot = MatchesRoot(w, AppearanceRoots);
+
+            if (allUpdates)
+            {
+                bool updateToken = (w.Length >= 5 && ("actualizaciones".StartsWith(w, StringComparison.Ordinal) || "actualizar".StartsWith(w, StringComparison.Ordinal)))
+                    || w is "buscar" or "comprobar" or "updates" or "update" or "check";
+                if (!updateToken)
+                {
+                    allUpdates = false;
+                }
+                else if (w.StartsWith("actualiz", StringComparison.Ordinal) || w is "updates" or "update")
+                {
+                    anyUpdateCore = true;
+                }
+            }
+
+            if (allAbout && !MatchesAboutWord(w))
+            {
+                allAbout = false;
+            }
+
+            if (allIdentity)
+            {
+                bool idWord = IdentityWords.Contains(w);
+                if (!idWord && !isPref)
+                {
+                    allIdentity = false;
+                }
+                else if (idWord)
+                {
+                    anyIdentity = true;
+                }
+            }
+
+            if (allSemantic)
+            {
+                bool semWord = SemanticWords.Contains(w);
+                if (!semWord && !isPref)
+                {
+                    allSemantic = false;
+                }
+                else if (w is "semantica" or "semantico" or "significado")
+                {
+                    anySemanticCore = true;
+                }
+            }
+
+            if (allAppearance)
+            {
+                bool appVal = AppearanceValues.Contains(w);
+                if (!isAppRoot && !isPref && !appVal)
+                {
+                    allAppearance = false;
+                }
+                else if (isAppRoot || appVal)
+                {
+                    anyAppearanceCore = true;
+                }
+            }
+
+            if (allPreferences && !isPref)
+            {
+                allPreferences = false;
+            }
+        }
+
+        if (allUpdates && anyUpdateCore) return "scout-updates";
+        if (allAbout) return "scout-about";
+        if (allIdentity && anyIdentity) return "scout-identity";
+        if (allSemantic && anySemanticCore) return "scout-semantic-settings";
+        if (allAppearance && anyAppearanceCore) return "scout-appearance";
+        if (allPreferences) return "scout-preferences";
         return null;
     }
-    public static int Score(CommandSpec command,string query,int uses=0)=>command.Id==Intent(query)?3000+Math.Min(uses,20)*8:command.Id.StartsWith("scout-pref-",StringComparison.Ordinal)?ScoutPreferenceCatalog.Score(command,query,uses):ActionLanguageCatalog.Score(command,query,uses);
+
+    public static int Score(CommandSpec command, string query, int uses = 0) =>
+        Score(command, query, uses, Intent(query), subject: null, openSubject: null);
+
+    internal static int Score(CommandSpec command, string query, int uses, string? resolvedIntent, string? subject, string? openSubject)
+    {
+        if (command.Id == resolvedIntent)
+        {
+            return 3000 + Math.Min(uses, 20) * 8;
+        }
+        if (command.Id.StartsWith("scout-pref-", StringComparison.Ordinal))
+        {
+            return ScoutPreferenceCatalog.Score(command, query, uses);
+        }
+        return subject is not null && openSubject is not null
+            ? ActionLanguageCatalog.Score(command, query, uses, subject, openSubject)
+            : ActionLanguageCatalog.Score(command, query, uses);
+    }
     public static IReadOnlyList<CommandSpec> All {get;} = new CommandSpec[]
     {
         new("scout-updates",UiStrings.CommandScoutUpdatesTitle,CommandCategories.Scout,"\uE895",UiStrings.CommandScoutUpdatesDetail,"actualizar actualiza actualizaciones comprobar buscar version update updates check scout"),

@@ -34,6 +34,13 @@ foreach(string query in new[]{"configurar lupa","ajustes de lupa","magnifier set
     Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id=="win:magnifier","explicit settings intent remains separate from launching Magnifier: "+query);
 Check(LauncherSelection.Commands("lupa","Todo",false,activity,new Dictionary<string,int>{{"cmd:win:magnifier",999}}).First().Id=="magnifier","prior settings usage cannot outrank an exact tool request");
 Check(LauncherSelection.Commands("device manager","Archivos",false,activity,uses).Count==0,"file-only mode does not become a system-tool invocation");
+var filteredSettingsIds = new HashSet<string>(StringComparer.Ordinal) { "settings-sound", "settings-display", "settings-wifi", "settings-bluetooth", "settings-power", "settings-apps" };
+Check(LauncherSelection.Commands("", SearchModes.System, false, activity, uses).All(c => !filteredSettingsIds.Contains(c.Id))
+    && LauncherSelection.Commands("settings", SearchModes.All, false, activity, uses).All(c => !filteredSettingsIds.Contains(c.Id)),
+    "permanently filtered legacy settings-* commands are excluded before scoring");
+Check(LauncherSelection.Commands("", SearchModes.All, false, activity, uses).Select(c => c.Id)
+    .SequenceEqual(["scout-status", "scout-favorites", "scout-preferences", "desktop", "play-pause"]),
+    "empty All query returns the fixed default home commands directly");
 foreach(string query in new[]{"device man","administrador de dis","magnifi","lupa"})
     Check(WindowsSystemCommands.IsToolQuery(query),"unfinished local utility name avoids model inference: "+query);
 foreach(string query in new[]{"device manager documentation","configurar lupa","no abrir administrador de dispositivos","devuelve mis archivos"})

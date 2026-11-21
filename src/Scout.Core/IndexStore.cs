@@ -241,13 +241,21 @@ public sealed partial class IndexStore
         return created.Store;
     }
 
+    internal static bool IsExtensionQuery(string text) => ExtensionQueryRegex().IsMatch(text.Trim());
+
+    static bool CanHaveContentMediaEvidence(string path) =>
+        MediaFormats.IsImage(path)
+        || MediaFormats.IsAudioVideo(path)
+        || System.IO.Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
     // Content is its own ranked retrieval source. A name/path hit must not
     // consume the document budget before the content source gets a chance.
     public List<Hit> SearchContent(string text, string? root = null, CancellationToken token = default, Action<IReadOnlyList<Hit>>? phraseReady = null, SearchQuery? filter = null, int limit = 100)
     {
-        if (ExtensionQueryRegex().IsMatch(text.Trim()))
+        string trimmed = text.Trim();
+        if (ExtensionQueryRegex().IsMatch(trimmed))
         {
-            return SearchExtension(text.Trim(), root, token, filter);
+            return SearchExtension(trimmed, root, token, filter, limit);
         }
 
         var query = Queries.ToDocumentFts(text);
@@ -327,7 +335,7 @@ public sealed partial class IndexStore
                     hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
                         PhraseMatch = exact,
-                        Media = ReadContentMediaEvidence(db, row.Id, text, token)
+                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null
                     });
                 }
             }

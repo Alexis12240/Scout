@@ -76,6 +76,34 @@ public static class LauncherSelection
         "updater"
     };
 
+    static readonly HashSet<string> PermanentlyFilteredCommands = new(StringComparer.Ordinal)
+    {
+        "settings-sound",
+        "settings-display",
+        "settings-wifi",
+        "settings-bluetooth",
+        "settings-power",
+        "settings-apps"
+    };
+
+    static readonly CommandSpec[] ActiveCommands =
+        CommandCatalog.All.Where(c => !PermanentlyFilteredCommands.Contains(c.Id)).ToArray();
+
+    static readonly IReadOnlyList<CommandSpec> DefaultHomeCommands = Array.AsReadOnly(
+        new[] { "scout-status", "scout-favorites", "scout-preferences", "desktop", "play-pause" }
+            .Select(id => CommandCatalog.All.Single(c => c.Id == id))
+            .ToArray());
+
+    static readonly string[] FeaturedHomeAppPrefixes =
+    [
+        "chatgpt",
+        "matlab",
+        "arduino",
+        "notepad",
+        "bloc de notas",
+        "visual studio code"
+    ];
+
     public static IReadOnlyList<Favorite> Favorites(IEnumerable<Favorite> favorites,string query)
         =>favorites.Where(f=>query.Length==0||(!string.IsNullOrWhiteSpace(f.Alias)&&FavoriteRules.Alias(f.Alias).StartsWith(FavoriteRules.Alias(query)))||Ranking.Score(f.Title,query)>int.MinValue)
             .OrderByDescending(f=>query.Length>0&&FavoriteRules.Alias(f.Alias)==FavoriteRules.Alias(query)).ToArray();
@@ -84,35 +112,105 @@ public static class LauncherSelection
     public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent)
     {
         if(mode is not (SearchModes.All or SearchModes.Apps))return [];
+        string normalizedQuery = Ranking.Normalize(query);
+        string launchQuery = ApplicationSearch.NormalizeQuery(query);
+        bool emptyQuery = query.Length == 0;
+        bool hasUses = uses.Count > 0;
+        bool hasPowerShell = emptyQuery || normalizedQuery.Contains("powershell", StringComparison.Ordinal);
+        bool isPwsh = normalizedQuery == "pwsh";
         int Score(Hit h)
         {
-            var score=ApplicationSearch.Score(h.Title,query,uses.GetValueOrDefault(h.Path));
-            if(h.Title=="PowerShell 7"&&Ranking.Normalize(query)=="pwsh")return 1500;
-            if(score==int.MinValue)return score;
-            if(h.Title=="PowerShell 7"&&(query.Length==0||Ranking.Normalize(query).Contains("powershell")))score+=180;
-            if(query.Length==0&&new[]{"chatgpt","matlab","arduino","notepad","bloc de notas","visual studio code"}.Any(n=>Ranking.Normalize(h.Title).StartsWith(n)))score+=150;
-            if(query.Length==0&&recent.Contains(h.Path))score+=250;return score;
+            if (h.Title == "PowerShell 7" && isPwsh)
+            {
+                return 1500;
+            }
+            var score = ApplicationSearch.ScorePrepared(h.Title, launchQuery, hasUses ? uses.GetValueOrDefault(h.Path) : 0);
+            if (score == int.MinValue)
+            {
+                return score;
+            }
+            if (h.Title == "PowerShell 7" && hasPowerShell)
+            {
+                score += 180;
+            }
+            if (emptyQuery)
+            {
+                string normalizedTitle = Ranking.Normalize(h.Title);
+                for (int i = 0; i < FeaturedHomeAppPrefixes.Length; i++)
+                {
+                    if (normalizedTitle.StartsWith(FeaturedHomeAppPrefixes[i], StringComparison.Ordinal))
+                    {
+                        score += 150;
+                        break;
+                    }
+                }
+                if (recent.Contains(h.Path))
+                {
+                    score += 250;
+                }
+            }
+            return score;
         }
         return applications.Select(h=>(Hit:h,Score:Score(h))).Where(x=>x.Score!=int.MinValue)
-            .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(mode==SearchModes.Apps?60:query.Length==0?7:10).Select(x=>x.Hit).ToArray();
+            .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(mode==SearchModes.Apps?60:emptyQuery?7:10).Select(x=>x.Hit).ToArray();
     }
     public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses)
     {
-        if(mode is not (SearchModes.All or SearchModes.System))return [];
-        var exactTool=WindowsSystemCommands.SuggestedIntent(query);
-        var matches=CommandCatalog.All.Where(c=>ScoutActions.Available(c.Id,activity.SemanticBusy,activity.SemanticPaused,activity.Indexing,activity.Paused,activity.Querying,activity.ModelLoaded))
-            .Select(c=>ScoutActions.Mode(c.Id)==activity.SemanticMode?c with{Detail="Seleccionado · "+c.Detail}:c)
-            .Where(c=>!settingsQuery||c.Id.StartsWith("win:")||c.Id=="settings"||c.Category==CommandCategories.Scout)
-            .Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id))
-            .Select(c=>(Command:c,Score:c.Id==exactTool?2500:ScoutActions.Score(c,query,uses.GetValueOrDefault("cmd:"+c.Id))))
-            .Where(x=>x.Score!=int.MinValue)
+        if (mode is not (SearchModes.All or SearchModes.System))
+        {
+            return [];
+        }
+        if (mode == SearchModes.All && query.Length == 0)
+        {
+            return DefaultHomeCommands;
+        }
+
+        bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(query);
+        string? exactTool = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(query);
+        string? scoutIntent = ScoutActions.Intent(query);
+        var (subject, openSubject) = ActionLanguageCatalog.PrepareSubjects(query);
+        bool hasUses = uses.Count > 0;
+        var scored = new List<(CommandSpec Command, int Score)>();
+
+        foreach (var command in ActiveCommands)
+        {
+            if (!ScoutActions.Available(command.Id, activity.SemanticBusy, activity.SemanticPaused, activity.Indexing, activity.Paused, activity.Querying, activity.ModelLoaded))
+            {
+                continue;
+            }
+            if (settingsQuery && !command.Id.StartsWith("win:", StringComparison.Ordinal) && command.Id != "settings" && command.Category != CommandCategories.Scout)
+            {
+                continue;
+            }
+
+            int commandUses = hasUses ? uses.GetValueOrDefault("cmd:" + command.Id) : 0;
+            int score = command.Id == exactTool
+                ? 2500
+                : ScoutActions.Score(command, query, commandUses, scoutIntent, subject, openSubject);
+            if (score == int.MinValue)
+            {
+                continue;
+            }
+
             // A direct switch does what the Settings page only leads to, as in the Windows panel.
-            .Select(x=>QuickToggles.ReportsInRow(x.Command.Id)||x.Command.Id==QuickToggles.Cast?(x.Command,Score:x.Score+1000):x)
-            .OrderByDescending(x=>x.Command.Id==exactTool)
-            .ThenByDescending(x=>WindowsSystemCommands.IsSettingsIntent(query)&&x.Command.Id.StartsWith("win:",StringComparison.Ordinal))
-            .ThenByDescending(x=>x.Score).ThenBy(x=>x.Command.Title).Select(x=>x.Command);
-        if(mode==SearchModes.All&&query.Length==0)return new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id)).ToArray();
-        return mode==SearchModes.All?matches.Take(12).ToArray():matches.ToArray();
+            if (QuickToggles.ReportsInRow(command.Id) || command.Id == QuickToggles.Cast)
+            {
+                score += 1000;
+            }
+
+            var resolved = ScoutActions.Mode(command.Id) == activity.SemanticMode
+                ? command with { Detail = "Seleccionado · " + command.Detail }
+                : command;
+            scored.Add((resolved, score));
+        }
+
+        var ordered = scored
+            .OrderByDescending(x => x.Command.Id == exactTool)
+            .ThenByDescending(x => isSettingsIntent && x.Command.Id.StartsWith("win:", StringComparison.Ordinal))
+            .ThenByDescending(x => x.Score)
+            .ThenBy(x => x.Command.Title)
+            .Select(x => x.Command);
+        return mode == SearchModes.All ? ordered.Take(12).ToArray() : ordered.ToArray();
     }
 
     /// <summary>Returns the single strongest unambiguous match across launcher sources, or null for empty/ambiguous queries.</summary>
@@ -172,6 +270,7 @@ public static class LauncherSelection
 
         if (commands is not null)
         {
+            var (subject, openSubject) = ActionLanguageCatalog.PrepareSubjects(trimmed);
             foreach (var command in commands)
             {
                 int rankScore;
@@ -185,7 +284,7 @@ public static class LauncherSelection
                 }
                 else
                 {
-                    int cmdScore = ScoutActions.Score(command, trimmed);
+                    int cmdScore = ScoutActions.Score(command, trimmed, 0, exactScoutCommand, subject, openSubject);
                     if (cmdScore < 1400)
                     {
                         continue;
@@ -201,6 +300,7 @@ public static class LauncherSelection
 
         if (applications is not null)
         {
+            string launchQuery = ApplicationSearch.NormalizeQuery(trimmed);
             foreach (var app in applications)
             {
                 if (string.IsNullOrWhiteSpace(app.Title) || string.IsNullOrWhiteSpace(app.Path))
@@ -208,7 +308,7 @@ public static class LauncherSelection
                     continue;
                 }
                 bool exactApp = Ranking.Normalize(app.Title) == normalizedQuery;
-                int appScore = ApplicationSearch.Score(app.Title, trimmed);
+                int appScore = ApplicationSearch.ScorePrepared(app.Title, launchQuery);
                 if (!exactApp && appScore < 1400)
                 {
                     continue;

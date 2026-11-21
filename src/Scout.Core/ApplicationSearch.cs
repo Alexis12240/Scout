@@ -1,9 +1,37 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.RegularExpressions;
+
 namespace Scout.Core;
 
 /// <summary>Local app names and common aliases. No model, disk or COM work while typing.</summary>
-public static class ApplicationSearch
+public static partial class ApplicationSearch
 {
-    static readonly (string Name,string[] Aliases)[] Known =
+    readonly record struct KnownApp(string Canonical, string CanonicalPrefix, string[] Aliases);
+    readonly record struct PreparedApp(string[] Words, string[] Aliases, string JoinedAliases, int AuxiliaryPenalty);
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
+
+    static readonly string[] LaunchPrefixes =
+    [
+        "por favor abre ",
+        "por favor abrir ",
+        "quiero abrir ",
+        "quisiera abrir ",
+        "necesito abrir ",
+        "puedes abrir ",
+        "abre ",
+        "abrir ",
+        "inicia ",
+        "iniciar ",
+        "ejecuta ",
+        "ejecutar ",
+        "open ",
+        "launch "
+    ];
+
+    static readonly KnownApp[] Known = BuildKnown(
     [
         ("visual studio code", ["vs code", "vscode", "code"]),
         ("visual studio", ["vs", "visualstudio"]),
@@ -14,52 +42,209 @@ public static class ApplicationSearch
         ("google chrome", ["chrome"]),
         ("microsoft edge", ["edge"]),
         ("bloc de notas", ["notepad"])
-    ];
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string,(string[] Words,string[] Aliases)> prepared=new(StringComparer.Ordinal);
-    static (string[] Words,string[] Aliases) Prepare(string title)
+    ]);
+
+    static readonly ConcurrentDictionary<string, PreparedApp> prepared = new(StringComparer.Ordinal);
+
+    static KnownApp[] BuildKnown((string Name, string[] Aliases)[] entries)
     {
-        var name=Words(title);if(name.StartsWith("microsoft ",StringComparison.Ordinal))name=name[10..];var aliases=new List<string>();
-        foreach(var entry in Known)
+        var result = new KnownApp[entries.Length];
+        for (int i = 0; i < entries.Length; i++)
         {
-            var canonical=Words(entry.Name);if(canonical.StartsWith("microsoft ",StringComparison.Ordinal))canonical=canonical[10..];
-            // VS Code is its own product: never inherit the IDE's "vs" alias alone.
-            if(canonical=="visual studio"&&name.Contains("visual studio code",StringComparison.Ordinal))continue;
-            if(name==canonical||name.StartsWith(canonical+" ",StringComparison.Ordinal)){aliases.Add(canonical);aliases.AddRange(entry.Aliases);}
+            string canonical = Words(entries[i].Name);
+            if (canonical.StartsWith("microsoft ", StringComparison.Ordinal))
+            {
+                canonical = canonical[10..];
+            }
+            var normalizedAliases = new string[entries[i].Aliases.Length];
+            for (int j = 0; j < normalizedAliases.Length; j++)
+            {
+                normalizedAliases[j] = Ranking.Normalize(entries[i].Aliases[j]);
+            }
+            result[i] = new(canonical, canonical + " ", normalizedAliases);
         }
-        var words=name.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-        var initials=string.Concat(words.Where(w=>char.IsLetter(w[0])).Select(w=>w[0]));
-        if(initials.Length>=2)aliases.Add(initials);
-        return(words,aliases.ToArray());
+        return result;
     }
-    public static int Score(string title,string query,int uses=0)
+
+    static PreparedApp Prepare(string title)
     {
-        var app=prepared.GetOrAdd(title,Prepare);var q=LaunchSubject(Words(query));
-        var score=Ranking.Score(title,q,uses,string.Join(' ',app.Aliases));
-        if(q.Length>0&&app.Aliases.Contains(q,StringComparer.Ordinal))score=Math.Max(score,1700+Math.Min(uses,20)*8-Math.Min(title.Length,100)-Ranking.AuxiliaryPenalty(Ranking.Normalize(title)));
+        string normalizedTitle = Ranking.Normalize(title);
+        string name = WordsFromNormalized(normalizedTitle);
+        if (name.StartsWith("microsoft ", StringComparison.Ordinal))
+        {
+            name = name[10..];
+        }
+
+        var aliases = new List<string>();
+        foreach (var entry in Known)
+        {
+            // VS Code is its own product: never inherit the IDE's "vs" alias alone.
+            if (entry.Canonical == "visual studio" && name.Contains("visual studio code", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (name == entry.Canonical || name.StartsWith(entry.CanonicalPrefix, StringComparison.Ordinal))
+            {
+                aliases.Add(entry.Canonical);
+                aliases.AddRange(entry.Aliases);
+            }
+        }
+
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var initials = new StringBuilder(words.Length);
+        foreach (var word in words)
+        {
+            if (char.IsLetter(word[0]))
+            {
+                initials.Append(word[0]);
+            }
+        }
+        if (initials.Length >= 2)
+        {
+            aliases.Add(initials.ToString());
+        }
+
+        var aliasArray = aliases.ToArray();
+        string joinedAliases = aliasArray.Length == 0 ? string.Empty : Ranking.Normalize(string.Join(' ', aliasArray));
+        return new(words, aliasArray, joinedAliases, Ranking.AuxiliaryPenalty(normalizedTitle));
+    }
+
+    internal static string NormalizeQuery(string query) => LaunchSubject(Words(query));
+
+    public static int Score(string title, string query, int uses = 0) =>
+        ScorePrepared(title, NormalizeQuery(query), uses);
+
+    internal static int ScorePrepared(string title, string launchQuery, int uses = 0)
+    {
+        var app = prepared.GetOrAdd(title, Prepare);
+        var score = Ranking.Score(title, launchQuery, uses, app.JoinedAliases);
+        if (launchQuery.Length > 0 && HasExactAlias(app.Aliases, launchQuery))
+        {
+            score = Math.Max(score, 1700 + Math.Min(uses, 20) * 8 - Math.Min(title.Length, 100) - app.AuxiliaryPenalty);
+        }
         // One insertion, omission, substitution or adjacent transposition in a word.
         // Keep this app-only so short commands and destructive actions stay precise.
-        if(score==int.MinValue&&q.Length>=4&&!q.Contains(' ')&&app.Words.Any(w=>OneTypo(w,q)))score=250-Math.Min(title.Length,100);
+        if (score == int.MinValue && launchQuery.Length >= 4 && !launchQuery.Contains(' '))
+        {
+            foreach (var word in app.Words)
+            {
+                if (OneTypo(word, launchQuery))
+                {
+                    score = 250 - Math.Min(title.Length, 100);
+                    break;
+                }
+            }
+        }
         return score;
     }
+
+    static bool HasExactAlias(string[] aliases, string value)
+    {
+        for (int i = 0; i < aliases.Length; i++)
+        {
+            if (string.Equals(aliases[i], value, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static string LaunchSubject(string query)
     {
         // Only explicit leading launch requests. Questions, negation and other
         // subjects remain intact; "no abras Edge" must not become "Edge".
-        foreach(var prefix in new[]{"por favor abre ","por favor abrir ","quiero abrir ","quisiera abrir ","necesito abrir ","puedes abrir ","abre ","abrir ","inicia ","iniciar ","ejecuta ","ejecutar ","open ","launch "})
-            if(query.StartsWith(prefix,StringComparison.Ordinal)&&query.Length>prefix.Length)return query[prefix.Length..];
+        foreach (var prefix in LaunchPrefixes)
+        {
+            if (query.StartsWith(prefix, StringComparison.Ordinal) && query.Length > prefix.Length)
+            {
+                return query[prefix.Length..];
+            }
+        }
         return query;
     }
-    static string Words(string value)=>string.Join(' ',System.Text.RegularExpressions.Regex.Matches(Ranking.Normalize(value),@"[\p{L}\p{N}]+").Select(m=>m.Value));
-    static bool OneTypo(string word,string query)
+
+    static string Words(string value) => WordsFromNormalized(Ranking.Normalize(value));
+
+    static string WordsFromNormalized(string normalized)
     {
-        if(Math.Abs(word.Length-query.Length)>1)return false;
-        if(word.Length==query.Length)
+        StringBuilder? builder = null;
+        string? first = null;
+        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
         {
-            var differences=Enumerable.Range(0,word.Length).Where(i=>word[i]!=query[i]).Take(3).ToArray();
-            return differences.Length==1||(differences.Length==2&&differences[1]==differences[0]+1&&word[differences[0]]==query[differences[1]]&&word[differences[1]]==query[differences[0]]);
+            if (first is null)
+            {
+                if (match.Index == 0 && match.Length == normalized.Length)
+                {
+                    return normalized;
+                }
+                first = normalized.Substring(match.Index, match.Length);
+            }
+            else
+            {
+                if (builder is null)
+                {
+                    builder = new StringBuilder(normalized.Length);
+                    builder.Append(first);
+                }
+                builder.Append(' ').Append(normalized.AsSpan(match.Index, match.Length));
+            }
         }
-        var longer=word.Length>query.Length?word:query;var shorter=word.Length>query.Length?query:word;int i=0,j=0;
-        while(i<longer.Length&&j<shorter.Length){if(longer[i]==shorter[j]){i++;j++;}else if(i==j)i++;else return false;}
+        return builder is not null ? builder.ToString() : first ?? string.Empty;
+    }
+
+    static bool OneTypo(string word, string query)
+    {
+        if (Math.Abs(word.Length - query.Length) > 1)
+        {
+            return false;
+        }
+        if (word.Length == query.Length)
+        {
+            int firstDiff = -1;
+            int secondDiff = -1;
+            for (int k = 0; k < word.Length; k++)
+            {
+                if (word[k] == query[k])
+                {
+                    continue;
+                }
+                if (firstDiff < 0)
+                {
+                    firstDiff = k;
+                }
+                else if (secondDiff < 0)
+                {
+                    secondDiff = k;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            return firstDiff >= 0 && (secondDiff < 0
+                || (secondDiff == firstDiff + 1 && word[firstDiff] == query[secondDiff] && word[secondDiff] == query[firstDiff]));
+        }
+
+        var longer = word.Length > query.Length ? word : query;
+        var shorter = word.Length > query.Length ? query : word;
+        int i = 0, j = 0;
+        while (i < longer.Length && j < shorter.Length)
+        {
+            if (longer[i] == shorter[j])
+            {
+                i++;
+                j++;
+            }
+            else if (i == j)
+            {
+                i++;
+            }
+            else
+            {
+                return false;
+            }
+        }
         return true;
     }
 }

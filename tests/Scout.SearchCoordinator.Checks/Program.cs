@@ -426,6 +426,27 @@ using (var coordinator = new SearchCoordinator())
     session.Complete(SearchOutcome.Completed);
 }
 
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    int namesCalls = 0, lexicalCalls = 0;
+    Hit pdfA = new("a.pdf", "C:/fixture/a.pdf", "fixture", "", "Archivo");
+    Hit pdfB = new("b.pdf", "C:/fixture/b.pdf", "fixture", "", "Archivo");
+    var source = new Sources
+    {
+        Names = (_, _) => { namesCalls++; return Task.FromResult<IReadOnlyList<Hit>>([pdfA, pdfB]); },
+        Lexical = (_, _, _) => { lexicalCalls++; return Task.FromResult<IReadOnlyList<Hit>>([pdfA, pdfB]); }
+    };
+    var extRequest = Request(".pdf");
+    var result = await coordinator.SearchDocumentsAsync(session, extRequest, source, Options(semantic: false), _ => { });
+    Check(namesCalls == 1 && lexicalCalls == 0 && result.Documents.SequenceEqual([pdfA, pdfB]),
+        "extension query avoids duplicate LexicalAsync SearchExtension when NamesAsync already ran it");
+    session.Complete(SearchOutcome.Completed);
+    var refreshed = await coordinator.RefreshDocumentsAsync(session, extRequest, source);
+    Check(namesCalls == 2 && lexicalCalls == 0 && refreshed is not null && refreshed.Documents.SequenceEqual([pdfA, pdfB]),
+        "extension query refresh also skips duplicate LexicalAsync");
+}
+
 Console.WriteLine($"{checks}/{checks} search coordinator checks passed; synthetic sources only, no Windows or model acceptance.");
 
 sealed class Sources : ISearchDocumentSources

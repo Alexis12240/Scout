@@ -227,8 +227,9 @@ public sealed partial class SearchCoordinator : IDisposable
             }
             finally { Volatile.Write(ref lexicalFinished, 1); }
         }
+        bool extensionQuery = IndexStore.IsExtensionQuery(request.Query);
         var namesTask = RunNamesAsync();
-        var lexicalTask = RunLexicalAsync();
+        var lexicalTask = extensionQuery ? Task.FromResult<Hit[]>([]) : RunLexicalAsync();
         Hit[] names;
         Hit[] lexical;
         try
@@ -322,7 +323,8 @@ public sealed partial class SearchCoordinator : IDisposable
             if(!semanticOnly)
             {
                 names=(await RunSource(namesGate,ScoutComponent.SearchNames,session,ct=>sources.NamesAsync(request,ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
-                lexical=(await RunSource(lexicalGate,ScoutComponent.SearchLexical,session,ct=>sources.LexicalAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
+                if(!IndexStore.IsExtensionQuery(request.Query))
+                    lexical=(await RunSource(lexicalGate,ScoutComponent.SearchLexical,session,ct=>sources.LexicalAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
             }
             var meaning=(await RunSource(semanticGate,ScoutComponent.SearchSemantic,session,ct=>sources.SemanticAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
             token.ThrowIfCancellationRequested();session.ThrowIfObsolete();

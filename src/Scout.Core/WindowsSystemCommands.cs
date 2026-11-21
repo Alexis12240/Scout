@@ -82,6 +82,52 @@ public static partial class WindowsSystemCommands
         ("terminal", ["powershell", "windows powershell", "powershell 7", "pwsh", "pwsh.exe"])
     ];
 
+    readonly record struct PreparedExactQuery(string Id, string[] Words);
+
+    static readonly Dictionary<string, Tool> toolsById = tools.ToDictionary(t => t.Command.Id, StringComparer.Ordinal);
+    static readonly Dictionary<string, string> exactSubjectToId;
+    static readonly PreparedExactQuery[][] preparedByWordCount;
+    static readonly string[] preparedSubjects;
+
+    static WindowsSystemCommands()
+    {
+        exactSubjectToId = new Dictionary<string, string>(StringComparer.Ordinal);
+        var byWordCount = new List<PreparedExactQuery>[7];
+        for (int i = 0; i < byWordCount.Length; i++)
+        {
+            byWordCount[i] = [];
+        }
+        var subjects = new List<string>();
+        var seenSubjects = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in exactQueries)
+        {
+            foreach (var alias in entry.Queries)
+            {
+                string rawSubject = ActionLanguageCatalog.Subject(alias);
+                string normalizedSubject = Ranking.Normalize(rawSubject).Trim();
+                if (normalizedSubject.Length > 0)
+                {
+                    exactSubjectToId.TryAdd(normalizedSubject, entry.Id);
+                    if (seenSubjects.Add(normalizedSubject))
+                    {
+                        subjects.Add(normalizedSubject);
+                    }
+                }
+                string[] words = rawSubject.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length is >= 1 and <= 6)
+                {
+                    byWordCount[words.Length].Add(new(entry.Id, words));
+                }
+            }
+        }
+        preparedByWordCount = new PreparedExactQuery[byWordCount.Length][];
+        for (int i = 0; i < byWordCount.Length; i++)
+        {
+            preparedByWordCount[i] = byWordCount[i].ToArray();
+        }
+        preparedSubjects = subjects.ToArray();
+    }
+
     /// <summary>Only explicit tool phrases suppress unnecessary inference. This
     /// is an intent hint, never permission to execute or hide file/FTS matches.</summary>
     public static string? ExactIntent(string query)
@@ -93,18 +139,7 @@ public static partial class WindowsSystemCommands
             return null;
         }
         string subject = Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
-        if (subject.Length == 0)
-        {
-            return null;
-        }
-        foreach (var entry in exactQueries)
-        {
-            if (entry.Queries.Any(alias => Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim() == subject))
-            {
-                return entry.Id;
-            }
-        }
-        return null;
+        return subject.Length > 0 && exactSubjectToId.TryGetValue(subject, out var id) ? id : null;
     }
 
     public static bool IsSettingsIntent(string query) =>
@@ -119,54 +154,54 @@ public static partial class WindowsSystemCommands
         {
             return null;
         }
-        if (ExactIntent(query) is { } exact)
+        string rawSubject = ActionLanguageCatalog.Subject(query);
+        string subject = Ranking.Normalize(rawSubject).Trim();
+        return SuggestedIntentCore(rawSubject, subject);
+    }
+
+    static string? SuggestedIntentCore(string rawSubject, string subject)
+    {
+        if (subject.Length > 0 && exactSubjectToId.TryGetValue(subject, out var exact))
         {
             return exact;
         }
-        var words = ActionLanguageCatalog.Subject(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = rawSubject.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length is 0 or > 6)
         {
             return null;
         }
-        foreach (var entry in exactQueries)
+        foreach (var entry in preparedByWordCount[words.Length])
         {
-            foreach (var alias in entry.Queries)
+            var target = entry.Words;
+            int errors = 0;
+            bool valid = true;
+            for (int i = 0; i < words.Length; i++)
             {
-                var target = ActionLanguageCatalog.Subject(alias).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (target.Length != words.Length)
+                if (target[i].StartsWith(words[i], StringComparison.Ordinal) && words[i].Length >= 3)
                 {
                     continue;
                 }
-                int errors = 0;
-                bool valid = true;
-                for (int i = 0; i < words.Length; i++)
+                if (target[i] == words[i])
                 {
-                    if (target[i].StartsWith(words[i], StringComparison.Ordinal) && words[i].Length >= 3)
-                    {
-                        continue;
-                    }
-                    if (target[i] == words[i])
-                    {
-                        continue;
-                    }
-                    int limit = words[i].Length >= 9 ? 2 : words[i].Length >= 5 ? 1 : 0;
-                    if (limit == 0 || Math.Abs(target[i].Length - words[i].Length) > limit)
-                    {
-                        valid = false;
-                        break;
-                    }
-                    int distance = EditDistance(words[i], target[i]);
-                    errors += distance;
-                    if (distance > limit || errors > 2)
-                    {
-                        valid = false;
-                        break;
-                    }
+                    continue;
                 }
-                if (valid)
+                int limit = words[i].Length >= 9 ? 2 : words[i].Length >= 5 ? 1 : 0;
+                if (limit == 0 || Math.Abs(target[i].Length - words[i].Length) > limit)
                 {
-                    return entry.Id;
+                    valid = false;
+                    break;
                 }
+                int distance = EditDistance(words[i], target[i]);
+                errors += distance;
+                if (distance > limit || errors > 2)
+                {
+                    valid = false;
+                    break;
+                }
+            }
+            if (valid)
+            {
+                return entry.Id;
             }
         }
         return null;
@@ -174,18 +209,26 @@ public static partial class WindowsSystemCommands
 
     static int EditDistance(string a, string b)
     {
-        var previous = Enumerable.Range(0, b.Length + 1).ToArray();
-        var next = new int[b.Length + 1];
+        int width = b.Length + 1;
+        Span<int> buffer = width <= 128 ? stackalloc int[width * 2] : new int[width * 2];
+        Span<int> previous = buffer[..width];
+        Span<int> next = buffer[width..];
+        for (int j = 0; j < width; j++)
+        {
+            previous[j] = j;
+        }
         for (int i = 1; i <= a.Length; i++)
         {
             next[0] = i;
-            for (int j = 1; j <= b.Length; j++)
+            for (int j = 1; j < width; j++)
             {
                 next[j] = Math.Min(
                     Math.Min(next[j - 1] + 1, previous[j] + 1),
                     previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
             }
-            (previous, next) = (next, previous);
+            var temp = previous;
+            previous = next;
+            next = temp;
         }
         return previous[b.Length];
     }
@@ -201,18 +244,34 @@ public static partial class WindowsSystemCommands
         {
             return false;
         }
-        suggestedIntent = SuggestedIntent(query);
-        string subject = Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
-        return subject.Length >= 3
-            && (suggestedIntent is not null
-                || exactQueries.Any(entry => entry.Queries.Any(alias =>
-                    Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim().StartsWith(subject, StringComparison.Ordinal))));
+        string rawSubject = ActionLanguageCatalog.Subject(query);
+        string subject = Ranking.Normalize(rawSubject).Trim();
+        if (query.Length <= 120)
+        {
+            suggestedIntent = SuggestedIntentCore(rawSubject, subject);
+        }
+        if (subject.Length < 3)
+        {
+            return false;
+        }
+        if (suggestedIntent is not null)
+        {
+            return true;
+        }
+        for (int i = 0; i < preparedSubjects.Length; i++)
+        {
+            if (preparedSubjects[i].StartsWith(subject, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static bool TryCreateLaunch(string id, string systemDirectory, string localAppData, out WindowsCommandLaunch? launch)
     {
         launch = null;
-        var tool = tools.SingleOrDefault(t => t.Command.Id == id);
+        toolsById.TryGetValue(id, out var tool);
         // Existing task manager keeps its ID and catalogue entry, but gains a
         // fixed system-directory destination instead of a PATH search.
         if (tool is null && id == "taskmgr")

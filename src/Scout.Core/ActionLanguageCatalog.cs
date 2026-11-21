@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -6,16 +7,30 @@ namespace Scout.Core;
 /// <summary>Stable action IDs and editable language data, independent of Windows' UI language.</summary>
 public static partial class ActionLanguageCatalog
 {
-    static readonly Dictionary<string, Dictionary<string, string>> entries = Load();
+    static readonly Dictionary<string, string> joinedAliases = Load();
+    static readonly ConditionalWeakTable<CommandSpec, string> preparedAliases = new();
 
-    static Dictionary<string, Dictionary<string, string>> Load()
+    static Dictionary<string, string> Load()
     {
         using var stream = typeof(ActionLanguageCatalog).Assembly.GetManifestResourceStream("Scout.Core.ActionLanguages.json")!;
-        return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(stream)!;
+        var raw = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(stream)!;
+        var result = new Dictionary<string, string>(raw.Count, StringComparer.Ordinal);
+        foreach (var (id, languages) in raw)
+        {
+            result[id] = string.Join(' ', languages.Values);
+        }
+        return result;
     }
 
     public static string Aliases(string id) =>
-        entries.TryGetValue(id, out var languages) ? string.Join(' ', languages.Values) : "";
+        joinedAliases.TryGetValue(id, out var value) ? value : "";
+
+    static string CombinedAliases(CommandSpec command) => preparedAliases.GetValue(command, static c =>
+    {
+        var extra = WindowsSystemCommands.SupplementalSearchAliases(c.Id);
+        var aliases = extra.Length == 0 ? c.Aliases : c.Aliases + " " + extra;
+        return aliases.Length == 0 ? string.Empty : Ranking.Normalize(aliases);
+    });
 
     static readonly HashSet<string> invocation = new(
         ("configuracion configuraciones ajustes ajuste configurar configuration configurations settings setting setup preferences preferencias opciones options " +
@@ -83,10 +98,43 @@ public static partial class ActionLanguageCatalog
         return string.Join(' ', filtered);
     }
 
+    internal static (string Subject, string OpenSubject) PrepareSubjects(string query)
+    {
+        var words = ExtractWords(query);
+        if (words.Count == 0)
+        {
+            return ("", "");
+        }
+        for (int i = 0; i < words.Count; i++)
+        {
+            if (IsNegationWord(words[i]))
+            {
+                return (string.Join(' ', words), "");
+            }
+        }
+
+        var subjectWords = new List<string>(words.Count);
+        var openWords = new List<string>(words.Count);
+        for (int i = 0; i < words.Count; i++)
+        {
+            string word = words[i];
+            if (!invocation.Contains(word))
+            {
+                subjectWords.Add(word);
+            }
+            if (!openInvocation.Contains(word))
+            {
+                openWords.Add(word);
+            }
+        }
+        string subject = subjectWords.Count == 0 ? "" : string.Join(' ', subjectWords);
+        string openSubject = openWords.Count == words.Count || openWords.Count == 0 ? "" : string.Join(' ', openWords);
+        return (subject, openSubject);
+    }
+
     public static int Score(CommandSpec command, string query, int uses)
     {
-        var extra = WindowsSystemCommands.SupplementalSearchAliases(command.Id);
-        var aliases = extra.Length == 0 ? command.Aliases : command.Aliases + " " + extra;
+        var aliases = CombinedAliases(command);
         int literal = Ranking.Score(command.Title, query, uses, aliases);
         if (command.Id.StartsWith("win:", StringComparison.Ordinal))
         {
@@ -109,6 +157,29 @@ public static partial class ActionLanguageCatalog
         // never strip configuration/settings terms so "configurar lupa" keeps win:magnifier.
         var openSubject = OpenSubject(query);
         if (openSubject.Length == 0)
+        {
+            return literal;
+        }
+
+        return Ranking.Score(command.Title, openSubject, uses, aliases);
+    }
+
+    internal static int Score(CommandSpec command, string query, int uses, string subject, string openSubject)
+    {
+        var aliases = CombinedAliases(command);
+        int literal = Ranking.Score(command.Title, query, uses, aliases);
+        if (command.Id.StartsWith("win:", StringComparison.Ordinal))
+        {
+            if (subject.Length == 0)
+            {
+                return literal;
+            }
+
+            int intent = Ranking.Score(command.Title, subject, uses, aliases);
+            return Math.Max(literal, intent);
+        }
+
+        if (literal != int.MinValue || openSubject.Length == 0)
         {
             return literal;
         }

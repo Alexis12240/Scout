@@ -20,6 +20,8 @@ try
     Check(ordered.Select(h=>h.Path).SequenceEqual(new[]{paths[0],paths[2],paths[1],paths[3]}),"first preference makes a small adjacent promotion without replacing retrieval rank wholesale");
     Check(affinity.Reorder("PRESUPUESTO",index,hits).SequenceEqual(ordered)&&affinity.Reorder("  presupuesto \t",index,hits).SequenceEqual(ordered),"normalization equates casing and whitespace while keeping one explicit query intent");
     Check(affinity.Reorder("contrato",index,hits).SequenceEqual(hits),"selection does not promote the file for an unrelated query");
+    var unrelated = affinity.Reorder("sin coincidencias", index, hits);
+    Check(!ReferenceEquals(unrelated, hits) && unrelated.SequenceEqual(hits), "zero-affinity fast path returns an independent copy in original order");
     Check(affinity.Reorder("presupuesto",index,[H(0),H(1)]).Select(h=>h.Path).SequenceEqual(new[]{paths[0],paths[1]}),"a remembered path absent from current eligible hits is never inserted");
     for(int i=0;i<20;i++)affinity.RecordSelection("presupuesto",index,paths[3],true);
     Check(affinity.Reorder("presupuesto",index,[H(0),H(1),H(2),H(3)]).ToList().FindIndex(h=>h.Path==paths[3])>=1,"even repeated selections cannot promote by more than two positions");

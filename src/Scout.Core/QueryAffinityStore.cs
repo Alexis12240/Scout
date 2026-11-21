@@ -13,15 +13,19 @@ namespace Scout.Core;
 /// This store never discovers a result or grants access. Call only after opening
 /// a selected file successfully, then rerank an already eligible bounded list.
 /// Forgetting is logical deletion, not secure erasure of SQLite/WAL or backups.</summary>
-public sealed class QueryAffinityStore
+public sealed partial class QueryAffinityStore
 {
     readonly string connection;
     readonly TimeProvider clock;
     readonly int capacity;
     readonly TimeSpan retention;
     const int PerQueryLimit=8;
-    static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    static readonly Regex WordRegex = new(@"[\p{L}\p{N}_]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"[\p{L}\p{N}_]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
 
     public QueryAffinityStore(string path,TimeProvider? clock=null,int capacity=2048,TimeSpan? retention=null)
     {
@@ -65,7 +69,7 @@ public sealed class QueryAffinityStore
     {
         ArgumentNullException.ThrowIfNull(query);
         if(query.Length>256||query.Any(c=>char.IsControl(c)&&!char.IsWhiteSpace(c)))return null;
-        var value = WhitespaceRegex.Replace(query.Normalize(NormalizationForm.FormKC).Trim(), " ").ToUpperInvariant();
+        var value = WhitespaceRegex().Replace(query.Normalize(NormalizationForm.FormKC).Trim(), " ").ToUpperInvariant();
         return value.Length is >0 and <=256?value:null;
     }
     static string? Scope(IndexStore index)
@@ -131,90 +135,116 @@ public sealed class QueryAffinityStore
         if(eligibleHits.Count>HybridSearch.MaximumResults)throw new ArgumentOutOfRangeException(nameof(eligibleHits));
         token.ThrowIfCancellationRequested();
         if(eligibleHits.Count<2||NormalizeQuery(query) is not {} normalized||Scope(index) is not {} scope)return eligibleHits.ToArray();
-        var positions=eligibleHits.Select((hit,i)=>(hit.Path,i)).GroupBy(x=>x.Path,StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g=>g.Key,g=>g.First().i,StringComparer.OrdinalIgnoreCase);
-        var candidates = new List<(string Path, string Root, string FileId, string RevisionId, long Stamp, long Bytes, int Epoch, double Strength, long LastUsed)>(PerQueryLimit);
-        long now=Now;
-        using(var db=Open())
-        using(var c=db.CreateCommand())
+        HashSet<string>? eligiblePaths = null;
+        List<(string Path, string Root, string FileId, string RevisionId, long Stamp, long Bytes, int Epoch, double Strength, long LastUsed)>? candidates = null;
+        long now = Now;
+        using (var db = Open())
+        using (var c = db.CreateCommand())
         {
-            c.CommandText="SELECT root,file_id,revision_id,stamp,bytes,epoch,strength,last_used,path FROM query_affinity WHERE scope=$scope AND query=$query AND last_used>=$cutoff ORDER BY strength DESC,last_used DESC,path COLLATE NOCASE LIMIT 8";
-            c.Parameters.AddWithValue("$scope",scope);c.Parameters.AddWithValue("$query",normalized);c.Parameters.AddWithValue("$cutoff",Cutoff);
-            using var cancelled=token.Register(c.Cancel);using var r=c.ExecuteReader();
-            while(r.Read())
+            c.CommandText = "SELECT root,file_id,revision_id,stamp,bytes,epoch,strength,last_used,path FROM query_affinity WHERE scope=$scope AND query=$query AND last_used>=$cutoff ORDER BY strength DESC,last_used DESC,path COLLATE NOCASE LIMIT 8";
+            c.Parameters.AddWithValue("$scope", scope);
+            c.Parameters.AddWithValue("$query", normalized);
+            c.Parameters.AddWithValue("$cutoff", Cutoff);
+            using var cancelled = token.Register(c.Cancel);
+            using var r = c.ExecuteReader();
+            while (r.Read())
             {
                 token.ThrowIfCancellationRequested();
+                if (eligiblePaths is null)
+                {
+                    eligiblePaths = new HashSet<string>(eligibleHits.Count, StringComparer.OrdinalIgnoreCase);
+                    foreach (var hit in eligibleHits)
+                    {
+                        eligiblePaths.Add(hit.Path);
+                    }
+                }
                 string path = r.GetString(8);
-                if (!positions.ContainsKey(path))
+                if (!eligiblePaths.Contains(path))
                 {
                     continue;
                 }
+                candidates ??= new(PerQueryLimit);
                 candidates.Add((path, r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetInt64(4), r.GetInt32(5), r.GetDouble(6), r.GetInt64(7)));
             }
         }
-        var weights=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
-        if (candidates.Count > 0)
+        if (candidates is null || candidates.Count == 0)
         {
-            // Resolve up to 8 affinity bindings in one IndexStore connection before comparing revisions.
-            var targets = index.CaptureAffinityTargets(candidates.Select(x => x.Path).ToArray(), token);
-            foreach (var item in candidates)
+            return eligibleHits.ToArray();
+        }
+        var weights = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        // Resolve up to 8 affinity bindings in one IndexStore connection before comparing revisions.
+        var targets = index.CaptureAffinityTargets(candidates.Select(x => x.Path).ToArray(), token);
+        foreach (var item in candidates)
+        {
+            if (!targets.TryGetValue(item.Path, out var target)
+                || !Same(item.Root, item.FileId, item.RevisionId, item.Stamp, item.Bytes, item.Epoch, target))
             {
-                if (!targets.TryGetValue(item.Path, out var target)
-                    || !Same(item.Root, item.FileId, item.RevisionId, item.Stamp, item.Bytes, item.Epoch, target))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                double weight = Decay(item.Strength, item.LastUsed, now);
-                if (weight >= .5)
-                {
-                    weights[item.Path] = weight;
-                }
+            double weight = Decay(item.Strength, item.LastUsed, now);
+            if (weight >= .5)
+            {
+                weights[item.Path] = weight;
             }
         }
-        var result=eligibleHits.ToList();
-        var protectedPaths=eligibleHits.Where(h=>Strong(h,query)).Select(h=>h.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var promoted=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // Work in original order so affinity ties keep the existing retrieval rank.
-        foreach(var hit in eligibleHits)
+        if (weights.Count == 0)
         {
-            if(!promoted.Add(hit.Path)||protectedPaths.Contains(hit.Path)||!weights.TryGetValue(hit.Path,out double weight))continue;
-            int at=result.FindIndex(h=>StringComparer.OrdinalIgnoreCase.Equals(h.Path,hit.Path));int steps=weight>=2.5?2:1;
-            while(at>0&&steps-->0&&!protectedPaths.Contains(result[at-1].Path))
+            return eligibleHits.ToArray();
+        }
+
+        var queryTerms = ExtractTerms(query);
+        var result = eligibleHits.ToList();
+        var protectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hit in eligibleHits)
+        {
+            if (Strong(hit, query, queryTerms))
             {
-                var prior=result[at-1];
+                protectedPaths.Add(hit.Path);
+            }
+        }
+        var promoted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Work in original order so affinity ties keep the existing retrieval rank.
+        foreach (var hit in eligibleHits)
+        {
+            if (!promoted.Add(hit.Path) || protectedPaths.Contains(hit.Path) || !weights.TryGetValue(hit.Path, out double weight)) continue;
+            int at = result.FindIndex(h => StringComparer.OrdinalIgnoreCase.Equals(h.Path, hit.Path)); int steps = weight >= 2.5 ? 2 : 1;
+            while (at > 0 && steps-- > 0 && !protectedPaths.Contains(result[at - 1].Path))
+            {
+                var prior = result[at - 1];
                 // An equally/more preferred result preserves its source ordering.
-                if(weights.GetValueOrDefault(prior.Path)>=weight)break;
-                (result[at-1],result[at])=(result[at],result[at-1]);at--;
+                if (weights.GetValueOrDefault(prior.Path) >= weight) break;
+                (result[at - 1], result[at]) = (result[at], result[at - 1]); at--;
             }
         }
         return result;
     }
-    static bool Strong(Hit hit, string query)
+
+    static HashSet<string> ExtractTerms(string text)
+    {
+        string normalizedText = Ranking.Normalize(text);
+        var terms = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var match in WordRegex().EnumerateMatches(normalizedText.AsSpan()))
+        {
+            terms.Add(normalizedText.Substring(match.Index, match.Length));
+        }
+        return terms;
+    }
+
+    static bool Strong(Hit hit, string query, HashSet<string> queryTerms)
     {
         if (hit.PhraseMatch || DocumentNameRanking.Exact(hit.Title, query))
         {
             return true;
         }
 
-        string normalizedQuery = Ranking.Normalize(query);
-        var terms = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var match in WordRegex.EnumerateMatches(normalizedQuery.AsSpan()))
-        {
-            terms.Add(normalizedQuery.Substring(match.Index, match.Length));
-        }
-        if (terms.Count < 2)
+        if (queryTerms.Count < 2)
         {
             return false;
         }
 
-        string normalizedPreview = Ranking.Normalize(hit.Preview);
-        var evidence = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var match in WordRegex.EnumerateMatches(normalizedPreview.AsSpan()))
-        {
-            evidence.Add(normalizedPreview.Substring(match.Index, match.Length));
-        }
-        foreach (var term in terms)
+        var evidence = ExtractTerms(hit.Preview);
+        foreach (var term in queryTerms)
         {
             if (!evidence.Contains(term))
             {

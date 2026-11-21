@@ -134,6 +134,51 @@ try
     var recall=store.SearchContent("recall marker");
     Check(recall.Count==100&&recall.Take(2).Any(h=>h.Title=="distinct.txt")&&recall.All(h=>h.PhraseMatch),"duplicate names cannot exhaust phrase recall before a distinct eligible document");
     Check(recall.Count(h=>h.Title=="copy.txt")==99,"repeated documents remain available after distinct-name admission");
+    Check(store.SearchContent(".txt",limit:2).Count==2&&store.SearchContent(".txt",limit:5).Count==5,"SearchContent forwards caller limit to SearchExtension");
+    {
+        var mediaPng = Path.Combine(fixture, "evidence-img.png");
+        var mediaWav = Path.Combine(fixture, "evidence-audio.wav");
+        var mediaPdf = Path.Combine(fixture, "evidence-scan.pdf");
+        var plainTxt = Path.Combine(fixture, "evidence-plain.txt");
+        string body = "aurora_evidence_token";
+        foreach (string p in new[] { mediaPng, mediaWav, mediaPdf, plainTxt }) File.WriteAllText(p, body);
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + database);
+        db.Open();
+        using var cmd = db.CreateCommand();
+        foreach (var (path, ext, mediaJson) in new[]
+        {
+            (mediaPng, ".png", """[{"Channel":"ocr","StartUtf16":0,"LengthUtf16":21,"Region":{"X":1,"Y":2,"Width":10,"Height":10,"BitmapWidth":100,"BitmapHeight":100}}]"""),
+            (mediaWav, ".wav", """[{"Channel":"asr","StartUtf16":0,"LengthUtf16":21,"StartSeconds":1.5,"EndSeconds":3.0,"Track":0}]"""),
+            (mediaPdf, ".pdf", """[{"Channel":"ocr","StartUtf16":0,"LengthUtf16":21,"Page":2}]"""),
+            (plainTxt, ".txt", """[]""")
+        })
+        {
+            var info = new FileInfo(path);
+            cmd.Parameters.Clear();
+            cmd.CommandText = "INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$z,$b,$s,$ext)";
+            cmd.Parameters.AddWithValue("$p", path);
+            cmd.Parameters.AddWithValue("$n", Path.GetFileName(path));
+            cmd.Parameters.AddWithValue("$r", fixture);
+            cmd.Parameters.AddWithValue("$s", info.LastWriteTimeUtc.Ticks);
+            cmd.Parameters.AddWithValue("$z", info.Length);
+            cmd.Parameters.AddWithValue("$b", body);
+            cmd.Parameters.AddWithValue("$ext", ext);
+            cmd.ExecuteNonQuery();
+            cmd.Parameters.Clear();
+            cmd.CommandText = "INSERT INTO catalog_extraction(path,stamp,bytes,body_version,profile,coverage,reason,units_json,media_json) VALUES($p,$s,$z,0,'test','Complete','','[]',$m)";
+            cmd.Parameters.AddWithValue("$p", path);
+            cmd.Parameters.AddWithValue("$s", info.LastWriteTimeUtc.Ticks);
+            cmd.Parameters.AddWithValue("$z", info.Length);
+            cmd.Parameters.AddWithValue("$m", mediaJson);
+            cmd.ExecuteNonQuery();
+        }
+        var mediaHits = store.SearchContent("aurora_evidence_token");
+        Check(mediaHits.Single(h => h.Path == mediaPng).Media?.Region is not null
+            && mediaHits.Single(h => h.Path == mediaWav).Media?.StartSeconds == 1.5
+            && mediaHits.Single(h => h.Path == mediaPdf).Media?.Page == 2
+            && mediaHits.Single(h => h.Path == plainTxt).Media is null,
+            "SearchContent preserves media evidence for images, audio, and PDFs while skipping media lookups for plain text");
+    }
     var broadRecall=store.SearchContent("recall");
     Check(broadRecall.Count==100&&broadRecall.Take(2).Any(h=>h.Title=="distinct.txt")&&broadRecall.All(h=>!h.PhraseMatch),"broad token recall also reserves candidates for distinct document names");
     var pdfFolder=Path.Combine(fixture,"pages");Directory.CreateDirectory(pdfFolder);
