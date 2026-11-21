@@ -141,6 +141,13 @@ public partial class MainWindow
             SemanticUi(()=>semanticLastUse=DateTime.UtcNow);
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
+    // The read-only index of the previous runtime still answers most meaning queries
+    // (24k documents, 310k chunks on the reference profile). Without a resident
+    // snapshot every query re-read all its vectors from SQLite: seconds warm, far
+    // more after idle. The snapshot uses the same bounded budget as the current
+    // index and is released with the other search caches after 5 idle minutes.
+    internal const long LegacySearchCacheBytes=384L*1024*1024;
+    static SemanticStore OpenLegacySearchStore(string path)=>new(path,LegacySearchCacheBytes,readOnly:true);
     bool InSemanticScope(string path)=>InSemanticScope(path,settings.SemanticScope);
     static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope==SemanticScopes.Documents);
     Task IndexSemantic()=>backendActivities.RunAsync(IndexSemanticCore);
@@ -366,6 +373,9 @@ public partial class MainWindow
             Stage("load");semanticQueryLoadMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
             // Cache only query vectors, with the verified model profile in the key.
             // File edits invalidate document eligibility, not the meaning of a query.
+            // Eligibility reads only the catalog: overlap it with the query embedding.
+            var eligibilityTask=Task.Run(()=>store.CreateSemanticEligibility(token),token);
+            _=eligibilityTask.ContinueWith(task=>_=task.Exception,TaskContinuationOptions.OnlyOnFaulted);
             var queryRequest=new SearchDocumentRequest(query,root,queryPlan);
             string embeddingKind=queryRequest.EmbeddingKind,key=queryRequest.QueryVectorKey(profile);
             if(!recentQueryVectors.TryGetValue(key,out var vector))
@@ -375,14 +385,14 @@ public partial class MainWindow
                 recentQueryVectors[key]=vector;
             }
             Stage("embedding");semanticQueryEncodeMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
-            var eligibility=await Task.Run(()=>store.CreateSemanticEligibility(token),token);Stage("eligibility");
+            var eligibility=await eligibilityTask;Stage("eligibility");
             ReportRelocation(await Task.Run(()=>vectorStore.RelocateExactMoves(store,profile,info.Dimension,token),token));Stage("relocation");
             var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
             var current=await Task.Run(()=>vectorStore.CurrentPaths(live.Values,profile),token);
             Stage("current");var hits=await Task.Run(()=>vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);Stage("text_search");
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
             {
-                if(!legacySearchStores.TryGetValue(legacyPath,out var legacy)){legacy=await Task.Run(()=>new SemanticStore(legacyPath,searchCacheBytes:0,readOnly:true),token);legacySearchStores[legacyPath]=legacy;}
+                if(!legacySearchStores.TryGetValue(legacyPath,out var legacy)){legacy=await Task.Run(()=>OpenLegacySearchStore(legacyPath),token);legacySearchStores[legacyPath]=legacy;}
                 var legacyCurrent=await Task.Run(()=>legacy.CurrentPaths(live.Values,legacyProfile),token);
                 var oldHits=await Task.Run(()=>legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);
                 var preferred=hits.Select(h=>h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);

@@ -43,7 +43,7 @@ public partial class MainWindow
         if(!SemanticRefreshMatches(view))throw new OperationCanceledException("La consulta guardada ya no coincide.",token);
         SemanticStore? legacy=null;
         if(view.LegacyPath is {} path&&File.Exists(path))
-        {if(!legacySearchStores.TryGetValue(path,out legacy)){legacy=await Task.Run(()=>new SemanticStore(path,searchCacheBytes:0,readOnly:true),token);legacySearchStores[path]=legacy;}}
+        {if(!legacySearchStores.TryGetValue(path,out legacy)){legacy=await Task.Run(()=>OpenLegacySearchStore(path),token);legacySearchStores[path]=legacy;}}
         var media=await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
         return (await view.Query.SearchAsync(store,view.Vectors,media,InSemanticScope,token,legacy,view.LegacyProfile)).ToList();
     }
