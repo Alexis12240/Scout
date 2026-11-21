@@ -500,13 +500,16 @@ public sealed partial class IndexStore
     public Task UpdatePathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,CancellationToken token=default)
         =>UpdateMetadataPathsAsync(paths,selectedRoots,true,token);
 
+    static string NormalizePath(string path)
+        => CatalogPathRange.Normalize(System.IO.Path.GetFullPath(path));
+
     Task UpdateMetadataPathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,bool descend,CancellationToken token,Action<string>? beforeUpdate=null)
     {
         // Capture caller-owned inputs before asynchronous admission. A watcher folder
         // receipt uses descend=false; its durable event awaits authoritative scan.
         token.ThrowIfCancellationRequested();
-        var captured=paths.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var roots=selectedRoots.Select(System.IO.Path.GetFullPath).OrderByDescending(r=>r.Length).ToArray();
+        var captured=paths.Select(NormalizePath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var roots=selectedRoots.Select(NormalizePath).OrderByDescending(r=>r.Length).ToArray();
         if(captured.Length==0)return Task.CompletedTask;
         return Task.Run(async()=>
         {
@@ -660,10 +663,21 @@ public sealed partial class IndexStore
     }
     static bool ConfirmedMissing(string path)
     {
-        var parent=System.IO.Path.GetDirectoryName(path);
-        if(parent is null)return false;
-        try{return !Directory.GetFileSystemEntries(parent).Any(p=>p.Equals(path,StringComparison.OrdinalIgnoreCase));}
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
+        string normalized = CatalogPathRange.Normalize(path);
+        var parent = System.IO.Path.GetDirectoryName(normalized);
+        if (parent is null)
+        {
+            return false;
+        }
+        try
+        {
+            return !Directory.GetFileSystemEntries(parent)
+                .Any(p => CatalogPathRange.Normalize(p).Equals(normalized, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
     public Task IndexAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
         =>IndexAsync(selectedRoots,progress,token,true);

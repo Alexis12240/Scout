@@ -21,13 +21,13 @@ public sealed partial class IndexStore
         {
             throw new ArgumentOutOfRangeException(nameof(paths));
         }
-        var captured = paths.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var selected = roots.Select(System.IO.Path.GetFullPath).OrderByDescending(r => r.Length).ToArray();
+        var captured = paths.Select(NormalizePath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var selected = roots.Select(NormalizePath).OrderByDescending(r => r.Length).ToArray();
         if (captured.Length == 0)
         {
             return Array.Empty<CatalogPathReceipt>();
         }
-        var changedContent = contentChanges?.Select(System.IO.Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changedContent = contentChanges?.Select(NormalizePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var old = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var existed = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 

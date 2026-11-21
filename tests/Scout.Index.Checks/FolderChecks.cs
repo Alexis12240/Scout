@@ -46,6 +46,29 @@ static class FolderChecks
             Check(store.SearchNames("child").Single().Path==Path.Combine(renamed,"child.txt"),"explicit directory discovery keeps descendant files separate");
             Directory.Delete(renamed,true);await store.UpdatePathsAsync([renamed],[root]);
             Check(store.SearchNames("RenamedFolder").Count==0&&store.SearchNames("child").Count==0,"directory deletion removes folder and descendant file names");
+            var trailingEmpty=Path.Combine(root,"TrailingEmpty");Directory.CreateDirectory(trailingEmpty);
+            var trailingFile=Path.Combine(root,"trailing-deleted.txt");File.WriteAllText(trailingFile,"trailing file");
+            var trailingSub=Path.Combine(root,"TrailingSub");Directory.CreateDirectory(trailingSub);
+            var trailingItem=Path.Combine(trailingSub,"trailing-item.txt");File.WriteAllText(trailingItem,"trailing item");
+            await store.IndexMetadataAsync([root],null,default);
+            Directory.Delete(trailingEmpty);
+            var emptyReceipts=await store.UpdateVerifiedPathsAsync([trailingEmpty+Path.DirectorySeparatorChar],[root+Path.DirectorySeparatorChar]);
+            Check(emptyReceipts.Single() is {Confirmed:true,Changed:true} emptyReceipt&&emptyReceipt.Path==trailingEmpty,
+                "UpdateVerifiedPathsAsync confirms a deleted directory passed with a trailing separator");
+            File.Delete(trailingFile);
+            var fileReceipts=await store.UpdateVerifiedPathsAsync([trailingFile+Path.DirectorySeparatorChar],[root+Path.DirectorySeparatorChar]);
+            Check(fileReceipts.Single() is {Confirmed:true,Changed:true} fileReceipt&&fileReceipt.Path==trailingFile&&store.CatalogDocuments().All(d=>d.Path!=trailingFile),
+                "UpdateVerifiedPathsAsync confirms a deleted file passed with a trailing separator");
+            Directory.Delete(trailingSub,true);
+            await store.UpdatePathsAsync([trailingSub+Path.DirectorySeparatorChar],[root+Path.DirectorySeparatorChar]);
+            using(var verifyDb=new SqliteConnection("Data Source="+database))
+            {
+                verifyDb.Open();using var c=verifyDb.CreateCommand();
+                c.CommandText="SELECT count(*) FROM catalog_folders WHERE path IN ($e,$s)";
+                c.Parameters.AddWithValue("$e",trailingEmpty);c.Parameters.AddWithValue("$s",trailingSub);
+                Check(Convert.ToInt64(c.ExecuteScalar())==0&&store.CatalogDocuments().All(d=>d.Path!=trailingItem),
+                    "trailing directory separator deletions remove catalog_folders rows and descendant files before reconciliation");
+            }
             Directory.Delete(empty);await store.IndexMetadataAsync([root],null,default);
             using(var db=new SqliteConnection("Data Source="+database))
             {

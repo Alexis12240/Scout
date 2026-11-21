@@ -24,15 +24,37 @@ internal static class CatalogPathRange
 
     internal static void Bind(SqliteCommand command, string path)
     {
-        var (from, to) = Bounds(path);
-        command.Parameters.AddWithValue("$range_path", path);
+        string normalized = Normalize(path);
+        var (from, to) = Bounds(normalized);
+        command.Parameters.AddWithValue("$range_path", normalized);
         command.Parameters.AddWithValue("$range_from", from);
         command.Parameters.AddWithValue("$range_to", to);
     }
 
     internal static (string From, string To) Bounds(string path)
     {
+        string normalized = Normalize(path);
         char separator = System.IO.Path.DirectorySeparatorChar;
-        return (path + separator, path + (char)(separator + 1));
+        if (normalized.Length > 0
+            && (normalized[^1] == separator || normalized[^1] == System.IO.Path.AltDirectorySeparatorChar))
+        {
+            char tail = normalized[^1];
+            return (normalized, normalized[..^1] + (char)(tail + 1));
+        }
+        return (normalized + separator, normalized + (char)(separator + 1));
+    }
+
+    internal static string Normalize(string path)
+    {
+        string current = path;
+        while (true)
+        {
+            string trimmed = System.IO.Path.TrimEndingDirectorySeparator(current);
+            if (trimmed.Length == current.Length)
+            {
+                return current;
+            }
+            current = trimmed;
+        }
     }
 }

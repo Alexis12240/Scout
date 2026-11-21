@@ -104,6 +104,25 @@ try
     Check(last.Updated==0&&store.Search("nested_unique_content",nested).Count==1,"Overlapping configured roots retain stable closest-root signatures");
     Check(store.SearchNames("original").Count==1&&store.SearchNames("changed_content_with_new_signature").Count==0,"Fast names search excludes content-only matches");
     using(var canceled=new CancellationTokenSource()){canceled.Cancel();bool observed=false;try{store.Search("original",null,canceled.Token);}catch(OperationCanceledException){observed=true;}Check(observed,"Obsolete file queries observe cancellation");}
+    {
+        var trailingRoot=Path.Combine(temporary,"trailing-sep-root");Directory.CreateDirectory(trailingRoot);
+        var trailingEmpty=Path.Combine(trailingRoot,"EmptyDir");Directory.CreateDirectory(trailingEmpty);
+        var trailingFile=Path.Combine(trailingRoot,"deleted.txt");File.WriteAllText(trailingFile,"trailing body");
+        var trailingSub=Path.Combine(trailingRoot,"Sub");Directory.CreateDirectory(trailingSub);
+        var trailingItem=Path.Combine(trailingSub,"item.txt");File.WriteAllText(trailingItem,"sub item");
+        var trailingDb=Path.Combine(temporary,"trailing-sep.sqlite");
+        var trailingStore=new IndexStore(trailingDb);trailingStore.ConfigureAccess([trailingRoot]);
+        await trailingStore.IndexMetadataAsync([trailingRoot],null,default);
+        Directory.Delete(trailingEmpty);
+        var emptyReceipts=await trailingStore.UpdateVerifiedPathsAsync([trailingEmpty+Path.DirectorySeparatorChar],[trailingRoot+Path.DirectorySeparatorChar]);
+        Check(emptyReceipts.Single() is {Confirmed:true,Changed:true} er&&er.Path==trailingEmpty,"UpdateVerifiedPathsAsync confirms a deleted directory with trailing separator");
+        File.Delete(trailingFile);
+        var fileReceipts=await trailingStore.UpdateVerifiedPathsAsync([trailingFile+Path.DirectorySeparatorChar],[trailingRoot+Path.DirectorySeparatorChar]);
+        Check(fileReceipts.Single() is {Confirmed:true,Changed:true} fr&&fr.Path==trailingFile&&trailingStore.CatalogDocuments().All(d=>d.Path!=trailingFile),"UpdateVerifiedPathsAsync confirms a deleted file with trailing separator");
+        Directory.Delete(trailingSub,true);
+        await trailingStore.UpdatePathsAsync([trailingSub+Path.DirectorySeparatorChar],[trailingRoot+Path.DirectorySeparatorChar]);
+        Check(trailingStore.Count()==0,"UpdatePathsAsync removes deleted directory descendants when passed with trailing separator");
+    }
     if(args.Contains("--benchmark"))
     {
         var bulk=Path.Combine(temporary,"bulk");Directory.CreateDirectory(bulk);for(int i=0;i<2000;i++)File.WriteAllText(Path.Combine(bulk,$"file_{i}.txt"),$"sensor_temperature_{i}");

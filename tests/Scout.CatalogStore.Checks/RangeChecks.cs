@@ -50,10 +50,15 @@ static class RangeChecks
         int compared = 0, matched = 0;
         foreach (var path in queries)
         {
+            string canonical = CatalogPathRange.Normalize(path);
+            string prefix = canonical.Length > 0
+                && (canonical[^1] == separator || canonical[^1] == Path.AltDirectorySeparatorChar)
+                ? canonical
+                : canonical + separator;
             var legacy = Select(db, $"SELECT id FROM t WHERE {Legacy} ORDER BY id", c =>
             {
-                c.Parameters.AddWithValue("$p", path);
-                c.Parameters.AddWithValue("$prefix", path + separator);
+                c.Parameters.AddWithValue("$p", canonical);
+                c.Parameters.AddWithValue("$prefix", prefix);
             });
             var ranged = Select(db, $"SELECT id FROM t WHERE {CatalogPathRange.Predicate("path")} ORDER BY id", c => CatalogPathRange.Bind(c, path));
             if (!legacy.SequenceEqual(ranged)) throw new Exception($"FAIL range predicate differs for {path}: {legacy.Count} vs {ranged.Count}");
@@ -72,8 +77,133 @@ static class RangeChecks
             check(details.Count > 0 && details.All(d => !d.StartsWith("SCAN", StringComparison.Ordinal)),
                 "Range: the predicate is answered from the path index (" + string.Join(" | ", details) + ")");
         }
+        TrailingSeparatorAndRootChecks(check);
         UnchangedLookupSeeksIndex(check);
         return Task.CompletedTask;
+    }
+
+    static void TrailingSeparatorAndRootChecks(Action<bool, string> check)
+    {
+        char sep = Path.DirectorySeparatorChar;
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        using (var c = db.CreateCommand())
+        {
+            c.CommandText = "CREATE TABLE t(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE COLLATE NOCASE)";
+            c.ExecuteNonQuery();
+        }
+        string[] seeded = OperatingSystem.IsWindows()
+            ? [
+                @"C:\",
+                @"C:\top.txt",
+                @"C:\Root",
+                @"C:\Root\Sub",
+                @"C:\Root\Sub\item.txt",
+                @"C:\Root\Sub\deep\leaf.txt",
+                @"C:\Root\Sub2",
+                @"C:\Root\Sub2\other.txt",
+                @"C:\Root\Sub_x",
+                @"C:\Root\Sub[",
+                @"C:\Root\Sub]",
+                @"C:",
+                @"C:relative.txt",
+                @"C:[outside",
+                @"C:]outside",
+                @"D:\top.txt",
+                @"\\server\share",
+                @"\\server\share\item.txt",
+                @"\\server\share\sub\leaf.txt",
+                @"\\server\share2\other.txt"
+            ]
+            : [
+                "/",
+                "/top.txt",
+                "/Root",
+                "/Root/Sub",
+                "/Root/Sub/item.txt",
+                "/Root/Sub/deep/leaf.txt",
+                "/Root/Sub2",
+                "/Root/Sub2/other.txt",
+                "/Root/Sub_x",
+                "/Root/Sub0",
+                "0/outside.txt"
+            ];
+        using (var tx = db.BeginTransaction())
+        using (var insert = db.CreateCommand())
+        {
+            insert.Transaction = tx;
+            insert.CommandText = "INSERT INTO t(path) VALUES($p)";
+            var parameter = insert.Parameters.Add("$p", SqliteType.Text);
+            foreach (var p in seeded)
+            {
+                parameter.Value = p;
+                insert.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+
+        List<string> Query(string path)
+        {
+            using var c = db.CreateCommand();
+            c.CommandText = $"SELECT path FROM t WHERE {CatalogPathRange.Predicate("path")} ORDER BY id";
+            CatalogPathRange.Bind(c, path);
+            var matched = new List<string>();
+            using var reader = c.ExecuteReader();
+            while (reader.Read()) matched.Add(reader.GetString(0));
+            return matched;
+        }
+
+        string sub = OperatingSystem.IsWindows() ? @"C:\Root\Sub" : "/Root/Sub";
+        string[] expectedSub = [sub, sub + sep + "item.txt", sub + sep + "deep" + sep + "leaf.txt"];
+        var canonicalBounds = CatalogPathRange.Bounds(sub);
+        var trailingBounds = CatalogPathRange.Bounds(sub + sep);
+        var doubleTrailingBounds = CatalogPathRange.Bounds(sub + sep + sep);
+        check(trailingBounds == canonicalBounds && doubleTrailingBounds == canonicalBounds,
+            "Range: trailing separators normalize to the same bounds as the canonical path");
+        check(Query(sub + sep).SequenceEqual(expectedSub)
+            && Query(sub + sep + sep).SequenceEqual(expectedSub)
+            && Query(sub + Path.AltDirectorySeparatorChar).SequenceEqual(expectedSub),
+            "Range: trailing separators match the directory and its descendants without matching siblings");
+
+        check(CatalogPathRange.Normalize("/") == "/" && CatalogPathRange.Bounds("/") == ("/", "0"),
+            "Range: POSIX root preserves trailing slash and emits [/, 0) bounds");
+
+        if (OperatingSystem.IsWindows())
+        {
+            check(CatalogPathRange.Normalize(@"C:\") == @"C:\"
+                && CatalogPathRange.Normalize(@"C:\\") == @"C:\"
+                && CatalogPathRange.Bounds(@"C:\") == (@"C:\", @"C:]"),
+                "Range: Windows drive root preserves C:\\ and emits [C:\\, C:]) bounds");
+            var driveHits = Query(@"C:\");
+            check(driveHits.Contains(@"C:\")
+                && driveHits.Contains(@"C:\top.txt")
+                && driveHits.Contains(@"C:\Root\Sub\item.txt")
+                && !driveHits.Contains(@"C:")
+                && !driveHits.Contains(@"C:relative.txt")
+                && !driveHits.Contains(@"C:[outside")
+                && !driveHits.Contains(@"C:]outside")
+                && !driveHits.Contains(@"D:\top.txt"),
+                "Range: Windows drive-root query selects all C:\\ descendants and excludes non-root siblings and other drives");
+
+            var uncBoundsTrailing = CatalogPathRange.Bounds(@"\\server\share\");
+            var uncBoundsPlain = CatalogPathRange.Bounds(@"\\server\share");
+            check(uncBoundsTrailing == (@"\\server\share\", @"\\server\share]") && uncBoundsPlain == uncBoundsTrailing,
+                "Range: UNC share root bounds match with or without a trailing backslash");
+            var uncHits = Query(@"\\server\share\");
+            check(uncHits.Contains(@"\\server\share\item.txt")
+                && uncHits.Contains(@"\\server\share\sub\leaf.txt")
+                && !uncHits.Contains(@"\\server\share2\other.txt"),
+                "Range: UNC share root query selects share descendants without matching sibling shares");
+        }
+        else
+        {
+            var rootHits = Query("/");
+            check(rootHits.Contains("/")
+                && rootHits.Contains("/top.txt")
+                && rootHits.Contains("/Root/Sub/item.txt")
+                && !rootHits.Contains("0/outside.txt"),
+                "Range: POSIX root query selects all / descendants and excludes outside paths");
+        }
     }
 
     // The sweep's per-file unchanged lookup must seek the path index of files
