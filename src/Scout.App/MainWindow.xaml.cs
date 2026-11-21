@@ -307,7 +307,7 @@ public partial class MainWindow : Window
                         });
                         if(Dispatcher.CheckAccess())Apply();else Dispatcher.BeginInvoke(new Action(Apply));
                     }
-                    var documentRequest=new SearchDocumentRequest(query,root,queryPlan,background){ResultLimit=documentResultLimit};
+                    var documentRequest=new SearchDocumentRequest(query,root,queryPlan,background){ResultLimit=documentResultLimit,ShouldUseSemantic=plan.ShouldUseSemantic};
                     var documentSources=new WindowSearchSources(this,searchSession);
                     var documents=await searchCoordinator.SearchDocumentsAsync(searchSession,
                         documentRequest,documentSources,

@@ -196,4 +196,13 @@ foreach (string filterOnly in new[]
 }
 Check(HybridSearch.ShouldUseSemantic("presupuesto pdf de la semana pasada"), "semantic gate stays enabled when meaningful text accompanies a natural filter");
 Check(HybridSearch.ShouldUseSemantic("\"tipo:pdf\""), "semantic gate preserves quoted filter-like tokens");
+foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu", "cua", "de la y", "tipo:pdf presupuesto", "tipo:pdf", "web: noticias", "2+2", "lupa", "abrir wt", "acerca de scout", "https://example.com", ".pdf" })
+{
+    var parsed = SearchQuery.Parse(sample);
+    bool isCalc = QuickCalculator.Evaluate(parsed.Text).IsExpression;
+    bool hasSys = WindowsSystemCommands.SuggestedIntent(parsed.Text) is not null;
+    bool hasScout = ScoutActions.Intent(parsed.Text) is not null;
+    Check(HybridSearch.ShouldUseSemantic(sample) == HybridSearch.ShouldUseSemantic(sample, parsed, isCalc, hasSys, hasScout),
+        "precomputed ShouldUseSemantic overload matches single-argument gate: " + sample);
+}
 Console.WriteLine($"{checks}/{checks} checks passed");

@@ -17,9 +17,11 @@ internal sealed record LauncherQueryPlan(
     bool SettingsQuery,
     QuickCalculation Calculation,
     bool LocalUtility,
-    bool Observed)
+    bool Observed,
+    bool ShouldUseSemantic = false)
 {
     bool Launcher => Mode is not (SearchModes.Semantic or SearchModes.Web);
+    bool CalculationSuppressesResults => Calculation.Status is QuickCalculationStatus.Success or QuickCalculationStatus.Invalid;
 
     /// <summary>Favorites and frequent suggestions.</summary>
     public bool Favorites => Mode is SearchModes.All or SearchModes.Favorites;
@@ -27,16 +29,17 @@ internal sealed record LauncherQueryPlan(
     public bool WebOnly => Mode == SearchModes.Web;
     public bool Applications => Launcher && Mode is SearchModes.All or SearchModes.Apps;
     public bool Commands => Launcher && Mode is SearchModes.All or SearchModes.System;
-    /// <summary>A calculation answers the query by itself; files are not searched.</summary>
-    public bool Documents => Launcher && !Calculation.IsExpression && Mode is SearchModes.All or SearchModes.Files
+    /// <summary>A completed or invalid calculation answers the query by itself; incomplete typing keeps files visible.</summary>
+    public bool Documents => Launcher && !CalculationSuppressesResults && Mode is SearchModes.All or SearchModes.Files
         && (Query.Length > 0 || Filter.HasFilters);
-    public bool TrailingWeb => Launcher && !Calculation.IsExpression && Mode == SearchModes.All && Query.Length > 0;
+    public bool TrailingWeb => Launcher && !CalculationSuppressesResults && Mode == SearchModes.All && Query.Length > 0;
 
     /// <param name="input">The query box text.</param>
     /// <param name="mode">The mode chosen in the launcher.</param>
     /// <param name="evaluate">Calculator; defaults to <see cref="QuickCalculator.Evaluate(string?)"/>.</param>
     public static LauncherQueryPlan Resolve(string input, string mode, Func<string?, QuickCalculation>? evaluate = null)
     {
+        bool customEvaluator = evaluate is not null;
         evaluate ??= QuickCalculator.Evaluate;
         var filter = SearchQuery.Parse(input.Trim());
         string query = filter.Text;
@@ -48,9 +51,35 @@ internal sealed record LauncherQueryPlan(
         if (query.StartsWith("web:", StringComparison.OrdinalIgnoreCase)) { selected = SearchModes.Web; query = query[4..].Trim(); }
         bool settingsQuery = SettingsCatalog.IsCategoryQuery(query);
         if (selected == SearchModes.All && settingsQuery) selected = SearchModes.System;
-        var calculation = selected is SearchModes.All or SearchModes.System ? evaluate(query) : evaluate(null);
-        bool localUtility = calculation.IsExpression
-            || !filter.HasFilters && (WindowsSystemCommands.IsToolQuery(query) || ScoutActions.Intent(query) == "scout-updates");
-        return new(query, filter, selected, settingsQuery, calculation, localUtility, observed);
+        bool evaluatedQuery = selected is SearchModes.All or SearchModes.System;
+        var calculation = evaluatedQuery ? evaluate(query) : evaluate(null);
+        bool localUtility = calculation.IsExpression;
+        bool? hasSystemIntent = null;
+        bool? hasScoutIntent = null;
+        if (!localUtility && !filter.HasFilters)
+        {
+            bool isTool = WindowsSystemCommands.IsToolQuery(query, out string? suggestedTool);
+            hasSystemIntent = suggestedTool is not null;
+            if (isTool)
+            {
+                localUtility = true;
+            }
+            else
+            {
+                string? scoutIntent = ScoutActions.Intent(query);
+                hasScoutIntent = scoutIntent is not null;
+                localUtility = scoutIntent == "scout-updates";
+            }
+        }
+        bool shouldUseSemantic = !localUtility
+            && selected is SearchModes.All or SearchModes.Files
+            && query.Length > 0
+            && HybridSearch.ShouldUseSemantic(
+                query,
+                parsedQuery: filter,
+                isCalculatorExpression: evaluatedQuery && !customEvaluator ? calculation.IsExpression : null,
+                hasSystemIntent: hasSystemIntent,
+                hasScoutIntent: hasScoutIntent);
+        return new(query, filter, selected, settingsQuery, calculation, localUtility, observed, shouldUseSemantic);
     }
 }

@@ -29,7 +29,16 @@ public static partial class HybridSearch
     private static partial Regex WordRegex();
 
     /// <summary>Conservative inference gate, not an intent classifier or a lexical query rewrite.</summary>
-    public static bool ShouldUseSemantic(string query)
+    public static bool ShouldUseSemantic(string query) =>
+        ShouldUseSemantic(query, parsedQuery: null, isCalculatorExpression: null, hasSystemIntent: null, hasScoutIntent: null);
+
+    /// <summary>Inference gate that reuses already-parsed query, calculator, and intent signals when supplied.</summary>
+    public static bool ShouldUseSemantic(
+        string query,
+        SearchQuery? parsedQuery,
+        bool? isCalculatorExpression = null,
+        bool? hasSystemIntent = null,
+        bool? hasScoutIntent = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         var text = query.Trim();
@@ -46,7 +55,7 @@ public static partial class HybridSearch
 
         // Filter-only or non-document target queries (e.g. "tipo:pdf", "pdf de la semana pasada",
         // "web: ...") are already answered without semantic retrieval.
-        var parsed = SearchQuery.Parse(text);
+        var parsed = parsedQuery ?? SearchQuery.Parse(text);
         if (parsed.Target is "apps" or "system" or "web")
         {
             return false;
@@ -54,18 +63,36 @@ public static partial class HybridSearch
 
         var effective = parsed.Text.Trim();
         if (effective.Length == 0
-            || QuickCalculator.Evaluate(effective).IsExpression
-            || WindowsSystemCommands.SuggestedIntent(effective) is not null
-            || ScoutActions.Intent(effective) is not null)
+            || (isCalculatorExpression ?? QuickCalculator.Evaluate(effective).IsExpression)
+            || (hasSystemIntent ?? (WindowsSystemCommands.SuggestedIntent(effective) is not null))
+            || (hasScoutIntent ?? (ScoutActions.Intent(effective) is not null)))
         {
             return false;
         }
 
-        var terms = Terms(effective)
-            .Where(t => t.Length >= 2 && !StopWords.Contains(t))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        return terms.Length >= 2 || terms is [var single] && single.Length >= 4;
+        string normalized = Ranking.Normalize(effective);
+        string? singleTerm = null;
+        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
+        {
+            if (match.Length < 2)
+            {
+                continue;
+            }
+            string term = normalized.Substring(match.Index, match.Length);
+            if (StopWords.Contains(term))
+            {
+                continue;
+            }
+            if (singleTerm is null)
+            {
+                singleTerm = term;
+            }
+            else if (!string.Equals(singleTerm, term, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return singleTerm is not null && singleTerm.Length >= 4;
     }
 
     public static List<Hit> Merge(string query,IReadOnlyList<Hit> names,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> semantic,int limit=MaximumResults)

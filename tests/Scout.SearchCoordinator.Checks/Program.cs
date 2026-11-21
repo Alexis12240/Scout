@@ -317,6 +317,115 @@ using (var coordinator = new SearchCoordinator())
 }
 
 await RefreshChecks.Run(Check);
+
+// Concurrent names + lexical execution, monotonic phase ordering, sibling cancellation on fault, and precomputed ShouldUseSemantic.
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    var namesEntered = Signal();
+    var lexicalEntered = Signal();
+    var releaseBoth = Signal();
+    var source = new Sources
+    {
+        Names = async (_, _) =>
+        {
+            namesEntered.TrySetResult();
+            await releaseBoth.Task;
+            return [H("parallel-name")];
+        },
+        Lexical = async (_, _, _) =>
+        {
+            lexicalEntered.TrySetResult();
+            await releaseBoth.Task;
+            return [H("parallel-lexical", "control de recursos")];
+        }
+    };
+    var run = coordinator.SearchDocumentsAsync(session, Request(), source, Options(false), _ => { });
+    await Task.WhenAll(namesEntered.Task, lexicalEntered.Task).WaitAsync(TimeSpan.FromSeconds(5));
+    releaseBoth.SetResult();
+    var result = await run.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(result.Documents.Count == 2, "names and lexical lanes run concurrently before final fusion");
+    session.Complete(SearchOutcome.Completed);
+}
+
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    var releaseNames = Signal();
+    var phrasePublished = Signal();
+    var stages = new List<SearchPublicationStage>();
+    var nameHit = H("late-name");
+    var phraseHit = H("early-phrase", "control de recursos") with { PhraseMatch = true };
+    var source = new Sources
+    {
+        Names = async (_, _) =>
+        {
+            await releaseNames.Task;
+            return [nameHit];
+        },
+        Lexical = async (_, ready, _) =>
+        {
+            ready([phraseHit]);
+            phrasePublished.TrySetResult();
+            await Task.Delay(20);
+            return [phraseHit];
+        }
+    };
+    var run = coordinator.SearchDocumentsAsync(session, Request(), source, Options(false), snapshot =>
+    {
+        session.TryPublish(snapshot.Stage, () => stages.Add(snapshot.Stage));
+    });
+    await phrasePublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    releaseNames.SetResult();
+    var result = await run.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(stages.SequenceEqual(new[] { SearchPublicationStage.LexicalFirst, SearchPublicationStage.Lexical })
+        && coordinator.Snapshot.RejectedPublications == 0
+        && result.Documents.Any(h => h.Path == nameHit.Path)
+        && result.Documents.Any(h => h.Path == phraseHit.Path),
+        "slow names completion after early phrase keeps monotonic stages and still merges into final lexical view");
+    session.Complete(SearchOutcome.Completed);
+}
+
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    var lexicalEntered = Signal();
+    var lexicalCancelled = Signal();
+    var source = new Sources
+    {
+        Names = async (_, _) =>
+        {
+            await lexicalEntered.Task;
+            throw new IOException("names failure fixture");
+        },
+        Lexical = async (_, _, token) =>
+        {
+            lexicalEntered.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, token); }
+            catch (OperationCanceledException) { lexicalCancelled.TrySetResult(); throw; }
+            return [];
+        }
+    };
+    bool threwIo = false;
+    try { await coordinator.SearchDocumentsAsync(session, Request(), source, Options(false), _ => { }); }
+    catch (IOException) { threwIo = true; }
+    Check(threwIo && lexicalCancelled.Task.IsCompletedSuccessfully
+        && coordinator.Health.Snapshot.Components.Single(c => c.Component == ScoutComponent.SearchLexical) is { Cancelled: 1, Failed: 0, Active: 0 },
+        "names fault cancels sibling lexical lane cleanly and propagates the real fault");
+    session.Complete(SearchOutcome.Failed);
+}
+
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    int semanticCalls = 0;
+    var source = new Sources { Semantic = (_, _, _) => { semanticCalls++; return Task.FromResult<IReadOnlyList<SemanticHit>>([]); } };
+    var skipped = Request("control de recursos") with { ShouldUseSemantic = false };
+    var result = await coordinator.SearchDocumentsAsync(session, skipped, source, Options(semantic: true), _ => { });
+    Check(!result.Semantic && semanticCalls == 0, "precomputed ShouldUseSemantic=false skips semantic retrieval without reparsing");
+    session.Complete(SearchOutcome.Completed);
+}
+
 Console.WriteLine($"{checks}/{checks} search coordinator checks passed; synthetic sources only, no Windows or model acceptance.");
 
 sealed class Sources : ISearchDocumentSources

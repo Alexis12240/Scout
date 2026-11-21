@@ -47,7 +47,7 @@ public static partial class QuickCalculator
     [GeneratedRegex(@"^\s*(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 25)]
     private static partial Regex CreateDateRegex();
 
-    [GeneratedRegex(@"^(?<num>[+-]?\d+(?:[.,]\d+)?)\s*(?<from>[a-zA-Z]+(?:/[a-zA-Z]+)?)\s+(?:to|in|into|a|en)\s+(?<to>[a-zA-Z]+(?:/[a-zA-Z]+)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?<num>[+-]?\d+(?:[.,]\d+)?)\s*(?<from>°?\p{L}+(?:/\p{L}+)?)\s+(?:to|in|into|a|en)\s+(?<to>°?\p{L}+(?:/\p{L}+)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnitConversionRegex();
 
     enum UnitDimension
@@ -227,9 +227,14 @@ public static partial class QuickCalculator
             return false;
         }
 
-        string fromKey = match.Groups["from"].Value;
-        string toKey = match.Groups["to"].Value;
+        string fromKey = NormalizeUnitKey(match.Groups["from"].Value, out bool fromDegree);
+        string toKey = NormalizeUnitKey(match.Groups["to"].Value, out bool toDegree);
         if (!Units.TryGetValue(fromKey, out var from) || !Units.TryGetValue(toKey, out var to))
+        {
+            return false;
+        }
+        if ((fromDegree && from.Dimension != UnitDimension.Temperature)
+            || (toDegree && to.Dimension != UnitDimension.Temperature))
         {
             return false;
         }
@@ -279,6 +284,13 @@ public static partial class QuickCalculator
 
         calculation = new(QuickCalculationStatus.Success, expression, result);
         return true;
+    }
+
+    static string NormalizeUnitKey(string raw, out bool hadDegree)
+    {
+        hadDegree = raw.Length > 0 && raw[0] == '°';
+        string unit = hadDegree ? raw[1..] : raw;
+        return Ranking.Normalize(unit);
     }
 
     static bool LooksLikeExpression(string input, Regex datePattern)

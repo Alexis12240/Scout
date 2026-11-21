@@ -192,15 +192,19 @@ public static partial class WindowsSystemCommands
 
     // While typing a known utility, avoid loading a model for an unfinished name.
     // This is a search hint only; execution still requires selecting a command.
-    public static bool IsToolQuery(string query)
+    public static bool IsToolQuery(string query) => IsToolQuery(query, out _);
+
+    public static bool IsToolQuery(string query, out string? suggestedIntent)
     {
+        suggestedIntent = null;
         if (IsSettingsIntent(query))
         {
             return false;
         }
+        suggestedIntent = SuggestedIntent(query);
         string subject = Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
         return subject.Length >= 3
-            && (SuggestedIntent(query) is not null
+            && (suggestedIntent is not null
                 || exactQueries.Any(entry => entry.Queries.Any(alias =>
                     Ranking.Normalize(ActionLanguageCatalog.Subject(alias)).Trim().StartsWith(subject, StringComparison.Ordinal))));
     }

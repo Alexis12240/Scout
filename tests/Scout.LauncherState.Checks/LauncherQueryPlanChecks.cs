@@ -28,11 +28,26 @@ static class LauncherQueryPlanChecks
             "settings category query does not override an explicitly chosen Files mode");
 
         var sum = LauncherQueryPlan.Resolve("2+3", SearchModes.All);
-        check(sum.Calculation.IsExpression && sum.LocalUtility && !sum.Documents && !sum.TrailingWeb && sum.Applications,
+        check(sum.Calculation.IsExpression && sum.LocalUtility && !sum.Documents && !sum.TrailingWeb && sum.Applications && !sum.ShouldUseSemantic,
             "a calculation answers by itself: no file search or web row, launcher rows remain");
+        var incompleteSum = LauncherQueryPlan.Resolve("2 +", SearchModes.All);
+        check(incompleteSum.Calculation.Status == QuickCalculationStatus.Incomplete && incompleteSum.LocalUtility && incompleteSum.Documents && incompleteSum.TrailingWeb && !incompleteSum.ShouldUseSemantic,
+            "incomplete calculation keeps documents and trailing web visible while avoiding semantic inference");
+        var invalidSum = LauncherQueryPlan.Resolve("2/0", SearchModes.All);
+        check(invalidSum.Calculation.Status == QuickCalculationStatus.Invalid && invalidSum.LocalUtility && !invalidSum.Documents && !invalidSum.TrailingWeb && !invalidSum.ShouldUseSemantic,
+            "invalid calculation renders its error card and suppresses documents and trailing web");
         var filesSum = LauncherQueryPlan.Resolve("2+3", SearchModes.Files);
-        check(!filesSum.Calculation.IsExpression && filesSum.Documents,
+        check(!filesSum.Calculation.IsExpression && filesSum.Documents && !filesSum.ShouldUseSemantic,
             "Files mode does not evaluate the calculator and searches the text as files");
+
+        check(text.ShouldUseSemantic
+            && LauncherQueryPlan.Resolve("tipo:pdf presupuesto", SearchModes.All).ShouldUseSemantic
+            && !LauncherQueryPlan.Resolve("tipo:pdf", SearchModes.All).ShouldUseSemantic
+            && !LauncherQueryPlan.Resolve("lupa", SearchModes.All).ShouldUseSemantic
+            && !LauncherQueryPlan.Resolve("abrir wt", SearchModes.All).ShouldUseSemantic
+            && !LauncherQueryPlan.Resolve("acerca de scout", SearchModes.All).ShouldUseSemantic
+            && !LauncherQueryPlan.Resolve("cua", SearchModes.All).ShouldUseSemantic,
+            "LauncherQueryPlan precomputes ShouldUseSemantic consistently without redundant parsing");
 
         string?[] seen = new string?[2]; int calls = 0;
         QuickCalculation Record(string? q) { seen[calls++] = q; return QuickCalculator.Evaluate(q); }

@@ -1,9 +1,13 @@
+using System.Runtime.ExceptionServices;
+using System.Text.RegularExpressions;
+
 namespace Scout.Core;
 
 public enum SearchPublicationStage { Launcher, Names, LexicalFirst, Lexical, SemanticText, Semantic, Complete }
 public sealed record SearchDocumentRequest(string Query, string? Root, SearchQuery Filter, bool Background = false)
 {
     public int ResultLimit {get;init;}=100;
+    public bool? ShouldUseSemantic { get; init; }
     public string EmbeddingKind => Filter.CodeOnly ? "code" : "query";
     // Code uses a different native prompt. Root/extension restrictions select
     // documents, but do not change the query representation within that prompt.
@@ -24,8 +28,24 @@ public interface ISearchDocumentSources
     Task<IReadOnlyList<SemanticHit>> SemanticAsync(SearchDocumentRequest request, Action<IReadOnlyList<SemanticHit>> textReady, CancellationToken token);
 }
 
-public sealed class SearchCoordinator : IDisposable
+public sealed partial class SearchCoordinator : IDisposable
 {
+    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordRegex();
+
+    static bool HasMultipleWords(string text)
+    {
+        int count = 0;
+        foreach (var _ in WordRegex().EnumerateMatches(text.AsSpan()))
+        {
+            if (++count > 1)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     readonly object sync = new();
     // A cancelled SQLite/native call may still be draining. Do not admit another
     // operation in its lane until its actual task has returned.
@@ -148,24 +168,99 @@ public sealed class SearchCoordinator : IDisposable
             // Copy at the source boundary: a source may reuse/mutate its lists after returning.
             publish(new(stage, hits.Take(request.ResultLimit).ToArray(), semantic));
         }
-        var names = (await RunSource(namesGate,ScoutComponent.SearchNames, session, token => sources.NamesAsync(request, token)).ConfigureAwait(false))
-            .Take(request.ResultLimit).ToArray();
-        if (names.Length > 0) Progress(SearchPublicationStage.Names, names);
+        using var localPhaseCts = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        var localPublishSync = new object();
+        Hit[]? completedNames = null;
+        bool lexicalFirstPublished = false;
+        bool localPhaseClosed = false;
         int lexicalFinished = 0;
-        IReadOnlyList<Hit> lexical;
+        void CancelLocalPhase()
+        {
+            try { localPhaseCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        async Task<Hit[]> RunNamesAsync()
+        {
+            try
+            {
+                var result = (await RunSource(namesGate, ScoutComponent.SearchNames, session,
+                    token => sources.NamesAsync(request, token), localPhaseCts.Token).ConfigureAwait(false))
+                    .Take(request.ResultLimit).ToArray();
+                lock (localPublishSync)
+                {
+                    completedNames = result;
+                    if (!localPhaseClosed && !lexicalFirstPublished && result.Length > 0)
+                    {
+                        Progress(SearchPublicationStage.Names, result);
+                    }
+                }
+                return result;
+            }
+            catch
+            {
+                CancelLocalPhase();
+                throw;
+            }
+        }
+        async Task<Hit[]> RunLexicalAsync()
+        {
+            try
+            {
+                return (await RunSource(lexicalGate, ScoutComponent.SearchLexical, session, token => sources.LexicalAsync(request, partial =>
+                {
+                    if (Volatile.Read(ref lexicalFinished) != 0 || !session.IsCurrent) return;
+                    var partialSnapshot = partial.Take(request.ResultLimit).ToArray();
+                    lock (localPublishSync)
+                    {
+                        if (Volatile.Read(ref lexicalFinished) != 0 || localPhaseClosed || !session.IsCurrent) return;
+                        lexicalFirstPublished = true;
+                        var namesSnapshot = completedNames ?? [];
+                        Progress(SearchPublicationStage.LexicalFirst,
+                            HybridSearch.Fuse(request.Query, partialSnapshot, namesSnapshot, limit: request.ResultLimit).Select(h => h.Hit));
+                    }
+                }, token), localPhaseCts.Token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
+            }
+            catch
+            {
+                CancelLocalPhase();
+                throw;
+            }
+            finally { Volatile.Write(ref lexicalFinished, 1); }
+        }
+        var namesTask = RunNamesAsync();
+        var lexicalTask = RunLexicalAsync();
+        Hit[] names;
+        Hit[] lexical;
         try
         {
-            lexical = (await RunSource(lexicalGate,ScoutComponent.SearchLexical, session, token => sources.LexicalAsync(request, partial =>
-            {
-                if (Volatile.Read(ref lexicalFinished) != 0 || !session.IsCurrent) return;
-                Progress(SearchPublicationStage.LexicalFirst, HybridSearch.Fuse(request.Query, partial.Take(request.ResultLimit).ToArray(), names,limit:request.ResultLimit).Select(h => h.Hit));
-            }, token)).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
+            await Task.WhenAll(namesTask, lexicalTask).ConfigureAwait(false);
+            names = await namesTask.ConfigureAwait(false);
+            lexical = await lexicalTask.ConfigureAwait(false);
         }
-        finally { Volatile.Write(ref lexicalFinished, 1); }
-        IReadOnlyList<Hit> documents = HybridSearch.Fuse(request.Query, lexical, names,limit:request.ResultLimit).Select(h => h.Hit).ToArray();
+        catch
+        {
+            if (!session.Token.IsCancellationRequested && session.IsCurrent)
+            {
+                if (namesTask.IsFaulted && namesTask.Exception?.InnerException is { } namesError && namesError is not OperationCanceledException)
+                {
+                    ExceptionDispatchInfo.Capture(namesError).Throw();
+                }
+                if (lexicalTask.IsFaulted && lexicalTask.Exception?.InnerException is { } lexicalError && lexicalError is not OperationCanceledException)
+                {
+                    ExceptionDispatchInfo.Capture(lexicalError).Throw();
+                }
+            }
+            throw;
+        }
+        finally
+        {
+            lock (localPublishSync) localPhaseClosed = true;
+        }
+        IReadOnlyList<Hit> documents = HybridSearch.Fuse(request.Query, lexical, names, limit: request.ResultLimit).Select(h => h.Hit).ToArray();
         Progress(SearchPublicationStage.Lexical, documents);
-        bool phrase = System.Text.RegularExpressions.Regex.Matches(request.Query, @"[\p{L}\p{N}]+").Count > 1;
-        bool semantic = !request.Background && options.SemanticEnabled && HybridSearch.ShouldUseSemantic(request.Query)
+        bool phrase = HasMultipleWords(request.Query);
+        bool shouldUseSemantic = request.ShouldUseSemantic ?? HybridSearch.ShouldUseSemantic(request.Query);
+        bool semantic = !request.Background && options.SemanticEnabled && shouldUseSemantic
             && (!options.LauncherMatched || phrase);
         if (!semantic) return new(documents, false);
         await Task.Delay(options.SemanticDelay, session.Token).ConfigureAwait(false);
