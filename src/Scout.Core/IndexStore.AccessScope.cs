@@ -19,26 +19,32 @@ public sealed partial class IndexStore
         public required ContentAccessPolicy Policy { get; init; }
     }
 
-    string[]? configuredAccessRoots;
-    IReadOnlyList<string> excludedFolders = Array.Empty<string>();
+    // Roots and exclusions are published together as one immutable pair, so a
+    // concurrent check never combines new roots with the previous exclusions (or
+    // the reverse) while ConfigureAccess replaces both.
+    sealed record AccessInputs(string[]? Roots, IReadOnlyList<string> Exclusions);
+    volatile AccessInputs accessInputs = new(null, Array.Empty<string>());
     volatile AccessScope? accessScope;
 
     string[]? accessRoots
     {
-        get => configuredAccessRoots;
-        set
-        {
-            configuredAccessRoots = value;
-            accessScope = null;
-        }
+        get => accessInputs.Roots;
+        set => PublishAccess(current => current with { Roots = value });
     }
 
     public IReadOnlyList<string> ExcludedFolders
     {
-        get => excludedFolders;
-        set
+        get => accessInputs.Exclusions;
+        set => PublishAccess(current => current with { Exclusions = value });
+    }
+
+    readonly object accessPublication = new();
+    // Serialized so two writers replacing different halves never lose one.
+    void PublishAccess(Func<AccessInputs, AccessInputs> update)
+    {
+        lock (accessPublication)
         {
-            excludedFolders = value;
+            accessInputs = update(accessInputs);
             accessScope = null;
         }
     }
@@ -49,8 +55,9 @@ public sealed partial class IndexStore
     // uncached path must throw at exactly the same call sites as before).
     AccessScope? CurrentAccessScope()
     {
-        var roots = configuredAccessRoots;
-        var exclusions = excludedFolders;
+        var inputs = accessInputs;
+        var roots = inputs.Roots;
+        var exclusions = inputs.Exclusions;
         var scope = accessScope;
         if (scope is not null && ReferenceEquals(scope.Roots, roots) && ReferenceEquals(scope.Exclusions, exclusions))
             return scope;
@@ -78,10 +85,16 @@ public sealed partial class IndexStore
         => !string.IsNullOrEmpty(path) && System.IO.Path.IsPathFullyQualified(path);
 
     ContentAccessPolicy AccessPolicy(string root)
-        => CurrentAccessScope()?.Policy ?? new ContentAccessPolicy(accessRoots ?? [root], excludedFolders);
+    {
+        var inputs = accessInputs;
+        return CurrentAccessScope()?.Policy ?? new ContentAccessPolicy(inputs.Roots ?? [root], inputs.Exclusions);
+    }
 
     // Lazy on the uncached path so a match short-circuits before later entries
     // are normalized, as the original per-call expression did.
     IEnumerable<string> ExcludedFullPaths()
-        => CurrentAccessScope()?.ExclusionFullPaths ?? excludedFolders.Select(System.IO.Path.GetFullPath);
+    {
+        var exclusions = accessInputs.Exclusions;
+        return CurrentAccessScope()?.ExclusionFullPaths ?? exclusions.Select(System.IO.Path.GetFullPath);
+    }
 }
