@@ -107,7 +107,7 @@ public sealed class MediaTimelineProcessor
             }
             else reused++;
             Check();var saved=vector!;
-            await Task.Run(()=>jobs.Checkpoint(lease,units.Count,Current,()=>sidecar.Cache(key,profile,saved)),token);
+            if(fresh)await Task.Run(()=>jobs.Checkpoint(lease,units.Count,Current,()=>sidecar.Cache(key,profile,saved)),token);
             units.Add(new(key,piece.Channel,null,piece.Start,piece.End,saved));
             host.Progress?.Invoke(new(piece.Start,piece.Channel,fresh?1:0,fresh?0:1,milliseconds));
         }

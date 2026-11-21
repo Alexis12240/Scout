@@ -105,7 +105,8 @@ public static class SemanticBatchEncoder
             batch.Cancellation.Token.ThrowIfCancellationRequested();
             if(vectors is null||vectors.Length!=owned.Count||vectors.Any(v=>v is null||v.Length!=dimension||v.Any(n=>!float.IsFinite(n))||v.All(n=>n==0)))
                 throw new InvalidOperationException("El motor devolvió un lote incompleto o vectores inválidos.");
-            for(int i=0;i<owned.Count;i++)owned[i].Flight.Completion.TrySetResult((float[])vectors[i].Clone());
+            // Each consumer clones its own copy when assembling output; avoid cloning twice.
+            for(int i=0;i<owned.Count;i++)owned[i].Flight.Completion.TrySetResult(vectors[i]);
         }
         catch(OperationCanceledException){foreach(var item in owned)item.Flight.Completion.TrySetCanceled();}
         catch(Exception error)

@@ -168,4 +168,7 @@ departB.Cancel();await Canceled(departSecond);
 Check(!departingStopped.Task.IsCompleted,"Canceling a joined consumer keeps the original backend running");
 departA.Cancel();await Canceled(departFirst);await departingStopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
 Check(SemanticBatchEncoder.InFlightConsumers==0,"Both canceled consumers release all in-flight state and stop cooperative work");
+var isolatedBatch=await SemanticBatchEncoder.EncodeAsync(cache,"mutation-profile",256,new[]{B,B},Encode,token);
+isolatedBatch.Vectors[0][1]=42f;
+Check(isolatedBatch.Vectors[1][1]==1f,"Duplicate positions in a single EncodeAsync batch receive independent vector copies");
 Console.WriteLine($"FINAL TOTAL: {checks} batch/cache/checkpoint/contract checks passed.");

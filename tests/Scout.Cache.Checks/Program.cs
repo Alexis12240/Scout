@@ -127,6 +127,29 @@ try
         && Scalar(path, "SELECT count(*) FROM semantic_documents WHERE path='original' AND title='intacto'") == 1
         && Scalar(path, "SELECT count(*) FROM semantic_pending WHERE path='original' AND ordinal=7") == 1,
         "SemanticEmbeddingCache.Compact truncates WAL and preserves active semantic documents and pending rows");
+    // Batched IN (...) lookup across >500 unique hashes with misses, duplicates, and mutation isolation.
+    string batchPath = Path.Combine(root, "batch-find.sqlite");
+    var batchCache = new SemanticEmbeddingCache(batchPath);
+    var batchInputs = Enumerable.Range(0, 560).Select(i => $"title: doc-{i} | text: payload-{i}").ToArray();
+    var batchVectors = Enumerable.Range(0, 560).Select(i => new[] { 1f, i + 1f, -0.5f }).ToArray();
+    batchCache.Put("batch-profile", 3, batchInputs, batchVectors, none);
+    var queryList = new List<string>(565);
+    queryList.AddRange(batchInputs);
+    queryList.Add(batchInputs[0]);
+    queryList.Add("title: miss | text: absent-1");
+    queryList.Add(batchInputs[559]);
+    queryList.Add("title: miss | text: absent-2");
+    var batchHits = batchCache.Find("batch-profile", 3, queryList, none);
+    bool batchValuesMatch = batchHits.Count == 562
+        && !batchHits.ContainsKey(561)
+        && !batchHits.ContainsKey(563)
+        && Enumerable.Range(0, 560).All(i => batchHits.TryGetValue(i, out var v) && v[1] == i + 1f)
+        && batchHits[560][1] == 1f
+        && batchHits[562][1] == 560f;
+    batchHits[0][1] = -999f;
+    batchHits[559][1] = -888f;
+    Check(batchValuesMatch && batchHits[560][1] == 1f && batchHits[562][1] == 560f,
+        "Batched SemanticEmbeddingCache.Find chunks >500 hashes with exact hits, misses, and independent duplicate copies");
     Console.WriteLine($"{passed} cache checks passed; isolated SQLite only, no Scout data or GPU.");
 }
 finally

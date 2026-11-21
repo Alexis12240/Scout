@@ -291,6 +291,40 @@ try
         var resumed=await processor.ProcessAsync(pausedDocument,pausedBody,new(Continuing:true),Host(),default);
         Check(resumed.State==SemanticDocumentState.Committed&&vectors.Current(pausedDocument,profile),"paused source resumes and publishes under the same immutable profile");
     }
+    var cachedOnly=await Document("cache-only.txt","cache-only document skips redundant cache writes");
+    var cachedOnlyBody=source.DocumentBodySnapshot(cachedOnly)!;
+    string cachedInput="title: "+cachedOnly.Title+" | text: "+SemanticMath.Chunks(cachedOnlyBody)[0];
+    cache.Put(profile,256,[cachedInput],[Unit()],default);
+    long cacheClockBefore;
+    using(var db=new SqliteConnection("Data Source="+vectorPath))
+    {
+        db.Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT clock FROM semantic_embedding_cache_state WHERE id=1";
+        cacheClockBefore=Convert.ToInt64(cmd.ExecuteScalar());
+    }
+    long cacheWritesBefore=cache.Writes;
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        var processor=Processor(jobs);
+        var graph=new DurableWorkGraph(source.WorkGraphPath);
+        string src=processor.PreparePlan(cachedOnly,cachedOnlyBody,new(BoundedQuantum:true),new(),graph);
+        var dispatcher=new DurableWorkDispatcher(graph);
+        dispatcher.Register(src,WorkDispatchRoute.Text);
+        var executor=new TextUnitExecutor(source,processor,graph);
+        int backendCalls=0;
+        var host=Host(encode:async(texts,ct)=>new(await SemanticBatchEncoder.EncodeAsync(cache,profile,256,texts,(missing,_)=>{backendCalls+=missing.Length;return Task.FromResult(missing.Select(_=>Unit()).ToArray());},ct)));
+        var outcome=await executor.RunAsync(dispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget)!,false,new(BoundedQuantum:true),host,default);
+        long cacheClockAfter;
+        using(var db=new SqliteConnection("Data Source="+vectorPath))
+        {
+            db.Open();using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT clock FROM semantic_embedding_cache_state WHERE id=1";
+            cacheClockAfter=Convert.ToInt64(cmd.ExecuteScalar());
+        }
+        Check(outcome.Outcome.State==WorkUnitState.Committed&&vectors.Current(cachedOnly,profile)&&backendCalls==0
+            &&cache.Writes==cacheWritesBefore&&cacheClockAfter==cacheClockBefore,
+            "TextUnitExecutor reuses prepared plan and ProcessCoreAsync skips cache.Put when EncodedInputs is zero");
+    }
     static bool Release(WorkLease lease,DurableWorkGraph graph){graph.Yield(lease,"fixture",TimeSpan.Zero);return true;}
     Console.WriteLine($"{checks} document pipeline checks passed");
 }

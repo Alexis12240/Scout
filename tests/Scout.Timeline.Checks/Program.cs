@@ -32,8 +32,11 @@ try
     }
 
     var cached=Create("cache");await cached.Run([Piece(0)],new(30,60,"partial","first"));
+    long cacheSavesAfterFirst=cached.Health.Snapshot.Components.Single(c=>c.Component==ScoutComponent.PersistenceMediaCache).Succeeded;
     var cacheResult=await cached.Run([Piece(30,bytes:Piece(0).Bytes)],new(60,60,"complete","second"));
+    long cacheSavesAfterReused=cached.Health.Snapshot.Components.Single(c=>c.Component==ScoutComponent.PersistenceMediaCache).Succeeded;
     Check(cacheResult.Reused==1&&cached.Calls==1&&cached.Sidecar.State().Units==2,"identical payload reuses inference while retaining distinct time locators");
+    Check(cacheSavesAfterFirst==1&&cacheSavesAfterReused==1,"reused timeline piece skips redundant sidecar.Cache checkpoint while completing timeline publication");
     var otherProfile=Create("cache",profile:"other");await otherProfile.Run([Piece(0)],new(30,60,"partial","other"));
     Check(otherProfile.Calls==1,"another immutable media profile cannot consume preceding vectors");
 
@@ -160,6 +163,7 @@ sealed class Fixture
 {
     readonly SemanticJobStore jobs;readonly MediaTimelineProcessor processor;
     public IndexedDocument Document {get;set;}public string Profile {get;}
+    public CoordinatorHealthSupervisor Health {get;}=new();
     public MultimodalStore Sidecar {get;}public TranscriptStore Transcripts {get;}
     public int Calls;public bool Current=true;
     public bool ReadDisposed;public Action? OnWait;public SemanticJobLease? LastLease;
@@ -169,7 +173,7 @@ sealed class Fixture
         this.jobs=jobs;Profile=profile;
         string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);
         Document=new(Path.Combine(folder,"fixture.mp4"),"fixture",folder,100,1000);
-        Sidecar=new(Path.Combine(folder,"media.sqlite"));Transcripts=new(Path.Combine(folder,"transcripts.sqlite"));
+        Sidecar=new(Path.Combine(folder,"media.sqlite"),Health);Transcripts=new(Path.Combine(folder,"transcripts.sqlite"),Health);
         processor=new(Sidecar,jobs,Transcripts,_=>Current,speech);
     }
     public async Task<TimelineResult> Run(TimelinePiece[] pieces,TimelineReadState state,Action<double>? started=null,CancellationToken token=default,MediaOptions? options=null)

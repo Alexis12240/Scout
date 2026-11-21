@@ -13,7 +13,7 @@ namespace Scout.Core;
 /// </summary>
 public sealed class SemanticEmbeddingCache
 {
-    const int RowOverhead=128,TouchLimit=1024;
+    const int RowOverhead=128,TouchLimit=1024,FindBatchSize=500;
     static readonly UTF8Encoding Utf8=new(false,true);
     readonly string database;
     readonly object touchGate=new();
@@ -144,25 +144,73 @@ public sealed class SemanticEmbeddingCache
         var found=new Dictionary<int,float[]>();
         if(prepared.Count>0)
         {
-            using var db=Open(true);using var tx=db.BeginTransaction(deferred:true);using var command=db.CreateCommand();command.Transaction=tx;
-            command.CommandText="""
-                SELECT input_bytes,vector,vector_hash FROM semantic_embedding_cache
-                WHERE profile=$p AND dimension=$d AND input_hash=$h
-                  AND typeof(input_bytes)='blob' AND length(input_bytes)=$inputSize
-                  AND typeof(vector)='blob' AND length(vector)=$vectorSize
-                  AND typeof(vector_hash)='blob' AND length(vector_hash)=32
-                """;
-            command.Parameters.Add("$p",SqliteType.Text);command.Parameters.Add("$d",SqliteType.Integer);command.Parameters.Add("$h",SqliteType.Text);
-            command.Parameters.Add("$inputSize",SqliteType.Integer);command.Parameters.AddWithValue("$vectorSize",(long)dimension*sizeof(float));command.Prepare();
-            foreach(var group in prepared.GroupBy(input=>input.Key))
+            var groups=new Dictionary<string,List<Prepared>>(StringComparer.Ordinal);
+            var uniqueOrder=new List<string>();
+            foreach(var item in prepared)
             {
-                token.ThrowIfCancellationRequested();var input=group.First();SetKey(command,input.Key);command.Parameters["$inputSize"].Value=input.Bytes.Length;
-                using var row=command.ExecuteReader();
-                if(!row.Read()||row.GetValue(0) is not byte[] storedInput||!storedInput.AsSpan().SequenceEqual(input.Bytes)||row.GetValue(1) is not byte[] bytes||row.GetValue(2) is not byte[] checksum||!SHA256.HashData(bytes).AsSpan().SequenceEqual(checksum))continue;
-                var vector=Decode(bytes,dimension);if(vector is null)continue;
-                // Hash collisions are misses, including duplicates grouped by the digest.
-                foreach(var duplicate in group)if(duplicate.Bytes.AsSpan().SequenceEqual(storedInput))found.Add(duplicate.Index,(float[])vector.Clone());
-                Remember(input.Key);
+                if(!groups.TryGetValue(item.Key.Hash,out var list))
+                {
+                    list=new List<Prepared>(1);
+                    groups.Add(item.Key.Hash,list);
+                    uniqueOrder.Add(item.Key.Hash);
+                }
+                list.Add(item);
+            }
+            var decoded=new Dictionary<string,(byte[] Input,float[] Vector)>(StringComparer.Ordinal);
+            long vectorSize=(long)dimension*sizeof(float);
+            using var db=Open(true);using var tx=db.BeginTransaction(deferred:true);
+            for(int offset=0;offset<uniqueOrder.Count;offset+=FindBatchSize)
+            {
+                token.ThrowIfCancellationRequested();
+                int count=Math.Min(FindBatchSize,uniqueOrder.Count-offset);
+                using var command=db.CreateCommand();command.Transaction=tx;
+                var placeholders=new StringBuilder(count*5);
+                for(int i=0;i<count;i++)
+                {
+                    if(i>0)placeholders.Append(',');
+                    string name="$h"+i;
+                    placeholders.Append(name);
+                    command.Parameters.AddWithValue(name,uniqueOrder[offset+i]);
+                }
+                command.CommandText=
+                    "SELECT input_hash,input_bytes,vector,vector_hash FROM semantic_embedding_cache "
+                    +"WHERE profile=$p AND dimension=$d AND input_hash IN ("+placeholders+") "
+                    +"AND typeof(input_bytes)='blob' AND typeof(vector)='blob' AND length(vector)=$vectorSize "
+                    +"AND typeof(vector_hash)='blob' AND length(vector_hash)=32";
+                command.Parameters.AddWithValue("$p",profile);
+                command.Parameters.AddWithValue("$d",dimension);
+                command.Parameters.AddWithValue("$vectorSize",vectorSize);
+                using var rows=command.ExecuteReader();
+                while(rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    string hash=rows.GetString(0);
+                    if(!groups.TryGetValue(hash,out var group))continue;
+                    if(rows.GetValue(1) is not byte[] storedInput||rows.GetValue(2) is not byte[] bytes||rows.GetValue(3) is not byte[] checksum||!SHA256.HashData(bytes).AsSpan().SequenceEqual(checksum))continue;
+                    // Verify exact input bytes before decoding the vector; hash collisions are misses.
+                    bool anyMatch=false;
+                    for(int i=0;i<group.Count;i++)
+                    {
+                        if(storedInput.AsSpan().SequenceEqual(group[i].Bytes)){anyMatch=true;break;}
+                    }
+                    if(!anyMatch)continue;
+                    var vector=Decode(bytes,dimension);if(vector is null)continue;
+                    decoded[hash]=(storedInput,vector);
+                }
+            }
+            // Populate hits and LRU touches in deterministic input order.
+            foreach(string hash in uniqueOrder)
+            {
+                if(!decoded.TryGetValue(hash,out var entry))continue;
+                var group=groups[hash];
+                bool assignedFirst=false;
+                foreach(var duplicate in group)
+                {
+                    if(!duplicate.Bytes.AsSpan().SequenceEqual(entry.Input))continue;
+                    found.Add(duplicate.Index,assignedFirst?(float[])entry.Vector.Clone():entry.Vector);
+                    assignedFirst=true;
+                }
+                Remember(group[0].Key);
             }
             token.ThrowIfCancellationRequested();tx.Commit();
         }

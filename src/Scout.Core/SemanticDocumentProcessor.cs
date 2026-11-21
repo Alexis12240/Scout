@@ -32,19 +32,29 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
 {
     readonly DurableWorkGraph workGraph = new(source.WorkGraphPath);
 
+    internal sealed record PreparedTextPlan(
+        string Group,
+        string Encoded,
+        string Published,
+        long PayloadBytes,
+        (string Id, string Family, int Priority, WorkCostEstimate Cost)[] Stages,
+        DurableWorkGraph Graph);
+
     // Planning persists identities and resource estimates without claiming a lease or
     // retaining document text. The global dispatcher can compare text and media before
     // either domain starts work. The body digest preserves the existing source IDs.
     public string PreparePlan(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget, DurableWorkGraph? graph = null)
+        => PreparePlanDetails(doc, body, options, budget, graph).Group;
+
+    internal PreparedTextPlan PreparePlanDetails(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget, DurableWorkGraph? graph = null)
     {
         graph ??= workGraph;
         var plan = BuildPlan(graph, doc, body, options, budget);
         if (!vectors.Current(doc, profile)) graph.InvalidateMaterialization(plan.Encoded);
-        return plan.Group;
+        return plan;
     }
-    (string Group, string Encoded, string Published, long PayloadBytes,
-        (string Id, string Family, int Priority, WorkCostEstimate Cost)[] Stages)
-        BuildPlan(DurableWorkGraph graph, IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget)
+
+    PreparedTextPlan BuildPlan(DurableWorkGraph graph, IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget)
     {
         string group = DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body ?? ""))));
         // Admission budgets describe bounded payloads, not resident model memory or
@@ -80,14 +90,18 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
             ("embedding", [extracted], new("text/embedding", priority + 10, new(MemoryBytes: payloadBytes))),
             ("publish", [lexical, encoded], new("text/publication", priority + 100, new()))
         ]);
-        return (group, encoded, published, payloadBytes, stages);
+        return new(group, encoded, published, payloadBytes, stages, graph);
     }
-    public async Task<SemanticDocumentResult> ProcessAsync(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticDocumentHost host, CancellationToken token)
+
+    public Task<SemanticDocumentResult> ProcessAsync(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticDocumentHost host, CancellationToken token)
+        => ProcessAsync(doc, body, options, host, preparedPlan: null, token);
+
+    internal async Task<SemanticDocumentResult> ProcessAsync(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticDocumentHost host, PreparedTextPlan? preparedPlan, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (!source.IsCurrent(doc)) return new(SemanticDocumentState.Changed, 0, 0);
-        var graph = workGraph;
-        var plan = BuildPlan(graph, doc, body, options, host.Budget);
+        var graph = preparedPlan?.Graph ?? workGraph;
+        var plan = preparedPlan ?? BuildPlan(graph, doc, body, options, host.Budget);
         var stages = plan.Stages;
         string verified = plan.Group + "/verify", extracted = plan.Group + "/extract";
         string encoded = plan.Encoded, published = plan.Published;
@@ -239,7 +253,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                 {
                     await host.Wait(token, () => { checkpoints.ThrowIfFailed(); job.Check(); });
                     token.ThrowIfCancellationRequested();if(host.ShouldYield())break; job.Check(); await host.CheckBudget(token);
-                    if (Volatile.Read(ref invalid) != 0 || !await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
+                    if (Volatile.Read(ref invalid) != 0) { changed = true; break; }
                     if (saved.TryGetValue(offset, out var restored))
                     {
                         output.Add(restored); if (!options.Continuing) advanced++;
@@ -258,27 +272,43 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                     }
                     else for (int i = 1; i < take; i++) if (saved.ContainsKey(offset + i) || reusable.ContainsKey(chunks[offset + i])) { take = i; break; }
                     var texts = chunks.Skip(offset).Take(take).Select(c => "title: " + inputTitle + " | text: " + c).ToArray(); host.ObserveBatch(texts);
+                    bool writeCache = false;
                     if (reuse) reused += take;
                     else
                     {
+                        if (!await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
                         Notify("encoding"); var watch = Stopwatch.StartNew(); var result = await host.Encode(texts, token); watch.Stop();
                         batch = result.Batch.Vectors.ToList();
                         if (batch.Count != take) throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
                         encoded += result.Batch.EncodedInputs; cacheHits += result.Batch.CacheHits; duplicates += result.Batch.DuplicateHits;
                         reused += result.Batch.CacheHits + result.Batch.DuplicateHits;
                         loadMs += result.LoadMs; encodeMs += result.EncodeMs; microbatch = result.Microbatch; batchSeconds = watch.Elapsed.TotalSeconds; calibration = result.Calibration;
+                        // Skip cache writes when every input was already served from cache
+                        // (no fresh encoding and no joined in-flight duplicates).
+                        writeCache = result.Batch.EncodedInputs > 0 || result.Batch.DuplicateHits > 0;
                     }
                     token.ThrowIfCancellationRequested(); job.Check();
-                    if (!await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
+                    if (Volatile.Read(ref invalid) != 0) { changed = true; break; }
                     int start = offset; var batchSnapshot = batch.ToArray(); var chunkSnapshot = chunks.Skip(start).Take(take).ToArray();
                     await checkpoints.QueueSaveAsync(saveToken =>
                     {
                         saveToken.ThrowIfCancellationRequested(); job.Check();
-                        if (Volatile.Read(ref invalid) != 0 || !source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
-                        var watch = Stopwatch.StartNew(); cache.Put(profile, dimension, texts, batchSnapshot, saveToken);
-                        saveToken.ThrowIfCancellationRequested();
-                        if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
-                        jobs.Checkpoint(lease, start + batchSnapshot.Length, () => source.IsCurrent(doc), () => vectors.SavePending(doc, profile, start, batchSnapshot, dimension, chunkSnapshot, inputTitle));
+                        if (Volatile.Read(ref invalid) != 0) return Task.CompletedTask;
+                        var watch = Stopwatch.StartNew();
+                        if (writeCache)
+                        {
+                            if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
+                            cache.Put(profile, dimension, texts, batchSnapshot, saveToken);
+                            saveToken.ThrowIfCancellationRequested();
+                        }
+                        bool CheckCurrent()
+                        {
+                            if (Volatile.Read(ref invalid) != 0) return false;
+                            if (source.IsCurrent(doc)) return true;
+                            Volatile.Write(ref invalid, 1);
+                            return false;
+                        }
+                        jobs.Checkpoint(lease, start + batchSnapshot.Length, CheckCurrent, () => vectors.SavePending(doc, profile, start, batchSnapshot, dimension, chunkSnapshot, inputTitle));
                         saveMs += watch.Elapsed.TotalMilliseconds; return Task.CompletedTask;
                     }, token);
                     for (int i = 0; i < take; i++) reusable.TryAdd(chunks[offset + i], batchSnapshot[i]);
