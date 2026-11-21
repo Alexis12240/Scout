@@ -66,13 +66,13 @@ public static class ResultGroups
     public const string Calculator="Calculadora",Web="Internet",Scout="Scout",Favorites="Favoritos",Pinned="Fijados",AutomaticFavorites="Favoritos automáticos",
         Frequent="Frecuentes",Applications="Aplicaciones",Suggestions="Sugerencias",Commands="Comandos",AudioVideo="Audio y video",TextMatches="Coincidencias de texto",
         Documents="Documentos",FileNames="Archivos · nombre",FilePaths="Archivos · ruta",ContentMatches="Coincidencias de contenido",Libraries="Contenido · bibliotecas",
-        ByMeaning="Por significado",SemanticPrompt="Pulsa Enter para consultar el modelo local";
+        ByMeaning="Por significado",BestMatch="Mejor coincidencia",SemanticPrompt="Pulsa Enter para consultar el modelo local";
     static UiString? Label(string group)=>group switch
     {
         Web=>UiStrings.ModeWeb,Favorites=>UiStrings.ModeFavorites,Pinned=>UiStrings.GroupPinned,AutomaticFavorites=>UiStrings.SettingsFavorites,
         Frequent=>UiStrings.GroupAutomaticFavorites,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
         AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,SemanticPrompt=>UiStrings.PressEnterQueryLocal,
-        Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,
+        Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,BestMatch=>UiStrings.GroupBestMatch,
         _=>null
     };
     /// <summary>Group header text. Groups named after a command category show that category.</summary>

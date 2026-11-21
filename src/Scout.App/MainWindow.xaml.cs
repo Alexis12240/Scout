@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     readonly SearchCoordinator searchCoordinator;
     readonly ResultPublisher<ResultItem> results=new(new(h=>h.Hit.Path,h=>h.Group,h=>h.Hit.Kind,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command),
         query=>new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
+    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>new ResultItem(h.Hit,group,h.Command)));
     ListCollectionView? visibleResultsView;
     readonly ResultRefreshScheduler resultRefresh=new();
     long previewCardBuilds,backdropApplications;
@@ -349,7 +350,7 @@ public partial class MainWindow : Window
     {
         var previousSelection=Results.SelectedItem;
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
-        var plan=results.Plan(hits,new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
+        var plan=results.Plan(bestMatch.Apply(hits,selectedMode,query),new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
         var queryKey=plan.Query.Key;bool queryChanged=plan.QueryChanged;
         if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
 

@@ -8,7 +8,8 @@ internal sealed class ResultGroupComparer : IComparer
     internal ResultGroupComparer(bool question=false,bool home=false){this.question=question;this.home=home;}
     int Rank(string name)=>name switch
     {
-        ResultGroups.Calculator=>-2,
+        ResultGroups.Calculator=>-3,
+        ResultGroups.BestMatch=>-2,
         ResultGroups.Web=>question?-1:90,
         ResultGroups.Scout=>home?4:0,
         ResultGroups.Favorites or ResultGroups.Pinned=>1,
