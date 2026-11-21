@@ -87,6 +87,24 @@ static class IncrementalPlanningChecks
         check(afterModify.Documents == 261 && afterModify.Current == 259 && afterModify.Pending == 2 && pages == 1 && dispatcher4.RegisteredCount == 2,
             "modified document is detected immediately alongside existing pending work without full O(N) scan");
 
+        // Unchanged pending work reuses its durable plan: no page is re-evaluated (no body
+        // reads, no stage re-registration), yet both routes stay dispatchable.
+        pages = 0;
+        var reuseDispatcher = new DurableWorkDispatcher(graph);
+        var reused = await new TextWorkPlanner(store, vectors, jobs, cache, graph).PrepareAsync(autoDefinition, reuseDispatcher, progress: progress);
+        check(reused.Documents == 261 && reused.Current == 259 && reused.Pending == 2 && pages == 0 && reuseDispatcher.RegisteredCount == 2
+              && reuseDispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget) is not null,
+            "unchanged pending documents reuse their durable routes without re-reading bodies on every automatic pass");
+
+        // A pending document published by an earlier pass becomes current without re-planning.
+        var insertedDoc = store.Documents().First(d => string.Equals(d.Path, inserted, StringComparison.OrdinalIgnoreCase));
+        vectors.Put(insertedDoc, "profile", [store.DocumentBodySnapshot(insertedDoc)!], [Vector()], 256);
+        pages = 0;
+        var afterPublishDispatcher = new DurableWorkDispatcher(graph);
+        var afterPublish = await new TextWorkPlanner(store, vectors, jobs, cache, graph).PrepareAsync(autoDefinition, afterPublishDispatcher, progress: progress);
+        check(afterPublish.Documents == 261 && afterPublish.Current == 260 && afterPublish.Pending == 1 && pages == 0 && afterPublishDispatcher.RegisteredCount == 1,
+            "published pending document is reclassified as current while the remaining route is reused");
+
         // Explicit full pass (Automatic == false) remains fully compatible and traverses all pages.
         pages = 0;
         var fullDispatcher = new DurableWorkDispatcher(graph);
@@ -94,7 +112,7 @@ static class IncrementalPlanningChecks
             autoDefinition with { Options = new(Automatic: false, BoundedQuantum: true) },
             fullDispatcher,
             progress: progress);
-        check(full.Documents == 261 && full.Current == 259 && full.Pending == 2 && pages == 3 && fullDispatcher.RegisteredCount == 2,
+        check(full.Documents == 261 && full.Current == 260 && full.Pending == 1 && pages == 3 && fullDispatcher.RegisteredCount == 1,
             "explicit full pass preserves complete paged enumeration when requested");
 
         // Interrupted automatic sweep resumes from cursor_path without losing pending documents from earlier pages.

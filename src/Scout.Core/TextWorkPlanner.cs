@@ -145,27 +145,25 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         int fragments = 0;
         int restored = 0;
         string source = "text-planning/" + Guid.NewGuid().ToString("N");
-        var pathsToEvaluate = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var changedSet = new HashSet<string>(changedPaths, StringComparer.OrdinalIgnoreCase);
+        var pathsToEvaluate = new HashSet<string>(changedSet, StringComparer.OrdinalIgnoreCase);
 
-        foreach (string changed in changedPaths)
-        {
-            pathsToEvaluate.Add(changed);
-        }
-
+        // Unavailable entries registered no plan; re-checking them is cheap and lets a
+        // body that arrived since the last pass become pending.
         string knownAfter = "";
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            var knownPage = store.TextPlanningKnownPathsPage(planKey, includeCurrent: false, knownAfter, 128, token);
-            if (knownPage.Count == 0)
+            var unavailablePage = store.TextPlanningKnownEntriesPage(planKey, TextPlanningItemState.Unavailable, knownAfter, 128, token);
+            if (unavailablePage.Count == 0)
             {
                 break;
             }
-            foreach (string path in knownPage)
+            foreach (var entry in unavailablePage)
             {
-                pathsToEvaluate.Add(path);
+                pathsToEvaluate.Add(entry.Path);
             }
-            knownAfter = knownPage[^1];
+            knownAfter = unavailablePage[^1].Path;
         }
 
         var latestState = checkpoint with
@@ -179,12 +177,92 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             CursorPath = "",
             SweepComplete = true
         };
+        // Interim saves keep the previous revisions: an interrupted delta replays the
+        // same changes on the next pass instead of degrading into a full sweep.
+        var interimState = checkpoint with { CursorPath = "", SweepComplete = true };
+
+        TextPlanningCheckpoint KeepCounts(TextPlanningCheckpoint saved) => latestState with
+        {
+            Documents = saved.Documents,
+            CurrentCount = saved.CurrentCount,
+            PendingCount = saved.PendingCount,
+            UnavailableCount = saved.UnavailableCount
+        };
+
+        // Pending documents whose metadata did not change keep their durable plan: the
+        // route is still registered in the graph, so the pass reuses it without reading
+        // the body or re-registering stages. Execution still verifies the source and
+        // replaces a stale route. Documents published meanwhile become current here.
+        knownAfter = "";
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var pendingPage = store.TextPlanningKnownEntriesPage(planKey, TextPlanningItemState.Pending, knownAfter, 128, token);
+            if (pendingPage.Count == 0)
+            {
+                break;
+            }
+            knownAfter = pendingPage[^1].Path;
+            var unchanged = pendingPage.Where(entry => !changedSet.Contains(entry.Path)).ToArray();
+            if (unchanged.Length == 0)
+            {
+                continue;
+            }
+            var upserts = new List<TextPlanningKnownEntry>();
+            var deletes = new List<string>();
+            using (var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Catalog, source, "text.plan", token, BackendWorkKind.Discovery).ConfigureAwait(false))
+            {
+                await Task.Run(() =>
+                {
+                    var docs = store.TextPlanningMetadataForPaths(unchanged.Select(entry => entry.Path).ToArray(), definition.DocumentsOnly, token);
+                    var byPath = new Dictionary<string, IndexedDocument>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var doc in docs)
+                    {
+                        byPath[doc.Path] = doc;
+                    }
+                    var published = new HashSet<string>(vectors.CurrentPaths(docs, definition.Profile), StringComparer.OrdinalIgnoreCase);
+                    var open = graph.UnfinishedPublications(unchanged.Select(entry => entry.Route).Where(route => route.Length > 0).Distinct(StringComparer.Ordinal).ToArray());
+                    var reused = new List<IndexedDocument>();
+                    foreach (var entry in unchanged)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (!byPath.TryGetValue(entry.Path, out var doc))
+                        {
+                            deletes.Add(entry.Path);
+                            continue;
+                        }
+                        if (published.Contains(doc.Path))
+                        {
+                            jobs.ReconcilePublished(doc, definition.Profile, () => store.IsCurrent(doc) && vectors.Current(doc, definition.Profile), token);
+                            upserts.Add(new(doc.Path, TextPlanningItemState.Current, "", 0));
+                            continue;
+                        }
+                        if (open.Contains(entry.Route))
+                        {
+                            routes.Add(entry.Route);
+                            fragments += entry.Fragments;
+                            reused.Add(doc);
+                            continue;
+                        }
+                        pathsToEvaluate.Add(entry.Path);
+                    }
+                    if (reused.Count > 0)
+                    {
+                        restored += vectors.PendingCount(reused, definition.Profile, definition.Dimension);
+                    }
+                }, token).ConfigureAwait(false);
+            }
+            if (upserts.Count > 0 || deletes.Count > 0)
+            {
+                latestState = KeepCounts(store.SaveTextPlanningPage(planKey, upserts, deletes, interimState, recomputeCounts: true, token));
+            }
+        }
 
         if (pathsToEvaluate.Count == 0)
         {
-            latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: false, token);
+            latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: true, token);
             dispatcher.RegisterBatch(routes, WorkDispatchRoute.Text, token);
-            return new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount, 0, 0, recovery, relocation)
+            return new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount, fragments, restored, recovery, relocation)
             {
                 Reconciliation = reconciliation
             };
@@ -233,10 +311,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             }
 
             bool isLast = offset + take >= ordered.Length;
-            var saveState = isLast
-                ? latestState
-                : latestState with { SweepComplete = false };
-            latestState = store.SaveTextPlanningPage(planKey, pageUpserts, deletes, saveState, recomputeCounts: true, token);
+            var saved = store.SaveTextPlanningPage(planKey, pageUpserts, deletes, isLast ? latestState : interimState, recomputeCounts: true, token);
+            latestState = isLast ? saved : KeepCounts(saved);
             progress?.Report(new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount));
         }
 

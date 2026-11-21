@@ -168,6 +168,43 @@ public sealed partial class IndexStore
             r.GetInt32(11));
     }
 
+    /// <summary>One page of known entries in a single state, with their stored route.
+    /// Lets an automatic pass reuse a pending plan instead of re-reading bodies.</summary>
+    internal IReadOnlyList<TextPlanningKnownEntry> TextPlanningKnownEntriesPage(string planKey, TextPlanningItemState state, string after, int limit = 128, CancellationToken token = default)
+    {
+        if (limit is < 1 or > 128)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit));
+        }
+        token.ThrowIfCancellationRequested();
+        using var db = Open();
+        using var check = db.CreateCommand();
+        check.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='text_planning_known'";
+        if (check.ExecuteScalar() is null)
+        {
+            return [];
+        }
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT path,route,fragments FROM text_planning_known
+            WHERE plan_key=$key AND state=$state AND path COLLATE NOCASE>$after COLLATE NOCASE
+            ORDER BY path COLLATE NOCASE LIMIT $limit
+            """;
+        c.Parameters.AddWithValue("$key", planKey);
+        c.Parameters.AddWithValue("$state", (int)state);
+        c.Parameters.AddWithValue("$after", after);
+        c.Parameters.AddWithValue("$limit", limit);
+        using var cancel = token.Register(c.Cancel);
+        using var rows = c.ExecuteReader();
+        var result = new List<TextPlanningKnownEntry>();
+        while (rows.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            result.Add(new(rows.GetString(0), state, rows.GetString(1), rows.GetInt32(2)));
+        }
+        return result;
+    }
+
     internal IReadOnlyList<string> TextPlanningKnownPathsPage(string planKey, bool includeCurrent, string after, int limit = 128, CancellationToken token = default)
     {
         if (limit is < 1 or > 128)

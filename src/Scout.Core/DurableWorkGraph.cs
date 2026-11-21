@@ -132,6 +132,20 @@ public sealed partial class DurableWorkGraph
         c.Parameters.AddWithValue("$profile", profile); using var rows = c.ExecuteReader(); var bindings = new List<WorkBinding>();
         while (rows.Read()) bindings.Add(new(rows.GetString(0), rows.GetString(7).Length > 0 ? System.Text.Json.JsonSerializer.Deserialize<IndexedDocument>(rows.GetString(7))! : new(rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt64(4), rows.GetInt64(5), RevisionEpoch: rows.GetInt32(6)), profile)); return bindings;
     }
+    /// <summary>Sources among <paramref name="sources"/> whose publication stage exists
+    /// and is not completed: their durable plan can still run without re-planning.</summary>
+    internal IReadOnlySet<string> UnfinishedPublications(IReadOnlyCollection<string> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (sources.Count == 0) return result;
+        using var db = Open(); using var c = db.CreateCommand();
+        c.CommandText = "SELECT DISTINCT source FROM work_node WHERE stage='publish' AND state!='completed' AND source IN (SELECT value FROM json_each($sources))";
+        c.Parameters.AddWithValue("$sources", System.Text.Json.JsonSerializer.Serialize(sources));
+        using var rows = c.ExecuteReader();
+        while (rows.Read()) result.Add(rows.GetString(0));
+        return result;
+    }
     public string Enqueue(string source, string stage, params string[] dependencies)
     {
         string id = source + "/" + stage;

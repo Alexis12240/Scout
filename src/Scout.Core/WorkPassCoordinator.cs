@@ -5,7 +5,9 @@ public sealed record WorkUnitOutcome(WorkUnitState State,string? Replacement=nul
 public enum WorkPassStop { Drained, Blocked, UnitLimit, TimeLimit }
 public sealed record WorkPassOptions(int MaxSelections,TimeSpan TimeLimit)
 {
-    public static WorkPassOptions Automatic {get;}=new(16,TimeSpan.FromSeconds(30));
+    // Planning reuses the durable plan, so a pass no longer pays a full re-plan per
+    // quantum; a longer bound keeps the model busy while each unit still yields to input.
+    public static WorkPassOptions Automatic {get;}=new(128,TimeSpan.FromMinutes(2));
     public static WorkPassOptions Manual {get;}=new(int.MaxValue,Timeout.InfiniteTimeSpan);
 }
 public sealed record WorkPassProgress(int Selections,int Finished,int Deferred,int Failed,int TextContinuing);

@@ -20,8 +20,8 @@ static class PassChecks
             result=await limited.Pass.RunAsync(WorkPassOptions.Manual,limited.Host(limited.Commit));limited.Wake.Complete();
             check(result is {Stop:WorkPassStop.Drained,Finished:1}&&limited.Wake.State==AutomaticWorkState.Idle,"following pass drains the remaining unit without a redundant continuation");
             var timed=new Fixture(folder,"time");timed.Add("a");timed.Add("b");
-            result=await timed.Pass.RunAsync(WorkPassOptions.Automatic,timed.Host((work,continuing)=>{timed.Clock.Advance(31000);return timed.Commit(work,continuing);}));
-            check(result is {Stop:WorkPassStop.TimeLimit,Selections:1}&&timed.Wake.Requested,"monotonic thirty-second bound stops between quanta rather than interrupting publication");
+            result=await timed.Pass.RunAsync(WorkPassOptions.Automatic,timed.Host((work,continuing)=>{timed.Clock.Advance((int)WorkPassOptions.Automatic.TimeLimit.TotalMilliseconds+1000);return timed.Commit(work,continuing);}));
+            check(result is {Stop:WorkPassStop.TimeLimit,Selections:1}&&timed.Wake.Requested,"monotonic automatic time bound stops between quanta rather than interrupting publication");
             var delayed=new Fixture(folder,"delayed");var node=delayed.Add("retry");var owner=delayed.Graph.Claim(node)!;delayed.Graph.Yield(owner,"deadline",TimeSpan.FromMinutes(30));
             result=await delayed.Pass.RunAsync(WorkPassOptions.Automatic,delayed.Host(delayed.Commit));
             check(result is {Stop:WorkPassStop.Blocked,Selections:0,Blocked:1}&&delayed.Wake.State==AutomaticWorkState.WaitingRetry,"unclaimable durable work remains blocked and uses backoff without invoking executors");
@@ -47,7 +47,7 @@ static class PassChecks
             var running=slow.Pass.RunAsync(WorkPassOptions.Automatic,new()
             {
                 Wait=_=>Task.CompletedTask,
-                Execute=async(work,continuing,_)=>{entered.SetResult();slow.Clock.Advance(60000);await release.Task;return slow.Commit(work,continuing);}
+                Execute=async(work,continuing,_)=>{entered.SetResult();slow.Clock.Advance((int)WorkPassOptions.Automatic.TimeLimit.TotalMilliseconds+30000);await release.Task;return slow.Commit(work,continuing);}
             });
             await entered.Task;
             check(!running.IsCompleted&&CrossDomainDispatcher.ForGraph(slow.Graph).Snapshot.Active==1,"elapsed pass limit retains ordering until slow physical execution returns");

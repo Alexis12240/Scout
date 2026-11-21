@@ -24,17 +24,47 @@ internal static class RenderRecovery
         if(!Path.GetFullPath(value.Driver).StartsWith(system,StringComparison.OrdinalIgnoreCase))return false;
         var file=new FileInfo(value.Driver);return file.Exists&&file.Length==value.Length&&file.LastWriteTimeUtc.Ticks==value.WriteTicks;
     }
+    /// <summary>One hardware-rendering trial per recorded crash. Software rendering
+    /// costs every frame (Acrylic, animations, scrolling) on the CPU, so a single crash
+    /// earns one controlled retry on the same driver; a crash during that trial makes
+    /// software rendering permanent until the driver binary changes.</summary>
+    internal sealed record Trial(Evidence Evidence,DateTime StartedUtc,bool Failed);
+    static bool SameBinary(Evidence a,Evidence b)=>string.Equals(a.Driver,b.Driver,StringComparison.OrdinalIgnoreCase)&&a.Length==b.Length&&a.WriteTicks==b.WriteTicks;
     static string Cache=>Path.Combine(Scout.Core.ScoutSettings.DataDirectory,"render-recovery.json");
+    static string TrialCache=>Path.Combine(Scout.Core.ScoutSettings.DataDirectory,"render-recovery-trial.json");
     internal static void ApplyCached()
     {
         try
         {
             if(!File.Exists(Cache)||new FileInfo(Cache).Length>16384)return;
             var evidence=JsonSerializer.Deserialize<Evidence>(File.ReadAllText(Cache));
-            if(evidence is not null&&SameDriver(evidence))Apply(evidence);
+            if(evidence is null||!SameDriver(evidence))return;
+            var trial=ReadTrial();
+            bool sameBinary=trial is not null&&SameBinary(trial.Evidence,evidence);
+            if(sameBinary&&trial!.Failed){Apply(evidence);return;}
+            if(!sameBinary||trial!.Evidence.Record!=evidence.Record)
+            {
+                WriteAtomic(TrialCache,JsonSerializer.Serialize(new Trial(evidence,DateTime.UtcNow,false)));
+                Status="WPF: hardware rendering trial after recorded UI graphics crash ("+evidence.Module+", event "+evidence.Record+"); a repeat crash returns to software compatibility.";
+                return;
+            }
+            Status="WPF: hardware rendering kept since "+trial!.StartedUtc.ToLocalTime().ToString("g")+" trial after recorded crash ("+evidence.Module+", event "+evidence.Record+").";
         }
         catch(Exception error)when(error is IOException or UnauthorizedAccessException or JsonException or ArgumentException){}
     }
+    static Trial? ReadTrial()
+    {
+        try{return File.Exists(TrialCache)&&new FileInfo(TrialCache).Length<=4096?JsonSerializer.Deserialize<Trial>(File.ReadAllText(TrialCache)):null;}
+        catch(Exception error)when(error is IOException or UnauthorizedAccessException or JsonException){return null;}
+    }
+    static void WriteAtomic(string path,string text)
+    {
+        string temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{File.WriteAllText(temporary,text);File.Move(temporary,path,true);}finally{if(File.Exists(temporary))File.Delete(temporary);}
+    }
+    /// <summary>A newly observed crash on the same driver after a trial began ends the
+    /// trial; the original crash (same record) or one older than the trial does not.</summary>
+    internal static bool EndsTrial(Trial? trial,Evidence crash,DateTime crashUtc)=>trial is {Failed:false}&&SameBinary(trial.Evidence,crash)&&crash.Record!=trial.Evidence.Record&&crashUtc>=trial.StartedUtc;
     static void Apply(Evidence evidence)
     {
         RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly;
@@ -64,8 +94,12 @@ internal static class RenderRecovery
                 var file=new FileInfo(path);if(!file.Exists)continue;
                 var evidence=new Evidence(module,file.FullName,file.Length,file.LastWriteTimeUtc.Ticks,entry.RecordId??0);
                 if(!SameDriver(evidence))continue;
-                string temporary=Cache+"."+Guid.NewGuid().ToString("N")+".tmp";
-                try{File.WriteAllText(temporary,JsonSerializer.Serialize(evidence));File.Move(temporary,Cache,true);}finally{if(File.Exists(temporary))File.Delete(temporary);}
+                var trial=ReadTrial();
+                // Already permanent for this binary, or the crash that started the trial.
+                if(trial is {Failed:true}&&SameBinary(trial.Evidence,evidence))return;
+                if(trial is {Failed:false}&&trial.Evidence.Record==evidence.Record)return;
+                WriteAtomic(Cache,JsonSerializer.Serialize(evidence));
+                if(EndsTrial(trial,evidence,at.ToUniversalTime()))WriteAtomic(TrialCache,JsonSerializer.Serialize(new Trial(evidence,trial!.StartedUtc,true)));
                 var dispatcher=Application.Current.Dispatcher;
                 if(!dispatcher.HasShutdownStarted)await dispatcher.InvokeAsync(()=>Apply(evidence));
                 return;
