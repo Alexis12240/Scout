@@ -161,6 +161,10 @@ K	Command.VolumeDetail	es-MX	Ajusta el volumen del dispositivo predeterminado.
 K	Command.VolumeDetail	en-US	Adjust the default device's volume.
 K	Command.WinSettingsDetail	es-MX	Abrir Configuración de Windows > {0} > {1}.
 K	Command.WinSettingsDetail	en-US	Open Windows Settings > {0} > {1}.
+K	Command.cast.Detail	es-MX	Abre el panel Transmitir de Windows.
+K	Command.cast.Detail	en-US	Opens the Windows Cast panel.
+K	Command.cast.Title	es-MX	Transmitir a una pantalla inalámbrica
+K	Command.cast.Title	en-US	Cast to a wireless display
 K	Command.character-map.Detail	es-MX	Abre el mapa de caracteres de Windows para consultar y copiar símbolos.
 K	Command.character-map.Detail	en-US	Open Windows Character Map to view and copy symbols.
 K	Command.character-map.Title	es-MX	Mapa de caracteres
@@ -265,6 +269,16 @@ K	Command.play-pause.Detail	es-MX	Envía la tecla multimedia de reproducción.
 K	Command.play-pause.Detail	en-US	Send the media play/pause key.
 K	Command.play-pause.Title	es-MX	Reproducir / pausar
 K	Command.play-pause.Title	en-US	Play / pause
+K	Command.project-duplicate.Title	es-MX	Proyectar: duplicar
+K	Command.project-duplicate.Title	en-US	Project: duplicate
+K	Command.project-extend.Title	es-MX	Proyectar: extender
+K	Command.project-extend.Title	en-US	Project: extend
+K	Command.project-pc.Title	es-MX	Proyectar: solo pantalla del PC
+K	Command.project-pc.Title	en-US	Project: PC screen only
+K	Command.project-second.Title	es-MX	Proyectar: solo segunda pantalla
+K	Command.project-second.Title	en-US	Project: second screen only
+K	Command.project.Detail	es-MX	Cambia cómo se usan las pantallas conectadas.
+K	Command.project.Detail	en-US	Changes how connected screens are used.
 K	Command.recycle-empty.Detail	es-MX	Windows muestra su confirmación de eliminación.
 K	Command.recycle-empty.Detail	en-US	Windows displays its deletion confirmation.
 K	Command.recycle-empty.Title	es-MX	Vaciar papelera
@@ -437,6 +451,18 @@ K	Command.terminal.Detail	es-MX	Abre PowerShell 7 si está instalado; si falta, 
 K	Command.terminal.Detail	en-US	Open PowerShell 7 if installed; otherwise Windows PowerShell.
 K	Command.terminal.Title	es-MX	Abrir terminal
 K	Command.terminal.Title	en-US	Open terminal
+K	Command.toggle-bluetooth.Title	es-MX	Activar o desactivar Bluetooth
+K	Command.toggle-bluetooth.Title	en-US	Turn Bluetooth on or off
+K	Command.toggle-hotspot.Title	es-MX	Activar o desactivar zona con cobertura inalámbrica
+K	Command.toggle-hotspot.Title	en-US	Turn mobile hotspot on or off
+K	Command.toggle-theme.Detail	es-MX	Cambia el modo de Windows y de las apps.
+K	Command.toggle-theme.Detail	en-US	Changes the Windows and app mode.
+K	Command.toggle-theme.Title	es-MX	Cambiar entre tema oscuro y claro
+K	Command.toggle-theme.Title	en-US	Switch between dark and light theme
+K	Command.toggle-wifi.Title	es-MX	Activar o desactivar Wi-Fi
+K	Command.toggle-wifi.Title	en-US	Turn Wi-Fi on or off
+K	Command.toggle.Detail	es-MX	Cambia el ajuste sin abrir Configuración.
+K	Command.toggle.Detail	en-US	Changes the setting without opening Settings.
 K	Command.volume-down.Detail	es-MX	Ajusta el volumen de salida.
 K	Command.volume-down.Detail	en-US	Adjust output volume.
 K	Command.volume-down.Title	es-MX	Bajar volumen 10%
@@ -1313,6 +1339,20 @@ K	Progress.8	es-MX	Archivo pendiente por error ·
 K	Progress.8	en-US	File pending due to error · 
 K	Progress.9	es-MX	Archivo modificado, diferido o sin texto · pendiente en la siguiente pasada: 
 K	Progress.9	en-US	File changed, deferred, or without text · pending next pass: 
+K	QuickToggle.Dark	es-MX	Tema oscuro
+K	QuickToggle.Dark	en-US	Dark theme
+K	QuickToggle.Denied	es-MX	Windows no permitió cambiarlo; se abrió su página
+K	QuickToggle.Denied	en-US	Windows did not allow the change; its page was opened
+K	QuickToggle.Light	es-MX	Tema claro
+K	QuickToggle.Light	en-US	Light theme
+K	QuickToggle.Off	es-MX	Desactivado
+K	QuickToggle.Off	en-US	Off
+K	QuickToggle.On	es-MX	Activado
+K	QuickToggle.On	en-US	On
+K	QuickToggle.Projected	es-MX	Modo de pantalla aplicado
+K	QuickToggle.Projected	en-US	Display mode applied
+K	QuickToggle.Unavailable	es-MX	No disponible en este equipo
+K	QuickToggle.Unavailable	en-US	Not available on this PC
 K	Remaining.0	es-MX	Abrir Google
 K	Remaining.0	en-US	Open Google
 K	Remaining.1	es-MX	Buscar «{0}» en Google
@@ -4103,6 +4143,13 @@ C	brightness-75	Category	en-US	Display
 C	brightness-75	Detail	es-MX	Compatible con pantallas que expongan control de brillo WMI.
 C	brightness-75	Detail	en-US	Compatible with displays that expose WMI brightness controls.
 C	brightness-75	Aliases	*	brightness 75  Brightness at 75%
+C	cast	Title	es-MX	Transmitir a una pantalla inalámbrica
+C	cast	Title	en-US	Cast to a wireless display
+C	cast	Category	es-MX	Pantalla
+C	cast	Category	en-US	Display
+C	cast	Detail	es-MX	Abre el panel Transmitir de Windows.
+C	cast	Detail	en-US	Opens the Windows Cast panel.
+C	cast	Aliases	*	transmitir cast miracast pantalla inalambrica wireless display tv television  Cast to a wireless display
 C	character-map	Title	es-MX	Mapa de caracteres
 C	character-map	Title	en-US	Character Map
 C	character-map	Category	es-MX	Herramientas
@@ -4285,6 +4332,34 @@ C	play-pause	Category	en-US	Media
 C	play-pause	Detail	es-MX	Envía la tecla multimedia de reproducción.
 C	play-pause	Detail	en-US	Send the media play/pause key.
 C	play-pause	Aliases	*	toggle play pause media  Play / pause
+C	project-duplicate	Title	es-MX	Proyectar: duplicar
+C	project-duplicate	Title	en-US	Project: duplicate
+C	project-duplicate	Category	es-MX	Pantalla
+C	project-duplicate	Category	en-US	Display
+C	project-duplicate	Detail	es-MX	Cambia cómo se usan las pantallas conectadas.
+C	project-duplicate	Detail	en-US	Changes how connected screens are used.
+C	project-duplicate	Aliases	*	proyectar project duplicar duplicate clonar espejo mirror monitor pantalla  Project: duplicate
+C	project-extend	Title	es-MX	Proyectar: extender
+C	project-extend	Title	en-US	Project: extend
+C	project-extend	Category	es-MX	Pantalla
+C	project-extend	Category	en-US	Display
+C	project-extend	Detail	es-MX	Cambia cómo se usan las pantallas conectadas.
+C	project-extend	Detail	en-US	Changes how connected screens are used.
+C	project-extend	Aliases	*	proyectar project extender extend monitor segunda pantalla  Project: extend
+C	project-pc	Title	es-MX	Proyectar: solo pantalla del PC
+C	project-pc	Title	en-US	Project: PC screen only
+C	project-pc	Category	es-MX	Pantalla
+C	project-pc	Category	en-US	Display
+C	project-pc	Detail	es-MX	Cambia cómo se usan las pantallas conectadas.
+C	project-pc	Detail	en-US	Changes how connected screens are used.
+C	project-pc	Aliases	*	proyectar project solo pantalla del pc pc screen only monitor  Project: PC screen only
+C	project-second	Title	es-MX	Proyectar: solo segunda pantalla
+C	project-second	Title	en-US	Project: second screen only
+C	project-second	Category	es-MX	Pantalla
+C	project-second	Category	en-US	Display
+C	project-second	Detail	es-MX	Cambia cómo se usan las pantallas conectadas.
+C	project-second	Detail	en-US	Changes how connected screens are used.
+C	project-second	Aliases	*	proyectar project solo segunda pantalla second screen only monitor externo  Project: second screen only
 C	recycle-empty	Title	es-MX	Vaciar papelera
 C	recycle-empty	Title	en-US	Empty Recycle Bin
 C	recycle-empty	Category	es-MX	Utilidades
@@ -4824,6 +4899,34 @@ C	terminal	Category	en-US	Tools
 C	terminal	Detail	es-MX	Abre PowerShell 7 si está instalado; si falta, Windows PowerShell.
 C	terminal	Detail	en-US	Open PowerShell 7 if installed; otherwise Windows PowerShell.
 C	terminal	Aliases	*	terminal powershell  Open terminal
+C	toggle-bluetooth	Title	es-MX	Activar o desactivar Bluetooth
+C	toggle-bluetooth	Title	en-US	Turn Bluetooth on or off
+C	toggle-bluetooth	Category	es-MX	Dispositivos
+C	toggle-bluetooth	Category	en-US	Devices
+C	toggle-bluetooth	Detail	es-MX	Cambia el ajuste sin abrir Configuración.
+C	toggle-bluetooth	Detail	en-US	Changes the setting without opening Settings.
+C	toggle-bluetooth	Aliases	*	bluetooth encender apagar activar desactivar on off  Turn Bluetooth on or off
+C	toggle-hotspot	Title	es-MX	Activar o desactivar zona con cobertura inalámbrica
+C	toggle-hotspot	Title	en-US	Turn mobile hotspot on or off
+C	toggle-hotspot	Category	es-MX	Red
+C	toggle-hotspot	Category	en-US	Network
+C	toggle-hotspot	Detail	es-MX	Cambia el ajuste sin abrir Configuración.
+C	toggle-hotspot	Detail	en-US	Changes the setting without opening Settings.
+C	toggle-hotspot	Aliases	*	zona con cobertura inalambrica punto de acceso compartir internet mobile hotspot tethering encender apagar activar desactivar  Turn mobile hotspot on or off
+C	toggle-theme	Title	es-MX	Cambiar entre tema oscuro y claro
+C	toggle-theme	Title	en-US	Switch between dark and light theme
+C	toggle-theme	Category	es-MX	Personalización
+C	toggle-theme	Category	en-US	Personalization
+C	toggle-theme	Detail	es-MX	Cambia el modo de Windows y de las apps.
+C	toggle-theme	Detail	en-US	Changes the Windows and app mode.
+C	toggle-theme	Aliases	*	tema oscuro claro modo oscuro modo claro dark light mode theme  Switch between dark and light theme
+C	toggle-wifi	Title	es-MX	Activar o desactivar Wi-Fi
+C	toggle-wifi	Title	en-US	Turn Wi-Fi on or off
+C	toggle-wifi	Category	es-MX	Red
+C	toggle-wifi	Category	en-US	Network
+C	toggle-wifi	Detail	es-MX	Cambia el ajuste sin abrir Configuración.
+C	toggle-wifi	Detail	en-US	Changes the setting without opening Settings.
+C	toggle-wifi	Aliases	*	wifi wi-fi wireless inalambrica encender apagar activar desactivar on off  Turn Wi-Fi on or off
 C	volume-0	Title	es-MX	Volumen al 0%
 C	volume-0	Title	en-US	Volume at 0%
 C	volume-0	Category	es-MX	Audio

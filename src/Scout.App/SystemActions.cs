@@ -27,6 +27,8 @@ internal static class SystemActions
             using var process=Launcher.Start(start);
             return "";
         }
+        if(QuickToggles.ReportsInRow(id))return await QuickSettings.ToggleAsync(id);
+        if(id==QuickToggles.Cast){Native.KeyChord(0x5B,0x4B);return "";}
         if(id.StartsWith("win:",StringComparison.Ordinal)){await SystemSettingsLauncher.Open(SettingsCatalog.Target(id),id,owner);return "";}
         if(id=="close-active")
         {

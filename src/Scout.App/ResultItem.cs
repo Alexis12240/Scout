@@ -31,6 +31,13 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException) { icon=null; }
         PropertyChanged?.Invoke(this,new(nameof(Icon)));PropertyChanged?.Invoke(this,new(nameof(FallbackVisibility)));
     }
+    /// <summary>Quick-setting rows show their current state, like the Windows panel.</summary>
+    async void LoadState(string id)
+    {
+        // A state that cannot be read leaves the row's normal subtitle.
+        try{string? state=await QuickSettings.StateAsync(id);if(state is not null&&feedback is null)SetFeedback(state);}
+        catch(Exception){}
+    }
     bool running;
     public bool IsRunning { get=>running;set{if(running==value)return;running=value;PropertyChanged?.Invoke(this,new(nameof(RunningVisibility)));} }
     public Visibility RunningVisibility=>running ? Visibility.Visible : Visibility.Collapsed;
@@ -50,6 +57,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         if(ExecutableFile)subtitle=UiText.Get(UiStrings.SearchExecutableFile,subtitle);
         Glyph=command?.Glyph ?? (hit.Kind==HitKinds.Folder ? "\uE8B7" : hit.Kind==HitKinds.File ? "\uE8A5" : hit.Kind==HitKinds.Web ? "\uE774" : "\uE71D");
         if(hit.Kind==HitKinds.App)IsRunning=Running?.Invoke(hit.Path)==true;
+        if(command is not null&&QuickToggles.ShowsState(command.Id))LoadState(command.Id);
         if(hit.Kind==HitKinds.App || hit.Kind==HitKinds.File || hit.Kind==HitKinds.Folder)LoadIcon();
     }
 }

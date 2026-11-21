@@ -94,6 +94,8 @@ public static class LauncherSelection
             .Where(c=>!new[]{"settings-sound","settings-display","settings-wifi","settings-bluetooth","settings-power","settings-apps"}.Contains(c.Id))
             .Select(c=>(Command:c,Score:c.Id==exactTool?2500:ScoutActions.Score(c,query,uses.GetValueOrDefault("cmd:"+c.Id))))
             .Where(x=>x.Score!=int.MinValue)
+            // A direct switch does what the Settings page only leads to, as in the Windows panel.
+            .Select(x=>QuickToggles.ReportsInRow(x.Command.Id)||x.Command.Id==QuickToggles.Cast?(x.Command,Score:x.Score+1000):x)
             .OrderByDescending(x=>x.Command.Id==exactTool)
             .ThenByDescending(x=>WindowsSystemCommands.IsSettingsIntent(query)&&x.Command.Id.StartsWith("win:",StringComparison.Ordinal))
             .ThenByDescending(x=>x.Score).ThenBy(x=>x.Command.Title).Select(x=>x.Command);

@@ -1,0 +1,140 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+using Scout.Core;
+using Windows.Devices.Radios;
+using Windows.Networking.Connectivity;
+using Windows.Networking.NetworkOperators;
+using Windows.System.Power;
+namespace Scout;
+
+/// <summary>Reads and changes Windows 11 quick settings through their public interfaces:
+/// radios for Wi-Fi and Bluetooth, the tethering manager for the hotspot, the
+/// personalization keys for the theme and DisplaySwitch for projection. When Windows
+/// refuses a change, the setting's own page opens so the user can finish there.</summary>
+internal static class QuickSettings
+{
+    const string Personalize=@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    /// <summary>Current state text for a row, or null when Scout cannot know it.</summary>
+    internal static async Task<string?> StateAsync(string id)
+    {
+        try
+        {
+            return id switch
+            {
+                QuickToggles.Wifi=>Describe(await RadioIsOn(RadioKind.WiFi)),
+                QuickToggles.Bluetooth=>Describe(await RadioIsOn(RadioKind.Bluetooth)),
+                QuickToggles.Hotspot=>Describe(HotspotState()),
+                QuickToggles.Theme=>UiText.Get(LightTheme()?UiStrings.QuickToggleLight:UiStrings.QuickToggleDark),
+                QuickToggles.EnergySaver=>UiText.Get(PowerManager.EnergySaverStatus==EnergySaverStatus.On?UiStrings.QuickToggleOn:UiStrings.QuickToggleOff),
+                _=>null
+            };
+        }
+        catch(Exception error) when(IsWindowsRefusal(error)){return null;}
+    }
+
+    /// <summary>Changes the setting and returns the text for its row.</summary>
+    internal static async Task<string> ToggleAsync(string id)
+    {
+        if(QuickToggles.ProjectionArgument(id) is { } mode)
+        {
+            string tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"DisplaySwitch.exe");
+            if(!File.Exists(tool))return UiText.Get(UiStrings.QuickToggleUnavailable);
+            var start=new System.Diagnostics.ProcessStartInfo(tool){UseShellExecute=false,CreateNoWindow=true};start.ArgumentList.Add(mode);
+            using var process=Launcher.Start(start);
+            return UiText.Get(UiStrings.QuickToggleProjected);
+        }
+        try
+        {
+            switch(id)
+            {
+                case QuickToggles.Wifi:return await ToggleRadio(RadioKind.WiFi,"ms-settings:network-wifi");
+                case QuickToggles.Bluetooth:return await ToggleRadio(RadioKind.Bluetooth,"ms-settings:bluetooth");
+                case QuickToggles.Hotspot:return await ToggleHotspot();
+                case QuickToggles.Theme:return ToggleTheme();
+            }
+        }
+        catch(Exception error) when(IsWindowsRefusal(error))
+        {
+            await SystemSettingsLauncher.Open(SettingsPage(id));
+            return UiText.Get(UiStrings.QuickToggleDenied);
+        }
+        throw new InvalidOperationException(UiText.Get(UiStrings.UnknownCommand));
+    }
+
+    static string SettingsPage(string id)=>id switch
+    {
+        QuickToggles.Wifi=>"ms-settings:network-wifi",QuickToggles.Bluetooth=>"ms-settings:bluetooth",
+        QuickToggles.Hotspot=>"ms-settings:network-mobilehotspot",_=>"ms-settings:colors"
+    };
+
+    static string Describe(bool? on)=>UiText.Get(on is null?UiStrings.QuickToggleUnavailable:on.Value?UiStrings.QuickToggleOn:UiStrings.QuickToggleOff);
+
+    static async Task<Radio?> FindRadio(RadioKind kind)
+    {
+        var radios=await Radio.GetRadiosAsync();
+        return radios.FirstOrDefault(radio=>radio.Kind==kind);
+    }
+
+    static async Task<bool?> RadioIsOn(RadioKind kind)=>await FindRadio(kind) is { } radio?radio.State==RadioState.On:null;
+
+    static async Task<string> ToggleRadio(RadioKind kind,string page)
+    {
+        if(await Radio.RequestAccessAsync()!=RadioAccessStatus.Allowed){await SystemSettingsLauncher.Open(page);return UiText.Get(UiStrings.QuickToggleDenied);}
+        var radio=await FindRadio(kind);
+        if(radio is null)return UiText.Get(UiStrings.QuickToggleUnavailable);
+        var target=radio.State==RadioState.On?RadioState.Off:RadioState.On;
+        if(await radio.SetStateAsync(target)!=RadioAccessStatus.Allowed){await SystemSettingsLauncher.Open(page);return UiText.Get(UiStrings.QuickToggleDenied);}
+        return Describe(target==RadioState.On);
+    }
+
+    static NetworkOperatorTetheringManager? Tethering()
+    {
+        var profile=NetworkInformation.GetInternetConnectionProfile();
+        if(profile is null)return null;
+        return NetworkOperatorTetheringManager.GetTetheringCapabilityFromConnectionProfile(profile)==TetheringCapability.Enabled
+            ?NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile):null;
+    }
+
+    static bool? HotspotState()=>Tethering() is { } manager?manager.TetheringOperationalState==TetheringOperationalState.On:null;
+
+    static async Task<string> ToggleHotspot()
+    {
+        var manager=Tethering();
+        if(manager is null){await SystemSettingsLauncher.Open("ms-settings:network-mobilehotspot");return UiText.Get(UiStrings.QuickToggleDenied);}
+        bool on=manager.TetheringOperationalState==TetheringOperationalState.On;
+        var result=on?await manager.StopTetheringAsync():await manager.StartTetheringAsync();
+        if(result.Status!=TetheringOperationStatus.Success){await SystemSettingsLauncher.Open("ms-settings:network-mobilehotspot");return UiText.Get(UiStrings.QuickToggleDenied);}
+        return Describe(!on);
+    }
+
+    static bool LightTheme()
+    {
+        using var key=Registry.CurrentUser.OpenSubKey(Personalize);
+        return key?.GetValue("AppsUseLightTheme") is not int value||value!=0;
+    }
+
+    /// <summary>Same keys the Windows Colors page writes; the broadcast lets the shell
+    /// and running apps repaint now instead of at the next sign-in.</summary>
+    static string ToggleTheme()
+    {
+        bool light=!LightTheme();
+        using(var key=Registry.CurrentUser.CreateSubKey(Personalize))
+        {
+            key.SetValue("AppsUseLightTheme",light?1:0,RegistryValueKind.DWord);
+            key.SetValue("SystemUsesLightTheme",light?1:0,RegistryValueKind.DWord);
+        }
+        SendMessageTimeout((IntPtr)0xFFFF,0x001A,IntPtr.Zero,"ImmersiveColorSet",0x0002,1000,out _);
+        return UiText.Get(light?UiStrings.QuickToggleLight:UiStrings.QuickToggleDark);
+    }
+
+    static bool IsWindowsRefusal(Exception error)=>error is UnauthorizedAccessException or COMException or InvalidOperationException
+        or System.Security.SecurityException or IOException or NotSupportedException;
+
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern IntPtr SendMessageTimeout(IntPtr window,uint message,IntPtr wParam,string lParam,uint flags,uint timeout,out IntPtr result);
+}

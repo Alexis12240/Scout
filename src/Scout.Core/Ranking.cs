@@ -306,6 +306,7 @@ public static class CommandCatalog
             list.Add(new($"volume-{percent}",ScoutLocalization.Get(UiStrings.CommandVolumeAt,"es-MX",percent),CommandCategories.Audio,"\uE767",UiStrings.CommandVolumeDetail.Spanish,$"set volume {percent}"){DetailText=UiStrings.CommandVolumeDetail});
         foreach(var percent in new[]{25,50,75,100})
             list.Add(new($"brightness-{percent}",ScoutLocalization.Get(UiStrings.CommandBrightnessAt,"es-MX",percent),CommandCategories.Screen,"\uE706",UiStrings.CommandBrightnessDetail.Spanish,$"brightness {percent}"){DetailText=UiStrings.CommandBrightnessDetail});
+        list.AddRange(QuickToggles.Commands);
         list.AddRange(WindowsSystemCommands.Commands);
         list.AddRange(SettingsCatalog.Commands);
         list.AddRange(ScoutActions.All);
