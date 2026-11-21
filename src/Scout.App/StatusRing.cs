@@ -33,7 +33,11 @@ public sealed class StatusRing : FrameworkElement
     List<Cell> cells=[];Size laidOut;
     double shown=-1;            // eased fraction actually drawn
     double sweep;               // 0..1 turn of the active sweep head
-    TimeSpan lastFrame;bool hooked;
+    TimeSpan lastFrame,lastDraw;bool hooked;
+    // The sweep turns once per 2.4 s; repainting every cell at display rate for it
+    // cost a full ring geometry per frame. Easing a fraction change stays per frame.
+    static readonly TimeSpan SweepFrame=TimeSpan.FromMilliseconds(50);
+    FormattedText? label;string? labelText;double labelSize,labelDip;Brush? labelInk;Typeface? labelFace;
     readonly Dictionary<uint,SolidColorBrush> brushes=[];
 
     public StatusRing()
@@ -75,7 +79,8 @@ public sealed class StatusRing : FrameworkElement
         double target=Fraction;
         if(target>=0)shown=Math.Abs(target-shown)<0.0005?target:shown+(target-shown)*(1-Math.Exp(-dt*7));
         if(IsActive)sweep=(sweep+dt/2.4)%1;
-        InvalidateVisual();
+        bool easing=target>=0&&shown!=target;
+        if(easing||now-lastDraw>=SweepFrame||now<lastDraw){lastDraw=now;InvalidateVisual();}
         if(!IsActive&&(target<0||shown==target))Unhook();
     }
 
@@ -134,7 +139,10 @@ public sealed class StatusRing : FrameworkElement
         foreach(var (brush,holder) in buckets)dc.DrawGeometry(brush,null,holder.Close());
         var typeface=new Typeface(TryFindResource("UiFont") as FontFamily??SystemFonts.MessageFontFamily,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
         double side=Math.Min(size.Width,size.Height);
-        var text=new FormattedText(Percent(Fraction),CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,typeface,Math.Max(11,side*0.17),Ink,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        string percent=Percent(Fraction);double fontSize=Math.Max(11,side*0.17),dip=VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if(label is null||labelText!=percent||labelSize!=fontSize||labelDip!=dip||!ReferenceEquals(labelInk,Ink)||!Equals(labelFace,typeface))
+        {labelFace=typeface;labelText=percent;labelSize=fontSize;labelDip=dip;labelInk=Ink;label=new FormattedText(percent,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,typeface,fontSize,Ink,dip);}
+        var text=label;
         dc.DrawText(text,new Point(size.Width/2-text.Width/2,size.Height/2-text.Height/2));
     }
 

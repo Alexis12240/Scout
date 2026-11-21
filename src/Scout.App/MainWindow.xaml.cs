@@ -399,7 +399,22 @@ public partial class MainWindow : Window
         footer.Children.Add(new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(3),Padding=new Thickness(4,1,4,1),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")}.UseTheme(Border.BorderBrushProperty,"BorderBrush"));OpenButton.Content=footer;
         OpenButton.IsEnabled=item is not null;UpdateStatus();RefreshSelectionPreview();
     }
+    // Progress callbacks (one per fragment, page or scan batch) call UpdateStatus far
+    // more often than a footer can be read; each call rebuilt the footer, its tooltip
+    // and the halo. The first call in a window applies at once; later calls in the
+    // same 250 ms coalesce into one trailing update.
+    static readonly TimeSpan StatusInterval=TimeSpan.FromMilliseconds(250);
+    DispatcherTimer? statusTimer;long statusShownAt;
     void UpdateStatus()
+    {
+        if(Status is null)return;
+        if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(UpdateStatus));return;}
+        long now=Environment.TickCount64;
+        if(now-statusShownAt>=(long)StatusInterval.TotalMilliseconds&&statusTimer?.IsEnabled!=true){statusShownAt=now;UpdateStatusNow();return;}
+        if(statusTimer is null){statusTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=StatusInterval};statusTimer.Tick+=(_,_)=>{statusTimer.Stop();statusShownAt=Environment.TickCount64;if(!exiting)UpdateStatusNow();};}
+        if(!statusTimer.IsEnabled)statusTimer.Start();
+    }
+    void UpdateStatusNow()
     {
         if(Status is null)return;UpdateProgressChip();
         Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Show()+"\n"+NtfsRuntimeSummary();

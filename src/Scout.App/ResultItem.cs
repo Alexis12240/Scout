@@ -22,9 +22,25 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     public string Glyph { get; }
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     ImageSource? icon;
-    public ImageSource? Icon => icon;
+    bool iconWanted,iconRequested;
+    /// <summary>Icons load when a row is first bound, so a publication of ~100 rows only
+    /// pays for the virtualized rows on screen. The load is posted at Background
+    /// priority so a cached icon never notifies inside the binding that asked for it.</summary>
+    public ImageSource? Icon
+    {
+        get
+        {
+            if(iconWanted&&!iconRequested)
+            {
+                iconRequested=true;
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(new Action(LoadIcon),System.Windows.Threading.DispatcherPriority.Background);
+            }
+            return icon;
+        }
+    }
     public Visibility FallbackVisibility=>icon is null ? Visibility.Visible : Visibility.Collapsed;
-    internal void RefreshIcon()=>LoadIcon();
+    /// <summary>Reloads an icon already shown; rows never bound load on first display.</summary>
+    internal void RefreshIcon(){if(iconRequested)LoadIcon();}
     async void LoadIcon()
     {
         try { var custom=OverridePath?.Invoke(Hit.Path);icon=custom is not null?FileIcons.Custom(custom):null;if(icon is null)icon=await FileIcons.GetAsync(Hit.Path); }
@@ -58,6 +74,6 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         Glyph=command?.Glyph ?? (hit.Kind==HitKinds.Folder ? "\uE8B7" : hit.Kind==HitKinds.File ? "\uE8A5" : hit.Kind==HitKinds.Web ? "\uE774" : "\uE71D");
         if(hit.Kind==HitKinds.App)IsRunning=Running?.Invoke(hit.Path)==true;
         if(command is not null&&QuickToggles.ShowsState(command.Id))LoadState(command.Id);
-        if(hit.Kind==HitKinds.App || hit.Kind==HitKinds.File || hit.Kind==HitKinds.Folder)LoadIcon();
+        iconWanted=hit.Kind==HitKinds.App || hit.Kind==HitKinds.File || hit.Kind==HitKinds.Folder;
     }
 }
