@@ -89,45 +89,62 @@ public static class DerivedRetention
         using var db = OpenReadWrite(fullPath, foreignKeys: true);
         int pruned = 0;
         HashSet<string> existingTables;
-        using (var tx = db.BeginTransaction())
+        // Retention is idle upkeep: when a foreground writer (work graph, semantic jobs,
+        // extraction) holds the database past the busy timeout, this pass yields and the
+        // next idle turn retries. Each step is its own transaction, so nothing is half-done.
+        try
         {
-            existingTables = ReadTables(db, tx);
-            if (existingTables.Contains("semantic_job"))
+            using (var tx = db.BeginTransaction())
             {
-                pruned += SemanticJobStore.PruneTerminalJobsCore(db, tx, cutoffMs, maxBatch, token);
+                existingTables = ReadTables(db, tx);
+                if (existingTables.Contains("semantic_job"))
+                {
+                    pruned += SemanticJobStore.PruneTerminalJobsCore(db, tx, cutoffMs, maxBatch, token);
+                }
+                if (existingTables.Contains("work_node"))
+                {
+                    pruned += DurableWorkGraph.CompactTerminalWorkCore(db, tx, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
+                }
+                if (existingTables.Contains("catalog_integrity_history") || existingTables.Contains("catalog_body_history"))
+                {
+                    pruned += IndexStore.PruneIntegrityHistoryCore(
+                        db,
+                        tx,
+                        IndexStore.DefaultIntegrityHistoryMaxRows,
+                        IndexStore.DefaultIntegrityHistoryMaxBodyBytes,
+                        maxBatch,
+                        token);
+                }
+                if (existingTables.Contains("catalog_location") && existingTables.Contains("catalog_revision"))
+                {
+                    pruned += FileCatalog.PruneMissingRevisions(db, tx, cutoffTicks, maxBatch, token).TotalDeleted;
+                }
+                if (existingTables.Contains("semantic_pending_input") && existingTables.Contains("semantic_pending"))
+                {
+                    pruned += DeleteOrphanPendingInputs(db, tx, maxBatch);
+                }
+                token.ThrowIfCancellationRequested();
+                tx.Commit();
             }
-            if (existingTables.Contains("work_node"))
-            {
-                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, tx, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
-            }
-            if (existingTables.Contains("catalog_integrity_history") || existingTables.Contains("catalog_body_history"))
-            {
-                pruned += IndexStore.PruneIntegrityHistoryCore(
-                    db,
-                    tx,
-                    IndexStore.DefaultIntegrityHistoryMaxRows,
-                    IndexStore.DefaultIntegrityHistoryMaxBodyBytes,
-                    maxBatch,
-                    token);
-            }
-            if (existingTables.Contains("catalog_location") && existingTables.Contains("catalog_revision"))
-            {
-                pruned += FileCatalog.PruneMissingRevisions(db, tx, cutoffTicks, maxBatch, token).TotalDeleted;
-            }
-            if (existingTables.Contains("semantic_pending_input") && existingTables.Contains("semantic_pending"))
-            {
-                pruned += DeleteOrphanPendingInputs(db, tx, maxBatch);
-            }
-            token.ThrowIfCancellationRequested();
-            tx.Commit();
         }
-        if (existingTables.Contains("catalog_metadata_changes") && existingTables.Contains("catalog_metadata_generation"))
+        catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
         {
-            pruned += MetadataChangeLog.Compact(db, catalogue: true, retainRevisions: MetadataChangeLog.Capacity, maxBatch: maxBatch);
+            return 0;
         }
-        if (existingTables.Contains("semantic_maintenance_changes") && existingTables.Contains("semantic_maintenance_generation"))
+        try
         {
-            pruned += MetadataChangeLog.Compact(db, catalogue: false, retainRevisions: MetadataChangeLog.Capacity, maxBatch: maxBatch);
+            if (existingTables.Contains("catalog_metadata_changes") && existingTables.Contains("catalog_metadata_generation"))
+            {
+                pruned += MetadataChangeLog.Compact(db, catalogue: true, retainRevisions: MetadataChangeLog.Capacity, maxBatch: maxBatch);
+            }
+            if (existingTables.Contains("semantic_maintenance_changes") && existingTables.Contains("semantic_maintenance_generation"))
+            {
+                pruned += MetadataChangeLog.Compact(db, catalogue: false, retainRevisions: MetadataChangeLog.Capacity, maxBatch: maxBatch);
+            }
+        }
+        catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
+        {
+            // The change-log trim yields the same way; rows already committed above stay pruned.
         }
         return pruned;
     }

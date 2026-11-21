@@ -101,3 +101,43 @@ if (store.Search([1, 0], "profile", 2, null, default).Count != 1
     throw new Exception("Active semantic search or shared cache degraded after CompactDatabase");
 }
 Console.WriteLine("PASS CompactDatabase prunes orphan artifacts, truncates WAL, and preserves active semantic docs, chunks, cache, and legacy tables");
+
+// A foreground writer holding the database past the busy timeout makes idle retention
+// yield (0 rows, no exception) instead of failing with SQLITE_BUSY; it resumes afterwards.
+{
+    string busyPath = Path.Combine(directory, "busy-work-graph.sqlite");
+    var busyGraph = new DurableWorkGraph(busyPath);
+    using (var writer = new SqliteConnection($"Data Source={busyPath};Pooling=False"))
+    {
+        writer.Open();
+        using (var stamp = writer.CreateCommand())
+        {
+            stamp.CommandText = "CREATE TABLE IF NOT EXISTS busy_probe(x INTEGER)";
+            stamp.ExecuteNonQuery();
+        }
+        using var hold = writer.BeginTransaction();
+        using (var write = writer.CreateCommand())
+        {
+            write.Transaction = hold;
+            write.CommandText = "INSERT INTO busy_probe VALUES(1)";
+            write.ExecuteNonQuery();
+        }
+        DatabaseCompactionResult yielded;
+        try
+        {
+            yielded = DerivedRetention.CompactDatabase(busyPath, TimeSpan.Zero, walThresholdBytes: 0, truncateWal: false);
+        }
+        catch (SqliteException error)
+        {
+            throw new Exception("Idle retention failed instead of yielding to a busy writer: " + error.Message);
+        }
+        if (yielded.PrunedRows != 0)
+        {
+            throw new Exception("Idle retention reported pruning while the writer held the lock");
+        }
+        hold.Rollback();
+    }
+    SqliteConnection.ClearAllPools();
+    DerivedRetention.CompactDatabase(busyPath, TimeSpan.Zero, walThresholdBytes: 0);
+    Console.WriteLine("PASS idle retention yields to a busy foreground writer instead of failing with SQLITE_BUSY, then resumes");
+}
