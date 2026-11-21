@@ -397,7 +397,8 @@ public sealed partial class IndexStore
         int changeLogRetainRevisions = MetadataChangeLog.Capacity,
         long walThresholdBytes = 8L * 1024 * 1024,
         int maxVacuumPages = 512,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        bool truncateWal = true)
     {
         if (readOnly)
         {
@@ -446,7 +447,8 @@ public sealed partial class IndexStore
             maxVacuumPages,
             allowFullVacuum: false,
             forceCheckpoint: pruned > 0,
-            token);
+            token,
+            truncate: truncateWal);
         long dbBytesAfter = File.Exists(path) ? new FileInfo(path).Length : 0;
         return new(
             pruned,

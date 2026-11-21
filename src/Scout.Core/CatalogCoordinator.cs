@@ -499,14 +499,19 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         }
         public async Task<bool> ContinueContentHashAsync(CancellationToken token)
             => await store.ContinueContentHashAsync(token).ConfigureAwait(false) is {BytesRead:>0};
+        internal static readonly TimeSpan BackgroundMissingRevisionAge = TimeSpan.FromDays(30);
         public async Task<bool> ContinueStorageCompactionAsync(CancellationToken token)
         {
+            // Background pass: a missing file keeps its identity trail for 30 days so a
+            // later move is still recognized without re-processing, and checkpoints are
+            // PASSIVE so readers and writers (semantic, extraction) are never stalled.
             var catalogResult = await store.CompactCatalogAsync(
-                TimeSpan.FromDays(7),
+                BackgroundMissingRevisionAge,
                 256,
                 4096,
                 128L * 1024 * 1024,
-                token: token).ConfigureAwait(false);
+                token: token,
+                truncateWal: false).ConfigureAwait(false);
             string sidecarDirectory = Path.GetDirectoryName(store.WorkGraphPath)!;
             string[] candidates =
             [
@@ -528,7 +533,8 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     256,
                     8L * 1024 * 1024,
                     128,
-                    token: token);
+                    token: token,
+                    truncateWal: false);
             return DidCompact(catalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));
         }
 

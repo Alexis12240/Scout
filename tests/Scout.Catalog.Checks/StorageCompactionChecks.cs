@@ -101,12 +101,26 @@ static class StorageCompactionChecks
 
             await using var catalog = new CatalogCoordinator(store);
             await catalog.ConfigureAccessAsync([root], []);
-            bool compacted = await catalog.ContinueStorageCompactionAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            check(compacted, "CatalogCoordinator.ContinueStorageCompactionAsync compacts stale sidecar rows and WAL");
-
-            long WalSize(string dbPath) => File.Exists(dbPath + "-wal") ? new FileInfo(dbPath + "-wal").Length : 0;
-            check(WalSize(workGraphPath) == 0 && WalSize(jobsPath) == 0,
-                "ContinueStorageCompactionAsync truncates sidecar WAL files");
+            // A reader holds a snapshot of the work graph, as the semantic pass does. The
+            // background pass checkpoints PASSIVE, so it must not wait on that reader (a
+            // TRUNCATE checkpoint held the writer lock for the full 10 s busy timeout).
+            bool compacted;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using (var reader = new SqliteConnection("Data Source=" + workGraphPath + ";Mode=ReadOnly"))
+            {
+                reader.Open();
+                using var readTx = reader.BeginTransaction(deferred: true);
+                using var readCmd = reader.CreateCommand();
+                readCmd.Transaction = readTx;
+                readCmd.CommandText = "SELECT count(*) FROM work_node";
+                readCmd.ExecuteScalar();
+                compacted = await catalog.ContinueStorageCompactionAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                readTx.Commit();
+            }
+            watch.Stop();
+            check(compacted, "CatalogCoordinator.ContinueStorageCompactionAsync compacts stale sidecar rows");
+            check(watch.Elapsed < TimeSpan.FromSeconds(5),
+                $"background compaction checkpoints passively and never waits on an open reader ({watch.ElapsedMilliseconds} ms)");
 
             using (var db = new SqliteConnection("Data Source=" + workGraphPath))
             {
@@ -143,7 +157,7 @@ static class StorageCompactionChecks
                 "ContinueStorageCompactionAsync preserves catalog files and active semantic documents/chunks");
 
             bool secondRun = await catalog.ContinueStorageCompactionAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            check(!secondRun, "ContinueStorageCompactionAsync returns false when no rows remain to prune or WAL to truncate");
+            check(!secondRun, "ContinueStorageCompactionAsync returns false when no rows remain to prune");
         }
         finally
         {

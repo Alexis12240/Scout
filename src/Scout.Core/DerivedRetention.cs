@@ -141,7 +141,8 @@ public static class DerivedRetention
         long walThresholdBytes = 4L * 1024 * 1024,
         int maxVacuumPages = 512,
         bool allowFullVacuum = false,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        bool truncateWal = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(database);
         var age = retentionAge ?? DefaultRetentionAge;
@@ -168,7 +169,8 @@ public static class DerivedRetention
             maxVacuumPages,
             allowFullVacuum,
             forceCheckpoint: pruned > 0,
-            token);
+            token,
+            truncate: truncateWal);
         long dbBytesAfter = File.Exists(fullPath) ? new FileInfo(fullPath).Length : 0;
         return new(
             pruned,
@@ -189,7 +191,8 @@ public static class DerivedRetention
         long walThresholdBytes = 4L * 1024 * 1024,
         int maxVacuumPages = 512,
         bool allowFullVacuum = false,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        bool truncateWal = true)
     {
         ArgumentNullException.ThrowIfNull(databases);
         var results = new Dictionary<string, DatabaseCompactionResult>(StringComparer.OrdinalIgnoreCase);
@@ -212,7 +215,8 @@ public static class DerivedRetention
                 walThresholdBytes,
                 maxVacuumPages,
                 allowFullVacuum,
-                token);
+                token,
+                truncateWal);
         }
         return results;
     }
