@@ -71,6 +71,13 @@ internal static class UiChecks
                 double looked=0,hop=0;var eyes=(TranslateTransform)window.FindName("PoseEyes");var body=(TranslateTransform)window.FindName("PoseBob");
                 for(int i=0;i<60;i++){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));System.Threading.Thread.Sleep(15);looked=Math.Max(looked,eyes.X);hop=Math.Max(hop,Math.Abs(body.Y));}
                 Check(looked>=3&&hop==0,"the installer mascot shares the approved reactions: a finished install glances at the result without a body hop");
+                // One owner per gesture: the older installer motion only blinks, so a choice,
+                // Continue, progress or finish never plays twice on top of the shared model.
+                var motion=typeof(InstallerController).GetField("motion",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(controller)!;
+                void Call(string name,params object[] args)=>motion.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(motion,args.Length==0?null:args);
+                Call("AttendChoice");Call("CedeElPaso");Call("SetSearching",true);Call("InstallProgress",30);Call("InstallProgress",95);Call("Found");Call("SetSearching",false);
+                var legacy=new System.Windows.Media.Animation.Animatable[]{(System.Windows.Media.Animation.Animatable)window.FindName("EyeGaze"),(System.Windows.Media.Animation.Animatable)window.FindName("BodyMove"),(System.Windows.Media.Animation.Animatable)window.FindName("BodyRotation")};
+                Check(legacy.All(t=>!t.HasAnimatedProperties),"the installer's older motion no longer moves gaze, body or tilt on top of the shared reactions");
             }
             foreach(string name in new[]{"ConfigBack","ConfigInstall"})
             {

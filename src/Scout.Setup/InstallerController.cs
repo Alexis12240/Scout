@@ -50,7 +50,7 @@ internal sealed class InstallerController:IDisposable
     {
         window = win;
         options = arguments;
-        motion = new(Get<ScaleTransform>("EyeBlink"), Get<TranslateTransform>("EyeGaze"), Get<RotateTransform>("BodyRotation"), Get<TranslateTransform>("BodyMove"));
+        motion = new(Get<ScaleTransform>("EyeBlink"), Get<TranslateTransform>("EyeGaze"), Get<RotateTransform>("BodyRotation"), Get<TranslateTransform>("BodyMove"), blinkOnly: true);
         pose = new(window, Get<Canvas>("MascotRig"), Get<ScaleTransform>("PoseScale"), Get<RotateTransform>("PoseTilt"), Get<TranslateTransform>("PoseBob"), Get<ScaleTransform>("PoseEyeHeight"), Get<TranslateTransform>("PoseEyes"));
         english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
         Get<TextBox>("InstallPathText").Text = options.Destination;
@@ -210,7 +210,7 @@ internal sealed class InstallerController:IDisposable
     void Click(string name,Action action)=>Get<Button>(name).Click+=(_,_)=>action();
     void Wire()
     {
-        Click("WelcomeContinue",()=>{motion.CedeElPaso();Show(ViewState.Config,true);});
+        Click("WelcomeContinue",()=>{pose.Launch();Show(ViewState.Config,true);});
         Click("WelcomeCancel",()=>window.Close());Click("ConfigBack",()=>Show(ViewState.Welcome,true));
         Click("ConfigInstall",()=>operation=InstallAsync());Click("ProgressCancel",()=>CancelOperation());
         Click("CanceledRestart",()=>{SetLanguage();Show(ViewState.Config,true);});
@@ -249,7 +249,6 @@ internal sealed class InstallerController:IDisposable
                 if (!applyingInitialPreferences)
                 {
                     colorChosenByUser = true;
-                    motion.AttendChoice();
                     pose.Selection();
                 }
             };
@@ -542,7 +541,7 @@ internal sealed class InstallerController:IDisposable
                 fade.FillBehavior = FillBehavior.Stop;
                 panel.BeginAnimation(UIElement.OpacityProperty, fade);
             }
-            if (page == ViewState.Finish) { motion.Found(); SetFinishDescription(); }
+            if (page == ViewState.Finish) SetFinishDescription();
         }
 
 

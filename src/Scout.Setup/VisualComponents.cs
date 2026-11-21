@@ -329,13 +329,18 @@ namespace Scout.Setup
         private int installStage = -1;
         private int explorationIndex;
 
-        internal MascotMotion(ScaleTransform b, TranslateTransform e, RotateTransform r, TranslateTransform t)
+        // In the installer the shared MascotReaction (MascotPoseLayer) owns gaze, tilt,
+        // body shift and exploration, as in the app; this class then only blinks.
+        // Running both made every gesture fire twice and add up.
+        private readonly bool blinkOnly;
+
+        internal MascotMotion(ScaleTransform b, TranslateTransform e, RotateTransform r, TranslateTransform t, bool blinkOnly = false)
         {
-            blink = b; eyes = e; bodyRot = r; bodyMove = t;
+            blink = b; eyes = e; bodyRot = r; bodyMove = t; this.blinkOnly = blinkOnly;
             blink.ScaleY = 1;
             idle = new DispatcherTimer();
             exploration = new DispatcherTimer();
-            idle.Tick += delegate { if (!disposed) { Blink(); if (!searching && random.NextDouble() < .42) IdleGlance(); }
+            idle.Tick += delegate { if (!disposed) { Blink(); if (!blinkOnly && !searching && random.NextDouble() < .42) IdleGlance(); }
                 idle.Interval = TimeSpan.FromMilliseconds(random.Next(2400, 5201)); };
             exploration.Interval = TimeSpan.FromMilliseconds(1570);
             exploration.Tick += delegate { if (searching) SemanticExplore(); };
@@ -354,23 +359,23 @@ namespace Scout.Setup
             searching = yes;
             exploration.Stop();
             installStage = -1;
-            if (!yes) ResetGaze();
+            if (!yes && !blinkOnly) ResetGaze();
         }
 
         // Los gestos siguen el trabajo visible: la fase cambia solo al cruzar
         // un umbral, y la exploración mantiene un ciclo natural entre fases.
         internal void InstallProgress(int percent)
         {
-            if (!searching || disposed) return;
+            if (blinkOnly || !searching || disposed) return;
             int phase = percent < 22 ? 0 : percent < 74 ? 1 : percent < 92 ? 2 : 3;
             if (phase == installStage) return;
             installStage = phase;
 
+            // Rigid body: only rotation, horizontal shift and gaze (approved blocks).
             if (phase == 0) // Preparación: observa la zona de progreso.
             {
                 Blink();
                 Gaze(8, 3, 280, 950);
-                Motion(bodyMove, TranslateTransform.YProperty, 160, -4, 500, 0);
             }
             else if (phase == 1) // Copia: exploración expresiva sostenida.
             {
@@ -389,7 +394,6 @@ namespace Scout.Setup
             {
                 exploration.Stop();
                 Gaze(0, 5, 250, 570);
-                Motion(bodyMove, TranslateTransform.YProperty, 150, -6, 500, 0);
             }
         }
 
@@ -420,7 +424,7 @@ namespace Scout.Setup
             Motion(eyes, TranslateTransform.XProperty, reach, x, recover, 0);
             Motion(eyes, TranslateTransform.YProperty, reach, y, recover, 0);
         }
-        internal void LookAtControls() { if (!searching) Gaze(10, 5, 310, 620); }
+        internal void LookAtControls() { if (!blinkOnly && !searching) Gaze(10, 5, 310, 620); }
         private void IdleGlance()
         {
             double[][] poses = { new[] { -7.5, -3.0 }, new[] { 6.0, -4.0 },
@@ -430,7 +434,7 @@ namespace Scout.Setup
         }
         internal void AttendChoice()
         {
-            if (searching) return;
+            if (blinkOnly || searching) return;
             // Selección: 105 ms anticipación ocular; 235–440 ms atención, 680 ms retorno.
             Motion(eyes, TranslateTransform.XProperty, 105, 11, 440, 11, 680, 0);
             Motion(eyes, TranslateTransform.YProperty, 105, 5, 440, 5, 680, 0);
@@ -438,7 +442,7 @@ namespace Scout.Setup
         }
         internal void CedeElPaso()
         {
-            if (searching) return;
+            if (blinkOnly || searching) return;
             // Bloque 1 aprobado: B / ritmo natural (720 ms, 108/368/575 ms).
             Motion(eyes, TranslateTransform.XProperty, 108, 10, 575, 10, 720, 0);
             Motion(eyes, TranslateTransform.YProperty, 108, 3, 575, 3, 720, 0);
@@ -471,9 +475,9 @@ namespace Scout.Setup
         }
         internal void Found()
         {
+            if (blinkOnly) return;
             ResetGaze();
             Blink();
-            Motion(bodyMove, TranslateTransform.YProperty, 190, -5, 480, 0);
             Motion(bodyRot, RotateTransform.AngleProperty, 180, 1.4, 480, 0);
         }
         public void Dispose() { if (disposed) return; disposed = true; idle.Stop(); exploration.Stop(); }
