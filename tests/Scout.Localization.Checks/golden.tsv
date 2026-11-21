@@ -449,6 +449,8 @@ K	Command.win:about.Title	es-MX	Acerca de este equipo
 K	Command.win:about.Title	en-US	About this PC
 K	Command.win:accounts.Title	es-MX	Tu cuenta
 K	Command.win:accounts.Title	en-US	Your account
+K	Command.win:airplane.Title	es-MX	Modo avión
+K	Command.win:airplane.Title	en-US	Airplane mode
 K	Command.win:apps.Title	es-MX	Aplicaciones instaladas
 K	Command.win:apps.Title	en-US	Installed apps
 K	Command.win:background.Title	es-MX	Fondo de escritorio
@@ -477,6 +479,8 @@ K	Command.win:display-scale.Title	es-MX	Escala de pantalla
 K	Command.win:display-scale.Title	en-US	Display scaling
 K	Command.win:display.Title	es-MX	Pantalla, escala y resolución
 K	Command.win:display.Title	en-US	Display, scaling, and resolution
+K	Command.win:energysaver.Title	es-MX	Ahorro de energía
+K	Command.win:energysaver.Title	en-US	Energy saver
 K	Command.win:ethernet.Title	es-MX	Ethernet
 K	Command.win:ethernet.Title	en-US	Ethernet
 K	Command.win:fonts.Title	es-MX	Fuentes y tipografías
@@ -4883,6 +4887,13 @@ C	win:accounts	Category	en-US	Windows · Accounts
 C	win:accounts	Detail	es-MX	Abrir Configuración de Windows > Cuentas > Tu cuenta.
 C	win:accounts	Detail	en-US	Open Windows Settings > Accounts > Your account.
 C	win:accounts	Aliases	*	account cuenta usuario windows settings configuracion de windows ajustes de windows cuenta cuentas usuario account accounts user compte comptes utilisateur konto konten benutzer conta contas usuario account utente Your account
+C	win:airplane	Title	es-MX	Modo avión
+C	win:airplane	Title	en-US	Airplane mode
+C	win:airplane	Category	es-MX	Windows · Red
+C	win:airplane	Category	en-US	Windows · Network
+C	win:airplane	Detail	es-MX	Abrir Configuración de Windows > Red > Modo avión.
+C	win:airplane	Detail	en-US	Open Windows Settings > Network > Airplane mode.
+C	win:airplane	Aliases	*	modo avion airplane flight mode vuelo windows settings configuracion de windows ajustes de windows modo avion vuelo airplane flight mode mode avion flugzeugmodus modo aviao modalita aereo Airplane mode
 C	win:apps	Title	es-MX	Aplicaciones instaladas
 C	win:apps	Title	en-US	Installed apps
 C	win:apps	Category	es-MX	Windows · Aplicaciones
@@ -4917,7 +4928,7 @@ C	win:captions	Category	es-MX	Windows · Accesibilidad
 C	win:captions	Category	en-US	Windows · Accessibility
 C	win:captions	Detail	es-MX	Abrir Configuración de Windows > Accesibilidad > Subtítulos.
 C	win:captions	Detail	en-US	Open Windows Settings > Accessibility > Captions.
-C	win:captions	Aliases	*	captions subtitles subtitulos windows settings configuracion de windows ajustes de windows  Captions
+C	win:captions	Aliases	*	captions subtitles subtitulos en vivo live windows settings configuracion de windows ajustes de windows subtitulos en vivo live captions subtitles sous titres untertitel legendas sottotitoli Captions
 C	win:clipboard	Title	es-MX	Configuración del portapapeles
 C	win:clipboard	Title	en-US	Clipboard settings
 C	win:clipboard	Category	es-MX	Windows · Sistema
@@ -4981,6 +4992,13 @@ C	win:display-scale	Category	en-US	Windows · System
 C	win:display-scale	Detail	es-MX	Abrir Configuración de Windows > Sistema > Escala de pantalla.
 C	win:display-scale	Detail	en-US	Open Windows Settings > System > Display scaling.
 C	win:display-scale	Aliases	*	escala pantalla display scale scaling mise echelle skalierung ridimensionamento windows settings configuracion de windows ajustes de windows  Display scaling
+C	win:energysaver	Title	es-MX	Ahorro de energía
+C	win:energysaver	Title	en-US	Energy saver
+C	win:energysaver	Category	es-MX	Windows · Sistema
+C	win:energysaver	Category	en-US	Windows · System
+C	win:energysaver	Detail	es-MX	Abrir Configuración de Windows > Sistema > Ahorro de energía.
+C	win:energysaver	Detail	en-US	Open Windows Settings > System > Energy saver.
+C	win:energysaver	Aliases	*	ahorro de energia bateria modo ahorrador energy battery saver windows settings configuracion de windows ajustes de windows ahorro de energia bateria energy battery saver economiseur energie batterie energiesparmodus akku economia de energia bateria risparmio energetico batteria Energy saver
 C	win:ethernet	Title	es-MX	Ethernet
 C	win:ethernet	Title	en-US	Ethernet
 C	win:ethernet	Category	es-MX	Windows · Red

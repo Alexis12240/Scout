@@ -144,6 +144,19 @@ static class CompactionChecks
                 long afterSnapshotCount = Convert.ToInt64(readCmd.ExecuteScalar());
                 check(snapshotCount == afterSnapshotCount && underReader.WalBytesAfter >= 0,
                     "DurableWorkGraph WAL checkpoint does not fail or corrupt under concurrent readers");
+
+                // The periodic background pass must not hold the writer lock waiting for this
+                // reader: that stalled every other writer and surfaced as "database is locked".
+                string busyTarget = graph.Enqueue("passive-src", "unit");
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var passive = graph.CompactTerminalWork(minAge: TimeSpan.FromDays(7), maxNodes: 64, walCheckpointThresholdBytes: 0, truncateWal: false);
+                watch.Stop();
+                var writer = new DurableWorkGraph(path, time);
+                var writeWatch = System.Diagnostics.Stopwatch.StartNew();
+                writer.Complete(writer.ClaimScheduled(busyTarget, budget)!, "passive-done", () => true);
+                writeWatch.Stop();
+                check(watch.ElapsedMilliseconds < 2000 && !passive.WalTruncated && writeWatch.ElapsedMilliseconds < 2000,
+                    $"periodic WAL upkeep is passive under a reader and never blocks writers ({watch.ElapsedMilliseconds} ms, write {writeWatch.ElapsedMilliseconds} ms)");
                 readTx.Commit();
             }
 

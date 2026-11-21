@@ -237,7 +237,8 @@ public static class DerivedRetention
         int maxVacuumPages,
         bool allowFullVacuum,
         bool forceCheckpoint,
-        CancellationToken token)
+        CancellationToken token,
+        bool truncate = true)
     {
         token.ThrowIfCancellationRequested();
         string walPath = databasePath + "-wal";
@@ -284,13 +285,17 @@ public static class DerivedRetention
             try
             {
                 using var checkpointCmd = db.CreateCommand();
-                checkpointCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                // TRUNCATE holds the writer lock while it waits for readers, up to the
+                // connection timeout, so every other writer of this database stalls and may
+                // fail with "database is locked". Background passes use PASSIVE instead: it
+                // copies what it can without blocking anyone and never resets the file.
+                checkpointCmd.CommandText = truncate ? "PRAGMA wal_checkpoint(TRUNCATE);" : "PRAGMA wal_checkpoint(PASSIVE);";
                 using var rows = checkpointCmd.ExecuteReader();
                 if (rows.Read())
                 {
                     int busy = rows.GetInt32(0);
                     checkpointed = true;
-                    truncated = busy == 0;
+                    truncated = truncate && busy == 0;
                 }
             }
             catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))

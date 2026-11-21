@@ -20,6 +20,8 @@ public static class SettingsCatalog
         new("sound-output",UiStrings.CommandWinSoundOutputTitle,CommandCategories.System,"sound","altavoz salida audio output speaker sortie ausgabe saida uscita"),
         new("notifications",UiStrings.CommandWinNotificationsTitle,CommandCategories.System,"notifications","notifications alertas"),
         new("power",UiStrings.CommandWinPowerTitle,CommandCategories.System,"powersleep","power sleep bateria suspension"),
+        // Windows 11 calls it Energy saver (Battery saver before 24H2); this URI opens either page.
+        new("energysaver",UiStrings.CommandWinEnergySaverTitle,CommandCategories.System,"batterysaver","ahorro de energia bateria modo ahorrador energy battery saver"),
         new("storage",UiStrings.CommandWinStorageTitle,CommandCategories.System,"storagesense","storage disco espacio limpieza"),
         new("multitasking",UiStrings.CommandWinMultitaskingTitle,CommandCategories.System,"multitasking","snap multitasking ventanas escritorios"),
         new("about",UiStrings.CommandWinAboutTitle,CommandCategories.System,"about","about especificaciones ram procesador version windows"),
@@ -29,6 +31,7 @@ public static class SettingsCatalog
         new("wifi",UiStrings.CommandWinWifiTitle,CommandCategories.Network,"network-wifi","wifi wireless inalambrica"),
         new("wifi-random",UiStrings.CommandWinWifiRandomTitle,CommandCategories.Network,"network-wifi","mac aleatoria wifi random hardware addresses adresses aleatoires zufallige enderecos aleatorios indirizzi casuali"),
         new("ethernet",UiStrings.CommandWinEthernetTitle,CommandCategories.Network,"network-ethernet","ethernet cable lan"),
+        new("airplane",UiStrings.CommandWinAirplaneTitle,CommandCategories.Network,"network-airplanemode","modo avion airplane flight mode vuelo"),
         new("vpn",UiStrings.CommandWinVpnTitle,CommandCategories.Network,"network-vpn","vpn"),
         new("proxy",UiStrings.CommandWinProxyTitle,CommandCategories.Network,"network-proxy","proxy"),
         new("hotspot",UiStrings.CommandWinHotspotTitle,CommandCategories.Network,"network-mobilehotspot","hotspot compartir internet"),
@@ -55,7 +58,7 @@ public static class SettingsCatalog
         new("magnifier",UiStrings.CommandWinMagnifierTitle,CommandCategories.Accessibility,"easeofaccess-magnifier","magnifier zoom lupa"),
         new("contrast",UiStrings.CommandWinContrastTitle,CommandCategories.Accessibility,"easeofaccess-highcontrast","contrast alto contraste"),
         new("keyboard",UiStrings.CommandWinKeyboardTitle,CommandCategories.Accessibility,"easeofaccess-keyboard","keyboard teclado teclas especiales"),
-        new("captions",UiStrings.CommandWinCaptionsTitle,CommandCategories.Accessibility,"easeofaccess-closedcaptioning","captions subtitles subtitulos"),
+        new("captions",UiStrings.CommandWinCaptionsTitle,CommandCategories.Accessibility,"easeofaccess-closedcaptioning","captions subtitles subtitulos en vivo live"),
         new("gaming",UiStrings.CommandWinGamingTitle,CommandCategories.Gaming,"gaming-gamemode","gaming game mode juegos"),
         new("clipboard",UiStrings.CommandWinClipboardTitle,CommandCategories.System,"clipboard","clipboard historial portapapeles")
     ];

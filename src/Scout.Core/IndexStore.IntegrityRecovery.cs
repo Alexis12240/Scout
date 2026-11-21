@@ -265,8 +265,13 @@ public sealed partial class IndexStore
                                   AND (epoch<$e - 1
                                     OR (epoch<$e AND EXISTS(SELECT 1 FROM catalog_integrity_history WHERE path=$p AND epoch=$e AND length(body)>0)));
                                 UPDATE files SET content_epoch=content_epoch+1,body='',body_stamp=-1,body_version=0
-                                WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e;
+                                WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e
+                                  AND (body_stamp=stamp OR length(body)>0 OR EXISTS(SELECT 1 FROM catalog_extraction WHERE path=$p));
                                 """;
+                            // A file with no body and no partial extraction holds nothing a lost
+                            // write could have made stale; it is already waiting to be read.
+                            // Re-stamping it only discards the read in flight, and frequent USN
+                            // gaps then kept most of the library unread indefinitely.
                             var aiPath = archiveAndInvalidate.Parameters.Add("$p", SqliteType.Text);
                             var aiStamp = archiveAndInvalidate.Parameters.Add("$s", SqliteType.Integer);
                             var aiBytes = archiveAndInvalidate.Parameters.Add("$b", SqliteType.Integer);

@@ -1145,6 +1145,8 @@ public static partial class UiStrings
     public static readonly UiString CommandWinSoundOutputTitle=S("Command.win:sound-output.Title","Dispositivo de salida de audio","Audio output device");
     public static readonly UiString CommandWinNotificationsTitle=S("Command.win:notifications.Title","Notificaciones","Notifications");
     public static readonly UiString CommandWinPowerTitle=S("Command.win:power.Title","Energía y batería","Power and battery");
+    public static readonly UiString CommandWinEnergySaverTitle=S("Command.win:energysaver.Title","Ahorro de energía","Energy saver");
+    public static readonly UiString CommandWinAirplaneTitle=S("Command.win:airplane.Title","Modo avión","Airplane mode");
     public static readonly UiString CommandWinStorageTitle=S("Command.win:storage.Title","Almacenamiento","Storage");
     public static readonly UiString CommandWinMultitaskingTitle=S("Command.win:multitasking.Title","Multitarea y ajuste de ventanas","Multitasking and window snapping");
     public static readonly UiString CommandWinAboutTitle=S("Command.win:about.Title","Acerca de este equipo","About this PC");

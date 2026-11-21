@@ -371,7 +371,8 @@ public sealed partial class DurableWorkGraph
         int maxNodes = 512,
         long walCheckpointThresholdBytes = PeriodicWalCheckpointBytes,
         int maxVacuumPages = 256,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        bool truncateWal = true)
     {
         var age = minAge ?? TimeSpan.FromDays(7);
         if (age < TimeSpan.Zero)
@@ -397,7 +398,8 @@ public sealed partial class DurableWorkGraph
             maxVacuumPages,
             allowFullVacuum: false,
             forceCheckpoint: counts.TotalDeleted > 0,
-            token);
+            token,
+            truncate: truncateWal);
         return new(
             counts.DeletedNodes,
             counts.DeletedEdges,
@@ -424,20 +426,43 @@ public sealed partial class DurableWorkGraph
         {
             return;
         }
-        try
+        // One pass per database at a time, off the completion path: the work was already
+        // committed, so neither its latency nor a maintenance failure may reach the caller.
+        string key = Path.GetFullPath(DatabasePath);
+        lock (PeriodicPasses)
         {
-            CompactTerminalWork(
-                minAge: TimeSpan.FromDays(7),
-                maxNodes: 256,
-                walCheckpointThresholdBytes: PeriodicWalCheckpointBytes,
-                maxVacuumPages: 128,
-                token: CancellationToken.None);
+            if (!PeriodicPasses.Add(key))
+            {
+                return;
+            }
         }
-        catch (Exception error) when (IsTransientBusy(error))
+        _ = Task.Run(() =>
         {
-            // Periodic background compaction yields under writer contention.
-        }
+            try
+            {
+                CompactTerminalWork(
+                    minAge: TimeSpan.FromDays(7),
+                    maxNodes: 256,
+                    walCheckpointThresholdBytes: PeriodicWalCheckpointBytes,
+                    maxVacuumPages: 128,
+                    token: CancellationToken.None,
+                    truncateWal: false);
+            }
+            catch
+            {
+                // Background upkeep is best effort; the next pass retries.
+            }
+            finally
+            {
+                lock (PeriodicPasses)
+                {
+                    PeriodicPasses.Remove(key);
+                }
+            }
+        });
     }
+
+    static readonly HashSet<string> PeriodicPasses = new(StringComparer.OrdinalIgnoreCase);
 
     internal static WorkGraphPruneCounts CompactTerminalWorkCore(
         SqliteConnection db,

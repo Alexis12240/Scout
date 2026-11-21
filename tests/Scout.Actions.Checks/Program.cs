@@ -71,6 +71,8 @@ foreach(var (query,id) in new[]{("abrir descargas","downloads"),("open downloads
     Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id==id,$"non-win command accepts opening verb fallback: '{query}' -> '{id}'");
 Check(LauncherSelection.Commands("no abrir descargas","Todo",false,activity,uses).All(c=>c.Id!="downloads"),"negated opening verb never invokes non-win command");
 Check(ActionLanguageCatalog.Score(CommandCatalog.All.Single(c=>c.Id=="downloads"),"configurar descargas",0)==int.MinValue,"non-win command never strips configuration terms");
+foreach(var (query,id) in new[]{("ahorro de bateria","win:energysaver"),("ahorro de energía","win:energysaver"),("energy saver","win:energysaver"),("modo avion","win:airplane"),("airplane mode","win:airplane"),("subtitulos en vivo","win:captions"),("live captions","win:captions")})
+    Check(LauncherSelection.Commands(query,SearchModes.All,false,new LauncherActivity(false,false,false,false,false,false,""),new Dictionary<string,int>()).FirstOrDefault()?.Id==id,$"Windows 11 quick setting \"{query}\" finds {id} first");
 foreach (var (query, id) in new[]
 {
     ("gestor de tareas", "taskmgr"),

@@ -73,12 +73,21 @@ static class IntegrityChecks
         string root=Path.Combine(directory,"integrity-bulk");Directory.CreateDirectory(root);for(int i=0;i<130;i++)File.WriteAllText(Path.Combine(root,$"file-{i:D3}.txt"),"body");
         var observer=new Observer();string path=Path.Combine(directory,"bulk-integrity.sqlite");var store=new IndexStore(path,false,null,observer);store.ConfigureAccess([root]);await store.UpdatePathsAsync(Directory.GetFiles(root),[root]);
         var snapshot=new ChangeSnapshot(100,[],[new(root,"overflow",100){IntegrityGeneration=100}]){JournalIdentity="bulk-fixture"};
+        // An unread file has nothing a lost write could make stale: recovery leaves it
+        // alone so a read in flight is not discarded.
+        string unread=Path.Combine(directory,"integrity-unread");Directory.CreateDirectory(unread);File.WriteAllText(Path.Combine(unread,"pending.txt"),"body");
+        string unreadDb=Path.Combine(directory,"unread-integrity.sqlite");var unreadStore=new IndexStore(unreadDb,false,null,observer);unreadStore.ConfigureAccess([unread]);await unreadStore.UpdatePathsAsync(Directory.GetFiles(unread),[unread]);
+        long unreadPending=Count(unreadDb,"SELECT count(*) FROM files WHERE body_stamp!=stamp");
+        await unreadStore.PrepareGapRecoveryAsync(new ChangeSnapshot(100,[],[new(unread,"overflow",100){IntegrityGeneration=100}]){JournalIdentity="unread-fixture"},[unread]);
+        check(unreadPending==1&&Count(unreadDb,"SELECT count(*) FROM files WHERE content_epoch=0")==1&&unreadStore.IntegrityRecovery is {Invalidated:0},"integrity recovery does not re-stamp a file that has not been read yet");
+        // The audit below concerns files whose contents were already read.
+        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="UPDATE files SET body='body',body_stamp=stamp; INSERT INTO catalog_source_revision SELECT path,stamp-1,bytes,content_epoch,'older-revision' FROM files";c.ExecuteNonQuery();}
         using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="CREATE TRIGGER fail_audit BEFORE UPDATE OF content_epoch ON files WHEN NEW.path LIKE '%file-001.txt' BEGIN SELECT RAISE(ABORT,'fixture integrity failure'); END;";c.ExecuteNonQuery();}
         bool failed=false;try{await store.PrepareGapRecoveryAsync(snapshot,[root]);}catch(SqliteException){failed=true;}
         check(failed&&Count(path,"SELECT count(*) FROM files WHERE content_epoch<>0")==0&&Count(path,"SELECT count(*) FROM catalog_integrity_history")==0&&Count(path,"SELECT count(*) FROM catalog_integrity_recovery")==0,"failed recovery transaction rolls back epochs history and cursor together");
         check(observer.Calls==0,"missing saved revision markers require no file observation even in a failed transaction");
         check(store.IntegrityRecovery is {Active:false,Invalidated:0,Pages:0},"failed recovery never reports rolled-back mutations as confirmed progress");
-        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="DROP TRIGGER fail_audit; INSERT INTO catalog_source_revision SELECT path,stamp,bytes,content_epoch,'saved-revision' FROM files";c.ExecuteNonQuery();}observer.Calls=0;
+        using(var db=new SqliteConnection("Data Source="+path)){db.Open();using var c=db.CreateCommand();c.CommandText="DROP TRIGGER fail_audit; INSERT OR REPLACE INTO catalog_source_revision SELECT path,stamp,bytes,content_epoch,'saved-revision' FROM files";c.ExecuteNonQuery();}observer.Calls=0;
         using var cancel=new CancellationTokenSource();observer.OnObserve=()=>{if(observer.Calls==129)cancel.Cancel();};bool stopped=false;
         try{await store.PrepareGapRecoveryAsync(snapshot,[root],cancel.Token);}catch(OperationCanceledException){stopped=true;}
         check(stopped&&Count(path,"SELECT count(*) FROM files WHERE content_epoch=1")==128&&Count(path,"SELECT count(*) FROM files WHERE content_epoch=0")==2,"cancelled audit commits only its first 128-entry quantum and retains the exact durable cursor");
