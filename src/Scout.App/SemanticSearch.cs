@@ -79,16 +79,20 @@ public partial class MainWindow
         // the caches were cleared for this period of disuse, there is nothing to do
         // until the next semantic use moves semanticLastUse.
         bool modelHeld=modelSessions is not null&&(modelSessions.Snapshot is var model&&(model.Loaded||model.Retiring||model.Waiting>0));
-        if(!modelHeld&&idleCachesClearedFor==semanticLastUse)return;
+        // A background view refresh reads the same resident snapshots without the model:
+        // it restarts the cache idle window (not the model's) and blocks release while it runs.
+        var cacheUse=backgroundSearchLastUse>semanticLastUse?backgroundSearchLastUse:semanticLastUse;
+        if(!modelHeld&&idleCachesClearedFor==cacheUse)return;
         if(modelHeld&&modelSessions is not null)
         {
             if(semanticWorker is {} current)lastWorkerReport=current.DeviceDescription+"\n"+current.Telemetry;
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy),session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
-        if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&!checkingSemanticProfile&&idle>TimeSpan.FromMinutes(5))
+        if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
+            &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>TimeSpan.FromMinutes(5))
         {
-            clearingIdleSearchCaches=true;var clearedFor=semanticLastUse;
+            clearingIdleSearchCaches=true;var clearedFor=cacheUse;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
@@ -141,6 +145,23 @@ public partial class MainWindow
             SemanticUi(()=>semanticLastUse=DateTime.UtcNow);
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
+    readonly Dictionary<string,Task<SemanticStore>> legacySearchStoreOpening=new(StringComparer.Ordinal);
+    int backgroundSearchReads;
+    DateTime backgroundSearchLastUse=DateTime.MinValue;
+    /// <summary>One resident previous-runtime store per path, shared by the visible query
+    /// and background view refreshes (both on the WPF thread). Concurrent first uses
+    /// await the same open instead of each building its own 384 MiB snapshot.</summary>
+    Task<SemanticStore> LegacySearchStoreAsync(string path,CancellationToken token)
+    {
+        if(legacySearchStores.TryGetValue(path,out var open))return Task.FromResult(open);
+        if(!legacySearchStoreOpening.TryGetValue(path,out var opening))legacySearchStoreOpening[path]=opening=OpenAndRegister(path);
+        return opening.WaitAsync(token);
+        async Task<SemanticStore> OpenAndRegister(string target)
+        {
+            try{var opened=await Task.Run(()=>OpenLegacySearchStore(target));legacySearchStores[target]=opened;return opened;}
+            finally{legacySearchStoreOpening.Remove(target);}
+        }
+    }
     // The read-only index of the previous runtime still answers most meaning queries
     // (24k documents, 310k chunks on the reference profile). Without a resident
     // snapshot every query re-read all its vectors from SQLite: seconds warm, far
@@ -360,6 +381,7 @@ public partial class MainWindow
         var queryMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
         string queryScope=settings.SemanticScope;
         queryCancellation=cancellation;var token=cancellation.Token;queryBusy=true;UpdateStatus();
+        Task<SemanticEligibilitySnapshot>? eligibilityTask=null;
         try
         {
             var watch=Stopwatch.StartNew();var stageWatch=Stopwatch.StartNew();semanticQueryStages.Clear();
@@ -374,7 +396,7 @@ public partial class MainWindow
             // Cache only query vectors, with the verified model profile in the key.
             // File edits invalidate document eligibility, not the meaning of a query.
             // Eligibility reads only the catalog: overlap it with the query embedding.
-            var eligibilityTask=Task.Run(()=>store.CreateSemanticEligibility(token),token);
+            eligibilityTask=Task.Run(()=>store.CreateSemanticEligibility(token),token);
             _=eligibilityTask.ContinueWith(task=>_=task.Exception,TaskContinuationOptions.OnlyOnFaulted);
             var queryRequest=new SearchDocumentRequest(query,root,queryPlan);
             string embeddingKind=queryRequest.EmbeddingKind,key=queryRequest.QueryVectorKey(profile);
@@ -392,7 +414,7 @@ public partial class MainWindow
             Stage("current");var hits=await Task.Run(()=>vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);Stage("text_search");
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
             {
-                if(!legacySearchStores.TryGetValue(legacyPath,out var legacy)){legacy=await Task.Run(()=>OpenLegacySearchStore(legacyPath),token);legacySearchStores[legacyPath]=legacy;}
+                var legacy=await LegacySearchStoreAsync(legacyPath,token);
                 var legacyCurrent=await Task.Run(()=>legacy.CurrentPaths(live.Values,legacyProfile),token);
                 var oldHits=await Task.Run(()=>legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);
                 var preferred=hits.Select(h=>h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -438,6 +460,9 @@ public partial class MainWindow
         }
         finally
         {
+            // A failed or cancelled embedding must not leave the overlapped catalog
+            // read running after the query has released its gate.
+            if(eligibilityTask is {IsCompleted:false})cancellation.Cancel();
             engineScope.Dispose();
             queryBusy=false;queryCancellation=null;semanticLastUse=DateTime.UtcNow;semanticQueryGate.Release();UpdateStatus();
         }
