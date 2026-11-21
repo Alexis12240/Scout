@@ -123,6 +123,58 @@ try
         await trailingStore.UpdatePathsAsync([trailingSub+Path.DirectorySeparatorChar],[trailingRoot+Path.DirectorySeparatorChar]);
         Check(trailingStore.Count()==0,"UpdatePathsAsync removes deleted directory descendants when passed with trailing separator");
     }
+    {
+        var renameRoot=Path.Combine(temporary,"folder-rename-preserve");Directory.CreateDirectory(renameRoot);
+        var oldFolder=Path.Combine(renameRoot,"ProjectA");Directory.CreateDirectory(oldFolder);
+        var oldDoc=Path.Combine(oldFolder,"spec.txt");File.WriteAllText(oldDoc,"folder_rename_preserved_body_unique");
+        var standalone=Path.Combine(renameRoot,"standalone.txt");File.WriteAllText(standalone,"standalone_delete_body");
+        var renameDb=Path.Combine(temporary,"folder-rename-preserve.sqlite");
+        var renameStore=new IndexStore(renameDb);renameStore.ConfigureAccess([renameRoot]);
+        await renameStore.IndexAsync([renameRoot],null,default);
+        Check(renameStore.State()==(2,2,0)&&renameStore.SearchContent("folder_rename_preserved_body_unique").Count==1,"Folder rename fixture starts with extracted bodies");
+        var newFolder=Path.Combine(renameRoot,"ProjectB");
+        var newDoc=Path.Combine(newFolder,"spec.txt");
+        Directory.Move(oldFolder,newFolder);
+        var renameReceipts=await renameStore.UpdateVerifiedPathsAsync([oldFolder,newFolder],[renameRoot]);
+        Check(renameReceipts.Single(r=>r.Path==oldFolder) is {Confirmed:false,Changed:false}
+            &&renameReceipts.Single(r=>r.Path==newFolder) is {Confirmed:false,Changed:true},
+            "UpdateVerifiedPathsAsync leaves renamed folder with indexed descendants unconfirmed while publishing the new folder name");
+        string? preservedBody;string? preservedAvailability;
+        using(var checkDb=new SqliteConnection("Data Source="+renameDb))
+        {
+            checkDb.Open();using var c=checkDb.CreateCommand();
+            c.CommandText="SELECT body FROM files WHERE path=$p";c.Parameters.AddWithValue("$p",oldDoc);
+            preservedBody=c.ExecuteScalar() as string;
+            c.CommandText="SELECT availability FROM catalog_location WHERE path=$p";
+            preservedAvailability=c.ExecuteScalar() as string;
+        }
+        Check(renameStore.State()==(2,2,0)&&preservedBody=="folder_rename_preserved_body_unique"&&preservedAvailability=="available",
+            "UpdateVerifiedPathsAsync does not purge descendant file bodies or mark locations missing before reconciliation");
+        File.Delete(standalone);
+        var singleDeleteReceipts=await renameStore.UpdateVerifiedPathsAsync([standalone],[renameRoot]);
+        Check(singleDeleteReceipts.Single() is {Confirmed:true,Changed:true}
+            &&renameStore.State()==(1,1,0)
+            &&renameStore.CatalogDocuments().All(d=>d.Path!=standalone),
+            "Single-file deletion via UpdateVerifiedPathsAsync still deletes and confirms immediately");
+        await renameStore.IndexMetadataAsync([renameRoot],null,default);
+        Check(renameStore.CatalogDocuments().Single().Path==newDoc&&renameStore.SearchNames("ProjectB").Any(h=>h.Path==newFolder),
+            "Subsequent reconciliation replaces old folder descendants with renamed paths cleanly");
+        if(OperatingSystem.IsWindows())
+        {
+            using var moveDb=new SqliteConnection("Data Source="+renameDb);
+            moveDb.Open();using var c=moveDb.CreateCommand();
+            c.CommandText="SELECT count(*) FROM catalog_location old JOIN catalog_location now ON now.file_id=old.file_id AND now.revision_id=old.revision_id WHERE old.path=$old AND old.availability='missing' AND now.path=$now AND now.availability='available'";
+            c.Parameters.AddWithValue("$old",oldDoc);c.Parameters.AddWithValue("$now",newDoc);
+            Check(Convert.ToInt64(c.ExecuteScalar())==1,"Reconciliation preserves move identity link from old folder path to renamed path");
+        }
+        var outer=Path.Combine(renameRoot,"Outer");var inner=Path.Combine(outer,"Inner");Directory.CreateDirectory(inner);
+        await renameStore.IndexMetadataAsync([renameRoot],null,default);
+        var outerRenamed=Path.Combine(renameRoot,"OuterRenamed");Directory.Move(outer,outerRenamed);
+        var nestedReceipts=await renameStore.UpdateVerifiedPathsAsync([outer,outerRenamed],[renameRoot]);
+        Check(nestedReceipts.Single(r=>r.Path==outer) is {Confirmed:false,Changed:false}
+            &&nestedReceipts.Single(r=>r.Path==outerRenamed) is {Confirmed:false,Changed:true},
+            "UpdateVerifiedPathsAsync also defers missing folders that have indexed child folders");
+    }
     if(args.Contains("--benchmark"))
     {
         var bulk=Path.Combine(temporary,"bulk");Directory.CreateDirectory(bulk);for(int i=0;i<2000;i++)File.WriteAllText(Path.Combine(bulk,$"file_{i}.txt"),$"sensor_temperature_{i}");

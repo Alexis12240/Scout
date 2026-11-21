@@ -555,10 +555,15 @@ public sealed partial class IndexStore
                             else
                             {
                                 if(!Directory.Exists(root)||!ConfirmedMissing(path))continue;
+                                // Single-path incremental verification (descend=false) does not descend into
+                                // a renamed directory's new path yet; leave non-empty subtrees intact and
+                                // unconfirmed so reconciliation can relocate identities and bodies safely.
+                                if(!descend&&HasIndexedDescendants(db,null,path))continue;
                                 writer.Wait(token);
                                 try
                                 {
                                     using var tx=db.BeginTransaction();
+                                    if(!descend&&HasIndexedDescendants(db,tx,path))continue;
                                     FileCatalog.MarkMissing(db,tx,path);
                                     using var c=db.CreateCommand();
                                     c.Transaction=tx;
@@ -660,6 +665,18 @@ public sealed partial class IndexStore
         c.Parameters.AddWithValue("$e",System.IO.Path.GetExtension(path).ToLowerInvariant());
         c.Parameters.AddWithValue("$replaced",replaced?1:0);
         return c.ExecuteNonQuery()>0;
+    }
+    bool HasIndexedDescendants(SqliteConnection db, SqliteTransaction? tx, string path)
+    {
+        var (from, to) = CatalogPathRange.Bounds(path);
+        using var c = db.CreateCommand();
+        c.Transaction = tx;
+        c.CommandText = foldersAvailable
+            ? "SELECT EXISTS(SELECT 1 FROM files WHERE path>=$range_from AND path<$range_to) OR EXISTS(SELECT 1 FROM catalog_folders WHERE path>=$range_from AND path<$range_to)"
+            : "SELECT EXISTS(SELECT 1 FROM files WHERE path>=$range_from AND path<$range_to)";
+        c.Parameters.AddWithValue("$range_from", from);
+        c.Parameters.AddWithValue("$range_to", to);
+        return Convert.ToInt64(c.ExecuteScalar()) != 0;
     }
     static bool ConfirmedMissing(string path)
     {

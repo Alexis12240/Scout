@@ -69,6 +69,17 @@ static class FolderChecks
                 Check(Convert.ToInt64(c.ExecuteScalar())==0&&store.CatalogDocuments().All(d=>d.Path!=trailingItem),
                     "trailing directory separator deletions remove catalog_folders rows and descendant files before reconciliation");
             }
+            var renameSrc=Path.Combine(root,"RenameSrc");Directory.CreateDirectory(renameSrc);
+            var renameFile=Path.Combine(renameSrc,"keep.txt");File.WriteAllText(renameFile,"keep_body_across_verified_rename");
+            await store.IndexAsync([root],null,default);
+            var renameDst=Path.Combine(root,"RenameDst");
+            Directory.Move(renameSrc,renameDst);
+            var renameReceipts=await store.UpdateVerifiedPathsAsync([renameSrc,renameDst],[root]);
+            Check(renameReceipts.Single(r=>r.Path==renameSrc) is {Confirmed:false,Changed:false}
+                &&renameReceipts.Single(r=>r.Path==renameDst) is {Confirmed:false,Changed:true}
+                &&store.Documents().Any(d=>d.Path==renameFile),
+                "UpdateVerifiedPathsAsync preserves descendant bodies on folder rename until reconciliation");
+            Directory.Delete(renameDst,true);
             Directory.Delete(empty);await store.IndexMetadataAsync([root],null,default);
             using(var db=new SqliteConnection("Data Source="+database))
             {
