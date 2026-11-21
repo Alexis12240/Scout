@@ -18,6 +18,10 @@ public interface INtfsChangeSource : IDisposable
     NtfsJournalState Query();
     NtfsPage Read(long start,ulong journal);
     string? Resolve(ulong id);
+    /// <summary>Every hard-link name of a file when it has more than one; empty for a
+    /// single-name file. Resolve returns only one name, which may lie outside the roots
+    /// while another link of the same file lies inside.</summary>
+    IReadOnlyList<string> Links(ulong id)=>[];
     NtfsPage Enumerate(ulong start,long high)=>throw new NotSupportedException();
 }
 public sealed class NtfsVolume : INtfsChangeSource
@@ -144,6 +148,83 @@ public sealed class NtfsVolume : INtfsChangeSource
         string? resolved = FinalPath(file);
         return resolved is not null && resolved.StartsWith("\\\\?\\", StringComparison.Ordinal) ? resolved[4..] : null;
     }
+
+    public IReadOnlyList<string> Links(ulong id)
+    {
+        var descriptor = new FileIdDescriptor { Size = 24, Id = id };
+        using var file = OpenFileById(handle, ref descriptor, 0x80, 7, IntPtr.Zero, 0x02200000);
+        if (file.IsInvalid || !GetFileInformationByHandle(file, out var info) || info.NumberOfLinks <= 1)
+        {
+            return [];
+        }
+        string? final = FinalPath(file);
+        if (final is null || !final.StartsWith("\\\\?\\", StringComparison.Ordinal))
+        {
+            return [];
+        }
+        // FindFirstFileNameW returns names relative to the volume root ("\dir\name").
+        string volumeRoot = Path.GetPathRoot(final[4..])?.TrimEnd('\\') ?? "";
+        if (volumeRoot.Length == 0)
+        {
+            return [];
+        }
+        var links = new List<string>();
+        var buffer = new char[1024];
+        uint length = (uint)buffer.Length;
+        IntPtr find = FindFirstFileNameW(final, 0, ref length, buffer);
+        if (find == new IntPtr(-1) && Marshal.GetLastWin32Error() == 234)
+        {
+            buffer = new char[Math.Min(length, FinalPathLimit)];
+            length = (uint)buffer.Length;
+            find = FindFirstFileNameW(final, 0, ref length, buffer);
+        }
+        if (find == new IntPtr(-1))
+        {
+            return [];
+        }
+        try
+        {
+            while (true)
+            {
+                int end = Array.IndexOf(buffer, '\0');
+                links.Add(volumeRoot + new string(buffer, 0, end >= 0 ? end : (int)Math.Min(length, (uint)buffer.Length)));
+                if (links.Count >= 1024)
+                {
+                    break;
+                }
+                length = (uint)buffer.Length;
+                if (FindNextFileNameW(find, ref length, buffer))
+                {
+                    continue;
+                }
+                if (Marshal.GetLastWin32Error() != 234 || length > FinalPathLimit)
+                {
+                    break;
+                }
+                buffer = new char[length];
+                if (!FindNextFileNameW(find, ref length, buffer))
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            FindClose(find);
+        }
+        return links;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ByHandleFileInformation
+    {
+        public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh,
+            VolumeSerial, SizeHigh, SizeLow, NumberOfLinks, IndexHigh, IndexLow;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileNameW(string path, uint flags, ref uint length, [Out] char[] name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileNameW(IntPtr find, ref uint length, [Out] char[] name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool FindClose(IntPtr find);
 
     const int FinalPathLimit = 32768;
 

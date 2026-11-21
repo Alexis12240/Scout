@@ -12,8 +12,21 @@ public static class NtfsRecordScope
     public readonly record struct Placement(Kind Kind,string? Present,string? Prior);
     const uint Namespace=0x00011200;
 
-    /// <summary>Classifies a whole page; used where every record is resolved up front.</summary>
-    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve)
+    const uint DataChange=0x77;
+
+    /// <summary>True for a file-content change, the case where a hard link's other
+    /// names must be consulted: the record carries only the name it was written through.</summary>
+    public static bool NeedsLinks(NtfsRecord record)=>
+        (record.Attributes&FileAttributes.Directory)==0&&(record.Reason&DataChange)!=0;
+
+    /// <summary>The hard-link names of a file that lie inside the selected roots.</summary>
+    public static string[] InScope(IReadOnlyList<string> links,IReadOnlyList<string> roots)=>
+        links.Where(link=>roots.Any(root=>ContentAccessPolicy.IsWithin(link,root))).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    /// <summary>Classifies a whole page; used where every record is resolved up front.
+    /// With <paramref name="links"/>, a content change written through an out-of-root
+    /// hard link is still relevant when another link of the file lies inside a root.</summary>
+    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve,Func<ulong,IReadOnlyList<string>>? links=null)
     {
         ArgumentNullException.ThrowIfNull(records);ArgumentNullException.ThrowIfNull(roots);ArgumentNullException.ThrowIfNull(resolve);
         var cache=new Dictionary<ulong,string?>();
@@ -26,6 +39,10 @@ public static class NtfsRecordScope
             string? present=Resolve(record.File),parent=Resolve(record.Parent);
             string? prior=parent is null?null:Path.Combine(parent,record.Name);
             var kind=Place(record,present,prior,roots);
+            if(kind==Kind.Unrelated&&links is not null&&NeedsLinks(record)&&InScope(links(record.File),roots) is [var alias,..])
+            {
+                kind=Kind.Relevant;present=alias;
+            }
             result[i]=new(kind,present,prior);
             if(kind==Kind.Unrelated)outside.Add(record.File);
             else if(kind==Kind.Unknown)unknown.Add(i);

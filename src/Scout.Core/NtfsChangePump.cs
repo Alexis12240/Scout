@@ -79,6 +79,7 @@ public sealed class NtfsChangePump
                 // Memoize MFT ID resolutions across pages in one pass so repeated
                 // parent directories do not multiply Win32/pipe round-trips.
                 var resolvedCache = new Dictionary<ulong, string?>();
+                var linkCache = new Dictionary<ulong, IReadOnlyList<string>>();
                 var budget = Stopwatch.StartNew();
                 for (int pageNumber = 0; pageNumber < 8 && previous.NextUsn < state.Next && budget.Elapsed < TimeSpan.FromMilliseconds(250); pageNumber++)
                 {
@@ -144,9 +145,14 @@ public sealed class NtfsChangePump
                             // needed for old names and for files that no longer exist.
                             string? parent = namespaceChange || present is null ? ResolveOrNull(source, resolvedCache, record.Parent, cacheOnly) : null;
                             string? prior = parent is null ? null : Path.Combine(parent, record.Name);
+                            // A content write through one hard-link name changes every name
+                            // of the file; the record and Resolve carry only one of them.
+                            string[] aliases = present is not null && NtfsRecordScope.NeedsLinks(record)
+                                ? NtfsRecordScope.InScope(LinksOrEmpty(source, linkCache, record.File), selected)
+                                : [];
                             switch (NtfsRecordScope.Place(record, present, prior, selected))
                             {
-                                case NtfsRecordScope.Kind.Unrelated:
+                                case NtfsRecordScope.Kind.Unrelated when aliases.Length == 0:
                                     // Volume-wide churn outside every root (temp files, caches,
                                     // updates) is not evidence about the selected roots.
                                     outside.Add(record.File);
@@ -182,6 +188,15 @@ public sealed class NtfsChangePump
                                     }
                                     affected = true;
                                 }
+                                foreach (string alias in aliases)
+                                {
+                                    if (ContentAccessPolicy.IsWithin(alias, root))
+                                    {
+                                        paths.Add((root, alias));
+                                        content.Add((root, alias));
+                                        affected = true;
+                                    }
+                                }
                                 if (affected && requiresReconcile)
                                 {
                                     gaps.Add(root);
@@ -209,6 +224,15 @@ public sealed class NtfsChangePump
         {
             gate.Release();
         }
+    }
+
+    static IReadOnlyList<string> LinksOrEmpty(INtfsChangeSource source, Dictionary<ulong, IReadOnlyList<string>> cache, ulong id)
+    {
+        if (!cache.TryGetValue(id, out var links))
+        {
+            cache[id] = links = source.Links(id);
+        }
+        return links;
     }
 
     static string? ResolveOrNull(INtfsChangeSource source, Dictionary<ulong, string?> cache, ulong id, bool cacheOnly)
