@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Numerics;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 namespace Scout.Core;
 public record IndexedDocument(string Path,string Title,string Root,long Stamp,long Bytes,int Characters=0,int ContentVersion=0,int RevisionEpoch=0);
@@ -261,7 +262,15 @@ public sealed partial class SemanticStore
     }
     sealed record VectorBlock(float[] Vectors,int[] Documents,int[] Ordinals,int Count);
     sealed record SearchSnapshot(string Identity,long Revision,string Profile,int Dimension,SnapshotDocument[] Documents,VectorBlock[] Blocks,long Bytes,long MetadataBytes);
-    const int BlockRows=4096;
+    sealed class BlockScanAccumulator(byte[] hasScore,float[] bestScore,int[] bestOrdinal)
+    {
+        public readonly byte[] HasScore=hasScore;
+        public readonly float[] BestScore=bestScore;
+        public readonly int[] BestOrdinal=bestOrdinal;
+        public int MinDoc=int.MaxValue;
+        public int MaxDoc=-1;
+    }
+    const int BlockRows=4096,DetailsBatchSize=250;
     static bool HasSearchRevision(SqliteCommand command)
     {
         command.CommandText="SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='semantic_search_revision')";
@@ -398,72 +407,113 @@ public sealed partial class SemanticStore
                 int docCount = resident.Documents.Length;
                 if (docCount > 0)
                 {
-                    var docState = ArrayPool<byte>.Shared.Rent(docCount);
-                    var bestScore = ArrayPool<float>.Shared.Rent(docCount);
-                    var bestOrdinal = ArrayPool<int>.Shared.Rent(docCount);
+                    var docAllowed = ArrayPool<byte>.Shared.Rent(docCount);
+                    var mergedHas = ArrayPool<byte>.Shared.Rent(docCount);
+                    var mergedScore = ArrayPool<float>.Shared.Rent(docCount);
+                    var mergedOrdinal = ArrayPool<int>.Shared.Rent(docCount);
                     try
                     {
-                        docState.AsSpan(0, docCount).Clear();
-                        foreach (var block in resident.Blocks)
+                        mergedHas.AsSpan(0, docCount).Clear();
+                        // Evaluate eligibility sequentially so non-thread-safe caller sets
+                        // (and cancellation checks) remain deterministic and race-free.
+                        for (int d = 0; d < docCount; d++)
                         {
-                            for (int i = 0; i < block.Count; i++)
+                            token.ThrowIfCancellationRequested();
+                            var doc = resident.Documents[d];
+                            // SQLite's historical root comparison is BINARY, not NOCASE.
+                            bool allowed = (root is null || StringComparer.Ordinal.Equals(root, doc.Root))
+                                && (eligiblePaths is null || eligiblePaths.Contains(doc.Path));
+                            docAllowed[d] = allowed ? (byte)1 : (byte)0;
+                        }
+                        token.ThrowIfCancellationRequested();
+
+                        if (resident.Blocks.Length <= 1 || Environment.ProcessorCount <= 1)
+                        {
+                            int minDoc = int.MaxValue, maxDoc = -1;
+                            foreach (var block in resident.Blocks)
                             {
-                                token.ThrowIfCancellationRequested();
-                                int document = block.Documents[i];
-                                if (document < 0)
-                                {
-                                    continue;
-                                }
-
-                                byte state = docState[document];
-                                if (state == 2)
-                                {
-                                    continue;
-                                }
-
-                                if (state == 0)
-                                {
-                                    var doc = resident.Documents[document];
-                                    // SQLite's historical root comparison is BINARY, not NOCASE.
-                                    if ((root is not null && !StringComparer.Ordinal.Equals(root, doc.Root))
-                                        || (eligiblePaths is not null && !eligiblePaths.Contains(doc.Path)))
-                                    {
-                                        docState[document] = 2;
-                                        continue;
-                                    }
-                                    docState[document] = 1;
-                                    state = 1;
-                                }
-
-                                float score = SemanticMath.DotSpan(query, block.Vectors.AsSpan(i * dimension, dimension));
-                                if (!float.IsFinite(score))
-                                {
-                                    continue;
-                                }
-
-                                int ordinal = block.Ordinals[i];
-                                if (state == 1 || score > bestScore[document] || (score == bestScore[document] && ordinal < bestOrdinal[document]))
-                                {
-                                    bestScore[document] = score;
-                                    bestOrdinal[document] = ordinal;
-                                    docState[document] = 3;
-                                }
+                                ScoreBlock(block, query, dimension, docAllowed, mergedHas, mergedScore, mergedOrdinal, token, ref minDoc, ref maxDoc);
                             }
+                        }
+                        else
+                        {
+                            var mergeGate = new object();
+                            var parallelOptions = new ParallelOptions
+                            {
+                                CancellationToken = token,
+                                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, resident.Blocks.Length)
+                            };
+                            Parallel.ForEach(
+                                resident.Blocks,
+                                parallelOptions,
+                                () =>
+                                {
+                                    var localHas = ArrayPool<byte>.Shared.Rent(docCount);
+                                    localHas.AsSpan(0, docCount).Clear();
+                                    return new BlockScanAccumulator(
+                                        localHas,
+                                        ArrayPool<float>.Shared.Rent(docCount),
+                                        ArrayPool<int>.Shared.Rent(docCount));
+                                },
+                                (block, _, acc) =>
+                                {
+                                    ScoreBlock(block, query, dimension, docAllowed, acc.HasScore, acc.BestScore, acc.BestOrdinal, token, ref acc.MinDoc, ref acc.MaxDoc);
+                                    return acc;
+                                },
+                                acc =>
+                                {
+                                    try
+                                    {
+                                        if (!token.IsCancellationRequested && acc.MaxDoc >= acc.MinDoc)
+                                        {
+                                            lock (mergeGate)
+                                            {
+                                                var localHas = acc.HasScore;
+                                                var localScore = acc.BestScore;
+                                                var localOrdinal = acc.BestOrdinal;
+                                                int end = acc.MaxDoc;
+                                                for (int d = acc.MinDoc; d <= end; d++)
+                                                {
+                                                    if (localHas[d] == 0)
+                                                    {
+                                                        continue;
+                                                    }
+
+                                                    float score = localScore[d];
+                                                    int ordinal = localOrdinal[d];
+                                                    if (mergedHas[d] == 0 || score > mergedScore[d] || (score == mergedScore[d] && ordinal < mergedOrdinal[d]))
+                                                    {
+                                                        mergedScore[d] = score;
+                                                        mergedOrdinal[d] = ordinal;
+                                                        mergedHas[d] = 1;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        ArrayPool<byte>.Shared.Return(acc.HasScore);
+                                        ArrayPool<float>.Shared.Return(acc.BestScore);
+                                        ArrayPool<int>.Shared.Return(acc.BestOrdinal);
+                                    }
+                                });
                         }
 
                         for (int d = 0; d < docCount; d++)
                         {
-                            if (docState[d] == 3)
+                            if (mergedHas[d] != 0)
                             {
-                                Admit(resident.Documents[d].Path, bestOrdinal[d], bestScore[d]);
+                                Admit(resident.Documents[d].Path, mergedOrdinal[d], mergedScore[d]);
                             }
                         }
                     }
                     finally
                     {
-                        ArrayPool<byte>.Shared.Return(docState);
-                        ArrayPool<float>.Shared.Return(bestScore);
-                        ArrayPool<int>.Shared.Return(bestOrdinal);
+                        ArrayPool<byte>.Shared.Return(docAllowed);
+                        ArrayPool<byte>.Shared.Return(mergedHas);
+                        ArrayPool<float>.Shared.Return(mergedScore);
+                        ArrayPool<int>.Shared.Return(mergedOrdinal);
                     }
                 }
             }
@@ -500,22 +550,151 @@ public sealed partial class SemanticStore
             best.Values.CopyTo(ranked, 0);
             Array.Sort(ranked, order);
             double sortingMs=phase.Elapsed.TotalMilliseconds;
-            double accessMs=0,detailsMs=0;int accessChecks=0;
-            var hits=new List<SemanticHit>();using var details=db.CreateCommand();details.Transaction=transaction;using var cancelDetails=token.Register(details.Cancel);
-            details.CommandText="SELECT d.title,d.root,c.text FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.path=$p AND c.ordinal=$ordinal";
-            details.Parameters.Add("$p",SqliteType.Text);details.Parameters.Add("$ordinal",SqliteType.Integer);details.Prepare();
-            foreach(var match in ranked)
+            double accessMs = 0, detailsMs = 0;
+            int accessChecks = 0;
+            var hits = new List<SemanticHit>();
+            int rankedIndex = 0;
+            while (hits.Count < limit && rankedIndex < ranked.Length)
             {
                 token.ThrowIfCancellationRequested();
-                if(hits.Count>=limit)break;
-                if(canAdmit is not null){phase.Restart();bool allowed=canAdmit(match.Path);accessMs+=phase.Elapsed.TotalMilliseconds;accessChecks++;if(!allowed)continue;}
+                int needed = limit - hits.Count;
+                var admitted = new List<(string Path, float Score, int Ordinal)>(Math.Min(needed, ranked.Length - rankedIndex));
+                while (admitted.Count < needed && rankedIndex < ranked.Length)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var match = ranked[rankedIndex++];
+                    if (canAdmit is not null)
+                    {
+                        phase.Restart();
+                        bool allowed = canAdmit(match.Path);
+                        accessMs += phase.Elapsed.TotalMilliseconds;
+                        accessChecks++;
+                        if (!allowed)
+                        {
+                            continue;
+                        }
+                    }
+                    admitted.Add(match);
+                }
+
+                if (admitted.Count == 0)
+                {
+                    break;
+                }
+
                 phase.Restart();
-                details.Parameters["$p"].Value=match.Path;details.Parameters["$ordinal"].Value=match.Ordinal;
-                using var rows=details.ExecuteReader();if(rows.Read())hits.Add(new(new(rows.GetString(0),match.Path,System.IO.Path.GetFileName(rows.GetString(1)),rows.GetString(2),HitKinds.File),match.Score));
-                detailsMs+=phase.Elapsed.TotalMilliseconds;
+                AppendDetailsBatch(db, transaction, admitted, hits, token);
+                detailsMs += phase.Elapsed.TotalMilliseconds;
             }
             token.ThrowIfCancellationRequested();LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,best.Count,resident is not null&&snapshotBuilds==buildsBefore&&SearchSnapshotRefreshes==refreshesBefore,SearchSnapshotRefreshes!=refreshesBefore);return hits;
         }
         catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
+    }
+
+    static void ScoreBlock(
+        VectorBlock block,
+        float[] query,
+        int dimension,
+        byte[] docAllowed,
+        byte[] hasScore,
+        float[] bestScore,
+        int[] bestOrdinal,
+        CancellationToken token,
+        ref int minDoc,
+        ref int maxDoc)
+    {
+        var vectors = block.Vectors;
+        var documents = block.Documents;
+        var ordinals = block.Ordinals;
+        int count = block.Count;
+        for (int i = 0; i < count; i++)
+        {
+            if ((i & 63) == 0)
+            {
+                token.ThrowIfCancellationRequested();
+            }
+
+            int document = documents[i];
+            if (document < 0 || docAllowed[document] == 0)
+            {
+                continue;
+            }
+
+            float score = SemanticMath.DotSpan(query, vectors.AsSpan(i * dimension, dimension));
+            if (!float.IsFinite(score))
+            {
+                continue;
+            }
+
+            int ordinal = ordinals[i];
+            if (hasScore[document] == 0 || score > bestScore[document] || (score == bestScore[document] && ordinal < bestOrdinal[document]))
+            {
+                bestScore[document] = score;
+                bestOrdinal[document] = ordinal;
+                hasScore[document] = 1;
+                if (document < minDoc)
+                {
+                    minDoc = document;
+                }
+                if (document > maxDoc)
+                {
+                    maxDoc = document;
+                }
+            }
+        }
+    }
+
+    static void AppendDetailsBatch(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        List<(string Path, float Score, int Ordinal)> admitted,
+        List<SemanticHit> hits,
+        CancellationToken token)
+    {
+        for (int offset = 0; offset < admitted.Count; offset += DetailsBatchSize)
+        {
+            token.ThrowIfCancellationRequested();
+            int count = Math.Min(DetailsBatchSize, admitted.Count - offset);
+            using var command = db.CreateCommand();
+            command.Transaction = transaction;
+            using var cancel = token.Register(command.Cancel);
+            var values = new StringBuilder(count * 18);
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0)
+                {
+                    values.Append(',');
+                }
+                values.Append('(').Append(i).Append(",$p").Append(i).Append(",$o").Append(i).Append(')');
+                var item = admitted[offset + i];
+                command.Parameters.AddWithValue("$p" + i, item.Path);
+                command.Parameters.AddWithValue("$o" + i, item.Ordinal);
+            }
+
+            command.CommandText =
+                "WITH wanted(idx,path,ordinal) AS (VALUES " + values + ") "
+                + "SELECT w.idx,d.title,d.root,c.text "
+                + "FROM wanted w "
+                + "JOIN semantic_documents d ON d.path=w.path "
+                + "JOIN semantic_chunks c ON d.path=c.path AND c.ordinal=w.ordinal";
+
+            var rowsByIndex = new (string Title, string Root, string Text)?[count];
+            using var rows = command.ExecuteReader();
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                int idx = rows.GetInt32(0);
+                rowsByIndex[idx] ??= (rows.GetString(1), rows.GetString(2), rows.GetString(3));
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (rowsByIndex[i] is { } row)
+                {
+                    var match = admitted[offset + i];
+                    hits.Add(new(new(row.Title, match.Path, System.IO.Path.GetFileName(row.Root), row.Text, HitKinds.File), match.Score));
+                }
+            }
+        }
     }
 }

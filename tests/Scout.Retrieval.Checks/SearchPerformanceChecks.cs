@@ -15,6 +15,7 @@ internal static class SearchPerformanceChecks
         CheckIndexStoreReadOnlySidecarCaching(directory, check);
         CheckRankingAndDocumentNameEquivalence(check);
         CheckMultimodalSearchParity(directory, check);
+        CheckParallelMultiBlockVectorSearchParity(directory, check);
         CheckSearchNamesAndFoldersParity(directory, check);
     }
 
@@ -360,6 +361,124 @@ internal static class SearchPerformanceChecks
             && audio.Single().Hit.Path == docAudio.Path
             && audio.Single().Hit.Media is { Channel: "audio_native", StartSeconds: 1.5, EndSeconds: 4.5 },
             "MultimodalStore.Search deferred metadata fetch preserves exact scoring, textQuery routing, and audioOnly filter");
+
+        // Exercise batched details lookup with admission denials and multi-batch replenishment.
+        for (int i = 0; i < 20; i++)
+        {
+            var mediaDoc = new MediaDocumentState(Path.Combine(directory, $"batch-{i:D2}.jpg"), $"batch-{i:D2}.jpg", directory, 10 + i, 500 + i, profile, "complete", "ok", 1);
+            float x = 0.5f + i * 0.02f;
+            float y = MathF.Sqrt(MathF.Max(0.0001f, 1f - x * x));
+            store.Publish(mediaDoc, [new($"k-{i}", "image_visual", null, null, null, Vec(x, y))], () => true);
+        }
+        int admitChecks = 0;
+        var deniedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Path.Combine(directory, "batch-19.jpg"),
+            Path.Combine(directory, "batch-18.jpg"),
+            docImg.Path
+        };
+        var batchedMedia = store.Search(Vec(1, 0), profile, directory, d => { admitChecks++; return !deniedSet.Contains(d.Path); }, CancellationToken.None, limit: 5);
+        check(
+            batchedMedia.Count == 5
+            && batchedMedia.All(h => !deniedSet.Contains(h.Hit.Path))
+            && admitChecks <= 8
+            && batchedMedia.Zip(batchedMedia.Skip(1)).All(pair => pair.First.Score >= pair.Second.Score),
+            "MultimodalStore.Search batched details lookup replenishes after denials without over-checking canAdmit");
+    }
+
+    static void CheckParallelMultiBlockVectorSearchParity(string directory, Action<bool, string> check)
+    {
+        // >8,192 chunks span >=3 VectorBlocks (BlockRows = 4096) so Parallel.ForEach runs,
+        // and >250 documents exercise multi-batch details lookup (DetailsBatchSize = 250).
+        string dbPath = Path.Combine(directory, "perf-parallel-blocks.sqlite");
+        const string profile = "parallel-parity";
+        const int dim = 16;
+        const int docCount = 280;
+        const int chunksPerDoc = 32; // 8,960 chunks -> 3 blocks
+
+        var random = new Random(20261121);
+        float[] MakeVector() => SemanticMath.Normalize(Enumerable.Range(0, dim).Select(_ => (float)(random.NextDouble() * 2 - 1)).ToArray(), dim);
+        var query = MakeVector();
+
+        // Populate directly in one transaction so fixture setup takes <50 ms.
+        var cached = new SemanticStore(dbPath, searchCacheBytes: 64L * 1024 * 1024);
+        using (var db = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var docCmd = db.CreateCommand();
+            docCmd.Transaction = tx;
+            docCmd.CommandText = "INSERT INTO semantic_documents VALUES($p,$t,$r,$s,$prof)";
+            docCmd.Parameters.Add("$p", SqliteType.Text);
+            docCmd.Parameters.Add("$t", SqliteType.Text);
+            docCmd.Parameters.Add("$r", SqliteType.Text);
+            docCmd.Parameters.Add("$s", SqliteType.Text);
+            docCmd.Parameters.AddWithValue("$prof", profile);
+            docCmd.Prepare();
+
+            using var chunkCmd = db.CreateCommand();
+            chunkCmd.Transaction = tx;
+            chunkCmd.CommandText = "INSERT INTO semantic_chunks VALUES($p,$o,$text,$v)";
+            chunkCmd.Parameters.Add("$p", SqliteType.Text);
+            chunkCmd.Parameters.Add("$o", SqliteType.Integer);
+            chunkCmd.Parameters.Add("$text", SqliteType.Text);
+            chunkCmd.Parameters.Add("$v", SqliteType.Blob);
+            chunkCmd.Prepare();
+
+            var tiedVector = (float[])query.Clone();
+            var raw = new byte[dim * sizeof(float)];
+            for (int d = 0; d < docCount; d++)
+            {
+                string title = $"doc-{d:D3}.txt";
+                string path = Path.Combine(directory, title);
+                docCmd.Parameters["$p"].Value = path;
+                docCmd.Parameters["$t"].Value = title;
+                docCmd.Parameters["$r"].Value = directory;
+                docCmd.Parameters["$s"].Value = "1:10:" + title + ":" + directory;
+                docCmd.ExecuteNonQuery();
+
+                for (int o = 0; o < chunksPerDoc; o++)
+                {
+                    // Place tied scores across ordinals on several documents to test deterministic tie-breaking.
+                    var vec = (d is 5 or 140 or 275 && o is 3 or 29) ? tiedVector : MakeVector();
+                    Buffer.BlockCopy(vec, 0, raw, 0, raw.Length);
+                    chunkCmd.Parameters["$p"].Value = path;
+                    chunkCmd.Parameters["$o"].Value = o;
+                    chunkCmd.Parameters["$text"].Value = $"doc-{d:D3}-chunk-{o:D2}";
+                    chunkCmd.Parameters["$v"].Value = raw;
+                    chunkCmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+        }
+
+        var streaming = new SemanticStore(dbPath, searchCacheBytes: 0);
+        var parallelAll = cached.Search(query, profile, dim, directory, CancellationToken.None, limit: 280);
+        var streamAll = streaming.Search(query, profile, dim, directory, CancellationToken.None, limit: 280);
+        var parallelRepeat = cached.Search(query, profile, dim, directory, CancellationToken.None, limit: 280);
+
+        check(
+            parallelAll.Count == docCount
+            && parallelAll.SequenceEqual(streamAll)
+            && parallelAll.SequenceEqual(parallelRepeat)
+            && parallelAll[0].Hit.Preview == "doc-005-chunk-03"
+            && parallelAll[1].Hit.Preview == "doc-140-chunk-03"
+            && parallelAll[2].Hit.Preview == "doc-275-chunk-03",
+            "Parallel multi-block SemanticStore.Search matches streaming SQLite bit-for-bit including ties and >250 batched details");
+
+        var deniedTop = parallelAll.Take(35).Select(h => h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int parallelAdmits = 0, streamAdmits = 0;
+        var parallelFiltered = cached.Search(query, profile, dim, directory, CancellationToken.None, limit: 25,
+            canAdmit: p => { parallelAdmits++; return !deniedTop.Contains(p); });
+        var streamFiltered = streaming.Search(query, profile, dim, directory, CancellationToken.None, limit: 25,
+            canAdmit: p => { streamAdmits++; return !deniedTop.Contains(p); });
+
+        check(
+            parallelFiltered.Count == 25
+            && parallelFiltered.SequenceEqual(streamFiltered)
+            && parallelAdmits == streamAdmits
+            && parallelAdmits == 60,
+            "Parallel SemanticStore.Search with canAdmit denials matches streaming admission count and batched details");
     }
 
     static class LegacyRankingOracle

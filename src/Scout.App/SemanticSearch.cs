@@ -382,6 +382,8 @@ public partial class MainWindow
         string queryScope=settings.SemanticScope;
         queryCancellation=cancellation;var token=cancellation.Token;queryBusy=true;UpdateStatus();
         Task<SemanticEligibilitySnapshot>? eligibilityTask=null;
+        Task<List<SemanticHit>>? primarySearchTask=null,legacySearchTask=null,mediaSearchTask=null;
+        static void ObserveFault(Task task)=>_=task.ContinueWith(t=>_=t.Exception,TaskContinuationOptions.OnlyOnFaulted);
         try
         {
             var watch=Stopwatch.StartNew();var stageWatch=Stopwatch.StartNew();semanticQueryStages.Clear();
@@ -397,7 +399,7 @@ public partial class MainWindow
             // File edits invalidate document eligibility, not the meaning of a query.
             // Eligibility reads only the catalog: overlap it with the query embedding.
             eligibilityTask=Task.Run(()=>store.CreateSemanticEligibility(token),token);
-            _=eligibilityTask.ContinueWith(task=>_=task.Exception,TaskContinuationOptions.OnlyOnFaulted);
+            ObserveFault(eligibilityTask);
             var queryRequest=new SearchDocumentRequest(query,root,queryPlan);
             string embeddingKind=queryRequest.EmbeddingKind,key=queryRequest.QueryVectorKey(profile);
             if(!recentQueryVectors.TryGetValue(key,out var vector))
@@ -410,16 +412,44 @@ public partial class MainWindow
             var eligibility=await eligibilityTask;Stage("eligibility");
             ReportRelocation(await Task.Run(()=>vectorStore.RelocateExactMoves(store,profile,info.Dimension,token),token));Stage("relocation");
             var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
-            var current=await Task.Run(()=>vectorStore.CurrentPaths(live.Values,profile),token);
-            Stage("current");var hits=await Task.Run(()=>vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);Stage("text_search");
+            bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
+            string mediaKey=profile+"\nmedia-similarity-v1\n"+query;
+            float[]? cachedMediaVector=null;
+            bool hasCachedMediaVector=useNativeMedia&&recentQueryVectors.TryGetValue(mediaKey,out cachedMediaVector);
+            long? preCapturedRepairVersion=null;
+            // Overlap primary text, legacy text, and cached-vector native media scans
+            // across independent stores while keeping legacySearchStores strictly on WPF.
+            primarySearchTask=Task.Run(()=>
+            {
+                var current=vectorStore.CurrentPaths(live.Values,profile);
+                return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit);
+            },token);
+            ObserveFault(primarySearchTask);
+            if(hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
+            {
+                preCapturedRepairVersion=mediaRepairVersion;
+                bool wantsAudio=MediaQuery.WantsAudio(query);
+                mediaSearchTask=Task.Run(()=>FindNativeMedia(cachedMediaVector!,profile,root,token,queryMedia,queryScope,wantsAudio,vector,queryPlan,resultLimit),token);
+                ObserveFault(mediaSearchTask);
+            }
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
             {
                 var legacy=await LegacySearchStoreAsync(legacyPath,token);
-                var legacyCurrent=await Task.Run(()=>legacy.CurrentPaths(live.Values,legacyProfile),token);
-                var oldHits=await Task.Run(()=>legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit),token);
+                legacySearchTask=Task.Run(()=>
+                {
+                    var legacyCurrent=legacy.CurrentPaths(live.Values,legacyProfile);
+                    return legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit);
+                },token);
+                ObserveFault(legacySearchTask);
+            }
+            var hits=await primarySearchTask;
+            if(legacySearchTask is not null)
+            {
+                var oldHits=await legacySearchTask;
                 var preferred=hits.Select(h=>h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 hits=MediaQuery.Interleave(hits,oldHits.Where(h=>!preferred.Contains(h.Hit.Path)).ToArray(),resultLimit);
             }
+            Stage("text_search");
             if(vectorStore.LastSearchTiming is {} detail)
             {
                 semanticQueryStages["text_snapshot"]=detail.SnapshotMs;semanticQueryStages["text_scoring"]=detail.ScoringMs;
@@ -436,21 +466,36 @@ public partial class MainWindow
             // multimodal contract. The asymmetric document-search prompt is a
             // different query representation and must not be reused here.
             var mediaVector=vector;
-            if(CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled)
+            long repairVersion;
+            List<SemanticHit> mediaHits;
+            if(mediaSearchTask is not null)
             {
-                string mediaKey=profile+"\nmedia-similarity-v1\n"+query;
-                if(!recentQueryVectors.TryGetValue(mediaKey,out mediaVector))
-                {
-                    mediaVector=(await querySession.Embed(new[]{query},"similarity",token))[0];
-                    if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
-                    recentQueryVectors[mediaKey]=mediaVector;
-                }
+                mediaVector=cachedMediaVector!;
+                repairVersion=preCapturedRepairVersion!.Value;
+                Stage("media_embedding");
+                mediaHits=await mediaSearchTask;
+                Stage("media_search");
             }
-            long repairVersion=mediaRepairVersion;
-            Stage("media_embedding");var mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit),token);Stage("media_search");
+            else
+            {
+                if(useNativeMedia)
+                {
+                    if(hasCachedMediaVector)mediaVector=cachedMediaVector!;
+                    else
+                    {
+                        mediaVector=(await querySession.Embed(new[]{query},"similarity",token))[0];
+                        if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                        recentQueryVectors[mediaKey]=mediaVector;
+                    }
+                }
+                repairVersion=mediaRepairVersion;
+                Stage("media_embedding");
+                mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit),token);
+                Stage("media_search");
+            }
             hits=MediaQuery.Interleave(hits,mediaHits,resultLimit);
             token.ThrowIfCancellationRequested();
-            if(session is {IsCurrent:true}&&CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
+            if(session is {IsCurrent:true}&&useNativeMedia&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
                 semanticViewRefresh=new(session,new SavedSemanticQuery(new SearchDocumentRequest(query,root,queryPlan){ResultLimit=resultLimit},profile,info.Dimension,vector,
                     NativeMediaProfile(profile,queryMedia,replayTools),mediaVector),vectorStore,CurrentEngineOptions.Key,
                     QueryBox.Text.Trim(),mode,RootFilter.SelectedIndex,repairVersion,legacyPath,legacyProfile);
@@ -460,9 +505,10 @@ public partial class MainWindow
         }
         finally
         {
-            // A failed or cancelled embedding must not leave the overlapped catalog
-            // read running after the query has released its gate.
-            if(eligibilityTask is {IsCompleted:false})cancellation.Cancel();
+            // A failed or cancelled query must not leave overlapped catalog or store
+            // reads running after the query has released its gate.
+            if(eligibilityTask is {IsCompleted:false}||primarySearchTask is {IsCompleted:false}||legacySearchTask is {IsCompleted:false}||mediaSearchTask is {IsCompleted:false})
+                cancellation.Cancel();
             engineScope.Dispose();
             queryBusy=false;queryCancellation=null;semanticLastUse=DateTime.UtcNow;semanticQueryGate.Release();UpdateStatus();
         }

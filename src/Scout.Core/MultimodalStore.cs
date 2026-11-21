@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using System.Text;
 using System.Text.Json;
 namespace Scout.Core;
 
@@ -8,13 +9,14 @@ public sealed record MediaDocumentState(string Path,string Title,string Root,lon
 /// <summary>Additive sidecar. The textual index and its profile are never rewritten.</summary>
 public sealed partial class MultimodalStore
 {
+    const int DetailsBatchSize=250;
     readonly string connection;
     public MultimodalStore(string path):this(path,null){}
     public CoordinatorHealthSupervisor Health {get;}
     public MultimodalStore(string path,CoordinatorHealthSupervisor? health)
     {
         Health=health??new();
-        connection=new SqliteConnectionStringBuilder{DataSource=System.IO.Path.GetFullPath(path),Pooling=false}.ToString();
+        connection=new SqliteConnectionStringBuilder{DataSource=System.IO.Path.GetFullPath(path),Pooling=true,DefaultTimeout=10}.ToString();
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
         using var db=Open();using var c=db.CreateCommand();c.CommandText="""
           PRAGMA journal_mode=WAL;
@@ -163,7 +165,9 @@ public sealed partial class MultimodalStore
 
         query = SemanticMath.Normalize(query, 256);
         using var db = Open();
+        using var transaction = db.BeginTransaction(deferred: true);
         using var command = db.CreateCommand();
+        command.Transaction = transaction;
         bool needChannel = textQuery is not null;
         string channelSelect = needChannel ? ", json_extract(u.payload,'$.Channel')" : "";
         string audioFilter = audioOnly ? " AND json_extract(u.payload,'$.Channel')='audio_native'" : "";
@@ -215,65 +219,95 @@ public sealed partial class MultimodalStore
 
         if (best.Count == 0)
         {
+            transaction.Commit();
             return [];
         }
 
-        using var details = db.CreateCommand();
-        details.CommandText = """
-            SELECT d.title, d.root, d.stamp, d.bytes, d.profile, d.coverage, d.detail, coalesce(e.epoch, 0), u.payload
-            FROM media_documents d
-            JOIN media_units u ON u.path = d.path
-            LEFT JOIN derived_revision e ON e.path = d.path
-            WHERE d.path = $p AND u.ordinal = $ordinal AND d.profile = $prof
-            """;
-        details.Parameters.Add("$p", SqliteType.Text);
-        details.Parameters.Add("$ordinal", SqliteType.Integer);
-        details.Parameters.AddWithValue("$prof", profile);
-        using var detailsCancel = token.Register(details.Cancel);
-
+        var ranked = best.Values.OrderByDescending(x => x.Score).ToArray();
         var results = new List<SemanticHit>();
-        foreach (var match in best.Values.OrderByDescending(x => x.Score))
+        int rankedIndex = 0;
+        while (results.Count < limit && rankedIndex < ranked.Length)
         {
             token.ThrowIfCancellationRequested();
-            if (results.Count >= limit)
+            int remaining = limit - results.Count;
+            int batchCount = Math.Min(Math.Min(remaining, DetailsBatchSize), ranked.Length - rankedIndex);
+            using var details = db.CreateCommand();
+            details.Transaction = transaction;
+            using var detailsCancel = token.Register(details.Cancel);
+            var values = new StringBuilder(batchCount * 18);
+            for (int i = 0; i < batchCount; i++)
             {
-                break;
+                if (i > 0)
+                {
+                    values.Append(',');
+                }
+                values.Append('(').Append(i).Append(",$p").Append(i).Append(",$o").Append(i).Append(')');
+                var match = ranked[rankedIndex + i];
+                details.Parameters.AddWithValue("$p" + i, match.Path);
+                details.Parameters.AddWithValue("$o" + i, match.Ordinal);
+            }
+            details.Parameters.AddWithValue("$prof", profile);
+            details.CommandText =
+                "WITH wanted(idx,path,ordinal) AS (VALUES " + values + ") "
+                + "SELECT w.idx, d.title, d.root, d.stamp, d.bytes, d.profile, d.coverage, d.detail, coalesce(e.epoch, 0), u.payload "
+                + "FROM wanted w "
+                + "JOIN media_documents d ON d.path = w.path AND d.profile = $prof "
+                + "JOIN media_units u ON u.path = d.path AND u.ordinal = w.ordinal "
+                + "LEFT JOIN derived_revision e ON e.path = d.path";
+
+            var rowsByIndex = new (MediaDocumentState Document, string Payload)?[batchCount];
+            using (var dr = details.ExecuteReader())
+            {
+                while (dr.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    int idx = dr.GetInt32(0);
+                    if (rowsByIndex[idx] is not null)
+                    {
+                        continue;
+                    }
+                    var match = ranked[rankedIndex + idx];
+                    var document = new MediaDocumentState(
+                        match.Path,
+                        dr.GetString(1),
+                        dr.GetString(2),
+                        dr.GetInt64(3),
+                        dr.GetInt64(4),
+                        dr.GetString(5),
+                        dr.GetString(6),
+                        dr.GetString(7),
+                        dr.GetInt32(8));
+                    rowsByIndex[idx] = (document, dr.GetString(9));
+                }
             }
 
-            details.Parameters["$p"].Value = match.Path;
-            details.Parameters["$ordinal"].Value = match.Ordinal;
-            using var dr = details.ExecuteReader();
-            if (!dr.Read())
+            for (int i = 0; i < batchCount && results.Count < limit; i++)
             {
-                continue;
-            }
+                token.ThrowIfCancellationRequested();
+                if (rowsByIndex[i] is not { } row)
+                {
+                    continue;
+                }
+                if (!canAdmit(row.Document))
+                {
+                    continue;
+                }
 
-            var document = new MediaDocumentState(
-                match.Path,
-                dr.GetString(0),
-                dr.GetString(1),
-                dr.GetInt64(2),
-                dr.GetInt64(3),
-                dr.GetString(4),
-                dr.GetString(5),
-                dr.GetString(6),
-                dr.GetInt32(7));
-            if (!canAdmit(document))
-            {
-                continue;
+                var unit = JsonSerializer.Deserialize<MediaVectorUnit>(row.Payload)
+                    ?? throw new InvalidDataException("Unidad multimedia inválida.");
+                var match = ranked[rankedIndex + i];
+                results.Add(new SemanticHit(new Hit(row.Document.Title, row.Document.Path,
+                    System.IO.Path.GetFileName(row.Document.Root),
+                    Label(unit) + ScoutLocalization.Text(UiStrings.MediaCoverage, "es-MX") + $"{row.Document.Coverage} · {row.Document.Detail}",
+                    HitKinds.File)
+                {
+                    Media = new MediaEvidence(unit.Channel, 0, 0, unit.Page,
+                        unit.StartSeconds, unit.EndSeconds, Region: unit.Region)
+                }, match.Score));
             }
-
-            var unit = JsonSerializer.Deserialize<MediaVectorUnit>(dr.GetString(8))
-                ?? throw new InvalidDataException("Unidad multimedia inválida.");
-            results.Add(new SemanticHit(new Hit(document.Title, document.Path,
-                System.IO.Path.GetFileName(document.Root),
-                Label(unit) + ScoutLocalization.Text(UiStrings.MediaCoverage, "es-MX") + $"{document.Coverage} · {document.Detail}",
-                HitKinds.File)
-            {
-                Media = new MediaEvidence(unit.Channel, 0, 0, unit.Page,
-                    unit.StartSeconds, unit.EndSeconds, Region: unit.Region)
-            }, match.Score));
+            rankedIndex += batchCount;
         }
+        transaction.Commit();
         return results;
     }
     // The preview keeps the Spanish label and " · cobertura " separator: Scout.App parses and localizes it.
