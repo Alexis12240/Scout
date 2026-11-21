@@ -23,6 +23,6 @@
     <EmbeddedResource Include="ScoutUninstaller.xaml" LogicalName="ScoutUninstaller.xaml" />
     <EmbeddedResource Include="ScoutBrand.xaml" LogicalName="ScoutBrand.xaml" />
     <EmbeddedResource Include="Fonts/*" LogicalName="%(Filename)%(Extension)" />
-    <Content Include="Assets/Brand/*;Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
