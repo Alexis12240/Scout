@@ -915,6 +915,7 @@ public static partial class UiStrings
     public static readonly UiString CategoryFolders=S("Category.Folders","Carpetas","Folders");
     public static readonly UiString GroupCalculator=S("Group.Calculator","Calculadora","Calculator");
     public static readonly UiString GroupByMeaning=S("Group.ByMeaning","Por significado","By meaning");
+    public static readonly UiString GroupBestMatch=S("Group.BestMatch","Mejor coincidencia","Top hit");
     public static readonly UiString KindCalculator=S("Kind.Calculator","Calculadora","Calculator");
     public static readonly UiString ShortcutPreview=S("Shortcut.Preview","Ctrl Espacio","Ctrl+Space");
     public static readonly UiString PhaseCheckingChanges=S("Phase.CheckingChanges","Comprobando cambios","Checking for changes");
