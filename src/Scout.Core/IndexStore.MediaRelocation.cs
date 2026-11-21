@@ -18,12 +18,12 @@ public sealed partial class IndexStore
             SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.content_epoch FROM files f
             JOIN catalog_location now ON now.path=f.path AND now.availability='available'
             JOIN catalog_instance i ON i.id=now.file_id AND i.provider='win32_file_id'
-            JOIN catalog_location old ON old.file_id=now.file_id AND old.revision_id=now.revision_id AND old.availability='missing'
+            JOIN catalog_location old INDEXED BY catalog_location_moves ON old.file_id=now.file_id AND old.revision_id=now.revision_id AND old.availability='missing'
             WHERE f.path COLLATE NOCASE>$after COLLATE NOCASE AND scout_media(f.path)=1 AND scout_access(f.path,f.root)=1
               AND old.path<>now.path COLLATE NOCASE
-              AND NOT EXISTS(SELECT 1 FROM catalog_location alternate WHERE alternate.file_id=now.file_id
+              AND NOT EXISTS(SELECT 1 FROM catalog_location alternate INDEXED BY catalog_location_moves WHERE alternate.file_id=now.file_id
                 AND alternate.revision_id=now.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
-              AND NOT EXISTS(SELECT 1 FROM catalog_location competing WHERE competing.file_id=old.file_id
+              AND NOT EXISTS(SELECT 1 FROM catalog_location competing INDEXED BY catalog_location_moves WHERE competing.file_id=old.file_id
                 AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE)
             ORDER BY f.path COLLATE NOCASE LIMIT $limit
             """;

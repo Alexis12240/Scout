@@ -24,11 +24,11 @@ public sealed partial class IndexStore
             SELECT old.path,now.path,old.file_id,old.revision_id
             FROM catalog_location old
             JOIN catalog_instance instance ON instance.id=old.file_id AND instance.provider='win32_file_id'
-            JOIN catalog_location now ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
+            JOIN catalog_location now INDEXED BY catalog_location_moves ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
             WHERE old.availability='missing' AND old.path<>now.path COLLATE NOCASE
-              AND NOT EXISTS(SELECT 1 FROM catalog_location alternate WHERE alternate.file_id=now.file_id
+              AND NOT EXISTS(SELECT 1 FROM catalog_location alternate INDEXED BY catalog_location_moves WHERE alternate.file_id=now.file_id
                 AND alternate.revision_id=now.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
-              AND NOT EXISTS(SELECT 1 FROM catalog_location competing WHERE competing.file_id=old.file_id
+              AND NOT EXISTS(SELECT 1 FROM catalog_location competing INDEXED BY catalog_location_moves WHERE competing.file_id=old.file_id
                 AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE)
             ORDER BY old.path,now.path
             """;

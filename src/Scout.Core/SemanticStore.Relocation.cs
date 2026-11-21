@@ -74,12 +74,12 @@ public sealed partial class SemanticStore
         c.CommandText="""
             SELECT old.path,now.path,old.file_id,old.revision_id FROM source_catalog.catalog_location old
             JOIN source_catalog.catalog_instance i ON i.id=old.file_id AND i.provider='win32_file_id'
-            JOIN source_catalog.catalog_location now ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
+            JOIN source_catalog.catalog_location now INDEXED BY catalog_location_moves ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
             WHERE old.availability='missing' AND old.path COLLATE NOCASE>$after COLLATE NOCASE AND old.path<>now.path COLLATE NOCASE
               AND (EXISTS(SELECT 1 FROM semantic_documents d WHERE d.path=old.path AND d.profile=$profile)
                 OR EXISTS(SELECT 1 FROM semantic_pending_input p WHERE p.path=old.path AND p.profile=$profile))
-              AND NOT EXISTS(SELECT 1 FROM source_catalog.catalog_location alternate WHERE alternate.file_id=old.file_id AND alternate.revision_id=old.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
-              AND NOT EXISTS(SELECT 1 FROM source_catalog.catalog_location competing WHERE competing.file_id=old.file_id AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE
+              AND NOT EXISTS(SELECT 1 FROM source_catalog.catalog_location alternate INDEXED BY catalog_location_moves WHERE alternate.file_id=old.file_id AND alternate.revision_id=old.revision_id AND alternate.availability='available' AND alternate.path<>now.path COLLATE NOCASE)
+              AND NOT EXISTS(SELECT 1 FROM source_catalog.catalog_location competing INDEXED BY catalog_location_moves WHERE competing.file_id=old.file_id AND competing.revision_id=old.revision_id AND competing.availability='missing' AND competing.path<>old.path COLLATE NOCASE
                 AND (EXISTS(SELECT 1 FROM semantic_documents d WHERE d.path=competing.path AND d.profile=$profile)
                   OR EXISTS(SELECT 1 FROM semantic_pending_input p WHERE p.path=competing.path AND p.profile=$profile)))
             ORDER BY old.path COLLATE NOCASE LIMIT 128

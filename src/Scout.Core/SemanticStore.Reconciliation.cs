@@ -14,7 +14,7 @@ public sealed partial class SemanticStore
     const string PotentialMove="""
         EXISTS(SELECT 1 FROM source_catalog.catalog_location old
           JOIN source_catalog.catalog_instance i ON i.id=old.file_id AND i.provider='win32_file_id'
-          JOIN source_catalog.catalog_location now ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
+          JOIN source_catalog.catalog_location now INDEXED BY catalog_location_moves ON now.file_id=old.file_id AND now.revision_id=old.revision_id AND now.availability='available'
           JOIN source_catalog.files target ON target.path=now.path
           WHERE old.path=$p AND old.availability='missing' AND old.path<>now.path COLLATE NOCASE)
         """;
