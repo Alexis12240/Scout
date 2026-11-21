@@ -48,6 +48,16 @@ static class ConcurrencyChecks
                 "ExtractionCoordinator derives bounded concurrency strictly from ResourceGovernor policy and budget");
         }
 
+        // 1b. A sampled (production) governor allocates its idle ceiling up front, whatever the
+        // user was doing at construction; the current policy then gates the extra workers.
+        var sampled = new ResourceGovernor();
+        await using (var production = new ExtractionCoordinator(index, governor: sampled))
+        {
+            check(ResourceGovernor.IdleParallelism is >= 2 and <= 4 && sampled.MaxBackgroundParallelism == ResourceGovernor.IdleParallelism
+                && production.MaxConcurrency == ResourceGovernor.IdleParallelism,
+                "sampled governor allocates idle readers at startup so a busy first sample does not cap the session");
+        }
+
         // 2. Bounded parallel workers process queued items concurrently without exceeding MaxConcurrency.
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

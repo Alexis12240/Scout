@@ -41,6 +41,13 @@ public sealed class ResourceGovernor
     public void ObserveComputePressure(bool pressure) { lock (gate) { if (computePressure != pressure) { computePressure = pressure; lastSample = 0; } } }
     ResourcePolicy policy = new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, "Sin muestra; conservador");
     public ResourcePolicy Policy { get { lock (gate) { if (policyProvider is not null) return policyProvider(); Sample(); return policy; } } }
+    /// <summary>Background readers on AC with the machine free: a quarter of the logical
+    /// processors, at least 2 and at most 4 (extraction and hashing are I/O plus parsing).</summary>
+    public static int IdleParallelism => Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
+    /// <summary>The most parallel workers this governor can grant over its lifetime.
+    /// Coordinators allocate this many and gate the extra ones on the current policy,
+    /// so a policy sampled while the user was busy at startup does not cap the session.</summary>
+    public int MaxBackgroundParallelism => policyProvider is not null ? Policy.BackgroundParallelism : IdleParallelism;
     public void NotifyInput()
     {
         lock (gate) { lastInput = Stopwatch.GetTimestamp(); lastSample = 0; }
@@ -73,7 +80,7 @@ public sealed class ResourceGovernor
         }
         policy = pressure ? new(1, 1, 4 * 1024 * 1024, 1024 * 1024, 150, "Presión de CPU/memoria/GPU observada") :
             active || battery ? new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, battery ? "Batería/energía desconocida" : "Usuario activo") :
-            new(2, 8, 32 * 1024 * 1024, 8 * 1024 * 1024, 0, "Corriente y equipo libre");
+            new(IdleParallelism, 8, 96 * 1024 * 1024, 24 * 1024 * 1024, 0, "Corriente y equipo libre");
     }
     public async Task WaitAsync(CancellationToken token)
     {

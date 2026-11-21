@@ -72,9 +72,13 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
             ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrency.Value, 1);
             return Math.Min(maxConcurrency.Value, capacity);
         }
-        int resolved = governor.Policy.DelayMilliseconds > 0
-            ? 1
-            : Math.Clamp(governor.WorkBudget.MaxConcurrent, 1, 4);
+        // A sampled governor may grant more later (user goes idle); allocate its ceiling
+        // and let RunWorkerAsync gate the extra workers on the current policy.
+        int resolved = governor.MaxBackgroundParallelism > governor.Policy.BackgroundParallelism
+            ? Math.Clamp(governor.MaxBackgroundParallelism, 1, 4)
+            : governor.Policy.DelayMilliseconds > 0
+                ? 1
+                : Math.Clamp(governor.WorkBudget.MaxConcurrent, 1, 4);
         return Math.Min(resolved, capacity);
     }
 
@@ -140,6 +144,12 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     if (governor.Policy.DelayMilliseconds > 0)
                     {
                         await governor.WaitAsync(lifetime.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (workerIndex >= governor.Policy.BackgroundParallelism)
+                    {
+                        // Allocated for an idle machine; not admitted by the current policy.
+                        await Task.Delay(250, lifetime.Token).ConfigureAwait(false);
                         continue;
                     }
                 }
