@@ -24,5 +24,46 @@ static class LauncherChecks
         check(!LauncherSelection.Commands("indexar","Sistema",false,busy,uses).Any(c=>c.Id=="scout-index"),"command availability respects active indexing through a typed state snapshot");
         check(LauncherSelection.Commands("equilibrado","Sistema",false,activity,uses).Any(c=>c.Id=="scout-mode-balanced"&&c.Detail.StartsWith("Seleccionado")),"selected engine-mode annotation remains attached to its command metadata");
         check(LauncherSelection.Commands("","Apps",false,activity,uses).Count==0,"command selection respects the requested mode without calling WPF actions");
+
+        Favorite[] bestFavorites=[
+            new("fav-alias","Notas de trabajo","C:/docs/work.md",HitKinds.File,"docs","wk"),
+            new("fav-title","MiProyecto","C:/projects/miproyecto",HitKinds.Folder,"projects","")
+        ];
+        Hit[] bestApps=[
+            new("Notion","app:notion","Apps","",HitKinds.App),
+            new("Visual Studio Code","app:vscode","Apps","",HitKinds.App),
+            new("Calculo","app:calculo","Apps","",HitKinds.App)
+        ];
+        Hit[] bestDocs=[
+            new("Notion.pdf","C:/docs/Notion.pdf","docs","",HitKinds.File),
+            new("Presupuesto.xlsx","C:/docs/Presupuesto.xlsx","docs","",HitKinds.File),
+            new("calculadora_notas_2025.pdf","C:/docs/calculadora_notas_2025.pdf","docs","",HitKinds.File),
+            new("document-alpha.txt","C:/docs/document-alpha.txt","docs","",HitKinds.File),
+            new("document-beta.txt","C:/docs/document-beta.txt","docs","",HitKinds.File)
+        ];
+
+        check(LauncherSelection.BestMatch("",bestFavorites,bestApps,CommandCatalog.All,bestDocs) is null,"BestMatch returns null for empty queries");
+        check(LauncherSelection.BestMatch("   ",bestFavorites,bestApps,CommandCatalog.All,bestDocs) is null,"BestMatch returns null for whitespace queries");
+
+        var aliasWinner=LauncherSelection.BestMatch("wk",bestFavorites,bestApps,CommandCatalog.All,bestDocs);
+        check(aliasWinner is{Source:BestMatchSource.Favorite}&&aliasWinner.Hit.Path=="C:/docs/work.md","BestMatch picks exact favorite alias over other sources");
+
+        var favoriteTitleWinner=LauncherSelection.BestMatch("miproyecto",bestFavorites,bestApps,CommandCatalog.All,bestDocs);
+        check(favoriteTitleWinner is{Source:BestMatchSource.Favorite}&&favoriteTitleWinner.Hit.Path=="C:/projects/miproyecto","BestMatch picks exact favorite title");
+
+        var windowsIntentWinner=LauncherSelection.BestMatch("calculadora",[],bestApps,CommandCatalog.All,bestDocs);
+        check(windowsIntentWinner is{Source:BestMatchSource.Command}&&windowsIntentWinner.Hit.Path=="cmd:windows-calculator","BestMatch picks exact Windows command intent over weak app/document matches");
+
+        var appVsDocWinner=LauncherSelection.BestMatch("notion",[],bestApps,CommandCatalog.All,bestDocs);
+        check(appVsDocWinner is{Source:BestMatchSource.Application}&&appVsDocWinner.Hit.Path=="app:notion","BestMatch prefers exact application over exact document stem");
+
+        var appAliasWinner=LauncherSelection.BestMatch("vscode",[],bestApps,CommandCatalog.All,bestDocs);
+        check(appAliasWinner is{Source:BestMatchSource.Application}&&appAliasWinner.Hit.Path=="app:vscode","BestMatch promotes known high-score application alias");
+
+        var exactDocWinner=LauncherSelection.BestMatch("presupuesto",[],bestApps,CommandCatalog.All,bestDocs);
+        check(exactDocWinner is{Source:BestMatchSource.Document}&&exactDocWinner.Hit.Path=="C:/docs/Presupuesto.xlsx","BestMatch selects exact document when no stronger source matches");
+
+        check(LauncherSelection.BestMatch("doc",bestFavorites,bestApps,CommandCatalog.All,bestDocs) is null,"BestMatch returns null for ambiguous prefix queries instead of guessing");
+        check(LauncherSelection.BestMatch("noti",bestFavorites,bestApps,CommandCatalog.All,bestDocs) is null,"BestMatch ignores weak prefix/fuzzy matches");
     }
 }

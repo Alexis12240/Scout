@@ -284,12 +284,20 @@ public sealed partial class IndexStore
     /// the queue, so one unreadable file never stalls the rest behind backoff.</returns>
     public async Task<int> ContinueExtractionAsync(TimeSpan budget,int maxFiles,CancellationToken token=default)
     {
+        token.ThrowIfCancellationRequested();
+        if(maxFiles<=0)return 0;
         var reader=ContentReader.Capture();
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
         db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
             Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
             (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:reader.Version(path));
-        c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);"+ExtractionPrioritySchema;c.ExecuteNonQuery();
+        c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('incremental_extraction_cursor','extraction_priority')";
+        if(Convert.ToInt32(c.ExecuteScalar())<2)
+        {
+            await writer.WaitAsync(token).ConfigureAwait(false);
+            try{c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);"+ExtractionPrioritySchema;c.ExecuteNonQuery();}
+            finally{writer.Release();}
+        }
         const string Pending="""
             (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
               AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
@@ -301,8 +309,18 @@ public sealed partial class IndexStore
             c.Parameters.Clear();
             c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM extraction_priority p JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} ORDER BY p.queued DESC LIMIT 1";
             using(token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read())return(row.GetString(0),row.GetBoolean(1));
-            // Every queued file is current, gone or not accessible: the backlog covers the rest.
-            c.CommandText="DELETE FROM extraction_priority";c.ExecuteNonQuery();
+            // Every queued file is current, gone or not accessible: prune only obsolete entries so concurrent queues survive.
+            c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
+            if(Convert.ToInt64(c.ExecuteScalar())!=0)
+            {
+                writer.Wait(token);
+                try
+                {
+                    c.CommandText=$"DELETE FROM extraction_priority WHERE NOT EXISTS(SELECT 1 FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE f.path=extraction_priority.path AND ({Pending}))";
+                    c.ExecuteNonQuery();
+                }
+                finally{writer.Release();}
+            }
             priority=false;
             c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
             for(int attempt=0;attempt<2;attempt++)
@@ -316,9 +334,19 @@ public sealed partial class IndexStore
         }
         void Consume(string? path,bool priority)
         {
-            c.Parameters.Clear();c.Parameters.AddWithValue("$p",path??"");
-            c.CommandText=priority?"DELETE FROM extraction_priority WHERE path=$p":"INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";
-            c.ExecuteNonQuery();
+            if(path is null&&!priority)
+            {
+                c.CommandText="SELECT EXISTS(SELECT 1 FROM incremental_extraction_cursor WHERE id=1 AND path!='')";
+                if(Convert.ToInt64(c.ExecuteScalar())==0)return;
+            }
+            writer.Wait(token);
+            try
+            {
+                c.Parameters.Clear();c.Parameters.AddWithValue("$p",path??"");
+                c.CommandText=priority?"DELETE FROM extraction_priority WHERE path=$p":"INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";
+                c.ExecuteNonQuery();
+            }
+            finally{writer.Release();}
         }
         var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0;ExtractionCoordinator? extractor=null;
         try
@@ -326,13 +354,17 @@ public sealed partial class IndexStore
             while(attempted<maxFiles&&(attempted==0||watch.Elapsed<budget))
             {
                 token.ThrowIfCancellationRequested();
-                var next=Next(out bool priority);
+                (string Path,bool Repair)? next;bool priority;
+                try{next=Next(out priority);}
+                catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
                 if(next is not {} candidate){Consume(null,false);break;}
-                Consume(candidate.Path,priority);attempted++;
+                Consume(candidate.Path,priority);
                 try
                 {
-                    var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);if(revision is null)continue;
-                    extractor??=new ExtractionCoordinator(this,reader);
+                    var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);
+                    if(revision is null||(!revision.Repair&&revision.BodyStamp==revision.Document.Stamp&&revision.Document.ContentVersion==revision.RequestedVersion))continue;
+                    attempted++;
+                    extractor??=new ExtractionCoordinator(this,reader,capacity:Math.Clamp(maxFiles,1,32));
                     await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
                 }
                 // A cancelled turn returns its fresh file to the front of the queue.

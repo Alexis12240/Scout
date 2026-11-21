@@ -240,6 +240,7 @@ if(args.Contains("--progress-only")){Console.WriteLine($"Catalog progress checks
 }
 
 await CatalogImprovementsChecks.RunAsync(Check);
+await StorageCompactionChecks.RunAsync(Check);
 
 Console.WriteLine($"Catalog checks passed: {checks}");
 

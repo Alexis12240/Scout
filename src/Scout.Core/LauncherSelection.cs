@@ -20,6 +20,18 @@ public sealed record AppCatalogCandidate(
     bool HasAppUserModelId = false,
     bool HasIdListOnly = false);
 
+/// <summary>Origin category of a Spotlight-style best-match recommendation.</summary>
+public enum BestMatchSource
+{
+    Favorite,
+    Application,
+    Command,
+    Document
+}
+
+/// <summary>Strongest unambiguous launcher match across favorites, applications, commands, and documents.</summary>
+public sealed record LauncherBestMatch(Hit Hit, BestMatchSource Source, int RankScore);
+
 /// <summary>Launcher eligibility and ordering over captured metadata; execution,
 /// icons, shell integration and control publication stay in platform adapters.</summary>
 public static class LauncherSelection
@@ -101,6 +113,136 @@ public static class LauncherSelection
             .ThenByDescending(x=>x.Score).ThenBy(x=>x.Command.Title).Select(x=>x.Command);
         if(mode==SearchModes.All&&query.Length==0)return new[]{"scout-status","scout-favorites","scout-preferences","desktop","play-pause"}.Select(id=>CommandCatalog.All.Single(c=>c.Id==id)).ToArray();
         return mode==SearchModes.All?matches.Take(12).ToArray():matches.ToArray();
+    }
+
+    /// <summary>Returns the single strongest unambiguous match across launcher sources, or null for empty/ambiguous queries.</summary>
+    public static LauncherBestMatch? BestMatch(
+        string query,
+        IEnumerable<Favorite> favorites,
+        IEnumerable<Hit> applications,
+        IEnumerable<CommandSpec> commands,
+        IEnumerable<Hit> documents)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
+        string trimmed = query.Trim();
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+
+        string normalizedQuery = Ranking.Normalize(trimmed);
+        string normalizedAlias = FavoriteRules.Alias(trimmed);
+        string? exactWindowsCommand = WindowsSystemCommands.ExactIntent(trimmed);
+        string? exactScoutCommand = ScoutActions.Intent(trimmed);
+        LauncherBestMatch? best = null;
+
+        void Consider(Hit hit, BestMatchSource source, int rankScore)
+        {
+            if (best is null || rankScore > best.RankScore)
+            {
+                best = new LauncherBestMatch(hit, source, rankScore);
+            }
+        }
+
+        if (favorites is not null)
+        {
+            foreach (var favorite in favorites)
+            {
+                if (string.IsNullOrWhiteSpace(favorite.Title) || string.IsNullOrWhiteSpace(favorite.Target))
+                {
+                    continue;
+                }
+                bool exactAlias = !string.IsNullOrWhiteSpace(favorite.Alias)
+                    && FavoriteRules.Alias(favorite.Alias) == normalizedAlias;
+                bool exactTitle = Ranking.Normalize(favorite.Title) == normalizedQuery;
+                if (!exactAlias && !exactTitle)
+                {
+                    continue;
+                }
+                int rankScore = exactAlias ? 4000 : 3500;
+                Consider(
+                    new Hit(favorite.Title, favorite.Target, favorite.Project, favorite.Alias, favorite.Kind),
+                    BestMatchSource.Favorite,
+                    rankScore);
+            }
+        }
+
+        if (commands is not null)
+        {
+            foreach (var command in commands)
+            {
+                int rankScore;
+                if (string.Equals(command.Id, exactWindowsCommand, StringComparison.Ordinal))
+                {
+                    rankScore = 3100;
+                }
+                else if (string.Equals(command.Id, exactScoutCommand, StringComparison.Ordinal))
+                {
+                    rankScore = 3000;
+                }
+                else
+                {
+                    int cmdScore = ScoutActions.Score(command, trimmed);
+                    if (cmdScore < 1400)
+                    {
+                        continue;
+                    }
+                    rankScore = 2400 + Math.Min(cmdScore - 1400, 399);
+                }
+                Consider(
+                    new Hit(command.Title, "cmd:" + command.Id, command.Category, command.Detail, HitKinds.Command),
+                    BestMatchSource.Command,
+                    rankScore);
+            }
+        }
+
+        if (applications is not null)
+        {
+            foreach (var app in applications)
+            {
+                if (string.IsNullOrWhiteSpace(app.Title) || string.IsNullOrWhiteSpace(app.Path))
+                {
+                    continue;
+                }
+                bool exactApp = Ranking.Normalize(app.Title) == normalizedQuery;
+                int appScore = ApplicationSearch.Score(app.Title, trimmed);
+                if (!exactApp && appScore < 1400)
+                {
+                    continue;
+                }
+                int rankScore = exactApp ? 2800 : 2400 + Math.Min(appScore - 1400, 399);
+                Consider(app, BestMatchSource.Application, rankScore);
+            }
+        }
+
+        if (documents is not null)
+        {
+            foreach (var document in documents)
+            {
+                if (string.IsNullOrWhiteSpace(document.Title) || string.IsNullOrWhiteSpace(document.Path))
+                {
+                    continue;
+                }
+                bool exactTitle = Ranking.Normalize(document.Title) == normalizedQuery;
+                bool exactDocument = exactTitle || DocumentNameRanking.Exact(document.Title, normalizedQuery);
+                int docScore = DocumentNameRanking.Score(document.Title, normalizedQuery);
+                if (!exactDocument && docScore < 1400)
+                {
+                    continue;
+                }
+                int rankScore = exactTitle
+                    ? 2200 + Math.Clamp(docScore - 1900, 0, 99)
+                    : exactDocument
+                        ? 2100 + Math.Clamp(docScore - 1900, 0, 99)
+                        : 1400 + Math.Min(docScore - 1400, 599);
+                Consider(document, BestMatchSource.Document, rankScore);
+            }
+        }
+
+        return best;
     }
 
     /// <summary>Normalizes a local or extended-length Windows executable path for consistent matching.</summary>

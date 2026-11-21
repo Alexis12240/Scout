@@ -83,6 +83,7 @@ public partial class MainWindow : Window
             _ = RunContentHashMaintenance();
             _ = RunContentExtractionMaintenance();
             _ = RunMediaRelocationMaintenance();
+            _ = RunStorageCompactionMaintenance();
             _ = RunAutomaticSemantics();
             if(!paused&&!indexingBusy&&DateTime.UtcNow-changedAt>TimeSpan.FromSeconds(1)&&(changeJournal is null?(Volatile.Read(ref dirty)!=0||DateTime.UtcNow-lastScan>TimeSpan.FromMinutes(5)):catalogRefreshRequested))await IndexNow();
         };

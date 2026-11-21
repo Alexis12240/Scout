@@ -105,4 +105,51 @@ foreach (string ambiguous in new[] { "services", "windows", "configurar lupa", "
 {
     Check(WindowsSystemCommands.ExactIntent(ambiguous) is null, "existing settings or general query does not collide with Windows tool intent: " + ambiguous);
 }
+var windowCommandIds = new[] { "window-maximize", "window-minimize", "window-restore", "window-snap-left", "window-snap-right" };
+foreach (var id in windowCommandIds)
+{
+    var command = CommandCatalog.All.Single(c => c.Id == id);
+    Check(command.Category == CommandCategories.Windows && !command.Confirm, $"window command '{id}' is in Windows category without confirmation");
+    Check(ScoutActions.Available(id, false, false), $"window command '{id}' is available");
+}
+foreach (var (query, id) in new[]
+{
+    ("maximizar", "window-maximize"), ("maximizar ventana", "window-maximize"), ("maximize", "window-maximize"), ("maximize window", "window-maximize"),
+    ("minimizar", "window-minimize"), ("minimizar ventana", "window-minimize"), ("minimize", "window-minimize"), ("minimize window", "window-minimize"),
+    ("restaurar", "window-restore"), ("restaurar ventana", "window-restore"), ("restore", "window-restore"), ("restore window", "window-restore"),
+    ("acoplar izquierda", "window-snap-left"), ("mitad izquierda", "window-snap-left"), ("snap left", "window-snap-left"), ("snap previous window left", "window-snap-left"),
+    ("acoplar derecha", "window-snap-right"), ("mitad derecha", "window-snap-right"), ("snap right", "window-snap-right"), ("snap previous window right", "window-snap-right")
+})
+{
+    var matches = LauncherSelection.Commands(query, "Todo", false, activity, uses);
+    Check(matches.FirstOrDefault()?.Id == id, $"window command query '{query}' resolves to '{id}'");
+}
+foreach (string negated in new[] { "no maximizar", "no minimizar", "no restaurar", "no acoplar izquierda", "no acoplar derecha", "not maximize", "not snap left", "not snap right" })
+{
+    var matches = LauncherSelection.Commands(negated, "Todo", false, activity, uses);
+    Check(matches.All(c => !c.Id.StartsWith("window-", StringComparison.Ordinal)), "negated window phrase does not resolve to a window command: " + negated);
+}
+var evenWork = new WindowWorkRect(0, 0, 1920, 1032);
+Check(WindowLayoutMath.ComputeHalfSnap(evenWork, true) == new WindowSnapPlacement(0, 0, 960, 1032), "snap left splits even primary work area cleanly");
+Check(WindowLayoutMath.ComputeHalfSnap(evenWork, false) == new WindowSnapPlacement(960, 0, 960, 1032), "snap right splits even primary work area cleanly");
+var oddWork = new WindowWorkRect(0, 0, 1365, 768);
+var oddLeft = WindowLayoutMath.ComputeHalfSnap(oddWork, true);
+var oddRight = WindowLayoutMath.ComputeHalfSnap(oddWork, false);
+Check(oddLeft.X == 0 && oddLeft.Y == 0 && oddLeft.Height == 768 && oddRight.Y == 0 && oddRight.Height == 768
+    && oddLeft.X + oddLeft.Width == oddRight.X && oddRight.X + oddRight.Width == oddWork.Right
+    && oddLeft.Width + oddRight.Width == oddWork.Width && Math.Abs(oddLeft.Width - oddRight.Width) <= 1,
+    "snap handles odd work area widths without gaps or overlap");
+var negativeWork = new WindowWorkRect(-1920, -120, 0, 960);
+Check(WindowLayoutMath.ComputeHalfSnap(negativeWork, true) == new WindowSnapPlacement(-1920, -120, 960, 1080), "snap left handles negative multi-monitor coordinates");
+Check(WindowLayoutMath.ComputeHalfSnap(negativeWork, false) == new WindowSnapPlacement(-960, -120, 960, 1080), "snap right handles negative multi-monitor coordinates");
+var oddNegativeWork = new WindowWorkRect(-1921, -50, 0, 1030);
+var negOddLeft = WindowLayoutMath.ComputeHalfSnap(oddNegativeWork, true);
+var negOddRight = WindowLayoutMath.ComputeHalfSnap(oddNegativeWork, false);
+Check(negOddLeft.X == -1921 && negOddLeft.X + negOddLeft.Width == negOddRight.X && negOddRight.X + negOddRight.Width == 0
+    && negOddLeft.Y == -50 && negOddLeft.Height == 1080 && negOddRight.Height == 1080,
+    "snap handles odd widths on negative secondary monitors");
+bool invalidRejected = false;
+try { WindowLayoutMath.ComputeHalfSnap(new WindowWorkRect(100, 0, 100, 500), true); }
+catch (ArgumentOutOfRangeException) { invalidRejected = true; }
+Check(invalidRejected, "snap rejects non-positive work area width");
 Console.WriteLine($"{checks} Windows action contracts passed; no Windows tool was executed.");

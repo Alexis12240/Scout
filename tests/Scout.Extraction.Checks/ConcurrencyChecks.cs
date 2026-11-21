@@ -26,13 +26,26 @@ static class ConcurrencyChecks
         var pressureGovernor = new ResourceGovernor(
             policyProvider: () => new(1, 1, 4 * 1024 * 1024, 1024 * 1024, 150, "test-pressure"),
             budgetProvider: () => new(1, 64 * 1024 * 1024, long.MaxValue, 4 * 1024 * 1024, 1024 * 1024));
+        var batteryWithStaleBudgetGovernor = new ResourceGovernor(
+            policyProvider: () => new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, "test-battery"),
+            budgetProvider: () => new(3, 128 * 1024 * 1024, long.MaxValue, 8 * 1024 * 1024, 2 * 1024 * 1024));
+        var acSingleBudgetGovernor = new ResourceGovernor(
+            policyProvider: () => new(1, 1, 32 * 1024 * 1024, 8 * 1024 * 1024, 0, "test-ac-single"),
+            budgetProvider: () => new(1, 128 * 1024 * 1024, long.MaxValue, 32 * 1024 * 1024, 8 * 1024 * 1024));
+        var acHighBudgetGovernor = new ResourceGovernor(
+            policyProvider: () => new(8, 8, 32 * 1024 * 1024, 8 * 1024 * 1024, 0, "test-ac-high"),
+            budgetProvider: () => new(8, 256 * 1024 * 1024, long.MaxValue, 32 * 1024 * 1024, 8 * 1024 * 1024));
         var customSupervisor = new BackendOrchestrator(capacity: 32, governor: generousGovernor);
 
         await using (var generous = new ExtractionCoordinator(index, supervisor: customSupervisor, governor: generousGovernor))
         await using (var pressured = new ExtractionCoordinator(index, governor: pressureGovernor))
+        await using (var battery = new ExtractionCoordinator(index, governor: batteryWithStaleBudgetGovernor))
+        await using (var acSingle = new ExtractionCoordinator(index, governor: acSingleBudgetGovernor))
+        await using (var acHigh = new ExtractionCoordinator(index, governor: acHighBudgetGovernor))
         {
-            check(generous.MaxConcurrency == 3 && pressured.MaxConcurrency == 1,
-                "ExtractionCoordinator derives bounded concurrency from ResourceGovernor budget and pressure");
+            check(generous.MaxConcurrency == 3 && pressured.MaxConcurrency == 1
+                && battery.MaxConcurrency == 1 && acSingle.MaxConcurrency == 1 && acHigh.MaxConcurrency == 4,
+                "ExtractionCoordinator derives bounded concurrency strictly from ResourceGovernor policy and budget");
         }
 
         // 2. Bounded parallel workers process queued items concurrently without exceeding MaxConcurrency.
@@ -141,7 +154,132 @@ static class ConcurrencyChecks
 
         await closingCoordinator.DisposeAsync();
         customSupervisor.Dispose();
+
+        // 4. Dynamic policy change pauses secondary workers while DelayMilliseconds > 0 and drains cleanly on DisposeAsync.
+        string dynamicRoot = Path.Combine(parent, "dynamic-policy");
+        Directory.CreateDirectory(dynamicRoot);
+        var dynamicFiles = Enumerable.Range(0, 3)
+            .Select(i => Path.Combine(dynamicRoot, $"dyn-{i}.txt"))
+            .ToArray();
+        foreach (string file in dynamicFiles)
+        {
+            await File.WriteAllTextAsync(file, "dynamic body " + Path.GetFileNameWithoutExtension(file));
+        }
+        var dynamicIndex = new IndexStore(Path.Combine(dynamicRoot, "dynamic-index.sqlite"));
+        dynamicIndex.ConfigureAccess([dynamicRoot]);
+        await dynamicIndex.UpdatePathsAsync(dynamicFiles, [dynamicRoot]);
+        var dynamicRevs = dynamicFiles.Select(p => dynamicIndex.CaptureExtractionRevision(p, 0, false)!).ToArray();
+
+        int dynamicDelayMs = 0;
+        var dynamicGovernor = new ResourceGovernor(
+            policyProvider: () =>
+            {
+                int delay = Volatile.Read(ref dynamicDelayMs);
+                return delay > 0
+                    ? new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, delay, "dynamic-battery")
+                    : new(2, 8, 32 * 1024 * 1024, 8 * 1024 * 1024, 0, "dynamic-ac-idle");
+            },
+            budgetProvider: () => new(Volatile.Read(ref dynamicDelayMs) > 0 ? 1 : 2,
+                128 * 1024 * 1024, long.MaxValue, 32 * 1024 * 1024, 8 * 1024 * 1024));
+        using var dynamicSupervisor = new BackendOrchestrator(capacity: 32, governor: dynamicGovernor);
+
+        int dynamicReads = 0;
+        var dynFirstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dynReleaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dynReader = new ContentReaderSnapshot((path, token) =>
+        {
+            if (Interlocked.Increment(ref dynamicReads) == 1)
+            {
+                dynFirstEntered.TrySetResult();
+                dynReleaseFirst.Task.GetAwaiter().GetResult();
+            }
+            return ContentReader.ReadDetailed(path, token);
+        }, ContentReader.CurrentVersion);
+
+        await using (var dynamicCoordinator = new ExtractionCoordinator(dynamicIndex, dynReader, dynamicSupervisor, dynamicGovernor, capacity: 8))
+        {
+            try
+            {
+                check(dynamicCoordinator.MaxConcurrency == 2,
+                    "dynamic policy coordinator starts with AC idle worker count");
+
+                Volatile.Write(ref dynamicDelayMs, 40);
+                var dynTasks = dynamicRevs.Select(r => dynamicCoordinator.ExtractAsync(r)).ToArray();
+                await dynFirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await Task.Delay(120);
+                check(Volatile.Read(ref dynamicReads) == 1 && dynamicCoordinator.Snapshot is { Active: 1, Waiting: 2 },
+                    "secondary worker yields cleanly without claiming work while governor DelayMilliseconds > 0");
+
+                Volatile.Write(ref dynamicDelayMs, 0);
+                for (int i = 0; i < 200 && dynamicCoordinator.Snapshot.Active < 2; i++)
+                {
+                    await Task.Delay(10);
+                }
+                check(dynamicCoordinator.Snapshot is { Active: 2, Waiting: 1 },
+                    "secondary worker resumes claiming work once governor returns to DelayMilliseconds == 0");
+
+                dynReleaseFirst.TrySetResult();
+                var dynResults = await Task.WhenAll(dynTasks).WaitAsync(TimeSpan.FromSeconds(10));
+                check(dynResults.All(r => r.State == ExtractionCommitState.Published)
+                    && dynamicCoordinator.Snapshot is { Active: 0, Waiting: 0, Completed: 3 },
+                    "all revisions finish cleanly after dynamic policy transitions");
+            }
+            finally
+            {
+                dynReleaseFirst.TrySetResult();
+            }
+        }
+
+        // Verify DisposeAsync cancels secondary worker WaitAsync immediately without waiting for a long policy delay.
+        string dynDisposeRoot = Path.Combine(parent, "dynamic-dispose");
+        Directory.CreateDirectory(dynDisposeRoot);
+        var dynDisposeFiles = Enumerable.Range(0, 3)
+            .Select(i => Path.Combine(dynDisposeRoot, $"dyndisp-{i}.txt"))
+            .ToArray();
+        foreach (string file in dynDisposeFiles)
+        {
+            await File.WriteAllTextAsync(file, "dynamic dispose " + Path.GetFileNameWithoutExtension(file));
+        }
+        var dynDisposeIndex = new IndexStore(Path.Combine(dynDisposeRoot, "dynamic-dispose.sqlite"));
+        dynDisposeIndex.ConfigureAccess([dynDisposeRoot]);
+        await dynDisposeIndex.UpdatePathsAsync(dynDisposeFiles, [dynDisposeRoot]);
+        var dynDisposeRevs = dynDisposeFiles.Select(p => dynDisposeIndex.CaptureExtractionRevision(p, 0, false)!).ToArray();
+
+        Volatile.Write(ref dynamicDelayMs, 0);
+        var disposeGateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposeGateRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dynBlockingReader = new ContentReaderSnapshot((path, token) =>
+        {
+            disposeGateEntered.TrySetResult();
+            disposeGateRelease.Task.GetAwaiter().GetResult();
+            return ContentReader.ReadDetailed(path, token);
+        }, ContentReader.CurrentVersion);
+
+        var throttledDispose = new ExtractionCoordinator(dynDisposeIndex, dynBlockingReader, dynamicSupervisor, dynamicGovernor, capacity: 8);
+        Volatile.Write(ref dynamicDelayMs, 2000);
+        var throttledTasks = dynDisposeRevs.Select(r => throttledDispose.ExtractAsync(r)).ToArray();
+        await disposeGateEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(50);
+
+        var throttledDisposeTask = throttledDispose.DisposeAsync().AsTask();
+        disposeGateRelease.TrySetResult();
+        await throttledDisposeTask.WaitAsync(TimeSpan.FromSeconds(1));
+        foreach (var task in throttledTasks)
+        {
+            try
+            {
+                await task.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+        check(throttledDispose.Snapshot is { Active: 0, Waiting: 0, Closing: true },
+            "DisposeAsync drains immediately even when a secondary worker is waiting on a long governor delay");
+
         await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(index.WorkGraphPath)).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
         await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(disposeIndex.WorkGraphPath)).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(dynamicIndex.WorkGraphPath)).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(dynDisposeIndex.WorkGraphPath)).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
     }
 }

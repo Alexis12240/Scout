@@ -29,6 +29,7 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
     readonly TaskCompletionSource cancellationSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Task completion;
     readonly int capacity;
+    readonly bool explicitMaxConcurrency;
     int pending, active;
     long completed, cancelled, failed, rejected;
     bool closing;
@@ -44,6 +45,7 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
         this.supervisor = supervisor ?? BackendOrchestrator.Process;
         this.governor = governor ?? ResourceGovernor.Process;
         this.capacity = capacity;
+        explicitMaxConcurrency = maxConcurrency.HasValue;
         MaxConcurrency = ResolveMaxConcurrency(this.governor, capacity, maxConcurrency);
         persistence = new(store);
         graph = new(store.WorkGraphPath);
@@ -57,7 +59,8 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
         var workers = new Task[MaxConcurrency];
         for (int i = 0; i < workers.Length; i++)
         {
-            workers[i] = Task.Run(RunWorkerAsync);
+            int workerIndex = i;
+            workers[i] = Task.Run(() => RunWorkerAsync(workerIndex));
         }
         completion = DrainWorkersAsync(workers);
     }
@@ -69,11 +72,9 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
             ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrency.Value, 1);
             return Math.Min(maxConcurrency.Value, capacity);
         }
-        int budgetConcurrent = Math.Max(1, governor.WorkBudget.MaxConcurrent);
-        int defaultBound = Math.Clamp(Environment.ProcessorCount, 2, 4);
-        int resolved = budgetConcurrent > 1
-            ? Math.Clamp(budgetConcurrent, 2, 8)
-            : (governor.Policy.DelayMilliseconds == 0 ? defaultBound : 1);
+        int resolved = governor.Policy.DelayMilliseconds > 0
+            ? 1
+            : Math.Clamp(governor.WorkBudget.MaxConcurrent, 1, 4);
         return Math.Min(resolved, capacity);
     }
 
@@ -124,10 +125,37 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
         lifetime.Dispose();
     }
 
-    async Task RunWorkerAsync()
+    async Task RunWorkerAsync(int workerIndex)
     {
-        await foreach (var request in requests.Reader.ReadAllAsync().ConfigureAwait(false))
+        while (true)
         {
+            if (workerIndex >= 1 && !explicitMaxConcurrency && !lifetime.IsCancellationRequested)
+            {
+                try
+                {
+                    if (!await requests.Reader.WaitToReadAsync(lifetime.Token).ConfigureAwait(false))
+                    {
+                        break;
+                    }
+                    if (governor.Policy.DelayMilliseconds > 0)
+                    {
+                        await governor.WaitAsync(lifetime.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                }
+                catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+                {
+                    // Drain any remaining queued requests so their TaskCompletionSources settle as cancelled.
+                }
+            }
+            if (!await requests.Reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                break;
+            }
+            if (!requests.Reader.TryRead(out var request))
+            {
+                continue;
+            }
             ExtractionCommitResult? result = null;
             Exception? failure = null;
             bool wasCancelled = false;

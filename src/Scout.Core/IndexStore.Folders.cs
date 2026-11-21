@@ -97,29 +97,89 @@ public sealed partial class IndexStore
         c.Parameters.AddWithValue("$s",folder.Stamp);
         return c.ExecuteNonQuery()>0;
     }
-    List<Hit> SearchFolderNames(string text,string? root,CancellationToken token,SearchQuery? filter,int limit=100)
+    List<Hit> SearchFolderNames(SqliteConnection db, string text, string? root, CancellationToken token, SearchQuery? filter, int limit = 100)
+        => SearchFolderNamesWithFts(db, Queries.ToFts(text), root, token, filter, limit);
+
+    List<Hit> SearchFolderNamesWithFts(SqliteConnection db, string? query, string? root, CancellationToken token, SearchQuery? filter, int limit)
     {
-        if(!foldersAvailable||filter?.Filters.Any(f=>f.Kind is "type" or "ext"||f.Kind.StartsWith("size-",StringComparison.Ordinal))==true)return [];
-        string? query=Queries.ToFts(text);if(query is null)return [];
-        using var db=Open();RegisterStructuredFilter(db,filter);using var c=db.CreateCommand();
-        db.CreateFunction<string,int>("scout_name_score",name=>DocumentNameRanking.Score(name,text));
-        c.CommandText="SELECT f.name,f.path,f.root FROM folder_search JOIN catalog_folders f ON f.id=folder_search.rowid WHERE folder_search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,0)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM folder_search WHERE folder_search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
-        c.Parameters.AddWithValue("$q","{name path} : ("+query+")");c.Parameters.AddWithValue("$name","name : ("+query+")");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-        using var cancel=token.Register(c.Cancel);using var rows=c.ExecuteReader();var hits=new List<Hit>();
-        while(hits.Count<limit&&rows.Read())
+        if (!foldersAvailable || query is null || filter?.Filters.Any(f => f.Kind is "type" or "ext" || f.Kind.StartsWith("size-", StringComparison.Ordinal)) == true)
         {
-            token.ThrowIfCancellationRequested();string path=rows.GetString(1),selected=rows.GetString(2);
-            if(filter?.Matches(path)==false||!CanAccessDirectory(path,selected))continue;
-            hits.Add(new(rows.GetString(0),path,Path.GetFileName(selected),"",HitKinds.Folder));
+            return [];
+        }
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT f.name,f.path,f.root FROM folder_search JOIN catalog_folders f ON f.id=folder_search.rowid WHERE folder_search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,0)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM folder_search WHERE folder_search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+        c.Parameters.AddWithValue("$q", "{name path} : (" + query + ")");
+        c.Parameters.AddWithValue("$name", "name : (" + query + ")");
+        c.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
+        using var cancel = token.Register(c.Cancel);
+        using var rows = c.ExecuteReader();
+        var hits = new List<Hit>();
+        while (hits.Count < limit && rows.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            string path = rows.GetString(1);
+            string selected = rows.GetString(2);
+            if (filter?.Matches(path) == false || !CanAccessDirectory(path, selected))
+            {
+                continue;
+            }
+            hits.Add(new(rows.GetString(0), path, Path.GetFileName(selected), "", HitKinds.Folder));
         }
         return hits;
     }
-    List<Hit> MergeFolderNames(List<Hit> files,string text,string? root,CancellationToken token,SearchQuery? filter,int limit=100)
-        =>files.Concat(SearchFolderNames(text,root,token,filter,limit)).Select((hit,index)=>(hit,index))
-            .OrderByDescending(x=>Ranking.Normalize(x.hit.Title)==Ranking.Normalize(text.Trim()))
-            .ThenByDescending(x=>DocumentNameRanking.Exact(x.hit.Title,text))
-            .ThenByDescending(x=>DocumentNameRanking.Score(x.hit.Title,text)).ThenBy(x=>x.index)
-            .Take(limit).Select(x=>x.hit).ToList();
+
+    List<Hit> MergeFolderNames(SqliteConnection db, List<Hit> files, string text, string? root, CancellationToken token, SearchQuery? filter, int limit = 100, string? normalizedQuery = null, string? ftsQuery = null)
+    {
+        var folders = ftsQuery is null
+            ? SearchFolderNames(db, text, root, token, filter, limit)
+            : SearchFolderNamesWithFts(db, ftsQuery, root, token, filter, limit);
+        if (files.Count == 0 && folders.Count == 0)
+        {
+            return [];
+        }
+        string queryNormalized = normalizedQuery ?? Ranking.Normalize(text.Trim());
+        var ranked = new List<(Hit Hit, bool ExactTitle, bool ExactName, int Score, int Index)>(files.Count + folders.Count);
+        int index = 0;
+        void AddCandidates(List<Hit> candidates)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var hit = candidates[i];
+                bool exactTitle = Ranking.Normalize(hit.Title) == queryNormalized;
+                bool exactName = exactTitle || DocumentNameRanking.Exact(hit.Title, queryNormalized);
+                int score = DocumentNameRanking.Score(hit.Title, queryNormalized);
+                ranked.Add((hit, exactTitle, exactName, score, index++));
+            }
+        }
+        AddCandidates(files);
+        AddCandidates(folders);
+        ranked.Sort(static (a, b) =>
+        {
+            int compare = b.ExactTitle.CompareTo(a.ExactTitle);
+            if (compare != 0)
+            {
+                return compare;
+            }
+            compare = b.ExactName.CompareTo(a.ExactName);
+            if (compare != 0)
+            {
+                return compare;
+            }
+            compare = b.Score.CompareTo(a.Score);
+            if (compare != 0)
+            {
+                return compare;
+            }
+            return a.Index.CompareTo(b.Index);
+        });
+        int count = Math.Min(Math.Max(limit, 0), ranked.Count);
+        var result = new List<Hit>(count);
+        for (int i = 0; i < count; i++)
+        {
+            result.Add(ranked[i].Hit);
+        }
+        return result;
+    }
     void CompleteFolderScan(SqliteConnection db,string root,bool complete)
     {
         using var c=db.CreateCommand();c.CommandText="INSERT INTO catalog_folder_coverage VALUES($r,$c) ON CONFLICT(root) DO UPDATE SET complete=excluded.complete";
