@@ -262,13 +262,33 @@ public sealed partial class SemanticStore
     sealed record VectorBlock(float[] Vectors,int[] Documents,int[] Ordinals,int Count);
     sealed record SearchSnapshot(string Identity,long Revision,string Profile,int Dimension,SnapshotDocument[] Documents,VectorBlock[] Blocks,long Bytes,long MetadataBytes);
     const int BlockRows=4096;
+    static bool HasSearchRevision(SqliteCommand command)
+    {
+        command.CommandText="SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='semantic_search_revision')";
+        return Convert.ToInt64(command.ExecuteScalar())!=0;
+    }
+    static string FileStamp(string path)
+    {
+        var file=new FileInfo(path);
+        return file.Exists?file.Length+"-"+file.LastWriteTimeUtc.Ticks:"none";
+    }
     SearchSnapshot? GetSearchSnapshot(SqliteConnection db,SqliteTransaction transaction,string profile,int dimension,CancellationToken token)
     {
         var timing=Stopwatch.StartNew();LastSnapshotTiming=null;
         using var command=db.CreateCommand();command.Transaction=transaction;using var cancel=token.Register(command.Cancel);
-        command.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
         string identity;long revision;
-        using(var row=command.ExecuteReader()){row.Read();identity=row.GetString(0);revision=row.GetInt64(1);}
+        if(readOnly&&!HasSearchRevision(command))
+        {
+            // A previous-runtime index from before the revision table: nothing maintains a
+            // revision, so the files themselves identify the snapshot and any change to
+            // them forces a full rebuild (never a delta against a missing change log).
+            identity="pre-revision:"+FileStamp(database)+":"+FileStamp(database+"-wal");revision=0;
+        }
+        else
+        {
+            command.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
+            using var row=command.ExecuteReader();row.Read();identity=row.GetString(0);revision=row.GetInt64(1);
+        }
         double revisionMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
         if(searchSnapshot is { } old&&old.Identity==identity&&old.Revision==revision&&old.Profile==profile&&old.Dimension==dimension)
         {snapshotHits++;return old;}

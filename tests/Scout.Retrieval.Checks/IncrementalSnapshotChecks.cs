@@ -51,6 +51,12 @@ internal static class IncrementalSnapshotChecks
         long legacyBuilds=legacyReader.SearchCacheState.SnapshotBuilds,legacyHits=legacyReader.SearchCacheState.CacheHits;
         check(legacyReader.Search([1,0],profile,2,null,default).SequenceEqual(legacyFirst)&&legacyBuilds==1&&legacyReader.SearchCacheState.SnapshotBuilds==1&&legacyReader.SearchCacheState.CacheHits==legacyHits+1,
             "read-only previous-runtime index keeps a resident snapshot: the second query reuses it instead of rescanning SQLite");
+        foreach(string table in new[]{"semantic_documents","semantic_chunks"})foreach(string operation in new[]{"INSERT","UPDATE","DELETE"})
+            Execute($"DROP TRIGGER scout_search_{table}_{operation};");
+        Execute("DROP TABLE semantic_search_revision");
+        var preRevision=new SemanticStore(path,384L*1024*1024,readOnly:true);var preFirst=preRevision.Search([1,0],profile,2,null,default);
+        check(preFirst.SequenceEqual(beforeMigration)&&preRevision.Search([1,0],profile,2,null,default).SequenceEqual(preFirst)&&preRevision.SearchCacheState.SnapshotBuilds==1,
+            "read-only database from before semantic_search_revision stays searchable and keeps its resident snapshot");
         _=new SemanticStore(path);long beforeMigrationBuilds=cached.SearchCacheState.SnapshotBuilds;
         check(Search(cached).SequenceEqual(beforeMigration)&&cached.SearchCacheState.SnapshotBuilds==beforeMigrationBuilds+1,"atomic change-log migration preserves vectors and changes identity so existing readers rebuild safely");
         var boundedPath=Path.Combine(directory,"delta-budget.sqlite");var bounded=new SemanticStore(boundedPath,searchCacheBytes:7000);
