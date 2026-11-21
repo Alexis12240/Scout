@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     readonly SearchCoordinator searchCoordinator;
     readonly ResultPublisher<ResultItem> results=new(new(h=>h.Hit.Path,h=>h.Group,h=>h.Hit.Kind,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command),
         query=>new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
-    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>new ResultItem(h.Hit,group,h.Command)));
+    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>new ResultItem(h.Hit,group,h.Command),(cached,current)=>cached.SameState(current)));
     ListCollectionView? visibleResultsView;
     readonly ResultRefreshScheduler resultRefresh=new();
     long previewCardBuilds,backdropApplications;

@@ -19,6 +19,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     string? feedback;
     public string Subtitle=>feedback??(Command is null?subtitle:Command.Category==CommandCategories.Scout?"Scout · "+CommandLocalization.Detail(Command,UiText.Language):CommandLocalization.Category(Command,UiText.Language));
     internal void SetFeedback(string value){feedback=value;PropertyChanged?.Invoke(this,new(nameof(Subtitle)));}
+    internal bool SameState(ResultItem other)=>running==other.running&&string.Equals(feedback,other.feedback,StringComparison.Ordinal)&&string.Equals(Subtitle,other.Subtitle,StringComparison.Ordinal);
     public string Glyph { get; }
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     ImageSource? icon;
