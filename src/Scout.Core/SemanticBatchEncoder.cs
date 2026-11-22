@@ -9,6 +9,7 @@ public sealed record SemanticBatchEncoding(float[][] Vectors,int CacheHits,int D
 
 public static class SemanticBatchEncoder
 {
+    public const int MaximumBatchSize = 32;
     // Full prepared strings participate in equality; a digest is not sufficient.
     readonly record struct Key(string Scope,string Profile,int Dimension,string Input);
     sealed class Batch
@@ -32,7 +33,7 @@ public static class SemanticBatchEncoder
     public static async Task<SemanticBatchEncoding> EncodeAsync(SemanticEmbeddingCache cache,string profile,int dimension,string[] inputs,
         Func<string[],CancellationToken,Task<float[][]>> encode,CancellationToken token)
     {
-        if(inputs.Length is <1 or >8)throw new ArgumentException("El lote debe contener entre uno y ocho textos.");
+        if(inputs is null || inputs.Length is <1 or >MaximumBatchSize)throw new ArgumentException($"El lote debe contener entre uno y {MaximumBatchSize} textos.");
         var snapshot=inputs.ToArray();
         var cached=await Task.Run(()=>cache.Find(profile,dimension,snapshot,token),token).ConfigureAwait(false);
         var output=new float[snapshot.Length][];

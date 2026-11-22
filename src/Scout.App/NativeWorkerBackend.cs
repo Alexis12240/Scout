@@ -1,8 +1,12 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,11 +28,14 @@ internal sealed record NativeWorkerResponse(int Version, float[][]? Vectors = nu
 /// computation drains at its native boundary before another request uses the context.</summary>
 internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
 {
+    internal const int MaxBatchSize = 32;
+    const string IpcProfileSuffix = "|ipc-b11671-v2";
     readonly LlamaBackendOptions options;
     readonly SemaphoreSlim gate = new(1);
     readonly CancellationTokenSource lifetime = new();
     Process? process; ProcessResourceJob? job; Task? diagnostics;
     TimeSpan startup; bool disposed;
+    internal int LastBatchSize { get; private set; }
     public EmbeddingProfile Profile { get; }
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
     public long CommitBudgetBytes => LlamaEmbeddingBackend.NativeMemoryBudget(HasProjector && options.Device != "none");
@@ -37,7 +44,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     {
         this.options = options;
         // A new, versioned runtime contract preserves legacy databases without mixing spaces.
-        var legacy = new LlamaEmbeddingBackend(options); Profile = legacy.Profile with { Id = legacy.Profile.Id + "|ipc-b11671-v1", InputPolicy = legacy.Profile.InputPolicy + "|ipc-b11671-v1" };
+        var legacy = new LlamaEmbeddingBackend(options); Profile = legacy.Profile with { Id = legacy.Profile.Id + IpcProfileSuffix, InputPolicy = legacy.Profile.InputPolicy + IpcProfileSuffix };
         legacy.DisposeAsync().GetAwaiter().GetResult();
     }
     internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token)
@@ -83,18 +90,20 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         }
         catch { Stop(); throw; }
     }
-    public Task<EmbeddingBatch> EmbedAsync(System.Collections.Generic.IReadOnlyList<string> inputs, EmbeddingInputKind kind, CancellationToken token)
+    public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> inputs, EmbeddingInputKind kind, CancellationToken token)
     {
-        if (inputs is null || inputs.Count is < 1 or > 8 || inputs.Any(t => t is null || t.Length > 16000)) throw new ArgumentException("Lote de textos inválido.");
-        return Request(new(1, "text", Texts: inputs.Select(t => EmbeddingText.Prepare(t, kind)).ToArray()), Profile.Id, inputs.Count, token);
+        if (inputs is null || inputs.Count is < 1 or > MaxBatchSize || inputs.Any(t => t is null || t.Length > 16000)) throw new ArgumentException("Lote de textos inválido.");
+        var prepared = inputs.Select(t => EmbeddingText.Prepare(t, kind)).ToArray();
+        return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteTextRequestAsync(stream, prepared, ct), Profile.Id, prepared.Length, token);
     }
     public Task<EmbeddingBatch> EmbedMediaAsync(byte[] bytes, NativeMediaKind kind, CancellationToken token)
     {
         if (!HasProjector || bytes is null || bytes.Length is < 12 or > 16 * 1024 * 1024 || kind is not (NativeMediaKind.Image or NativeMediaKind.Audio)) throw new ArgumentException("Derivado multimedia inválido.");
-        string profile = Profile.Id[..Profile.Id.IndexOf("|ipc-b11671-v1", StringComparison.Ordinal)] + "|media-v1|mmproj:" + options.Projector!.Sha256.ToLowerInvariant() + "|image-tokens=70-280|marker-only|first256-l2";
-        return Request(new(1, "media", Media: bytes), profile, 1, token);
+        int suffix = Profile.Id.IndexOf("|ipc-b11671-", StringComparison.Ordinal);
+        string profile = (suffix < 0 ? Profile.Id : Profile.Id[..suffix]) + "|media-v1|mmproj:" + options.Projector!.Sha256.ToLowerInvariant() + "|image-tokens=70-280|marker-only|first256-l2";
+        return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteMediaRequestAsync(stream, bytes, ct), profile, 1, token);
     }
-    async Task<EmbeddingBatch> Request(NativeWorkerRequest request, string profile, int count, CancellationToken token)
+    async Task<EmbeddingBatch> RequestBinary(Func<Stream, CancellationToken, Task> writeRequest, string profile, int count, CancellationToken token)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         bool drained = false;
@@ -104,11 +113,13 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token); deadline.CancelAfter(options.RequestTimeout);
             var watch = Stopwatch.StartNew();
             // Once written, caller cancellation cannot abandon a frame and corrupt the next reply.
-            await NativeWorkerProtocol.Write(process!.StandardInput.BaseStream, request, deadline.Token).ConfigureAwait(false);
-            var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, deadline.Token).ConfigureAwait(false);
-            drained = true; Validate(response);
-            if (response.Vectors is null || response.Vectors.Length != count || response.Vectors.Any(v => v.Length != 256 || v.Any(n => !float.IsFinite(n)))) throw new InvalidDataException("Respuesta nativa inválida.");
-            token.ThrowIfCancellationRequested(); return new(profile, response.Vectors, new(startup, watch.Elapsed, count, options.NativeDimension, null));
+            await writeRequest(process!.StandardInput.BaseStream, deadline.Token).ConfigureAwait(false);
+            var frame = await NativeWorkerProtocol.ReadFrameAsync(process.StandardOutput.BaseStream, deadline.Token).ConfigureAwait(false);
+            drained = true;
+            var (vectors, maxSubBatchSize) = NativeWorkerProtocol.ReadVectorsResponse(frame, count);
+            LastBatchSize = maxSubBatchSize;
+            token.ThrowIfCancellationRequested();
+            return new(profile, vectors, new(startup, watch.Elapsed, count, options.NativeDimension, null));
         }
         catch (OperationCanceledException) when (drained && token.IsCancellationRequested && !lifetime.IsCancellationRequested) { throw; }
         catch { Stop(); throw; }
@@ -129,18 +140,206 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
 internal static class NativeWorkerProtocol
 {
     const int MaximumFrame = 24 * 1024 * 1024;
+    const int EmbeddingDimension = 256;
+    const int MaximumTextCharacters = 16000;
+    const int MaximumTextUtf8Bytes = MaximumTextCharacters * 4;
+    const int MaximumMediaBytes = 16 * 1024 * 1024;
+    const byte JsonFrameTag = (byte)'{';
+    const byte BinaryRequestTag = 0x02;
+    const byte BinaryResponseTag = 0x03;
+    const byte BinaryOpText = 1;
+    const byte BinaryOpMedia = 2;
+    const byte BinaryStatusOk = 0;
+    const byte BinaryStatusError = 1;
+
     internal static async Task Write<T>(Stream stream, T value, CancellationToken token)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value); if (bytes.Length > MaximumFrame) throw new InvalidDataException("Mensaje IPC demasiado grande.");
         byte[] header = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
         await stream.WriteAsync(header, token).ConfigureAwait(false); await stream.WriteAsync(bytes, token).ConfigureAwait(false); await stream.FlushAsync(token).ConfigureAwait(false);
     }
-    internal static async Task<T> Read<T>(Stream stream, CancellationToken token)
+    internal static async Task<byte[]> ReadFrameAsync(Stream stream, CancellationToken token)
     {
         byte[] header = new byte[4]; await stream.ReadExactlyAsync(header, token).ConfigureAwait(false); int length = BinaryPrimitives.ReadInt32LittleEndian(header);
         if (length is < 1 or > MaximumFrame) throw new InvalidDataException("Longitud IPC inválida.");
         byte[] bytes = new byte[length]; await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+        return bytes;
+    }
+    internal static async Task<T> Read<T>(Stream stream, CancellationToken token)
+    {
+        byte[] bytes = await ReadFrameAsync(stream, token).ConfigureAwait(false);
         return JsonSerializer.Deserialize<T>(bytes, new JsonSerializerOptions { MaxDepth = 32 }) ?? throw new InvalidDataException("Mensaje IPC vacío.");
+    }
+    internal static async Task WriteTextRequestAsync(Stream stream, IReadOnlyList<string> texts, CancellationToken token)
+    {
+        if (texts is null || texts.Count is < 1 or > NativeWorkerBackend.MaxBatchSize) throw new ArgumentException("Lote de textos inválido.");
+        long payloadSizeLong = 2 + 4;
+        for (int i = 0; i < texts.Count; i++)
+        {
+            string text = texts[i] ?? throw new ArgumentException("Texto nulo en lote.");
+            if (text.Length > MaximumTextCharacters) throw new ArgumentException("Texto excede el límite.");
+            payloadSizeLong += 4 + Encoding.UTF8.GetByteCount(text);
+        }
+        if (payloadSizeLong > MaximumFrame) throw new InvalidDataException("Mensaje IPC demasiado grande.");
+        int payloadSize = (int)payloadSizeLong;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(4 + payloadSize);
+        try
+        {
+            Span<byte> span = buffer.AsSpan(0, 4 + payloadSize);
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(0, 4), payloadSize);
+            span[4] = BinaryRequestTag;
+            span[5] = BinaryOpText;
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(6, 4), texts.Count);
+            int offset = 10;
+            for (int i = 0; i < texts.Count; i++)
+            {
+                int written = Encoding.UTF8.GetBytes(texts[i], span.Slice(offset + 4));
+                BinaryPrimitives.WriteInt32LittleEndian(span.Slice(offset, 4), written);
+                offset += 4 + written;
+            }
+            await stream.WriteAsync(buffer.AsMemory(0, 4 + payloadSize), token).ConfigureAwait(false);
+            await stream.FlushAsync(token).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+    internal static async Task WriteMediaRequestAsync(Stream stream, byte[] media, CancellationToken token)
+    {
+        if (media is null || media.Length is < 12 or > MaximumMediaBytes) throw new ArgumentException("Derivado multimedia inválido.");
+        int payloadSize = 6 + media.Length;
+        if (payloadSize > MaximumFrame) throw new InvalidDataException("Mensaje IPC demasiado grande.");
+        byte[] header = new byte[10];
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), payloadSize);
+        header[4] = BinaryRequestTag;
+        header[5] = BinaryOpMedia;
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(6, 4), media.Length);
+        await stream.WriteAsync(header, token).ConfigureAwait(false);
+        await stream.WriteAsync(media, token).ConfigureAwait(false);
+        await stream.FlushAsync(token).ConfigureAwait(false);
+    }
+    internal static (byte Op, string[]? Texts, byte[]? Media) ReadBinaryRequest(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length < 6 || frame[0] != BinaryRequestTag) throw new InvalidDataException("Cabecera binaria IPC inválida.");
+        byte op = frame[1];
+        if (op == BinaryOpText)
+        {
+            int count = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(2, 4));
+            if (count is < 1 or > NativeWorkerBackend.MaxBatchSize) throw new InvalidDataException("Cantidad de textos IPC inválida.");
+            var texts = new string[count];
+            int offset = 6;
+            for (int i = 0; i < count; i++)
+            {
+                if (offset + 4 > frame.Length) throw new InvalidDataException("Marco de texto IPC truncado.");
+                int byteLength = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(offset, 4));
+                offset += 4;
+                if (byteLength < 0 || byteLength > MaximumTextUtf8Bytes || offset + byteLength > frame.Length) throw new InvalidDataException("Longitud de texto IPC inválida.");
+                string text = Encoding.UTF8.GetString(frame.Slice(offset, byteLength));
+                if (text.Length > MaximumTextCharacters) throw new InvalidDataException("Texto IPC excede caracteres permitidos.");
+                texts[i] = text;
+                offset += byteLength;
+            }
+            if (offset != frame.Length) throw new InvalidDataException("Marco de texto IPC con bytes sobrantes.");
+            return (op, texts, null);
+        }
+        if (op == BinaryOpMedia)
+        {
+            int mediaLength = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(2, 4));
+            if (mediaLength is < 12 or > MaximumMediaBytes || 6 + mediaLength != frame.Length) throw new InvalidDataException("Longitud multimedia IPC inválida.");
+            return (op, null, frame.Slice(6, mediaLength).ToArray());
+        }
+        throw new InvalidDataException("Operación binaria IPC inválida.");
+    }
+    internal static async Task WriteBinaryVectorsResponseAsync(Stream stream, float[][] vectors, int maxSubBatchSize, CancellationToken token)
+    {
+        if (!BitConverter.IsLittleEndian) throw new PlatformNotSupportedException("Se requiere arquitectura little-endian.");
+        if (vectors is null || vectors.Length is < 1 or > NativeWorkerBackend.MaxBatchSize) throw new InvalidDataException("Respuesta de vectores vacía.");
+        if (maxSubBatchSize < 1 || maxSubBatchSize > vectors.Length) throw new InvalidDataException("Tamaño de sublote inválido.");
+        int vectorBytes = EmbeddingDimension * sizeof(float);
+        int payloadSize = 14 + checked(vectors.Length * vectorBytes);
+        if (payloadSize > MaximumFrame) throw new InvalidDataException("Respuesta IPC demasiado grande.");
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(4 + payloadSize);
+        try
+        {
+            Span<byte> span = buffer.AsSpan(0, 4 + payloadSize);
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(0, 4), payloadSize);
+            span[4] = BinaryResponseTag;
+            span[5] = BinaryStatusOk;
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(6, 4), vectors.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(10, 4), EmbeddingDimension);
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(14, 4), maxSubBatchSize);
+            int offset = 18;
+            for (int i = 0; i < vectors.Length; i++)
+            {
+                float[] vector = vectors[i];
+                if (vector is null || vector.Length != EmbeddingDimension || vector.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Vector nativo inválido.");
+                MemoryMarshal.AsBytes(vector.AsSpan()).CopyTo(span.Slice(offset, vectorBytes));
+                offset += vectorBytes;
+            }
+            await stream.WriteAsync(buffer.AsMemory(0, 4 + payloadSize), token).ConfigureAwait(false);
+            await stream.FlushAsync(token).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+    internal static async Task WriteBinaryErrorResponseAsync(Stream stream, string errorType, CancellationToken token)
+    {
+        byte[] errorBytes = Encoding.UTF8.GetBytes(errorType);
+        int payloadSize = 6 + errorBytes.Length;
+        if (payloadSize > MaximumFrame) throw new InvalidDataException("Error IPC demasiado grande.");
+        byte[] buffer = new byte[4 + payloadSize];
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(0, 4), payloadSize);
+        buffer[4] = BinaryResponseTag;
+        buffer[5] = BinaryStatusError;
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(6, 4), errorBytes.Length);
+        errorBytes.CopyTo(buffer.AsSpan(10));
+        await stream.WriteAsync(buffer, token).ConfigureAwait(false);
+        await stream.FlushAsync(token).ConfigureAwait(false);
+    }
+    internal static (float[][] Vectors, int MaxSubBatchSize) ReadVectorsResponse(ReadOnlySpan<byte> frame, int expectedCount)
+    {
+        if (frame.Length == 0) throw new InvalidDataException("Mensaje IPC vacío.");
+        if (frame[0] == JsonFrameTag)
+        {
+            var json = JsonSerializer.Deserialize<NativeWorkerResponse>(frame, new JsonSerializerOptions { MaxDepth = 32 }) ?? throw new InvalidDataException("Mensaje IPC vacío.");
+            if (json.Version != 1) throw new InvalidDataException("Versión IPC incompatible.");
+            if (json.Error is not null) throw new InvalidOperationException("Worker nativo: " + json.Error);
+            if (json.Vectors is null || json.Vectors.Length != expectedCount || json.Vectors.Any(v => v is null || v.Length != EmbeddingDimension || v.Any(n => !float.IsFinite(n))))
+                throw new InvalidDataException("Respuesta nativa inválida.");
+            return (json.Vectors, 1);
+        }
+        if (!BitConverter.IsLittleEndian) throw new PlatformNotSupportedException("Se requiere arquitectura little-endian.");
+        if (frame.Length < 6 || frame[0] != BinaryResponseTag) throw new InvalidDataException("Respuesta binaria IPC inválida.");
+        byte status = frame[1];
+        if (status == BinaryStatusError)
+        {
+            int errLen = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(2, 4));
+            if (errLen < 0 || 6 + errLen != frame.Length) throw new InvalidDataException("Marco de error IPC inválido.");
+            string err = Encoding.UTF8.GetString(frame.Slice(6, errLen));
+            throw new InvalidOperationException("Worker nativo: " + err);
+        }
+        if (status != BinaryStatusOk || frame.Length < 14) throw new InvalidDataException("Estado binario IPC inválido.");
+        int count = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(2, 4));
+        int dimension = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(6, 4));
+        int maxSubBatchSize = BinaryPrimitives.ReadInt32LittleEndian(frame.Slice(10, 4));
+        if (count != expectedCount || dimension != EmbeddingDimension || maxSubBatchSize < 1 || maxSubBatchSize > count)
+            throw new InvalidDataException("Respuesta nativa inválida.");
+        int vectorBytes = checked(dimension * sizeof(float));
+        if (14 + checked(count * vectorBytes) != frame.Length) throw new InvalidDataException("Longitud de vectores IPC inválida.");
+        var vectors = new float[count][];
+        int offset = 14;
+        for (int i = 0; i < count; i++)
+        {
+            var vector = new float[dimension];
+            MemoryMarshal.Cast<byte, float>(frame.Slice(offset, vectorBytes)).CopyTo(vector);
+            if (vector.Any(n => !float.IsFinite(n))) throw new InvalidDataException("Respuesta nativa inválida.");
+            vectors[i] = vector;
+            offset += vectorBytes;
+        }
+        return (vectors, maxSubBatchSize);
     }
     internal static int? TryRun(string[] args)
     {
@@ -163,20 +362,51 @@ internal static class NativeWorkerProtocol
         using var native = new NativeLlamaApi(options); await Write(output, new NativeWorkerResponse(1), CancellationToken.None);
         while (true)
         {
-            NativeWorkerRequest request;
-            try { request = await Read<NativeWorkerRequest>(input, CancellationToken.None); } catch (EndOfStreamException) { return 0; }
-            try
+            byte[] frame;
+            try { frame = await ReadFrameAsync(input, CancellationToken.None); } catch (EndOfStreamException) { return 0; }
+            if (frame[0] == BinaryRequestTag)
             {
-                if (request.Version != 1) throw new InvalidDataException("Versión IPC incompatible.");
-                float[][] vectors = request.Operation switch
+                try
                 {
-                    "text" when request.Texts is { Length: >= 1 and <= 8 } texts && texts.All(t => t is not null && t.Length <= 16000) => texts.Select(native.Embed).ToArray(),
-                    "media" when request.Media is { Length: >= 12 and <= 16 * 1024 * 1024 } bytes => [native.EmbedMedia(bytes)],
-                    _ => throw new InvalidDataException("Operación IPC inválida.")
-                };
-                await Write(output, new NativeWorkerResponse(1, vectors), CancellationToken.None);
+                    var (op, texts, media) = ReadBinaryRequest(frame);
+                    float[][] vectors;
+                    int maxSubBatchSize;
+                    if (op == BinaryOpText)
+                    {
+                        vectors = native.EmbedBatch(texts!, out maxSubBatchSize);
+                    }
+                    else
+                    {
+                        vectors = [native.EmbedMedia(media!)];
+                        maxSubBatchSize = 1;
+                    }
+                    await WriteBinaryVectorsResponseAsync(output, vectors, maxSubBatchSize, CancellationToken.None);
+                }
+                catch (Exception error)
+                {
+                    await WriteBinaryErrorResponseAsync(output, error.GetType().Name, CancellationToken.None);
+                }
             }
-            catch (Exception error) { await Write(output, new NativeWorkerResponse(1, Error: error.GetType().Name), CancellationToken.None); }
+            else if (frame[0] == JsonFrameTag)
+            {
+                try
+                {
+                    var request = JsonSerializer.Deserialize<NativeWorkerRequest>(frame, new JsonSerializerOptions { MaxDepth = 32 }) ?? throw new InvalidDataException("Mensaje IPC vacío.");
+                    if (request.Version != 1) throw new InvalidDataException("Versión IPC incompatible.");
+                    float[][] vectors = request.Operation switch
+                    {
+                        "text" when request.Texts is { Length: >= 1 and <= NativeWorkerBackend.MaxBatchSize } texts && texts.All(t => t is not null && t.Length <= MaximumTextCharacters) => native.EmbedBatch(texts),
+                        "media" when request.Media is { Length: >= 12 and <= MaximumMediaBytes } bytes => [native.EmbedMedia(bytes)],
+                        _ => throw new InvalidDataException("Operación IPC inválida.")
+                    };
+                    await Write(output, new NativeWorkerResponse(1, vectors), CancellationToken.None);
+                }
+                catch (Exception error) { await Write(output, new NativeWorkerResponse(1, Error: error.GetType().Name), CancellationToken.None); }
+            }
+            else
+            {
+                await WriteBinaryErrorResponseAsync(output, nameof(InvalidDataException), CancellationToken.None);
+            }
         }
     }
 }

@@ -27,6 +27,7 @@ internal static partial class Program
    return;
   }
   if(cliArgs.Length==1&&cliArgs[0]=="--budget"){await BudgetChecks();return;}
+  if(cliArgs.Length==4&&cliArgs[0]=="--batch-verify"){await BatchVerify(cliArgs[1],cliArgs[2],cliArgs[3]);return;}
   if(cliArgs.Length==4&&(cliArgs[0]=="--smoke"||cliArgs[0]=="--benchmark")){await Smoke(cliArgs[1],cliArgs[2],cliArgs[3],cliArgs[0]=="--benchmark");return;}
   if(cliArgs.Length!=0)throw new ArgumentException("Uso: sin argumentos (fixtures) o --smoke <serverAbs> <ggufAbs> <none|VulkanN|CUDAN>.");
   string directory=Path.Combine(Path.GetTempPath(),"scout-llama-checks-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
@@ -123,6 +124,7 @@ internal static partial class Program
    Check(runtime.CreateOptions("Vulkan0").Device=="Vulkan0"&&runtime.CreateOptions("none").Device=="none","Fábrica conserva elección explícita sin inventar Auto");
    await Expect<ArgumentException>(()=>LlamaPinnedRuntime.CreateAsync("relative","relative",CancellationToken.None),"Fábrica rechaza rutas implícitas");
    Check(!LlamaPinnedRuntime.TryFindKnownEvaluation(directory,out _,out _,4),"Búsqueda conocida no recorre más de tres ancestros");
+   await RunBinaryProtocolChecks(options);
    Console.WriteLine($"{checks} comprobaciones llama.cpp aprobadas; no se ejecutó servidor, modelo o GPU real.");
   }
   finally{foreach(string file in Directory.EnumerateFiles(directory))File.Delete(file);Directory.Delete(directory);}

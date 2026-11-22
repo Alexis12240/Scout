@@ -171,4 +171,11 @@ Check(SemanticBatchEncoder.InFlightConsumers==0,"Both canceled consumers release
 var isolatedBatch=await SemanticBatchEncoder.EncodeAsync(cache,"mutation-profile",256,new[]{B,B},Encode,token);
 isolatedBatch.Vectors[0][1]=42f;
 Check(isolatedBatch.Vectors[1][1]==1f,"Duplicate positions in a single EncodeAsync batch receive independent vector copies");
+var batch32Inputs=Enumerable.Range(0,32).Select(i=>i%2==0?$"title: Batch32 | text: alpha-{i}":$"title: Batch32 | text: beta-{i}").ToArray();
+batch32Inputs[5]=batch32Inputs[1];
+var batch32=await SemanticBatchEncoder.EncodeAsync(cache,"batch32-profile",256,batch32Inputs,Encode,token);
+Check(batch32.Vectors.Length==32&&batch32.EncodedInputs==31&&batch32.DuplicateHits==1&&batch32.Vectors[5][1]==1f&&batch32.Vectors[0][0]==1f,"SemanticBatchEncoder supports 32-item batches while preserving duplicates and order");
+bool rejectedOver32=false;
+try{await SemanticBatchEncoder.EncodeAsync(cache,"batch32-profile",256,Enumerable.Range(0,33).Select(i=>$"text-{i}").ToArray(),Encode,token);}catch(ArgumentException){rejectedOver32=true;}
+Check(rejectedOver32,"SemanticBatchEncoder rejects batches exceeding MaximumBatchSize (32)");
 Console.WriteLine($"FINAL TOTAL: {checks} batch/cache/checkpoint/contract checks passed.");

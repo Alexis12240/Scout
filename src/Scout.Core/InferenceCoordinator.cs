@@ -30,6 +30,7 @@ public sealed record InferenceCoordinatorSnapshot(int Active, int Waiting, long 
 public sealed class InferenceCoordinator : IDisposable, IAsyncDisposable
 {
     public const int MaximumTextCharacters = 16000;
+    public const int MaximumTextBatchSize = 32;
     public const int MaximumMediaBytes = 16 * 1024 * 1024;
     readonly object gate = new();
     readonly IInferenceRuntime runtime;
@@ -54,11 +55,15 @@ public sealed class InferenceCoordinator : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(runtime);
         if (dimension < 1 || capacity < 1 || capacity == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(capacity));
-        if (maximumBufferedBytes < 1 || maximumBufferedBytes > long.MaxValue - 8L * (2L * MaximumTextCharacters + (long)dimension * sizeof(float)))
+        long perTextBytes = 2L * MaximumTextCharacters + (long)dimension * sizeof(float);
+        if (perTextBytes > long.MaxValue / MaximumTextBatchSize)
+            throw new ArgumentOutOfRangeException(nameof(dimension));
+        long interactiveBudget = (long)MaximumTextBatchSize * perTextBytes;
+        if (maximumBufferedBytes < 1 || maximumBufferedBytes > long.MaxValue - interactiveBudget)
             throw new ArgumentOutOfRangeException(nameof(maximumBufferedBytes));
         Health=health??new();
         this.runtime = runtime; this.dimension = dimension; this.supervisor = supervisor ?? BackendOrchestrator.Process; this.capacity = capacity;
-        this.maximumBufferedBytes = maximumBufferedBytes; interactiveBytes = 8L * (2L * MaximumTextCharacters + (long)dimension * sizeof(float));
+        this.maximumBufferedBytes = maximumBufferedBytes; interactiveBytes = interactiveBudget;
         requests = Channel.CreateBounded<Command>(new BoundedChannelOptions(capacity + 1)
         { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait, AllowSynchronousContinuations = false });
         completion = PumpAsync();
@@ -79,7 +84,7 @@ public sealed class InferenceCoordinator : IDisposable, IAsyncDisposable
     public Task<float[][]> TextAsync(string[] texts, InferenceTextKind kind, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(texts);
-        if (!Enum.IsDefined(kind) || texts.Length is < 1 or > 8)
+        if (!Enum.IsDefined(kind) || texts.Length is < 1 or > MaximumTextBatchSize)
             throw new ArgumentException("El lote de inferencia no cumple el contrato de entrada.");
         var captured = (string[])texts.Clone();
         if (captured.Any(text => text is null || text.Length > MaximumTextCharacters))

@@ -195,7 +195,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     public string? MediaProfile=>profile is null?null:CompatibleMediaProfile(profile);
     static string CompatibleMediaProfile(string textProfile)
     {
-        int suffix=textProfile.IndexOf("|ipc-b11671-v1",StringComparison.Ordinal);
+        int suffix=textProfile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
         return (suffix<0?textProfile:textProfile[..suffix])+"|media-v1|mmproj:"+LlamaBackendOptions.PinnedProjectorSha256+
             "|image-tokens=70-280|marker-only|first256-l2";
     }
@@ -271,6 +271,12 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         var selection=SemanticDevicePolicy.Select(new(forceCpuAfterFailure||conservativeBattery?"CPU":options.NativeDevice,onBattery,profile),capabilities);
         PowerDescription=(forceCpuAfterFailure?"Auto · fallo de GPU: CPU como alternativa estable para esta sesión. ":conservativeBattery?"Auto en batería: CPU por política conservadora, sin solicitar inventario de GPU. La integrada requiere elegir Auto con integrada o Integrada; no se ha demostrado ahorro energético. ":selection.Reason)+" Calidad nativa experimental; no equivale a FP32.";
     }
+    int MaxSequencesForTarget(string target)
+    {
+        if(options.Mode==SemanticModes.Economy||target=="none")return 8;
+        var device=devices?.FirstOrDefault(d=>d.Id==target);
+        return device is not null&&Classify(device)==SemanticAdapterKind.Nvidia?16:8;
+    }
     async Task EnsureDevice(string target,string name,int threads,CancellationToken token)
     {
         IEmbeddingBackend? previous;bool reuse;
@@ -278,7 +284,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         if(reuse){await previous!.StartAsync(token).ConfigureAwait(false);return;}
         if(previous is not null)await previous.DisposeAsync().ConfigureAwait(false);
         Progress?.Invoke("Preparando llama.cpp experimental · "+name);DeviceDescription="Nativo experimental · preparando "+name;
-        var nativeOptions=runtime!.CreateOptions(target,threads);
+        var nativeOptions=runtime!.CreateOptions(target,threads) with { MaxSequences = MaxSequencesForTarget(target) };
         if(mediaRequested)nativeOptions=nativeOptions with{Projector=new LlamaArtifact(Path.Combine(Path.GetDirectoryName(runtime.ModelPath)!,"mmproj-embeddinggemma-2-Q8_0.gguf"),LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=target,StartupTimeout=TimeSpan.FromMinutes(3),RequestTimeout=TimeSpan.FromMinutes(3)};
         var candidate=createBackend(nativeOptions);
         if(candidate.Profile.Id!=profile){await candidate.DisposeAsync().ConfigureAwait(false);throw new InvalidDataException("Perfil nativo distinto al cambiar dispositivo.");}
@@ -343,10 +349,8 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         {
             await Ensure(token).ConfigureAwait(false);var result=await RequestWithFallback(texts,kind,token).ConfigureAwait(false);
             LastLoadMilliseconds=startupReported?0:result.Metrics.Startup.TotalMilliseconds;startupReported=true;LastEncodeMilliseconds=result.Metrics.Request.TotalMilliseconds;
-            // The pinned v2 backend submits one text per HTTP/native microlot;
-            // Metrics.Inputs is the outer checkpoint batch, not the microlot.
-            LastBatchSize=1;
-            Telemetry=$"llama.cpp experimental · {result.Metrics.Inputs} textos · {result.Metrics.Request.TotalMilliseconds:F0} ms · dimensión nativa {result.Metrics.NativeDimension}, índice {SemanticModelContract.Dimension}";
+            LastBatchSize=backend is NativeWorkerBackend worker?Math.Max(1,worker.LastBatchSize):1;
+            Telemetry=$"llama.cpp experimental · {result.Metrics.Inputs} textos (lote {LastBatchSize}) · {result.Metrics.Request.TotalMilliseconds:F0} ms · dimensión nativa {result.Metrics.NativeDimension}, índice {SemanticModelContract.Dimension}";
             return result.Vectors;
         }
         catch(Exception ex){LastDiagnostic=ex.Message;throw;}

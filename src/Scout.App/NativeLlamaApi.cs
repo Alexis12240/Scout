@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -43,7 +44,7 @@ internal sealed class NativeLlamaApi : IDisposable
             if (model == IntPtr.Zero) throw new InvalidOperationException("No se pudo cargar el modelo nativo.");
             if (llama_model_n_embd_out(model) != options.NativeDimension) throw new InvalidDataException("Dimensión nativa inesperada.");
             var cp = llama_context_default_params(); cp.Context = (uint)options.ContextTokens; cp.Batch = cp.Microbatch = (uint)options.BatchTokens;
-            cp.Sequences = 1; cp.Threads = cp.BatchThreads = options.Threads; cp.Embeddings = 1; cp.Pooling = 1; cp.Attention = 1; cp.OffloadKqv = cp.OpOffload = (byte)(options.Device == "none" ? 0 : 1);
+            cp.Sequences = (uint)Math.Max(1, options.MaxSequences); cp.Threads = cp.BatchThreads = options.Threads; cp.Embeddings = 1; cp.Pooling = 1; cp.Attention = 1; cp.OffloadKqv = cp.OpOffload = (byte)(options.Device == "none" ? 0 : 1);
             context = llama_init_from_model(model, cp);
             if (context == IntPtr.Zero) throw new InvalidOperationException("No se pudo crear el contexto nativo.");
             if (options.Projector is not null)
@@ -162,6 +163,103 @@ internal sealed class NativeLlamaApi : IDisposable
         }
         finally { pin.Free(); }
     }
+    internal float[][] EmbedBatch(IReadOnlyList<string> texts) => EmbedBatch(texts, out _);
+    internal float[][] EmbedBatch(IReadOnlyList<string> texts, out int maxSubBatchSize)
+    {
+        if (texts is null || texts.Count == 0)
+        {
+            throw new ArgumentException("El lote de textos está vacío.", nameof(texts));
+        }
+        if (texts.Count == 1)
+        {
+            maxSubBatchSize = 1;
+            return [Embed(texts[0])];
+        }
+        int maxBatchTokens = Math.Min(options.ContextTokens, options.BatchTokens);
+        int tokenBudget = maxBatchTokens - 8;
+        if (tokenBudget < 1)
+        {
+            throw new InvalidOperationException("Presupuesto de tokens inválido.");
+        }
+        IntPtr vocab = llama_model_get_vocab(model);
+        var buffer = new int[maxBatchTokens];
+        var tokenized = new int[texts.Count][];
+        for (int i = 0; i < texts.Count; i++)
+        {
+            string text = texts[i] ?? throw new ArgumentException("Texto nulo en el lote.", nameof(texts));
+            byte[] utf8 = Encoding.UTF8.GetBytes(text);
+            int count = llama_tokenize(vocab, utf8, utf8.Length, buffer, buffer.Length, 1, 0);
+            if (count <= 0 || count > tokenBudget)
+            {
+                throw new InvalidDataException("Entrada fuera del presupuesto de tokens; no se trunca.");
+            }
+            var tokens = new int[count];
+            Array.Copy(buffer, tokens, count);
+            tokenized[i] = tokens;
+        }
+        int maxSequences = Math.Max(1, options.MaxSequences);
+        var output = new float[texts.Count][];
+        maxSubBatchSize = 0;
+        int offset = 0;
+        while (offset < tokenized.Length)
+        {
+            int subCount = 0;
+            int subTokens = 0;
+            while (offset + subCount < tokenized.Length && subCount < maxSequences)
+            {
+                int nextTokens = tokenized[offset + subCount].Length;
+                if (subCount > 0 && subTokens + nextTokens > tokenBudget)
+                {
+                    break;
+                }
+                subTokens += nextTokens;
+                subCount++;
+            }
+            maxSubBatchSize = Math.Max(maxSubBatchSize, subCount);
+            ProcessSubBatch(tokenized, offset, subCount, output);
+            offset += subCount;
+        }
+        return output;
+    }
+    void ProcessSubBatch(int[][] tokenized, int offset, int count, float[][] output)
+    {
+        Clear();
+        var batch = llama_batch_ext_init(context);
+        if (batch == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("No se pudo crear el lote nativo.");
+        }
+        try
+        {
+            int[] position = new int[4];
+            for (int sequence = 0; sequence < count; sequence++)
+            {
+                int[] tokens = tokenized[offset + sequence];
+                for (int tokenIndex = 0; tokenIndex < tokens.Length; tokenIndex++)
+                {
+                    int index = llama_batch_ext_add_token(batch, sequence, tokens[tokenIndex]);
+                    position[0] = tokenIndex;
+                    if (index < 0 || llama_batch_ext_set_pos(batch, index, position) == 0 || llama_batch_ext_set_output_embd(batch, index, 1) == 0)
+                    {
+                        throw new InvalidDataException("No se pudo preparar la secuencia del lote.");
+                    }
+                }
+            }
+            int result = llama_process(context, 0, batch);
+            if (result != 0)
+            {
+                throw new InvalidOperationException("Falló la inferencia nativa por lote: " + result);
+            }
+            for (int sequence = 0; sequence < count; sequence++)
+            {
+                output[offset + sequence] = Vector(sequence);
+            }
+        }
+        finally
+        {
+            llama_batch_ext_free(batch);
+        }
+    }
     internal float[] EmbedMedia(byte[] bytes)
     {
         if (projector == IntPtr.Zero) throw new InvalidOperationException("Proyector no cargado.");
@@ -225,9 +323,9 @@ internal sealed class NativeLlamaApi : IDisposable
         }
     }
     void Clear() { var memory = llama_get_memory(context); if (memory != IntPtr.Zero) llama_memory_clear(memory, 1); }
-    float[] Vector()
+    float[] Vector(int sequence = 0)
     {
-        var pointer = llama_get_embeddings_seq(context, 0); if (pointer == IntPtr.Zero) throw new InvalidDataException("Pooling sin vector.");
+        var pointer = llama_get_embeddings_seq(context, sequence); if (pointer == IntPtr.Zero) throw new InvalidDataException("Pooling sin vector.");
         var vector = new float[256]; Marshal.Copy(pointer, vector, 0, vector.Length);
         double norm = vector.Sum(v => (double)v * v); if (norm <= 0 || !double.IsFinite(norm) || vector.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Vector inválido.");
         double length = Math.Sqrt(norm); for (int i = 0; i < vector.Length; i++) vector[i] = (float)(vector[i] / length); return vector;

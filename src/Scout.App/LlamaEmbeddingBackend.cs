@@ -30,6 +30,7 @@ internal sealed record LlamaBackendOptions(LlamaArtifact Server,LlamaArtifact Mo
     public int NativeDimension {get;init;}=768;
     public int ContextTokens {get;init;}=4096;
     public int BatchTokens {get;init;}=4096;
+    public int MaxSequences {get;init;}=16;
     public int Threads {get;init;}=4;
     public TimeSpan StartupTimeout {get;init;}=TimeSpan.FromSeconds(90);
     public TimeSpan RequestTimeout {get;init;}=TimeSpan.FromSeconds(90);
@@ -83,7 +84,7 @@ internal sealed partial class LlamaEmbeddingBackend : INativeEmbeddingBackend
             if(!Path.IsPathFullyQualified(artifact.Path)||!Regex.IsMatch(artifact.Sha256,"\\A[0-9a-fA-F]{64}\\z"))throw new ArgumentException("Se requieren rutas absolutas y SHA256 de artefactos fijados.");
         if(!Regex.IsMatch(o.Device,"\\A(?:none|Vulkan[0-9]+|CUDA[0-9]+)\\z"))throw new ArgumentException("Selecciona un dispositivo enumerado explícito: none, VulkanN o CUDAN.");
         if(!Regex.IsMatch(o.ProjectorDevice,"\\A(?:none|Vulkan[0-9]+|CUDA[0-9]+)\\z"))throw new ArgumentException("Dispositivo de proyector inválido.");
-        if(o.NativeDimension<256||o.NativeDimension>8192||o.ContextTokens<32||o.ContextTokens>65536||o.BatchTokens<32||o.BatchTokens>65536||o.Threads<1||o.Threads>128)throw new ArgumentOutOfRangeException(nameof(o));
+        if(o.NativeDimension<256||o.NativeDimension>8192||o.ContextTokens<32||o.ContextTokens>65536||o.BatchTokens<32||o.BatchTokens>65536||o.MaxSequences<1||o.MaxSequences>64||o.Threads<1||o.Threads>128)throw new ArgumentOutOfRangeException(nameof(o));
         if(o.StartupTimeout<=TimeSpan.Zero||o.StartupTimeout>TimeSpan.FromMinutes(10)||o.RequestTimeout<=TimeSpan.Zero||o.RequestTimeout>TimeSpan.FromMinutes(20)||!Regex.IsMatch(o.Quantization,"\\A[A-Za-z0-9_]+\\z"))throw new ArgumentOutOfRangeException(nameof(o));
     }
     public async Task StartAsync(CancellationToken token)
