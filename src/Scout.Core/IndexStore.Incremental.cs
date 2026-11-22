@@ -290,8 +290,8 @@ public sealed partial class IndexStore
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
         db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
             ContentReader.PdfReaderVersionIsFinal(path,profile,coverage,hasText!=0)?1:reader.Version(path));
-        c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('incremental_extraction_cursor','extraction_priority')";
-        if(Convert.ToInt32(c.ExecuteScalar())<2)
+        c.CommandText="SELECT count(*) FROM sqlite_master WHERE name IN ('incremental_extraction_cursor','extraction_priority','extraction_priority_queued')";
+        if(Convert.ToInt32(c.ExecuteScalar())<3)
         {
             await writer.WaitAsync(token).ConfigureAwait(false);
             try{c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);"+ExtractionPrioritySchema;c.ExecuteNonQuery();}
@@ -306,7 +306,7 @@ public sealed partial class IndexStore
         {
             priority=true;
             c.Parameters.Clear();
-            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM extraction_priority p JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} ORDER BY p.queued DESC LIMIT 1";
+            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM extraction_priority p CROSS JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} ORDER BY p.queued DESC LIMIT 1";
             using(token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read())return(row.GetString(0),row.GetBoolean(1));
             // Every queued file is current, gone or not accessible: prune only obsolete entries so concurrent queues survive.
             c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
@@ -387,7 +387,13 @@ public sealed partial class IndexStore
         finally{if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);}
         return attempted;
     }
-    const string ExtractionPrioritySchema="CREATE TABLE IF NOT EXISTS extraction_priority(path TEXT PRIMARY KEY COLLATE NOCASE,queued INTEGER NOT NULL);";
+    // The queue is read newest first and is usually empty. With planner statistics of an empty
+    // queue next to a large catalog SQLite chose to scan every file and probe the queue per row
+    // (measured on a real catalog: 0.5 ms became 1.3 s per file), with or without this index.
+    // The reader therefore fixes the queue as the outer loop (CROSS JOIN, SQLite's documented
+    // join-order control); the index lets it walk the queue in queued order without a sort.
+    const string ExtractionPrioritySchema="CREATE TABLE IF NOT EXISTS extraction_priority(path TEXT PRIMARY KEY COLLATE NOCASE,queued INTEGER NOT NULL);"+
+        "CREATE INDEX IF NOT EXISTS extraction_priority_queued ON extraction_priority(queued);";
     /// <summary>Files confirmed new or changed by the change journal are read before the backlog.</summary>
     public void QueueExtractionPriority(IReadOnlyCollection<string> paths)
     {
