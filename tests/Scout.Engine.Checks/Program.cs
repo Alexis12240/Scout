@@ -27,9 +27,9 @@ internal static partial class Program
         var batch=await native.Embed(new[]{"title: Document | text: native"},"document",default);separate.SavePending(doc,info.Profile,0,batch,256);
         Check(nativeAdapter.Kinds.SequenceEqual(new[]{"document"})&&nativeAdapter.InfoCalls==1,"Document dispatch preserves title-text input without redundant per-batch info RPC");
         using var reopened=new SemanticEngineSession(Options("LlamaCpp","CPU"),directory,new FakeAdapter(info.Profile));await reopened.Info(default);
-        Check(reopened.StorePath==nativePath&&new SemanticStore(reopened.StorePath!).Pending(doc,info.Profile,256).Count==1,"A restarted native session can reuse partial checkpoints under the same profile");
+        Check(reopened.StorePath==nativePath&&new SemanticStore(reopened.StorePath!).PendingCount([doc],info.Profile,256)==1,"A restarted native session can reuse partial checkpoints under the same profile");
         using var changed=new SemanticEngineSession(Options("LlamaCpp"),directory,new FakeAdapter("different-model-profile"));await changed.Info(default);
-        Check(changed.StorePath!=nativePath&&new SemanticStore(changed.StorePath!).Pending(doc,"different-model-profile",256).Count==0,"A changed native profile gets a different database and cannot reuse incompatible pending vectors");
+        Check(changed.StorePath!=nativePath&&new SemanticStore(changed.StorePath!).PendingCount([doc],"different-model-profile",256)==0,"A changed native profile gets a different database and cannot reuse incompatible pending vectors");
         await native.Embed(new[]{"a question"},"query",default);Check(nativeAdapter.Kinds.Last()=="query","Queries dispatch through the selected backend");
         Check(original.Current(doc,"fp32-reference")&&original.Search(Vector(),"fp32-reference",256,null,default).Count==1&&originalHash.SequenceEqual(Hash(reference.StorePath!)),"Native checkpoints and queries leave the reference index unchanged");
         nativeAdapter.Profile="unexpected-change";await Reject(()=>native.Info(default),"A changed adapter profile is rejected inside an existing session");

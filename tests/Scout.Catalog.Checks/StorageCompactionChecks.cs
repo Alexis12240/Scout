@@ -48,7 +48,8 @@ static class StorageCompactionChecks
 
             string indexPath = Path.Combine(temporary, "catalog.sqlite");
             var store = new IndexStore(indexPath);
-            await store.IndexAsync([root], null, default);
+            await store.IndexMetadataAsync([root], null, default);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
 
             string workGraphPath = Path.Combine(temporary, "work-graph.sqlite");
             var oldTime = new OffsetClock(DateTimeOffset.UtcNow - TimeSpan.FromDays(10));

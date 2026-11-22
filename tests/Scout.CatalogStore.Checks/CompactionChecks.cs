@@ -19,7 +19,8 @@ static class CompactionChecks
 
         var store = new IndexStore(fixture.Database);
         store.ConfigureAccess([fixture.Root]);
-        await store.IndexAsync([fixture.Root], null, CancellationToken.None);
+        await store.IndexMetadataAsync([fixture.Root], null, CancellationToken.None);
+        while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
 
         long oldTicks = DateTime.UtcNow.AddDays(-60).Ticks;
         long recentTicks = DateTime.UtcNow.AddHours(-1).Ticks;

@@ -82,7 +82,8 @@ try
     var library = Write("library.html", "<script>contraseña de ignis</script><p>Manual de biblioteca</p>");
     var index = new IndexStore(indexDb);
     await index.UpdatePathsAsync([pdfPath, html, ignis, library], [root]);
-    await index.IndexAsync([root], null, CancellationToken.None);
+    await index.IndexMetadataAsync([root], null, CancellationToken.None);
+    while (await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
     var lexical = index.SearchContent("contraseña de ignis");
     Check(lexical.Any(h => h.Path == ignis) && lexical.All(h => h.Path != library && h.Path != html), "contraseña de ignis: visible-text candidate recovered, script-only candidates removed");
     var merged = HybridSearch.Fuse("contraseña de ignis", lexical, index.SearchNames("contraseña de ignis"));
@@ -94,7 +95,8 @@ try
         seed.CommandText = "UPDATE files SET body='<script>credential noise</script><p>old raw</p>',body_stamp=stamp,body_version=0 WHERE path=$p";
         seed.Parameters.AddWithValue("$p", ignis); seed.ExecuteNonQuery();
     }
-    await index.IndexAsync([root], null, CancellationToken.None);
+    await index.IndexMetadataAsync([root], null, CancellationToken.None);
+    while (await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
     Check(index.Documents().Single(d => d.Path == ignis).ContentVersion == 2 && index.DocumentBody(ignis) == ContentReader.Read(ignis), "unchanged legacy HTML body repaired selectively to extraction version two");
     string emptyRepair = Write("empty-repair.html", "<script>solo contenido activo</script>");
     await index.UpdatePathsAsync([emptyRepair], [root]);
@@ -105,7 +107,8 @@ try
         seed.Parameters.AddWithValue("$p", emptyRepair); seed.ExecuteNonQuery();
     }
     int repairErrors = 0;
-    await index.IndexAsync([root], new InlineProgress(value => repairErrors = value.Errors), CancellationToken.None);
+    await index.IndexMetadataAsync([root], new InlineProgress(value => repairErrors = value.Errors), CancellationToken.None);
+    while (await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
     Check(index.DocumentBody(emptyRepair) == "texto histórico conservado" && index.Documents().Single(d => d.Path == emptyRepair).ContentVersion == 0 && repairErrors == 0 && index.RetainedRepairCount() > 0,
         "empty repair preserves old body/version and records a retained attempt without a decoder error");
     string coordinated=Write("coordinated.txt","a revision guarded by the coordinator");

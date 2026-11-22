@@ -23,7 +23,7 @@ static class ExtractionPriorityChecks
             var receipts=await store.UpdateVerifiedPathsAsync([arrival],[root]);
             Check(receipts.Single() is {Confirmed:true,Changed:true}&&store.HasPriorityExtraction(),"a confirmed new file is queued ahead of the backlog");
             int attempted=await store.ContinueExtractionAsync(TimeSpan.Zero,1);
-            Check(attempted==1&&store.Search("fresh_arrival_text").Single().Path==arrival,"the first extraction turn reads the new file, not the alphabetical backlog");
+            Check(attempted==1&&store.SearchContent("fresh_arrival_text").Single().Path==arrival,"the first extraction turn reads the new file, not the alphabetical backlog");
             Check(!store.HasPriorityExtraction()&&store.State().Pending==40,"the priority entry is consumed and the backlog is untouched");
 
             attempted=await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),8);
@@ -32,7 +32,7 @@ static class ExtractionPriorityChecks
             File.WriteAllText(Path.Combine(root,"a005.txt"),"edited_body_text");
             await store.UpdateVerifiedPathsAsync([Path.Combine(root,"a005.txt")],[root]);
             await store.ContinueExtractionAsync(TimeSpan.Zero,1);
-            Check(store.Search("edited_body_text").Count==1,"an edited file is re-read first as well");
+            Check(store.SearchContent("edited_body_text").Count==1,"an edited file is re-read first as well");
 
             for(int turn=0;turn<20&&await store.ContinueExtractionAsync();turn++){}
             Check(store.State().Pending==0&&!await store.ContinueExtractionAsync(),"default turns drain the backlog and then report idle");
@@ -46,7 +46,7 @@ static class ExtractionPriorityChecks
                 Check(!priorityRan&&!store.HasPriorityExtraction(),
                     "ContinueExtractionAsync skips current files without opening them and prunes obsolete priority entries");
             }
-            Check(store.Search("fresh_arrival_text").Count==1,"skipping current file preserves its indexed body");
+            Check(store.SearchContent("fresh_arrival_text").Count==1,"skipping current file preserves its indexed body");
 
             var currentHtml=Path.Combine(root,"current.html");File.WriteAllText(currentHtml,"<p>current_html_body</p>");
             var outdatedHtml=Path.Combine(root,"outdated.html");File.WriteAllText(outdatedHtml,"<script>ignore</script><p>outdated_html_body</p>");
@@ -67,9 +67,9 @@ static class ExtractionPriorityChecks
                 selective=await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),8);
             }
             Check(selective==2&&!store.HasPriorityExtraction()
-                &&store.Search("brand_new_body_text").Count==1
-                &&store.Search("outdated_html_body").Count==1
-                &&store.Search("current_html_body").Count==1,
+                &&store.SearchContent("brand_new_body_text").Count==1
+                &&store.SearchContent("outdated_html_body").Count==1
+                &&store.SearchContent("current_html_body").Count==1,
                 "ContinueExtractionAsync extracts new and version-outdated files while never reopening current version-matched files");
 
             using(var cancelled=new CancellationTokenSource()){cancelled.Cancel();bool thrown=false;try{await store.ContinueExtractionAsync(TimeSpan.FromSeconds(1),4,cancelled.Token);}catch(OperationCanceledException){thrown=true;}Check(thrown,"ContinueExtractionAsync honors cancellation before opening work");}

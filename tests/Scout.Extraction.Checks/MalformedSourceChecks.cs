@@ -22,7 +22,7 @@ static class MalformedSourceChecks
         var store = new IndexStore(Path.Combine(parent, "malformed-index.sqlite")); store.ConfigureAccess([root]);
         await store.IndexMetadataAsync([root], null, default);
         int attempted = await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 8);
-        check(attempted == 4 && store.Search("malformed_neighbour_survives").Single().Path == valid,
+        check(attempted == 4 && store.SearchContent("malformed_neighbour_survives").Single().Path == valid,
             "malformed PDF/DOCX do not abort the turn; the valid file after them is extracted");
         check(store.State().Pending == 0 && await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 8) == 0,
             "malformed sources are recorded as skipped and not re-read until they change");

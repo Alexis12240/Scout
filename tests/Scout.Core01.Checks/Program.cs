@@ -61,7 +61,7 @@ try
     var folder=Path.Combine(root,"corpus");Directory.CreateDirectory(folder);
     await File.WriteAllTextAsync(Path.Combine(folder,"personal.txt"),"Control de recursos, audio y persistencia durable.");
     await File.WriteAllTextAsync(Path.Combine(folder,"source.rs"),"pub fn recuperar() {\n    // control de recursos\n}\n");
-    var store=new IndexStore(Path.Combine(root,"index.sqlite"));await store.IndexAsync([folder],null,CancellationToken.None);
+    var store=new IndexStore(Path.Combine(root,"index.sqlite"));await store.IndexMetadataAsync([folder],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
     var filter=SearchQuery.Parse("código: control");var hits=store.SearchContent(filter.Text,token:CancellationToken.None,filter:filter);
     Check(hits.Count==1&&hits[0].Path.EndsWith("source.rs"),"filter applies before lexical admission");
     Check(store.SearchNames("",filter:SearchQuery.Parse("ext:txt")).Single().Title=="personal.txt","filter-only names");

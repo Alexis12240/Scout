@@ -11,7 +11,7 @@ long Scalar(string sql)
 bool Redacted(DocumentInspection value)=>value.Path is null&&value.Name is null&&value.Root is null&&value.StampUtcTicks is null&&value.Bytes is null&&value.IdentityProvider is null&&value.ExtractorProfile is null&&value.RevisionEpoch is null&&value.TextCharacters is null&&!value.CurrentExtraction;
 try
 {
-    var index=new IndexStore(catalog);index.ConfigureAccess([root]);await index.IndexAsync([root],null,default);
+    var index=new IndexStore(catalog);index.ConfigureAccess([root]);await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     var complete=index.InspectDocument(normal);
     Check(complete is{State:DocumentInspectionState.Available,TextState:DocumentTextState.Complete,CurrentExtraction:true}&&complete.Name=="normal.txt"&&complete.TextCharacters>0,"ordinary committed extraction is reported complete for its current text contract");
     Check(complete.SemanticState==DocumentSemanticInspectionState.NotInspected&&complete.IdentityProvider is not null,"text coverage never masquerades as semantic media readiness or an inferred NTFS ingestion source");

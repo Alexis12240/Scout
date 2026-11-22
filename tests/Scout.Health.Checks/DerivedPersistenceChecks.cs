@@ -31,7 +31,7 @@ static class DerivedPersistenceChecks
             check(State(ScoutComponent.PersistenceVectorPublication).State==ComponentHealthState.Degraded&&State(ScoutComponent.PersistenceVectorCheckpoint).State==ComponentHealthState.Healthy,"successful checkpoint on a reopened store cannot erase final vector publication failure");
             check(!jobs.ReconcilePublished(doc,"text",()=>reopened.Current(doc,"text")),"recovery refuses a job receipt while only old published vectors and pending checkpoints exist");
             Sql(vectorDb,"DROP TRIGGER fail_vectors;");reopened.Put(doc,"text",["alpha","beta"],[Vector(),Vector()],256);
-            check(State(ScoutComponent.PersistenceVectorPublication).Recovered==1&&reopened.Current(doc,"text")&&reopened.Pending(doc,"text",256).Count==0,"validated vector publication recovers its own health and retires checkpoints in the same transaction");
+            check(State(ScoutComponent.PersistenceVectorPublication).Recovered==1&&reopened.Current(doc,"text")&&reopened.PendingCount([doc],"text",256)==0,"validated vector publication recovers its own health and retires checkpoints in the same transaction");
             check(Count(jobDb,"SELECT count(*) FROM semantic_job WHERE state='committed'")==0,"materialized vectors remain distinct from the unconfirmed job receipt across the simulated crash window");
         }
         now=now.AddSeconds(2);

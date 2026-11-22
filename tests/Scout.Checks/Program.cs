@@ -112,42 +112,44 @@ try
     var absent=PdfEvidence.Locate(fixture,"not present at all in this PDF document","xyznonexistent",default);
     Assert(absent.Boxes.Count==0,"PDF never invents highlight boxes when no text is found");
     Assert(PdfEvidence.Locate(fixture,"","the and this",default).Boxes.Count==0,"PDF ignores common stop words when no actual passage is present");
+    async Task IndexAllAsync(IndexStore target,IEnumerable<string> roots,IProgress<IndexProgress>? progress=null,CancellationToken token=default)
+    {await target.IndexMetadataAsync(roots,progress,token);while(await target.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,token)>0){}}
     var store=new IndexStore(Path.Combine(temp,"index.sqlite"));
-    await store.IndexAsync([root,other],null,default);
+    await IndexAllAsync(store,[root,other]);
     Assert(store.Count()==2,"Excludes dependencies and hidden secrets");
-    Assert(store.Search("reconexion").Single().Path==file,"Accent-insensitive content search");
-    Assert(store.Search("reconnect_sho").Single().Path==file,"Code prefix search");
-    Assert(store.Search("temperatura",other).Single().Project=="SIMA","Project filter");
-    Assert(store.Search("\" OR * NEAR( '). --").Count==0,"Punctuation safely converted to FTS tokens");
+    Assert(store.SearchContent("reconexion").Single().Path==file,"Accent-insensitive content search");
+    Assert(store.SearchContent("reconnect_sho").Single().Path==file,"Code prefix search");
+    Assert(store.SearchContent("temperatura",other).Single().Project=="SIMA","Project filter");
+    Assert(store.SearchContent("\" OR * NEAR( '). --").Count==0,"Punctuation safely converted to FTS tokens");
     var reopened=new IndexStore(Path.Combine(temp,"index.sqlite"));
-    Assert(reopened.Search("emergencia").Count==1,"Persistent index across reopen");
+    Assert(reopened.SearchContent("emergencia").Count==1,"Persistent index across reopen");
     var last=new IndexProgress(0,0,0,"");
-    await store.IndexAsync([root,other],new InlineProgress(p=>last=p),default);
+    await IndexAllAsync(store,[root,other],new InlineProgress(p=>last=p));
     Assert(last.Updated==0,"Unchanged files are not extracted again");
     File.WriteAllText(file,"def changed():\n    return 'new_unique_content'\n");
-    await store.IndexAsync([root,other],null,default);
-    Assert(store.Search("emergencia").Count==0 && store.Search("new_unique_content").Count==1,"Updates remove stale FTS content");
+    await IndexAllAsync(store,[root,other]);
+    Assert(store.SearchContent("emergencia").Count==0 && store.SearchContent("new_unique_content").Count==1,"Updates remove stale FTS content");
     File.Move(file,Path.Combine(root,"renamed.py"));
-    await store.IndexAsync([root,other],null,default);
-    Assert(store.Search("new_unique_content").Single().Title=="renamed.py" && store.Count()==2,"Rename reconciliation");
+    await IndexAllAsync(store,[root,other]);
+    Assert(store.SearchContent("new_unique_content").Single().Title=="renamed.py" && store.Count()==2,"Rename reconciliation");
     File.Delete(Path.Combine(root,"renamed.py"));
-    await store.IndexAsync([root,other],null,default);
+    await IndexAllAsync(store,[root,other]);
     Assert(store.Count()==1,"Deleted files removed from index");
     using(var cancelled=new CancellationTokenSource())
-    { cancelled.Cancel(); try { await store.IndexAsync([root,other],null,cancelled.Token); throw new Exception("Cancellation ignored"); } catch(OperationCanceledException) { checks++; Console.WriteLine("PASS cancellation"); } }
-    await store.IndexAsync([root],null,default);
+    { cancelled.Cancel(); try { await IndexAllAsync(store,[root,other],null,cancelled.Token); throw new Exception("Cancellation ignored"); } catch(OperationCanceledException) { checks++; Console.WriteLine("PASS cancellation"); } }
+    await IndexAllAsync(store,[root]);
     Assert(store.Count()==0 && File.Exists(Path.Combine(other,"clima.md")),"Removing root clears index without touching files");
     var document=Path.Combine(root,"notes.docx");
     using(var zip=ZipFile.Open(document,ZipArchiveMode.Create))
     { var entry=zip.CreateEntry("word/document.xml"); using var writer=new StreamWriter(entry.Open()); writer.Write("<w:document xmlns:w='urn:w'><w:p><w:r><w:t>Proyecto documental</w:t></w:r></w:p></w:document>"); }
-    await store.IndexAsync([root],null,default);
-    Assert(store.Search("documental").Single().Title=="notes.docx","DOCX extraction");
+    await IndexAllAsync(store,[root]);
+    Assert(store.SearchContent("documental").Single().Title=="notes.docx","DOCX extraction");
     File.WriteAllText(Path.Combine(root,"broken.docx"),"not a zip");
-    await store.IndexAsync([root],null,default);
-    Assert(store.Search("broken").Single().Title=="broken.docx","Unreadable document still searchable by filename");
+    await IndexAllAsync(store,[root]);
+    Assert(store.SearchNames("broken").Single().Title=="broken.docx","Unreadable document still searchable by filename");
     var offlineCount=store.Count();var offline=Path.Combine(temp,"offline"); Directory.Move(root,offline);
-    await store.IndexAsync([root],null,default);
-    Assert(store.Count()==offlineCount&&store.Search("documental").Count==0,"Offline root retains records while cached content stays inaccessible");
+    await IndexAllAsync(store,[root]);
+    Assert(store.Count()==offlineCount&&store.SearchContent("documental").Count==0,"Offline root retains records while cached content stays inaccessible");
     Directory.Move(offline,root);
     var pdfPath=Path.Combine(root,"reactor.pdf");
     var objects=new[] {
@@ -162,8 +164,8 @@ try
     foreach(var offset in offsets)pdf.Append($"{offset:0000000000} 00000 n \n");
     pdf.Append($"trailer\n<< /Size {objects.Length+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF");
     File.WriteAllText(pdfPath,pdf.ToString(),System.Text.Encoding.ASCII);
-    await store.IndexAsync([root],null,default);
-    Assert(store.Search("reactor_temperature_unique").Single().Title=="reactor.pdf","PDF text extraction");
+    await IndexAllAsync(store,[root]);
+    Assert(store.SearchContent("reactor_temperature_unique").Single().Title=="reactor.pdf","PDF text extraction");
     var uri=new Uri(Queries.Google("PID & control # español"));
     Assert(uri.Host=="www.google.com" && !uri.Fragment.Any(),"Google query encoded safely");
     Assert(!Queries.IsWeb("file:///C:/windows") && !Queries.IsWeb("javascript:alert(1)") && Queries.IsWeb("https://google.com"),"Web scheme allowlist");
@@ -181,9 +183,9 @@ try
     Assert(legacySettings.Roots.Count==1 && legacySettings.RecentPaths.Count==0 && legacySettings.UseCounts.Count==0,"Version 0.1 settings compatible with new history fields");
     File.WriteAllBytes(Path.Combine(root,"app.ICO"),new byte[]{0,1,2});
     File.WriteAllText(Path.Combine(root,"mentions.txt"),"ico ico icon");
-    await store.IndexAsync([root],null,default);
-    Assert(store.Search(".ico").Count==1 && store.Search(".ICO").Single().Title=="app.ICO","Extension filter ignores content and letter case");
-    Assert(store.Search(".ico",other).Count==0,"Extension filter respects project root");
+    await IndexAllAsync(store,[root]);
+    Assert(store.SearchNames(".ico").Count==1 && store.SearchNames(".ICO").Single().Title=="app.ICO","Extension filter ignores content and letter case");
+    Assert(store.SearchNames(".ico",other).Count==0,"Extension filter respects project root");
     Assert(Hotkeys.Valid(3,32) && Hotkeys.Valid(9,32),"Hotkey modifiers accept classic and Windows combinations");
     Assert(!Hotkeys.Valid(0,32) && !Hotkeys.Valid(8,91) && !Hotkeys.Valid(3,123),"Windows alone and reserved F12 rejected");
     Assert(Hotkeys.Describe(3,32)=="Ctrl + Alt + Espacio" && Hotkeys.Describe(9,32)=="Alt + Win + Espacio","Hotkey display uses correct modifier mapping");
@@ -204,18 +206,19 @@ try
     Assert(semantic.Reusable(doc,"profile-a",2)["heat"].SequenceEqual(new float[]{1,0}),"Reusable chunks preserve normalized vectors");
     semantic.Put(doc with{Stamp=2},"profile-a",new[]{"new"},new[]{new float[]{0,1}},2);
     Assert(semantic.Count()==1 && semantic.Search(new float[]{1,0},"profile-a",2,null,default).Single().Hit.Preview=="new","Replacing document removes obsolete chunks");
-    semantic.Reconcile(Array.Empty<IndexedDocument>());
+    var emptyIndex=new IndexStore(Path.Combine(temp,"empty-index.sqlite"));
+    await semantic.ReconcileAsync(emptyIndex);
     Assert(semantic.Count()==0 && semantic.Search(new float[]{1,0},"profile-a",2,null,default).Count==0,"Deleting documents cascades to semantic chunks");
     var progressiveStore=new SemanticStore(Path.Combine(temp,"semantic-progressive.sqlite"));
     var progressiveDoc=new IndexedDocument(Path.Combine(temp,"long.txt"),"long.txt",temp,1,100000);
     var progressiveText=Enumerable.Range(0,40).Select(i=>"Fragment "+i).ToArray();
     var progressiveVectors=Enumerable.Range(0,40).Select(i=>new float[]{1,0}).ToArray();
-    progressiveStore.SavePending(progressiveDoc,"progressive",0,progressiveVectors.Take(30).ToArray(),2);
+    progressiveStore.SavePending(progressiveDoc,"progressive",0,progressiveVectors.Take(30).ToArray(),2,progressiveText.Take(30).ToArray(),progressiveDoc.Title);
     Assert(progressiveStore.State()==(0,0L,30L)&&progressiveStore.Search(new float[]{1,0},"progressive",2,null,default).Count==0,"First progressive pass is durable without claiming incomplete searchable coverage");
     var continuedStore=new SemanticStore(Path.Combine(temp,"semantic-progressive.sqlite"));
-    Assert(continuedStore.Pending(progressiveDoc,"progressive",2).Keys.Order().SequenceEqual(Enumerable.Range(0,30)),"Long-document continuation restores the exact first thirty checkpoints after restart");
-    continuedStore.SavePending(progressiveDoc,"progressive",30,progressiveVectors.Skip(30).ToArray(),2);
-    var restoredLong=continuedStore.Pending(progressiveDoc,"progressive",2);
+    Assert(continuedStore.PendingVerified(progressiveDoc,"progressive",2,progressiveText,progressiveDoc.Title).Keys.Order().SequenceEqual(Enumerable.Range(0,30)),"Long-document continuation restores the exact first thirty checkpoints after restart");
+    continuedStore.SavePending(progressiveDoc,"progressive",30,progressiveVectors.Skip(30).ToArray(),2,progressiveText.Skip(30).ToArray(),progressiveDoc.Title);
+    var restoredLong=continuedStore.PendingVerified(progressiveDoc,"progressive",2,progressiveText,progressiveDoc.Title);
     continuedStore.Put(progressiveDoc,"progressive",progressiveText,Enumerable.Range(0,40).Select(i=>restoredLong[i]).ToArray(),2);
     Assert(continuedStore.State()==(1,40L,0L)&&continuedStore.Current(progressiveDoc,"progressive"),"Progressive continuation atomically publishes all fragments and clears temporary checkpoints");
     Assert(legacySettings.IconPack=="Lucide" && !legacySettings.SemanticEnabled && legacySettings.IconOverrides.Count==0,"Existing settings preserve optional semantics disabled");
@@ -238,15 +241,15 @@ try
     Assert(!staticSettings.UseAnimations&&staticSettings.BrandColor=="Coral","Motion choice and mascot color persist independently");
     var checkpointDoc=new IndexedDocument("/checkpoint","test",root,1,100);
     semantic.SavePending(checkpointDoc,"profile-a",0,new[]{new float[]{1,0},new float[]{0,1}},2);
-    var reopenedSemantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));Assert(reopenedSemantic.Pending(checkpointDoc,"profile-a",2).Count==2,"Partial embeddings survive process restart");
-    Assert(reopenedSemantic.Pending(checkpointDoc with{Stamp=2},"profile-a",2).Count==0&&reopenedSemantic.Pending(checkpointDoc,"profile-b",2).Count==0,"Partial embeddings isolated by content signature and model profile");
-    reopenedSemantic.Reconcile(Array.Empty<IndexedDocument>());Assert(reopenedSemantic.Pending(checkpointDoc,"profile-a",2).Count==0,"Removing roots removes pending embeddings");
+    var reopenedSemantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));Assert(reopenedSemantic.PendingCount([checkpointDoc],"profile-a",2)==2,"Partial embeddings survive process restart");
+    Assert(reopenedSemantic.PendingCount([checkpointDoc with{Stamp=2}],"profile-a",2)==0&&reopenedSemantic.PendingCount([checkpointDoc],"profile-b",2)==0,"Partial embeddings isolated by content signature and model profile");
+    await reopenedSemantic.ReconcileAsync(emptyIndex);Assert(reopenedSemantic.PendingCount([checkpointDoc],"profile-a",2)==0,"Removing roots removes pending embeddings");
     Assert(SettingsCatalog.All.Select(e=>e.Id).Distinct().Count()==SettingsCatalog.All.Length&&SettingsCatalog.All.Length>=40,"Expanded Windows settings catalog has unique entries");
     Assert(Ranking.Score("Efectos de transparencia y animaciones","trans",0,SettingsCatalog.All[0].Aliases)>0,"Transparency settings discoverable by prefix");
-    var excludedFolder=Path.Combine(root,"local-cache");Directory.CreateDirectory(excludedFolder);File.WriteAllText(Path.Combine(excludedFolder,"hidden-by-choice.py"),"unique_excluded_marker");await store.IndexAsync(new[]{root},null,default);
-    Assert(store.Search("unique_excluded_marker").Count==1,"Explicit exclusion fixture indexed before exclusion");
-    store.ExcludedFolders=new[]{excludedFolder};await store.IndexAsync(new[]{root},null,default);Assert(store.Search("unique_excluded_marker").Count==0&&File.Exists(Path.Combine(excludedFolder,"hidden-by-choice.py")),"Excluded folder removed from index without deleting source files");
-    store.ExcludedFolders=Array.Empty<string>();await store.IndexAsync(new[]{root},null,default);Assert(store.Search("unique_excluded_marker").Count==1,"Removing exclusion restores discovery");
+    var excludedFolder=Path.Combine(root,"local-cache");Directory.CreateDirectory(excludedFolder);File.WriteAllText(Path.Combine(excludedFolder,"hidden-by-choice.py"),"unique_excluded_marker");await IndexAllAsync(store,new[]{root});
+    Assert(store.SearchContent("unique_excluded_marker").Count==1,"Explicit exclusion fixture indexed before exclusion");
+    store.ExcludedFolders=new[]{excludedFolder};await IndexAllAsync(store,new[]{root});Assert(store.SearchContent("unique_excluded_marker").Count==0&&File.Exists(Path.Combine(excludedFolder,"hidden-by-choice.py")),"Excluded folder removed from index without deleting source files");
+    store.ExcludedFolders=Array.Empty<string>();await IndexAllAsync(store,new[]{root});Assert(store.SearchContent("unique_excluded_marker").Count==1,"Removing exclusion restores discovery");
     Assert(Ranking.Score("Efectos de transparencia y animaciones","tras",0,SettingsCatalog.All[0].Aliases)>int.MinValue,"Settings tolerate the missing letter in tras for transparencia");
     var pdfQueue=new PdfRenderQueue();pdfQueue.Request();
     Assert(pdfQueue.TryBegin(out long renderRevision),"PDF viewport starts a native render pass");
@@ -295,11 +298,11 @@ try
     {
         var bulk=Path.Combine(temp,"bulk"); Directory.CreateDirectory(bulk);
         for(int i=0;i<2000;i++)File.WriteAllText(Path.Combine(bulk,$"project_{i}.py"),$"def monitor_{i}():\n    return 'sensor temperatura test_content_{i}'\n");
-        var timer=System.Diagnostics.Stopwatch.StartNew(); await store.IndexAsync([bulk],null,default); timer.Stop();
+        var timer=System.Diagnostics.Stopwatch.StartNew(); await IndexAllAsync(store,[bulk]); timer.Stop();
         Console.WriteLine($"BENCHMARK 2000 small code files: first pass {timer.Elapsed.TotalSeconds:F3}s");
-        timer.Restart(); await store.IndexAsync([bulk],null,default); timer.Stop();
+        timer.Restart(); await IndexAllAsync(store,[bulk]); timer.Stop();
         Console.WriteLine($"BENCHMARK unchanged metadata scan: {timer.Elapsed.TotalSeconds:F3}s");
-        timer.Restart(); var hits=store.Search("test_content_1234"); timer.Stop();
+        timer.Restart(); var hits=store.SearchContent("test_content_1234"); timer.Stop();
         Assert(hits.Count==1,"Benchmark query matches correct file");
         Console.WriteLine($"BENCHMARK query: {timer.Elapsed.TotalMilliseconds:F3}ms");
         var planned=Enumerable.Range(0,2000).Select(i=>new IndexedDocument($"/bulk/{i}",$"{i}",root,1,100)).ToArray();

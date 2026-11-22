@@ -6,7 +6,7 @@ var fixture=Path.Combine(Directory.GetCurrentDirectory(),".evaluation","ScoutIde
 Directory.CreateDirectory(fixture);var root=Path.Combine(fixture,"library");Directory.CreateDirectory(root);
 var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);int checks=0;
 void Check(bool condition,string label){if(!condition)throw new Exception(label);Console.WriteLine("PASS "+label);checks++;}
-async Task Scan()=>await store.IndexAsync([root],null,CancellationToken.None);
+async Task Scan(){await store.IndexMetadataAsync([root],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}}
 var first=Path.Combine(root,"first.txt");File.WriteAllText(first,"galaxia catalogo original");await Scan();
 var initial=store.CatalogEntries().Single();Check(store.SearchContent("galaxia").Count==1,"legacy FTS populated");
 if(args.Contains("--require-rust"))Check(FileIdentityBackend.Name.StartsWith("Rust")&&FileIdentityBackend.RustReads>0,"catalog and FTS admission actually invoke Rust identity");
@@ -57,7 +57,7 @@ for(int i=0;i<105;i++)File.WriteAllText(Path.Combine(root,$"bulk{i}.txt"),"fixtu
 await Scan();var beforeCancel=store.Count();File.Delete(copied);
 using(var cancel=new CancellationTokenSource())
 {
-    try{await store.IndexAsync([root],new CallbackProgress(p=>{if(p.Scanned>=100)cancel.Cancel();}),cancel.Token);throw new Exception("Expected cancellation");}
+    try{await store.IndexMetadataAsync([root],new CallbackProgress(p=>{if(p.Scanned>=100)cancel.Cancel();}),cancel.Token);throw new Exception("Expected cancellation");}
     catch(OperationCanceledException) { Check(store.Count()==beforeCancel,"cancelled incomplete sweep does not prune missing rows"); }
 }
 await Scan();Check(store.Count()==beforeCancel-1,"later complete sweep reconciles confirmed deletion");

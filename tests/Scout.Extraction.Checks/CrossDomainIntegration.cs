@@ -16,7 +16,7 @@ static class CrossDomainIntegration
                 turns.Add(await dispatcher.EnterAsync(new(new(source+"/fixture",source,"fixture","fixture",10,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),new()),i==0?WorkDispatchRoute.Text:WorkDispatchRoute.Extraction)));
             }
             await index.UpdatePathsAsync([path],[root]);
-            check(index.CatalogDocuments().Any(d=>d.Path==path),"catalog metadata advances while all shared background turns are occupied");
+            check(index.CatalogMetadataForPaths([path]).Any(d=>d.Path==path),"catalog metadata advances while all shared background turns are occupied");
             var revision=index.CaptureExtractionRevision(path,0,false)!;
             await using var extractor=new ExtractionCoordinator(index);
             using var cancelled=new CancellationTokenSource();var pending=extractor.ExtractAsync(revision,cancelled.Token);

@@ -23,7 +23,7 @@ try
     };
     async Task<IndexedDocument> Document(string name,string text)
     {
-        string file=Path.Combine(library,name);File.WriteAllText(file,text);await source.IndexAsync([library],null,default);
+        string file=Path.Combine(library,name);File.WriteAllText(file,text);await source.IndexMetadataAsync([library],null,default);while(await source.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
         return source.Documents().Single(d=>d.Path==file);
     }
     SemanticDocumentProcessor Processor(SemanticJobStore jobs)=>new(source,vectors,jobs,cache,profile,256);
@@ -112,7 +112,7 @@ try
         inputs.Clear();var resumed=await Processor(jobs).ProcessAsync(large,longBody,new(Continuing:true),Host(),default);
         Check(resumed.State==SemanticDocumentState.Committed&&vectors.Current(large,profile),"restart resumes and publishes the complete long document");
         Check(inputs.Count==chunks.Count-30&&inputs[0]=="title: "+large.Title+" | text: "+chunks[30],"restart encodes only missing exact inputs in their original order");
-        Check(vectors.Pending(large,profile,256).Count==0&&jobs.Stages(jobs.Enqueue(large,profile)).All(s=>s.State=="completed"),"full publication removes pending vectors and completes the graph");
+        Check(vectors.PendingCount([large],profile,256)==0&&jobs.Stages(jobs.Enqueue(large,profile)).All(s=>s.State=="completed"),"full publication removes pending vectors and completes the graph");
     }
 
     var untrusted=await Document("proof.txt",new string('x',16000));var proofBody=source.DocumentBodySnapshot(untrusted)!;var proofChunks=SemanticMath.Chunks(proofBody);
@@ -139,13 +139,13 @@ try
             check();if(++turns==2)
             {
                 var wait=Stopwatch.StartNew();
-                while(vectors.Pending(interrupted,profile,256).Count==0){check();if(wait.Elapsed>TimeSpan.FromSeconds(10))throw new TimeoutException("checkpoint");await Task.Delay(5);}
+                while(vectors.PendingCount([interrupted],profile,256)==0){check();if(wait.Elapsed>TimeSpan.FromSeconds(10))throw new TimeoutException("checkpoint");await Task.Delay(5);}
                 cancel.Cancel();
             }
             ct.ThrowIfCancellationRequested();
         });
         await Reject<OperationCanceledException>(()=>Processor(jobs).ProcessAsync(interrupted,interruptedBody,new(),host,cancel.Token),"cancellation is observed after draining the in-flight checkpoint");
-        Check(vectors.Pending(interrupted,profile,256).Count>0&&!vectors.Current(interrupted,profile),"cancellation preserves saved fragments without exposing a partial document");
+        Check(vectors.PendingCount([interrupted],profile,256)>0&&!vectors.Current(interrupted,profile),"cancellation preserves saved fragments without exposing a partial document");
         var stages=jobs.Stages(jobs.Enqueue(interrupted,profile));Check(stages[1].State=="pending"&&stages[2].State=="pending","cancelled execution releases stages for immediate retry");
         var resumed=await Processor(jobs).ProcessAsync(interrupted,interruptedBody,new(Continuing:true),Host(),default);
         Check(resumed.State==SemanticDocumentState.Committed,"cancelled lease is immediately resumable after asynchronous cleanup");
@@ -183,7 +183,10 @@ try
         var body=source.DocumentBodySnapshot(rematerialized)!;
         var first=await Processor(jobs).ProcessAsync(rematerialized,body,new(),Host(),default);
         Check(first.State==SemanticDocumentState.Committed,"materialization fixture publishes before sidecar loss");
-        vectors.Reconcile(source.Documents().Where(doc=>doc.Path!=rematerialized.Path));
+        var withoutRematerialized=new IndexStore(Path.Combine(folder,"without-rematerialized.sqlite"));
+        withoutRematerialized.ConfigureAccess([library],[rematerialized.Path]);
+        await withoutRematerialized.IndexMetadataAsync([library],null,default);
+        await vectors.ReconcileAsync(withoutRematerialized);
         Check(!vectors.Current(rematerialized,profile),"sidecar-loss fixture retains source while removing its vectors");
         bool owned=false;
         var host=Host(encode:(texts,ct)=>

@@ -23,7 +23,7 @@ static class NativeWindowsChecks
             await catalog.ConfigureAccessAsync([root],[]);
             await catalog.UpdatePathsAsync([path],[root]);
         }
-        var doc=first.CatalogDocuments().Single();
+        var doc=first.CatalogMetadataForPaths([path]).Single();
         check((await first.EnsureContentAsync(doc,"local-user",default)).ContentId is null,"native first quantum exposes no incomplete content identity");
         string checkpoints=Path.Combine(root,"content-hashes.sqlite");
         using(var db=new SqliteConnection("Data Source="+checkpoints))
@@ -47,7 +47,7 @@ static class NativeWindowsChecks
         File.SetLastWriteTimeUtc(path,stamp);
         check((await resumed.VerifyContentAsync(path,"local-user",long.MaxValue)).ContentId is null,"native same-size restored-mtime edit cannot reuse the old completed digest");
         for(int i=0;i<4&&new ResumableFileHashStore(checkpoints).NextPending() is not null;i++)await owner.ContinueContentHashAsync([root]);
-        var changedDoc=resumed.CatalogDocuments().Single();
+        var changedDoc=resumed.CatalogMetadataForPaths([path]).Single();
         check(changedDoc.RevisionEpoch>doc.RevisionEpoch&&resumed.VerifiedContent(changedDoc,"local-user") is {} updated&&updated!=expected,
             "native audit advances catalog revision for deceptive same-metadata content");
     }

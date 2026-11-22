@@ -87,7 +87,7 @@ internal static partial class Program
                     }
                     await pipeline.FlushAsync();
                 });
-                Require(store.Pending(doc,info.Profile,info.Dimension).Count==group.Length,"El checkpoint no conserva todos los fragmentos de la muestra.");
+                Require(store.PendingCount([doc],info.Profile,info.Dimension)==group.Length,"El checkpoint no conserva todos los fragmentos de la muestra.");
                 store.Put(doc,info.Profile,group.Select(r=>r.Text).ToArray(),vectors,info.Dimension);Require(store.Current(doc,info.Profile),"El documento parcial de prueba no quedó confirmado bajo el perfil correcto.");
             }
             Require(store.Count()==limited.Length&&store.State().Chunks==total,"El índice parcial de prueba no contiene el número esperado de documentos y fragmentos.");

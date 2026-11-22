@@ -19,7 +19,7 @@ static class FolderChecks
             var hits=store.SearchNames("ZoomIt");
             Check(hits[0].Path==folder&&hits[0].Kind=="Carpeta"&&hits.Any(h=>h.Path==archive&&h.Kind=="Archivo"),"extracted folder appears before its ZIP while both remain distinct");
             Check(store.SearchNames("empty-tools").Single().Kind=="Carpeta","empty folders are indexed by the Win32 scan");
-            Check(store.CatalogDocuments().Count==2&&store.State().Names==2,"folders never become documents or extraction candidates");
+            Check(store.CatalogMetadataForPaths([archive,Path.Combine(folder,"guide.txt"),folder,empty]).Count==2&&store.State().Names==2,"folders never become documents or extraction candidates");
             Check(!new ContentAccessPolicy([root]).Check(folder).Allowed&&new ContentAccessPolicy([root]).CheckDirectory(folder).Allowed,"directory authorization does not weaken file-content authorization");
             Check(store.CanAccessDirectory(folder),"opened directory can be checked again before launch");
             Check(store.SearchNames(".zip").All(h=>h.Kind=="Archivo"),"extension searches remain files only");
@@ -57,7 +57,7 @@ static class FolderChecks
                 "UpdateVerifiedPathsAsync confirms a deleted directory passed with a trailing separator");
             File.Delete(trailingFile);
             var fileReceipts=await store.UpdateVerifiedPathsAsync([trailingFile+Path.DirectorySeparatorChar],[root+Path.DirectorySeparatorChar]);
-            Check(fileReceipts.Single() is {Confirmed:true,Changed:true} fileReceipt&&fileReceipt.Path==trailingFile&&store.CatalogDocuments().All(d=>d.Path!=trailingFile),
+            Check(fileReceipts.Single() is {Confirmed:true,Changed:true} fileReceipt&&fileReceipt.Path==trailingFile&&store.CatalogMetadataForPaths([trailingFile]).Count==0,
                 "UpdateVerifiedPathsAsync confirms a deleted file passed with a trailing separator");
             Directory.Delete(trailingSub,true);
             await store.UpdatePathsAsync([trailingSub+Path.DirectorySeparatorChar],[root+Path.DirectorySeparatorChar]);
@@ -66,12 +66,13 @@ static class FolderChecks
                 verifyDb.Open();using var c=verifyDb.CreateCommand();
                 c.CommandText="SELECT count(*) FROM catalog_folders WHERE path IN ($e,$s)";
                 c.Parameters.AddWithValue("$e",trailingEmpty);c.Parameters.AddWithValue("$s",trailingSub);
-                Check(Convert.ToInt64(c.ExecuteScalar())==0&&store.CatalogDocuments().All(d=>d.Path!=trailingItem),
+                Check(Convert.ToInt64(c.ExecuteScalar())==0&&store.CatalogMetadataForPaths([trailingItem]).Count==0,
                     "trailing directory separator deletions remove catalog_folders rows and descendant files before reconciliation");
             }
             var renameSrc=Path.Combine(root,"RenameSrc");Directory.CreateDirectory(renameSrc);
             var renameFile=Path.Combine(renameSrc,"keep.txt");File.WriteAllText(renameFile,"keep_body_across_verified_rename");
-            await store.IndexAsync([root],null,default);
+            await store.IndexMetadataAsync([root],null,default);
+            while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
             var renameDst=Path.Combine(root,"RenameDst");
             Directory.Move(renameSrc,renameDst);
             var renameReceipts=await store.UpdateVerifiedPathsAsync([renameSrc,renameDst],[root]);

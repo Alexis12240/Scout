@@ -62,13 +62,13 @@ try
         try{await index.UpdatePathsAsync([fixtureFile],[fixtureRoot],cancelled.Token);}catch(OperationCanceledException){cancelledUpdate=true;}
         Check(cancelledUpdate&&(await fixtureJournal.SnapshotAsync()).Events.Count==1,"cancelled metadata work retains replay");
         Directory.Move(fixtureRoot,fixtureRoot+"-offline");
-        await index.UpdatePathsAsync([fixtureFile],[fixtureRoot]);await index.IndexAsync([fixtureRoot],null,CancellationToken.None);
+        await index.UpdatePathsAsync([fixtureFile],[fixtureRoot]);await index.IndexMetadataAsync([fixtureRoot],null,CancellationToken.None);
         Check(index.Count()==1,"offline incremental and full scan preserve original metadata");
         using var db=new SqliteConnection($"Data Source={Path.Combine(folder,"fixture-index.sqlite")}");db.Open();using var c=db.CreateCommand();c.CommandText="SELECT state FROM catalog_scan WHERE root=$r";c.Parameters.AddWithValue("$r",fixtureRoot);
         Check((string)c.ExecuteScalar()! == "offline","real scan records offline availability");
         await fixtureJournal.ConfirmAsync(pending,[]);Check((await fixtureJournal.SnapshotAsync()).Events.Count==1,"offline fixture journal stays pending");
         Directory.Move(fixtureRoot+"-offline",fixtureRoot);
-        await index.IndexAsync([fixtureRoot],null,CancellationToken.None);
+        await index.IndexMetadataAsync([fixtureRoot],null,CancellationToken.None);
         Check((string)c.ExecuteScalar()! == "complete","returned root completes reconciliation");
         await fixtureJournal.ConfirmAsync(pending,[fixtureRoot]);Check((await fixtureJournal.SnapshotAsync()).Events.Count==0,"complete returned root permits cursor confirmation");
     }

@@ -45,7 +45,7 @@ await SemanticBatchPipeline.RunAsync(async pipeline=>
 {
     await pipeline.QueueSaveAsync(ct=>Task.Run(()=>{ct.ThrowIfCancellationRequested();store.SavePending(doc,"profile",0,new[]{Vector(0)},256);},ct),token);
 });
-Check(store.Pending(doc,"profile",256).Count==1,"A subsequent session can persist and resume after cancellation");
+Check(store.PendingCount([doc],"profile",256)==1,"A subsequent session can persist and resume after cancellation");
 await SemanticBatchPipeline.RunAsync(async pipeline=>
 {
     await pipeline.QueueSaveAsync(ct=>Task.Run(()=>{ct.ThrowIfCancellationRequested();store.SavePending(doc,"profile",1,new[]{Vector(1)},256);},ct),token);
