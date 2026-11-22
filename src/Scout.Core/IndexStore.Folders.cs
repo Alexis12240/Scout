@@ -39,6 +39,26 @@ public sealed partial class IndexStore
         using var row=c.ExecuteReader();
         return row.Read()&&CanAccessDirectory(path,row.GetString(0))&&Directory.GetLastWriteTimeUtc(path).Ticks==row.GetInt64(1);
     }
+    /// <summary>
+    /// Cataloged file and folder paths strictly below <paramref name="folder"/>, or null
+    /// when there are more than <paramref name="limit"/>. Uses the NOCASE path indexes as a
+    /// prefix range: every descendant sorts between "folder\" and "folder]".
+    /// </summary>
+    public IReadOnlyList<string>? CatalogEntriesUnder(string folder,int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        string prefix=Path.TrimEndingDirectorySeparator(NormalizePath(folder));
+        if(prefix.Length==0)return null;
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText=(foldersAvailable
+            ?"SELECT path FROM files WHERE path>=$lo AND path<$hi UNION ALL SELECT path FROM catalog_folders WHERE path>=$lo AND path<$hi"
+            :"SELECT path FROM files WHERE path>=$lo AND path<$hi")+" LIMIT $take";
+        c.Parameters.AddWithValue("$lo",prefix+"\\");c.Parameters.AddWithValue("$hi",prefix+"]");c.Parameters.AddWithValue("$take",(long)limit+1);
+        var paths=new List<string>();
+        using var r=c.ExecuteReader();
+        while(r.Read()){paths.Add(r.GetString(0));if(paths.Count>limit)return null;}
+        return paths;
+    }
     bool FolderCatalogPathExists(string path)
     {if(!foldersAvailable)return false;using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);return c.ExecuteScalar() is not null;}
     bool WriteFolderMetadata(SqliteConnection db,string path,string root,CancellationToken token)

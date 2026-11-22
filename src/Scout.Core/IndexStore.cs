@@ -479,6 +479,9 @@ public sealed partial class IndexStore
         return relative.Split(System.IO.Path.DirectorySeparatorChar,System.IO.Path.AltDirectorySeparatorChar)
             .Any(name=>SkippedDirectories.Contains(name)||Sensitive(name));
     }
+    /// <summary>Whether discovery never catalogs <paramref name="path"/> below <paramref name="root"/>:
+    /// the same built-in and configured exclusions the scan applies.</summary>
+    public bool IsExcludedPath(string path,string root)=>Excluded(NormalizePath(path),NormalizePath(root));
     static bool Inside(string path,string directory)=>path.Equals(directory,StringComparison.OrdinalIgnoreCase)||path.StartsWith(directory.TrimEnd(System.IO.Path.DirectorySeparatorChar,System.IO.Path.AltDirectorySeparatorChar)+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
     // Used by filesystem events. It never opens document content and never waits for the
     // extraction/model queues: a just-saved video, binary or PDF is searchable by name first.

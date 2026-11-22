@@ -56,6 +56,93 @@ static class UsnPumpAndJournalChecks
             check((await journal.SnapshotAsync()).Gaps.Any(g => g.Reason == "usn-volume-unavailable"), "InvalidDataException during USN query records usn-volume-unavailable");
         }
 
+        // 1b. A folder deleted or renamed inside a root is reconciled by exact receipts for
+        // its bounded subtree; the root is only swept when that cannot be bounded.
+        {
+            string build = Path.Combine(root, "build"), obj = Path.Combine(build, "x.obj"), sub = Path.Combine(build, "sub");
+            async Task<ChangeSnapshot> Poll(string name, NtfsPage page, Func<string, int, IReadOnlyList<string>?>? subtree, Action<MockNtfsSource>? arrange = null)
+            {
+                var source = new MockNtfsSource(root);
+                arrange?.Invoke(source);
+                await using var journal = new ChangeJournal(Path.Combine(folder, name + ".sqlite"));
+                await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
+                await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+                source.Pages[100] = page;
+                source.State = new(10, 0, (long)page.Next, 0);
+                await new NtfsChangePump(_ => (source, "fixture"), new FakeClock()).PollAsync([root], journal, catalogSubtree: subtree);
+                return await journal.SnapshotAsync();
+            }
+            // Child-first deletion of root\build: the child cannot be resolved once its folder is gone.
+            var deleted = new NtfsPage(130,
+            [
+                new(71, 70, 101, 0x80000200, 0, "x.obj"),
+                new(72, 70, 102, 0x80000200, FileAttributes.Directory, "sub"),
+                new(70, 5, 103, 0x80000200, FileAttributes.Directory, "build")
+            ]);
+            var listed = new List<string>();
+            var scoped = await Poll("usn-subtree-delete", deleted, (path, limit) => { listed.Add(path); return [obj, sub]; });
+            check(scoped.Gaps.Count == 0
+                && new[] { build, obj, sub }.All(p => scoped.Events.Any(e => string.Equals(e.Path, p, StringComparison.OrdinalIgnoreCase)))
+                && listed.SequenceEqual([build]),
+                "deleting a folder inside a root records exact receipts for its cataloged subtree instead of sweeping the root");
+            var unscoped = await Poll("usn-subtree-legacy", deleted, null);
+            check(unscoped.Gaps.Count == 1, "without a catalog subtree lookup a folder delete keeps the whole-root reconciliation");
+            var oversized = await Poll("usn-subtree-oversized", deleted, (_, _) => null);
+            check(oversized.Gaps.Count == 1, "a folder subtree above the receipt limit keeps the whole-root reconciliation");
+
+            // Rename root\old -> root\renamed: old cataloged entries and the entries now on disk become receipts.
+            string renamed = Path.Combine(root, "renamed"), moved = Path.Combine(renamed, "f.txt"), old = Path.Combine(root, "old");
+            Directory.CreateDirectory(renamed); File.WriteAllText(moved, "moved");
+            var rename = new NtfsPage(130,
+            [
+                new(80, 5, 101, 0x00001000, FileAttributes.Directory, "old"),
+                new(80, 5, 102, 0x80002000, FileAttributes.Directory, "renamed")
+            ]);
+            var renameSnapshot = await Poll("usn-subtree-rename", rename, (path, _) => path.Equals(old, StringComparison.OrdinalIgnoreCase) ? [Path.Combine(old, "f.txt")] : [], s => s.Extra[80] = renamed);
+            check(renameSnapshot.Gaps.Count == 0
+                && renameSnapshot.Events.Any(e => string.Equals(e.Path, Path.Combine(old, "f.txt"), StringComparison.OrdinalIgnoreCase))
+                && renameSnapshot.Events.Any(e => string.Equals(e.Path, moved, StringComparison.OrdinalIgnoreCase)),
+                "renaming a folder inside a root receipts its old cataloged entries and the entries now under the new name");
+
+            // Churn inside folders the catalog never indexes (build outputs, VCS metadata) is not
+            // evidence about the root: no receipt, no gap. Leaving such a folder is still seen.
+            Func<string, string, bool> excludedObj = (path, _) => path.Split(Path.DirectorySeparatorChar).Any(n => n is "obj" or ".git");
+            async Task<ChangeSnapshot> PollExcluded(string name, NtfsPage page, Action<MockNtfsSource>? arrange = null)
+            {
+                var source = new MockNtfsSource(root);
+                arrange?.Invoke(source);
+                await using var journal = new ChangeJournal(Path.Combine(folder, name + ".sqlite"));
+                await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
+                await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+                source.Pages[100] = page;
+                source.State = new(10, 0, (long)page.Next, 0);
+                await new NtfsChangePump(_ => (source, "fixture"), new FakeClock()).PollAsync([root], journal, catalogSubtree: (_, _) => [], excluded: excludedObj);
+                return await journal.SnapshotAsync();
+            }
+            var objChurn = await PollExcluded("usn-excluded-churn", new NtfsPage(130,
+            [
+                new(91, 90, 101, 0x80000200, 0, "x.dll"),
+                new(90, 5, 102, 0x80000200, FileAttributes.Directory, "obj"),
+                new(93, 94, 103, 0x80000002, 0, "index")
+            ]), s => { s.Extra[93] = Path.Combine(root, ".git", "index"); s.Extra[94] = Path.Combine(root, ".git"); });
+            check(objChurn.Gaps.Count == 0 && objChurn.Events.Count == 0,
+                "deleting a build-output folder and writing VCS metadata inside a root neither sweeps the root nor records receipts");
+            string revealed = Path.Combine(root, "revealed");
+            Directory.CreateDirectory(revealed); File.WriteAllText(Path.Combine(revealed, "r.txt"), "r");
+            var leftExcluded = await PollExcluded("usn-excluded-rename", new NtfsPage(130,
+            [
+                new(95, 5, 101, 0x00001000, FileAttributes.Directory, "obj"),
+                new(95, 5, 102, 0x80002000, FileAttributes.Directory, "revealed")
+            ]), s => s.Extra[95] = revealed);
+            check(leftExcluded.Gaps.Count == 0 && leftExcluded.Events.Any(e => string.Equals(e.Path, Path.Combine(revealed, "r.txt"), StringComparison.OrdinalIgnoreCase)),
+                "a folder renamed out of an excluded name is cataloged from its new location without sweeping the root");
+
+            // The selected root itself renamed is never narrowed to a subtree.
+            var rootRename = new NtfsPage(130, [new(5, 1, 101, 0x00001000, FileAttributes.Directory, "renamed-root")]);
+            var rootSnapshot = await Poll("usn-subtree-root", rootRename, (_, _) => []);
+            check(rootSnapshot.Gaps.Count == 1, "renaming a selected root still reconciles the whole root");
+        }
+
         // 2. 250 ms budget expiration advances cursor only to the first unprocessed USN without losing contentChanges.
         {
             var clock = new FakeClock();

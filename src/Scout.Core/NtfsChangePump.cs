@@ -32,7 +32,45 @@ public sealed class NtfsChangePump
         var delay=TimeSpan.FromSeconds(Math.Min(300,5*Math.Pow(2,attempts-1)));
         unavailable[volume]=new(reason,attempts,clock.GetTimestamp()+(long)(delay.TotalSeconds*clock.TimestampFrequency));
     }
-    public async Task PollAsync(IReadOnlyList<string> roots,ChangeJournal journal,CancellationToken token=default,DurableWorkGraph? dispatchGraph=null)
+    /// <summary>Largest folder subtree a directory delete/rename is reconciled by exact
+    /// path receipts; anything larger, or unreadable, keeps the whole-root gap.</summary>
+    public const int SubtreeReceiptLimit=2048;
+
+    /// <summary>
+    /// The cataloged entries under a folder that a directory delete or rename may have
+    /// moved away, plus the entries now present under its new location. Each becomes an
+    /// exact path receipt. Returns null when either side cannot be bounded or read; the
+    /// caller then keeps the whole-root reconciliation.
+    /// </summary>
+    internal static List<string>? SubtreeReceipts(string? prior,string? present,Func<string,int,IReadOnlyList<string>?> catalogSubtree)
+    {
+        var receipts=new List<string>();
+        if(prior is not null)
+        {
+            var cataloged=catalogSubtree(prior,SubtreeReceiptLimit);
+            if(cataloged is null)return null;
+            receipts.AddRange(cataloged);
+        }
+        if(present is not null&&Directory.Exists(present))
+        {
+            try
+            {
+                var options=new EnumerationOptions{RecurseSubdirectories=true,IgnoreInaccessible=false,AttributesToSkip=0,ReturnSpecialDirectories=false};
+                foreach(var entry in Directory.EnumerateFileSystemEntries(present,"*",options))
+                {
+                    receipts.Add(entry);
+                    if(receipts.Count>2*SubtreeReceiptLimit)return null;
+                }
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                return null;
+            }
+        }
+        return receipts.Count>2*SubtreeReceiptLimit?null:receipts;
+    }
+
+    public async Task PollAsync(IReadOnlyList<string> roots,ChangeJournal journal,CancellationToken token=default,DurableWorkGraph? dispatchGraph=null,Func<string,int,IReadOnlyList<string>?>? catalogSubtree=null,Func<string,string,bool>? excluded=null)
     {
         if(!await gate.WaitAsync(0,token))return;
         try
@@ -120,6 +158,10 @@ public sealed class NtfsChangePump
                     }
                     long commitNext = next;
                     var outside = new HashSet<ulong>();
+                    // Folders whose whole subtree was reconciled by exact receipts: their
+                    // children's records (logged first, unresolvable once the folder is gone)
+                    // are accounted for, as with folders outside every root.
+                    var subtreeReceipted = new HashSet<ulong>();
                     var unknown = new List<NtfsRecord>();
                     await Task.Run(() =>
                     {
@@ -164,13 +206,53 @@ public sealed class NtfsChangePump
                                     gaps.UnionWith(selected);
                                     continue;
                             }
+                            string? oldCandidate = prior is not null && (namespaceChange || present is null) ? prior : null;
+                            bool Indexed(string? candidate) => candidate is not null
+                                && selected.Any(r => ContentAccessPolicy.IsWithin(candidate, r) && (excluded is null || !excluded(candidate, r)));
+                            // Build outputs, VCS metadata and other excluded folders are never
+                            // cataloged: churn that stays inside them is not evidence about a root.
+                            if (excluded is not null && !Indexed(present) && !Indexed(oldCandidate) && !aliases.Any(Indexed))
+                            {
+                                outside.Add(record.File);
+                                continue;
+                            }
 
                             // Directory moves/deletes/renames and hard links require root
                             // reconciliation: a folder event cannot confirm its descendants.
                             // A file's delete/rename is exact: old and new paths are verified
                             // by their receipts, without sweeping the whole root.
-                            bool requiresReconcile = (record.Reason & 0x00010000) != 0
+                            bool hardLinkChange = (record.Reason & 0x00010000) != 0;
+                            bool requiresReconcile = hardLinkChange
                                 || (isDirectory && (record.Reason & 0x00013200) != 0);
+                            // A folder inside a root (never a root itself) that was deleted or
+                            // renamed is reconciled by exact receipts for its bounded subtree.
+                            List<string>? subtree = null;
+                            if (requiresReconcile && !hardLinkChange && isDirectory && catalogSubtree is not null && !cacheOnly)
+                            {
+                                string? oldPlace = oldCandidate;
+                                bool touchesRoot = selected.Any(r => string.Equals(Path.TrimEndingDirectorySeparator(r), Path.TrimEndingDirectorySeparator(oldPlace ?? ""), StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(Path.TrimEndingDirectorySeparator(r), Path.TrimEndingDirectorySeparator(present ?? ""), StringComparison.OrdinalIgnoreCase));
+                                if (!touchesRoot)
+                                {
+                                    // An excluded side has nothing cataloged and nothing to catalog.
+                                    subtree = SubtreeReceipts(Indexed(oldPlace) ? oldPlace : null, Indexed(present) ? present : null, catalogSubtree);
+                                }
+                            }
+                            if (subtree is not null)
+                            {
+                                requiresReconcile = false;
+                                subtreeReceipted.Add(record.File);
+                                foreach (var root in selected)
+                                {
+                                    foreach (var entry in subtree)
+                                    {
+                                        if (ContentAccessPolicy.IsWithin(entry, root))
+                                        {
+                                            paths.Add((root, entry));
+                                        }
+                                    }
+                                }
+                            }
                             foreach (var root in selected)
                             {
                                 bool affected = false;
@@ -205,7 +287,9 @@ public sealed class NtfsChangePump
                         }
                         // Children of a deleted out-of-root folder precede that folder's
                         // own record; only records that still cannot be placed are a gap.
-                        if (NtfsRecordScope.Settle(unknown, r => r, outside).Unresolved.Count > 0)
+                        var accounted = new HashSet<ulong>(outside);
+                        accounted.UnionWith(subtreeReceipted);
+                        if (NtfsRecordScope.Settle(unknown, r => r, accounted).Unresolved.Count > 0)
                         {
                             uncertain = true;
                             gaps.UnionWith(selected);
