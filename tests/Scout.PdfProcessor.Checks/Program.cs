@@ -156,7 +156,7 @@ try
     await Reject<InvalidDataException>(()=>badRegion.Run([1]),"invalid OCR bitmap region rolls back OCR publication");
     Check(badRegion.Pages.ReadOcr(badRegion.Document,1,PdfMediaProcessor.Contract(badRegion.Options)) is null,"malformed OCR retains no durable evidence");
     await Reject<InvalidDataException>(()=>Task.Run(()=>PdfMediaProcessor.FilterOcr(1,"",Ocr("word",1) with{Media=[new("image_ocr",int.MaxValue,10)]},"fixture")),"overflowing OCR offsets are rejected without indexing outside text");
-    var longPage=Make("long-page",total:1);longPage.NativeText=_=>new string('x',12000);await longPage.Run([1]);
+    var longPage=Make("long-page",total:1);longPage.NativeText=_=>new string('x',6600);await longPage.Run([1]);
     Check(longPage.EncodedText==2&&longPage.Sidecar.State().Units==6,"long page retains five chunk links while deduplicating repeated inputs and retaining one visual unit");
     var empty=Make("empty-native",total:1);empty.NativeText=_=>"";await empty.Run([1]);
     Check(empty.EncodedText==0&&empty.Sidecar.State().Units==1,"textless page preserves visual evidence without fabricating text embeddings");
@@ -191,13 +191,13 @@ try
 
     // Chunk-offset-mapped OCR regions: each pdf_ocr chunk receives the region at its own offset.
     var regioned=Make("chunk-ocr-regions",1,true);
-    string firstHalf=new string('a',2900),secondHalf=new string('b',800);
+    string firstHalf=new string('a',1500),secondHalf=new string('b',800);
     string fullOcr=firstHalf+"\n"+secondHalf;
     var r1=new MediaRegion(1,1,10,10,100,100);
     var r2=new MediaRegion(50,60,20,20,100,100);
     regioned.NativeText=_=>"";
     regioned.OnOcr=_=>new(fullOcr,"windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],
-        Media:[new("image_ocr",10,5,Region:r1),new("image_ocr",3100,5,Region:r2)]);
+        Media:[new("image_ocr",10,5,Region:r1),new("image_ocr",1700,5,Region:r2)]);
     await regioned.Run([1]);
     using(var db=new SqliteConnection("Data Source="+regioned.Database))
     {
@@ -268,12 +268,12 @@ try
         for(int i=0;i<chunkCount;i++)
         {
             char c=(char)(seedBase+(i%26));
-            sb.Append($"{prefix}-{i:D2}-").Append(new string(c,2700)).Append('\n');
+            sb.Append($"{prefix}-{i:D2}-").Append(new string(c,1400)).Append('\n');
         }
         return sb.ToString();
     }
     var batched=Make("batched-chunks",total:1,ocr:true);
-    string batchedNative=UniqueChunks("native",18,'a');
+    string batchedNative=UniqueChunks("native",14,'a');
     string batchedOcrText=UniqueChunks("scanned",4,'g');
     int expectedNativeChunks=SemanticMath.Chunks(batchedNative).Count;
     int expectedOcrChunks=SemanticMath.Chunks(batchedOcrText).Count;
@@ -295,7 +295,7 @@ try
 
     // Deduplication and media_cache reuse inside EncodeTextBatch.
     var dedupBatch=Make("batched-dedup",total:1);
-    dedupBatch.NativeText=_=>new string('x',12000);
+    dedupBatch.NativeText=_=>new string('x',6600);
     var dedupBatchSizes=new List<int>();
     dedupBatch.OnTextBatch=(inputs,_)=>
     {

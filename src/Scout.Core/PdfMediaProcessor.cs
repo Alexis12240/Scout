@@ -117,11 +117,12 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
             var pendingChunks=new List<(string Channel,string Key,string Input,MediaRegion? Region)>();
             foreach(var channel in new[]{(Text:pageText.Text,Name:"pdf_text"),(Text:ocr?.Text??"",Name:"pdf_ocr")})
             {
-                int chunkOffset=0;
+                int searchFrom=0;
                 foreach(string chunk in SemanticMath.Chunks(channel.Text))
                 {
-                    int currentOffset=chunkOffset;
-                    chunkOffset=NextChunkOffset(channel.Text,chunkOffset);
+                    int found=channel.Text.IndexOf(chunk,searchFrom,StringComparison.Ordinal);
+                    int currentOffset=found>=0?found:searchFrom;
+                    searchFrom=Math.Min(channel.Text.Length,currentOffset+1);
                     if(string.IsNullOrWhiteSpace(chunk))continue;
                     if(units.Count+pendingChunks.Count>=4096)throw new InvalidDataException("La página supera el presupuesto de vectores.");
                     string input="title: "+doc.Title+" | text: "+chunk;
@@ -256,16 +257,6 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                 evidence.Add(word with{Channel="pdf_ocr",Page=page,StartUtf16=destination+word.StartUtf16-starts[i]});
         }
         return new(output.ToString(),evidence,contract);
-    }
-
-    static int NextChunkOffset(string text,int offset)
-    {
-        int next=offset+3000-350;
-        if(next<text.Length&&char.IsLowSurrogate(text[next])&&char.IsHighSurrogate(text[next-1]))
-        {
-            next+=next-1>offset?-1:1;
-        }
-        return next;
     }
 
     static MediaRegion? RegionForChunk(PdfPageOcr? ocr,int chunkStart,int chunkLength)
