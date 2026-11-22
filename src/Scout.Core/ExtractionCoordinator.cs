@@ -48,7 +48,7 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
         explicitMaxConcurrency = maxConcurrency.HasValue;
         MaxConcurrency = ResolveMaxConcurrency(this.governor, capacity, maxConcurrency);
         persistence = new(store);
-        graph = new(store.WorkGraphPath);
+        graph = store.WorkGraph;
         requests = Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity)
         {
             SingleReader = MaxConcurrency == 1,

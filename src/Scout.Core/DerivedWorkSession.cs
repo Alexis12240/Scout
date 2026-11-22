@@ -56,7 +56,7 @@ public sealed class DerivedWorkSession : IAsyncDisposable
     }
     public static string Prepare(IndexStore source, IndexedDocument document, string profile, int priority = 10, DurableWorkGraph? graph = null)
     {
-        graph ??= new DurableWorkGraph(source.WorkGraphPath);
+        graph ??= source.WorkGraph;
         string group = Prepare(graph, document, profile, priority);
         // Called only for absent/outdated materialization, including recovery after a
         // sidecar loss. Do not touch a live lease or change its source identity.
@@ -78,7 +78,7 @@ public sealed class DerivedWorkSession : IAsyncDisposable
     public static async Task<DerivedWorkSession?> BeginAsync(IndexStore source, IndexedDocument document, string profile, CancellationToken token, int priority = 10, DurableWorkGraph? graph = null, TimeProvider? clock = null)
     {
         token.ThrowIfCancellationRequested();
-        graph ??= new DurableWorkGraph(source.WorkGraphPath);
+        graph ??= source.WorkGraph;
         string group = Prepare(graph, document, profile, priority);
         string observed = group + "/observe", verified = group + "/verify", derived = group + "/media", publication = group + "/publish";
         bool Current() => source.IsMediaCurrent(document);
@@ -132,7 +132,7 @@ public sealed class DerivedWorkSession : IAsyncDisposable
     }
     public static void ReconcilePublished(IndexStore source, IndexedDocument document, string profile, DurableWorkGraph? graph = null)
     {
-        graph ??= new DurableWorkGraph(source.WorkGraphPath); string group = DurableWorkGraph.Source(document, profile);
+        graph ??= source.WorkGraph; string group = DurableWorkGraph.Source(document, profile);
         graph.Bind(group, document, profile);
         if (!graph.Completed(group + "/verify")) return;
         bool Current() => source.IsMediaCurrent(document);

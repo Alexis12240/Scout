@@ -23,9 +23,14 @@ public sealed partial class DurableWorkGraph
     });
     long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
     internal static bool IsTransientBusy(Exception error) => error is SqliteException sqlite && sqlite.SqliteErrorCode is 5 or 6;
+    // Opening a graph repeats schema checks, a write transaction, owner pruning and the
+    // abandoned-lease scan; a store reuses one instance (IndexStore.WorkGraph).
+    static long constructions;
+    internal static long Constructions => Interlocked.Read(ref constructions);
     public DurableWorkGraph(string path, TimeProvider? timeProvider = null)
     {
         DatabasePath=Path.GetFullPath(path);
+        Interlocked.Increment(ref constructions);
         clock = timeProvider ?? TimeProvider.System;
         connection = new SqliteConnectionStringBuilder { DataSource = DatabasePath, DefaultTimeout = 10 }.ToString();
         using var db = Open();

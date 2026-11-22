@@ -10,7 +10,7 @@ public sealed partial class IndexStore
         token.ThrowIfCancellationRequested();if(readOnly)return null;
         string database=ContentIdentity.CheckpointDatabase(new SqliteConnectionStringBuilder(connectionString).DataSource);
         if(!File.Exists(database))return null;
-        var graph=new DurableWorkGraph(WorkGraphPath);
+        var graph=WorkGraph;
         using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Maintenance,
             "content-hash/"+WorkGraphPath,"hash.continue",token,BackendWorkKind.Extraction).ConfigureAwait(false);
         PendingFileHash? publication=null;

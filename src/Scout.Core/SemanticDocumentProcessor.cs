@@ -30,7 +30,7 @@ public sealed class SemanticDocumentHost
 
 public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore vectors, SemanticJobStore jobs, SemanticEmbeddingCache cache, string profile, int dimension)
 {
-    readonly DurableWorkGraph workGraph = new(source.WorkGraphPath);
+    readonly DurableWorkGraph workGraph = source.WorkGraph;
 
     internal sealed record PreparedTextPlan(
         string Group,
@@ -201,7 +201,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
     }
     public static WorkRecoveryResult ReconcilePublished(IndexStore source, SemanticStore vectors, string profile, CancellationToken token,SemanticJobStore? jobs=null)
     {
-        var graph = new DurableWorkGraph(source.WorkGraphPath);
+        var graph = source.WorkGraph;
         return new WorkRecoveryCoordinator(graph).Run(profile,new TextRecoveryStore(source,vectors,profile,jobs),ResourceGovernor.Process.WorkBudget,token:token);
     }
     sealed class TextRecoveryStore(IndexStore source,SemanticStore vectors,string profile,SemanticJobStore? jobs):IWorkRecoveryStore
