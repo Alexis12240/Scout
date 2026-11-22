@@ -11,7 +11,7 @@ static class IntegrationChecks
         await using var catalog=new CatalogCoordinator(store);
         await catalog.ConfigureAccessAsync([folder],[]);
         await catalog.UpdatePathsAsync([path],[folder]);
-        var doc=store.CatalogDocuments().Single();var options=new MediaOptions();
+        var doc=store.CatalogMetadataForPaths([path]).Single();var options=new MediaOptions();
         string profile="integration-profile",processor=MediaTimelineProcessor.Contract(options);
         var graph=new DurableWorkGraph(store.WorkGraphPath);
         string source=DerivedWorkSession.Prepare(store,doc,profile+"|"+processor,graph:graph);

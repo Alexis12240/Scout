@@ -84,7 +84,7 @@ internal static partial class Program
                 Check((bool)Get(window,"indexReady")!,"production InitializeIndex opens isolated SQLite");
                 gate.SetResult();await refresh.WaitAsync(TimeSpan.FromSeconds(20));
                 var store=(IndexStore)Get(window,"store")!;
-                await store.IndexAsync([library],null,CancellationToken.None);
+                await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
                 Set(window,"semanticBusy",true);
                 await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(TimeSpan.FromSeconds(20));
                 Check(Hits(window).Any(h=>h.Kind=="App"),"application remains available with semantic task state active");
@@ -165,7 +165,7 @@ internal static partial class Program
                     else
                     {
                         File.Move(file,movedFile);
-                        await store.UpdatePathsAsync([file,movedFile],[library]);await store.IndexAsync([library],null,default);
+                        await store.UpdatePathsAsync([file,movedFile],[library]);await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
                     }
                     var expectedTitle=Path.GetFileName(movedFile);
                     var found=await ((Task<List<SemanticHit>>)Call(window,"FindSemanticHits","galaxia",null!,CancellationToken.None)!).WaitAsync(TimeSpan.FromMinutes(3));

@@ -30,7 +30,8 @@ static class IntegrityAndMoveChecks
             var observer = new SpyObserver();
             var store = new IndexStore(dbPath, false, null, observer);
             store.ConfigureAccess([root]);
-            await store.IndexAsync([root], null, CancellationToken.None);
+            await store.IndexMetadataAsync([root], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
             var initial = store.Documents().Single(d => d.Path == file);
 
             // Simulate legacy catalog or missing catalog_source_revision token.
@@ -66,7 +67,8 @@ static class IntegrityAndMoveChecks
                 "gap recovery invalidates modified file when live metadata mismatches");
 
             // Re-index to extract body v2, then trigger a third gap with forced domain change to verify bounded history pruning.
-            await store.IndexAsync([root], null, CancellationToken.None);
+            await store.IndexMetadataAsync([root], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
             var gap3 = new ChangeSnapshot(30, [], [new(root, "usn-baseline-or-gap", 30) { IntegrityGeneration = 30, RevisionDomainChanged = true }]) { JournalIdentity = "j3" };
             await store.PrepareGapRecoveryAsync(gap3, [root]);
 
@@ -95,7 +97,8 @@ static class IntegrityAndMoveChecks
             string dbPath = Path.Combine(folder, "moves.sqlite");
             var store = new IndexStore(dbPath);
             store.ConfigureAccess([moveRoot]);
-            await store.IndexAsync([moveRoot], null, CancellationToken.None);
+            await store.IndexMetadataAsync([moveRoot], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
             var doc = store.MediaDocuments().Single();
 
             using var db = new SqliteConnection($"Data Source={dbPath}");
@@ -151,16 +154,18 @@ static class IntegrityAndMoveChecks
             string dbPath = Path.Combine(folder, "history-prune.sqlite");
             var store = new IndexStore(dbPath);
             store.ConfigureAccess([histRoot]);
-            await store.IndexAsync([histRoot], null, CancellationToken.None);
+            await store.IndexMetadataAsync([histRoot], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
 
             // Invalidate all 3 via forced gap so they archive epoch 0 and advance content_epoch to 1.
             var gap = new ChangeSnapshot(10, [], [new(histRoot, "usn-gap", 10) { IntegrityGeneration = 10, RevisionDomainChanged = true }]) { JournalIdentity = "hist-j1" };
             await store.PrepareGapRecoveryAsync(gap, [histRoot]);
 
-            // Re-extract reextracted.txt via IndexAsync, and delete deleted.txt from disk + re-index.
+            // Re-extract reextracted.txt via IndexMetadataAsync + ContinueExtractionAsync, and delete deleted.txt from disk + re-index.
             File.Delete(deletedFile);
             await store.UpdatePathsAsync([reextracted], [histRoot]);
-            await store.IndexAsync([histRoot], null, CancellationToken.None);
+            await store.IndexMetadataAsync([histRoot], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
 
             // Re-invalidate awaiting-recovery.txt? Keep awaiting-recovery.txt un-extracted (body_stamp = -1)
             // by inserting a stale superseded epoch on reextracted.txt and marking deletedFile missing.
@@ -185,7 +190,7 @@ static class IntegrityAndMoveChecks
                 cmd.ExecuteNonQuery();
             }
 
-            int pruned = store.PruneIntegrityHistory(maxRows: 10, maxBodyBytes: 512, maxBatch: 64);
+            int pruned = (await store.CompactCatalogAsync(missingRevisionMaxAge: TimeSpan.FromDays(36500), maxBatch: 64, integrityHistoryMaxRows: 10, integrityHistoryMaxBytes: 512, truncateWal: false)).PrunedRows;
             using (var db = new SqliteConnection($"Data Source={dbPath}"))
             {
                 db.Open();

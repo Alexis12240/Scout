@@ -34,7 +34,7 @@ var live=basic.Vectors.CurrentPaths(basic.Index.Documents(),profile);
 var newHits=basic.Vectors.Search([1,0,0,0],profile,4,basic.B,default,live);
 Check(newHits.Count==1&&newHits[0].Hit.Path==basic.New,"retrieval invalidates old snapshot and returns new location");
 Check(basic.Vectors.Search([1,0,0,0],profile,4,basic.A,default,live).Count==0,"old root filter no longer serves moved document");
-basic.Vectors.Reconcile(basic.Index.Documents());Check(basic.Vectors.Current(after,profile),"reconciliation preserves relocated vectors");
+await basic.Vectors.ReconcileAsync(basic.Index);Check(basic.Vectors.Current(after,profile),"reconciliation preserves relocated vectors");
 Check(basic.Vectors.RelocateExactMoves(basic.Index,profile,4).MovedDocuments==0,"repeat relocation is idempotent");
 var hot=Stopwatch.StartNew();for(int i=0;i<100;i++)basic.Vectors.RelocateExactMoves(basic.Index,profile,4);hot.Stop();
 
@@ -108,26 +108,26 @@ var partialDoc=partial.Index.Documents().Single();
 var partialReport=partial.Vectors.RelocateExactMoves(partial.Index,profile,4);
 Check(partialReport.PendingDocuments==1&&partialReport.PendingChunks==1,"physical rename relocates proven checkpoint");
 Check(partial.Vectors.Count()==0&&partial.Vectors.Search([1,0,0,0],profile,4,null,default).Count==0,"partial checkpoint remains unsearchable");
-Check(partial.Vectors.Pending(partial.Before,profile,4).Count==0&&partial.Vectors.Pending(partialDoc,profile,4).Count==1,"checkpoint ownership transferred without duplication");
-partial.Vectors.Reconcile(partial.Index.Documents());
+Check(partial.Vectors.PendingCount([partial.Before],profile,4)==0&&partial.Vectors.PendingCount([partialDoc],profile,4)==1,"checkpoint ownership transferred without duplication");
+await partial.Vectors.ReconcileAsync(partial.Index);
 var partialReopen=new SemanticStore(partial.Database);
-Check(partialReopen.Pending(partialDoc,profile,4).ContainsKey(0)&&partialReopen.InputTitle(partialDoc,profile)==partial.Before.Title,"checkpoint and original input survive reconciliation and reopen");
+Check(partialReopen.PendingVerified(partialDoc,profile,4,partial.Chunks,partial.Before.Title).ContainsKey(0)&&partialReopen.InputTitle(partialDoc,profile)==partial.Before.Title,"checkpoint and original input survive reconciliation and reopen");
 partial.Old=partial.New;await partial.Move("twice-partial.txt");partialDoc=partial.Index.Documents().Single();
 Check(partialReopen.RelocateExactMoves(partial.Index,profile,4).PendingChunks==1&&partialReopen.InputTitle(partialDoc,profile)==partial.Before.Title,"partial checkpoint survives repeated rename");
-var resume=partialReopen.Pending(partialDoc,profile,4);
+var resume=partialReopen.PendingVerified(partialDoc,profile,4,partial.Chunks,partialReopen.InputTitle(partialDoc,profile));
 var completed=partial.Chunks.Select((_,i)=>resume.TryGetValue(i,out var vector)?vector:new float[]{0,1,0,0}).ToArray();
 Check(completed.Length-resume.Count==partial.Chunks.Count-1,"resume computes only unfinished chunk positions");
 partialReopen.Put(partialDoc,profile,partial.Chunks,completed,4,partialReopen.InputTitle(partialDoc,profile));
 Check(partialReopen.Current(partialDoc,profile)&&partialReopen.State().Pending==0&&partialReopen.Search([1,0,0,0],profile,4,null,default).Single().Hit.Title==partialDoc.Title,"completed resumed document published with current display name");
 var legacy=await Partial("legacy",false);await legacy.Move("legacy-renamed.txt");
-Check(legacy.Vectors.RelocateExactMoves(legacy.Index,profile,4).PendingChunks==0&&legacy.Vectors.Pending(legacy.Before,profile,4).Count==1,"legacy checkpoint without prepared text is never guessed");
+Check(legacy.Vectors.RelocateExactMoves(legacy.Index,profile,4).PendingChunks==0&&legacy.Vectors.PendingCount([legacy.Before],profile,4)==1,"legacy checkpoint without prepared text is never guessed");
 var mismatched=await Partial("partial-text");mismatched.Exec("UPDATE semantic_pending_input SET text='incorrect text'");await mismatched.Move();
 Check(mismatched.Vectors.RelocateExactMoves(mismatched.Index,profile,4).PendingChunks==0,"mismatched checkpoint text blocks relocation");
 var invalidPartial=await Partial("partial-vector");invalidPartial.Exec("UPDATE semantic_pending SET vector=zeroblob(16)");await invalidPartial.Move();
 Check(invalidPartial.Vectors.RelocateExactMoves(invalidPartial.Index,profile,4).PendingChunks==0,"corrupted partial vector blocks relocation");
 var partialDestination=await Partial("partial-destination");await partialDestination.Move();
 var targetDoc=partialDestination.Index.Documents().Single();partialDestination.Vectors.SavePending(targetDoc,profile,0,[new float[]{0,1,0,0}],4,partialDestination.Chunks.Take(1).ToArray());
-Check(partialDestination.Vectors.RelocateExactMoves(partialDestination.Index,profile,4).PendingChunks==0&&partialDestination.Vectors.Pending(targetDoc,profile,4)[0][1]==1,"existing destination checkpoint never overwritten");
+Check(partialDestination.Vectors.RelocateExactMoves(partialDestination.Index,profile,4).PendingChunks==0&&partialDestination.Vectors.PendingVerified(targetDoc,profile,4,partialDestination.Chunks,targetDoc.Title)[0][1]==1,"existing destination checkpoint never overwritten");
 var late=await New("late-checkpoint");late.Exec("DELETE FROM semantic_documents");await late.Move();
 Check(late.Vectors.RelocateExactMoves(late.Index,profile,4).MovedDocuments==0,"no checkpoint before late save");
 Check(late.Vectors.RelocateExactMoves(late.Index,profile,4).Cached,"empty checkpoint scan cached");
@@ -152,7 +152,7 @@ using(var stop=new CancellationTokenSource())
 {
     stop.Cancel();bool stopped=false;
     try{partialCancelled.Vectors.RelocateExactMoves(partialCancelled.Index,profile,4,stop.Token);}catch(OperationCanceledException){stopped=true;}
-    Check(stopped&&partialCancelled.Vectors.Pending(partialCancelled.Before,profile,4).Count==1,"partial cancellation preserves source checkpoint");
+    Check(stopped&&partialCancelled.Vectors.PendingCount([partialCancelled.Before],profile,4)==1,"partial cancellation preserves source checkpoint");
 }
 Check(partialCancelled.Vectors.RelocateExactMoves(partialCancelled.Index,profile,4).PendingChunks==1,"partial relocation retries after cancellation");
 
@@ -165,7 +165,7 @@ Directory.CreateDirectory(Path.Combine(oldFolder,"subcarpeta"));Directory.Create
 var batchPaths=new[]{Path.Combine(oldFolder,"document.txt"),Path.Combine(oldFolder,"subcarpeta","document.txt"),Path.Combine(oldFolder,"parcial.txt")};
 var sibling=Path.Combine(rootA,"Lote-otro","intacto.txt");
 foreach(var path in batchPaths.Append(sibling))File.WriteAllText(path,string.Concat(Enumerable.Repeat("galaxia "+Path.GetFileName(path)+" texto estable ",150)));
-var batchIndex=new IndexStore(Path.Combine(batchRoot,"index.sqlite"));batchIndex.ConfigureAccess([rootA,rootB]);await batchIndex.IndexAsync([rootA,rootB],null,default);
+var batchIndex=new IndexStore(Path.Combine(batchRoot,"index.sqlite"));batchIndex.ConfigureAccess([rootA,rootB]);await batchIndex.IndexMetadataAsync([rootA,rootB],null,default);while(await batchIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 var batchVectors=new SemanticStore(Path.Combine(batchRoot,"vectors.sqlite"));
 var batchBefore=batchIndex.Documents().ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
 var batchIds=batchIndex.CatalogEntries().Where(e=>batchBefore.ContainsKey(e.Path)).ToDictionary(e=>e.Path,e=>e.FileId,StringComparer.OrdinalIgnoreCase);
@@ -179,23 +179,23 @@ Directory.Move(oldFolder,newFolder);
 await batchIndex.UpdatePathsAsync([oldFolder,newFolder],[rootA,rootB]);
 Check(batchIndex.Count()==4&&batchIndex.CatalogEntries().Where(e=>e.Path.StartsWith(oldFolder+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)).All(e=>e.Availability=="missing"),"directory event updates descendants and removes only old subtree");
 Check(batchIndex.Documents().Any(d=>d.Path==sibling),"prefix sibling folder remains indexed");
-await batchIndex.IndexAsync([rootA,rootB],null,default);
+await batchIndex.IndexMetadataAsync([rootA,rootB],null,default);while(await batchIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 var batchReport=batchVectors.RelocateExactMoves(batchIndex,profile,4);
 Check(batchReport.MovedDocuments==3&&batchReport.PendingDocuments==1,"whole directory move transfers two complete documents and one partial");
 var batchAfter=batchIndex.Documents();
 Check(batchIndex.SearchContent("galaxia").Count==4,"lexical content follows whole folder move");
 Check(batchIndex.CatalogEntries().Where(e=>e.Path.StartsWith(newFolder+Path.DirectorySeparatorChar)).All(e=>e.FileId==batchIds[Path.Combine(oldFolder,Path.GetRelativePath(newFolder,e.Path))]),"each descendant retains its own physical identity");
-batchVectors.Reconcile(batchAfter);
+await batchVectors.ReconcileAsync(batchIndex);
 Check(batchVectors.Count()==3&&batchVectors.CurrentPaths(batchAfter,profile).Count==3,"complete membership and untouched sibling survive reconciliation");
 Check(batchVectors.Search([1,0,0,0],profile,4,rootB,default).Count==2,"new root filter includes only two completed moved documents");
 Check(batchVectors.Search([1,0,0,0],profile,4,rootA,default).Single().Hit.Path==sibling,"old root contains only untouched sibling");
 var movedPartial=batchAfter.Single(d=>d.Path==Path.Combine(newFolder,"parcial.txt"));
-Check(batchVectors.Pending(movedPartial,profile,4).Count==1,"partial descendant checkpoint follows directory move");
+Check(batchVectors.PendingCount([movedPartial],profile,4)==1,"partial descendant checkpoint follows directory move");
 Check(batchVectors.RelocateExactMoves(batchIndex,profile,4).MovedDocuments==0,"repeated folder reconciliation creates no duplicate relocation");
-Directory.Move(newFolder,oldFolder);await batchIndex.UpdatePathsAsync([newFolder,oldFolder],[rootA,rootB]);await batchIndex.IndexAsync([rootA,rootB],null,default);
+Directory.Move(newFolder,oldFolder);await batchIndex.UpdatePathsAsync([newFolder,oldFolder],[rootA,rootB]);await batchIndex.IndexMetadataAsync([rootA,rootB],null,default);while(await batchIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 var returnReport=batchVectors.RelocateExactMoves(batchIndex,profile,4);
 Check(returnReport.MovedDocuments==3&&returnReport.PendingChunks==1,"directory and partial work can move back to original paths");
-batchVectors.Reconcile(batchIndex.Documents());
+await batchVectors.ReconcileAsync(batchIndex);
 Check(batchVectors.Count()==3&&batchVectors.CurrentPaths(batchIndex.Documents(),profile).Count==3,"round-trip folder move leaves one membership per complete file");
 
 foreach(var database in Directory.EnumerateFiles(output,"*.sqlite",SearchOption.AllDirectories))
@@ -219,7 +219,7 @@ sealed class Fixture
         Old=Path.Combine(A,"document.txt");New=Path.Combine(B,"document.txt");File.WriteAllText(Old,string.Concat(Enumerable.Repeat("galaxia contenido exacto ",300)));
         Index=new(Path.Combine(directory,"index.sqlite"));Index.ConfigureAccess([A,B]);Database=Path.Combine(directory,"vectors.sqlite");Vectors=new(Database);
     }
-    public async Task Scan()=>await Index.IndexAsync([A,B],null,default);
+    public async Task Scan(){await Index.IndexMetadataAsync([A,B],null,default);while(await Index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}}
     public async Task Move(string? name=null,bool changeText=false)
     {
         if(name is not null)New=Path.Combine(B,name);var stamp=File.GetLastWriteTimeUtc(Old);File.Move(Old,New);

@@ -39,7 +39,7 @@ static class RefreshChecks
         try
         {
             string textFile=Path.Combine(root,"manual.txt"),image=Path.Combine(root,"after.png");File.WriteAllText(textFile,"audio de prueba y herramientas");File.WriteAllText(image,"synthetic published image");
-            var index=new IndexStore(Path.Combine(folder,"catalog.sqlite"));index.ConfigureAccess([root]);await index.IndexAsync([root],null,default);
+            var index=new IndexStore(Path.Combine(folder,"catalog.sqlite"));index.ConfigureAccess([root]);await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
             var text=index.Documents().Single(d=>d.Path==textFile);var picture=index.MediaDocuments().Single();
             var vectors=new SemanticStore(Path.Combine(folder,"vectors.sqlite"));vectors.Put(text,"profile",[index.DocumentBody(textFile)],[V()],256);
             var media=new MultimodalStore(Path.Combine(folder,"media.sqlite"));var vector=V();var filters=new List<SearchFilter>();

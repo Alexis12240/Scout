@@ -133,13 +133,20 @@ try
         var bytes=new byte[8];Buffer.BlockCopy(new float[]{1,0},0,bytes,0,8);change.Parameters.AddWithValue("$v",bytes);change.Parameters.AddWithValue("$p",first.Path);change.ExecuteNonQuery();
     }
     Check(cachedStore.Search(query,profile,2,"A",default).Single().Hit.Preview=="external exact","direct external SQL mutation is detected by revision trigger");
-    var oldBuilds=cachedStore.SearchCacheState.SnapshotBuilds;cachedStore.Reconcile([second]);
+    var reconcileCatalog=Path.Combine(temp,"reconcile-catalog.sqlite");var reconcileIndex=new IndexStore(reconcileCatalog);
+    using(var catDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+reconcileCatalog))
+    {
+        catDb.Open();using var ins=catDb.CreateCommand();
+        ins.CommandText="INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$b,'second',1,'.txt')";
+        ins.Parameters.AddWithValue("$p",second.Path);ins.Parameters.AddWithValue("$n",second.Title);ins.Parameters.AddWithValue("$r",second.Root);ins.Parameters.AddWithValue("$s",second.Stamp);ins.Parameters.AddWithValue("$b",second.Bytes);ins.ExecuteNonQuery();
+    }
+    var oldBuilds=cachedStore.SearchCacheState.SnapshotBuilds;await cachedStore.ReconcileAsync(reconcileIndex);
     Check(cachedStore.Search(query,profile,2,null,default).Single().Hit.Path==second.Path&&cachedStore.SearchCacheState.SnapshotBuilds==oldBuilds,"reconcile deletion refreshes snapshot without full payload reload");
     var repaired=second with{ContentVersion=1};
     Check(!cachedStore.Current(second with{RevisionEpoch=1},profile),"content epoch invalidates vectors even when time size and extractor stay equal");
     Check(cachedStore.Current(second,profile)&&!cachedStore.Current(repaired,profile)&&!cachedStore.CurrentPaths([repaired],profile).Contains(second.Path),"extractor version0 stays compatible; repaired version invalidates old searchable signature");
     cachedStore.SavePending(second,profile,0,[[1,0]],2);
-    Check(cachedStore.Pending(repaired,profile,2).Count==0,"repaired extraction does not resume an old-version checkpoint");
+    Check(cachedStore.PendingCount([repaired],profile,2)==0,"repaired extraction does not resume an old-version checkpoint");
     cachedStore.ClearSearchCache();Check(cachedStore.SearchCacheState.SnapshotBytes==0,"explicit idle release drops snapshot ownership");
     Check(cachedStore.Search(query,profile,2,null,default).Count==1,"search rebuilds after explicit release");
     Throws<ArgumentOutOfRangeException>(()=>cachedStore.Search(query,profile,2,null,default,limit:0),"nonpositive topk rejected");

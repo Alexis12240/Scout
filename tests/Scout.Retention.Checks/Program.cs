@@ -10,7 +10,7 @@ var cache=new SemanticEmbeddingCache(database);cache.Put("profile",2,["shared"],
 var before=store.Search([1,0],"profile",2,null,default);if(before.Count!=2)throw new Exception("Invalid fixture");
 DerivedRetention.RemoveDocumentLinks(database,[a.Path]);
 var after=store.Search([1,0],"profile",2,null,default);
-if(after.Count!=1||after[0].Hit.Path!=b.Path||store.Pending(a,"profile",2).Count!=0||cache.Find("profile",2,["shared"],default).Count!=1)throw new Exception("Retention removed wrong links or shared cache");
+if(after.Count!=1||after[0].Hit.Path!=b.Path||store.PendingCount([a],"profile",2)!=0||cache.Find("profile",2,["shared"],default).Count!=1)throw new Exception("Retention removed wrong links or shared cache");
 if(DerivedRetention.RemoveDocumentLinks(database,[a.Path])!=0)throw new Exception("Retention is not idempotent");
 var missing=Path.Combine(directory,"missing.sqlite");if(DerivedRetention.RemoveDocumentLinks(missing,[a.Path])!=0||File.Exists(missing))throw new Exception("Retention created missing DB");
 var jobsPath=Path.Combine(directory,"jobs.sqlite");using(var jobs=new SemanticJobStore(jobsPath)){jobs.Enqueue(a,"profile");jobs.Enqueue(b,"profile");}
@@ -19,9 +19,9 @@ using(var db=new SqliteConnection("Data Source="+jobsPath)){db.Open();using var 
 Console.WriteLine("PASS explicit exclusion removes only document links and pending jobs, preserves shared cache and other files, invalidates snapshot and is idempotent");
 var corpus=Path.Combine(directory,"corpus");Directory.CreateDirectory(corpus);
 var report=Path.Combine(corpus,"report.txt");File.WriteAllText(report,"Primera línea.\nEvidencia única de Scout.\nÚltima línea.");
-var indexPath=Path.Combine(directory,"index.sqlite");var index=new IndexStore(indexPath);await index.IndexAsync([corpus],null,default);
+var indexPath=Path.Combine(directory,"index.sqlite");var index=new IndexStore(indexPath);await index.IndexMetadataAsync([corpus],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 long Observed(){using var db=new SqliteConnection("Data Source="+indexPath);db.Open();using var command=db.CreateCommand();command.CommandText="SELECT observed_at FROM catalog_location WHERE path=$p";command.Parameters.AddWithValue("$p",report);return Convert.ToInt64(command.ExecuteScalar());}
-var observed=Observed();await index.IndexAsync([corpus],null,default);
+var observed=Observed();await index.IndexMetadataAsync([corpus],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 if(Observed()!=observed)throw new Exception("An unchanged scan rewrote its location");
 var evidence=index.ContentEvidenceFor(report,"Evidencia única de Scout.");
 if(evidence.State!="current"||evidence.Units.Count!=1)throw new Exception("Persisted evidence not bound to revision");

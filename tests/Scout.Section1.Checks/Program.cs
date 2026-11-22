@@ -29,14 +29,14 @@ try
         var oldRoot=Path.Combine(output,"before");var newRoot=Path.Combine(output,"after");Directory.CreateDirectory(oldRoot);Directory.CreateDirectory(newRoot);
         var oldPath=Path.Combine(oldRoot,"document.txt");var newPath=Path.Combine(newRoot,"document.txt");
         File.WriteAllText(oldPath,string.Concat(Enumerable.Repeat("La biblioteca conserva el significado del contenido cuando un archivo cambia de carpeta. ",80)));
-        var index=new IndexStore(Path.Combine(output,"lexical.sqlite"));index.ConfigureAccess([oldRoot,newRoot]);await index.IndexAsync([oldRoot,newRoot],null,token);
+        var index=new IndexStore(Path.Combine(output,"lexical.sqlite"));index.ConfigureAccess([oldRoot,newRoot]);await index.IndexMetadataAsync([oldRoot,newRoot],null,token);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,token)>0){}
         var original=index.Documents().Single();var chunks=SemanticMath.Chunks(index.DocumentBody(oldPath));
         var encoded=await engine.Embed(chunks.Select(c=>EmbeddingText.Document(original.Title,c)).ToArray(),"document",token);
         var semantic=new SemanticStore(engine.StorePath!);semantic.Put(original,info.Profile,chunks,encoded,info.Dimension);
-        File.Move(oldPath,newPath);await index.UpdatePathsAsync([oldPath,newPath],[oldRoot,newRoot]);await index.IndexAsync([oldRoot,newRoot],null,token);
+        File.Move(oldPath,newPath);await index.UpdatePathsAsync([oldPath,newPath],[oldRoot,newRoot]);await index.IndexMetadataAsync([oldRoot,newRoot],null,token);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,token)>0){}
         var relocation=semantic.RelocateExactMoves(index,info.Profile,info.Dimension,token);
         if(relocation.MovedDocuments!=1||relocation.ReusedChunks!=chunks.Count)throw new InvalidDataException("Actual model vectors were not relocated");
-        semantic.Reconcile(index.Documents());var moved=index.Documents().Single();
+        await semantic.ReconcileAsync(index,token:token);var moved=index.Documents().Single();
         if(!semantic.Current(moved,info.Profile))throw new InvalidDataException("Relocated document not current");
         var moveQuery=(await engine.Embed(["¿Qué ocurre cuando un archivo cambia de carpeta?"],"query",token))[0];
         var eligibility=index.CreateSemanticEligibility(token);var current=semantic.CurrentPaths(eligibility.Documents,info.Profile);
@@ -89,7 +89,7 @@ try
         }
         finally{if(args[0]=="--power")SystemEvents.PowerModeChanged-=handler;}
     }
-    if(vectors.Pending(doc,info.Profile,info.Dimension).Count!=1||!jobs.Report().Contains("1 fragmentos"))throw new InvalidDataException("Checkpoint lost before reopening model");
+    if(vectors.PendingCount([doc],info.Profile,info.Dimension)!=1||!jobs.Report().Contains("1 fragmentos"))throw new InvalidDataException("Checkpoint lost before reopening model");
     jobs.Retry(lease);lease=jobs.Claim(key)??throw new InvalidDataException("Cannot reclaim work");
     engine=new(options,output);var reopenedInfo=await engine.Info(token);pid=engine.ProcessId;
     if(reopenedInfo.Profile!=info.Profile)throw new InvalidDataException("Profile changed on resume");

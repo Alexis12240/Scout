@@ -31,7 +31,7 @@ static class ScalingBenchmark
                     GC.Collect();GC.WaitForPendingFinalizers();long allocated=GC.GetTotalAllocatedBytes(true);var watch=Stopwatch.StartNew();
                     await vectors.RelocateExactMovesAsync(index,"bench",256);double relocationMs=watch.Elapsed.TotalMilliseconds;long relocationBytes=GC.GetTotalAllocatedBytes(true)-allocated;
                     GC.Collect();GC.WaitForPendingFinalizers();allocated=GC.GetTotalAllocatedBytes(true);watch.Restart();SemanticReconciliationReport? report=null;
-                    if(legacy)vectors.Reconcile(index.CatalogDocuments());else report=await vectors.ReconcileAsync(index);
+                    if(legacy){_ = index.Documents();report=await vectors.ReconcileAsync(index);}else report=await vectors.ReconcileAsync(index);
                     double milliseconds=watch.Elapsed.TotalMilliseconds;long bytes=GC.GetTotalAllocatedBytes(true)-allocated;
                     Console.WriteLine(JsonSerializer.Serialize(new{Rows=count,Pass=pass,Strategy=legacy?"legacy-full-snapshot":"bounded-and-incremental",RelocationMs=relocationMs,RelocationManagedBytes=relocationBytes,ReconcileMs=milliseconds,ReconcileManagedBytes=bytes,report?.Cached,report?.Incremental,report?.Examined,report?.MaxPageSize,StoredDocuments=vectors.Count()}));
                 }

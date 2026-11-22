@@ -10,7 +10,9 @@ static class DerivedAdmissionChecks
         try
         {
             string path = Path.Combine(corpus, "fixture.txt"); await File.WriteAllTextAsync(path, "Synthetic content for admission; no model is run.");
-            var store = new IndexStore(Path.Combine(root, "index.sqlite")); await store.IndexAsync([corpus], null, CancellationToken.None);
+            var store = new IndexStore(Path.Combine(root, "index.sqlite"));
+            await store.IndexMetadataAsync([corpus], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
             var document = store.Documents().Single(); string profile = "media-fixture";
             await using (var first = await DerivedWorkSession.BeginAsync(store, document, profile, CancellationToken.None))
             {

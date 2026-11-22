@@ -17,7 +17,7 @@ static class ReconciliationChecks
         var first=index.CatalogMetadataForPaths([Path.Combine(root,"live-000.txt")]).Single();vectors.SavePending(first,"p",0,[V()],256,["body"]);index.ConfigureAccess([root],[first.Path]);
         var full=await vectors.ReconcileAsync(index);
         check(full.PublishedRemoved==260&&full.PendingRevisionsRemoved==260&&full.MaxPageSize==128&&full.Pages>=6,"paged reconciliation removes all confirmed orphans across multiple published and pending pages");
-        check(vectors.Count()==260&&vectors.Pending(first,"p",256).Count==1,"catalogue membership retains vectors and checkpoints even for currently excluded sources");
+        check(vectors.Count()==260&&vectors.PendingCount([first],"p",256)==1,"catalogue membership retains vectors and checkpoints even for currently excluded sources");
         await vectors.ReconcileAsync(index);var idle=await vectors.ReconcileAsync(index);
         check(idle.Cached&&idle.Examined==0&&idle.Pages==0,"unchanged reconciliation skips enumeration rather than allocating another catalogue snapshot");
         Sql(catalog,"DELETE FROM files WHERE name='live-000.txt'");var delta=await vectors.ReconcileAsync(index);
@@ -57,8 +57,8 @@ static class ReconciliationChecks
     static async Task Moves(string parent,Action<bool,string> check)
     {
         string root=Path.Combine(parent,"text-move-pages");Directory.CreateDirectory(root);var files=Enumerable.Range(0,132).Select(i=>Path.Combine(root,$"new-{i:D3}.txt")).ToArray();foreach(string file in files)File.WriteAllText(file,"exact relocation input "+Path.GetFileName(file));
-        string catalog=Path.Combine(parent,"text-moves-catalog.sqlite"),side=Path.Combine(parent,"text-moves-vectors.sqlite");var index=new IndexStore(catalog);index.ConfigureAccess([root]);await index.IndexAsync([root],null,default);var vectors=new SemanticStore(side,0);
-        var documents=index.CatalogDocuments().OrderBy(d=>d.Path,StringComparer.Ordinal).ToArray();
+        string catalog=Path.Combine(parent,"text-moves-catalog.sqlite"),side=Path.Combine(parent,"text-moves-vectors.sqlite");var index=new IndexStore(catalog);index.ConfigureAccess([root]);await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}var vectors=new SemanticStore(side,0);
+        var documents=index.Documents().OrderBy(d=>d.Path,StringComparer.Ordinal).ToArray();
         for(int i=0;i<documents.Length;i++)
         {
             var doc=documents[i];string oldPath=Path.Combine(root,$"old-{i:D3}.txt");

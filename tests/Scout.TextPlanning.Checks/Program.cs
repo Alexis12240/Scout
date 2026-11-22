@@ -12,7 +12,7 @@ try
     var paths=Enumerable.Range(0,129).Select(i=>Path.Combine(library,$"document-{i:D3}.txt")).ToArray();
     foreach(string path in paths)File.WriteAllText(path,"scout unique-content "+Path.GetFileNameWithoutExtension(path));
     string code=Path.Combine(library,"source.cs"),secret=Path.Combine(excluded,"secret.txt");File.WriteAllText(code,"public class C { public int Value = 1; }");File.WriteAllText(secret,"private contents");
-    var store=new IndexStore(Path.Combine(root,"catalog.sqlite"));store.ConfigureAccess([library],[excluded]);await store.IndexAsync([library],null,default);
+    var store=new IndexStore(Path.Combine(root,"catalog.sqlite"));store.ConfigureAccess([library],[excluded]);await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     Check(store.SearchNames("document-128").Any(h=>h.Path==paths[^1])&&store.SearchContent("unique-content").Count>0,"own catalog names and FTS work in a Core-only process without Windows Search or a model");
     var first=store.TextPlanningPage("",true);var second=store.TextPlanningPage(first[^1].Path,true);
     Check(first.Count==128&&second.Count==1,"text candidates are keyset-paged rather than retaining every document body");
@@ -85,7 +85,7 @@ try
     string codeBody=string.Join("\n",Enumerable.Range(0,40).Select(i=>$"public class Type{i} {{ public int Value{i} => {i}; }}"));
     File.WriteAllText(codeOld,codeBody);File.WriteAllText(partialOld,codeBody);
     var codeIndex=new IndexStore(Path.Combine(root,"code-index.sqlite"));codeIndex.ConfigureAccess([codeA,codeB]);
-    await codeIndex.IndexAsync([codeA,codeB],null,default);
+    await codeIndex.IndexMetadataAsync([codeA,codeB],null,default);while(await codeIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     var codeVectors=new SemanticStore(Path.Combine(root,"code-vectors.sqlite"));
     const string codeProfile="profile|ipc-b11671-v1";
     var codeChunks=CodeEvidence.Chunks(codeBody);
@@ -94,7 +94,7 @@ try
     codeVectors.SavePending(oldDocs[partialOld],codeProfile,0,[Vector()],256,codeChunks.Take(1).ToArray(),oldDocs[partialOld].Title);
     File.Move(codeOld,codeNew);File.Move(partialOld,partialNew);
     await codeIndex.UpdatePathsAsync([codeOld,codeNew,partialOld,partialNew],[codeA,codeB]);
-    await codeIndex.IndexAsync([codeA,codeB],null,default);
+    await codeIndex.IndexMetadataAsync([codeA,codeB],null,default);while(await codeIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     var codeRelocation=codeVectors.RelocateExactMoves(codeIndex,codeProfile,256);
     Check(codeRelocation.MovedDocuments==2&&codeRelocation.ReusedChunks==codeChunks.Count+1&&codeRelocation.PendingDocuments==1,
         "code files under |ipc-b11671-v1 relocate both committed and pending CodeEvidence.Chunks without re-inference");

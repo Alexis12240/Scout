@@ -26,7 +26,8 @@ static class IncrementalPlanningChecks
 
         var store = new IndexStore(Path.Combine(root, "catalog.sqlite"));
         store.ConfigureAccess([corpus]);
-        await store.IndexAsync([corpus], null, default);
+        await store.IndexMetadataAsync([corpus], null, default);
+        while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
 
         var vectors = new SemanticStore(Path.Combine(root, "vectors.sqlite"));
         var cache = new SemanticEmbeddingCache(Path.Combine(root, "vectors.sqlite"));
@@ -66,7 +67,8 @@ static class IncrementalPlanningChecks
         // Insert a new document: delta is detected immediately without scanning all 260 unchanged docs.
         string inserted = Path.Combine(corpus, "item-260-new.txt");
         await File.WriteAllTextAsync(inserted, "newly arrived automatic text planning fixture");
-        await store.IndexAsync([corpus], null, default);
+        await store.IndexMetadataAsync([corpus], null, default);
+        while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
 
         pages = 0;
         var planner3 = new TextWorkPlanner(store, vectors, jobs, cache, graph);
@@ -78,7 +80,8 @@ static class IncrementalPlanningChecks
         // Modify an existing embedded document: delta catches both pending docs without full O(N) scan.
         await File.WriteAllTextAsync(files[5], "modified text planning content " + Guid.NewGuid().ToString("N"));
         File.SetLastWriteTimeUtc(files[5], DateTime.UtcNow.AddSeconds(5));
-        await store.IndexAsync([corpus], null, default);
+        await store.IndexMetadataAsync([corpus], null, default);
+        while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
 
         pages = 0;
         var planner4 = new TextWorkPlanner(store, vectors, jobs, cache, graph);

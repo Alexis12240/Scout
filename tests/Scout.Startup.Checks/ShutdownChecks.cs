@@ -17,7 +17,7 @@ internal static partial class Program
         Check(vectors.Count()==1,"live shutdown starts with one real-model committed document");
         string file=Path.Combine(library,"shutdown-long.txt");
         File.WriteAllText(file,string.Join("\n",Enumerable.Range(0,2800).Select(i=>$"Cancelación de prueba {i:D6}: preservar fragmentos reales y no perder el documento completo anterior {i*i}.")));
-        await store.IndexAsync([library],null,default);
+        await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
         var indexing=(Task)Call(window,"IndexSemantic")!;var deadline=Stopwatch.StartNew();int? pid=null;
         while(true)
         {

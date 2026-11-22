@@ -22,14 +22,14 @@ if(OperatingSystem.IsWindows())
     Check(new ContentAccessPolicy([link]).Check(Path.Combine(link,"outside.txt")).Reason=="reparse_point","selected root junction rejected");
 }
 for(int i=0;i<105;i++)File.WriteAllText(Path.Combine(excluded,$"galaxia{i}.txt"),"galaxia galaxia galaxia");
-var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);await store.IndexAsync([root],null,CancellationToken.None);
+var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);await store.IndexMetadataAsync([root],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
 var old=store.Documents().Single(x=>x.Path==path);Check(store.IsCurrent(old),"initial revision current");
 var initialHash=await store.VerifyContentAsync(path,"fixture",1024);Check(initialHash.State=="verified","initial hash associated after authorization");
 var stamp=File.GetLastWriteTimeUtc(path);File.WriteAllText(path,"galaxia cambiada");File.SetLastWriteTimeUtc(path,stamp);
 Check(new FileInfo(path).Length==old.Bytes,"same-size deceptive edit fixture");
 var revisedHash=await store.VerifyContentAsync(path,"fixture",1024);Check(revisedHash.State=="verified"&&revisedHash.ContentId!=initialHash.ContentId,"strong audit commits changed-content revision");
 Check(!store.IsCurrent(old)&&store.DocumentBodySnapshot(old) is null,"old semantic revision invalid immediately");
-Check(store.DocumentBody(path)=="","stale searchable body removed");await store.IndexAsync([root],null,CancellationToken.None);
+Check(store.DocumentBody(path)=="","stale searchable body removed");await store.IndexMetadataAsync([root],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
 var updated=store.Documents().Single(x=>x.Path==path);Check(updated.RevisionEpoch==old.RevisionEpoch+1,"content epoch persists independent of extractor version");
 Check(!store.IsCurrent(old)&&store.IsCurrent(updated),"old semantic signature rejected after reextraction");
 using(var db=new SqliteConnection("Data Source="+database)){db.Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM catalog_body_history WHERE body='galaxia original'";Check(Convert.ToInt32(c.ExecuteScalar())==1,"old extraction preserved as historical");}

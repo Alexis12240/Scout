@@ -619,7 +619,8 @@ internal static class SearchPerformanceChecks
 
         var store = new IndexStore(Path.Combine(workspace, "index.sqlite"));
         store.ConfigureAccess([rootA, rootB], [folderExcluded]);
-        store.IndexAsync([rootA, rootB], null, CancellationToken.None).GetAwaiter().GetResult();
+        store.IndexMetadataAsync([rootA, rootB], null, CancellationToken.None).GetAwaiter().GetResult();
+        while (store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None).GetAwaiter().GetResult() > 0) { }
 
         var combined = store.SearchNames("informe");
         check(

@@ -33,9 +33,9 @@ internal static partial class Program
     Check(((string)percent.Invoke(null,new object[]{19479,19479})!).StartsWith("100.0"),"100.0 exige completar el denominador");
     string incidentRoot=Path.Combine(root,"incident-library");Directory.CreateDirectory(Path.Combine(incidentRoot,".git"));File.WriteAllText(Path.Combine(incidentRoot,"visible.txt"),"texto comprobable");File.WriteAllText(Path.Combine(incidentRoot,".git","excluded.txt"),"excluido");
     var incidents=new IndexStore(Path.Combine(root,"incidents.sqlite"));string missing=Path.Combine(root,"missing-root");
-    await incidents.IndexAsync(new[]{missing},null,default);
+    await incidents.IndexMetadataAsync(new[]{missing},null,default);while(await incidents.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     using var incident=JsonDocument.Parse(File.ReadLines(incidents.IssueReportPath).Single());Check(incident.RootElement.GetProperty("path").GetString()==missing,"Error real de raíz no disponible conserva ruta y motivo en informe local");
-    await incidents.IndexAsync(new[]{incidentRoot},null,default);
+    await incidents.IndexMetadataAsync(new[]{incidentRoot},null,default);while(await incidents.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     Check(incidents.ScanExcluded>0&&incidents.Count()==1&&File.ReadAllText(incidents.IssueReportPath).Length==0,"Exclusión configurada se cuenta aparte de los errores y no indexa su contenido");
     foreach(string path in images)
     {

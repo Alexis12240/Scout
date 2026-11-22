@@ -30,8 +30,10 @@ internal static partial class Program
     await ((Task)Call(window,"InitializeIndex")!).WaitAsync(TimeSpan.FromSeconds(30));
     var store=(IndexStore)Get(window,"store")!;
     Set(window,"indexingBusy",true);
-    scan=store.IndexAsync([library],new InlineProgress(p=>{lock(progress)progress.Add(p);if(p.Scanned==100&&p.Current=="Comprobando cambios"){ready.TrySetResult();if(!continueScan.Wait(TimeSpan.FromMinutes(5)))throw new TimeoutException("Scan gate");}}),default);
+    var inlineProgress=new InlineProgress(p=>{lock(progress)progress.Add(p);if(p.Scanned==100&&p.Current=="Comprobando cambios"){ready.TrySetResult();if(!continueScan.Wait(TimeSpan.FromMinutes(5)))throw new TimeoutException("Scan gate");}});
+    scan=store.IndexMetadataAsync([library],inlineProgress,default);
     await ready.Task.WaitAsync(TimeSpan.FromSeconds(60));
+    await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),100);
     Check(store.Count()==100&&store.Documents().Count>0,"Primer lote de contenido comprometido antes de finalizar el descubrimiento");
     Check((bool)Call(window,"HasLocalSemanticModel")!,"Modelo llama.cpp instalado detectado sin exigir proceso residente");
     Call(window,"RequestAutomaticSemantics");await ((Task)Call(window,"RunAutomaticSemantics")!).WaitAsync(TimeSpan.FromMinutes(4));
@@ -43,7 +45,7 @@ internal static partial class Program
     Call(window,"StopSemanticIndexing");Check(ScoutSettings.Load().SemanticAutomaticPaused,"Detención explícita del automático persiste en disco");
     Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);await (Task)Call(window,"RunAutomaticSemantics")!;
     Check((bool)Get(window,"automaticSemanticRequested")!,"Automático no consume la petición ni reinicia después de detenerlo");
-    continueScan.Set();await scan.WaitAsync(TimeSpan.FromMinutes(2));Set(window,"indexingBusy",false);
+    continueScan.Set();await scan.WaitAsync(TimeSpan.FromMinutes(2));while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}Set(window,"indexingBusy",false);
     settings=(ScoutSettings)Get(window,"settings")!;settings.SemanticAutomaticPaused=false;
     string model=settings.SemanticNativeModelPath;settings.SemanticNativeModelPath=Path.Combine(root,"missing.gguf");
     await (Task)Call(window,"RunAutomaticSemantics")!;
@@ -59,16 +61,16 @@ internal static partial class Program
     Check(progress.Any(p=>p.Total>0&&p.Completed==p.Total&&!p.Estimated&&p.Current.StartsWith("Actualizando contenido")),"Progreso exacto del contenido alcanza el total de su lote");
     Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);await ((Task)Call(window,"RunAutomaticSemantics")!).WaitAsync(TimeSpan.FromMinutes(2));
     Check((int)Get(window,"fragmentEncoded")! ==0&&((string)Get(window,"nativeMediaReport")!).Contains("0 unidades calculadas"),"Reanudación idempotente no repite inferencia de texto ni multimedia");
-    string emptyImage=Path.Combine(library,"empty.png");File.WriteAllBytes(emptyImage,Array.Empty<byte>());await store.IndexAsync([library],null,default);
+    string emptyImage=Path.Combine(library,"empty.png");File.WriteAllBytes(emptyImage,Array.Empty<byte>());await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);await ((Task)Call(window,"RunAutomaticSemantics")!).WaitAsync(TimeSpan.FromMinutes(2));
     Check((int)Get(window,"semanticErrors")! ==0&&(int)Get(window,"mediaEmpty")! ==1&&!((string)Get(window,"nativeMediaWarning")!).Contains("empty.png"),"Imagen vacía sale de la cola sin lector, embedding ni error");
     Check(new MultimodalStore(Path.Combine(ScoutSettings.DataDirectory,"semantic-multimodal.sqlite")).State().Documents==6,"Archivo vacío no se presenta como multimedia indexada");
-    File.Copy(Path.Combine(fixtures,"photo.jpg"),emptyImage,true);await store.IndexAsync([library],null,default);Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);await ((Task)Call(window,"RunAutomaticSemantics")!).WaitAsync(TimeSpan.FromMinutes(2));
+    File.Copy(Path.Combine(fixtures,"photo.jpg"),emptyImage,true);await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);await ((Task)Call(window,"RunAutomaticSemantics")!).WaitAsync(TimeSpan.FromMinutes(2));
     Check((int)Get(window,"mediaEmpty")! ==0&&new MultimodalStore(Path.Combine(ScoutSettings.DataDirectory,"semantic-multimodal.sqlite")).State().Documents==7,"Al recibir bytes se admite automáticamente el mismo archivo antes vacío");
-    File.WriteAllText(Path.Combine(library,"whitespace-only.txt"),"\n\t\u00a0");await store.IndexAsync([library],null,default);
+    File.WriteAllText(Path.Combine(library,"whitespace-only.txt"),"\n\t\u00a0");await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     Check(store.Documents().Count==141&&!store.Documents().Any(d=>d.Title=="whitespace-only.txt"),"Archivo con solo espacios Unicode no crea pendiente semántico interminable");
     File.WriteAllBytes(Path.Combine(library,"broken.png"),new byte[16]);File.Copy(Path.Combine(fixtures,"photo.jpg"),Path.Combine(library,"healthy-copy.jpg"));
-    await store.IndexAsync([library],null,default);Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);
+    await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}Call(window,"RequestAutomaticSemantics");Set(window,"automaticSemanticStarted",DateTime.MinValue);
     await ((Task)Call(window,"RunAutomaticSemantics")!).WaitAsync(TimeSpan.FromMinutes(3));
     Check(!(bool)Get(window,"automaticSemanticFailed")!&&(int)Get(window,"semanticErrors")! ==1,"Medio corrupto se aísla sin detener el automático de todos los demás archivos");
     Check(new MultimodalStore(Path.Combine(ScoutSettings.DataDirectory,"semantic-multimodal.sqlite")).State().Documents==8,"Medio sano posterior a uno corrupto se guarda normalmente");

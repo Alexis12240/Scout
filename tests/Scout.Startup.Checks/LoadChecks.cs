@@ -77,7 +77,7 @@ internal static partial class Program
         Check(Get(window,"semanticStore") is SemanticStore seed&&seed.Count()==1,"one real-model seed document is searchable before sustained load");
         for(int file=0;file<8;file++)
             File.WriteAllText(Path.Combine(library,$"scoutprobe-{file:D2}.txt"),string.Concat(Enumerable.Range(0,600).Select(n=>$"scoutprobe nebulosa carga {file:D2} registro {n:D4} valor {n*n+file*17} . ")));
-        await store.IndexAsync([library],null,default);
+        await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
         var probes=new List<LoadProbe>();var baseline=new List<LoadProbe>();var resources=new List<ResourceSample>();var gpu=new List<GpuSample>();var dispatch=new List<double>();
         var clock=Stopwatch.StartNew();int enginePid=0;bool finished=false;Task? indexing=null;
         string engineDescription="",power="";double indexMs=0;long saved=0;int encoded=0;double? semanticQueryMs=null;int semanticQueryHits=0;
@@ -168,7 +168,7 @@ internal static partial class Program
                     await indexing;totalEncoded+=(int)Get(window,"fragmentEncoded")!;cycles++;
                     if(!visible)break;
                     for(int f=0;f<8;f++)File.WriteAllText(Path.Combine(library,$"scoutprobe-{f:D2}.txt"),string.Concat(Enumerable.Range(0,600).Select(n=>$"scoutprobe nebulosa ciclo {cycles} archivo {f} registro {n} valor {n*n+f*17} . ")));
-                    await store.IndexAsync([library],null,default);indexing=(Task)Call(window,"IndexSemantic")!;
+                    await store.IndexMetadataAsync([library],null,default);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}indexing=(Task)Call(window,"IndexSemantic")!;
                 }
                 if(visible&&File.Exists(Path.Combine(output,"hold-input"))){await Task.Delay(100);continue;}
                 probes.Add(await Probe());

@@ -16,7 +16,7 @@ internal static partial class Program
         {
             settings.SemanticEnabled=false;
             for(int i=0;i<245;i++)File.WriteAllText(Path.Combine(library,$"pageprobe{i:D3}.txt"),"contentpaginationtoken fixture "+i);
-            await store.IndexAsync([library],null,CancellationToken.None);
+            await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
             var query=(TextBox)Get(window,"QueryBox")!;
             foreach(string text in new[]{"pageprobe","contentpaginationtoken"})
             {

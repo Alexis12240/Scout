@@ -29,7 +29,7 @@ internal static partial class Program
         var vectors=(SemanticStore)Get(window,"semanticStore")!;
         Check(vectors.Count()==1,"budget recovery commits exactly one document");
         File.WriteAllText(Path.Combine(library,"partial-budget.txt"),string.Concat(Enumerable.Range(0,220).Select(i=>$"galaxia checkpoint presupuesto {i:D4} valor {i*i} . ")));
-        await index.IndexAsync([library],null,default);
+        await index.IndexMetadataAsync([library],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
         int saved=0;
         var trip=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(10)};
         trip.Tick+=(_,_)=>

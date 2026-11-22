@@ -9,7 +9,7 @@ ScoutSettings.ConfigureDataDirectory(Path.Combine(output,"profile"));
 int checks=0;
 void Check(bool ok,string label){if(!ok)throw new Exception(label);Console.WriteLine("PASS "+label);checks++;}
 var path=Path.Combine(root,"original.txt");File.WriteAllText(path,"galaxia contenido estable");
-var index=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"));await index.IndexAsync([root],null,default);
+var index=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"));await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 var before=index.Documents().Single();var identity=index.CatalogEntries().Single();
 var semantic=new SemanticStore(Path.Combine(ScoutSettings.DataDirectory,"semantic.sqlite"));
 var vector=new float[256];vector[0]=1;
@@ -18,7 +18,7 @@ semantic.Put(before,profile,[index.DocumentBody(path)],[vector],256);
 var cache=new SemanticEmbeddingCache(Path.Combine(ScoutSettings.DataDirectory,"semantic.sqlite"));
 string priorInput=EmbeddingText.Document(before.Title,index.DocumentBody(path));cache.Put(profile,256,[priorInput],[vector],default);
 var moved=Path.Combine(root,"renamed.txt");File.Move(path,moved);
-await index.UpdatePathsAsync([path,moved],[root]);await index.IndexAsync([root],null,default);
+await index.UpdatePathsAsync([path,moved],[root]);await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 var after=index.Documents().Single();
 Check(index.CatalogEntries().Single(e=>e.Path==moved).FileId==identity.FileId,"physical identity retained after real rename");
 Check(index.SearchContent("galaxia").Single().Path==moved,"lexical content follows real rename");
@@ -44,7 +44,7 @@ foreach(string name in new[]{"picture.png","recording.wav","movie.mp4"})
     Check(extraction.Coverage==ExtractionCoverage.Unsupported&&extraction.Text.Length==0,name+" default channel does not fabricate extraction");
     unsupported.Add(new{extension=Path.GetExtension(name),coverage=extraction.Coverage.ToString(),extraction.Reason});
 }
-await index.IndexAsync([root],null,default);
+await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 Check(new[]{"picture","recording","movie"}.All(n=>index.SearchNames(n).Count==1),"unsupported media remain discoverable by name");
 File.WriteAllText(Path.Combine(output,"result.json"),JsonSerializer.Serialize(new{schema=1,audit_complete=true,section_complete=false,checks,
     rename=new{physical_identity_preserved=true,semantic_current_after_rename=reuse,exact_cache_hits_after_rename=cacheHits,zero_reinference_supported=true},
