@@ -297,17 +297,35 @@ public sealed partial class IndexStore
             try{c.CommandText="CREATE TABLE IF NOT EXISTS incremental_extraction_cursor(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);"+ExtractionPrioritySchema;c.ExecuteNonQuery();}
             finally{writer.Release();}
         }
-        const string Pending="""
+        // Stale: the stored body is older than the file or than the reader version. Access
+        // opens a file handle; SQLite evaluates that call before the version test on every
+        // row, so a scan with nothing stale opened every cataloged file (28,019 handles per
+        // pass on a real profile, the extraction loop's constant CPU). Access is therefore
+        // checked in C#, only for stale candidates.
+        const string Stale="""
             (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
               AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
-              AND scout_access(f.path,f.root)=1
             """;
+        const string Pending=Stale+" AND scout_access(f.path,f.root)=1";
+        const int Page=64;
+        // First accessible row of a page of stale candidates; Last is the page's last path.
+        ((string Path,bool Repair)? Found,string? Last,int Count) Accessible()
+        {
+            (string Path,bool Repair)? found=null;string? last=null;int count=0;
+            using(token.Register(c.Cancel))using(var row=c.ExecuteReader())
+                while(row.Read())
+                {
+                    count++;last=row.GetString(0);
+                    if(found is null&&CanAccessPath(last,row.GetString(2))){found=(last,row.GetBoolean(1));break;}
+                }
+            return(found,last,count);
+        }
         (string Path,bool Repair)? Next(out bool priority)
         {
             priority=true;
             c.Parameters.Clear();
-            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM extraction_priority p CROSS JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} ORDER BY p.queued DESC LIMIT 1";
-            using(token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read())return(row.GetString(0),row.GetBoolean(1));
+            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root FROM extraction_priority p CROSS JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} ORDER BY p.queued DESC LIMIT {Page}";
+            if(Accessible().Found is {} queued)return queued;
             // Every queued file is current, gone or not accessible: prune only obsolete entries so concurrent queues survive.
             c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
             if(Convert.ToInt64(c.ExecuteScalar())!=0)
@@ -324,9 +342,16 @@ public sealed partial class IndexStore
             c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
             for(int attempt=0;attempt<2;attempt++)
             {
-                c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1 FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Pending} AND f.path COLLATE NOCASE>$after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT 1";
-                c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);
-                using(token.Register(c.Cancel))using(var row=c.ExecuteReader())if(row.Read())return(row.GetString(0),row.GetBoolean(1));
+                while(true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} AND f.path COLLATE NOCASE>$after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT {Page}";
+                    c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);
+                    var page=Accessible();
+                    if(page.Found is {} next)return next;
+                    if(page.Count<Page)break;
+                    after=page.Last!;
+                }
                 after="";
             }
             return null;

@@ -68,6 +68,7 @@ await InferenceLaneChecks.Run(Check);
 await PlannerStatisticsChecks.Run(Check);
 await GraphReuseChecks.Run(Check);
 JobReportPlanChecks.Run(Check);
+await ExtractionScanChecks.Run(Check);
 AutomaticWorkChecks.Run(Check);
 await OwnerChecks.Run(Check);
 await PassChecks.Run(Check);
