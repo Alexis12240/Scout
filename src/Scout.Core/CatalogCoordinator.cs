@@ -285,8 +285,10 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 {
                     case Operation.InitializeSession:
                         await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph,backend.CatalogEntriesUnder,backend.IsExcludedPath).ConfigureAwait(false);
-                        foreach(var root in request.Scope.Roots)
-                            if(!CatalogRefreshPolicy.Continuous(root,nativeChanges.Health,clock.GetUtcNow()))request.Journal!.TryGap(root,"startup-recovery");
+                        // With a saved USN cursor the pump replays the offline window when the
+                        // service answers; the conservative gap waits for the startup grace.
+                        foreach(var root in request.Scope.Refresh.PendingStartupRecovery(request.Scope.Roots,nativeChanges.Health,request.Journal!.HasNtfsCursor()))
+                            request.Journal!.TryGap(root,"startup-recovery");
                         await request.Journal!.FlushAsync().ConfigureAwait(false);
                         break;
                     case Operation.ApplyChanges:
@@ -305,9 +307,13 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         {
                             request.Journal.TryGap(root, "incremental-update-unverified");
                         }
+                        bool resumable = request.Journal.HasNtfsCursor();
+                        foreach (var root in request.Scope.Refresh.PendingStartupRecovery(request.Scope.Roots, nativeChanges.Health, resumable))
+                            request.Journal.TryGap(root, "startup-recovery");
+                        await request.Journal.FlushAsync().ConfigureAwait(false);
                         var after = await request.Journal.SnapshotAsync(512, request.Scope.Roots).ConfigureAwait(false);
                         var evidence = await backend.EvidenceAsync(request.Scope.Roots, token).ConfigureAwait(false);
-                        var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force);
+                        var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force, resumable);
                         int applied = before.Events.Count(e => changed.Contains(NormalizePath(e.Path)));
                         request.ChangeResult?.Invoke(new(applied, after, refresh));
                         break;

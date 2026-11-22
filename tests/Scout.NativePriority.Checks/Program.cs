@@ -20,6 +20,17 @@ try
     for(int restart=0;restart<3;restart++)
         Check(new CatalogRefreshPolicy(clock).Decide([root],Native(),clean,persisted) is {Reconcile:false,NativePreferred:true},"restart reuses recent persisted catalogue only with continuous USN: "+restart);
     Check(new CatalogRefreshPolicy(clock).Decide([root],[],clean,persisted).Reconcile,"restart without continuous USN still reconciles offline changes");
+    // A saved USN cursor can replay the offline window once the NTFS service answers, which
+    // it often does a few seconds after the session starts. Wait for it before sweeping.
+    var starting=new CatalogRefreshPolicy(clock);
+    Check(starting.Decide([root],[],clean,persisted,resumableNative:true) is {Reconcile:false,Reason:"native-starting"},
+        "restart with a saved USN cursor waits for the NTFS service instead of sweeping every root at once");
+    Check(starting.Decide([root],[],gap0(),persisted,resumableNative:true).Reconcile,"a recorded gap is still reconciled during the startup grace");
+    Check(starting.Decide([root],[],clean,[new(root,"scan-0","incomplete",1)],resumableNative:true).Reconcile,"an incomplete catalogue is still reconciled during the startup grace");
+    clock.Advance(CatalogRefreshPolicy.NativeStartupGrace);
+    Check(starting.Decide([root],[],clean,persisted,resumableNative:true) is {Reconcile:true,Reason:"win32-fallback"},
+        "after the startup grace an unavailable NTFS service falls back to the Win32 reconciliation");
+    ChangeSnapshot gap0()=>new(1,[],[new(root,"usn-gap",1)]);
     Check(new CatalogRefreshPolicy(clock).Decide([root],Native(),clean,evidence.Select(e=>e with{ObservedAt=clock.GetUtcNow().AddHours(-25)}).ToArray()).Reconcile,"persisted baseline older than a day still schedules coverage audit");
     policy.Started();policy.Finished(true);clock.Advance(TimeSpan.FromMinutes(6));
     Check(policy.Decide([root],Native(),clean,evidence) is {Reconcile:false,NativePreferred:true},"fresh continuous NTFS avoids the old five-minute full sweep");
