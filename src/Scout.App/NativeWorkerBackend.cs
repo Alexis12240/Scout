@@ -29,7 +29,11 @@ internal sealed record NativeWorkerResponse(int Version, float[][]? Vectors = nu
 internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
 {
     internal const int MaxBatchSize = 32;
-    const string IpcProfileSuffix = "|ipc-b11671-v2";
+    // The base policy keeps its historical "chunk=3000-350" text so the previous
+    // runtime's store keeps its identity and stays searchable. The suffix states the
+    // representation v2 actually embeds: 1600/256 boundary-aware chunks (CodeEvidence
+    // for code) behind the document's real title.
+    internal const string IpcProfileSuffix = "|ipc-b11671-v2|chunk=1600-256|title=document-name";
     readonly LlamaBackendOptions options;
     readonly SemaphoreSlim gate = new(1);
     readonly CancellationTokenSource lifetime = new();

@@ -6,7 +6,13 @@ public sealed class SemanticResourceBudget
     public const int MaxBodyCharacters=500_000;
     public const long MaxBodyBytes=MaxBodyCharacters*2L;
     public const long MaxReadAheadBytes=2*MaxBodyBytes;
-    public const int MaxBatchInputs=8;
+    // Native backends pack up to 16 sequences per GPU call (8 on CPU, split by the
+    // worker), so a free machine sends 16 chunks per request; the byte budget still
+    // splits large inputs without truncation.
+    public const int MaxBatchInputs=16;
+    /// <summary>Chunks per encode request under the process policy: one while the user
+    /// is active or resources are constrained, the full native batch otherwise.</summary>
+    public static int TextBatchSize(ResourcePolicy policy)=>policy.BatchSize<=1?1:MaxBatchInputs;
     public const int MaxCheckpointWriters=1;
     public long BatchBytes {get;}
     public SemanticResourceBudget(long batchBytes=64*1024)

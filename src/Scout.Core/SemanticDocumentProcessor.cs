@@ -272,7 +272,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                         offset++; Notify("restored"); continue;
                     }
                     bool reuse = reusable.TryGetValue(chunks[offset], out var identical);
-                    int desired = options.Economic && !reuse ? 1 : ResourceGovernor.Process.Policy.BatchSize;
+                    int desired = options.Economic && !reuse ? 1 : SemanticResourceBudget.TextBatchSize(ResourceGovernor.Process.Policy);
                     int available = options.BoundedQuantum ? options.InitialBudget - quantumWork : budget - offset;
                     int take = reuse
                         ? Math.Min(64, Math.Min(chunks.Count - offset, available))
@@ -315,7 +315,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                         int nextAvailable = options.BoundedQuantum ? options.InitialBudget - (quantumWork + take) : budget - nextOffset;
                         if (nextOffset < chunks.Count && nextAvailable > 0 && !saved.ContainsKey(nextOffset) && !reusable.ContainsKey(chunks[nextOffset]))
                         {
-                            int nextDesired = options.Economic ? 1 : ResourceGovernor.Process.Policy.BatchSize;
+                            int nextDesired = options.Economic ? 1 : SemanticResourceBudget.TextBatchSize(ResourceGovernor.Process.Policy);
                             int nextMax = Math.Min(host.Budget.BatchCount(inputTitle, chunks, nextOffset, nextDesired), Math.Min(chunks.Count - nextOffset, nextAvailable));
                             prefetchTask = Task.Run(() =>
                             {

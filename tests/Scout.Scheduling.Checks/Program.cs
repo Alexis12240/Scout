@@ -46,6 +46,12 @@ finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}
 var budget=new SemanticResourceBudget();var chunks=Enumerable.Repeat(new string('x',3000),8).ToArray();
 Check(budget.BatchCount("title",chunks,0,8)==8,"default byte budget admits current eight chunks");
 Check(new SemanticResourceBudget(8192).BatchCount("title",chunks,0,8)==1,"small byte budget reduces batch without truncation");
+var boundaryChunks=Enumerable.Repeat(new string('x',1600),20).ToArray();
+Check(budget.BatchCount("Informe anual.docx",boundaryChunks,0,SemanticResourceBudget.MaxBatchInputs)==16,
+    "a free machine sends sixteen 1600-character chunks per request, matching the native GPU batch");
+Check(SemanticResourceBudget.TextBatchSize(new ResourcePolicy(1,1,0,0,40,"Usuario activo"))==1
+    &&SemanticResourceBudget.TextBatchSize(new ResourcePolicy(4,8,0,0,0,"Corriente y equipo libre"))==16,
+    "text batches stay single while the user is active and use the full native batch when the machine is free");
 Reject(()=>new SemanticResourceBudget(8192).BatchCount(new string('t',5000),chunks,0,1),"oversized single input rejected intact");
 budget.ValidateBatch(new[]{"title: t | text: abc"},256,out long bytes,out long vectors);
 Check(bytes==40&&vectors==1024,"bytes measured from prepared UTF16 and float vectors");

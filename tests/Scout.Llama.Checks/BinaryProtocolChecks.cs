@@ -21,8 +21,12 @@ internal static partial class Program
         await using (var workerBackend = new NativeWorkerBackend(options))
         await using (var cpuWorker = new NativeWorkerBackend(options with { Device = "none", MaxSequences = 8 }))
         {
-            Check(workerBackend.Profile.Id.EndsWith("|ipc-b11671-v2", StringComparison.Ordinal),
-                "NativeWorkerBackend expone el perfil aislado |ipc-b11671-v2");
+            Check(workerBackend.Profile.Id.EndsWith("|ipc-b11671-v2|chunk=1600-256|title=document-name", StringComparison.Ordinal),
+                "NativeWorkerBackend expone el perfil aislado |ipc-b11671-v2 con el troceo y título que realmente vectoriza");
+            await using var legacyBackend = new LlamaEmbeddingBackend(options);
+            string legacyBase = legacyBackend.Profile.Id;
+            Check(workerBackend.Profile.Id[..workerBackend.Profile.Id.IndexOf("|ipc-b11671-", StringComparison.Ordinal)] == legacyBase,
+                "la parte previa a |ipc-b11671- sigue siendo el perfil del runtime anterior, cuyo índice se sigue consultando");
             Check(workerBackend.Profile.Id == cpuWorker.Profile.Id,
                 "MaxSequences y dispositivo no fragmentan la identidad del perfil nativo");
             await Expect<ArgumentException>(
