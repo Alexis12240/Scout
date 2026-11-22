@@ -45,7 +45,13 @@ internal sealed record LauncherQueryPlan(
         string query = filter.Text;
         string selected = mode;
         if (filter.HasFilters)
-            selected = filter.Target switch { "apps" => SearchModes.Apps, "system" => SearchModes.System, "web" => SearchModes.Web, _ => SearchModes.Files };
+            selected = filter.Target switch
+            {
+                "apps" => SearchModes.Apps,
+                "system" => SearchModes.System,
+                "web" => SearchModes.Web,
+                _ => mode == SearchModes.Semantic ? SearchModes.Semantic : SearchModes.Files
+            };
         // Telemetry covers file searches as typed, before a web: prefix redirects them.
         bool observed = query.Length > 0 && (selected is SearchModes.All or SearchModes.Files);
         if (query.StartsWith("web:", StringComparison.OrdinalIgnoreCase)) { selected = SearchModes.Web; query = query[4..].Trim(); }

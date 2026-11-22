@@ -53,6 +53,6 @@ public static class ScoutPreferenceCatalog
         string subject=ActionLanguageCatalog.Subject(query);if(subject.Length<3||subject=="scout")return int.MinValue;
         if(ScoutActions.Intent(query)=="scout-updates"&&(entry.Title==UiStrings.UpdatesTitle||entry.Title==UiStrings.UpdatesCheck))return int.MinValue;
         int score=Ranking.Score(command.Title,subject,uses,command.Aliases);
-        return score==int.MinValue?score:score+4000;
+        return score==int.MinValue?score:score+500;
     }
 }

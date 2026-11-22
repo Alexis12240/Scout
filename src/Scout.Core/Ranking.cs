@@ -224,30 +224,65 @@ public static partial class Ranking
 
     static bool FuzzyPrefix(ReadOnlySpan<char> word, ReadOnlySpan<char> query)
     {
-        if (word.Length < query.Length || word[0] != query[0])
+        if (word.Length < query.Length)
         {
             return false;
         }
 
+        if (word[0] != query[0])
+        {
+            if (query.Length < 4)
+            {
+                return false;
+            }
+            // Support 1st-char transposition (e.g. "ontepad" -> "notepad") or 1st-char substitution ("motepad" -> "notepad").
+            if (word[0] == query[1] && word[1] == query[0] && word[2..query.Length].SequenceEqual(query[2..]))
+            {
+                return true;
+            }
+            return word[1..query.Length].SequenceEqual(query[1..]);
+        }
+
         int at = 1;
         int gaps = 0;
+        bool subsequence = true;
         for (int i = 1; i < query.Length; i++)
         {
             int relative = word[at..].IndexOf(query[i]);
             if (relative < 0)
             {
-                return false;
+                subsequence = false;
+                break;
             }
 
             gaps += relative;
             if (gaps > 3)
             {
-                return false;
+                subsequence = false;
+                break;
             }
 
             at += relative + 1;
         }
-        return true;
+        if (subsequence)
+        {
+            return true;
+        }
+
+        if (query.Length >= 4)
+        {
+            // Support a single adjacent transposition inside a prefix (e.g. "chorme" -> "chrome").
+            for (int k = 1; k + 1 < query.Length; k++)
+            {
+                if (word[k] != query[k])
+                {
+                    return word[k] == query[k + 1]
+                        && word[k + 1] == query[k]
+                        && word[(k + 2)..query.Length].SequenceEqual(query[(k + 2)..]);
+                }
+            }
+        }
+        return false;
     }
 }
 /// <summary>A launcher command. <see cref="Title"/> and <see cref="Detail"/> are the Spanish catalog texts (also

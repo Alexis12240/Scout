@@ -76,6 +76,12 @@ Check(nestedChunks.Count>=2&&nestedChunks.All(c=>c.Length<=600)&&nestedChunks[1]
 Check(nestedChunks[1].Contains("var step",StringComparison.Ordinal),"CodeEvidence.Chunks retains bounded line overlap");
 Check(MediaQuery.WantsAudio("a person speaking English")&&MediaQuery.WantsAudio("voz inglesa")&&!MediaQuery.WantsAudio("manual de audio"),"media description selects audio evidence while technical documents remain mixed");
 var mediaHead=H("C:/media/evidence.png");
+var singleMediaVote=HybridSearch.Fuse("foto",[],[],[new(mediaHead,.7f)]).Single();
+Check(Math.Abs(singleMediaVote.Score-(1.0/(HybridSearch.RankConstant+1)))<1e-9,"Fuse applies a single RRF vote per semantic item without duplicate mediaRank voting");
+var titleBodyHit=H("C:/notes/presupuesto_2026.pdf","resumen anualizado");
+var singleTermHit=H("C:/notes/otro.pdf","presupuesto general");
+var tierFused=HybridSearch.Fuse("presupuesto anual",[singleTermHit,titleBodyHit],[],[new(singleTermHit,0.9f)]);
+Check(tierFused[0].Hit.Path==titleBodyHit.Path,"EvidenceTier promotes combined title/body coverage with prefix matching");
 var lanes=MediaQuery.Interleave([new(a,.99f),new(b,.98f)],[new(mediaHead,.4f)]);
 Check(lanes.First().Hit.Path==mediaHead.Path&&lanes.Any(h=>h.Hit.Path==a.Path),"text cosine distribution cannot erase the head of the native media lane");
 var fixture=Path.Combine(Path.GetTempPath(),"Scout.Hybrid.Checks-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(fixture);

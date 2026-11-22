@@ -65,5 +65,13 @@ static class LauncherChecks
 
         check(LauncherSelection.BestMatch("doc",bestFavorites,bestApps,CommandCatalog.All,bestDocs) is null,"BestMatch returns null for ambiguous prefix queries instead of guessing");
         check(LauncherSelection.BestMatch("noti",bestFavorites,bestApps,CommandCatalog.All,bestDocs) is null,"BestMatch ignores weak prefix/fuzzy matches");
+
+        var englishCommandWinner=LauncherSelection.BestMatch("restart",[],bestApps,CommandCatalog.All,bestDocs);
+        check(englishCommandWinner is{Source:BestMatchSource.Command}&&englishCommandWinner.Hit.Path=="cmd:restart","BestMatch promotes exact English command aliases");
+        var suggestedWinner=LauncherSelection.BestMatch("administrados de tareas",[],bestApps,CommandCatalog.All,bestDocs);
+        check(suggestedWinner is{Source:BestMatchSource.Command}&&suggestedWinner.Hit.Path=="cmd:taskmgr","BestMatch uses SuggestedIntent for tool typos");
+        Hit[] tieApps=[new("Visual Studio Code","app:vscode","Apps","",HitKinds.App),new("Visual Studio Code - Insiders","app:vscode-insiders","Apps","",HitKinds.App)];
+        var usageWinner=LauncherSelection.BestMatch("visual studio code - insiders",[],tieApps,CommandCatalog.All,bestDocs,new Dictionary<string,int>{{"app:vscode-insiders",5}});
+        check(usageWinner is{Source:BestMatchSource.Application}&&usageWinner.Hit.Path=="app:vscode-insiders","BestMatch accepts caller usage weights");
     }
 }

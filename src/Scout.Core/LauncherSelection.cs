@@ -191,6 +191,12 @@ public static class LauncherSelection
             {
                 continue;
             }
+            if (command.Id == scoutIntent
+                && command.Id is "scout-appearance" or "scout-preferences" or "scout-semantic-settings" or "scout-identity"
+                && Ranking.Score(command.Title, query, commandUses, command.Aliases) < 1300)
+            {
+                score = 1600 + Math.Min(commandUses, 20) * 8;
+            }
 
             // A direct switch does what the Settings page only leads to, as in the Windows panel.
             if (QuickToggles.ReportsInRow(command.Id) || command.Id == QuickToggles.Cast)
@@ -219,7 +225,8 @@ public static class LauncherSelection
         IEnumerable<Favorite> favorites,
         IEnumerable<Hit> applications,
         IEnumerable<CommandSpec> commands,
-        IEnumerable<Hit> documents)
+        IEnumerable<Hit> documents,
+        IReadOnlyDictionary<string, int>? uses = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -233,7 +240,8 @@ public static class LauncherSelection
 
         string normalizedQuery = Ranking.Normalize(trimmed);
         string normalizedAlias = FavoriteRules.Alias(trimmed);
-        string? exactWindowsCommand = WindowsSystemCommands.ExactIntent(trimmed);
+        bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(trimmed);
+        string? exactWindowsCommand = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(trimmed);
         string? exactScoutCommand = ScoutActions.Intent(trimmed);
         LauncherBestMatch? best = null;
 
@@ -284,12 +292,20 @@ public static class LauncherSelection
                 }
                 else
                 {
-                    int cmdScore = ScoutActions.Score(command, trimmed, 0, exactScoutCommand, subject, openSubject);
-                    if (cmdScore < 1400)
+                    int commandUses = uses is not null ? uses.GetValueOrDefault("cmd:" + command.Id) : 0;
+                    int cmdScore = ScoutActions.Score(command, trimmed, commandUses, exactScoutCommand, subject, openSubject);
+                    if (cmdScore >= 1400)
+                    {
+                        rankScore = 2500 + Math.Min(cmdScore - 1400, 299);
+                    }
+                    else if (cmdScore >= 1000 && HasExactEnglishOrAlias(command, normalizedQuery, subject, openSubject))
+                    {
+                        rankScore = 2400 + Math.Min(cmdScore - 1000, 99);
+                    }
+                    else
                     {
                         continue;
                     }
-                    rankScore = 2400 + Math.Min(cmdScore - 1400, 399);
                 }
                 Consider(
                     new Hit(command.Title, "cmd:" + command.Id, command.Category, command.Detail, HitKinds.Command),
@@ -308,7 +324,8 @@ public static class LauncherSelection
                     continue;
                 }
                 bool exactApp = Ranking.Normalize(app.Title) == normalizedQuery;
-                int appScore = ApplicationSearch.ScorePrepared(app.Title, launchQuery);
+                int appUses = uses is not null ? uses.GetValueOrDefault(app.Path) : 0;
+                int appScore = ApplicationSearch.ScorePrepared(app.Title, launchQuery, appUses);
                 if (!exactApp && appScore < 1400)
                 {
                     continue;
@@ -343,6 +360,33 @@ public static class LauncherSelection
         }
 
         return best;
+    }
+
+    static bool HasExactEnglishOrAlias(CommandSpec command, string normalizedQuery, string subject, string openSubject)
+    {
+        string englishTitle = Ranking.Normalize(CommandLocalization.Title(command, "en-US"));
+        if (englishTitle.Length > 0 && MatchesCandidate(englishTitle, normalizedQuery, subject, openSubject))
+        {
+            return true;
+        }
+        if (string.IsNullOrWhiteSpace(command.Aliases))
+        {
+            return false;
+        }
+        string aliases = Ranking.Normalize(command.Aliases);
+        foreach (var token in aliases.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token.Length >= 3 && MatchesCandidate(token, normalizedQuery, subject, openSubject))
+            {
+                return true;
+            }
+        }
+        return false;
+
+        static bool MatchesCandidate(string candidate, string q, string subj, string openSubj) =>
+            string.Equals(candidate, q, StringComparison.Ordinal)
+            || (subj.Length > 0 && string.Equals(candidate, subj, StringComparison.Ordinal))
+            || (openSubj.Length > 0 && string.Equals(candidate, openSubj, StringComparison.Ordinal));
     }
 
     /// <summary>Normalizes a local or extended-length Windows executable path for consistent matching.</summary>

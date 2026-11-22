@@ -224,6 +224,18 @@ Check(
     && quotedFreeTerm.Matches("/fixture/presupuesto.pdf", At(2026, 10, 22, 0), 10),
     "quoted free term stays intact while unquoted Spotlight phrase becomes filters");
 
+var standalonePdfFiles = FixedQ("archivos pdf");
+Check(standalonePdfFiles.Text == "" && standalonePdfFiles.Matches("/fixture/a.pdf", At(2026, 10, 28), 10) && !standalonePdfFiles.Matches("/fixture/a.txt", At(2026, 10, 28), 10),
+    "standalone 'archivos pdf' parses type:pdf without requiring a date connector");
+
+var standaloneCodeFiles = FixedQ("archivos de código");
+Check(standaloneCodeFiles.Text == "" && standaloneCodeFiles.CodeOnly && standaloneCodeFiles.Matches("/fixture/app.cs", At(2026, 10, 28), 10),
+    "standalone 'archivos de código' parses type:code without requiring a date connector");
+
+var standaloneWithTerm = FixedQ("presupuesto archivos pdf");
+Check(standaloneWithTerm.Text == "presupuesto" && standaloneWithTerm.Matches("/fixture/presupuesto.pdf", At(2026, 10, 28), 10),
+    "standalone 'archivos pdf' preserves free document query terms");
+
 foreach (string literalQuery in new[]
 {
     "\"pdf de la semana pasada\"",
@@ -234,6 +246,7 @@ foreach (string literalQuery in new[]
     "acta de la semana pasada",
     "resumen de este mes",
     "device manager manual PDF",
+    "archivos",
     "hoy",
     "ayer",
     "last week"

@@ -8,7 +8,7 @@ namespace Scout.Core;
 public static partial class ApplicationSearch
 {
     readonly record struct KnownApp(string Canonical, string CanonicalPrefix, string[] Aliases);
-    readonly record struct PreparedApp(string[] Words, string[] Aliases, string JoinedAliases, int AuxiliaryPenalty);
+    readonly record struct PreparedApp(string[] Words, string[] TitleWords, string[] Aliases, string JoinedAliases, int AuxiliaryPenalty);
 
     [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
     private static partial Regex WordRegex();
@@ -69,11 +69,9 @@ public static partial class ApplicationSearch
     static PreparedApp Prepare(string title)
     {
         string normalizedTitle = Ranking.Normalize(title);
-        string name = WordsFromNormalized(normalizedTitle);
-        if (name.StartsWith("microsoft ", StringComparison.Ordinal))
-        {
-            name = name[10..];
-        }
+        string fullName = WordsFromNormalized(normalizedTitle);
+        string[] titleWords = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string name = fullName.StartsWith("microsoft ", StringComparison.Ordinal) ? fullName[10..] : fullName;
 
         var aliases = new List<string>();
         foreach (var entry in Known)
@@ -106,7 +104,7 @@ public static partial class ApplicationSearch
 
         var aliasArray = aliases.ToArray();
         string joinedAliases = aliasArray.Length == 0 ? string.Empty : Ranking.Normalize(string.Join(' ', aliasArray));
-        return new(words, aliasArray, joinedAliases, Ranking.AuxiliaryPenalty(normalizedTitle));
+        return new(words, titleWords, aliasArray, joinedAliases, Ranking.AuxiliaryPenalty(normalizedTitle));
     }
 
     internal static string NormalizeQuery(string query) => LaunchSubject(Words(query));
@@ -124,18 +122,69 @@ public static partial class ApplicationSearch
         }
         // One insertion, omission, substitution or adjacent transposition in a word.
         // Keep this app-only so short commands and destructive actions stay precise.
-        if (score == int.MinValue && launchQuery.Length >= 4 && !launchQuery.Contains(' '))
+        if (score == int.MinValue && launchQuery.Length >= 4)
         {
-            foreach (var word in app.Words)
+            if (!launchQuery.Contains(' '))
             {
-                if (OneTypo(word, launchQuery))
+                foreach (var word in app.Words)
                 {
-                    score = 250 - Math.Min(title.Length, 100);
-                    break;
+                    if (OneTypo(word, launchQuery))
+                    {
+                        score = 250 - Math.Min(title.Length, 100);
+                        break;
+                    }
                 }
+            }
+            else if (MatchesMultiWordTypo(app.TitleWords, launchQuery))
+            {
+                score = Math.Max(1, 250 - Math.Min(title.Length, 100) - app.AuxiliaryPenalty);
             }
         }
         return score;
+    }
+
+    static bool MatchesMultiWordTypo(string[] titleWords, string launchQuery)
+    {
+        var tokens = launchQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length is < 2 or > 8)
+        {
+            return false;
+        }
+        int typos = 0;
+        foreach (var token in tokens)
+        {
+            bool prefixMatch = false;
+            foreach (var word in titleWords)
+            {
+                if (word.StartsWith(token, StringComparison.Ordinal))
+                {
+                    prefixMatch = true;
+                    break;
+                }
+            }
+            if (prefixMatch)
+            {
+                continue;
+            }
+            if (token.Length < 4)
+            {
+                return false;
+            }
+            bool typoMatch = false;
+            foreach (var word in titleWords)
+            {
+                if (OneTypo(word, token))
+                {
+                    typoMatch = true;
+                    break;
+                }
+            }
+            if (!typoMatch || ++typos > 2)
+            {
+                return false;
+            }
+        }
+        return typos > 0;
     }
 
     static bool HasExactAlias(string[] aliases, string value)

@@ -486,7 +486,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         consumed = 0;
         filters = [];
 
-        if (TryMatchTypeOrScope(tokens, index, out int typeConsumed, out var primaryFilter))
+        if (TryMatchTypeOrScope(tokens, index, out int typeConsumed, out var primaryFilter, out bool isScopeAndType))
         {
             int afterType = index + typeConsumed;
             if (TryMatchConnectorAndDate(tokens, afterType, todayUtc, allowBareNaturalDate: true, out int dateConsumed, out var dateFilters))
@@ -495,6 +495,12 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 combined.AddRange(dateFilters);
                 consumed = typeConsumed + dateConsumed;
                 filters = combined;
+                return true;
+            }
+            if (isScopeAndType)
+            {
+                consumed = typeConsumed;
+                filters = [primaryFilter];
                 return true;
             }
         }
@@ -516,10 +522,12 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         IReadOnlyList<QueryToken> tokens,
         int index,
         out int consumed,
-        out SearchFilter filter)
+        out SearchFilter filter,
+        out bool isScopeAndType)
     {
         consumed = 0;
         filter = default!;
+        isScopeAndType = false;
         var first = tokens[index];
         if (first.Quoted)
         {
@@ -533,6 +541,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             {
                 consumed = 2;
                 filter = new("type", directType);
+                isScopeAndType = true;
                 return true;
             }
             if (index + 2 < tokens.Count
@@ -543,6 +552,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             {
                 consumed = 3;
                 filter = new("type", prepType);
+                isScopeAndType = true;
                 return true;
             }
 
@@ -556,6 +566,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             if (index + 1 < tokens.Count && !tokens[index + 1].Quoted && NaturalScopeNouns.Contains(tokens[index + 1].Normalized))
             {
                 consumed = 2;
+                isScopeAndType = true;
             }
             else
             {
@@ -570,9 +581,9 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             && !tokens[index + 1].Quoted
             && tokens[index + 1].Normalized == "code")
         {
-            consumed = index + 2 < tokens.Count && !tokens[index + 2].Quoted && NaturalScopeNouns.Contains(tokens[index + 2].Normalized)
-                ? 3
-                : 2;
+            bool hasScope = index + 2 < tokens.Count && !tokens[index + 2].Quoted && NaturalScopeNouns.Contains(tokens[index + 2].Normalized);
+            consumed = hasScope ? 3 : 2;
+            isScopeAndType = hasScope;
             filter = new("type", "code");
             return true;
         }

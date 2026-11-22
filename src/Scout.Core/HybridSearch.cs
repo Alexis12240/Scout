@@ -134,20 +134,19 @@ public static partial class HybridSearch
         Add(lexical,false);Add(names,true);
         if(semantic is not null)
         {
-            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int rank=0,mediaRank=0;
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int rank=0;
             foreach(var item in semantic)
             {
                 var hit=item.Hit;if(string.IsNullOrWhiteSpace(hit.Path)||!seen.Add(hit.Path))continue;
                 var candidate=Get(hit);rank++;candidate.SemanticRank=rank;
                 if (hit.Media is not null)
                 {
-                    // Preserve any existing code location while propagating media evidence and lane vote.
+                    // Preserve any existing code location while propagating media evidence.
                     candidate.Hit = candidate.Hit with
                     {
                         Media = hit.Media,
                         Code = candidate.Hit.Code ?? hit.Code
                     };
-                    candidate.Score += 1.0 / (RankConstant + (++mediaRank));
                 }
                 else if (candidate.Hit.Code is null && hit.Code is not null)
                 {
@@ -213,11 +212,12 @@ public static partial class HybridSearch
                 ? 3
                 : natural && candidate.Hit.PhraseMatch
                     ? 2
-                    : natural && evidenceTerms.Length >= 2 && candidate.LexicalRank.HasValue && ContainsAllTerms(candidate.GetLexicalWords(), evidenceTerms)
+                    : natural && evidenceTerms.Length >= 2 && ContainsAllTerms(candidate.GetEvidenceWords(), evidenceTerms)
                         ? 1
                         : 0;
         }
         var ordered=new List<Candidate>();
+        bool hasMedia=false;
         while(remaining.Count>0&&ordered.Count<limit)
         {
             double DiverseScore(Candidate c)
@@ -237,7 +237,20 @@ public static partial class HybridSearch
                 if(compare==0)compare=-StringComparer.Ordinal.Compare(candidate.Hit.Path,next.Hit.Path);
                 if(compare>0){next=candidate;bestScore=score;}
             }
-            remaining.Remove(next);ordered.Add(next);displayed.TryGetValue(next.Family,out int prior);displayed[next.Family]=prior+1;displayedNames.Add(next.Hit.Title);
+            if(ordered.Count==limit-1&&limit>=2&&!hasMedia&&next.EvidenceTier!=3)
+            {
+                Candidate? mediaHead=null;double mediaScore=double.NegativeInfinity;
+                for(int index=0;index<remaining.Count;index++)
+                {
+                    var candidate=remaining[index];
+                    if(candidate.Hit.Media is null)continue;
+                    double score=DiverseScore(candidate);
+                    if(mediaHead is null||score>mediaScore||(score==mediaScore&&StringComparer.OrdinalIgnoreCase.Compare(candidate.Hit.Path,mediaHead.Hit.Path)<0))
+                    {mediaHead=candidate;mediaScore=score;}
+                }
+                if(mediaHead is not null)next=mediaHead;
+            }
+            remaining.Remove(next);ordered.Add(next);if(next.Hit.Media is not null)hasMedia=true;displayed.TryGetValue(next.Family,out int prior);displayed[next.Family]=prior+1;displayedNames.Add(next.Hit.Title);
         }
         return ordered
             .Select(c=>{var preview=Preview(c);return new HybridSearchHit(c.Hit with{Preview=preview.Text},
@@ -283,10 +296,27 @@ public static partial class HybridSearch
     {
         foreach (var term in terms)
         {
-            if (!words.Contains(term))
+            if (words.Contains(term))
             {
-                return false;
+                continue;
             }
+            if (term.Length >= 3)
+            {
+                bool prefixMatch = false;
+                foreach (var word in words)
+                {
+                    if (word.StartsWith(term, StringComparison.Ordinal))
+                    {
+                        prefixMatch = true;
+                        break;
+                    }
+                }
+                if (prefixMatch)
+                {
+                    continue;
+                }
+            }
+            return false;
         }
         return true;
     }
@@ -302,8 +332,42 @@ public static partial class HybridSearch
         public string LexicalPreview = "", SemanticPreview = "";
         HashSet<string>? lexicalWords;
         HashSet<string>? semanticWords;
+        HashSet<string>? evidenceWords;
 
         public HashSet<string> GetLexicalWords() => lexicalWords ??= ExtractWordSet(LexicalPreview);
         public HashSet<string> GetSemanticWords() => semanticWords ??= ExtractWordSet(SemanticPreview);
+        public HashSet<string> GetEvidenceWords()
+        {
+            if (evidenceWords is not null)
+            {
+                return evidenceWords;
+            }
+            var combined = new HashSet<string>(StringComparer.Ordinal);
+            AddWordsWithUnderscoreSplit(combined, Hit.Title);
+            if (!string.IsNullOrWhiteSpace(LexicalPreview))
+            {
+                AddWordsWithUnderscoreSplit(combined, LexicalPreview);
+            }
+            if (!string.IsNullOrWhiteSpace(SemanticPreview))
+            {
+                AddWordsWithUnderscoreSplit(combined, SemanticPreview);
+            }
+            return evidenceWords = combined;
+
+            static void AddWordsWithUnderscoreSplit(HashSet<string> target, string text)
+            {
+                foreach (var word in ExtractWordSet(text))
+                {
+                    target.Add(word);
+                    if (word.Contains('_', StringComparison.Ordinal))
+                    {
+                        foreach (var part in word.Split('_', StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            target.Add(part);
+                        }
+                    }
+                }
+            }
+        }
     }
 }

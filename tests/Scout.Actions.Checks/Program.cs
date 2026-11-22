@@ -148,6 +148,9 @@ Check(oddLeft.X == 0 && oddLeft.Y == 0 && oddLeft.Height == 768 && oddRight.Y ==
     "snap handles odd work area widths without gaps or overlap");
 var negativeWork = new WindowWorkRect(-1920, -120, 0, 960);
 Check(WindowLayoutMath.ComputeHalfSnap(negativeWork, true) == new WindowSnapPlacement(-1920, -120, 960, 1080), "snap left handles negative multi-monitor coordinates");
+Check(LauncherSelection.Commands("tema", "Todo", false, activity, uses).FirstOrDefault()?.Id == QuickToggles.Theme, "QuickToggles outranks ScoutPreferenceCatalog when both match");
+Check(Ranking.Score("Google Chrome", "chorme") > int.MinValue && Ranking.Score("Notepad", "ontepad") > int.MinValue && Ranking.Score("Notepad", "motepad") > int.MinValue, "Ranking.FuzzyPrefix tolerates adjacent transpositions and first-character typos");
+Check(ApplicationSearch.Score("Google Chrome", "google chorme") > int.MinValue && ApplicationSearch.Score("Visual Studio Code", "visula stuido") > int.MinValue && ApplicationSearch.Score("Microsoft Edge", "microsft edge") > int.MinValue, "multi-word ApplicationSearch tolerates word typos cleanly");
 Check(WindowLayoutMath.ComputeHalfSnap(negativeWork, false) == new WindowSnapPlacement(-960, -120, 960, 1080), "snap right handles negative multi-monitor coordinates");
 var oddNegativeWork = new WindowWorkRect(-1921, -50, 0, 1030);
 var negOddLeft = WindowLayoutMath.ComputeHalfSnap(oddNegativeWork, true);

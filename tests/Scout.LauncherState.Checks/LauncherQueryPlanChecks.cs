@@ -66,6 +66,12 @@ static class LauncherQueryPlanChecks
         check(LauncherQueryPlan.Resolve("viaje", SearchModes.Semantic) is { SemanticPrompt: true, Applications: false, Documents: false, Favorites: false }
             && !LauncherQueryPlan.Resolve("", SearchModes.Semantic).SemanticPrompt,
             "Semantic mode offers only the meaning prompt, and only for non-empty text");
+        var semanticFiltered = LauncherQueryPlan.Resolve("tipo:pdf presupuesto", SearchModes.Semantic);
+        check(semanticFiltered.Mode == SearchModes.Semantic && semanticFiltered.Filter.HasFilters && semanticFiltered.Query == "presupuesto" && semanticFiltered.SemanticPrompt,
+            "Semantic mode is preserved when document filters accompany the query");
+        var semanticNatural = LauncherQueryPlan.Resolve("archivos pdf presupuesto", SearchModes.Semantic);
+        check(semanticNatural.Mode == SearchModes.Semantic && semanticNatural.Filter.HasFilters && semanticNatural.Query == "presupuesto" && semanticNatural.SemanticPrompt,
+            "Semantic mode is preserved with standalone natural file-type filters");
         check(LauncherQueryPlan.Resolve("hola", SearchModes.Favorites) is { Favorites: true, Applications: false, Commands: false, Documents: false },
             "Favorites mode uses favorites and suggestions only");
     }
