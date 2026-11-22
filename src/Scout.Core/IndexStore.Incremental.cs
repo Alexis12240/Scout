@@ -372,7 +372,6 @@ public sealed partial class IndexStore
                 }
                 // A cancelled turn returns its fresh file to the front of the queue.
                 catch(OperationCanceledException)when(priority){QueueExtractionPriority([candidate.Path]);throw;}
-                catch(Exception ex)when(ex is not OperationCanceledException){attempted++;ScanIssue(candidate.Path,"extracción",ex.Message);}
             }
         }
         finally{if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);}
