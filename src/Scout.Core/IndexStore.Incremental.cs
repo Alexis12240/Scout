@@ -349,7 +349,8 @@ public sealed partial class IndexStore
             finally{writer.Release();}
         }
         var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0;ExtractionCoordinator? extractor=null;
-        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var finished=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var revisionRetries=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         try
         {
             while(attempted<maxFiles&&(attempted==0||watch.Elapsed<budget))
@@ -359,14 +360,22 @@ public sealed partial class IndexStore
                 try{next=Next(out priority);}
                 catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
                 if(next is not {} candidate){Consume(null,false);break;}
-                if(!seen.Add(candidate.Path))break;
+                if(finished.Contains(candidate.Path))break;
                 Consume(candidate.Path,priority);
                 try
                 {
                     var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);
-                    if(revision is null||(!revision.Repair&&revision.BodyStamp==revision.Document.Stamp&&revision.Document.ContentVersion==revision.RequestedVersion))continue;
+                    if(revision is null||(!revision.Repair&&revision.BodyStamp==revision.Document.Stamp&&revision.Document.ContentVersion==revision.RequestedVersion)){finished.Add(candidate.Path);continue;}
                     extractor??=new ExtractionCoordinator(this,reader,capacity:Math.Clamp(maxFiles,1,32));
                     var result=await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
+                    if(result.State==ExtractionCommitState.RevisionChanged)
+                    {
+                        int count=revisionRetries.GetValueOrDefault(candidate.Path)+1;
+                        revisionRetries[candidate.Path]=count;
+                        if(count>=2){finished.Add(candidate.Path);attempted++;}
+                        continue;
+                    }
+                    finished.Add(candidate.Path);
                     if(result.State==ExtractionCommitState.RepairFailed)ScanIssue(candidate.Path,"extracción",result.Reason);
                     if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent))attempted++;
                 }
