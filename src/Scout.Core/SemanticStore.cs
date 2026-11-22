@@ -310,11 +310,6 @@ public sealed partial class SemanticStore
         using(var c=db.CreateCommand()){c.Transaction=tx;c.CommandText="DELETE FROM semantic_pending WHERE path=$p";c.Parameters.AddWithValue("$p",doc.Path);c.ExecuteNonQuery();}
         tx.Commit();
     }
-    public Dictionary<int,float[]> Pending(IndexedDocument doc,string profile,int dimension)
-    {
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT ordinal,vector FROM semantic_pending WHERE path=$p AND signature=$s AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",Signature(doc));c.Parameters.AddWithValue("$profile",profile);using var r=c.ExecuteReader();var result=new Dictionary<int,float[]>();
-        while(r.Read()){var bytes=(byte[])r.GetValue(1);if(bytes.Length!=dimension*4)continue;var vector=new float[dimension];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);result[r.GetInt32(0)]=SemanticMath.Normalize(vector,dimension);}return result;
-    }
     // Production resumption requires exact prepared input, not just an ordinal
     // under the same metadata revision. Older proofless checkpoints stay on disk
     // but must be regenerated before they can be published.
@@ -384,15 +379,6 @@ public sealed partial class SemanticStore
         tx.Commit();
     }
     public void ClearPending(string path){using var db=Open();using var c=db.CreateCommand();c.CommandText="DELETE FROM semantic_pending WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();}
-    public void Reconcile(IEnumerable<IndexedDocument> live)
-    {
-        var documents=live.ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);var paths=documents.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        using var db=Open();var removed=new List<string>();
-        using(var c=db.CreateCommand()){c.CommandText="SELECT path FROM semantic_documents";using var r=c.ExecuteReader();while(r.Read())if(!paths.Contains(r.GetString(0)))removed.Add(r.GetString(0));}
-        var stalePending=new List<(string Path,string Signature)>();
-        using(var c=db.CreateCommand()){c.CommandText="SELECT DISTINCT path,signature FROM semantic_pending";using var r=c.ExecuteReader();while(r.Read()){var path=r.GetString(0);var signature=r.GetString(1);if(!documents.TryGetValue(path,out var doc)||signature!=Signature(doc))stalePending.Add((path,signature));}}
-        using var tx=db.BeginTransaction();foreach(var pending in stalePending){using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM semantic_pending WHERE path=$p AND signature=$s";c.Parameters.AddWithValue("$p",pending.Path);c.Parameters.AddWithValue("$s",pending.Signature);c.ExecuteNonQuery();}foreach(var path in removed){using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM semantic_documents WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();}tx.Commit();
-    }
     public int Count(){using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM semantic_documents";return Convert.ToInt32(c.ExecuteScalar());}
     sealed record SnapshotDocument(string Path,string Root);
     // Match SQLite NOCASE for the document/chunk join: ASCII folding only.

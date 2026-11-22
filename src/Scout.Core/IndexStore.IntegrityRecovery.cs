@@ -356,37 +356,6 @@ public sealed partial class IndexStore
     internal const int DefaultIntegrityHistoryMaxRows = 4096;
     internal const long DefaultIntegrityHistoryMaxBodyBytes = 32L * 1024 * 1024;
 
-    /// <summary>Boundedly prunes obsolete or oversized body snapshots from integrity history
-    /// while preserving the active recovery epoch for files still awaiting re-extraction.</summary>
-    public int PruneIntegrityHistory(
-        int maxRows = DefaultIntegrityHistoryMaxRows,
-        long maxBodyBytes = DefaultIntegrityHistoryMaxBodyBytes,
-        int maxBatch = 512,
-        CancellationToken token = default)
-    {
-        if (readOnly)
-        {
-            throw new InvalidOperationException("No se puede compactar un índice de solo lectura.");
-        }
-        ArgumentOutOfRangeException.ThrowIfNegative(maxRows);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBodyBytes);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
-        token.ThrowIfCancellationRequested();
-        writer.Wait(token);
-        try
-        {
-            using var db = Open();
-            using var tx = db.BeginTransaction();
-            int removed = PruneIntegrityHistoryCore(db, tx, maxRows, maxBodyBytes, maxBatch, token);
-            tx.Commit();
-            return removed;
-        }
-        finally
-        {
-            writer.Release();
-        }
-    }
-
     /// <summary>Boundedly compacts catalog history, expired missing revisions, change-log slots,
     /// and WAL pages while preserving all active, offline, and in-window recovery records.</summary>
     public async Task<DatabaseCompactionResult> CompactCatalogAsync(

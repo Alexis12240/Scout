@@ -147,27 +147,6 @@ public sealed partial class IndexStore
             finally{writer.Release();}
         },token);
     public int Count() { using var db = Open(); using var c = db.CreateCommand(); c.CommandText = "SELECT count(*) FROM files"; return Convert.ToInt32(c.ExecuteScalar()); }
-    public List<Hit> Search(string text, string? root = null, CancellationToken token = default)
-    {
-        if(System.Text.RegularExpressions.Regex.IsMatch(text.Trim(),@"^\.[\p{L}\p{N}]{1,12}$"))return SearchExtension(text.Trim(),root,token);
-        var query = Queries.ToFts(text);
-        if (query is null) return [];
-        using var db = Open(); RegisterAccess(db); using var c = db.CreateCommand();
-        db.CreateFunction<string,int>("scout_library",path=>FileResultRules.IsLibrary(path)?1:0);
-        c.CommandText = """
-            SELECT f.name,f.path,f.root,snippet(search,2,'[',']',' … ',32)
-            FROM search JOIN files f ON f.id=search.rowid
-            WHERE search MATCH $q AND ($root IS NULL OR f.root=$root)
-            ORDER BY scout_library(f.path),bm25(search,8.0,2.0,1.0),f.path
-            """;
-        // Preserve name/path prefix discovery, while very short content terms must
-        // match a complete token instead of flooding results with library symbols.
-        c.Parameters.AddWithValue("$q", Queries.ToHybridFts(text)); c.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
-        token.ThrowIfCancellationRequested(); using var registration=token.Register(c.Cancel);
-        using var r = c.ExecuteReader(); var result = new List<Hit>();
-        while (result.Count<80&&r.Read()) {token.ThrowIfCancellationRequested(); if(!CanAccessPath(r.GetString(1),r.GetString(2)))continue; result.Add(new(r.GetString(0), r.GetString(1), System.IO.Path.GetFileName(r.GetString(2)), r.GetString(3), HitKinds.File));}
-        return result;
-    }
     public List<Hit> SearchNames(string text,string? root=null,CancellationToken token=default,SearchQuery? filter=null,int limit=100)
     {
         token.ThrowIfCancellationRequested();
@@ -425,13 +404,9 @@ public sealed partial class IndexStore
         var hits=new List<Hit>();using var reader=command.ExecuteReader();
         while(hits.Count<limit&&reader.Read()){token.ThrowIfCancellationRequested();if(filter?.Matches(reader.GetString(1))==false||!CanAccessPath(reader.GetString(1),reader.GetString(2)))continue;hits.Add(new(reader.GetString(0),reader.GetString(1),System.IO.Path.GetFileName(reader.GetString(2)),"",HitKinds.File));}return hits;
     }
-    public List<IndexedDocument> Documents()=>ReadDocuments(textOnly:true);
-    // Metadata membership is independent of extraction readiness. It preserves old
-    // reusable vectors while a changed document is waiting for its replacement body.
-    public List<IndexedDocument> CatalogDocuments()=>ReadDocuments(textOnly:false);
-    List<IndexedDocument> ReadDocuments(bool textOnly)
+    public List<IndexedDocument> Documents()
     {
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files"+(textOnly?" WHERE body_has_text=1":"")+" ORDER BY root,name";
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files WHERE body_has_text=1 ORDER BY root,name";
         var result=new List<IndexedDocument>();using var r=c.ExecuteReader();while(r.Read())result.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7)));return result;
     }
     public string DocumentBody(string path)
@@ -706,17 +681,13 @@ public sealed partial class IndexStore
             return false;
         }
     }
-    public Task IndexAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
-        =>IndexAsync(selectedRoots,progress,token,true);
     public Task IndexMetadataAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
-        =>IndexAsync(selectedRoots,progress,token,false);
-    Task IndexAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token,bool extractContent)
         =>Task.Run(()=>
         {
-            try{Index(selectedRoots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),progress,token,extractContent);}
+            try{Index(selectedRoots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),progress,token);}
             catch(SqliteException) when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
         },token);
-    void Index(string[] roots,IProgress<IndexProgress>? progress,CancellationToken token,bool extractContent)
+    void Index(string[] roots,IProgress<IndexProgress>? progress,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         DomainWorkTurn? scanAdmission=null;
@@ -730,7 +701,7 @@ public sealed partial class IndexStore
         accessRoots=roots;Interlocked.Exchange(ref scanExcluded,0);
         try{File.WriteAllText(IssueReportPath,"");}catch(IOException){}catch(UnauthorizedAccessException){}
         using var db=Open();int scanned=0,updated=0,errors=0,metadataErrors=0;
-        int knownTotal=Count();var extractedThisSweep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var extractionBatch=new List<string>(100);
+        int knownTotal=Count();
         // Sweep metadata writes are grouped; see MetadataBatch for the invariants.
         // A row that fails again on replay counts as a metadata error, which
         // defers pruning exactly like a failed per-file write.
@@ -763,70 +734,6 @@ public sealed partial class IndexStore
         {
             var observation=ObserveFolderMetadata(batch.Connection,batch.Transaction,path,root);
             if(observation is not null)batch.Add(observation);
-        }
-        void ExtractAvailable(int limit)
-        {
-        // Extraction reads committed rows and takes the writer itself.
-        batch.Flush();
-        // Production discovery only publishes names/identities. The existing
-        // resumable extraction maintenance lane consumes pending bodies separately.
-        if(!extractContent)return;
-        db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
-            System.IO.Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
-            (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:extractor.Reader.Version(path));
-        if(roots.Length==0)return;
-        string after="";int remaining=limit>0?limit:int.MaxValue;
-        while(remaining>0)
-        {
-        int pageLimit=Math.Min(128,remaining);
-        var pending=new List<(string Path,long Stamp,long Bytes,bool Repair,int Epoch)>();
-        using(var c=db.CreateCommand())
-        {
-            c.CommandText="SELECT f.path,f.stamp,f.bytes,f.root,f.body_stamp=f.stamp AND f.body_has_text=1,f.content_epoch FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text=1)) AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text=1))";
-            if(limit>0)
-            {
-                if(extractionBatch.Count==0)return;
-                var names=extractionBatch.Select((path,i)=>{string name="$batch"+i;c.Parameters.AddWithValue(name,path);return name;});
-                c.CommandText+=" AND f.path IN ("+string.Join(",",names)+")";
-            }
-            var rootParameters=roots.Select((root,i)=>{string parameter="$root"+i;c.Parameters.AddWithValue(parameter,root);return parameter;});
-            c.CommandText+=" AND f.root COLLATE NOCASE IN ("+string.Join(",",rootParameters)+") AND f.path > $after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT $take";
-            c.Parameters.AddWithValue("$after",after);c.Parameters.AddWithValue("$take",pageLimit);
-            token.ThrowIfCancellationRequested();using var cancel=token.Register(c.Cancel);
-            using var rows=c.ExecuteReader();
-            while(rows.Read())
-            {token.ThrowIfCancellationRequested();if(roots.Contains(rows.GetString(3),StringComparer.OrdinalIgnoreCase))pending.Add((rows.GetString(0),rows.GetInt64(1),rows.GetInt64(2),rows.GetBoolean(4),rows.GetInt32(5)));}
-        }
-        if(pending.Count==0)break;
-        bool lastPage=pending.Count<pageLimit;
-        after=pending[^1].Path;
-        pending=pending.Where(item=>!extractedThisSweep.Contains(item.Path)).ToList();
-        int extracted=0;
-        foreach(var item in pending)
-        {
-            token.ThrowIfCancellationRequested();
-            extracted++;extractedThisSweep.Add(item.Path);
-            try
-            {
-                var revision=CaptureExtractionRevision(item.Path,extractor.Reader.Version(item.Path),item.Repair);
-                if(revision is null||revision.Document.Stamp!=item.Stamp||revision.Document.Bytes!=item.Bytes||revision.Document.RevisionEpoch!=item.Epoch)continue;
-                // Release discovery before the independently admitted parser; a
-                // one-unit background budget must never acquire itself twice.
-                scanAdmission?.Dispose();scanAdmission=null;
-                try
-                {
-                    var result=extractor.ExtractAsync(revision,token).GetAwaiter().GetResult();
-                    if(result.State==ExtractionCommitState.RepairFailed){errors++;ScanIssue(item.Path,"extracción",result.Reason);}
-                }
-                finally{scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();}
-
-            }
-            catch(Exception ex) when(ex is not OperationCanceledException){errors++;ScanIssue(item.Path,"extracción",ex.Message);}
-            finally{if(extracted%25==0||extracted==pending.Count)progress?.Report(new(scanned,updated,errors,$"{(limit>0?IndexPhases.UpdatingBatchContent:IndexPhases.UpdatingContent)} · {extracted:N0}/{pending.Count:N0}",extracted,pending.Count,!lastPage));}
-        }
-        remaining-=pending.Count;
-        if(lastPage)break;
-        }
         }
         progress?.Report(new(0,0,0,IndexPhases.CheckingChanges,0,knownTotal,true));
         foreach(var root in roots)
@@ -878,15 +785,12 @@ public sealed partial class IndexStore
                         if(Excluded(path,root)){Interlocked.Increment(ref scanExcluded);continue;}var info=new FileInfo(path);var attributes=File.GetAttributes(path);
                         if((attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0){Interlocked.Increment(ref scanExcluded);continue;}
                         if((attributes&FileAttributes.Directory)!=0){directories.Push(path);continue;}
-                        seen.Add(path);scanned++;extractionBatch.Add(path);
+                        seen.Add(path);scanned++;
                         BatchFile(path,root,info);
                     }
                     catch(Exception ex) when(ex is not OperationCanceledException){seen.Add(path);errors++;metadataErrors++;ScanIssue(path,"metadatos",ex.Message);}
                     if(scanned%100==0)
                     {
-                        // Commit bounded content batches before the discovery sweep ends.
-                        // The model consumer reads only committed, current body snapshots.
-                        ExtractAvailable(25);extractionBatch.Clear();
                         batch.Flush();
                         progress?.Report(new(scanned,updated,errors,IndexPhases.CheckingChanges,scanned,knownTotal,true));
                     }
@@ -946,9 +850,7 @@ public sealed partial class IndexStore
             writer.Wait(token);try{FileCatalog.ScanState(db,root,metadataErrors==rootErrors?"complete":"incomplete",metadataErrors-rootErrors);CompleteFolderScan(db,root,metadataErrors==rootErrors);}finally{writer.Release();}
         }
         batch.Flush();
-        // Discovery is complete; drain content not handled by the bounded early batches.
         progress?.Report(new(scanned,updated,errors,IndexPhases.NamesAvailable));
-        ExtractAvailable(0);
         token.ThrowIfCancellationRequested();
         writer.Wait(token);
         try

@@ -20,48 +20,6 @@ public static class DerivedMediaRelocation
         }
         return relocated;
     }
-    public static int Relocate(IndexStore index,string mediaDatabase,CancellationToken token=default)
-    {
-        var moves=index.SemanticMoves(token);
-        if(moves.Count==0)
-        {
-            return 0;
-        }
-        int relocated=0;
-        string transcripts=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mediaDatabase))!,"transcripts.sqlite");
-        // Resolve live catalog metadata in bounded 128-path pages instead of
-        // loading every media row from files on every relocation check.
-        var candidates=moves
-            .GroupBy(m=>m.NewPath,StringComparer.OrdinalIgnoreCase)
-            .Where(g=>g.Count()==1)
-            .Select(g=>g.Single())
-            .Where(m=>MediaFormats.IsImage(m.NewPath)||MediaFormats.IsAudioVideo(m.NewPath)||Path.GetExtension(m.NewPath).Equals(".pdf",StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        foreach(var page in candidates.Chunk(128))
-        {
-            token.ThrowIfCancellationRequested();
-            var paths=page.Select(m=>m.NewPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var live=index.CatalogMetadataForPaths(paths,textOnly:false,token).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
-            foreach(var move in page)
-            {
-                token.ThrowIfCancellationRequested();
-                if(index.CatalogPathExists(move.OldPath)||!live.TryGetValue(move.NewPath,out var doc))
-                {
-                    continue;
-                }
-                bool Current()=>index.IsMoveCurrent(move,doc,media:true);
-                if(!Current())
-                {
-                    continue;
-                }
-                if(Move(index.PdfTextPath,"pdf_sources",["pdf_pages","pdf_page_ocr","derived_source_proof","derived_revision"],move.OldPath,doc,Current,token)){relocated++;index.NotifyMediaRelocation();}
-                bool speechMoved=TranscriptStore.Relocate(transcripts,move.OldPath,doc,Current,token);
-                if(speechMoved){relocated++;index.NotifyMediaRelocation();}
-                if(Move(mediaDatabase,"media_documents",["media_units","pdf_progress","media_timeline","derived_source_proof","derived_revision"],move.OldPath,doc,Current,token,!speechMoved)){relocated++;index.NotifyMediaRelocation();}
-            }
-        }
-        return relocated;
-    }
     static bool Move(string database,string parent,string[] children,string old,IndexedDocument doc,Func<bool> current,CancellationToken token,bool resetSpeech=false,bool completedOnly=false)
     {
         if(!File.Exists(database))return false;
