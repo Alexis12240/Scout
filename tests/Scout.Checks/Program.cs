@@ -188,7 +188,7 @@ try
     Assert(!Hotkeys.Valid(0,32) && !Hotkeys.Valid(8,91) && !Hotkeys.Valid(3,123),"Windows alone and reserved F12 rejected");
     Assert(Hotkeys.Describe(3,32)=="Ctrl + Alt + Espacio" && Hotkeys.Describe(9,32)=="Alt + Win + Espacio","Hotkey display uses correct modifier mapping");
     Assert(legacySettings.HotkeyModifiers==3 && legacySettings.HotkeyKey==32 && legacySettings.Typeface=="Inter","Existing settings migrate without losing default shortcut");
-    Assert(SemanticMath.Chunks(new string('x',7000)).Select(c=>c.Length).SequenceEqual(new[]{3000,3000,1700}),"Semantic chunks overlap without losing tail");
+    Assert(SemanticMath.Chunks(new string('x',7000)).Select(c=>c.Length).SequenceEqual(new[]{1600,1600,1600,1600,1600,280}),"Semantic chunks overlap without losing tail");
     var semantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));
     var doc=new IndexedDocument("/a.txt","a.txt",root,1,10);
     semantic.Put(doc,"profile-a",new[]{"heat","water"},new[]{new float[]{1,0},new float[]{0,1}},2);

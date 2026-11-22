@@ -12,20 +12,153 @@ public sealed record SemanticSearchTiming(double SnapshotMs,double ScoringMs,dou
 public sealed record SemanticSnapshotTiming(double RevisionMs,double DocumentCountMs,double VectorCountMs,double MetadataMs,double VectorsMs);
 public static class SemanticMath
 {
-    public static IReadOnlyList<string> Chunks(string text,int size=3000,int overlap=350)
+    const int MaxChunkUtf8Bytes = 3600;
+
+    public static IReadOnlyList<string> Chunks(string text, int size = 1600, int overlap = 256)
     {
-        if(size<=overlap || overlap<0)throw new ArgumentException("Invalid chunk configuration");
-        var chunks=new List<string>();
-        for(int offset=0;offset<text.Length;)
+        if (size <= overlap || overlap < 0)
         {
-            int end=offset+Math.Min(size,text.Length-offset);
-            if(end<text.Length&&char.IsHighSurrogate(text[end-1])&&char.IsLowSurrogate(text[end]))end+=end-offset==1?1:-1;
-            chunks.Add(text.Substring(offset,end-offset));if(end==text.Length)break;
-            int next=offset+size-overlap;
-            if(next<text.Length&&char.IsLowSurrogate(text[next])&&char.IsHighSurrogate(text[next-1]))next+=next-1>offset?-1:1;
-            offset=next;
+            throw new ArgumentException("Invalid chunk configuration");
+        }
+        if (text.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        int maxUtf8Bytes = size >= 128 ? MaxChunkUtf8Bytes : int.MaxValue;
+        var chunks = new List<string>();
+        for (int offset = 0; offset < text.Length;)
+        {
+            int maxEnd = offset + Math.Min(size, text.Length - offset);
+            if (maxUtf8Bytes < int.MaxValue && Encoding.UTF8.GetByteCount(text.AsSpan(offset, maxEnd - offset)) > maxUtf8Bytes)
+            {
+                int low = offset + 1;
+                int high = maxEnd;
+                while (low < high)
+                {
+                    int mid = low + ((high - low + 1) / 2);
+                    if (Encoding.UTF8.GetByteCount(text.AsSpan(offset, mid - offset)) <= maxUtf8Bytes)
+                    {
+                        low = mid;
+                    }
+                    else
+                    {
+                        high = mid - 1;
+                    }
+                }
+                maxEnd = low;
+            }
+
+            int end = maxEnd < text.Length && size >= 32
+                ? FindBoundaryEnd(text, offset, maxEnd)
+                : maxEnd;
+
+            if (end < text.Length && char.IsHighSurrogate(text[end - 1]) && char.IsLowSurrogate(text[end]))
+            {
+                end += end - offset == 1 ? 1 : -1;
+            }
+            chunks.Add(text.Substring(offset, end - offset));
+            if (end == text.Length)
+            {
+                break;
+            }
+
+            int next = end - offset > overlap
+                ? end - overlap
+                : offset + Math.Max(1, (end - offset) / 2);
+            if (size >= 32 && overlap > 0 && end - offset > overlap + 1)
+            {
+                next = FindBoundaryStart(text, offset, next, end);
+            }
+            if (next <= offset)
+            {
+                next = offset + 1;
+            }
+            if (next < text.Length && char.IsLowSurrogate(text[next]) && char.IsHighSurrogate(text[next - 1]))
+            {
+                next += next - 1 > offset ? -1 : 1;
+            }
+            offset = next;
         }
         return chunks;
+    }
+
+    static int FindBoundaryEnd(string text, int offset, int maxEnd)
+    {
+        int minEnd = offset + Math.Max(1, (maxEnd - offset) * 2 / 3);
+        int lineBreak = -1;
+        int sentenceBreak = -1;
+        int wordBreak = -1;
+        int delimiterBreak = -1;
+
+        for (int i = maxEnd - 1; i >= minEnd; i--)
+        {
+            char c = text[i];
+            if (c == '\n')
+            {
+                if ((i >= minEnd + 1 && text[i - 1] == '\n')
+                    || (i >= minEnd + 2 && text[i - 1] == '\r' && text[i - 2] == '\n'))
+                {
+                    return i + 1;
+                }
+                if (lineBreak < 0)
+                {
+                    lineBreak = i + 1;
+                }
+            }
+            else if (sentenceBreak < 0 && (c is '.' or '!' or '?') && i + 1 < maxEnd && char.IsWhiteSpace(text[i + 1]))
+            {
+                sentenceBreak = i + 1;
+            }
+            else if (wordBreak < 0 && char.IsWhiteSpace(c) && i > offset)
+            {
+                wordBreak = i;
+            }
+            else if (delimiterBreak < 0 && c is ',' or '}' or ']' or ';' or ')')
+            {
+                delimiterBreak = i + 1;
+            }
+        }
+
+        if (lineBreak > offset) return lineBreak;
+        if (sentenceBreak > offset) return sentenceBreak;
+        if (wordBreak > offset) return wordBreak;
+        if (delimiterBreak > offset) return delimiterBreak;
+        return maxEnd;
+    }
+
+    static int FindBoundaryStart(string text, int offset, int rawNext, int end)
+    {
+        int limit = Math.Min(end - 1, rawNext + 64);
+        int wordStart = -1;
+        int delimiterStart = -1;
+        for (int i = rawNext; i < limit; i++)
+        {
+            char c = text[i];
+            if (c == '\n' && i + 1 < end)
+            {
+                return i + 1;
+            }
+            if (wordStart < 0 && char.IsWhiteSpace(c))
+            {
+                int j = i + 1;
+                while (j < end && char.IsWhiteSpace(text[j]))
+                {
+                    j++;
+                }
+                if (j > offset && j < end)
+                {
+                    wordStart = j;
+                }
+            }
+            else if (delimiterStart < 0 && (c is ',' or '}' or ']' or ';') && i + 1 < end)
+            {
+                delimiterStart = i + 1;
+            }
+        }
+        if (wordStart > offset && wordStart < end) return wordStart;
+        if (delimiterStart > offset && delimiterStart < end) return delimiterStart;
+        return rawNext;
     }
     public static float[] Normalize(float[] vector,int dimension)
     {

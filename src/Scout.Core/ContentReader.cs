@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using System.Xml;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.PageSegmenter;
@@ -31,8 +32,15 @@ public static class ContentReader
     public const long MaxFileBytes = 25 * 1024 * 1024;
     public const int MaxTextChars = 500_000;
     public const int MaxPdfPages = 500;
+    static readonly Encoding Windows1252 = InitWindows1252();
+    static Encoding InitWindows1252()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return Encoding.GetEncoding(1252);
+    }
+
     static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
-    { ".txt", ".md", ".csv", ".log", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".c", ".h", ".cpp", ".hpp", ".cs", ".py", ".m", ".ps1", ".bat", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".sql", ".ino", ".tex", ".rst", ".rs", ".go", ".java", ".kt", ".swift", ".rb", ".php", ".vue", ".svelte", ".ipynb", ".sh" };
+    { ".txt", ".md", ".csv", ".log", ".json", ".xml", ".xaml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".c", ".h", ".cpp", ".hpp", ".cs", ".py", ".m", ".ps1", ".bat", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".sql", ".ino", ".tex", ".rst", ".rs", ".go", ".java", ".kt", ".swift", ".rb", ".php", ".vue", ".svelte", ".ipynb", ".sh" };
     static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> TextExtensionsSpan = TextExtensions.GetAlternateLookup<ReadOnlySpan<char>>();
 
     // Retain the PDF extraction identity introduced by local-16. HTML changes
@@ -89,7 +97,8 @@ public static class ContentReader
         ReadOnlySpan<char> extension = Path.GetExtension(path.AsSpan());
         bool isPdf = extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase);
         bool isHtml = !isPdf && (extension.Equals(".html", StringComparison.OrdinalIgnoreCase) || extension.Equals(".htm", StringComparison.OrdinalIgnoreCase));
-        bool isOffice = !isPdf && !isHtml && (extension.Equals(".docx", StringComparison.OrdinalIgnoreCase) || extension.Equals(".odt", StringComparison.OrdinalIgnoreCase));
+        bool isNotebook = !isPdf && !isHtml && extension.Equals(".ipynb", StringComparison.OrdinalIgnoreCase);
+        bool isOffice = !isPdf && !isHtml && !isNotebook && (extension.Equals(".docx", StringComparison.OrdinalIgnoreCase) || extension.Equals(".odt", StringComparison.OrdinalIgnoreCase));
         string profile = isPdf ? "pdf-geometric-v1" : isHtml ? "html-passive-v2" : isOffice ? "office-xml-v0" : "text-utf8-bom-v0";
         // A digital PDF stays at its native text profile when OCR is configured.
         // The optional OCR fallback returns its own distinct media version.
@@ -114,71 +123,40 @@ public static class ContentReader
         {
             // Read the bounded source independently of the extracted-text quota:
             // large script/style blocks must not consume the readable text budget.
-            using var reader = new StreamReader(path, Encoding.UTF8, true);
-            var source = new StringBuilder((int)Math.Min(64 * 1024, Math.Max(4096, file.Length)));
-            var buffer = ArrayPool<char>.Shared.Rent(16 * 1024);
-            try
+            var (source, partialSource, isBinary) = ReadTextWithFallback(path, file.Length, (int)MaxFileBytes + 1, token);
+            if (isBinary)
             {
-                while (source.Length <= MaxFileBytes)
-                {
-                    token.ThrowIfCancellationRequested();
-                    int read = reader.Read(buffer, 0, Math.Min(16 * 1024, (int)(MaxFileBytes + 1 - source.Length)));
-                    if (read == 0)
-                    {
-                        break;
-                    }
-                    if (buffer.AsSpan(0, read).Contains('\0'))
-                    {
-                        return Empty(ExtractionCoverage.Empty, "binary");
-                    }
-                    source.Append(buffer, 0, read);
-                }
+                return Empty(ExtractionCoverage.Empty, "binary");
             }
-            finally
-            {
-                ArrayPool<char>.Shared.Return(buffer, clearArray: true);
-            }
-            if (source.Length > MaxFileBytes)
+            if (partialSource || source.Length > MaxFileBytes)
             {
                 return Empty(ExtractionCoverage.Skipped, "file_limit");
             }
-            var html = HtmlTextExtractor.Extract(source.ToString(), MaxTextChars, token);
+            var html = HtmlTextExtractor.Extract(source, MaxTextChars, token);
             return Text(html.Text, "html_document", html.Truncated, html.Truncated ? "char_limit" : "");
+        }
+        if (isNotebook)
+        {
+            var (source, partialSource, isBinary) = ReadTextWithFallback(path, file.Length, (int)MaxFileBytes + 1, token);
+            if (isBinary)
+            {
+                return Empty(ExtractionCoverage.Empty, "binary");
+            }
+            if (partialSource || source.Length > MaxFileBytes)
+            {
+                return Empty(ExtractionCoverage.Skipped, "file_limit");
+            }
+            var (notebookText, partialNotebook) = ExtractNotebookText(source, MaxTextChars, token);
+            return Text(notebookText, "text_lines", partialNotebook, partialNotebook ? "char_limit" : "");
         }
         if (TextExtensionsSpan.Contains(extension))
         {
-            using var reader = new StreamReader(path, Encoding.UTF8, true);
-            // Read in cancellable blocks; pre-size builder up to MaxTextChars to avoid
-            // repeated buffer doubling on multi-kilobyte text files.
-            var buffer = ArrayPool<char>.Shared.Rent(16 * 1024);
-            var builder = new StringBuilder((int)Math.Clamp(file.Length, 256, MaxTextChars));
-            try
+            var (text, partial, isBinary) = ReadTextWithFallback(path, file.Length, MaxTextChars, token);
+            if (isBinary)
             {
-                while (builder.Length < MaxTextChars)
-                {
-                    token.ThrowIfCancellationRequested();
-                    int read = reader.ReadBlock(buffer, 0, Math.Min(16 * 1024, MaxTextChars - builder.Length));
-                    if (read == 0)
-                    {
-                        break;
-                    }
-                    if (buffer.AsSpan(0, read).Contains('\0'))
-                    {
-                        return Empty(ExtractionCoverage.Empty, "binary");
-                    }
-                    builder.Append(buffer, 0, read);
-                }
+                return Empty(ExtractionCoverage.Empty, "binary");
             }
-            finally
-            {
-                ArrayPool<char>.Shared.Return(buffer, clearArray: true);
-            }
-            bool partial = !reader.EndOfStream;
-            if (partial && builder.Length > 0 && char.IsHighSurrogate(builder[^1]))
-            {
-                builder.Length--;
-            }
-            return Text(builder.ToString(), "text_lines", partial, partial ? "char_limit" : "");
+            return Text(text, "text_lines", partial, partial ? "char_limit" : "");
         }
         if (isPdf)
         {
@@ -265,8 +243,9 @@ public static class ContentReader
         }
         if (isOffice)
         {
+            bool isDocx = extension.Equals(".docx", StringComparison.OrdinalIgnoreCase);
             using var zip = ZipFile.OpenRead(path);
-            var entry = zip.GetEntry(extension.Equals(".docx", StringComparison.OrdinalIgnoreCase) ? "word/document.xml" : "content.xml");
+            var entry = zip.GetEntry(isDocx ? "word/document.xml" : "content.xml");
             if (entry is null) return Empty(ExtractionCoverage.Empty, "office_entry_missing");
             if (entry.Length > 8 * 1024 * 1024) return Empty(ExtractionCoverage.Skipped, "office_entry_limit");
             using var stream = entry.Open();
@@ -274,6 +253,7 @@ public static class ContentReader
             // Stream incrementally rather than loading an XDocument DOM + 8M-char join into LOH.
             var output = new StringBuilder(Math.Min(65536, MaxTextChars));
             int paragraphDepth = 0;
+            int skipDepth = 0;
             bool hasParagraph = false;
             bool partial = false;
             void AppendBounded(ReadOnlySpan<char> span)
@@ -302,6 +282,22 @@ public static class ContentReader
                     switch (xml.NodeType)
                     {
                         case XmlNodeType.Element:
+                            if (skipDepth > 0)
+                            {
+                                if (!xml.IsEmptyElement)
+                                {
+                                    skipDepth++;
+                                }
+                                break;
+                            }
+                            if (isDocx && xml.LocalName is "instrText" or "delText")
+                            {
+                                if (!xml.IsEmptyElement)
+                                {
+                                    skipDepth = 1;
+                                }
+                                break;
+                            }
                             if (xml.LocalName is "p" or "h")
                             {
                                 if (hasParagraph)
@@ -333,12 +329,17 @@ public static class ContentReader
                         case XmlNodeType.Text:
                         case XmlNodeType.CDATA:
                         case XmlNodeType.SignificantWhitespace:
-                            if (paragraphDepth > 0)
+                            if (skipDepth == 0 && paragraphDepth > 0)
                             {
                                 AppendBounded(xml.Value.AsSpan());
                             }
                             break;
                         case XmlNodeType.EndElement:
+                            if (skipDepth > 0)
+                            {
+                                skipDepth--;
+                                break;
+                            }
                             if (xml.LocalName is "p" or "h" && paragraphDepth > 0)
                             {
                                 paragraphDepth--;
@@ -370,6 +371,205 @@ public static class ContentReader
         if ((MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path)) && optionalReader is { } mediaReader && mediaReader(path, token) is { } mediaResult)
             return mediaResult;
         return Empty(ExtractionCoverage.Unsupported, "format_unsupported"); // Names remain discoverable.
+    }
+
+    static (string Text, bool Partial, bool IsBinary) ReadTextWithFallback(string path, long fileLength, int maxChars, CancellationToken token)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Span<byte> bom = stackalloc byte[4];
+        int bomRead = stream.Read(bom);
+        stream.Position = 0;
+        bool hasBom = (bomRead >= 3 && bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF)
+            || (bomRead >= 2 && ((bom[0] == 0xFF && bom[1] == 0xFE) || (bom[0] == 0xFE && bom[1] == 0xFF)))
+            || (bomRead >= 4 && bom[0] == 0x00 && bom[1] == 0x00 && bom[2] == 0xFE && bom[3] == 0xFF);
+
+        try
+        {
+            var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: !hasBom);
+            return ReadStreamBounded(stream, utf8, detectBom: true, fileLength, maxChars, token);
+        }
+        catch (DecoderFallbackException) when (!hasBom)
+        {
+            stream.Position = 0;
+            return ReadStreamBounded(stream, Windows1252, detectBom: false, fileLength, maxChars, token);
+        }
+    }
+
+    static (string Text, bool Partial, bool IsBinary) ReadStreamBounded(Stream stream, Encoding encoding, bool detectBom, long fileLength, int maxChars, CancellationToken token)
+    {
+        using var reader = new StreamReader(stream, encoding, detectBom, bufferSize: 16 * 1024, leaveOpen: true);
+        var buffer = ArrayPool<char>.Shared.Rent(16 * 1024);
+        var builder = new StringBuilder((int)Math.Clamp(fileLength, 256, Math.Min(maxChars, 1024 * 1024)));
+        try
+        {
+            while (builder.Length < maxChars)
+            {
+                token.ThrowIfCancellationRequested();
+                int read = reader.ReadBlock(buffer, 0, Math.Min(16 * 1024, maxChars - builder.Length));
+                if (read == 0)
+                {
+                    break;
+                }
+                if (buffer.AsSpan(0, read).Contains('\0'))
+                {
+                    return ("", false, true);
+                }
+                builder.Append(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer, clearArray: true);
+        }
+        bool partial = !reader.EndOfStream;
+        if (partial && builder.Length > 0 && char.IsHighSurrogate(builder[^1]))
+        {
+            builder.Length--;
+        }
+        return (builder.ToString(), partial, false);
+    }
+
+    static (string Text, bool Partial) ExtractNotebookText(string json, int maxChars, CancellationToken token)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return TruncateText(json, maxChars);
+            }
+            var output = new StringBuilder(Math.Min(65536, maxChars));
+            bool partial = false;
+            void AppendCells(JsonElement cells)
+            {
+                if (cells.ValueKind != JsonValueKind.Array)
+                {
+                    return;
+                }
+                foreach (var cell in cells.EnumerateArray())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (partial)
+                    {
+                        break;
+                    }
+                    if (cell.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+                    string? cellType = cell.TryGetProperty("cell_type", out var typeProp) && typeProp.ValueKind == JsonValueKind.String
+                        ? typeProp.GetString()
+                        : null;
+                    if (cellType is not ("markdown" or "code"))
+                    {
+                        continue;
+                    }
+                    if (!cell.TryGetProperty("source", out var sourceProp))
+                    {
+                        continue;
+                    }
+                    int cellStart = output.Length;
+                    if (output.Length > 0 && output[^1] != '\n')
+                    {
+                        if (output.Length >= maxChars)
+                        {
+                            partial = true;
+                            break;
+                        }
+                        output.Append('\n');
+                    }
+                    bool hadCellText = false;
+                    void AppendSourceSpan(ReadOnlySpan<char> span)
+                    {
+                        if (span.Length == 0 || partial)
+                        {
+                            return;
+                        }
+                        hadCellText = true;
+                        int remaining = maxChars - output.Length;
+                        if (remaining <= 0)
+                        {
+                            partial = true;
+                            return;
+                        }
+                        if (span.Length > remaining)
+                        {
+                            output.Append(span[..remaining]);
+                            partial = true;
+                        }
+                        else
+                        {
+                            output.Append(span);
+                        }
+                    }
+                    if (sourceProp.ValueKind == JsonValueKind.String)
+                    {
+                        AppendSourceSpan(sourceProp.GetString().AsSpan());
+                    }
+                    else if (sourceProp.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var line in sourceProp.EnumerateArray())
+                        {
+                            token.ThrowIfCancellationRequested();
+                            if (line.ValueKind == JsonValueKind.String)
+                            {
+                                AppendSourceSpan(line.GetString().AsSpan());
+                                if (partial)
+                                {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (!hadCellText && output.Length > cellStart)
+                    {
+                        output.Length = cellStart;
+                    }
+                }
+            }
+            if (doc.RootElement.TryGetProperty("cells", out var rootCells))
+            {
+                AppendCells(rootCells);
+            }
+            else if (doc.RootElement.TryGetProperty("worksheets", out var worksheets) && worksheets.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var ws in worksheets.EnumerateArray())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (ws.ValueKind == JsonValueKind.Object && ws.TryGetProperty("cells", out var wsCells))
+                    {
+                        AppendCells(wsCells);
+                    }
+                    if (partial)
+                    {
+                        break;
+                    }
+                }
+            }
+            if (partial && output.Length > 0 && char.IsHighSurrogate(output[^1]))
+            {
+                output.Length--;
+            }
+            return (output.ToString(), partial);
+        }
+        catch (JsonException)
+        {
+            return TruncateText(json, maxChars);
+        }
+
+        static (string Text, bool Partial) TruncateText(string text, int limit)
+        {
+            if (text.Length <= limit)
+            {
+                return (text, false);
+            }
+            int len = limit;
+            if (len > 0 && char.IsHighSurrogate(text[len - 1]))
+            {
+                len--;
+            }
+            return (text[..len], true);
+        }
     }
 }
 

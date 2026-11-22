@@ -29,14 +29,60 @@ try
     SemanticDocumentProcessor Processor(SemanticJobStore jobs)=>new(source,vectors,jobs,cache,profile,256);
 
     var strictUtf8=new System.Text.UTF8Encoding(false,true);
-    foreach(int boundary in new[]{2649,2999})
+    foreach(int boundary in new[]{1343,1599})
     {
         string unicode=new string('a',boundary)+"😀"+new string('b',4000);
         var parts=SemanticMath.Chunks(unicode);
-        Check(parts.All(p=>strictUtf8.GetByteCount(p)>0)&&parts[0].Length<=3000,"valid surrogate pairs survive chunk edge and overlap boundary "+boundary);
+        Check(parts.All(p=>strictUtf8.GetByteCount(p)>0)&&parts[0].Length<=1600,"valid surrogate pairs survive chunk edge and overlap boundary "+boundary);
     }
     Check(SemanticMath.Chunks("😀a",1,0).SequenceEqual(new[]{"😀","a"}),"one-unit chunk configuration still advances over a surrogate pair");
-    Check(SemanticMath.Chunks(new string('a',5000)).SequenceEqual(new[]{new string('a',3000),new string('a',2350)}),"ASCII chunk boundaries and model input remain unchanged");
+    Check(SemanticMath.Chunks(new string('a',5000)).Select(c=>c.Length).SequenceEqual(new[]{1600,1600,1600,968}),"compact ASCII chunk boundaries and overlap remain bounded");
+    string prose=string.Join(" ",Enumerable.Range(0,220).Select(i=>$"palabra{i:D3}"));
+    var proseChunks=SemanticMath.Chunks(prose);
+    Check(proseChunks.Count>=2&&proseChunks.All(c=>c.Length<=1600)&&!proseChunks[0].EndsWith("palabra",StringComparison.Ordinal),"boundary-aware chunking snaps to word boundaries");
+    string denseJson="{"+string.Join(",",Enumerable.Range(0,500).Select(i=>$"\"k{i:D3}\":\"v{i:D3}\""))+"}";
+    var jsonChunks=SemanticMath.Chunks(denseJson);
+    Check(jsonChunks.Count>=4&&jsonChunks.All(c=>c.Length<=1600&&strictUtf8.GetByteCount(c)<=3600),"dense JSON respects compact char and UTF-8 token-safety limits");
+    string cjkDense=new string('中',2000);
+    var cjkChunks=SemanticMath.Chunks(cjkDense);
+    Check(cjkChunks.Count>=2&&cjkChunks.All(c=>strictUtf8.GetByteCount(c)<=3600),"dense multi-byte text stays bounded under 4088 tokens");
+
+    string xamlPath=Path.Combine(library,"MainWindow.xaml");
+    File.WriteAllText(xamlPath,"<Window Title=\"ScoutXAML\"><TextBlock Text=\"Hola\" /></Window>");
+    Check(ContentReader.ReadDetailed(xamlPath).Text.Contains("ScoutXAML",StringComparison.Ordinal),"ContentReader extracts .xaml as text");
+
+    string ipynbPath=Path.Combine(library,"notebook.ipynb");
+    string bigBase64=new string('A',600_000);
+    File.WriteAllText(ipynbPath,$$$"""
+    {"cells":[{"cell_type":"markdown","metadata":{"collapsed":true},"attachments":{"x":{"image/png":"{{{bigBase64}}}"}},"source":["# Titulo\n","Notas de celda"]},{"cell_type":"code","execution_count":1,"metadata":{},"outputs":[{"output_type":"display_data","data":{"image/png":"{{{bigBase64}}}"}}],"source":["import math\n","print(math.pi)"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}
+    """);
+    var ipynbRead=ContentReader.ReadDetailed(ipynbPath);
+    Check(ipynbRead.Coverage==ExtractionCoverage.Complete&&ipynbRead.Text.Contains("# Titulo",StringComparison.Ordinal)&&ipynbRead.Text.Contains("print(math.pi)",StringComparison.Ordinal)&&!ipynbRead.Text.Contains("AAAA",StringComparison.Ordinal),"ContentReader strips .ipynb base64 blobs and noisy metadata while keeping code/markdown cells");
+
+    string win1252Path=Path.Combine(library,"legacy-1252.txt");
+    System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+    File.WriteAllBytes(win1252Path,System.Text.Encoding.GetEncoding(1252).GetBytes("café € España"));
+    Check(ContentReader.ReadDetailed(win1252Path).Text=="café € España","ContentReader falls back to Windows-1252 on BOMless invalid UTF-8");
+
+    string docxPath=Path.Combine(library,"fields-and-deletions.docx");
+    using(var docxZip=System.IO.Compression.ZipFile.Open(docxPath,System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var docEntry=docxZip.CreateEntry("word/document.xml");
+        using var sw=new StreamWriter(docEntry.Open(),System.Text.Encoding.UTF8);
+        sw.Write("""<?xml version="1.0" encoding="utf-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Texto </w:t></w:r><w:r><w:instrText>HYPERLINK "http://noise.invalid"</w:instrText></w:r><w:del><w:r><w:delText>borrado</w:delText></w:r></w:del><w:r><w:t>vigente</w:t></w:r></w:p></w:body></w:document>""");
+    }
+    var docxText=ContentReader.ReadDetailed(docxPath).Text;
+    Check(docxText=="Texto vigente","ContentReader skips Word instrText and delText nodes in .docx");
+
+    var codeDoc=await Document("Sample.cs","namespace A {\npublic class B {\n"+string.Concat(Enumerable.Range(0,80).Select(i=>$"public void M{i}() {{ int x = {i}; }}\n"))+"}\n}\n");
+    Check(vectors.InputTitle(codeDoc,"model|ipc-b11671-v2")=="Sample.cs"&&vectors.InputTitle(codeDoc,"model|ipc-b11671-v1")=="document","InputTitle uses doc.Title for v2 while retaining legacy v1 compatibility");
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        inputs.Clear();
+        var codeProcessor=new SemanticDocumentProcessor(source,vectors,jobs,cache,"model|ipc-b11671-v2",256);
+        var codeRes=await codeProcessor.ProcessAsync(codeDoc,source.DocumentBodySnapshot(codeDoc),new(),Host(),default);
+        Check(codeRes.State==SemanticDocumentState.Committed&&inputs.Count>=2&&inputs[0].StartsWith("title: Sample.cs | text: ",StringComparison.Ordinal)&&inputs[1].Contains("// context:",StringComparison.Ordinal),"CodeEvidence.Chunks and doc.Title InputTitle run end-to-end regardless of |ipc-b11671-v1");
+    }
     Check(SemanticInputPlan.ForText("ab",new[]{"c"}).InputDigest!=SemanticInputPlan.ForText("a",new[]{"bc"}).InputDigest,"input plan hash uses length framing rather than ambiguous concatenation");
 
     var small=await Document("short.txt","documento corto para comprobar publicación durable");

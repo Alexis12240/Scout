@@ -60,7 +60,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         // Admission budgets describe bounded payloads, not resident model memory or
         // total file I/O. Physical reads remain paced in the content reader.
         long bodyBytes = body is null ? 0 : SemanticResourceBudget.TextBytes(body);
-        long vectorBytes = checked((1 + bodyBytes / 5300) * dimension * sizeof(float));
+        long vectorBytes = checked((1 + bodyBytes / 2688) * dimension * sizeof(float));
         long payloadBytes = checked(bodyBytes * 2 + vectorBytes + budget.BatchBytes);
         // The dispatcher routes an execution quantum, not an isolated metadata
         // receipt. Uniform entry priorities keep a continuation comparable to a new
@@ -217,8 +217,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         }
     }
     internal static IReadOnlyList<string> SelectChunks(string path, string profile, string body) =>
-        SearchQuery.IsCode(path) && profile.Contains("|ipc-b11671-v1", StringComparison.Ordinal)
-            ? CodeEvidence.Chunks(body) : SemanticMath.Chunks(body);
+        SearchQuery.IsCode(path) ? CodeEvidence.Chunks(body) : SemanticMath.Chunks(body);
 
     IReadOnlyList<string> Chunks(IndexedDocument doc, string body) => SelectChunks(doc.Path, profile, body);
 
