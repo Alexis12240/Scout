@@ -17,6 +17,28 @@ public sealed class NtfsChangePump
     // Volume -> USN of the earliest record the previous poll could not place. A poll that
     // stops at the same record again records the gap instead of holding the cursor forever.
     readonly Dictionary<string,long> heldUnresolved=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>One poll that met records it could not place: held (cursor kept for one
+    /// more poll), a gap after the second poll, or a page the service flagged for
+    /// reconciliation. Only USNs and counts: no names or file IDs.</summary>
+    public sealed record UnresolvedSample(DateTimeOffset At,string Volume,long Usn,int Records,bool Gap,bool PageFlag);
+    readonly Queue<UnresolvedSample> unresolvedSamples=new();
+    public const int UnresolvedSampleLimit=20;
+    public IReadOnlyList<UnresolvedSample> UnresolvedSamples{get{lock(healthGate)return unresolvedSamples.ToArray();}}
+    void RecordUnresolved(string volume,long usn,int records,bool gap,bool pageFlag=false)
+    {
+        lock(healthGate)
+        {
+            unresolvedSamples.Enqueue(new(clock.GetUtcNow(),volume,usn,records,gap,pageFlag));
+            while(unresolvedSamples.Count>UnresolvedSampleLimit)unresolvedSamples.Dequeue();
+        }
+    }
+    string UnresolvedSummary()
+    {
+        var samples=UnresolvedSamples;if(samples.Count==0)return "";
+        int gaps=samples.Count(s=>s.Gap&&!s.PageFlag),flagged=samples.Count(s=>s.PageFlag),held=samples.Count(s=>!s.Gap);
+        var last=samples[^1];
+        return $"; sin ubicar (últimas {samples.Count}): {held} retenidas, {gaps} brechas tras dos lecturas, {flagged} páginas marcadas por el servicio; última {last.At.ToLocalTime():HH:mm:ss} USN {last.Usn} ({last.Records} registros)";
+    }
     readonly object healthGate=new();readonly Dictionary<string,NtfsRootHealth> health=new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyList<NtfsRootHealth> Health {get{lock(healthGate)return health.Values.ToArray();}}
     void Observe(IEnumerable<string> roots,bool healthy,string reason)
@@ -129,6 +151,11 @@ public sealed class NtfsChangePump
                 long readFrom = previous.NextUsn;
                 var carried = new List<NtfsRecord>();
                 var carriedAccounted = new HashSet<ulong>();
+                // The broker (protocol 2) carries the records it filters out and reports only
+                // the earliest held USN; it holds the cursor exactly like a carried record.
+                long? brokerHeld = null;
+                int brokerHeldCount = 0;
+                long? Hold() => carried.Count == 0 ? brokerHeld : Math.Min(carried.Min(r => (long)r.Usn), brokerHeld ?? long.MaxValue);
                 for (int pageNumber = 0; pageNumber < 8 && readFrom < state.Next && budget.Elapsed < TimeSpan.FromMilliseconds(250); pageNumber++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -302,20 +329,30 @@ public sealed class NtfsChangePump
                         carried.AddRange(unknown);
                         carried = NtfsRecordScope.Settle(carried, r => r, carriedAccounted).Unresolved;
                     }, token);
-                    long cursorAt = carried.Count == 0 ? commitNext : Math.Max(previous.NextUsn, Math.Min(commitNext, carried.Min(r => (long)r.Usn)));
+                    brokerHeld = page.Held;
+                    brokerHeldCount = page.HeldCount;
+                    long? hold = Hold();
+                    long cursorAt = hold is null ? commitNext : Math.Max(previous.NextUsn, Math.Min(commitNext, hold.Value));
                     var cursor = new NtfsCursor(source.Key, identity, cursorAt);
                     await journal.CommitNtfsAsync(previous, cursor, paths.ToArray(), gaps.ToArray(), reason: uncertain ? "usn-unresolved" : "usn-namespace-change", contentChanges: content.ToArray());
+                    if (uncertain)
+                    {
+                        // An older service (protocol 1) still reconciles at every page boundary.
+                        RecordUnresolved(source.Key, readFrom, 0, gap: true, pageFlag: true);
+                    }
                     previous = cursor;
                     readFrom = commitNext;
                     events += paths.Count;
                 }
-                if (carried.Count == 0)
+                long? earliestHeld = Hold();
+                if (earliestHeld is null)
                 {
                     heldUnresolved.Remove(source.Key);
                 }
                 else
                 {
-                    long earliest = carried.Min(r => (long)r.Usn);
+                    long earliest = earliestHeld.Value;
+                    int count = carried.Count + brokerHeldCount;
                     if (heldUnresolved.TryGetValue(source.Key, out long held) && held == earliest)
                     {
                         // A second poll from the same record could not place it either.
@@ -323,15 +360,18 @@ public sealed class NtfsChangePump
                         var advanced = new NtfsCursor(source.Key, identity, Math.Max(previous.NextUsn, readFrom));
                         await journal.CommitNtfsAsync(previous, advanced, [], selected, reason: "usn-unresolved");
                         previous = advanced;
+                        RecordUnresolved(source.Key, earliest, count, gap: true);
                     }
                     else
                     {
                         heldUnresolved[source.Key] = earliest;
+                        RecordUnresolved(source.Key, earliest, count, gap: false);
                     }
                 }
             }
             Report=$"Rust USN: {volumes} volúmenes, {events} eventos en la pasada; Win32 + watcher activos"+
-                (unavailable.Count==0?"":"; fallback con reintento: "+string.Join(", ",unavailable.Values.Select(v=>v.Reason).Distinct()));
+                (unavailable.Count==0?"":"; fallback con reintento: "+string.Join(", ",unavailable.Values.Select(v=>v.Reason).Distinct()))+
+                UnresolvedSummary();
         }
         finally
         {

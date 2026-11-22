@@ -26,13 +26,15 @@ public static class NtfsRecordScope
     /// <summary>Classifies a whole page; used where every record is resolved up front.
     /// With <paramref name="links"/>, a content change written through an out-of-root
     /// hard link is still relevant when another link of the file lies inside a root.</summary>
-    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve,Func<ulong,IReadOnlyList<string>>? links=null)
+    /// <param name="outside">Files already known to lie outside every root, accumulated by
+    /// the caller across the pages of one session; this page's placements are added.</param>
+    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve,Func<ulong,IReadOnlyList<string>>? links=null,HashSet<ulong>? outside=null)
     {
         ArgumentNullException.ThrowIfNull(records);ArgumentNullException.ThrowIfNull(roots);ArgumentNullException.ThrowIfNull(resolve);
         var cache=new Dictionary<ulong,string?>();
         string? Resolve(ulong id){if(!cache.TryGetValue(id,out var path))cache[id]=path=resolve(id);return path;}
         var result=new Placement[records.Count];
-        var outside=new HashSet<ulong>();var unknown=new List<int>();
+        outside??=new HashSet<ulong>();var unknown=new List<int>();
         for(int i=0;i<records.Count;i++)
         {
             var record=records[i];

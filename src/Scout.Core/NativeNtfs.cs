@@ -9,7 +9,11 @@ namespace Scout.Core;
 
 public sealed record NtfsJournalState(ulong Id,long First,long Next,long Lowest);
 public sealed record NtfsRecord(ulong File,ulong Parent,long Usn,uint Reason,FileAttributes Attributes,string Name);
-public sealed record NtfsPage(ulong Next,IReadOnlyList<NtfsRecord> Records,bool End=false,bool Reconcile=false);
+/// <summary>A page of journal records. <paramref name="Held"/> (protocol 2) is the USN of the
+/// earliest out-of-scope deletion or rename the broker could not place yet, carried from
+/// this or an earlier page of the same session; <paramref name="HeldCount"/> counts them.
+/// No name or file ID of such a record leaves the broker.</summary>
+public sealed record NtfsPage(ulong Next,IReadOnlyList<NtfsRecord> Records,bool End=false,bool Reconcile=false,long? Held=null,int HeldCount=0);
 
 /// <summary>Read-only Rust NTFS transport. Never creates a journal or requests elevation.</summary>
 public interface INtfsChangeSource : IDisposable

@@ -105,7 +105,7 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
             string drive=SingleDrive(roots);
             volume=openVolume(drive)??throw new IOException("volume-unavailable");
             await NtfsBrokerProtocol.WriteAsync(pipe,new NtfsReply(Key:volume.Key),openDeadline.Token);
-            var scope=new CallerScope(pipe,volume,roots);
+            var scope=new CallerScope(pipe,volume,roots,hello.Protocol>=2);
             for(int count=0;count<MaxRequestsPerSession&&!lifetime.IsCancellationRequested;count++)
             {
                 using var deadline=Deadline(lifetime,RequestTimeout);
@@ -226,8 +226,16 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
     /// (OpenFileById, GetFinalPathNameByHandle) and the scope test must never run as
     /// SYSTEM, otherwise a caller could learn names it cannot read.
     /// </summary>
-    sealed class CallerScope(NamedPipeServerStream pipe,INtfsChangeSource volume,string[] roots)
+    sealed class CallerScope(NamedPipeServerStream pipe,INtfsChangeSource volume,string[] roots,bool carry)
     {
+        // Protocol 2: a deleted folder tree is logged child-first and often spans journal
+        // pages. Its children cannot be placed until the folder's own record shows where it
+        // lived, so unplaced deletions are carried across the pages of this session and
+        // reported only as the earliest held USN. Files placed outside every root, or
+        // in-root folders the client reconciles itself, settle their children.
+        readonly HashSet<ulong> accounted=[];
+        readonly Dictionary<long,NtfsRecord> pending=[];
+
         public string? Resolve(ulong id)
         {
             string? resolved=null;
@@ -260,7 +268,8 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
                 // of forcing every root into a full reconciliation.
                 var placements=NtfsRecordScope.Classify(page.Records,roots,
                     id=>{token.ThrowIfCancellationRequested();return volume.Resolve(id);},
-                    id=>{token.ThrowIfCancellationRequested();return volume.Links(id);});
+                    id=>{token.ThrowIfCancellationRequested();return volume.Links(id);},
+                    carry?accounted:null);
                 for(int index=0;index<page.Records.Count;index++)
                 {
                     var record=page.Records[index];
@@ -268,18 +277,28 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
                     {
                         case NtfsRecordScope.Kind.Relevant:
                             kept.Add(record);
+                            // The client reconciles a deleted or renamed in-root folder by
+                            // its subtree receipts or a root gap: its children are covered.
+                            if(carry&&(record.Attributes&FileAttributes.Directory)!=0&&(record.Reason&(0x00000200|0x00001000))!=0)
+                                accounted.Add(record.File);
                             break;
                         case NtfsRecordScope.Kind.RootAncestor:
                             reconcile=true;
                             break;
                         case NtfsRecordScope.Kind.Unknown:
                             if((record.Reason&ReconcileReasons)!=0)
-                                reconcile=true;
+                            {
+                                if(carry)pending[record.Usn]=record;
+                                else reconcile=true;
+                            }
                             break;
                     }
                 }
             });
-            return page with{Records=kept,Reconcile=reconcile};
+            if(!carry||!journalRead)return page with{Records=kept,Reconcile=reconcile};
+            foreach(var settled in NtfsRecordScope.Settle(pending.Values.ToArray(),r=>r,accounted).Settled)
+                pending.Remove(settled.Usn);
+            return page with{Records=kept,Reconcile=reconcile,Held=pending.Count==0?null:pending.Keys.Min(),HeldCount=pending.Count};
         }
 
         string? ResolveImpersonated(ulong id)

@@ -47,7 +47,9 @@ static class BrokerChecks
             new(ModifiedOutside,OutsideFolder,13,0x2,FileAttributes.Normal,"other.txt"),
             ..(Unplaced?new NtfsRecord[]{new(UnplacedFile,UnplacedParent,14,0x200,FileAttributes.Normal,"lost.txt")}:[]),
         ]);
-        public NtfsPage Read(long start,ulong journal)=>Page();
+        // When set, journal reads return these pages in order (one deleted tree over two pages).
+        public Queue<NtfsPage>? Pages;
+        public NtfsPage Read(long start,ulong journal)=>Pages is {Count:>0}?Pages.Dequeue():Page();
         public NtfsPage Enumerate(ulong start,long high)
         {
             EnumerateHigh=high;
@@ -153,6 +155,33 @@ static class BrokerChecks
                 check((await Exchange(client,new("resolve",Position:InScopeFile))).Path==Path.Combine(root,"a.txt")
                     &&(await Exchange(client,new("resolve",Position:ModifiedOutside))).Path is null,"resolve answers in-scope paths only");
                 check(volume.Resolutions>=10&&volume.ResolutionsAsSelf==0,"every path resolution runs impersonating the caller, never as the service identity");
+            }
+
+            // Protocol 2: a folder deleted outside every root, logged child-first across two
+            // pages, is settled by its own later record instead of flagging the first page.
+            await using(var client=await server.ConnectAsync())
+            {
+                check((await Exchange(client,new("open-v1",[root],Protocol:2))).Key==volume.Key,"a protocol 2 client opens the same session");
+                volume.Pages=new([
+                    new(300,[new(UnplacedFile,UnplacedParent,250,0x200,FileAttributes.Normal,"lost.txt"),new(InScopeFile,ScopedFolder,251,0x2,FileAttributes.Normal,"a.txt")]),
+                    new(400,[new(UnplacedParent,OutsideFolder,350,0x200,FileAttributes.Directory,"tree")]),
+                    new(500,[new(9,10,450,0x200,FileAttributes.Normal,"orphan.txt")]),
+                ]);
+                var first=(await Exchange(client,new("read",Position:200,Journal:7))).Page!;
+                check(!first.Reconcile&&first.Held==250&&first.HeldCount==1&&first.Records.Select(r=>r.File).SequenceEqual([InScopeFile]),
+                    "an unplaced deletion is held by USN only: no reconciliation flag, and its name and IDs stay in the service");
+                var second=(await Exchange(client,new("read",Position:300,Journal:7))).Page!;
+                check(!second.Reconcile&&second.Held is null&&second.HeldCount==0&&second.Records.Count==0,
+                    "the folder's own record on the next page places it outside every root and releases the held child");
+                var orphan=(await Exchange(client,new("read",Position:400,Journal:7))).Page!;
+                check(!orphan.Reconcile&&orphan.Held==450,"a later unplaced deletion is held again for the client to decide");
+            }
+            await using(var legacy=await server.ConnectAsync())
+            {
+                await Exchange(legacy,new("open-v1",[root]));
+                volume.Pages=new([new(300,[new(UnplacedFile,UnplacedParent,250,0x200,FileAttributes.Normal,"lost.txt")])]);
+                var page=(await Exchange(legacy,new("read",Position:200,Journal:7))).Page!;
+                check(page.Reconcile&&page.Held is null,"a protocol 1 client keeps per-page reconciliation");
             }
 
             // Malformed or hostile input: each ends only its own session, with a typed error.

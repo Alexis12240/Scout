@@ -234,6 +234,32 @@ static class UsnPumpAndJournalChecks
                 "a record still unplaceable on the next poll becomes the conservative usn-unresolved gap and the cursor moves on");
         }
 
+        // 2d. Through the service (protocol 2) unplaced records never reach the client: the
+        // page carries only the earliest held USN. It holds the cursor like a carried record,
+        // becomes a gap only after a second poll, and the diagnostics sample shows both.
+        {
+            var clock = new FakeClock();
+            var source = new MockNtfsSource(root);
+            await using var journal = new ChangeJournal(Path.Combine(folder, "usn-broker-held.sqlite"));
+            await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 200), [], [root]);
+            await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+            var held = new NtfsPage(220, [], Held: 205, HeldCount: 3);
+            source.Pages[200] = held; source.Pages[205] = held;
+            source.State = new(10, 0, 220, 0);
+            var pump = new NtfsChangePump(_ => (source, "fixture"), clock);
+            await pump.PollAsync([root], journal);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && journal.ReadNtfsCursor(source.Key)!.NextUsn == 205,
+                "a USN the service still holds keeps the cursor there instead of sweeping every root");
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await pump.PollAsync([root], journal);
+            var after = await journal.SnapshotAsync();
+            var samples = pump.UnresolvedSamples;
+            check(after.Gaps.Count == 1 && after.Gaps.All(g => g.Reason == "usn-unresolved") && journal.ReadNtfsCursor(source.Key)!.NextUsn == 220
+                  && samples.Count == 2 && samples[0] is { Gap: false, Usn: 205, Records: 3 } && samples[1] is { Gap: true, Usn: 205 }
+                  && pump.Report.Contains("1 retenidas, 1 brechas", StringComparison.Ordinal),
+                "a held USN still unplaced on the next poll becomes one gap, and diagnostics show the held poll and the gap: " + pump.Report);
+        }
+
         // 3. DirectoryId high-64-bit validation.
         {
             var parseMethod = typeof(NtfsVolume).GetMethod("TryParseDirectoryId", BindingFlags.Static | BindingFlags.NonPublic)!;

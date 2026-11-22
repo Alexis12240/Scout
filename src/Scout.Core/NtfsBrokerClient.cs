@@ -80,7 +80,7 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
             pipe=new(".",name,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Impersonation);
             pipe.Connect(700);
             if(!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out uint actual)||actual!=expected)throw new UnauthorizedAccessException("NTFS service PID mismatch.");
-            var reply=Exchange(pipe,new("open-v1",roots));
+            var reply=Exchange(pipe,new("open-v1",roots,Protocol:2));
             if(reply.Key is null)throw new InvalidDataException("NTFS service missing volume identity.");
             reason="Servicio NTFS persistente";return new(pipe,reply.Key);
         }
