@@ -153,7 +153,7 @@ public sealed class MediaOcrWorker : IDisposable, IAsyncDisposable
         }
     }
 
-    static (int Status, byte[]? Response, string? Diagnostic) ExecuteRequest(Request request)
+    internal static (int Status, byte[]? Response, string? Diagnostic) ExecuteRequest(Request request)
     {
         if (request.Protocol != 1 || request.Nonce.Length != 32 || !request.Options.IsValid || !request.Options.OcrEnabled
             || !(MediaFormats.IsImage(request.Path) || Path.GetExtension(request.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))

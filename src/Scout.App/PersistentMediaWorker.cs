@@ -125,7 +125,7 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
     Process? process;
     ProcessResourceJob? job;
     Task? stderrDrain;
-    Timer? idleTimer;
+    System.Threading.Timer? idleTimer;
     long activeGeneration;
     long lastCompletedTick;
     bool disposed;
@@ -357,7 +357,7 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
         }
 
         Volatile.Write(ref lastCompletedTick, Environment.TickCount64);
-        idleTimer ??= new Timer(OnIdleTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        idleTimer ??= new System.Threading.Timer(OnIdleTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         try
         {
             idleTimer.Change(delay, Timeout.InfiniteTimeSpan);

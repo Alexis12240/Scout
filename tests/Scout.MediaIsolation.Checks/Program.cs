@@ -8,6 +8,11 @@ using Scout.Core;
 // Fake worker modes exercise supervisor rejection without external binaries or models.
 if (args.Length > 0 && args[0] == "--media-ocr-worker")
 {
+    if (args.Length == 2 && args[1] == "--server")
+    {
+        return await RunFakeOcrServerAsync();
+    }
+
     var request = JsonSerializer.Deserialize<MediaOcrWorker.Request>(File.ReadAllText(args[1]))!;
     if (request.Path.EndsWith("fail.png"))
     {
@@ -30,6 +35,54 @@ if (args.Length > 0 && args[0] == "--media-ocr-worker")
         return 0;
     }
     return MediaOcrWorker.TryRun(args)!.Value;
+
+    static async Task<int> RunFakeOcrServerAsync()
+    {
+        using var input = Console.OpenStandardInput();
+        using var output = Console.OpenStandardOutput();
+        while (true)
+        {
+            byte[]? frame = await MediaWorkerFraming.ReadFrameAsync(input, MediaOcrWorker.RequestLimit, CancellationToken.None);
+            if (frame is null)
+            {
+                return 0;
+            }
+
+            var request = JsonSerializer.Deserialize<MediaOcrWorker.Request>(frame)!;
+            byte[] envelope;
+            if (request.Path.EndsWith("fail.png"))
+            {
+                envelope = MediaWorkerFraming.EncodeErrorEnvelope(77, "synthetic-fail");
+            }
+            else if (request.Path.EndsWith("timeout.png"))
+            {
+                await Task.Delay(10000);
+                envelope = MediaWorkerFraming.EncodeErrorEnvelope(6, "timeout");
+            }
+            else if (request.Path.EndsWith("revision.png"))
+            {
+                byte[] bad = JsonSerializer.SerializeToUtf8Bytes(new MediaOcrWorker.Response(1, "wrong", request.Size, request.Stamp,
+                    new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", [])));
+                envelope = MediaWorkerFraming.EncodeReplyEnvelope(0, bad);
+            }
+            else if (request.Path.EndsWith("changed.png"))
+            {
+                File.AppendAllText(request.Path, "changed");
+                byte[] edited = JsonSerializer.SerializeToUtf8Bytes(new MediaOcrWorker.Response(1, request.Nonce, request.Size, request.Stamp,
+                    new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", [])));
+                envelope = MediaWorkerFraming.EncodeReplyEnvelope(0, edited);
+            }
+            else
+            {
+                var (status, response, diagnostic) = MediaOcrWorker.ExecuteRequest(request);
+                envelope = status == 0
+                    ? MediaWorkerFraming.EncodeReplyEnvelope(0, response!)
+                    : MediaWorkerFraming.EncodeErrorEnvelope((byte)status, diagnostic);
+            }
+
+            await MediaWorkerFraming.WriteFrameAsync(output, envelope, MediaWorkerFraming.MaxResponseBytes, CancellationToken.None);
+        }
+    }
 }
 int checks = 0;
 void Check(bool condition, string name) { if (!condition) throw new Exception(name); Console.WriteLine("PASS " + name); checks++; }

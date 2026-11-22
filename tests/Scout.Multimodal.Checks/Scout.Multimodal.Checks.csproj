@@ -2,6 +2,7 @@
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
  <ItemGroup><ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj"/>
  <Compile Include="../../src/Scout.App/NativeMediaReader.cs" Link="NativeMediaReader.cs"/>
+ <Compile Include="../../src/Scout.App/PersistentMediaWorker.cs" Link="PersistentMediaWorker.cs"/>
  <Compile Include="../../src/Scout.App/NativeMediaTools.cs" Link="NativeMediaTools.cs"/>
  <Compile Include="../../src/Scout.App/NativeAudioCrop.cs" Link="NativeAudioCrop.cs"/>
  <Compile Include="../../src/Scout.App/MediaVisualWorker.cs" Link="MediaVisualWorker.cs"/>
