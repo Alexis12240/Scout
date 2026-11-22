@@ -13,6 +13,7 @@ public partial class MainWindow
     bool catalogRefreshRequested;
     string catalogRefreshReason="pendiente";
     string changeJournalError="";
+    readonly JournalApplyFailurePolicy journalApplyFailures=new();
     ChangeSnapshot? lastChangeSnapshot;
     Task InitializeChangeJournalAsync()=>backendActivities.RunAsync(InitializeChangeJournalCore);
     async Task InitializeChangeJournalCore()
@@ -33,13 +34,17 @@ public partial class MainWindow
             var result=await Catalog.ApplyChangesAsync(settings.Roots.ToArray(),changeJournal,Volatile.Read(ref dirty)!=0,ntfsAccessLifetime.Token);
             lastChangeSnapshot=result.Changes;catalogRefreshRequested=result.Refresh.Reconcile;
             catalogRefreshReason=(result.Refresh.NativePreferred?"Prioridad MFT/USN · ":"Reconciliación/fallback · ")+result.Refresh.Reason;
-            changeJournalError="";
+            changeJournalError="";journalApplyFailures.RecordSuccess();
             if(result.Applied==0)return false;
             indexCount=await Task.Run(store.Count);QueueExtractionTurn();RequestAutomaticSemantics();if(!exiting){await RefreshIndexedResults();UpdateStatus();}return true;
         }
         catch(Exception ex)
         {
-            changeJournalError=ex.Message;Interlocked.Exchange(ref dirty,1);return false;
+            // The journal retains unconfirmed events and gaps: retry on the next tick and
+            // fall back to a whole-catalog reconciliation only when failures repeat.
+            if(ex is not OperationCanceledException)changeJournalError=ex.Message;
+            if(journalApplyFailures.RecordFailure(ex))Interlocked.Exchange(ref dirty,1);
+            return false;
         }
         finally{applyingFileChanges=false;}
     }

@@ -73,6 +73,16 @@ try
         await fixtureJournal.ConfirmAsync(pending,[fixtureRoot]);Check((await fixtureJournal.SnapshotAsync()).Events.Count==0,"complete returned root permits cursor confirmation");
     }
     await UsnPumpAndJournalChecks.RunAsync(folder, Check);
+    {
+        var policy = new JournalApplyFailurePolicy();
+        bool cancelled = policy.RecordFailure(new OperationCanceledException());
+        bool first = policy.RecordFailure(new IOException("busy")), second = policy.RecordFailure(new IOException("busy"));
+        policy.RecordSuccess();
+        bool afterSuccess = policy.RecordFailure(new IOException("busy"));
+        bool third = policy.RecordFailure(new IOException("busy")) | policy.RecordFailure(new IOException("busy"));
+        Check(!cancelled && !first && !second && !afterSuccess && third,
+            "a cancelled or transient journal apply is retried; only repeated failures force a whole-catalog reconciliation");
+    }
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}
