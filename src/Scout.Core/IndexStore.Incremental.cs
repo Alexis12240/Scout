@@ -349,6 +349,7 @@ public sealed partial class IndexStore
             finally{writer.Release();}
         }
         var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0;ExtractionCoordinator? extractor=null;
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             while(attempted<maxFiles&&(attempted==0||watch.Elapsed<budget))
@@ -358,17 +359,20 @@ public sealed partial class IndexStore
                 try{next=Next(out priority);}
                 catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
                 if(next is not {} candidate){Consume(null,false);break;}
+                if(!seen.Add(candidate.Path))break;
                 Consume(candidate.Path,priority);
                 try
                 {
                     var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);
                     if(revision is null||(!revision.Repair&&revision.BodyStamp==revision.Document.Stamp&&revision.Document.ContentVersion==revision.RequestedVersion))continue;
-                    attempted++;
                     extractor??=new ExtractionCoordinator(this,reader,capacity:Math.Clamp(maxFiles,1,32));
-                    await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
+                    var result=await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
+                    if(result.State==ExtractionCommitState.RepairFailed)ScanIssue(candidate.Path,"extracción",result.Reason);
+                    if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent))attempted++;
                 }
                 // A cancelled turn returns its fresh file to the front of the queue.
                 catch(OperationCanceledException)when(priority){QueueExtractionPriority([candidate.Path]);throw;}
+                catch(Exception ex)when(ex is not OperationCanceledException){attempted++;ScanIssue(candidate.Path,"extracción",ex.Message);}
             }
         }
         finally{if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);}
