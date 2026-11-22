@@ -112,7 +112,7 @@ public sealed partial class DurableWorkGraph
         => ReadyWork(budget, null, eligible, limit, token);
 
     internal IReadOnlyList<ScheduledWork> ReadyWork(WorkBudget budget, Func<string, int, bool, bool>? prefilter,
-        Func<ScheduledWork, bool>? eligible, int limit = 100, CancellationToken token = default)
+        Func<ScheduledWork, bool>? eligible, int limit = 100, CancellationToken token = default, string? sourcesJson = null)
     {
         Validate(budget);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
@@ -121,7 +121,7 @@ public sealed partial class DurableWorkGraph
             return [];
         using var db = Open();
         var active = ActiveReservation(db, token);
-        return Candidates(db, token, budgetFilter: budget, activeReservation: active, prefilter: prefilter)
+        return Candidates(db, token, budgetFilter: budget, activeReservation: active, prefilter: prefilter, onlySourcesJson: sourcesJson)
             .Where(work => eligible is null || eligible(work))
             .Take(limit)
             .ToArray();
@@ -134,7 +134,7 @@ public sealed partial class DurableWorkGraph
         => DispatchCandidates(budget, null, eligible, limit, token);
 
     internal IReadOnlyList<ScheduledWork> DispatchCandidates(WorkBudget budget, Func<string, int, bool, bool>? prefilter,
-        Func<ScheduledWork, bool>? eligible = null, int limit = 100, CancellationToken token = default)
+        Func<ScheduledWork, bool>? eligible = null, int limit = 100, CancellationToken token = default, string? sourcesJson = null)
     {
         Validate(budget);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
@@ -143,10 +143,26 @@ public sealed partial class DurableWorkGraph
             return [];
         using var db = Open();
         var empty = (Count: 0, Cost: new WorkCostEstimate());
-        return Candidates(db, token, budgetFilter: budget, activeReservation: empty, prefilter: prefilter)
+        return Candidates(db, token, budgetFilter: budget, activeReservation: empty, prefilter: prefilter, onlySourcesJson: sourcesJson)
             .Where(work => eligible is null || eligible(work))
             .Take(limit)
             .ToArray();
+    }
+
+    /// <summary>The dispatch-ordered candidates of one source: the same result as
+    /// filtering <see cref="DispatchCandidates(WorkBudget, Func{ScheduledWork, bool}?, int, CancellationToken)"/>
+    /// by source, without ordering the rest of the graph.</summary>
+    public IReadOnlyList<ScheduledWork> SourceCandidates(WorkBudget budget, string source, int limit = 100, CancellationToken token = default)
+    {
+        Validate(budget);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        token.ThrowIfCancellationRequested();
+        if (limit == 0)
+            return [];
+        using var db = Open();
+        var empty = (Count: 0, Cost: new WorkCostEstimate());
+        return Candidates(db, token, budgetFilter: budget, activeReservation: empty, onlySource: source).Take(limit).ToArray();
     }
 
     // Called only after a coordinator has released its claims. It rotates the
@@ -265,10 +281,20 @@ public sealed partial class DurableWorkGraph
 
     IEnumerable<ScheduledWork> Candidates(SqliteConnection db, CancellationToken token, string? id = null,
         WorkBudget? budgetFilter = null, (int Count, WorkCostEstimate Cost)? activeReservation = null,
-        Func<string, int, bool, bool>? prefilter = null)
+        Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null)
     {
         using var command = db.CreateCommand();
-        command.CommandText = """
+        // The node/source restriction is spelled as a plain equality, never "$x IS NULL OR",
+        // so SQLite seeks the primary key or work_source_state instead of evaluating and
+        // sorting every ready node in the graph. Filtering before ORDER BY keeps the same
+        // relative order among the remaining nodes.
+        // A dispatcher pass restricts the scan to its own registered sources (a JSON array),
+        // so stale plans of other profiles or passes are never evaluated or sorted.
+        // Plain predicates only: with planner statistics (DurableWorkGraph keeps them fresh)
+        // SQLite seeks the primary key or work_source_state for each of them by itself.
+        string scope = id is not null ? "n.id=$id" : onlySource is not null ? "n.source=$source"
+            : onlySourcesJson is not null ? "n.source IN (SELECT value FROM json_each($sources))" : "1";
+        command.CommandText = $"""
             SELECT n.id,n.source,n.stage,s.family,s.priority,s.queued_at,
               COALESCE(c.milliseconds,s.estimated_ms),MAX(s.memory_bytes,COALESCE(c.memory_bytes,0)),
               MAX(s.vram_bytes,COALESCE(c.vram_bytes,0)),MAX(s.read_bytes,COALESCE(c.read_bytes,0)),MAX(s.write_bytes,COALESCE(c.write_bytes,0)),
@@ -276,14 +302,16 @@ public sealed partial class DurableWorkGraph
             FROM work_node n JOIN work_schedule s ON s.node=n.id
             LEFT JOIN work_cost_sample c ON c.family=s.family LEFT JOIN work_source b ON b.source=n.source
             LEFT JOIN work_dispatch_order o ON o.source=n.source
-            WHERE ($id IS NULL OR n.id=$id)
+            WHERE {scope}
               AND n.attempts < $maxAttempts
               AND ((n.state IN ('ready','retry') AND n.retry_at<=$now) OR (n.state='running' AND n.lease_until<$now))
               AND NOT EXISTS(SELECT 1 FROM work_edge e LEFT JOIN work_node d ON d.id=e.dependency
                 WHERE e.node=n.id AND (d.state IS NULL OR d.state!='completed'))
             ORDER BY s.priority + MAX(0,($now-s.queued_at)/$aging) DESC,COALESCE(o.turn,0),s.queued_at,n.id;
             """;
-        command.Parameters.AddWithValue("$id", (object?)id ?? DBNull.Value);
+        if (id is not null) command.Parameters.AddWithValue("$id", id);
+        else if (onlySource is not null) command.Parameters.AddWithValue("$source", onlySource);
+        else if (onlySourcesJson is not null) command.Parameters.AddWithValue("$sources", onlySourcesJson);
         command.Parameters.AddWithValue("$now", Now);
         command.Parameters.AddWithValue("$aging", AgingMilliseconds);
         command.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);

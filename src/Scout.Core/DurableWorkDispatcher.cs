@@ -16,6 +16,9 @@ public sealed class DurableWorkDispatcher
     readonly object gate = new();
     readonly Dictionary<string, WorkDispatchRoute> routes = new(StringComparer.Ordinal);
     readonly HashSet<string> deferred = new(StringComparer.Ordinal);
+    // JSON array of the registered, non-deferred sources; rebuilt only when either changes.
+    string? availableJson;
+    string AvailableJson() => availableJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Keys.Where(source => !deferred.Contains(source)).ToArray());
 
     public DurableWorkDispatcher(DurableWorkGraph graph)
     {
@@ -39,6 +42,7 @@ public sealed class DurableWorkDispatcher
             if (routes.TryGetValue(source, out var previous) && previous != route)
                 throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
             routes[source] = route;
+            availableJson = null;
         }
     }
 
@@ -58,7 +62,10 @@ public sealed class DurableWorkDispatcher
             }
             token.ThrowIfCancellationRequested();
             foreach(string source in captured)routes[source]=route;
+            availableJson=null;
         }
+        // A pass registers after planning: refresh statistics so selection seeks its sources.
+        if(captured.Length>0)graph.RefreshPlannerStatistics();
     }
 
     /// <summary>Advisory selection. Concurrent dispatchers may observe the same unit;
@@ -71,9 +78,11 @@ public sealed class DurableWorkDispatcher
         {
             bool AvailableSource(string source, bool hasBinding) => hasBinding
                 && routes.ContainsKey(source) && !deferred.Contains(source);
+            string available = AvailableJson();
+            if (available == "[]") return null;
             IReadOnlyList<ScheduledWork> Read(Func<string, int, bool, bool> prefilter) => ordering
-                ? graph.DispatchCandidates(budget, prefilter, null, 1, token)
-                : graph.ReadyWork(budget, prefilter, null, 1, token);
+                ? graph.DispatchCandidates(budget, prefilter, null, 1, token, available)
+                : graph.ReadyWork(budget, prefilter, null, 1, token, available);
             var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
             if (work is not null && graph.DispatchLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
             {
@@ -99,6 +108,7 @@ public sealed class DurableWorkDispatcher
         {
             if (routes.TryGetValue(source, out var route) && deferred.Add(source))
             {
+                availableJson = null;
                 graph.RequeueSource(source);
                 graph.RecordDispatchRoute(route);
             }

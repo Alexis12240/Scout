@@ -62,6 +62,7 @@ Reject(()=>SemanticResourceBudget.ValidateBody(new string('x',500001)),"overbudg
 Reject(()=>budget.ValidateBatch(new[]{"x"},768,out _,out _),"dimension unchanged by budget policy");
 Reject(()=>new SemanticResourceBudget(100),"invalid configured budget rejected");
 await DurableSchedulerChecks.Run(Check);
+ScaleClaimChecks.Run(Check);
 DispatchChecks.Run(Check);
 AutomaticWorkChecks.Run(Check);
 await OwnerChecks.Run(Check);

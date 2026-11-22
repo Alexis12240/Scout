@@ -188,7 +188,7 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                 }
                 var plan = new ExtractionWorkPlan(graph, store, request.Revision);
                 plan.RefreshMaterialization();
-                var candidate = graph.DispatchCandidates(governor.WorkBudget, work => work.Source == plan.Source, 1, linked.Token).FirstOrDefault();
+                var candidate = graph.SourceCandidates(governor.WorkBudget, plan.Source, 1, linked.Token).FirstOrDefault();
                 if (candidate is null)
                 {
                     result = new(plan.Materialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
