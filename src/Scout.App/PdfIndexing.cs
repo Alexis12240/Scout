@@ -73,6 +73,23 @@ public partial class MainWindow
                 if(vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de texto PDF incompatible.");
                 return new(session.ActiveProfile??"",vectors[0],System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             },
+            EncodeBatchMax=16,
+            EncodeTextBatch=async(inputs,ct)=>
+            {
+                const int CoordinatorBatchLimit=8; // Matches InferenceCoordinator.TextAsync until MaximumTextBatchSize (32) lands.
+                var session=await SemanticUiAsync(()=>ReadyWorker(ct));long started=System.Diagnostics.Stopwatch.GetTimestamp();
+                var all=new List<float[]>(inputs.Count);
+                for(int offset=0;offset<inputs.Count;offset+=CoordinatorBatchLimit)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int count=Math.Min(CoordinatorBatchLimit,inputs.Count-offset);
+                    var slice=inputs.Skip(offset).Take(count).ToArray();
+                    var vectors=await session.Embed(slice,"document",ct);
+                    if(vectors.Length!=count)throw new InvalidDataException("Cantidad de vectores de texto PDF incompatible.");
+                    all.AddRange(vectors);
+                }
+                return new(session.ActiveProfile??"",all,System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            },
             Progress=activity=>SemanticUi(()=>
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;

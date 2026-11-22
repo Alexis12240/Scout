@@ -261,6 +261,97 @@ try
     }
     await Reject<InvalidDataException>(()=>Task.Run(()=>ContentReader.ReadDetailed(badXmlDocx)),"malformed Office XML translates XmlException to InvalidDataException");
 
+    // Multi-chunk batching across pdf_text + pdf_ocr up to EncodeBatchMax (16).
+    string UniqueChunks(string prefix,int chunkCount,char seedBase)
+    {
+        var sb=new StringBuilder();
+        for(int i=0;i<chunkCount;i++)
+        {
+            char c=(char)(seedBase+(i%26));
+            sb.Append($"{prefix}-{i:D2}-").Append(new string(c,2700)).Append('\n');
+        }
+        return sb.ToString();
+    }
+    var batched=Make("batched-chunks",total:1,ocr:true);
+    string batchedNative=UniqueChunks("native",18,'a');
+    string batchedOcrText=UniqueChunks("scanned",4,'g');
+    int expectedNativeChunks=SemanticMath.Chunks(batchedNative).Count;
+    int expectedOcrChunks=SemanticMath.Chunks(batchedOcrText).Count;
+    batched.NativeText=_=>batchedNative;
+    batched.OnOcr=page=>Ocr(batchedOcrText,page);
+    var batchSizes=new List<int>();
+    batched.OnText=(_,_)=>throw new Exception("single-chunk EncodeText must not be called when EncodeTextBatch is supplied");
+    batched.OnTextBatch=(inputs,_)=>
+    {
+        batchSizes.Add(inputs.Count);
+        return Task.FromResult(new PdfEncodedTextBatch(batched.TextProfile,inputs.Select(_=>Vector()).ToArray(),1));
+    };
+    var batchedResult=await batched.Run([1]);
+    int totalUniqueBatched=expectedNativeChunks+expectedOcrChunks;
+    Check(batchedResult.Complete&&totalUniqueBatched>16&&batchSizes.SequenceEqual([16,totalUniqueBatched-16])&&batched.EncodedTextBatches==2,
+        "multi-chunk PDF page batches pdf_text and pdf_ocr into multi-text calls capped at EncodeBatchMax");
+    Check(batched.Sidecar.State().Units==1+totalUniqueBatched,
+        "batched PDF page publishes visual, all pdf_text chunks and all pdf_ocr chunks");
+
+    // Deduplication and media_cache reuse inside EncodeTextBatch.
+    var dedupBatch=Make("batched-dedup",total:1);
+    dedupBatch.NativeText=_=>new string('x',12000);
+    var dedupBatchSizes=new List<int>();
+    dedupBatch.OnTextBatch=(inputs,_)=>
+    {
+        dedupBatchSizes.Add(inputs.Count);
+        return Task.FromResult(new PdfEncodedTextBatch(dedupBatch.TextProfile,inputs.Select(_=>Vector()).ToArray(),1));
+    };
+    await dedupBatch.Run([1]);
+    Check(dedupBatchBatchSizesOk(dedupBatchSizes)&&dedupBatch.Sidecar.State().Units==6,
+        "EncodeTextBatch deduplicates repeated identical chunks within a page before calling backend");
+    static bool dedupBatchBatchSizesOk(List<int> sizes)=>sizes.Count==1&&sizes[0]==2;
+
+    // Mid-batch cancellation preserves prior page checkpoint and caches completed sub-batch without publishing partial page.
+    var cancelBatch=Make("batched-cancel",total:2);
+    cancelBatch.EncodeBatchMax=4;
+    cancelBatch.NativeText=p=>p==1?"page one":UniqueChunks("native",7,'m');
+    using(var cts=new CancellationTokenSource())
+    {
+        int page2Batches=0;
+        cancelBatch.OnTextBatch=(inputs,ct)=>
+        {
+            if(inputs[0].Contains("native-00-"))page2Batches++;
+            else if(page2Batches>0){cts.Cancel();ct.ThrowIfCancellationRequested();}
+            return Task.FromResult(new PdfEncodedTextBatch(cancelBatch.TextProfile,inputs.Select(_=>Vector()).ToArray(),1));
+        };
+        await Reject<OperationCanceledException>(()=>cancelBatch.Run([1,2],token:cts.Token),
+            "cancellation on second EncodeTextBatch sub-batch stops page publication");
+    }
+    Check(cancelBatch.Sidecar.PdfProgress(cancelBatch.Document,cancelBatch.Profile,PdfMediaProcessor.Contract(cancelBatch.Options)).Completed==1,
+        "mid-batch cancellation preserves prior committed page without publishing incomplete page");
+    var resumedBatchSizes=new List<int>();
+    cancelBatch.OnTextBatch=(inputs,_)=>
+    {
+        resumedBatchSizes.Add(inputs.Count);
+        return Task.FromResult(new PdfEncodedTextBatch(cancelBatch.TextProfile,inputs.Select(_=>Vector()).ToArray(),1));
+    };
+    var resumedBatch=await cancelBatch.Run([2]);
+    Check(resumedBatch.Complete&&resumedBatchSizes.Count==1&&resumedBatchSizes[0]<SemanticMath.Chunks(cancelBatch.NativeText(2)).Count,
+        "resuming after mid-batch cancellation reuses already cached sub-batch vectors");
+
+    // Batch validation & lease fence guards.
+    var badBatchProfile=Make("batched-wrong-profile",total:1);
+    badBatchProfile.NativeText=_=>UniqueChunks("native",3,'p');
+    badBatchProfile.OnTextBatch=(inputs,_)=>Task.FromResult(new PdfEncodedTextBatch("wrong",inputs.Select(_=>Vector()).ToArray(),1));
+    await Reject<InvalidDataException>(()=>badBatchProfile.Run([1]),"mismatched profile in EncodeTextBatch is rejected before caching");
+    Check(badBatchProfile.Sidecar.State().Units==0,"rejected EncodeTextBatch leaves no published units");
+
+    var badBatchVec=Make("batched-nan-vector",total:1);
+    badBatchVec.NativeText=_=>UniqueChunks("native",3,'q');
+    badBatchVec.OnTextBatch=(inputs,_)=>Task.FromResult(new PdfEncodedTextBatch(badBatchVec.TextProfile,[Vector(),Enumerable.Repeat(float.NaN,256).ToArray(),Vector()],1));
+    await Reject<InvalidDataException>(()=>badBatchVec.Run([1]),"invalid vector inside EncodeTextBatch is rejected atomically before caching");
+
+    var fenceBatch=Make("batched-fence",total:1);
+    fenceBatch.NativeText=_=>UniqueChunks("native",3,'r');
+    fenceBatch.OnTextBatch=(inputs,_)=>{jobs.Yield(fenceBatch.Lease!);return Task.FromResult(new PdfEncodedTextBatch(fenceBatch.TextProfile,inputs.Select(_=>Vector()).ToArray(),1));};
+    await Reject<InvalidOperationException>(()=>fenceBatch.Run([1]),"lost lease during EncodeTextBatch prevents cache writes");
+
     Console.WriteLine($"{checks} PDF processor checks passed; native readers/OCR/model remain excluded from portable acceptance.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(root,true);}
@@ -281,12 +372,14 @@ sealed class Fixture
     public IndexedDocument Document {get;set;}
     public string Profile="media-profile",TextProfile="text-profile",Database;
     public MediaOptions Options=new();public MultimodalStore Sidecar;public PdfPageTextStore Pages;
-    public bool Current=true,ReadDisposed,SkipTextCommit;public int EncodedVisual,EncodedText,OcrCalls;
+    public bool Current=true,ReadDisposed,SkipTextCommit;public int EncodedVisual,EncodedText,EncodedTextBatches,OcrCalls;
+    public int EncodeBatchMax=16;
     public SemanticJobLease? Lease;public Action<int>? AfterPage;
     public Func<int,bool> NeedsOcr=_=>false;public Func<int,string> NativeText=_=>"native";
     public Func<int,ContentExtraction>? OnOcr;
     public Func<PdfVisualPage,CancellationToken,Task<PdfEncodedVector>>? OnVisual;
     public Func<string,CancellationToken,Task<PdfEncodedVector>>? OnText;
+    public Func<IReadOnlyList<string>,CancellationToken,Task<PdfEncodedTextBatch>>? OnTextBatch;
     public Fixture(string root,string name,int total,SemanticJobStore jobs,bool ocr)
     {
         this.jobs=jobs;this.total=total;string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);
@@ -312,6 +405,8 @@ sealed class Fixture
             {EncodedVisual++;if(OnVisual is not null)return OnVisual(page,ct);var v=new float[256];v[0]=1;return Task.FromResult(new PdfEncodedVector(Profile,v,1));},
             EncodeText=(input,ct)=>
             {EncodedText++;if(OnText is not null)return OnText(input,ct);var v=new float[256];v[0]=1;return Task.FromResult(new PdfEncodedVector(TextProfile,v,1));},
+            EncodeBatchMax=EncodeBatchMax,
+            EncodeTextBatch=OnTextBatch is null?null:(inputs,ct)=>{EncodedTextBatches++;return OnTextBatch(inputs,ct);},
             Ocr=(page,_,_,_)=>{OcrCalls++;return Task.FromResult(OnOcr!(page));},
             Progress=activity=>{if(activity.Stage=="published")AfterPage?.Invoke(activity.Page);}
         },token);}

@@ -6,6 +6,7 @@ namespace Scout.Core;
 
 public sealed record PdfVisualPage(int Page,byte[] Bytes);
 public sealed record PdfEncodedVector(string Profile,float[] Vector,double Milliseconds);
+public sealed record PdfEncodedTextBatch(string Profile,IReadOnlyList<float[]> Vectors,double Milliseconds);
 public sealed record PdfMediaActivity(int Page,int Total,string Stage,int Encoded=0,int Reused=0,double Milliseconds=0);
 public sealed record PdfMediaResult(bool Complete,int Completed,int Total);
 
@@ -15,6 +16,8 @@ public sealed class PdfMediaExecution
     public required Func<int,int,int,CancellationToken,IAsyncEnumerable<PdfVisualPage>> Read {get;init;}
     public required Func<PdfVisualPage,CancellationToken,Task<PdfEncodedVector>> EncodeVisual {get;init;}
     public required Func<string,CancellationToken,Task<PdfEncodedVector>> EncodeText {get;init;}
+    public Func<IReadOnlyList<string>,CancellationToken,Task<PdfEncodedTextBatch>>? EncodeTextBatch {get;init;}
+    public int EncodeBatchMax {get;init;}=16;
     public required Func<int,byte[],MediaOptions,CancellationToken,Task<ContentExtraction>> Ocr {get;init;}
     public required Func<CancellationToken,Action,Task> Wait {get;init;}
     public required Func<CancellationToken,Task> CheckBudget {get;init;}
@@ -33,6 +36,8 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
         SemanticJobLease lease,PdfMediaExecution host,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();ArgumentException.ThrowIfNullOrWhiteSpace(textProfile);ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        if(host.EncodeBatchMax<1)throw new ArgumentOutOfRangeException(nameof(host.EncodeBatchMax));
+        int encodeBatchMax=Math.Min(host.EncodeBatchMax,64);
         var captured=JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(options))!;
         if(!captured.IsValid)throw new InvalidDataException("Opciones PDF inválidas.");
         bool Current()=>current(doc);
@@ -105,6 +110,11 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                 if(ocr.Coverage is not (ExtractionCoverage.Complete or ExtractionCoverage.Empty))
                     pendingReason=ocr.Coverage+": "+ocr.Reason;
             }
+            // Audit (P21/P22): pdf_text units in MultimodalStore carry per-page MediaEvidence for
+            // page-level PDF navigation and extend past ContentReader's document cap, whereas
+            // SemanticStore only holds page-less document chunks. Keep pdf_text published under
+            // the existing contract and batch pdf_text + pdf_ocr inference calls up to encodeBatchMax.
+            var pendingChunks=new List<(string Channel,string Key,string Input,MediaRegion? Region)>();
             foreach(var channel in new[]{(Text:pageText.Text,Name:"pdf_text"),(Text:ocr?.Text??"",Name:"pdf_ocr")})
             {
                 int chunkOffset=0;
@@ -112,15 +122,82 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                 {
                     int currentOffset=chunkOffset;
                     chunkOffset=NextChunkOffset(channel.Text,chunkOffset);
-                    if(string.IsNullOrWhiteSpace(chunk))continue;await Wait();
-                    if(units.Count>=4096)throw new InvalidDataException("La página supera el presupuesto de vectores.");
+                    if(string.IsNullOrWhiteSpace(chunk))continue;
+                    if(units.Count+pendingChunks.Count>=4096)throw new InvalidDataException("La página supera el presupuesto de vectores.");
                     string input="title: "+doc.Title+" | text: "+chunk;
                     string textKey="pdf-text:"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(textProfile+"\n"+input)));
-                    var cached=await Task.Run(()=>sidecar.CachedPublished(textKey,profile,doc),token);
-                    var vector=await Vector(textKey,cached,textProfile,()=>host.EncodeText(input,token),channel.Name);
                     var region=channel.Name=="pdf_ocr"?RegionForChunk(ocr,currentOffset,chunk.Length):null;
-                    units.Add(new(textKey,channel.Name,page.Page,null,null,vector,region));
+                    pendingChunks.Add((channel.Name,textKey,input,region));
                 }
+            }
+            if(pendingChunks.Count>0)
+            {
+                var pageVectors=new Dictionary<string,float[]>(StringComparer.Ordinal);
+                var queuedKeys=new HashSet<string>(StringComparer.Ordinal);
+                var uncached=new List<(string Key,string Input,string Channel)>();
+                var duplicateHits=new List<string>();
+                foreach(var chunk in pendingChunks)
+                {
+                    await Wait();
+                    if(pageVectors.ContainsKey(chunk.Key)||queuedKeys.Contains(chunk.Key))
+                    {
+                        duplicateHits.Add(chunk.Channel);
+                        continue;
+                    }
+                    var cached=await Task.Run(()=>sidecar.CachedPublished(chunk.Key,profile,doc),token);
+                    Check();
+                    if(cached is not null)
+                    {
+                        pageVectors[chunk.Key]=cached;
+                        host.Progress?.Invoke(new(page.Page,total,chunk.Channel,Reused:1));
+                    }
+                    else
+                    {
+                        queuedKeys.Add(chunk.Key);
+                        uncached.Add((chunk.Key,chunk.Input,chunk.Channel));
+                    }
+                }
+                if(uncached.Count>0)
+                {
+                    if(host.EncodeTextBatch is not null)
+                    {
+                        for(int offset=0;offset<uncached.Count;offset+=encodeBatchMax)
+                        {
+                            int count=Math.Min(encodeBatchMax,uncached.Count-offset);
+                            var batchSlice=uncached.GetRange(offset,count);
+                            await Wait();
+                            await host.CheckBudget(token);Check();
+                            var batchResult=await host.EncodeTextBatch(batchSlice.Select(x=>x.Input).ToArray(),token);
+                            await host.CheckBudget(token);Check();
+                            if(batchResult.Profile!=textProfile||!double.IsFinite(batchResult.Milliseconds)||batchResult.Milliseconds<0
+                                ||batchResult.Vectors is null||batchResult.Vectors.Count!=batchSlice.Count)
+                                throw new InvalidDataException("Perfil o métricas PDF incompatibles.");
+                            var normalized=new float[batchSlice.Count][];
+                            for(int i=0;i<batchSlice.Count;i++)
+                            {
+                                try{normalized[i]=SemanticMath.Normalize(batchResult.Vectors[i],SemanticModelContract.Dimension);}
+                                catch(ArgumentException error){throw new InvalidDataException("Vector PDF inválido.",error);}
+                            }
+                            await Task.Run(()=>jobs.Checkpoint(lease,progress.Completed,Current,()=>
+                            {
+                                for(int i=0;i<batchSlice.Count;i++)sidecar.Cache(batchSlice[i].Key,profile,normalized[i]);
+                            }),token);
+                            for(int i=0;i<batchSlice.Count;i++)pageVectors[batchSlice[i].Key]=normalized[i];
+                            host.Progress?.Invoke(new(page.Page,total,batchSlice[0].Channel,Encoded:batchSlice.Count,Milliseconds:batchResult.Milliseconds));
+                        }
+                    }
+                    else
+                    {
+                        foreach(var item in uncached)
+                        {
+                            await Wait();
+                            var vector=await Vector(item.Key,null,textProfile,()=>host.EncodeText(item.Input,token),item.Channel);
+                            pageVectors[item.Key]=vector;
+                        }
+                    }
+                }
+                foreach(string channel in duplicateHits)host.Progress?.Invoke(new(page.Page,total,channel,Reused:1));
+                foreach(var chunk in pendingChunks)units.Add(new(chunk.Key,chunk.Channel,page.Page,null,null,pageVectors[chunk.Key],chunk.Region));
             }
             Check();int frontier=revisit?progress.Completed:page.Page;
             var state=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,
