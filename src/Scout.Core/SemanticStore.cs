@@ -259,7 +259,7 @@ public sealed partial class SemanticStore
         try
         {
             db.Open();
-            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();}
+            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();SqlitePlannerStatistics.RefreshDue(db);}
             return db;
         }
         catch{db.Dispose();throw;}

@@ -94,7 +94,7 @@ public sealed partial class IndexStore
         using var db=Open();
         MigrateSchema(db);
     }
-    SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); return db; }
+    SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); SqlitePlannerStatistics.RefreshDue(db); return db; }
     public IReadOnlyList<CatalogEntry> CatalogEntries()
     {
         using var db=Open();using var c=db.CreateCommand();

@@ -65,6 +65,7 @@ await DurableSchedulerChecks.Run(Check);
 ScaleClaimChecks.Run(Check);
 DispatchChecks.Run(Check);
 await InferenceLaneChecks.Run(Check);
+await PlannerStatisticsChecks.Run(Check);
 AutomaticWorkChecks.Run(Check);
 await OwnerChecks.Run(Check);
 await PassChecks.Run(Check);

@@ -57,6 +57,7 @@ public sealed partial class SemanticJobStore : IDisposable
         {
             db.Open();
             Exec(db, "PRAGMA synchronous=NORMAL;");
+            SqlitePlannerStatistics.RefreshDue(db);
             return db;
         }
         catch

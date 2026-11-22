@@ -55,6 +55,7 @@ public sealed partial class QueryAffinityStore
             using var pragma = db.CreateCommand();
             pragma.CommandText = "PRAGMA synchronous=NORMAL;";
             pragma.ExecuteNonQuery();
+            SqlitePlannerStatistics.RefreshDue(db);
             return db;
         }
         catch

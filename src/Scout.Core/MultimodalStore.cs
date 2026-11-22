@@ -26,7 +26,7 @@ public sealed partial class MultimodalStore
           CREATE TABLE IF NOT EXISTS media_cache(key TEXT,profile TEXT,vector BLOB NOT NULL,PRIMARY KEY(key,profile));
           """;c.ExecuteNonQuery();InitializeContinuations(db);InitializePdfOcrPending(db);DerivedSourceProof.Initialize(db);
     }
-    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
+    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();SqlitePlannerStatistics.RefreshDue(db);return db;}
     public (long Documents,long Units,long Partial,long Empty) State()
     {
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*),(SELECT count(*) FROM media_units),coalesce(sum(coverage='partial'),0),coalesce(sum(coverage='empty'),0) FROM media_documents";

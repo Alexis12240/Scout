@@ -35,6 +35,7 @@ public sealed class ResumableFileHashStore
         using var c=db.CreateCommand();
         c.CommandText="PRAGMA synchronous=NORMAL;";
         c.ExecuteNonQuery();
+        SqlitePlannerStatistics.RefreshDue(db);
         return db;
     }
     public PendingFileHash? NextPending()
