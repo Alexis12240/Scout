@@ -51,11 +51,21 @@ public partial class MainWindow
         var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(engine,AppContext.BaseDirectory);
         return NativeMediaTools.Load(paths.ModelPath);
     }
-    static string CompatibleMediaTextProfile(string profile)=>profile.Contains("|ipc-b11671-v1",StringComparison.Ordinal)?profile[..profile.IndexOf("|ipc-b11671-v1",StringComparison.Ordinal)]:profile;
+    static string CompatibleMediaTextProfile(string profile)
+    {
+        int marker=profile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
+        return marker>=0?profile[..marker]:profile;
+    }
     static string NativeMediaProfile(string textProfile,MediaOptions options,NativeMediaTools tools)=>
         CompatibleMediaTextProfile(textProfile)+"|media-v1|mmproj:"+LlamaBackendOptions.PinnedProjectorSha256+"|image-tokens=70-280|marker-only|first256-l2|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe);
-    sealed class NativeMediaPass(MediaPlanningResult plan,NativeMediaTools tools,MultimodalStore sidecar,DurableWorkGraph graph)
+    NativeMediaPass? activeNativeMediaPass;
+    bool mediaShutdownHooked;
+    sealed class NativeMediaPass(MediaPlanningResult plan,NativeMediaTools tools,MultimodalStore sidecar,DurableWorkGraph graph) : IDisposable, IAsyncDisposable
     {
+        readonly object workerGate=new();
+        PersistentMediaWorkerClient? visualWorker,ocrWorker;
+        CancellationTokenRegistration cancellationRegistration;
+        bool disposed;
         internal DurableWorkGraph Graph {get;}=graph;
         internal MediaPlanDefinition Definition=>plan.Definition;
         internal string TextProfile=>plan.Definition.TextProfile;
@@ -65,6 +75,42 @@ public partial class MainWindow
         internal MultimodalStore Sidecar {get;}=sidecar;
         internal int Total=>plan.Documents;
         internal int Saved=plan.Current,Reused,Encoded,Errors;
+        internal void AttachCancellation(CancellationToken token)=>
+            cancellationRegistration=token.Register(()=>_=DisposeAsync());
+        internal PersistentMediaWorkerClient GetVisualWorker()
+        {
+            lock(workerGate)
+            {
+                ObjectDisposedException.ThrowIf(disposed,this);
+                return visualWorker??=NativeMediaReader.CreateVisualWorker(Environment.ProcessPath!);
+            }
+        }
+        internal PersistentMediaWorkerClient GetOcrWorker()
+        {
+            lock(workerGate)
+            {
+                ObjectDisposedException.ThrowIf(disposed,this);
+                var timeout=TimeSpan.FromSeconds(Math.Clamp(plan.Definition.CopyOptions().TimeoutSeconds,5,300));
+                return ocrWorker??=MediaOcrWorker.CreateClient(Environment.ProcessPath!,timeout,TimeSpan.FromSeconds(20));
+            }
+        }
+        public async ValueTask DisposeAsync()
+        {
+            PersistentMediaWorkerClient? visual,ocr;
+            CancellationTokenRegistration registration;
+            lock(workerGate)
+            {
+                if(disposed)return;
+                disposed=true;
+                visual=visualWorker;visualWorker=null;
+                ocr=ocrWorker;ocrWorker=null;
+                registration=cancellationRegistration;cancellationRegistration=default;
+            }
+            registration.Dispose();
+            if(visual is not null)await visual.DisposeAsync().ConfigureAwait(false);
+            if(ocr is not null)await ocr.DisposeAsync().ConfigureAwait(false);
+        }
+        public void Dispose()=>DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
     sealed record NativeMediaPreparation(NativeMediaPass? Pass, bool Pending);
 
@@ -72,6 +118,13 @@ public partial class MainWindow
     // unit runs; preparing the media catalog no longer executes an entire media pass.
     async Task<NativeMediaPreparation> PrepareNativeMedia(string textProfile, DurableWorkGraph graph, DurableWorkDispatcher dispatcher, MediaOptions configured,string scope,bool automatic,CancellationToken token)
     {
+        var previousPass=activeNativeMediaPass;activeNativeMediaPass=null;
+        if(previousPass is not null)await previousPass.DisposeAsync();
+        if(!mediaShutdownHooked)
+        {
+            mediaShutdownHooked=true;
+            Dispatcher.ShutdownStarted+=(_,_)=>{activeNativeMediaPass?.Dispose();activeNativeMediaPass=null;};
+        }
         if (!CurrentEngineOptions.Native || !configured.NativeMultimodalEnabled) return new(null, false);
         var engine=CurrentEngineOptions;
         var paths = await Task.Run(()=>NativeSemanticEngineAdapter.ResolveRuntimePaths(engine, AppContext.BaseDirectory),token);
@@ -89,6 +142,8 @@ public partial class MainWindow
         semanticTotal+=plan.Documents+plan.Unavailable;semanticDone+=plan.Current+plan.Unavailable;semanticDeferred+=plan.Unavailable;
         pdfEncoded=pdfReused=0;
         var pass=new NativeMediaPass(plan,tools,sidecar,graph);
+        pass.AttachCancellation(token);
+        activeNativeMediaPass=pass;
         if(nativeMediaWarningPath.Length>0&&await Task.Run(()=>IsCurrentEmptyMediaWarning(nativeMediaWarningPath),token))
         {nativeMediaWarning="";nativeMediaWarningPath="";}
         UpdateNativeMediaPass(pass);
@@ -110,7 +165,7 @@ public partial class MainWindow
             Preparing=()=>SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.PreparingMedia)+doc.Title;UpdateStatus();}),
             Run=async(kind,lease,check,ct)=>kind switch
             {
-                MediaQuantumKind.Pdf=>await IndexPdfMedia(doc,pass.TextProfile,pass.Profile,pass.Tools,pass.Options,pass.Sidecar,lease,ct,check),
+                MediaQuantumKind.Pdf=>await IndexPdfMedia(pass,doc,lease,ct,check),
                 MediaQuantumKind.Timeline=>await IndexTimedMedia(doc,pass.Profile,pass.Tools,pass.Options,pass.Sidecar,lease,ct,check),
                 _=>await IndexImageMedia(pass,doc,lease,check,ct)
             }
@@ -127,7 +182,7 @@ public partial class MainWindow
     async Task<bool> IndexImageMedia(NativeMediaPass pass,IndexedDocument doc,SemanticJobLease lease,Action checkpoint,CancellationToken token)
     {
         var options=pass.Options;var tools=pass.Tools;
-        var reader=new NativeMediaReader(options,Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf);
+        var reader=new NativeMediaReader(options,Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf,pass.GetVisualWorker());
         async IAsyncEnumerable<ImagePiece> Read([System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken ct)
         {await foreach(var piece in reader.Read(doc,ct))yield return new(piece.Bytes,piece.Channel);}
         var processor=new ImageMediaProcessor(pass.Sidecar,semanticJobs!,store.IsMediaCurrent);

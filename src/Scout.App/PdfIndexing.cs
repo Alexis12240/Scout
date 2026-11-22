@@ -42,14 +42,16 @@ public partial class MainWindow
         catch(OperationCanceledException) when(pdfTextLifetime.IsCancellationRequested||catalogConfigurationChanging){}
         catch(Exception ex){pdfTextStatus=UiText.Get(UiStrings.PDFTextPending)+ex.GetType().Name;}
     }
-    async Task<bool> IndexPdfMedia(IndexedDocument doc,string textProfile,string profile,NativeMediaTools tools,MediaOptions options,MultimodalStore sidecar,SemanticJobLease lease,CancellationToken token,Action? graphCheckpoint=null)
+    async Task<bool> IndexPdfMedia(NativeMediaPass pass,IndexedDocument doc,SemanticJobLease lease,CancellationToken token,Action? graphCheckpoint=null)
     {
+        var tools=pass.Tools;var options=pass.Options;var sidecar=pass.Sidecar;string textProfile=pass.TextProfile,profile=pass.Profile;
+        var visualWorker=pass.GetVisualWorker();var ocrWorker=pass.GetOcrWorker();
         var pages=new PdfPageTextStore(store.PdfTextPath);
         var processor=new PdfMediaProcessor(sidecar,pages,semanticJobs!,store.IsMediaCurrent);
         async IAsyncEnumerable<PdfVisualPage> Read(int first,int total,int count,[System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken ct)
         {
             var local=JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(options))!;local.MaxPages=count;
-            var reader=new NativeMediaReader(local,Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf);
+            var reader=new NativeMediaReader(local,Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf,visualWorker);
             await foreach(var piece in reader.Read(doc,ct,first,total))
                 yield return new(piece.Page??throw new InvalidDataException("Falta página del PDF."),piece.Bytes);
         }
@@ -57,7 +59,7 @@ public partial class MainWindow
         {
             Read=Read,EnsureText=(count,ct)=>ExtractPdfTextBatch(doc,count,ct),
             Wait=WaitForMediaTurn,CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),GraphCheckpoint=graphCheckpoint,
-            Ocr=(page,image,captured,ct)=>RunPdfPageOcr(doc,page,image,captured,ct),
+            Ocr=(page,image,captured,ct)=>RunPdfPageOcr(doc,page,image,captured,ct,ocrWorker),
             EncodeVisual=async(page,ct)=>
             {
                 var session=await SemanticUiAsync(()=>ReadyWorker(ct));var batch=await session.EmbedMedia(page.Bytes,NativeMediaKind.Image,ct);

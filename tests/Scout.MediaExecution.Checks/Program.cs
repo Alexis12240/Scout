@@ -1,6 +1,11 @@
 using Scout.Core;
 using Microsoft.Data.Sqlite;
 
+if (WorkerPipeChecks.TryRunSyntheticServer(args) is int syntheticExit)
+{
+    return syntheticExit;
+}
+
 int checks=0;
 void Check(bool ok,string name){if(!ok)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 async Task Reject<T>(Func<Task> action,string name) where T:Exception
@@ -74,6 +79,8 @@ try
         Check(f.Sidecar.State().Documents==0&&f.Sidecar.State().Units==0,"rolled-back image transaction retains neither metadata nor links");
     }
     await LifecycleChecks.Run(root,Check);
+    await WorkerPipeChecks.Run(root,Check);
     Console.WriteLine($"{checks} media execution checks passed; image decoder/model and native identity acceptance remain excluded.");
+    return 0;
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(root,true);}

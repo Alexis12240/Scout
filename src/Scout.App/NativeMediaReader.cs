@@ -18,6 +18,7 @@ internal sealed class NativeMediaReader
     readonly string executable;
     readonly MediaArtifact ffmpeg,ffprobe;
     readonly NativePdfTools? pdfTools;
+    readonly PersistentMediaWorkerClient? visualWorker;
     internal int TotalPages{get;private set;}
     internal int CompletedPages{get;private set;}
     internal double CompletedSeconds{get;private set;}
@@ -25,8 +26,10 @@ internal sealed class NativeMediaReader
     internal bool HasVideo{get;private set;}
     internal string Coverage{get;private set;}="partial";
     internal string Detail{get;private set;}="";
-    internal NativeMediaReader(MediaOptions options,string executable,MediaArtifact ffmpeg,MediaArtifact ffprobe,NativePdfTools? pdfTools=null)
-    {this.options=options;this.executable=executable;this.ffmpeg=ffmpeg;this.ffprobe=ffprobe;this.pdfTools=pdfTools;}
+    internal NativeMediaReader(MediaOptions options,string executable,MediaArtifact ffmpeg,MediaArtifact ffprobe,NativePdfTools? pdfTools=null,PersistentMediaWorkerClient? visualWorker=null)
+    {this.options=options;this.executable=executable;this.ffmpeg=ffmpeg;this.ffprobe=ffprobe;this.pdfTools=pdfTools;this.visualWorker=visualWorker;}
+    internal static PersistentMediaWorkerClient CreateVisualWorker(string executable,bool interactive=false)=>
+        new(executable,["--media-visual-worker","--server"],Path.GetTempPath(),(interactive?384L:768L)*1024*1024,interactive?50:20,TimeSpan.FromSeconds(90),TimeSpan.FromSeconds(20));
     internal static string Contract(MediaOptions o,MediaArtifact ffmpeg,MediaArtifact ffprobe)=>
         "decode-v1:"+Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new{o.MaxPages,o.MaxPixels,o.MaxSeconds,ffmpeg.Sha256,Probe=ffprobe.Sha256,ImageSide=1280,AudioWindow=30,AudioHop=25,FrameStep=5,FrameLimit=120}))).ToLowerInvariant();
     internal async IAsyncEnumerable<NativeMediaPiece> Read(IndexedDocument doc,[System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken token,int firstPage=0,int? knownTotal=null,double firstSeconds=0,bool continueTimeline=false)
@@ -39,7 +42,8 @@ internal sealed class NativeMediaReader
             Coverage="empty";Detail="archivo vacío (0 bytes); sin contenido que decodificar";yield break;
         }
         if(doc.Bytes>2L*1024*1024*1024)throw new IOException("Límite de entrada multimedia: 2 GiB.");
-        string temporary=Path.Combine(Path.GetTempPath(),"Scout-native-media-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temporary);
+        string? temporary=null;
+        string EnsureTemporary(){if(temporary is null){temporary=Path.Combine(Path.GetTempPath(),"Scout-native-media-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temporary);}return temporary;}
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromMinutes(10));var ct=deadline.Token;
         try
         {
@@ -48,39 +52,63 @@ internal sealed class NativeMediaReader
                 int total=knownTotal??(firstPage+1);bool normalized=false,nativePdf=false,pdfVerified=false,pageCountKnown=knownTotal.HasValue;bool pdf=Path.GetExtension(doc.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase);nativePdf=pdf&&pdfTools is not null;
                 for(int page=firstPage;page<Math.Min(total,firstPage+options.MaxPages);page++)
                 {
-                    string work=Path.Combine(temporary,page.ToString(CultureInfo.InvariantCulture));Directory.CreateDirectory(work);
-                    string request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");
-                    await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaVisualWorker.Request(doc.Path,doc.Bytes,doc.Stamp,page,options.MaxPixels)),ct);
-                    MediaVisualWorker.Reply? reply=null;
-                    if(!nativePdf)
+                    MediaVisualWorker.Reply? reply=null;byte[]? data=null;
+                    if(!nativePdf&&visualWorker is not null)
                     {
+                        try
+                        {
+                            var requestBytes=JsonSerializer.SerializeToUtf8Bytes(new MediaVisualWorker.Request(doc.Path,doc.Bytes,doc.Stamp,page,options.MaxPixels));
+                            (reply,data)=await RunUnderDecoderGateAsync(async()=>{
+                                byte[] frame=await visualWorker.RequestAsync(requestBytes,ct).ConfigureAwait(false);
+                                var(status,primary,secondary)=MediaWorkerFraming.DecodeReplyEnvelope(frame);
+                                if(status!=0)
+                                {
+                                    string diagnostic=primary.Length==0?"":System.Text.Encoding.UTF8.GetString(primary).Trim();
+                                    throw new IOException("El lector multimedia terminó con error "+status+(string.IsNullOrWhiteSpace(diagnostic)?"":" · "+diagnostic));
+                                }
+                                if(primary.Length is <2 or >4096)throw new InvalidDataException("Respuesta de render excesiva.");
+                                var parsed=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(primary)??throw new InvalidDataException("Render inválido.");
+                                if(secondary.Length is <12 or >16*1024*1024)throw new IOException("Derivado ausente o excesivo.");
+                                return(parsed,secondary);
+                            },ct).ConfigureAwait(false);
+                        }
+                        catch(Exception ex) when(pdf&&pdfTools is not null&&(ex is IOException or TimeoutException))
+                        {nativePdf=true;}
+                    }
+                    else if(!nativePdf)
+                    {
+                        string work=Path.Combine(EnsureTemporary(),page.ToString(CultureInfo.InvariantCulture));Directory.CreateDirectory(work);
+                        string request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");
+                        await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaVisualWorker.Request(doc.Path,doc.Bytes,doc.Stamp,page,options.MaxPixels)),ct);
                         try
                         {
                             await Run(executable,new[]{"--media-visual-worker",request,response},work,ct);
                             if(new FileInfo(response).Length>4096)throw new InvalidDataException("Respuesta de render excesiva.");
                             reply=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(await File.ReadAllTextAsync(response,ct))??throw new InvalidDataException("Render inválido.");
+                            string image=Path.Combine(work,"image.png");data=await Bounded(image,ct);File.Delete(image);
                         }
                         catch(Exception ex) when(pdf&&pdfTools is not null&&(ex is IOException or TimeoutException))
                         {nativePdf=true;}
                     }
                     if(nativePdf)
                     {
+                        string work=Path.Combine(EnsureTemporary(),page.ToString(CultureInfo.InvariantCulture));Directory.CreateDirectory(work);
                         if(!pdfVerified){await VerifyPdfTools(ct);pdfVerified=true;}
                         reply=await RenderPdfPage(doc.Path,page,work,pageCountKnown?total:null,ct);
+                        string image=Path.Combine(work,"image.png");data=await Bounded(image,ct);File.Delete(image);
                     }
-                    if(reply is null)throw new InvalidDataException("Falta la página visual.");pageCountKnown=true;
+                    if(reply is null||data is null)throw new InvalidDataException("Falta la página visual.");pageCountKnown=true;
                     normalized|=reply.Normalized;total=reply.Total;TotalPages=total;CompletedPages=page+1;if(total<1||reply.Width<1||reply.Height<1||(long)reply.Width*reply.Height>options.MaxPixels)throw new InvalidDataException("Dimensiones de render inválidas.");
-                    string image=Path.Combine(work,"image.png");var data=await Bounded(image,ct);
                     yield return new(data,NativeMediaKind.Image,pdf?"pdf_visual":"image_visual",pdf?page+1:null);
-                    File.Delete(image);
                     if(!pdf){Coverage=total==1?"complete":"partial";Detail=total==1?"imagen completa":"solo primer frame/página de imagen";yield break;}
                 }
                 Coverage=CompletedPages>=total&&!normalized?"complete":"partial";Detail=$"{CompletedPages}/{total} páginas visuales"+(nativePdf?" · lector PDF alternativo verificado":"")+(normalized?" · normalización temporal compatible; anotaciones e interactividad no verificadas":"");
                 yield break;
             }
+            string mediaTemp=EnsureTemporary();
             if(!await ffmpeg.VerifyAsync(ct)||!await ffprobe.VerifyAsync(ct))throw new InvalidDataException("FFmpeg/ffprobe no coinciden con sus artefactos fijados.");
             string[] prefix={"-v","error","-protocol_whitelist","file","-format_whitelist","wav,mp3,mov,matroska,webm,flac,ogg,aac,asf"};
-            string metadata=await Run(ffprobe.Path,prefix.Concat(new[]{"-show_entries","format=duration:stream=codec_type","-of","json",doc.Path}).ToArray(),temporary,ct,true);
+            string metadata=await Run(ffprobe.Path,prefix.Concat(new[]{"-show_entries","format=duration:stream=codec_type","-of","json",doc.Path}).ToArray(),mediaTemp,ct,true);
             using var info=JsonDocument.Parse(metadata);double duration=double.Parse(info.RootElement.GetProperty("format").GetProperty("duration").GetString()!,CultureInfo.InvariantCulture);
             if(!double.IsFinite(duration)||duration<=0)throw new InvalidDataException("Duración multimedia inválida.");
             var streams=info.RootElement.GetProperty("streams").EnumerateArray().Select(x=>x.GetProperty("codec_type").GetString()).ToArray();
@@ -88,8 +116,8 @@ internal sealed class NativeMediaReader
             if(firstSeconds<0||firstSeconds>=duration)throw new InvalidDataException("Checkpoint temporal fuera del medio.");
             if(streams.Contains("audio"))for(double start=firstSeconds;start<limit;start+=25)
             {
-                ct.ThrowIfCancellationRequested();string wave=Path.Combine(temporary,"window.wav");
-                await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:a:0","-vn","-t",Number(Math.Min(30,limit-start)),"-ac","1","-ar","16000","-c:a","pcm_s16le","-fs","2000000","-y",wave}).ToArray(),temporary,ct);
+                ct.ThrowIfCancellationRequested();string wave=Path.Combine(mediaTemp,"window.wav");
+                await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:a:0","-vn","-t",Number(Math.Min(30,limit-start)),"-ac","1","-ar","16000","-c:a","pcm_s16le","-fs","2000000","-y",wave}).ToArray(),mediaTemp,ct);
                 var bytes=await Bounded(wave,ct);File.Delete(wave);
                 // WAV is emitted by pinned FFmpeg. RMS is evaluated on the data
                 // chunk, not on headers (metadata must not make silence audible).
@@ -106,8 +134,8 @@ internal sealed class NativeMediaReader
                 byte[]? previous=null;double step=continueTimeline?5:Math.Max(5,limit/120);
                 for(double start=firstSeconds;start<limit&&frames<120;start+=step)
                 {
-                    string frame=Path.Combine(temporary,"frame.png");
-                    await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:v:0","-frames:v","1","-an","-vf","scale=640:640:force_original_aspect_ratio=decrease","-fs","4000000","-y",frame}).ToArray(),temporary,ct);
+                    string frame=Path.Combine(mediaTemp,"frame.png");
+                    await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:v:0","-frames:v","1","-an","-vf","scale=640:640:force_original_aspect_ratio=decrease","-fs","4000000","-y",frame}).ToArray(),mediaTemp,ct);
                     var bytes=await Bounded(frame,ct);File.Delete(frame);var hash=SHA256.HashData(bytes);
                     if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
                     frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
@@ -121,7 +149,7 @@ internal sealed class NativeMediaReader
         finally
         {
             // The path is a unique directory created above; only derivatives live here.
-            try{Directory.Delete(temporary,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+            if(temporary is not null)try{Directory.Delete(temporary,true);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
     internal async Task VerifyPdfTools(CancellationToken token)
@@ -190,12 +218,14 @@ internal sealed class NativeMediaReader
     static readonly SemaphoreSlim PreviewDecoderGate=new(1);
     static long decoderTicks;
     internal static double DecoderMilliseconds=>Interlocked.Read(ref decoderTicks)*1000d/Stopwatch.Frequency;
-    internal static async Task<string> Run(string executable,IReadOnlyList<string> args,string work,CancellationToken token,bool capture=false,bool interactive=false)
+    internal static Task<string> Run(string executable,IReadOnlyList<string> args,string work,CancellationToken token,bool capture=false,bool interactive=false)=>
+        RunUnderDecoderGateAsync(()=>RunDecoder(executable,args,work,token,capture,interactive),token,interactive);
+    internal static async Task<T> RunUnderDecoderGateAsync<T>(Func<Task<T>> action,CancellationToken token,bool interactive=false)
     {
         var gate=interactive?PreviewDecoderGate:DecoderGate;
-        await gate.WaitAsync(token);
+        await gate.WaitAsync(token).ConfigureAwait(false);
         long started=Stopwatch.GetTimestamp();
-        try{return await RunDecoder(executable,args,work,token,capture,interactive);}finally{Interlocked.Add(ref decoderTicks,Stopwatch.GetTimestamp()-started);gate.Release();}
+        try{return await action().ConfigureAwait(false);}finally{Interlocked.Add(ref decoderTicks,Stopwatch.GetTimestamp()-started);gate.Release();}
     }
     static async Task<string> RunDecoder(string executable,IReadOnlyList<string> args,string work,CancellationToken token,bool capture,bool interactive)
     {
