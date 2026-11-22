@@ -64,6 +64,7 @@ Reject(()=>new SemanticResourceBudget(100),"invalid configured budget rejected")
 await DurableSchedulerChecks.Run(Check);
 ScaleClaimChecks.Run(Check);
 DispatchChecks.Run(Check);
+await InferenceLaneChecks.Run(Check);
 AutomaticWorkChecks.Run(Check);
 await OwnerChecks.Run(Check);
 await PassChecks.Run(Check);

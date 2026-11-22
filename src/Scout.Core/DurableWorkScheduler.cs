@@ -50,6 +50,7 @@ public sealed partial class DurableWorkGraph
             CREATE TABLE IF NOT EXISTS work_scheduler_meta(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS work_dispatch_order(source TEXT PRIMARY KEY,turn INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS work_dispatch_lane(id INTEGER PRIMARY KEY CHECK(id=1),route INTEGER NOT NULL,burst INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS work_inference_lane(id INTEGER PRIMARY KEY CHECK(id=1),route INTEGER NOT NULL,burst INTEGER NOT NULL);
             """);
         // Graphs are opened for individual documents. Scan legacy nodes only once,
         // under the migration write transaction; Enqueue maintains subsequent rows.
@@ -200,10 +201,17 @@ public sealed partial class DurableWorkGraph
         return exists;
     }
 
-    internal (WorkDispatchRoute Route, int Burst)? DispatchLane()
+    internal (WorkDispatchRoute Route, int Burst)? DispatchLane() => Lane("work_dispatch_lane");
+
+    /// <summary>Burst history of text and media only. The cross-domain lane also sees
+    /// catalog, metadata and extraction releases several times a second, which would
+    /// reset any text/media burst before it reaches two units.</summary>
+    internal (WorkDispatchRoute Route, int Burst)? InferenceLane() => Lane("work_inference_lane");
+
+    (WorkDispatchRoute Route, int Burst)? Lane(string table)
     {
         using var db = Open(); using var command = db.CreateCommand();
-        command.CommandText = "SELECT route,burst FROM work_dispatch_lane WHERE id=1";
+        command.CommandText = $"SELECT route,burst FROM {table} WHERE id=1";
         using var rows = command.ExecuteReader();
         if (!rows.Read()) return null;
         var route = (WorkDispatchRoute)rows.GetInt32(0);
@@ -218,7 +226,12 @@ public sealed partial class DurableWorkGraph
             ON CONFLICT(id) DO UPDATE SET
               burst=CASE WHEN route=excluded.route THEN MIN(2,burst+1) ELSE 1 END,
               route=excluded.route;
-            """, ("$route", (int)route));
+            """ + (route is WorkDispatchRoute.Text or WorkDispatchRoute.Media ? """
+            INSERT INTO work_inference_lane(id,route,burst) VALUES(1,$route,1)
+            ON CONFLICT(id) DO UPDATE SET
+              burst=CASE WHEN route=excluded.route THEN MIN(2,burst+1) ELSE 1 END,
+              route=excluded.route;
+            """ : ""), ("$route", (int)route));
     }
 
     public WorkLease? ClaimNext(WorkBudget budget, CancellationToken token = default)

@@ -84,7 +84,7 @@ public sealed class DurableWorkDispatcher
                 ? graph.DispatchCandidates(budget, prefilter, null, 1, token, available)
                 : graph.ReadyWork(budget, prefilter, null, 1, token, available);
             var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
-            if (work is not null && graph.DispatchLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
+            if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
             {
                 // At most two attempted units from one route when another route has
                 // work of at least the same explicit priority. This deliberately
