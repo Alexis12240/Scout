@@ -329,6 +329,9 @@ public sealed partial class DurableWorkGraph
         command.Parameters.AddWithValue("$aging", AgingMilliseconds);
         command.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);
         using var registration = token.Register(command.Cancel);
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
         using var rows = command.ExecuteReader();
         while (rows.Read())
         {
@@ -352,6 +355,8 @@ public sealed partial class DurableWorkGraph
             }
             yield return new(rows.GetString(0), source, rows.GetString(2), rows.GetString(3), priority, rows.GetInt64(5), estimate, binding);
         }
+        }
+        finally { WorkThroughputMetrics.ObserveGraphQuery(DatabasePath, started); }
     }
 
     (int Count, WorkCostEstimate Cost) ActiveReservation(SqliteConnection db, CancellationToken token)

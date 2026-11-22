@@ -73,6 +73,10 @@ public partial class MainWindow
         if(indexReady){var recovery=store.IntegrityRecovery;lines.Append(UiText.Get(UiStrings.IntegrityAfterEventLoss,(recovery.Active?UiText.Get(UiStrings.Checking):UiText.Get(UiStrings.LastCheck)),recovery.Checked,recovery.Preserved,recovery.Invalidated,recovery.Pages));}
         if(indexReady&&Scout.Core.CrossDomainDispatcher.SnapshotFor(store.WorkGraphPath) is {} dispatch)
             lines.Append(UiText.Get(UiStrings.CrossDomainDispatchActive,dispatch.Active,dispatch.Waiting,dispatch.MetadataActive,dispatch.Granted,dispatch.Cancelled,dispatch.Rejected));
+        if(indexReady&&Scout.Core.WorkThroughputMetrics.GraphQueriesFor(store.WorkGraphPath) is {} graphQueries)
+            lines.Append(UiText.Get(UiStrings.WorkGraphQueryTimes,graphQueries.Queries,graphQueries.AverageMilliseconds,graphQueries.RecentMilliseconds,graphQueries.MaxMilliseconds));
+        if(indexReady&&Scout.Core.WorkThroughputMetrics.ExtractionFor(store.DatabasePath) is {} reading)
+            lines.Append(UiText.Get(UiStrings.ContentReadThroughput,reading.FilesPerMinute,reading.Files));
         if(modelSessions is not null)
         {
             var state=modelSessions.Snapshot;

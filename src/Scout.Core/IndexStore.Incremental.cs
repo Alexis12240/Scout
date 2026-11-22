@@ -378,7 +378,7 @@ public sealed partial class IndexStore
                     }
                     finished.Add(candidate.Path);
                     if(result.State==ExtractionCommitState.RepairFailed)ScanIssue(candidate.Path,"extracción",result.Reason);
-                    if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent))attempted++;
+                    if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent)){attempted++;WorkThroughputMetrics.ObserveExtractedFile(DatabasePath);}
                 }
                 // A cancelled turn returns its fresh file to the front of the queue.
                 catch(OperationCanceledException)when(priority){QueueExtractionPriority([candidate.Path]);throw;}

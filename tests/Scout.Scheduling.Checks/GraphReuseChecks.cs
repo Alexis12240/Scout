@@ -25,6 +25,12 @@ static class GraphReuseChecks
             }
             long opened = DurableWorkGraph.Constructions - before;
             check(opened == 0, $"ten metadata updates and extraction turns reuse the store's work graph ({opened} graphs opened)");
+            // The diagnostics view reports both: graph query time and files read per minute.
+            var queries = WorkThroughputMetrics.GraphQueriesFor(store.WorkGraphPath);
+            var reading = WorkThroughputMetrics.ExtractionFor(store.DatabasePath);
+            check(queries is { Queries: > 0, AverageMilliseconds: >= 0 } && queries.MaxMilliseconds >= queries.AverageMilliseconds
+                  && reading is { Files: 14 } && reading.FilesPerMinute > 0,
+                $"diagnostics measure graph candidate queries ({queries?.Queries} at {queries?.AverageMilliseconds:F1} ms) and files read per minute ({reading?.Files} files, {reading?.FilesPerMinute:F0}/min)");
         }
         finally
         {
