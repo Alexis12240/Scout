@@ -89,16 +89,16 @@ try
                 foreach(var pair in new Dictionary<string,object>{{"$p",doc.Path},{"$s",doc.Stamp},{"$b",doc.Bytes},{"$v",extraction.BodyVersion},{"$profile",extraction.ExtractorProfile},{"$coverage",extraction.Coverage.ToString()},{"$reason",extraction.Reason},{"$units",JsonSerializer.Serialize(extraction.Units)},{"$media",JsonSerializer.Serialize(extraction.Media??[])}})c.Parameters.AddWithValue(pair.Key,pair.Value);
                 c.ExecuteNonQuery();tx.Commit();doc=store.Documents().Single(d=>d.Path==initial.Path);body=store.DocumentBodySnapshot(doc);extracted=true;
             }
-            Require(body is not null&&store.IsCurrent(doc),"body_not_current");var chunks=SemanticMath.Chunks(body!);var pending=semantic.Pending(doc,profile,dimension);var reusable=semantic.Reusable(doc,profile,dimension);var vectors=new List<float[]>();
+            Require(body is not null&&store.IsCurrent(doc),"body_not_current");var chunks=SemanticMath.Chunks(body!);var inputTitle=semantic.InputTitle(doc,profile);var pending=semantic.PendingVerified(doc,profile,dimension,chunks,inputTitle);var reusable=semantic.Reusable(doc,profile,dimension);var vectors=new List<float[]>();
             for(int offset=0;offset<chunks.Count;offset++)
             {
                 float[] vector;
                 if(pending.TryGetValue(offset,out var p)){vector=p;reused++;}
                 else if(reusable.TryGetValue(chunks[offset],out var old)){vector=old;reused++;}
                 else {string[] inputs=[EmbeddingText.Document(doc.Title,chunks[offset])];var batch=await SemanticBatchEncoder.EncodeAsync(cache,profile,dimension,inputs,(missing,ct)=>session.Embed(missing,"document",ct),token);vector=batch.Vectors[0];encoded+=batch.EncodedInputs;reused+=batch.CacheHits+batch.DuplicateHits;Require(store.IsCurrent(doc),"document_changed_during_embedding");cache.Put(profile,dimension,inputs,batch.Vectors,token);}
-                Require(store.IsCurrent(doc),"document_changed_before_checkpoint");semantic.SavePending(doc,profile,offset,[vector],dimension);vectors.Add(vector);
+                Require(store.IsCurrent(doc),"document_changed_before_checkpoint");semantic.SavePending(doc,profile,offset,[vector],dimension,[chunks[offset]],inputTitle);vectors.Add(vector);
             }
-            Require(store.IsCurrent(doc),"document_changed_before_commit");semantic.Put(doc,profile,chunks,vectors,dimension);Require(semantic.Current(doc,profile),"semantic_not_current_after_commit");
+            Require(store.IsCurrent(doc),"document_changed_before_commit");semantic.Put(doc,profile,chunks,vectors,dimension,inputTitle);Require(semantic.Current(doc,profile),"semantic_not_current_after_commit");
             changes.Add(new{document=doc.Title,original_pdf_read=extracted,chunks=chunks.Count,current_after=true});
         }
         report["changes"]=changes;report["document_embeddings"]=encoded;report["reused_vectors"]=reused;

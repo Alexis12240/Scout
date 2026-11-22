@@ -20,14 +20,14 @@ static class JointCoreChecks
    Check(media.PdfProgress(doc,profile,"processor-v2").Completed==1&&media.PdfProgress(doc,profile,"other").Completed==0,"OCR processor changes require page coverage revalidation");
    string BlobHash(){using var db=new SqliteConnection("Data Source="+mediaPath);db.Open();using var c=db.CreateCommand();c.CommandText="SELECT vector FROM media_units ORDER BY ordinal";using var r=c.ExecuteReader();using var h=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);while(r.Read())h.AppendData((byte[])r.GetValue(0));return Convert.ToHexString(h.GetHashAndReset());}
    string before=BlobHash(),moved=Path.Combine(b,"renamed.pdf");File.Move(path,moved);await index.UpdatePathsAsync([path,moved],[a,b]);var now=index.MediaDocuments().Single();
-   Check(DerivedMediaRelocation.Relocate(index,mediaPath)==2,"physical rename between folders relocates both PDF stores");
+   Check(DerivedMediaRelocation.Relocate(index,mediaPath,index.CatalogMetadataForPaths([moved]))==2,"physical rename between folders relocates both PDF stores");
    Check(text.Progress(now)==new PdfTextProgress(2,3)&&text.ReadOcr(now,1,"test-ocr")?.Text=="laboratorio oceano","partial text and OCR checkpoints survive move without extraction");
    Check(media.PdfProgress(now,profile,"processor-v2").Completed==1&&BlobHash()==before,"moved partial semantic page vectors remain byte-identical");
    Check(index.SearchContent("laboratorio").Single().Path==moved&&text.Progress(doc).Completed==0,"search ownership and root follow the new path");
-   Check(DerivedMediaRelocation.Relocate(index,mediaPath)==0,"derived relocation is idempotent");
+   Check(DerivedMediaRelocation.Relocate(index,mediaPath,index.CatalogMetadataForPaths([moved]))==0,"derived relocation is idempotent");
    string edit=Path.Combine(a,"edited.pdf");File.WriteAllText(edit,"original bytes");await index.UpdatePathsAsync([edit],[a,b]);var ed=index.MediaDocuments().Single(d=>d.Path==edit);text.Commit(ed,0,new(1,[new(1,"original")]),()=>index.IsMediaCurrent(ed));
    File.WriteAllText(edit,"modified bytes");File.SetLastWriteTimeUtc(edit,new DateTime(ed.Stamp,DateTimeKind.Utc));string editedMove=Path.Combine(b,"edited.pdf");File.Move(edit,editedMove);await index.UpdatePathsAsync([edit,editedMove],[a,b]);
-   Check(DerivedMediaRelocation.Relocate(index,mediaPath)==0,"same physical identity/stamp/size cannot reuse page data when SHA-256 differs");
+   Check(DerivedMediaRelocation.Relocate(index,mediaPath,index.CatalogMetadataForPaths([editedMove]))==0,"same physical identity/stamp/size cannot reuse page data when SHA-256 differs");
    string timed=Path.Combine(a,"timeline.wav");File.WriteAllText(timed,"temporal fixture");await index.UpdatePathsAsync([timed],[a,b]);var t=index.MediaDocuments().Single(d=>d.Path==timed);var ts=new MediaDocumentState(t.Path,t.Title,t.Root,t.Stamp,t.Bytes,profile,"partial","60/70 seconds");
    media.PublishTimeline(ts,0,60,70,[new("a","audio_native",null,0,30,vector),new("v","video_frame",null,55,55,vector)],()=>true);
    media=new MultimodalStore(mediaPath);Check(media.TimelineProgress(t,profile)==new MediaTimelineProgress(60,70)&&!media.IsCurrent(t,profile),"partial timeline reopens and remains eligible");

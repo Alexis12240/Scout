@@ -10,7 +10,7 @@ string temporary=Path.Combine(Path.GetTempPath(),"Scout-pdf-text-checks-"+Guid.N
 async Task<(IndexStore Store,IndexedDocument Doc)> Fixture(string name)
 {
     string root=Path.Combine(temporary,name);Directory.CreateDirectory(root);string path=Path.Combine(root,"source.pdf");File.WriteAllBytes(path,new byte[16]);
-    var store=new IndexStore(Path.Combine(root,"index.sqlite"));store.ConfigureAccess([root]);await store.UpdatePathsAsync([path],[root]);return(store,store.CatalogDocuments().Single());
+    var store=new IndexStore(Path.Combine(root,"index.sqlite"));store.ConfigureAccess([root]);await store.UpdatePathsAsync([path],[root]);return(store,store.CatalogMetadataForPaths([path]).Single());
 }
 try
 {
@@ -78,7 +78,7 @@ try
         File.WriteAllBytes(stale.Doc.Path,new byte[17]);await stale.Store.UpdatePathsAsync([stale.Doc.Path],[stale.Doc.Root]);release.TrySetResult();
         await Reject<SemanticSourceChangedException>(extraction,"changed source revision refuses late PDF text");
         Check(owner.Coverage().Pages==0,"stale response cannot claim page coverage");
-        var changed=stale.Store.CatalogDocuments().Single();await owner.ExtractAsync(changed,1);
+        var changed=stale.Store.CatalogMetadataForPaths([stale.Doc.Path]).Single();await owner.ExtractAsync(changed,1);
         Check(slow.Last!.FirstPage==1&&owner.Coverage().Pages==1,"new source revision restarts at its own first page");
     }
 

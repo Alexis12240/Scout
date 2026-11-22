@@ -110,7 +110,7 @@ sealed class Backend(IndexStore store):ICatalogBackend
 {
     public DurableWorkGraph DispatchGraph {get;}=new(store.WorkGraphPath);
     public void ConfigureAccess(IReadOnlyList<string> roots,IReadOnlyList<string> exclusions)=>store.ConfigureAccess(roots,exclusions);
-    public Task ScanAsync(IReadOnlyList<string> roots,IProgress<IndexProgress>? progress,CancellationToken token)=>store.IndexAsync(roots,progress,token);
+    public async Task ScanAsync(IReadOnlyList<string> roots,IProgress<IndexProgress>? progress,CancellationToken token){await store.IndexMetadataAsync(roots,progress,token);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,token)>0){}}
     public Task UpdatePathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token)=>store.UpdatePathsAsync(paths,roots,token);
     public Task SeedAsync(IReadOnlyList<string> seedRoots,IReadOnlyList<string> roots,CancellationToken token)=>Task.CompletedTask;
     public Task<IReadOnlyList<string>> PendingMftRootsAsync(IReadOnlyList<string> roots,CancellationToken token)=>Task.FromResult<IReadOnlyList<string>>([]);

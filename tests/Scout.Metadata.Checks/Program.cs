@@ -13,7 +13,8 @@ Directory.CreateDirectory(fixture);var root=Path.Combine(fixture,"library");Dire
 var path=Path.Combine(root,"planet.txt");File.WriteAllText(path,"planeta observado");
 var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);
 await MetadataRingChecks.Run(fixture,Check);
-await store.IndexAsync([root],null,CancellationToken.None);
+await store.IndexMetadataAsync([root],null,CancellationToken.None);
+while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
 var doc=store.Documents().Single();var scope=store.CreateSemanticEligibility();
 Check(scope.Documents.Single()==doc&&scope.CanAdmit(path),"query snapshot preserves exact document signature and validates live path");
 using(var db=Open(database))
@@ -45,7 +46,7 @@ if(OperatingSystem.IsWindows())
     Check(!scope.CanAdmit(path),"replaced native identity rejected despite same stamp and byte length");
 }
 File.AppendAllText(path," changed");Check(!scope.CanAdmit(path),"live file change rejected without a per-candidate database query");
-await store.IndexAsync([root],null,CancellationToken.None);scope=store.CreateSemanticEligibility();
+await store.IndexMetadataAsync([root],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}scope=store.CreateSemanticEligibility();
 var excluded=new IndexStore(database);excluded.ConfigureAccess([root],[path]);Check(!excluded.CreateSemanticEligibility().CanAdmit(path),"query-scoped policy respects exclusions");
 File.Delete(path);Check(!scope.CanAdmit(path),"deleted candidate rejected even after snapshot created");
 

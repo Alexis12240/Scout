@@ -34,7 +34,7 @@ static class MetadataRingChecks
             check(Convert.ToInt64(command.ExecuteScalar())==8192,"legacy ring trigger migration preserves the confirmed generation");
         }
         File.AppendAllText(file," ");await store.UpdatePathsAsync([file],[root]);
-        check(store.CatalogDocuments().Single().Bytes==3,"full delta ring allows production metadata UPSERT after a file changes");
+        check(store.CatalogMetadataForPaths([file]).Single().Bytes==3,"full delta ring allows production metadata UPSERT after a file changes");
         using(var db=new SqliteConnection("Data Source="+database))
         {
             db.Open();using var command=db.CreateCommand();

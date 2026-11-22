@@ -9,7 +9,7 @@ static class IntegrationChecks
         string path=Path.Combine(folder,"source.pdf");File.WriteAllBytes(path,new byte[16]);
         var store=new IndexStore(Path.Combine(folder,"index.sqlite"));
         await using var catalog=new CatalogCoordinator(store);await catalog.ConfigureAccessAsync([folder],[]);
-        await catalog.UpdatePathsAsync([path],[folder]);var doc=store.CatalogDocuments().Single();
+        await catalog.UpdatePathsAsync([path],[folder]);var doc=store.CatalogMetadataForPaths([path]).Single();
         var options=new MediaOptions();string profile="media",textProfile="text",contract=PdfMediaProcessor.Contract(options);
         var graph=new DurableWorkGraph(store.WorkGraphPath);
         string source=DerivedWorkSession.Prepare(store,doc,profile+"|"+contract,graph:graph);
@@ -38,7 +38,7 @@ static class IntegrationChecks
                 EncodeVisual=async(_,ct)=>{entered.TrySetResult();await release.Task.WaitAsync(ct);return new(profile,Vector(),1);},
                 EncodeText=(_,_)=>Task.FromResult(new PdfEncodedVector(textProfile,Vector(),1)),
                 Ocr=(_,_,_,_)=>Task.FromResult(new ContentExtraction("recognized","windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:[new("image_ocr",0,10,Region:new(0,0,10,10,100,100))]))
-            },work.Token);
+            },work!.Token);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await catalog.UpdatePathsAsync([path],[folder]).WaitAsync(TimeSpan.FromSeconds(10));
             check(!running.IsCompleted&&store.Count()==1,"PDF inference leaves catalog metadata lane available");

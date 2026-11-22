@@ -10,7 +10,7 @@ void Sql(string file,string sql)
 try
 {
     string[] paths=Enumerable.Range(0,12).Select(i=>Path.Combine(root,$"document-{i:D2}.txt")).ToArray();foreach(string file in paths)File.WriteAllText(file,"neutral fixture "+Path.GetFileName(file));
-    var index=new IndexStore(Path.Combine(folder,"catalog.sqlite"));index.ConfigureAccess([root]);await index.IndexAsync([root],null,default);
+    var index=new IndexStore(Path.Combine(folder,"catalog.sqlite"));index.ConfigureAccess([root]);await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     string database=Path.Combine(folder,"query-affinity.sqlite");var affinity=new QueryAffinityStore(database,clock);
     Hit H(int i,string? title=null,string preview="",bool phrase=false)=>new(title??Path.GetFileName(paths[i]),paths[i],root,preview,"Archivo"){PhraseMatch=phrase};
     var hits=new[]{H(0),H(1),H(2),H(3)};
@@ -46,7 +46,7 @@ try
     Sql(database,"UPDATE query_affinity SET file_id='recycled-native-id' WHERE query='REVISION'");
     Check(affinity.Reorder("revision",index,hits).SequenceEqual(hits),"a mismatched physical instance cannot inherit a preference through its reused path");
     affinity.RecordSelection("scope",index,paths[2],true);
-    var other=new IndexStore(Path.Combine(folder,"other-catalog.sqlite"));other.ConfigureAccess([root]);await other.IndexAsync([root],null,default);
+    var other=new IndexStore(Path.Combine(folder,"other-catalog.sqlite"));other.ConfigureAccess([root]);await other.IndexMetadataAsync([root],null,default);while(await other.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     Check(affinity.Reorder("scope",other,hits).SequenceEqual(hits)&&affinity.ForgetQuery("scope",other)==0,"catalogue scopes cannot read or forget another catalogue's learned associations");
     Sql(index.DatabasePath,"UPDATE catalog_metadata_generation SET identity='recreated-catalogue'");
     Check(affinity.Reorder("scope",index,hits).SequenceEqual(hits),"recreated catalogue does not inherit preferences from a prior catalogue at the same database path");

@@ -115,7 +115,7 @@ try
     var partialFile=Path.Combine(corpus,"partial-doc.txt");
     File.WriteAllText(textFile,string.Concat(Enumerable.Repeat("contenido estable de prueba ",200)));
     File.WriteAllText(partialFile,string.Concat(Enumerable.Repeat("contenido parcial de prueba ",200)));
-    var index=new IndexStore(Path.Combine(folder,"index.sqlite"));index.ConfigureAccess([corpus]);await index.IndexAsync([corpus],null,default);
+    var index=new IndexStore(Path.Combine(folder,"index.sqlite"));index.ConfigureAccess([corpus]);await index.IndexMetadataAsync([corpus],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     var docs=index.Documents().ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
     var budgetDoc=docs[textFile];
     var partialDoc=docs[partialFile];

@@ -18,7 +18,7 @@ sealed class Fixture:IDisposable
     public static async Task<Fixture> Create(string parent,string name,string extension=".png",TimeProvider? clock=null,TimeSpan? leaseDuration=null)
     {
         var f=new Fixture{Clock=clock};string root=Path.Combine(parent,name);Directory.CreateDirectory(root);string path=Path.Combine(root,"source"+extension);File.WriteAllBytes(path,new byte[16]);
-        f.Store=new(Path.Combine(root,"index.sqlite"));f.Store.ConfigureAccess([root]);await f.Store.UpdatePathsAsync([path],[root]);f.Doc=f.Store.CatalogDocuments().Single();
+        f.Store=new(Path.Combine(root,"index.sqlite"));f.Store.ConfigureAccess([root]);await f.Store.UpdatePathsAsync([path],[root]);f.Doc=f.Store.CatalogMetadataForPaths([path]).Single();
         f.MediaPath=Path.Combine(root,"media.sqlite");f.JobsPath=Path.Combine(root,"jobs.sqlite");
         f.Jobs=new(f.JobsPath,clock is null?null:()=>clock.GetUtcNow(),leaseDuration);f.Sidecar=new(f.MediaPath);f.Graph=new(f.Store.WorkGraphPath,clock);return f;
     }

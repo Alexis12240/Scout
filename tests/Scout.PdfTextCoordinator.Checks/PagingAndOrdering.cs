@@ -127,7 +127,7 @@ static class PagingAndOrdering
         await using var text=new PdfTextCoordinator(orderedStore,new OnePageReader());
         await using var catalog=new CatalogCoordinator(orderedStore,pdfText:text);
         await catalog.ConfigureAccessAsync([orderedRoot],[]);await catalog.UpdatePathsAsync([path],[orderedRoot]);
-        var document=orderedStore.CatalogDocuments().Single();var graph=new DurableWorkGraph(orderedStore.WorkGraphPath);
+        var document=orderedStore.CatalogMetadataForPaths([path]).Single();var graph=new DurableWorkGraph(orderedStore.WorkGraphPath);
         var dispatcher=CrossDomainDispatcher.ForGraph(graph);var held=new List<CrossDomainDispatcher.Turn>();
         using var stop=new CancellationTokenSource();Task<bool>? background=null;
         try

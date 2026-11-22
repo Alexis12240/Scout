@@ -10,7 +10,7 @@ static class LegacyReviewChecks
         string root=Path.Combine(folder,"legacy-review");Directory.CreateDirectory(root);string pdf=Path.Combine(root,"legacy.pdf");File.WriteAllText(pdf,"synthetic PDF source");
         string audio=Path.Combine(root,"legacy.wav");File.WriteAllText(audio,"synthetic audio source");
         var store=new IndexStore(Path.Combine(root,"catalog.sqlite"));store.ConfigureAccess([root]);await store.UpdatePathsAsync([pdf,audio],[root]);
-        var doc=store.CatalogDocuments().Single(d=>d.Path==pdf);var timed=store.CatalogDocuments().Single(d=>d.Path==audio);
+        var doc=store.CatalogMetadataForPaths([pdf]).Single();var timed=store.CatalogMetadataForPaths([audio]).Single();
         string mediaDb=Path.Combine(root,"media.sqlite"),speechDb=Path.Combine(root,"transcripts.sqlite");
         var sidecar=new MultimodalStore(mediaDb);var pages=new PdfPageTextStore(store.PdfTextPath);var options=new MediaOptions();string processor=PdfMediaProcessor.Contract(options);
         pages.Commit(doc,0,new(2,[new(1,"",true),new(2,"",true)]),()=>true);

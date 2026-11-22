@@ -20,11 +20,11 @@ static class SharedDispatchChecks
             }
             using(var stop=new CancellationTokenSource())
             {
-                var scan=store.IndexAsync([library],null,stop.Token);
+                var scan=store.IndexMetadataAsync([library],null,stop.Token);
                 await WaitQueued(dispatcher,scan);
                 check(dispatcher.Snapshot.Waiting==1&&!scan.IsCompleted,"production discovery enters the shared queue before acquiring its process permit");
                 await store.UpdatePathsAsync([path],[library]);
-                check(store.CatalogDocuments().Any(d=>d.Path==path),"reserved metadata lane remains available while discovery waits behind another domain");
+                check(store.CatalogMetadataForPaths([path]).Any(d=>d.Path==path),"reserved metadata lane remains available while discovery waits behind another domain");
                 using(await BackendOrchestrator.Process.AcquireAsync(BackendWorkKind.Query).WaitAsync(TimeSpan.FromSeconds(2)))
                     check(true,"interactive admission remains independent of queued discovery");
                 stop.Cancel();bool cancelled=false;try{await scan;}catch(OperationCanceledException){cancelled=true;}
@@ -41,7 +41,7 @@ static class SharedDispatchChecks
                 check(cancelled&&!called&&(await journal.SnapshotAsync()).Gaps.Any(g=>g.Root==library),"cancelled maintenance retains its outbox gap without starting nested work");
             }
             foreach(var turn in held)turn.Dispose();held.Clear();
-            var result=await maintenance.ReconcileAsync([library],ct=>store.IndexAsync([library],null,ct)).WaitAsync(TimeSpan.FromSeconds(8));
+            var result=await maintenance.ReconcileAsync([library],async ct=>{await store.IndexMetadataAsync([library],null,ct);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,ct)>0){}}).WaitAsync(TimeSpan.FromSeconds(8));
             check(result.ConfirmedRoots.Contains(library)&&store.DocumentBody(path).Contains("shared"),"capture, discovery, extraction, recovery and confirmation compose without an outer-turn deadlock");
             check(dispatcher.Snapshot is {Active:0,Waiting:0},"composed production maintenance drains all shared turns");
         }

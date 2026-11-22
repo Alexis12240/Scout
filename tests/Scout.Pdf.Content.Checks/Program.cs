@@ -47,7 +47,7 @@ try
         db.Open();using var insert=db.CreateCommand();insert.CommandText="INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,'positioned-words.pdf',$r,1,1,$text,1,'.pdf')";
         insert.Parameters.AddWithValue("$p",file);insert.Parameters.AddWithValue("$r",root);insert.Parameters.AddWithValue("$text",text);insert.ExecuteNonQuery();
     }
-    if(!index.Search("error").Any(hit=>hit.Path==file)||!index.Search("un error").Any(hit=>hit.Path==file))throw new Exception("Reconstructed content not discoverable through FTS.");
+    if(!index.SearchContent("error").Any(hit=>hit.Path==file)||!index.SearchContent("un error").Any(hit=>hit.Path==file))throw new Exception("Reconstructed content not discoverable through FTS.");
     Console.WriteLine("PASS reconstructed PDF content is discoverable by error and un error in isolated FTS index.");
     var evidence=PdfEvidence.Locate(file,"un error visible","un error",CancellationToken.None);
     if(evidence.Page!=1||evidence.Boxes.Count==0)throw new Exception("Existing glyph-based evidence cannot locate reconstructed phrase.");
@@ -69,20 +69,22 @@ try
     semantic.SavePending(legacy,"fixture-profile",0,[new float[]{1,0}],2);
     if(!semantic.Current(legacy,"fixture-profile"))throw new Exception("Legacy fixture semantic signature was not current before repair.");
     bool oldBodyPreserved=false;
-    await repairIndex.IndexAsync([repairRoot],new InlineProgress(value=>
+    await repairIndex.IndexMetadataAsync([repairRoot],new InlineProgress(value=>
     {
         if(value.Current=="Nombres disponibles")oldBodyPreserved=repairIndex.DocumentBody(repairFile)=="unerrorvisible";
     }),CancellationToken.None);
+    while(await repairIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     var repaired=repairIndex.Documents().Single();
     if(!oldBodyPreserved||repaired.ContentVersion!=1||!repairIndex.SearchContent("un error").Any(hit=>hit.Path==repairFile))throw new Exception("Legacy PDF repair lost old text prematurely, version or searchable replacement.");
     if(repairIndex.IsCurrent(legacy)||repairIndex.DocumentBodySnapshot(legacy)!=null||!repairIndex.IsCurrent(repaired))throw new Exception("Text snapshot did not invalidate legacy extraction version.");
-    if(semantic.Current(repaired,"fixture-profile")||semantic.Pending(repaired,"fixture-profile",2).Count!=0)throw new Exception("Repaired PDF reused stale semantic completion or pending vectors.");
+    if(semantic.Current(repaired,"fixture-profile")||semantic.PendingCount([repaired],"fixture-profile",2)!=0)throw new Exception("Repaired PDF reused stale semantic completion or pending vectors.");
     using(var db=new SqliteConnection("Data Source="+Path.Combine(root,"repair-index.sqlite")))
     {
         db.Open();using var guard=db.CreateCommand();guard.CommandText="UPDATE files SET body=body||' extraction-pass-marker' WHERE path=$p";guard.Parameters.AddWithValue("$p",repairFile);guard.ExecuteNonQuery();
     }
     var alreadyRepaired=repairIndex.DocumentBody(repairFile);
-    await repairIndex.IndexAsync([repairRoot],null,CancellationToken.None);
+    await repairIndex.IndexMetadataAsync([repairRoot],null,CancellationToken.None);
+    while(await repairIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
     if(repairIndex.DocumentBody(repairFile)!=alreadyRepaired)throw new Exception("Version 1 PDF was extracted again without a source change.");
     Console.WriteLine("PASS legacy PDF repair preserves text until replacement, invalidates old text/semantic snapshots and pending vectors, and skips unchanged version 1 PDFs.");
     var fixtures=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../tests/fixtures"));

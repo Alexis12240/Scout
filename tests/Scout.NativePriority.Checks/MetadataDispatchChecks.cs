@@ -40,7 +40,7 @@ static class MetadataDispatchChecks
         string folder=Path.Combine(root,"paged-metadata");Directory.CreateDirectory(folder);
         for(int i=0;i<257;i++)File.WriteAllText(Path.Combine(folder,$"paged-{i:D3}.txt"),"page fixture");
         long before=dispatcher.Snapshot.Granted;await store.UpdatePathsAsync([folder],[root]);
-        check(store.CatalogDocuments().Count(d=>d.Path.StartsWith(folder+Path.DirectorySeparatorChar))==257&&dispatcher.Snapshot.Granted-before>=3,"explicit recursive metadata discovery yields multiple bounded ordering quanta without losing descendants");
+        check(Directory.GetFiles(folder).Chunk(128).Sum(c=>store.CatalogMetadataForPaths(c).Count)==257&&dispatcher.Snapshot.Granted-before>=3,"explicit recursive metadata discovery yields multiple bounded ordering quanta without losing descendants");
     }
     static async Task Wait(Func<bool> ready)
     {for(int i=0;i<1000&&!ready();i++)await Task.Delay(10);if(!ready())throw new TimeoutException("Expected metadata dispatcher state.");}

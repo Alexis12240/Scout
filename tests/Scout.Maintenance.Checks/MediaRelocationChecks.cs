@@ -10,7 +10,7 @@ static class MediaRelocationChecks
     {
         string root=Path.Combine(parent,"media-route"),catalog=Path.Combine(parent,"media-route.sqlite"),side=Path.Combine(parent,"media-route-side.sqlite");Directory.CreateDirectory(root);
         for(int i=0;i<132;i++)File.WriteAllText(Path.Combine(root,$"new-{i:D3}.png"),"synthetic metadata fixture");
-        var index=new IndexStore(catalog);index.ConfigureAccess([root]);await index.IndexAsync([root],null,default);
+        var index=new IndexStore(catalog);index.ConfigureAccess([root]);await index.IndexMetadataAsync([root],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
         // Synthetic native identities exercise SQL selection only. They do not
         // authorize a Windows source proof, publication or native acceptance.
         foreach(var d in index.MediaDocuments())

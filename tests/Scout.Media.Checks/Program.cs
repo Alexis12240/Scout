@@ -102,7 +102,8 @@ try
         string indexedPdf=Path.Combine(corpus,"scan.pdf");File.Copy(pdf,indexedPdf);
         string database = Path.Combine(directory, "index.sqlite");
         var index = new IndexStore(database);
-        await index.IndexAsync([corpus], null, default);
+        await index.IndexMetadataAsync([corpus], null, default);
+        while (await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
         Check(index.SearchContent("SCOUT").Any(hit => hit.Path == indexedImage), "OCR reaches production FTS search");
         await VerifyInNewProcess(database,"SCOUT",indexedImage,"image");await VerifyInNewProcess(database,"SCOUT",indexedPdf,"pdf");
         var reopened=new IndexStore(database);
@@ -113,7 +114,8 @@ try
         Check((command.ExecuteScalar()?.ToString() ?? "").Contains("ocr"), "bbox evidence persisted with extraction");
         int prior = ContentReader.CurrentVersion(indexedImage); options.OcrLanguage = "en-US"; ConfigureReader();
         Check(ContentReader.CurrentVersion(indexedImage) != prior, "profile revision changes without changing file");
-        await index.IndexAsync([corpus], null, default);
+        await index.IndexMetadataAsync([corpus], null, default);
+        while (await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
         command.CommandText = "SELECT body_version FROM files WHERE path=$path";
         Check(Convert.ToInt32(command.ExecuteScalar()) == ContentReader.CurrentVersion(indexedImage), "media revision repaired without file edit");
         }
@@ -128,7 +130,7 @@ try
         Check(speech.AllowExternalProcesses&&speech.Whisper.IsConfigured&&!speech.TimelineManagedAsr,"Installed speech manifest resolves without loading a semantic model");
         string corpus=Path.Combine(directory,"speech");Directory.CreateDirectory(corpus);string wave=Path.Combine(corpus,"voice.wav");File.Copy(sourceWave,wave);
         var reader=new MediaOcrWorker(speech);ContentReader.ConfigureMedia(reader.ReadDetailed,reader.Version);
-        string db=Path.Combine(directory,"speech.sqlite");var index=new IndexStore(db);await index.IndexAsync([corpus],null,default);
+        string db=Path.Combine(directory,"speech.sqlite");var index=new IndexStore(db);await index.IndexMetadataAsync([corpus],null,default);while(await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
         await VerifyInNewProcess(db,"purple telescope",wave,"speech");
         var hits=new IndexStore(db).SearchContent("purple telescope");
         Check(hits.Any(hit=>hit.Path==wave&&hit.Media?.StartSeconds is not null),"Real local speech is searchable with timestamp after reopening the index");

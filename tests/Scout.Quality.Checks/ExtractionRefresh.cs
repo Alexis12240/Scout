@@ -63,7 +63,7 @@ static class ExtractionRefresh
                 var body=index.DocumentBodySnapshot(doc)??throw new InvalidOperationException("Unavailable current body: "+doc.Path);
                 SemanticResourceBudget.ValidateBody(body);
                 var chunks=SemanticMath.Chunks(body);var title=vectors.InputTitle(doc,info.Profile);
-                var pending=vectors.Pending(doc,info.Profile,info.Dimension);var reuse=vectors.Reusable(doc,info.Profile,info.Dimension);
+                var pending=vectors.PendingVerified(doc,info.Profile,info.Dimension,chunks,title);var reuse=vectors.Reusable(doc,info.Profile,info.Dimension);
                 var key=jobs.Enqueue(doc,info.Profile,rebuildMissing:true);var lease=jobs.Claim(key)??throw new InvalidOperationException("Document lease unavailable.");
                 await using var job=new SemanticJobSession(jobs,lease);
                 var result=new List<float[]>();int encoded=0,reused=0;
