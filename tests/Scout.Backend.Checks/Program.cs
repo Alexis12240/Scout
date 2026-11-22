@@ -121,7 +121,10 @@ try
     {
         var source=new FixtureNtfs(folder);
         await journal.CommitNtfsAsync(null,new(source.Key,"000000000000000A",100),[],[folder]);
-        await new NtfsChangePump(_=>(source,"fixture")).PollAsync([folder],journal);
+        // An unplaceable record holds the cursor for one poll before it becomes a gap.
+        var pumpClock=new StepClock();var pump=new NtfsChangePump(_=>(source,"fixture"),pumpClock);
+        async Task PollTwice(){await pump.PollAsync([folder],journal);pumpClock.Advance(TimeSpan.FromSeconds(6));await pump.PollAsync([folder],journal);pumpClock.Advance(TimeSpan.FromSeconds(6));}
+        await PollTwice();
         var snapshot=await journal.SnapshotAsync();
         Check(snapshot.Events.Any(e=>e.Path==doc.Path)&&snapshot.Events.Any(e=>e.Path==Path.Combine(folder,"deleted.txt")),"USN pump scopes current and deleted filenames through parent identity");
         Check(snapshot.Gaps.Single().Reason=="usn-unresolved"&&snapshot.Events.All(e=>e.Path.StartsWith(folder))&&journal.ReadNtfsCursor(source.Key)!.NextUsn==200,"out-of-root changes and exact in-root file deletions add no reconciliation gap");
@@ -137,7 +140,7 @@ try
         Check(churn.Gaps.Single().Reason=="usn-namespace-change"&&churn.Events.Any(e=>e.Path==Path.Combine(folder,"moved-folder")),"deleted out-of-root trees are dismissed; in-root folder moves still reconcile");
         await journal.ConfirmAsync(churn,[folder]);
         source.State=new(10,0,400,0);source.Extra=[new(95,96,301,0x200,0,"orphan.tmp")];
-        await new NtfsChangePump(_=>(source,"fixture")).PollAsync([folder],journal);
+        await PollTwice();
         Check((await journal.SnapshotAsync()).Gaps.Single().Reason=="usn-unresolved","an unplaceable deletion still requests reconciliation");
         await journal.ConfirmAsync(await journal.SnapshotAsync(),[folder]);source.Extra=null;
         source.State=new(11,0,300,0);
@@ -200,4 +203,12 @@ sealed class FixtureNtfs(string root) : INtfsChangeSource
     [new(42,5,101,1,0,"source.txt"),new(43,5,102,0x200,0,"deleted.txt"),new(70,71,103,0x1000,FileAttributes.Directory,"unrelated")]):new((ulong)State.Next,Extra??[]);
     public string? Resolve(ulong id)=>id switch{42=>Path.Combine(root,"source.txt"),5=>root,90=>Path.Combine(root,"moved-folder"),70=>Path.Combine(Path.GetPathRoot(root)!,"outside-scout-fixture","unrelated"),71=>Path.Combine(Path.GetPathRoot(root)!,"outside-scout-fixture"),_=>null};
     public void Dispose(){}
+}
+
+sealed class StepClock:TimeProvider
+{
+    long stamp=1000;readonly DateTimeOffset epoch=DateTimeOffset.UtcNow;
+    public override long TimestampFrequency=>1000;public override long GetTimestamp()=>stamp;
+    public override DateTimeOffset GetUtcNow()=>epoch.AddMilliseconds(stamp);
+    public void Advance(TimeSpan elapsed)=>stamp+=(long)elapsed.TotalMilliseconds;
 }

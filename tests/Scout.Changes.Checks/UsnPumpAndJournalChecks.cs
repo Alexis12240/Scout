@@ -202,6 +202,38 @@ static class UsnPumpAndJournalChecks
                 "broker classification keeps a hard-linked write by its in-root name and drops single-link churn");
         }
 
+        // 2c. A deleted out-of-root folder logged child-first across two journal pages is
+        // settled by its own later record: no gap. A record no later page can place holds the
+        // cursor for one more poll, then becomes the usual usn-unresolved gap.
+        {
+            var clock = new FakeClock();
+            var source = new MockNtfsSource(root);
+            source.Extra[7] = Path.Combine(folder, "outside-cache");
+            await using var journal = new ChangeJournal(Path.Combine(folder, "usn-cross-page.sqlite"));
+            await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
+            await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+            source.Pages[100] = new(110, [new(91, 90, 101, 0x80000200, 0, "a.tmp"), new(92, 90, 102, 0x80000200, 0, "b.tmp")]);
+            source.Pages[110] = new(120, [new(90, 7, 111, 0x80000200, FileAttributes.Directory, "tmp")]);
+            source.State = new(10, 0, 120, 0);
+            var pump = new NtfsChangePump(_ => (source, "fixture"), clock);
+            await pump.PollAsync([root], journal);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && journal.ReadNtfsCursor(source.Key)!.NextUsn == 120,
+                "a deleted out-of-root folder whose children precede it on an earlier journal page adds no reconciliation gap");
+
+            var orphan = new NtfsPage(130, [new(95, 96, 121, 0x80000200, 0, "orphan.tmp")]);
+            source.Pages[120] = orphan; source.Pages[121] = orphan;
+            source.State = new(10, 0, 130, 0);
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await pump.PollAsync([root], journal);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && journal.ReadNtfsCursor(source.Key)!.NextUsn == 121,
+                "a record no page could place yet holds the cursor at that record instead of sweeping every root");
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await pump.PollAsync([root], journal);
+            var settled = await journal.SnapshotAsync();
+            check(settled.Gaps.Count == 1 && settled.Gaps.All(g => g.Reason == "usn-unresolved" && g.IntegrityGeneration > 0) && journal.ReadNtfsCursor(source.Key)!.NextUsn == 130,
+                "a record still unplaceable on the next poll becomes the conservative usn-unresolved gap and the cursor moves on");
+        }
+
         // 3. DirectoryId high-64-bit validation.
         {
             var parseMethod = typeof(NtfsVolume).GetMethod("TryParseDirectoryId", BindingFlags.Static | BindingFlags.NonPublic)!;

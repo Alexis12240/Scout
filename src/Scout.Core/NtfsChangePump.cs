@@ -14,6 +14,9 @@ public sealed class NtfsChangePump
     readonly Dictionary<string,RetryState> unavailable=new(StringComparer.OrdinalIgnoreCase);
     readonly Func<string,(INtfsChangeSource? Source,string Reason)>? open;
     long lastPoll;
+    // Volume -> USN of the earliest record the previous poll could not place. A poll that
+    // stops at the same record again records the gap instead of holding the cursor forever.
+    readonly Dictionary<string,long> heldUnresolved=new(StringComparer.OrdinalIgnoreCase);
     readonly object healthGate=new();readonly Dictionary<string,NtfsRootHealth> health=new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyList<NtfsRootHealth> Health {get{lock(healthGate)return health.Values.ToArray();}}
     void Observe(IEnumerable<string> roots,bool healthy,string reason)
@@ -119,13 +122,20 @@ public sealed class NtfsChangePump
                 var resolvedCache = new Dictionary<ulong, string?>();
                 var linkCache = new Dictionary<ulong, IReadOnlyList<string>>();
                 var budget = Stopwatch.StartNew();
-                for (int pageNumber = 0; pageNumber < 8 && previous.NextUsn < state.Next && budget.Elapsed < TimeSpan.FromMilliseconds(250); pageNumber++)
+                // A deleted folder tree is logged child-first and often spans journal pages:
+                // records that cannot be placed yet are carried to the following pages, and
+                // the durable cursor never passes the earliest of them, so the next poll
+                // rereads them if this one ends first. Reading continues from readFrom.
+                long readFrom = previous.NextUsn;
+                var carried = new List<NtfsRecord>();
+                var carriedAccounted = new HashSet<ulong>();
+                for (int pageNumber = 0; pageNumber < 8 && readFrom < state.Next && budget.Elapsed < TimeSpan.FromMilliseconds(250); pageNumber++)
                 {
                     token.ThrowIfCancellationRequested();
                     NtfsPage page;
                     try
                     {
-                        page = await Task.Run(() => source.Read(previous.NextUsn, state.Id), token);
+                        page = await Task.Run(() => source.Read(readFrom, state.Id), token);
                     }
                     catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or OverflowException)
                     {
@@ -139,7 +149,7 @@ public sealed class NtfsChangePump
                         break;
                     }
                     long next = checked((long)page.Next);
-                    if (next <= previous.NextUsn)
+                    if (next <= readFrom)
                     {
                         foreach (var root in selected)
                         {
@@ -170,7 +180,7 @@ public sealed class NtfsChangePump
                         {
                             token.ThrowIfCancellationRequested();
                             bool overBudget = budget.Elapsed > TimeSpan.FromMilliseconds(250);
-                            if (overBudget && processed > 0 && record.Usn > previous.NextUsn && record.Usn < commitNext)
+                            if (overBudget && processed > 0 && record.Usn > readFrom && record.Usn < commitNext)
                             {
                                 // Stop at an exact unprocessed USN boundary so the next poll
                                 // resumes cleanly without dropping pending contentChanges.
@@ -286,19 +296,38 @@ public sealed class NtfsChangePump
                             }
                         }
                         // Children of a deleted out-of-root folder precede that folder's
-                        // own record; only records that still cannot be placed are a gap.
-                        var accounted = new HashSet<ulong>(outside);
-                        accounted.UnionWith(subtreeReceipted);
-                        if (NtfsRecordScope.Settle(unknown, r => r, accounted).Unresolved.Count > 0)
-                        {
-                            uncertain = true;
-                            gaps.UnionWith(selected);
-                        }
+                        // own record, possibly on an earlier page of this poll.
+                        carriedAccounted.UnionWith(outside);
+                        carriedAccounted.UnionWith(subtreeReceipted);
+                        carried.AddRange(unknown);
+                        carried = NtfsRecordScope.Settle(carried, r => r, carriedAccounted).Unresolved;
                     }, token);
-                    var cursor = new NtfsCursor(source.Key, identity, commitNext);
+                    long cursorAt = carried.Count == 0 ? commitNext : Math.Max(previous.NextUsn, Math.Min(commitNext, carried.Min(r => (long)r.Usn)));
+                    var cursor = new NtfsCursor(source.Key, identity, cursorAt);
                     await journal.CommitNtfsAsync(previous, cursor, paths.ToArray(), gaps.ToArray(), reason: uncertain ? "usn-unresolved" : "usn-namespace-change", contentChanges: content.ToArray());
                     previous = cursor;
+                    readFrom = commitNext;
                     events += paths.Count;
+                }
+                if (carried.Count == 0)
+                {
+                    heldUnresolved.Remove(source.Key);
+                }
+                else
+                {
+                    long earliest = carried.Min(r => (long)r.Usn);
+                    if (heldUnresolved.TryGetValue(source.Key, out long held) && held == earliest)
+                    {
+                        // A second poll from the same record could not place it either.
+                        heldUnresolved.Remove(source.Key);
+                        var advanced = new NtfsCursor(source.Key, identity, Math.Max(previous.NextUsn, readFrom));
+                        await journal.CommitNtfsAsync(previous, advanced, [], selected, reason: "usn-unresolved");
+                        previous = advanced;
+                    }
+                    else
+                    {
+                        heldUnresolved[source.Key] = earliest;
+                    }
                 }
             }
             Report=$"Rust USN: {volumes} volúmenes, {events} eventos en la pasada; Win32 + watcher activos"+
