@@ -97,7 +97,7 @@ public partial class MainWindow
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
             legacySearchStores.Clear();recentQueryVectors.Clear();
-            try{if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores)cached.ClearSearchCache();}));idleCachesClearedFor=clearedFor;}
+            try{if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}}));idleCachesClearedFor=clearedFor;}
             catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotReleaseSearch)+ex.Message;}
             finally{clearingIdleSearchCaches=false;}
         }
@@ -110,7 +110,7 @@ public partial class MainWindow
         try
         {
             if(semanticStore is null||semanticStorePath!=path||semanticStoreKey!=key)
-            {semanticStore=await Task.Run(()=>new SemanticStore(path,64L*1024*1024,false,coordinatorHealth));semanticStorePath=path;semanticStoreKey=key;}
+            {semanticStore=await Task.Run(()=>new SemanticStore(path,384L*1024*1024,false,coordinatorHealth));semanticStorePath=path;semanticStoreKey=key;}
             return semanticStore;
         }
         finally{semanticStoreGate.Release();}
@@ -391,7 +391,8 @@ public partial class MainWindow
             var querySession=await ReadyWorker(token);
             var info=await querySession.Info(token);Stage("engine_ready");
             await CheckResourceBudget(token);Stage("resource_check");var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);
-            string? legacyProfile=profile.Contains("|ipc-b11671-v1",StringComparison.Ordinal)?profile[..profile.IndexOf("|ipc-b11671-v1",StringComparison.Ordinal)]:null;
+            int ipcMarker=profile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
+            string? legacyProfile=ipcMarker>=0?profile[..ipcMarker]:null;
             string? legacyPath=legacyProfile is null?null:SemanticEngineSession.NativeStorePath(ScoutSettings.DataDirectory,legacyProfile);
             if(await Task.Run(vectorStore.Count,token)==0&&(legacyPath is null||!File.Exists(legacyPath))&&(!CurrentEngineOptions.Native||!File.Exists(NativeMediaStorePath)))return [];
             Stage("load");semanticQueryLoadMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
@@ -410,7 +411,8 @@ public partial class MainWindow
             }
             Stage("embedding");semanticQueryEncodeMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var eligibility=await eligibilityTask;Stage("eligibility");
-            ReportRelocation(await Task.Run(()=>vectorStore.RelocateExactMoves(store,profile,info.Dimension,token),token));Stage("relocation");
+            var relocationGraph=await OpenSemanticGraphAsync(store.WorkGraphPath,token);
+            ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));Stage("relocation");
             var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
             bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
             string mediaKey=profile+"\nmedia-similarity-v1\n"+query;

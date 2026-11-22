@@ -209,6 +209,7 @@ public sealed partial class SemanticStore
         // snapshot is immutable; counters are telemetry, not a transaction fence.
         =>(Interlocked.Read(ref snapshotBuilds),Volatile.Read(ref searchSnapshot)?.Bytes??0,Interlocked.Read(ref snapshotHits));
     public void ClearSearchCache(){searchGate.Wait();try{searchSnapshot=null;}finally{searchGate.Release();}}
+    public void ClearConnectionPool(){using var db=new SqliteConnection(ConnectionString());SqliteConnection.ClearPool(db);}
     public SemanticSearchTiming? LastSearchTiming {get;private set;}
     public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}
     public SemanticStore(string path,long searchCacheBytes=384L*1024*1024):this(path,searchCacheBytes,false){}
@@ -251,7 +252,18 @@ public sealed partial class SemanticStore
         }
         EnsureSearchChangeLog(db);MetadataChangeLog.Initialize(db,false);
     }
-    SqliteConnection Open(){var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,ForeignKeys=true,DefaultTimeout=10,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate}.ToString());db.Open();return db;}
+    string ConnectionString()=>new SqliteConnectionStringBuilder{DataSource=database,ForeignKeys=true,DefaultTimeout=10,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate}.ToString();
+    SqliteConnection Open()
+    {
+        var db=new SqliteConnection(ConnectionString());
+        try
+        {
+            db.Open();
+            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();}
+            return db;
+        }
+        catch{db.Dispose();throw;}
+    }
     public bool Current(IndexedDocument doc,string profile)
     {using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT signature FROM semantic_documents WHERE path=$p AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$profile",profile);return c.ExecuteScalar() as string==Signature(doc);}
     public HashSet<string> CurrentPaths(IEnumerable<IndexedDocument> documents,string profile)
@@ -339,11 +351,13 @@ public sealed partial class SemanticStore
         return c.ExecuteScalar() as string??doc.Title;
     }
     public Dictionary<string,float[]> Reusable(IndexedDocument doc,string profile,int dimension)
+        =>Reusable(doc,profile,dimension,InputTitle(doc,profile));
+    internal Dictionary<string,float[]> Reusable(IndexedDocument doc,string profile,int dimension,string inputTitle)
     {
         var result=new Dictionary<string,float[]>(StringComparer.Ordinal);
         using var db=Open();using var c=db.CreateCommand();
         c.CommandText="SELECT c.text,c.vector FROM semantic_chunks c JOIN semantic_documents d ON c.path=d.path LEFT JOIN semantic_document_input i ON i.path=d.path WHERE d.path=$p AND coalesce(i.input_title,d.title)=$title AND d.profile=$profile AND length(c.vector)=$bytes";
-        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$title",InputTitle(doc,profile));c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);
+        c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$title",inputTitle);c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);
         using var r=c.ExecuteReader();while(r.Read())
         {var bytes=(byte[])r.GetValue(1);var vector=new float[dimension];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);try{result.TryAdd(r.GetString(0),SemanticMath.Normalize(vector,dimension));}catch(ArgumentException){/* Ignore invalid historical data; regenerate it. */}}
         return result;
@@ -361,6 +375,7 @@ public sealed partial class SemanticStore
         using var proof=db.CreateCommand();proof.Transaction=tx;
         proof.CommandText="INSERT INTO semantic_pending_input VALUES($p,$s,$profile,$i,$title,$text)";
         proof.Parameters.AddWithValue("$p",doc.Path);proof.Parameters.AddWithValue("$s",Signature(doc));proof.Parameters.AddWithValue("$profile",profile);proof.Parameters.Add("$i",SqliteType.Integer);proof.Parameters.AddWithValue("$title",inputTitle);proof.Parameters.Add("$text",SqliteType.Text);
+        if(texts is not null)proof.Prepare();
         for(int i=0;i<normalized.Length;i++)
         {
             var bytes=new byte[dimension*4];Buffer.BlockCopy(normalized[i],0,bytes,0,bytes.Length);c.Parameters["$i"].Value=checked(start+i);c.Parameters["$v"].Value=bytes;c.ExecuteNonQuery();

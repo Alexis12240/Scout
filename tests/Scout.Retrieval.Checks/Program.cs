@@ -112,7 +112,11 @@ try
     var desktop=new SemanticStore(Path.Combine(temp,"multiple.sqlite"),searchCacheBytes:64L*1024*1024);
     Check(desktop.Search(q,profile,256,null,default).SequenceEqual(warm)&&desktop.SearchCacheState.SnapshotBytes<=64L*1024*1024,"desktop 64 MiB cache preserves ranking and stays within charged snapshot budget");
     desktop.ClearSearchCache();
-    Check(desktop.SearchCacheState.SnapshotBytes==0,"desktop idle release drops retained vector ownership");
+    desktop.ClearConnectionPool();
+    Check(desktop.SearchCacheState.SnapshotBytes==0,"desktop idle release drops retained vector ownership and clears store pool");
+    var residentDefault=new SemanticStore(Path.Combine(temp,"multiple.sqlite"));
+    Check(residentDefault.Search(q,profile,256,null,default).SequenceEqual(warm)&&residentDefault.SearchCacheState.SnapshotBytes>0,"default 384 MiB resident store retains snapshot and matches warm ranking");
+    residentDefault.ClearSearchCache();residentDefault.ClearConnectionPool();
     var tiny=new SemanticStore(Path.Combine(temp,"multiple.sqlite"),searchCacheBytes:4096);
     Check(tiny.Search(q,profile,256,null,default).SequenceEqual(warm)&&tiny.SearchCacheState.SnapshotBytes==0,"insufficient budget falls back instead of retaining partial cache");
     var cachePath=Path.Combine(temp,"invalidation.sqlite");var cachedStore=new SemanticStore(cachePath);
