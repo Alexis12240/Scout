@@ -53,6 +53,28 @@ static class MalformedSourceChecks
                 "a failed extraction keeps its attempt and backs off instead of a zero-delay yield");
         }
         finally { ContentReader.ConfigureMedia(null, null); }
+
+        // Files waiting out a retry backoff are visited but not admitted. They must
+        // still count against the turn budget, or one turn walks the whole backlog.
+        string backoffRoot = Path.Combine(parent, "backoff-library"); Directory.CreateDirectory(backoffRoot);
+        string[] waiting = Enumerable.Range(0, 6).Select(i => Path.Combine(backoffRoot, $"wait-{i}.png")).ToArray();
+        foreach (var path in waiting) File.WriteAllBytes(path, [0x89, 0x50, 0x4E, 0x47]);
+        ContentReader.ConfigureMedia((_, _) => throw new IOException("simulated reader failure"), _ => 7);
+        try
+        {
+            var backlog = new IndexStore(Path.Combine(parent, "backoff-index.sqlite")); backlog.ConfigureAccess([backoffRoot]);
+            await backlog.IndexMetadataAsync([backoffRoot], null, default);
+            // Each failing turn surfaces its error after one file and leaves it in backoff.
+            for (int i = 0; i < waiting.Length; i++)
+                try { await backlog.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 8); } catch (IOException) { }
+            int deferred = await backlog.ContinueExtractionAsync(TimeSpan.Zero, 64);
+            using var db = new SqliteConnection($"Data Source={backlog.DatabasePath};Mode=ReadOnly;Pooling=False");
+            db.Open(); using var c = db.CreateCommand();
+            c.CommandText = "SELECT path FROM incremental_extraction_cursor WHERE id=1";
+            check(deferred == 0 && string.Equals(c.ExecuteScalar() as string, waiting[0], StringComparison.OrdinalIgnoreCase),
+                "a turn over files in retry backoff stops at its time budget instead of walking the whole backlog");
+        }
+        finally { ContentReader.ConfigureMedia(null, null); }
         SqliteConnection.ClearAllPools();
     }
 }

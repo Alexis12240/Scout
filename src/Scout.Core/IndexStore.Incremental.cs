@@ -348,12 +348,14 @@ public sealed partial class IndexStore
             }
             finally{writer.Release();}
         }
-        var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0;ExtractionCoordinator? extractor=null;
+        // Files that are skipped, deferred by the work graph or already current are not
+        // attempts, but they still spend the turn: the budget counts every visit.
+        var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0,visited=0;ExtractionCoordinator? extractor=null;
         var finished=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var revisionRetries=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            while(attempted<maxFiles&&(attempted==0||watch.Elapsed<budget))
+            while(attempted<maxFiles&&(visited==0||watch.Elapsed<budget))
             {
                 token.ThrowIfCancellationRequested();
                 (string Path,bool Repair)? next;bool priority;
@@ -361,7 +363,7 @@ public sealed partial class IndexStore
                 catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
                 if(next is not {} candidate){Consume(null,false);break;}
                 if(finished.Contains(candidate.Path))break;
-                Consume(candidate.Path,priority);
+                Consume(candidate.Path,priority);visited++;
                 try
                 {
                     var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);
