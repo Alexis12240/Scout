@@ -289,8 +289,7 @@ public sealed partial class IndexStore
         var reader=ContentReader.Capture();
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
         db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
-            Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)&&hasText!=0&&coverage!="Empty"&&
-            (string.IsNullOrEmpty(profile)||profile.StartsWith("pdf-geometric",StringComparison.Ordinal))?1:reader.Version(path));
+            ContentReader.PdfReaderVersionIsFinal(path,profile,coverage,hasText!=0)?1:reader.Version(path));
         c.CommandText="SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('incremental_extraction_cursor','extraction_priority')";
         if(Convert.ToInt32(c.ExecuteScalar())<2)
         {
