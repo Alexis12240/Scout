@@ -111,6 +111,15 @@ Ninguna regla decidía cuándo dejaban de hacer falta las versiones anteriores. 
 - Pruebas (fallaban antes: 4 sesiones y brecha): retenido a 200 páginas se ubica con 1 sesión; huérfano real → brecha tras dos lecturas hasta el final; sesión perdida → reapertura sin brecha.
 - Pendiente: confirmarlo en la instalación real tras una suspensión.
 
+## Búsqueda por significado casi parada (0.13.29, 23-nov)
+
+- Medido: 1.421/15.918 documentos; ~1 documento/min (3,9 fragmentos/s); diagnóstico «Presión de CPU/memoria/GPU observada · lotes <= 1»; sesión de 3.348 s con 520 s activos; embeddings 219 s frente a SQLite 352 s (5.615 guardados de un fragmento).
+- Causa raíz 1 (calibración): presupuesto GPU fijo de 1.536 MB y presión al 80 %. El motor nativo (ctx 4096, ubatch 4096, 16 secuencias) reserva 1.511 MB al crear el contexto → presión permanente (lote 1 + 150 ms por lote) y parada ante cualquier pico. `a6fbabe`: el límite sigue la huella del propio motor al cargar (+512 MB o 25 %, nunca por debajo del configurado; `SCOUT_GPU_BYTES` explícito no se eleva); la presión empieza a mitad del margen. Prueba: `Scout.Llama.Checks --budget`.
+- Causa raíz 2 (parada definitiva): `SemanticResourceBudgetException` se trataba como error de la pasada → indexación automática desactivada hasta «Indexar / reanudar». `5637a9e`: se reanuda sola a los 5 min (`AutomaticWorkPolicy.ResourceStopped`). Prueba: Scheduling.Checks.
+- Causa raíz 3 (esperas): brechas USN recurrentes (10/h sin suspensión) → reconciliación casi continua. Un archivo borrado en una carpeta que el usuario no puede abrir no se podía ubicar nunca. `d2eaf27` (servicio NTFS): «acceso denegado» como el usuario ≠ «ya no existe»; esa carpeta no puede estar en el catálogo → no se retiene. La comprobación sigue impersonando al usuario. Requiere actualizar el servicio (UAC). Prueba: Ntfs.Service.Checks. Hipótesis inferida del código y del patrón; confirmar en Diagnóstico tras instalar.
+- Pendiente de medir tras instalar: lotes, ritmo, coste SQLite por lote y consultas del grafo (media 496 ms, máx 25 s). Consulta semántica de 16 s (snapshot_read 14 s) queda aparte.
+- Borrado con aprobación: índice del perfil `|v2` anterior (`semantic-native-026000bb…`, 1,95 GB) enviado a la papelera.
+
 ## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
 
 1. A1 retirada por revisión en el grafo (lo que más trabajo inútil y espacio genera).
