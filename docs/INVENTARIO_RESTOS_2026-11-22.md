@@ -1,0 +1,53 @@
+# Inventario de restos y acumulación (22-nov-2026, 0.13.27 instalada)
+
+Solo lectura: bases abiertas con `mode=ro`, carpetas listadas sin modificar nada. Requisito
+del PDF afectado: capítulo 4 (grafo durable: retención de nodos y fuentes), capítulo 5
+(catálogo e identidad) y capítulo 12 (instalación mantenible).
+
+## A. Defectos de diseño que producen acumulación (corregir en el producto)
+
+| # | Qué | Evidencia | Causa raíz | Propuesta |
+|---|---|---|---|---|
+| A1 | El grafo guarda una fuente por cada época de revisión y nunca retira las superadas | 474.042 nodos `ready`; **384.636 (81 %) pertenecen a revisiones superadas o a archivos que ya no existen**. 143.299 fuentes: 47.063 vigentes, 79.861 superadas, 16.375 sin archivo. `funciones_toolbox.pdf`, sin cambios, tiene 41 fuentes (épocas 17→76). | `DerivedWorkSession.Prepare` crea una fuente nueva por `(ruta, sello, bytes, época)`; nadie retira la anterior. Solo existe retirada por perfil (`99224fb`), no por revisión. | Retirada por revisión dentro del grafo: al preparar la fuente vigente de una ruta, las fuentes anteriores de esa ruta (no `running`, sin outbox sin confirmar) pasan a obsoletas y sus nodos se borran. Barrido acotado para el atraso existente. Prueba: dos épocas de la misma ruta dejan una sola fuente lista. |
+| A2 | Cada recuperación de integridad sube la época de todos los archivos con cuerpo, aunque no hayan cambiado | Época 76 en un PDF de 2025 sin modificar; `catalog_integrity_history` 66.011 filas | Diseño conservador de `IndexStore.IntegrityRecovery` (una brecha puede ocultar una escritura con el mismo sello). Es una barrera de integridad: **no se debilita**. El daño venía de la frecuencia de brechas (corregida en `909f37d`) y de A1, que convierte cada recuperación en ~19.000 fuentes nuevas. | Mantener la barrera. Medir con la 0.13.27 si quedan recuperaciones; si las hay, estudiar comprobación por hash de contenido (ya existe `content-hashes.sqlite`) antes de invalidar, como cambio propio con su diseño. |
+| A3 | Versiones antiguas del servicio NTFS nunca se borran | `C:\Program Files\Scout NTFS\…\payload-*`: 15 carpetas × 87 MB = 1,38 GB; el servicio usa solo `payload-578dff…` | La preparación del servicio crea una carpeta por payload y no limpia | Retención en la preparación (que ya corre elevada por UAC): conservar la actual y la anterior. |
+| A4 | Copias `.previous-*` del auxiliar de teclado | `C:\Program Files\Scout Keyboard`: 19 carpetas × 140 MB = 2,66 GB | Mismo patrón en la instalación del auxiliar | Igual que A3: conservar la actual y una anterior. |
+| A5 | Bases SQLite sin recuperar páginas libres | `index.sqlite` 3.027 MB con **1.954 MB libres**; `changes.sqlite` 136 MB con 136 MB libres; `pdf-pages` 65 MB libres; `semantic-native-026000…` 337 MB libres; grafo 120 MB libres. Todas con `auto_vacuum=0`. | Ninguna base se compacta; `auto_vacuum` no se puede activar sin `VACUUM` completo | Compactación gestionada por Scout (ya existe la operación `ContinueStorageCompaction` en `CatalogCoordinator`: revisar por qué no actúa) en reposo y por base; después `auto_vacuum=INCREMENTAL` para las bases que se vacían a menudo (`changes.sqlite`, grafo). |
+
+## B. Datos antiguos que conviene decidir uno por uno (no borrar sin tu decisión)
+
+| # | Qué | Tamaño | Uso actual | Propuesta |
+|---|---|---|---|---|
+| B1 | `semantic-native-026000…` (perfil semántico anterior, 24.239 docs) | 1,86 GB | **Se usa**: responde las búsquedas por significado mientras `v2` (995 docs) se completa | Conservar hasta que `v2` cubra el catálogo; luego decidir. |
+| B2 | `semantic-native-8bf3ee…` (`ipc-b11671-v1`, 572 docs) | 41 MB | No se usa | Candidato a retirar (decisión tuya; regla vigente: no borrar índices antiguos). |
+| B3 | `semantic-native-53385b…` | vacío | No se usa | Candidato a retirar. |
+| B4 | `semantic.sqlite` (perfil PyTorch FP32, 16.967 docs, 36.630 pendientes) + `semantic-runtime` (entorno Python) | 0,52 GB + 3,45 GB | Solo si eliges el motor PyTorch; el motor activo es LlamaCpp | Candidato a retirar si no vas a volver a PyTorch. |
+| B5 | `WebProfile` / `HtmlPreviewProfile` (caché WebView2) | 480 MB / 20 MB | Vista previa web | Vaciar caché, no el perfil. |
+
+## C. Fuera de Scout (entorno de desarrollo)
+
+| # | Qué | Tamaño | Propuesta |
+|---|---|---|---|
+| C1 | `C:\ScoutBuilds`: 16 candidatas 0.13.13–0.13.27 | 44,6 GB | Conservar la instalada (0.13.27) y la anterior (0.13.26, fuente del runtime); el resto se puede borrar. |
+| C2 | `%TEMP%\scout-*`: 294 carpetas de pruebas | 1,08 GB | Borrar; y que `Run-ScoutChecks.ps1` limpie sus temporales. |
+| C3 | Worktrees `.claude/worktrees` (9) | — | Revisar ramas sin fusionar antes de retirar; las de Antigravity no se tocan. |
+
+## A1: causa raíz confirmada y estado
+
+- **Recorrido completo.** `MediaWorkPlanner.PrepareAsync` registra en el despachador solo la revisión vigente (`RegisterBatch(planned)`). `DurableWorkDispatcher` solo selecciona fuentes registradas. Por tanto, el plan de una revisión anterior nunca se vuelve a seleccionar: ni llega a la comprobación `IsMediaCurrent → Changed` ni pasa a un estado terminal, y la compactación (`completed/obsolete/dead_letter`) no lo toca.
+- **Medición en el perfil real (solo lectura).** Afecta solo a la multimedia: hay 96.184 nodos `media` pendientes y ninguno es de la revisión vigente. El texto no acumula (1 superado por etapa).
+- **Arreglo.** Al planificar una página de documentos verificados como vigentes, el planificador retira los planes de otras revisiones de la misma ruta y perfil (`DurableWorkGraph.RetireSupersededRevisions`). Usa el mismo borrado que la retirada por perfil (`SourceRetirement`) y respeta etapas en curso y recibos sin confirmar. Hay un índice nuevo `work_source(path, profile)`.
+- **Coste medido sobre una copia del grafo real.** Retirar una fuente cuesta unos 1 ms (escrituras dispersas en los índices). El atraso actual son 79.811 fuentes: 80–170 s en total.
+  - Transacciones de 64 fuentes, peor caso 0,7 s.
+  - Máximo de 256 retiradas por página.
+  - Las pasadas siguientes vacían el resto.
+  - Resultado esperado: de 474.122 a 154.900 nodos pendientes y de 143.299 a 63.499 fuentes.
+- **Pendiente: A1b.** Quedan 16.375 fuentes cuyos archivos ya no están en el catálogo; ninguna pasada las ve. Necesitan una retirada a partir del catálogo, que irá en un commit propio.
+
+## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
+
+1. A1 retirada por revisión en el grafo (lo que más trabajo inútil y espacio genera).
+2. A5 compactación en reposo (recupera ~2,5 GB sin tocar datos).
+3. A3 + A4 retención de versiones en servicio y auxiliar.
+4. C2 limpieza de temporales de las pruebas.
+5. B y C1: lo decides tú; los borrados de datos los hago solo con tu confirmación por elemento.
