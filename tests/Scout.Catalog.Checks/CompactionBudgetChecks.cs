@@ -17,6 +17,20 @@ static class CompactionBudgetChecks
               && !StorageCompactionPolicy.CanRun(idle with { Paused = true }) && !StorageCompactionPolicy.CanRun(idle with { QueryBusy = true }),
             "storage compaction still yields to the visible window, recent input, pause and queries");
 
+        // A pass returns at most 64 MB per database. The next one comes soon while a database
+        // still has a backlog, not 6 h later; a finished or unshrinkable database rests.
+        const long MB = 1024 * 1024;
+        StorageCompactionPass Pass(params StorageCompactionDatabase[] databases) => new(DateTimeOffset.Now, databases);
+        var backlog = Pass(new StorageCompactionDatabase("graph", 0, 64 * MB, 469 * MB, false), new StorageCompactionDatabase("index", 0, 0, 0, false));
+        check(StorageCompactionPolicy.NextDelay(backlog) <= TimeSpan.FromMinutes(5),
+            $"a pass that leaves a free-page backlog is followed soon ({StorageCompactionPolicy.NextDelay(backlog)})");
+        check(StorageCompactionPolicy.NextDelay(Pass(new StorageCompactionDatabase("graph", 12, 0, 300 * MB, true))) <= TimeSpan.FromMinutes(5),
+            "a pass a busy writer cut short is retried soon");
+        check(StorageCompactionPolicy.NextDelay(Pass(new StorageCompactionDatabase("graph", 0, 3 * MB, 1 * MB, false))) == StorageCompactionPolicy.RestInterval
+              && StorageCompactionPolicy.NextDelay(Pass(new StorageCompactionDatabase("legacy", 0, 0, 900 * MB, false))) == StorageCompactionPolicy.RestInterval
+              && StorageCompactionPolicy.NextDelay(null) == StorageCompactionPolicy.RestInterval,
+            "a finished database, one that cannot return pages, or no pass at all waits the rest interval");
+
         string temporary = Path.Combine(Path.GetTempPath(), "scout-compaction-budget-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporary);
         try

@@ -7,7 +7,6 @@ namespace Scout;
 
 public partial class MainWindow
 {
-    static readonly TimeSpan StorageCompactionInterval = TimeSpan.FromHours(6);
     readonly MaintenancePollPolicy storageCompactionPoll = new();
     DateTimeOffset nextStorageCompactionAt = DateTimeOffset.MinValue;
 
@@ -62,7 +61,7 @@ public partial class MainWindow
                 ntfsAccessLifetime.Token);
             if (result is MaintenancePollResult.Advanced or MaintenancePollResult.Idle)
             {
-                nextStorageCompactionAt = DateTimeOffset.UtcNow + StorageCompactionInterval;
+                nextStorageCompactionAt = DateTimeOffset.UtcNow + StorageCompactionPolicy.NextDelay(Catalog.LastStorageCompaction);
             }
         }
         catch (CatalogScopeChangedException)

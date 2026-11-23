@@ -30,6 +30,25 @@ public sealed record StorageCompactionConditions(bool Exiting, bool Paused, bool
 /// </summary>
 public static class StorageCompactionPolicy
 {
+    /// <summary>Pause after a pass that left nothing worth returning soon.</summary>
+    public static readonly TimeSpan RestInterval = TimeSpan.FromHours(6);
+    /// <summary>Pause between passes while a database still has a backlog of free pages.</summary>
+    public static readonly TimeSpan ContinueInterval = TimeSpan.FromMinutes(2);
+    /// <summary>Free space below which a database waits for the rest interval.</summary>
+    public const long ContinueFreeBytes = 16L * 1024 * 1024;
+
+    /// <summary>
+    /// When the next pass may run. Each pass returns a bounded amount per database (64 MB in
+    /// 2 MB steps); waiting 6 h after every pass left 533 MB of retired plans inside the work
+    /// graph for days. A pass continues soon while some database returned pages and still has
+    /// at least <see cref="ContinueFreeBytes"/> free, or a busy writer cut it short; a database
+    /// that cannot return pages (no incremental auto-vacuum) does not keep it awake.
+    /// </summary>
+    public static TimeSpan NextDelay(StorageCompactionPass? pass) =>
+        pass is not null && pass.Databases.Any(d => d.Yielded || d.ReclaimedBytes > 0 && d.FreeBytesAfter >= ContinueFreeBytes)
+            ? ContinueInterval
+            : RestInterval;
+
     public static bool CanRun(StorageCompactionConditions c) =>
         !c.Exiting && !c.Paused && !c.ConfigurationChanging && !c.ManualInitialization && c.IndexReady
         && !c.WindowVisible && !c.ForegroundRecentlyActive && !c.IndexingBusy && !c.QueryBusy;
