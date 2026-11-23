@@ -138,10 +138,10 @@ public partial class MainWindow
     }
     IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled,searchTiming.SinceInput(Stopwatch.GetTimestamp()));
     void UpdateSemanticResourceMode()=>semanticResources?.Transition(CaptureIndexActivity().Mode);
-    async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false)
+    async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false,bool inference=false)
     {
         var resources=SemanticUi(()=>semanticResources);
-        if(await Task.Run(()=>IndexActivityGate.WaitAsync(()=>SemanticUi(CaptureIndexActivity),token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode)),token))
+        if(await Task.Run(()=>IndexActivityGate.WaitAsync(()=>SemanticUi(CaptureIndexActivity),token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode),inference),token))
             SemanticUi(()=>semanticLastUse=DateTime.UtcNow);
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
@@ -257,7 +257,7 @@ public partial class MainWindow
                 double loadBefore=semanticLoadMs,encodeBefore=semanticEncodeMs,saveBefore=semanticSaveMs;int lastEncoded=0;
                 var host=new SemanticDocumentHost
                 {
-                    Wait=(ct,check)=>WaitForIndexTurn(ct,check,yieldOnPause:true),ShouldYield=()=>SemanticUi(()=>semanticPaused||semanticSuspended),CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),Budget=semanticResources.Budget,
+                    Wait=(ct,check)=>WaitForIndexTurn(ct,check,yieldOnPause:true,inference:true),ShouldYield=()=>SemanticUi(()=>semanticPaused||semanticSuspended),CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),Budget=semanticResources.Budget,
                     ObserveBody=semanticResources.ObserveBody,ObserveBatch=semanticResources.ObserveBatch,
                     Encode=async(texts,ct)=>
                     {

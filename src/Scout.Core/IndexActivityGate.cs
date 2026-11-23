@@ -7,9 +7,10 @@ public sealed record IndexActivitySnapshot(bool Paused,bool Suspended,bool Query
 }
 public static class IndexActivityGate
 {
-    public static async Task<bool> WaitAsync(Func<IndexActivitySnapshot> capture,CancellationToken token,Action? check=null,bool yieldOnPause=false,Action<IndexActivitySnapshot>? observe=null)
+    /// <param name="inference">The turn is an embedding batch: pace it by the inference policy.</param>
+    public static async Task<bool> WaitAsync(Func<IndexActivitySnapshot> capture,CancellationToken token,Action? check=null,bool yieldOnPause=false,Action<IndexActivitySnapshot>? observe=null,bool inference=false)
     {
-        ArgumentNullException.ThrowIfNull(capture);await ResourceGovernor.Process.WaitAsync(token);
+        ArgumentNullException.ThrowIfNull(capture);await (inference?ResourceGovernor.Process.WaitForInferenceAsync(token):ResourceGovernor.Process.WaitAsync(token));
         while(true)
         {
             token.ThrowIfCancellationRequested();var state=capture();observe?.Invoke(state);

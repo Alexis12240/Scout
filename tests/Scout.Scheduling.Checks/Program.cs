@@ -52,6 +52,23 @@ Check(budget.BatchCount("Informe anual.docx",boundaryChunks,0,SemanticResourceBu
 Check(SemanticResourceBudget.TextBatchSize(new ResourcePolicy(1,1,0,0,40,"Usuario activo"))==1
     &&SemanticResourceBudget.TextBatchSize(new ResourcePolicy(4,8,0,0,0,"Corriente y equipo libre"))==16,
     "text batches stay single while the user is active and use the full native batch when the machine is free");
+// Keyboard and mouse input slow CPU and disk work, not GPU inference; a loaded GPU does.
+var (activeWork,activeInference)=ResourceGovernor.Decide(pressure:false,active:true,battery:false,gpuStressed:false);
+Check(activeWork.BatchSize==1&&activeWork.DelayMilliseconds>0
+    &&SemanticResourceBudget.TextBatchSize(activeInference)==16&&activeInference.DelayMilliseconds==0,
+    "while the user types on AC with a free GPU, inference keeps 16-input batches without pauses and file work still yields");
+var (_,gpuBusy)=ResourceGovernor.Decide(pressure:false,active:true,battery:false,gpuStressed:true);
+Check(SemanticResourceBudget.TextBatchSize(gpuBusy)==1&&gpuBusy.DelayMilliseconds>=150,"inference yields when another program loads the GPU");
+Check(SemanticResourceBudget.TextBatchSize(ResourceGovernor.Decide(true,false,false,false).Inference)==1
+    &&SemanticResourceBudget.TextBatchSize(ResourceGovernor.Decide(false,false,true,false).Inference)==1,
+    "memory/CPU/budget pressure and battery still reduce inference to single batches");
+Check(ResourceGovernor.Decide(false,false,false,false).Inference==ResourceGovernor.Decide(false,false,false,false).Work,
+    "an idle machine on AC uses one policy for both kinds of work");
+const string engine="luid_0x00000000_0x0000D1A2_phys_0_eng_0";
+Check(GpuContention.ExternalEngineLoad([($"pid_100_{engine}_engtype_3D",40),($"pid_200_{engine}_engtype_3D",30),($"pid_300_{engine}_engtype_3D",95),
+        ("pid_100_luid_0x00000000_0x0000D1A2_phys_0_eng_4_engtype_VideoDecode",90)],pid=>pid==300)==70,
+    "GPU load sums other programs per engine, excludes Scout's own processes and ignores video decode");
+Check(GpuContention.ExternalEngineLoad([("not a gpu instance",50)],_=>false)==0,"unparsable counter instances never read as GPU stress");
 Reject(()=>new SemanticResourceBudget(8192).BatchCount(new string('t',5000),chunks,0,1),"oversized single input rejected intact");
 budget.ValidateBatch(new[]{"title: t | text: abc"},256,out long bytes,out long vectors);
 Check(bytes==40&&vectors==1024,"bytes measured from prepared UTF16 and float vectors");

@@ -699,6 +699,7 @@ public static partial class UiStrings
     public static readonly UiString MaintenanceCancellation=S("Remaining.55","Cancelación del mantenimiento: ","Maintenance cancellation: ");
     public static readonly UiString LocalQueryPreferences=S("Remaining.56","Preferencias locales de consulta: ","Local query preferences: ");
     public static readonly UiString ResourceManager=S("Remaining.57","Gestor de recursos: ","Resource manager: ");
+    public static readonly UiString InferencePolicyLine=S("Diagnostics.InferencePolicy"," · inferencia GPU: {0}, lotes de {1}; GPU de otros programas: {2}"," · GPU inference: {0}, batches of {1}; other programs' GPU: {2}");
     public static readonly UiString Batches=S("Remaining.58"," · lotes <= "," · batches <= ");
     public static readonly UiString BackgroundAdmission=S("Remaining.59"," · admisión de fondo <= "," · background admission <= ");
     public static readonly UiString OwnReadWriteBudgets=S("Remaining.60"," · presupuestos propios de lectura/escritura "," · own read/write budgets ");

@@ -40,7 +40,31 @@ public sealed class ResourceGovernor
     public double? CpuLoad { get; private set; }
     public void ObserveComputePressure(bool pressure) { lock (gate) { if (computePressure != pressure) { computePressure = pressure; lastSample = 0; } } }
     ResourcePolicy policy = new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, "Sin muestra; conservador");
+    ResourcePolicy inferencePolicy = new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, "Sin muestra; conservador");
+    /// <summary>CPU and disk work: file reading, extraction, hashing, OCR. Yields to any
+    /// keyboard or mouse input.</summary>
     public ResourcePolicy Policy { get { lock (gate) { if (policyProvider is not null) return policyProvider(); Sample(); return policy; } } }
+    /// <summary>Embedding inference on the GPU. Keyboard and mouse input do not slow it:
+    /// it yields to a GPU another program genuinely loads, to memory, CPU or Scout's own
+    /// resource-budget pressure, and on battery.</summary>
+    public ResourcePolicy InferencePolicy { get { lock (gate) { if (policyProvider is not null) return policyProvider(); Sample(); return inferencePolicy; } } }
+    readonly Func<bool> gpuStressed = () => GpuContention.Process.Stressed;
+
+    /// <summary>The two policies for one observation. Pure, so the rule is tested apart
+    /// from the machine it runs on.</summary>
+    public static (ResourcePolicy Work, ResourcePolicy Inference) Decide(bool pressure, bool active, bool battery, bool gpuStressed)
+    {
+        var stressed = new ResourcePolicy(1, 1, 4 * 1024 * 1024, 1024 * 1024, 150, "Presión de CPU/memoria/GPU observada");
+        var yielding = new ResourcePolicy(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, battery ? "Batería/energía desconocida" : "Usuario activo");
+        var free = new ResourcePolicy(IdleParallelism, 8, 96 * 1024 * 1024, 24 * 1024 * 1024, 0, "Corriente y equipo libre");
+        var work = pressure ? stressed : active || battery ? yielding : free;
+        var inference = pressure ? stressed
+            : gpuStressed ? stressed with { Reason = "GPU ocupada por otro programa" }
+            : battery ? yielding
+            : active ? free with { Reason = "Usuario activo · GPU libre" }
+            : free;
+        return (work, inference);
+    }
     /// <summary>Background readers on AC with the machine free: a quarter of the logical
     /// processors, at least 2 and at most 4 (extraction and hashing are I/O plus parsing).</summary>
     public static int IdleParallelism => Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
@@ -78,13 +102,18 @@ public sealed class ResourceGovernor
             var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
             if (GetLastInputInfo(ref input)) active |= unchecked((uint)Environment.TickCount - input.Tick) < 2000;
         }
-        policy = pressure ? new(1, 1, 4 * 1024 * 1024, 1024 * 1024, 150, "Presión de CPU/memoria/GPU observada") :
-            active || battery ? new(1, 1, 8 * 1024 * 1024, 2 * 1024 * 1024, 40, battery ? "Batería/energía desconocida" : "Usuario activo") :
-            new(IdleParallelism, 8, 96 * 1024 * 1024, 24 * 1024 * 1024, 0, "Corriente y equipo libre");
+        (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed());
     }
     public async Task WaitAsync(CancellationToken token)
     {
         var current = Policy;
+        if (current.DelayMilliseconds > 0) await Task.Delay(current.DelayMilliseconds, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+    }
+    /// <summary>The pause before an inference batch, from <see cref="InferencePolicy"/>.</summary>
+    public async Task WaitForInferenceAsync(CancellationToken token)
+    {
+        var current = InferencePolicy;
         if (current.DelayMilliseconds > 0) await Task.Delay(current.DelayMilliseconds, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
     }

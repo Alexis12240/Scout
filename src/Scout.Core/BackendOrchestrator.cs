@@ -92,7 +92,9 @@ public sealed class BackendOrchestrator : IDisposable
         token.ThrowIfCancellationRequested();
         lock (gate) ObjectDisposedException.ThrowIf(closing, this);
         if (kind == BackendWorkKind.Query) governor.NotifyInput();
-        int delay = kind == BackendWorkKind.Query ? 0 : governor.Policy.DelayMilliseconds;
+        // Text admission is GPU embedding work: it follows the inference policy, which
+        // keyboard input does not slow. Other background kinds are CPU and disk work.
+        int delay = kind == BackendWorkKind.Query ? 0 : kind == BackendWorkKind.Text ? governor.InferencePolicy.DelayMilliseconds : governor.Policy.DelayMilliseconds;
         if (delay < 0) throw new InvalidOperationException("Demora de admisión inválida.");
         // Delay is part of the bounded queue, not an uncounted Task.Delay per caller.
         var request = new Pending(kind, estimate, token, clock.GetTimestamp(), delay);
