@@ -102,6 +102,15 @@ Ninguna regla decidía cuándo dejaban de hacer falta las versiones anteriores. 
 - `ad4b1a9`: `StorageCompactionPolicy.NextDelay`: 2 min mientras una base devolvió páginas y conserva ≥16 MB libres, o cedió; si no, 6 h. Las condiciones de admisión (ventana oculta, sin uso reciente, sin pausa ni consultas) no cambian. Para 533 MB: ~18 min de reposo en lugar de ~50 h.
 - Pendiente: confirmarlo en la instalación real con la línea «Compactación de almacenamiento» de Diagnóstico.
 
+## USN: brechas tras suspender el equipo (0.13.29, 23-nov)
+
+- Medido: suspensión 07:48 → reanudación 09:08; a las 09:14, 4 brechas `usn-unresolved`, una por raíz (generaciones consecutivas: un único registro retenido).
+- Causa raíz: el cursor durable se queda en el registro retenido (correcto ante reinicios), pero cada sondeo reabría la sesión del servicio y releía desde él con una ventana fija (64 páginas / 2 s). Si el registro que lo ubica queda más lejos, ningún sondeo lo alcanza; al tercero se registraba la brecha en todas las raíces. La prueba «deep backlog» afirmaba esa brecha.
+- `c2201fe`: mientras hay un registro retenido, la sesión sigue abierta y la lectura continúa donde se quedó (posición, registros que se arrastran y retenido del servicio). Sin retención la sesión se cierra como antes (no ocupa la segunda plaza del servicio).
+- Brecha solo con evidencia: dos sondeos llegan al final del diario sin ubicarlo. Límites: 3 reaperturas desde el retenido o más de 65.536 retenidos. Una sesión que ya no responde se reabre sin registrar `usn-volume-unavailable` ni `usn-read-gap`.
+- Pruebas (fallaban antes: 4 sesiones y brecha): retenido a 200 páginas se ubica con 1 sesión; huérfano real → brecha tras dos lecturas hasta el final; sesión perdida → reapertura sin brecha.
+- Pendiente: confirmarlo en la instalación real tras una suspensión.
+
 ## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
 
 1. A1 retirada por revisión en el grafo (lo que más trabajo inútil y espacio genera).
