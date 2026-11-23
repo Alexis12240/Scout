@@ -44,6 +44,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             var recovery = await Task.Run(() => SemanticDocumentProcessor.ReconcilePublished(store, vectors, definition.Profile, token, jobs), token).ConfigureAwait(false);
             var relocation = await vectors.RelocateExactMovesAsync(store, definition.Profile, definition.Dimension, graph, token).ConfigureAwait(false);
             var reconciliation = await vectors.ReconcileAsync(store, graph, token).ConfigureAwait(false);
+            await RetireOtherProfilesAsync(definition.Profile, token).ConfigureAwait(false);
             var processor = new SemanticDocumentProcessor(store, vectors, jobs, cache, definition.Profile, definition.Dimension);
 
             string planKey = $"{definition.Profile}|{definition.Dimension}|{(definition.DocumentsOnly ? 1 : 0)}|{definition.Budget.BatchBytes}";
@@ -122,6 +123,21 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         {
             Volatile.Write(ref active, 0);
         }
+    }
+
+    // Bounded per pass so one pass never holds the graph writer for long; a few passes
+    // retire the plans a profile change leaves behind.
+    internal const int RetiredSourcesPerPass = 512;
+
+    /// <summary>Text plans of another profile can never run in this pass. Retire a bounded
+    /// batch so they stop weighing on every graph query; a return to that profile finds no
+    /// open publication for them and re-plans the documents.</summary>
+    async Task RetireOtherProfilesAsync(string profile, CancellationToken token)
+    {
+        string source = "text-retire/" + Guid.NewGuid().ToString("N");
+        using var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Maintenance, source, "maintenance.retire", token, BackendWorkKind.Discovery).ConfigureAwait(false);
+        try { await Task.Run(() => graph.RetireOtherTextProfiles(profile, RetiredSourcesPerPass, token), token).ConfigureAwait(false); }
+        catch (Microsoft.Data.Sqlite.SqliteException error) when (DurableWorkGraph.IsTransientBusy(error)) { }
     }
 
     async Task<TextPlanningResult> PrepareDeltaOrPendingAsync(

@@ -5,7 +5,10 @@ using System.Text.Json;
 
 namespace Scout.Core;
 
-public sealed record NtfsRequest(string Operation,string[]? Roots=null,ulong Position=0,ulong Journal=0,long High=long.MaxValue);
+/// <summary><paramref name="Protocol"/> 2 on open: the client carries unplaced records across
+/// pages (<see cref="NtfsPage.Held"/>) instead of reconciling at every page boundary. An
+/// older service ignores the field and keeps answering with per-page reconciliation.</summary>
+public sealed record NtfsRequest(string Operation,string[]? Roots=null,ulong Position=0,ulong Journal=0,long High=long.MaxValue,int Protocol=1);
 public sealed record NtfsReply(string? Key=null,NtfsJournalState? Journal=null,NtfsPage? Page=null,string? Path=null,string? Error=null);
 
 /// <summary>Metadata-only protocol. No raw volume handle, file content or general IOCTL is exposed.</summary>

@@ -9,7 +9,11 @@ namespace Scout.Core;
 
 public sealed record NtfsJournalState(ulong Id,long First,long Next,long Lowest);
 public sealed record NtfsRecord(ulong File,ulong Parent,long Usn,uint Reason,FileAttributes Attributes,string Name);
-public sealed record NtfsPage(ulong Next,IReadOnlyList<NtfsRecord> Records,bool End=false,bool Reconcile=false);
+/// <summary>A page of journal records. <paramref name="Held"/> (protocol 2) is the USN of the
+/// earliest out-of-scope deletion or rename the broker could not place yet, carried from
+/// this or an earlier page of the same session; <paramref name="HeldCount"/> counts them.
+/// No name or file ID of such a record leaves the broker.</summary>
+public sealed record NtfsPage(ulong Next,IReadOnlyList<NtfsRecord> Records,bool End=false,bool Reconcile=false,long? Held=null,int HeldCount=0);
 
 /// <summary>Read-only Rust NTFS transport. Never creates a journal or requests elevation.</summary>
 public interface INtfsChangeSource : IDisposable
@@ -22,6 +26,9 @@ public interface INtfsChangeSource : IDisposable
     /// single-name file. Resolve returns only one name, which may lie outside the roots
     /// while another link of the same file lies inside.</summary>
     IReadOnlyList<string> Links(ulong id)=>[];
+    /// <summary>True when the file exists but the current identity cannot open it (access
+    /// denied), as opposed to a file that no longer exists. Used impersonating the caller.</summary>
+    bool Inaccessible(ulong id)=>false;
     NtfsPage Enumerate(ulong start,long high)=>throw new NotSupportedException();
 }
 public sealed class NtfsVolume : INtfsChangeSource
@@ -147,6 +154,13 @@ public sealed class NtfsVolume : INtfsChangeSource
         }
         string? resolved = FinalPath(file);
         return resolved is not null && resolved.StartsWith("\\\\?\\", StringComparison.Ordinal) ? resolved[4..] : null;
+    }
+
+    public bool Inaccessible(ulong id)
+    {
+        var descriptor = new FileIdDescriptor { Size = 24, Id = id };
+        using var file = OpenFileById(handle, ref descriptor, 0x80, 7, IntPtr.Zero, 0x02200000);
+        return file.IsInvalid && Marshal.GetLastWin32Error() == 5;
     }
 
     public IReadOnlyList<string> Links(ulong id)

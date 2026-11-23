@@ -175,7 +175,7 @@ public sealed partial class IndexStore
             return false;
         }
         using var c = db.CreateCommand();
-        c.CommandText = "SELECT 1 FROM files f JOIN catalog_extraction e ON e.path=f.path JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$epoch AND f.body_stamp=f.stamp AND (f.body_version=$v OR lower(substr(f.path,-4))='.pdf' AND f.body_version=1 AND f.body_has_text=1 AND e.coverage!='Empty' AND e.profile LIKE 'pdf-geometric%') AND e.stamp=f.stamp AND e.bytes=f.bytes AND e.body_version=f.body_version AND l.file_id=$file AND l.revision_id=$revision";
+        c.CommandText = "SELECT 1 FROM files f JOIN catalog_extraction e ON e.path=f.path JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$epoch AND f.body_stamp=f.stamp AND (f.body_version=$v OR lower(substr(f.path,-4))='.pdf' AND f.body_version=1 AND (f.body_has_text=1 AND e.coverage!='Empty' OR e.coverage='Skipped') AND e.profile LIKE 'pdf-geometric%') AND e.stamp=f.stamp AND e.bytes=f.bytes AND e.body_version=f.body_version AND l.file_id=$file AND l.revision_id=$revision";
         c.Parameters.AddWithValue("$p", d.Path);
         c.Parameters.AddWithValue("$s", d.Stamp);
         c.Parameters.AddWithValue("$b", d.Bytes);

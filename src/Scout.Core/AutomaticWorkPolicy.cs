@@ -23,6 +23,12 @@ public sealed class AutomaticWorkPolicy(TimeProvider? timeProvider = null)
         ArgumentOutOfRangeException.ThrowIfLessThan(delay,TimeSpan.Zero);
         lock(gate)Schedule(clock.GetUtcNow()+delay);
     }
+    /// <summary>Pause after the engine was stopped for exceeding a resource budget. The
+    /// worker is released at the stop, so its memory is returned; the pass resumes on its
+    /// own. Such a stop used to count as a pass error, which left automatic indexing off
+    /// until the user pressed resume.</summary>
+    public static readonly TimeSpan ResourceStopRetry = TimeSpan.FromMinutes(5);
+    public void ResourceStopped() => Retry(ResourceStopRetry);
     public void Blocked()
     {
         lock(gate)

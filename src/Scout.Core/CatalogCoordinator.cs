@@ -22,6 +22,8 @@ public interface ICatalogBackend
     Task<bool> ContinueContentHashAsync(CancellationToken token) => Task.FromResult(false);
     Task<bool> ContinuePdfTextAsync(CancellationToken token) => Task.FromResult(false);
     Task<bool> ContinueStorageCompactionAsync(CancellationToken token) => Task.FromResult(false);
+    /// <summary>The last background compaction pass, or null before the first one.</summary>
+    StorageCompactionPass? LastStorageCompaction => null;
 }
 
 public sealed record CatalogCoordinatorSnapshot(long Generation, int Queued, int Active, long Completed,
@@ -42,6 +44,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     readonly object gate = new();
     readonly ICatalogBackend backend;
     readonly NtfsChangePump nativeChanges;
+    readonly bool ownsNativeChanges;
     readonly Channel<Request> discovery, metadata, derived;
     readonly Task discoveryLoop, metadataLoop, derivedLoop;
     readonly TimeProvider clock;
@@ -60,6 +63,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         this.backend = backend;
+        ownsNativeChanges = nativeChanges is null;
         this.nativeChanges = nativeChanges ?? new NtfsChangePump();
         this.clock = clock ?? TimeProvider.System;
         this.discoveryDelay = discoveryDelay ?? (() => ResourceGovernor.Process.Policy.DelayMilliseconds);
@@ -74,6 +78,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     public CatalogCoordinator(IndexStore store, int capacity = 64, PdfTextCoordinator? pdfText=null) : this(new StoreBackend(store,pdfText), capacity) { }
 
     public string NativeReport => nativeChanges.Report;
+    public StorageCompactionPass? LastStorageCompaction => backend.LastStorageCompaction;
 
     public CatalogCoordinatorSnapshot Snapshot
     {
@@ -285,8 +290,10 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 {
                     case Operation.InitializeSession:
                         await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph,backend.CatalogEntriesUnder,backend.IsExcludedPath).ConfigureAwait(false);
-                        foreach(var root in request.Scope.Roots)
-                            if(!CatalogRefreshPolicy.Continuous(root,nativeChanges.Health,clock.GetUtcNow()))request.Journal!.TryGap(root,"startup-recovery");
+                        // With a saved USN cursor the pump replays the offline window when the
+                        // service answers; the conservative gap waits for the startup grace.
+                        foreach(var root in request.Scope.Refresh.PendingStartupRecovery(request.Scope.Roots,nativeChanges.Health,request.Journal!.HasNtfsCursor()))
+                            request.Journal!.TryGap(root,"startup-recovery");
                         await request.Journal!.FlushAsync().ConfigureAwait(false);
                         break;
                     case Operation.ApplyChanges:
@@ -305,9 +312,13 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         {
                             request.Journal.TryGap(root, "incremental-update-unverified");
                         }
+                        bool resumable = request.Journal.HasNtfsCursor();
+                        foreach (var root in request.Scope.Refresh.PendingStartupRecovery(request.Scope.Roots, nativeChanges.Health, resumable))
+                            request.Journal.TryGap(root, "startup-recovery");
+                        await request.Journal.FlushAsync().ConfigureAwait(false);
                         var after = await request.Journal.SnapshotAsync(512, request.Scope.Roots).ConfigureAwait(false);
                         var evidence = await backend.EvidenceAsync(request.Scope.Roots, token).ConfigureAwait(false);
-                        var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force);
+                        var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force, resumable);
                         int applied = before.Events.Count(e => changed.Contains(NormalizePath(e.Path)));
                         request.ChangeResult?.Invoke(new(applied, after, refresh));
                         break;
@@ -438,7 +449,11 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     { await retired.Drain.ConfigureAwait(false); retired.Stop.Dispose(); }
 
     public async ValueTask DisposeAsync()
-    { await DrainAsync().ConfigureAwait(false); }
+    {
+        await DrainAsync().ConfigureAwait(false);
+        // A session kept open for a held USN record belongs to this coordinator's pump.
+        if (ownsNativeChanges) nativeChanges.Dispose();
+    }
 
     static string NormalizePath(string path)
     {
@@ -508,6 +523,10 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public async Task<bool> ContinueContentHashAsync(CancellationToken token)
             => await store.ContinueContentHashAsync(token).ConfigureAwait(false) is {BytesRead:>0};
         internal static readonly TimeSpan BackgroundMissingRevisionAge = TimeSpan.FromDays(30);
+        /// <summary>Free pages returned per database per background pass: 64 MB in 2 MB steps
+        /// (~3 s on a real graph). The former 128-512 pages (0.5-2 MB every 6 h) could not keep
+        /// up with retiring stale plans, which frees hundreds of MB.</summary>
+        internal const int BackgroundVacuumPages = 16384;
         public async Task<bool> ContinueStorageCompactionAsync(CancellationToken token)
         {
             // Background pass: a missing file keeps its identity trail for 30 days so a
@@ -518,6 +537,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 256,
                 4096,
                 128L * 1024 * 1024,
+                maxVacuumPages: BackgroundVacuumPages,
                 token: token,
                 truncateWal: false).ConfigureAwait(false);
             string sidecarDirectory = Path.GetDirectoryName(store.WorkGraphPath)!;
@@ -530,7 +550,14 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 Path.Combine(sidecarDirectory, "pdf-text.sqlite"),
                 Path.Combine(sidecarDirectory, "multimodal.sqlite"),
                 Path.Combine(sidecarDirectory, "semantic-multimodal.sqlite"),
-                Path.Combine(sidecarDirectory, "transcripts.sqlite")
+                Path.Combine(sidecarDirectory, "transcripts.sqlite"),
+                // Stores with no prunable tables: the pass only returns their freed pages.
+                // semantic-native-* stay out until trimming their maintenance change log is
+                // shown safe for the semantic index.
+                Path.Combine(sidecarDirectory, "changes.sqlite"),
+                Path.Combine(sidecarDirectory, "content-hashes.sqlite"),
+                Path.Combine(sidecarDirectory, "query-preferences.sqlite"),
+                store.WorkGraphPath + ".mft.sqlite"
             ];
             var existingPaths = candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var sidecarResults = existingPaths.Length == 0
@@ -540,11 +567,19 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     TimeSpan.FromDays(7),
                     256,
                     8L * 1024 * 1024,
-                    128,
+                    BackgroundVacuumPages,
                     token: token,
                     truncateWal: false);
+            var databases = new List<StorageCompactionDatabase> { StorageCompactionDatabase.From(store.DatabasePath, catalogResult) };
+            if (sidecarResults is not null)
+            {
+                databases.AddRange(sidecarResults.Select(r => StorageCompactionDatabase.From(r.Key, r.Value)));
+            }
+            LastStorageCompaction = new StorageCompactionPass(DateTimeOffset.Now, databases);
             return DidCompact(catalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));
         }
+        volatile StorageCompactionPass? lastStorageCompaction;
+        public StorageCompactionPass? LastStorageCompaction { get => lastStorageCompaction; private set => lastStorageCompaction = value; }
 
         static bool DidCompact(DatabaseCompactionResult result) =>
             result.PrunedRows > 0

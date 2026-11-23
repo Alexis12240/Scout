@@ -61,6 +61,7 @@ public partial class MainWindow
             lines.Append(UiText.Get(UiStrings.BlockedRunProgressedFailures,domain.Kind,domain.State,domain.BlockReason,p.Started,p.Advanced,p.Failed,p.Cancelled,(p.NextAttempt==DateTimeOffset.MinValue?UiText.Get(UiStrings.Available):p.NextAttempt.ToLocalTime().ToString("HH:mm:ss")))+
                 (p.LastFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+p.LastFailureClass)+"\n");
         }
+        lines.Append(StorageCompactionReport());
         lines.Append(UiText.Get(UiStrings.LocalQueryPreferences)+(settings.QueryLearningEnabled?UiText.Get(UiStrings.Enabled):UiText.Get(UiStrings.Disabled))+(queryAffinityError.Length==0?"":" · "+queryAffinityError)+"\n");
         var refresh=semanticRefreshPoll.Snapshot;
         lines.Append(UiText.Get(UiStrings.SemanticResultRefreshPublished,refresh.Advanced,refresh.Failed,(refresh.Active?UiText.Get(UiStrings.ReadingIndexes):UiText.Get(UiStrings.Waiting)))+(refresh.LastFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+refresh.LastFailureClass)+"\n");
@@ -73,6 +74,10 @@ public partial class MainWindow
         if(indexReady){var recovery=store.IntegrityRecovery;lines.Append(UiText.Get(UiStrings.IntegrityAfterEventLoss,(recovery.Active?UiText.Get(UiStrings.Checking):UiText.Get(UiStrings.LastCheck)),recovery.Checked,recovery.Preserved,recovery.Invalidated,recovery.Pages));}
         if(indexReady&&Scout.Core.CrossDomainDispatcher.SnapshotFor(store.WorkGraphPath) is {} dispatch)
             lines.Append(UiText.Get(UiStrings.CrossDomainDispatchActive,dispatch.Active,dispatch.Waiting,dispatch.MetadataActive,dispatch.Granted,dispatch.Cancelled,dispatch.Rejected));
+        if(indexReady&&Scout.Core.WorkThroughputMetrics.GraphQueriesFor(store.WorkGraphPath) is {} graphQueries)
+            lines.Append(UiText.Get(UiStrings.WorkGraphQueryTimes,graphQueries.Queries,graphQueries.AverageMilliseconds,graphQueries.RecentMilliseconds,graphQueries.MaxMilliseconds));
+        if(indexReady&&Scout.Core.WorkThroughputMetrics.ExtractionFor(store.DatabasePath) is {} reading)
+            lines.Append(UiText.Get(UiStrings.ContentReadThroughput,reading.FilesPerMinute,reading.Files));
         if(modelSessions is not null)
         {
             var state=modelSessions.Snapshot;

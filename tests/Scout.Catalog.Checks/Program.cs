@@ -241,6 +241,7 @@ if(args.Contains("--progress-only")){Console.WriteLine($"Catalog progress checks
 
 await CatalogImprovementsChecks.RunAsync(Check);
 await StorageCompactionChecks.RunAsync(Check);
+await CompactionBudgetChecks.RunAsync(Check);
 await AccessPublicationChecks.RunAsync(Check);
 await SubtreeEntriesChecks.RunAsync(Check);
 

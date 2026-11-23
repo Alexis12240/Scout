@@ -23,9 +23,14 @@ public sealed partial class DurableWorkGraph
     });
     long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
     internal static bool IsTransientBusy(Exception error) => error is SqliteException sqlite && sqlite.SqliteErrorCode is 5 or 6;
+    // Opening a graph repeats schema checks, a write transaction, owner pruning and the
+    // abandoned-lease scan; a store reuses one instance (IndexStore.WorkGraph).
+    static long constructions;
+    internal static long Constructions => Interlocked.Read(ref constructions);
     public DurableWorkGraph(string path, TimeProvider? timeProvider = null)
     {
         DatabasePath=Path.GetFullPath(path);
+        Interlocked.Increment(ref constructions);
         clock = timeProvider ?? TimeProvider.System;
         connection = new SqliteConnectionStringBuilder { DataSource = DatabasePath, DefaultTimeout = 10 }.ToString();
         using var db = Open();
@@ -43,12 +48,14 @@ public sealed partial class DurableWorkGraph
             CREATE INDEX IF NOT EXISTS work_ready ON work_node(state,retry_at);
             CREATE INDEX IF NOT EXISTS work_node_owner_state ON work_node(owner,state);
             CREATE INDEX IF NOT EXISTS work_edge_dependency ON work_edge(dependency);
+            CREATE INDEX IF NOT EXISTS work_source_path_profile ON work_source(path,profile);
             """);
         bool hasDocument = false;
         using (var columns = db.CreateCommand()) { columns.CommandText = "PRAGMA table_info(work_source)"; using var rows = columns.ExecuteReader(); while (rows.Read()) hasDocument |= rows.GetString(1) == "document"; }
         if (!hasDocument) Execute(db, "ALTER TABLE work_source ADD COLUMN document TEXT NOT NULL DEFAULT ''");
         InitializeScheduling(db);
         InitializeRecovery(db);
+        InitializeRetirement(db);
         PruneUnusedOwners(db);
         var abandoned = new List<string>();
         using (var command = db.CreateCommand())
@@ -85,28 +92,14 @@ public sealed partial class DurableWorkGraph
         var db = new SqliteConnection(connection);
         db.Open();
         Execute(db, "PRAGMA synchronous=NORMAL;");
-        RefreshPlannerStatistics(db);
+        SqlitePlannerStatistics.RefreshDue(db);
         return db;
     }
 
-    // SQLite chooses indexes from sqlite_stat1. Without it, the dispatch query cannot tell
-    // that one pass's sources are a handful of rows next to hundreds of thousands of ready
-    // nodes, and it scans the state index instead of seeking each source. The documented
-    // remedy is PRAGMA optimize with a bounded analysis_limit, rerun as tables grow; it only
-    // re-analyzes tables whose size changed materially, so it is cheap when stats are fresh.
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> plannerStatistics = new(StringComparer.OrdinalIgnoreCase);
-    static readonly long PlannerStatisticsInterval = System.Diagnostics.Stopwatch.Frequency * 60;
-    /// <summary>Refresh planner statistics now, e.g. right after a pass planned its work.</summary>
-    internal void RefreshPlannerStatistics() { using var db = new SqliteConnection(connection); db.Open(); RefreshPlannerStatistics(db, force: true); }
-    void RefreshPlannerStatistics(SqliteConnection db, bool force = false)
-    {
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        long last = plannerStatistics.GetOrAdd(DatabasePath, 0);
-        if (!force && last != 0 && now - last < PlannerStatisticsInterval) return;
-        if (!plannerStatistics.TryUpdate(DatabasePath, now, last)) return;
-        try { Execute(db, "PRAGMA analysis_limit=400; PRAGMA optimize=0x10002;"); }
-        catch (SqliteException error) when (IsTransientBusy(error)) { plannerStatistics.TryUpdate(DatabasePath, last, now); }
-    }
+    /// <summary>Refresh planner statistics now, e.g. right after a pass planned its work, so
+    /// selection seeks that pass's sources among hundreds of thousands of ready nodes.
+    /// Periodic refreshes ride on <see cref="Open"/> (see <see cref="SqlitePlannerStatistics"/>).</summary>
+    internal void RefreshPlannerStatistics() { using var db = new SqliteConnection(connection); db.Open(); SqlitePlannerStatistics.Refresh(db, 10); }
     static int Execute(SqliteConnection db, string sql, params (string Name, object? Value)[] values)
     { using var command = db.CreateCommand(); command.CommandText = sql; foreach (var value in values) command.Parameters.AddWithValue(value.Name, value.Value ?? DBNull.Value); return command.ExecuteNonQuery(); }
     public static string Source(IndexedDocument document, string profile) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(

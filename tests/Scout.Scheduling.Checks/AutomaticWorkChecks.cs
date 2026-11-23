@@ -37,6 +37,10 @@ static class AutomaticWorkChecks
         policy.Blocked();check(policy.NextAttempt==clock.GetUtcNow().AddSeconds(60),"consecutive blocked passes back off progressively");policy.Complete();
         for(int i=0;i<8;i++){clock.Advance(300);policy.TryStart(true);policy.Blocked();policy.Complete();}
         check(policy.NextAttempt==clock.GetUtcNow().AddSeconds(300),"blocked backoff is bounded so budget and owner recovery can resume");
+        policy.Complete();policy.Stop();policy.ResourceStopped();
+        check(policy.State==AutomaticWorkState.WaitingRetry&&!policy.TryStart(true),"a pass stopped by a resource budget waits instead of retrying every tick");
+        clock.Advance((int)AutomaticWorkPolicy.ResourceStopRetry.TotalSeconds-1);check(!policy.TryStart(true),"a resource stop is not retried before its pause");
+        clock.Advance(1);check(policy.TryStart(true),"a resource stop resumes on its own after its pause, without the user");policy.Complete();
         policy.Stop();clock.Advance(3600);check(!policy.TryStart(true)&&!policy.Requested,"explicit stop clears scheduled retries");
         bool rejected=false;try{policy.Retry(TimeSpan.FromSeconds(-1));}catch(ArgumentOutOfRangeException){rejected=true;}
         check(rejected&&!policy.Requested,"invalid retry cannot corrupt idle state");

@@ -166,6 +166,8 @@ try
     await PagingChecks.Run(root,Check);
     await ConcurrencyChecks.Run(root,Check);
     await MalformedSourceChecks.Run(workspace,Check);
+    await OversizedPdfChecks.Run(workspace,Check);
+    await PriorityQueuePlanChecks.Run(workspace,Check);
     Console.WriteLine($"{checks}/{checks} checks passed (synthetic corpus; no real-world relevance claim)");
 }
 finally

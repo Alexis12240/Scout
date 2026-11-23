@@ -6,6 +6,13 @@ public sealed record NtfsCursor(string Volume,string Journal,long NextUsn);
 
 public sealed partial class ChangeJournal
 {
+    /// <summary>True when an earlier session saved a USN cursor: the native pump can replay
+    /// the offline window from it, or records its own gap when the journal moved on.</summary>
+    public bool HasNtfsCursor()
+    {
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT EXISTS(SELECT 1 FROM ntfs_cursor)";return Convert.ToInt64(c.ExecuteScalar())!=0;
+    }
     public NtfsCursor? ReadNtfsCursor(string volume)
     {
         using var db=Open();using var c=db.CreateCommand();

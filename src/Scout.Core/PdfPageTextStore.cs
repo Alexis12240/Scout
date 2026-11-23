@@ -34,6 +34,7 @@ public sealed partial class PdfPageTextStore
         }
 
         using var db = Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using var c = db.CreateCommand();
         c.CommandText = """
         PRAGMA journal_mode=WAL;
@@ -49,7 +50,7 @@ public sealed partial class PdfPageTextStore
         InitializeOcr(db);
         DerivedSourceProof.Initialize(db);
     }
-    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
+    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();SqlitePlannerStatistics.RefreshDue(db);return db;}
     public PdfTextProgress Progress(IndexedDocument doc)
     {
         using var db=Open();if(!DerivedRevision.Matches(db,doc))return new(0,0);using var c=db.CreateCommand();c.CommandText="SELECT completed,total FROM pdf_sources WHERE path=$p AND stamp=$s AND bytes=$b";

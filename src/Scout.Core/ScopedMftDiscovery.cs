@@ -14,6 +14,7 @@ internal static class ScopedMftDiscovery
         string journal = source.Query().Id.ToString("X16");
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = cache, DefaultTimeout = 10 }.ToString());
         db.Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         // Scratch MFT enumeration cache: resumable via discovery_cursor, so NORMAL durability suffices.
         Execute(db, """
             PRAGMA journal_mode=WAL;

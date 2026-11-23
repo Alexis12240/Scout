@@ -94,8 +94,12 @@ public sealed class ContentAccessPolicy
         return null;
     }
 
+    // Each check opens a handle on the entry; diagnostics and checks count them.
+    static long entryChecks;
+    internal static long EntryChecks => Interlocked.Read(ref entryChecks);
     ContentAccessDecision CheckEntry(string path, bool directory, out FileIdentity? observed)
     {
+        Interlocked.Increment(ref entryChecks);
         observed = null;
         try
         {

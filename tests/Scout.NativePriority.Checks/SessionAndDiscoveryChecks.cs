@@ -50,7 +50,12 @@ static class SessionAndDiscoveryChecks
             var absent=new NtfsChangePump(_=>(null,"unavailable"),clock);
             await using var fallback=new CatalogCoordinator(new Backend(store),clock:clock,discoveryDelay:()=>0,nativeChanges:absent);
             await fallback.InitializeSessionAsync([root],journal);
-            check((await journal.SnapshotAsync()).Gaps.Any(g=>g.Reason=="startup-recovery"&&g.IntegrityGeneration>0),"missing native continuity preserves conservative offline integrity recovery");
+            // A saved USN cursor can still prove continuity once the service answers.
+            check((await journal.SnapshotAsync()).Gaps.Count==0&&!(await fallback.ApplyChangesAsync([root],journal)).Refresh.Reconcile,
+                "a session with a saved USN cursor waits for the NTFS service before an offline recovery");
+            clock.Advance(CatalogRefreshPolicy.NativeStartupGrace);
+            var late=await fallback.ApplyChangesAsync([root],journal);
+            check(late.Refresh.Reconcile&&(await journal.SnapshotAsync()).Gaps.Any(g=>g.Reason=="startup-recovery"&&g.IntegrityGeneration>0),"missing native continuity preserves conservative offline integrity recovery");
         }
     }
 }

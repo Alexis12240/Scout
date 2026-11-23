@@ -14,6 +14,7 @@ Directory.CreateDirectory(root);
 try
 {
     InstallerChecks.Run(root,Check);
+    RetentionChecks.Run(root,Check);
     RegistrationChecks.Run(Check);
     await BrokerChecks.Run(root,Check);
     ProtocolChecks.Run(Check);

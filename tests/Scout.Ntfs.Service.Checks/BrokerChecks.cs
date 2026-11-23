@@ -11,7 +11,7 @@ using Scout.Ntfs.Service;
 /// </summary>
 static class BrokerChecks
 {
-    const ulong InScopeFile=1,OutsideWithScopedParent=2,ScopedFolder=3,DeletedOutside=4,OutsideFolder=5,ModifiedOutside=6,UnplacedFile=7,UnplacedParent=8;
+    const ulong InScopeFile=1,OutsideWithScopedParent=2,ScopedFolder=3,DeletedOutside=4,OutsideFolder=5,ModifiedOutside=6,UnplacedFile=7,UnplacedParent=8,DeniedFile=11,DeniedFolder=12;
 
     sealed class FakeVolume(string root):INtfsChangeSource
     {
@@ -37,6 +37,20 @@ static class BrokerChecks
                 _=>null,
             };
         }
+        public int DenialChecks;
+        public int DenialChecksAsSelf;
+        // A folder that exists but the caller cannot open (another user's profile, system
+        // temp): Windows answers access denied instead of "not found".
+        public bool Inaccessible(ulong id)
+        {
+            Interlocked.Increment(ref DenialChecks);
+            using(var impersonated=WindowsIdentity.GetCurrent(true))
+            {
+                if(impersonated is null)
+                    Interlocked.Increment(ref DenialChecksAsSelf);
+            }
+            return id==DeniedFolder;
+        }
         // Adds a deletion whose file and parent no longer resolve at all.
         public bool Unplaced;
         NtfsPage Page()=>new(200,
@@ -47,7 +61,9 @@ static class BrokerChecks
             new(ModifiedOutside,OutsideFolder,13,0x2,FileAttributes.Normal,"other.txt"),
             ..(Unplaced?new NtfsRecord[]{new(UnplacedFile,UnplacedParent,14,0x200,FileAttributes.Normal,"lost.txt")}:[]),
         ]);
-        public NtfsPage Read(long start,ulong journal)=>Page();
+        // When set, journal reads return these pages in order (one deleted tree over two pages).
+        public Queue<NtfsPage>? Pages;
+        public NtfsPage Read(long start,ulong journal)=>Pages is {Count:>0}?Pages.Dequeue():Page();
         public NtfsPage Enumerate(ulong start,long high)
         {
             EnumerateHigh=high;
@@ -153,6 +169,46 @@ static class BrokerChecks
                 check((await Exchange(client,new("resolve",Position:InScopeFile))).Path==Path.Combine(root,"a.txt")
                     &&(await Exchange(client,new("resolve",Position:ModifiedOutside))).Path is null,"resolve answers in-scope paths only");
                 check(volume.Resolutions>=10&&volume.ResolutionsAsSelf==0,"every path resolution runs impersonating the caller, never as the service identity");
+            }
+
+            // Protocol 2: a folder deleted outside every root, logged child-first across two
+            // pages, is settled by its own later record instead of flagging the first page.
+            await using(var client=await server.ConnectAsync())
+            {
+                check((await Exchange(client,new("open-v1",[root],Protocol:2))).Key==volume.Key,"a protocol 2 client opens the same session");
+                volume.Pages=new([
+                    new(300,[new(UnplacedFile,UnplacedParent,250,0x200,FileAttributes.Normal,"lost.txt"),new(InScopeFile,ScopedFolder,251,0x2,FileAttributes.Normal,"a.txt")]),
+                    new(400,[new(UnplacedParent,OutsideFolder,350,0x200,FileAttributes.Directory,"tree")]),
+                    new(500,[new(9,10,450,0x200,FileAttributes.Normal,"orphan.txt")]),
+                ]);
+                var first=(await Exchange(client,new("read",Position:200,Journal:7))).Page!;
+                check(!first.Reconcile&&first.Held==250&&first.HeldCount==1&&first.Records.Select(r=>r.File).SequenceEqual([InScopeFile]),
+                    "an unplaced deletion is held by USN only: no reconciliation flag, and its name and IDs stay in the service");
+                var second=(await Exchange(client,new("read",Position:300,Journal:7))).Page!;
+                check(!second.Reconcile&&second.Held is null&&second.HeldCount==0&&second.Records.Count==0,
+                    "the folder's own record on the next page places it outside every root and releases the held child");
+                var orphan=(await Exchange(client,new("read",Position:400,Journal:7))).Page!;
+                check(!orphan.Reconcile&&orphan.Held==450,"a later unplaced deletion is held again for the client to decide");
+            }
+            // A file deleted inside a folder the caller cannot open: the caller could never
+            // list that folder, so nothing in it can be in the catalog. Held forever, it became
+            // a gap on every root several times an hour on a real machine.
+            await using(var client=await server.ConnectAsync())
+            {
+                await Exchange(client,new("open-v1",[root],Protocol:2));
+                volume.DenialChecks=volume.DenialChecksAsSelf=0;
+                volume.Pages=new([new(600,[new(DeniedFile,DeniedFolder,550,0x200,FileAttributes.Normal,"cache.tmp"),new(UnplacedFile,UnplacedParent,551,0x200,FileAttributes.Normal,"lost.txt")])]);
+                var denied=(await Exchange(client,new("read",Position:500,Journal:7))).Page!;
+                check(!denied.Reconcile&&denied.Held==551&&denied.HeldCount==1,
+                    $"a deletion inside a folder the caller cannot open is not held; one whose folder is gone still is (held {denied.Held}, {denied.HeldCount})");
+                check(volume.DenialChecks>0&&volume.DenialChecksAsSelf==0,"the access check runs impersonating the caller, never as the service identity");
+            }
+            await using(var legacy=await server.ConnectAsync())
+            {
+                await Exchange(legacy,new("open-v1",[root]));
+                volume.Pages=new([new(300,[new(UnplacedFile,UnplacedParent,250,0x200,FileAttributes.Normal,"lost.txt")])]);
+                var page=(await Exchange(legacy,new("read",Position:200,Journal:7))).Page!;
+                check(page.Reconcile&&page.Held is null,"a protocol 1 client keeps per-page reconciliation");
             }
 
             // Malformed or hostile input: each ends only its own session, with a typed error.

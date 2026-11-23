@@ -94,7 +94,7 @@ public sealed partial class IndexStore
         using var db=Open();
         MigrateSchema(db);
     }
-    SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); return db; }
+    SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); SqlitePlannerStatistics.RefreshDue(db); return db; }
     public IReadOnlyList<CatalogEntry> CatalogEntries()
     {
         using var db=Open();using var c=db.CreateCommand();
@@ -501,7 +501,7 @@ public sealed partial class IndexStore
         if(captured.Length==0)return Task.CompletedTask;
         return Task.Run(async()=>
         {
-            var graph=new DurableWorkGraph(WorkGraphPath);string source="metadata/"+Guid.NewGuid().ToString("N");
+            var graph=WorkGraph;string source="metadata/"+Guid.NewGuid().ToString("N");
             var pending=new Stack<IEnumerator<string>>();pending.Push(((IEnumerable<string>)captured).GetEnumerator());
             var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try

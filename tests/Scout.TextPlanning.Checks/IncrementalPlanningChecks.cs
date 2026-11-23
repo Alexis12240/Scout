@@ -154,6 +154,24 @@ static class IncrementalPlanningChecks
         check(resumed.Documents == 261 && resumed.Pending == 261 && resumedDispatcher.RegisteredCount == 261 && resumedPages == 2,
             "resumed automatic sweep continues from saved cursor and preserves all pending documents from earlier pages");
 
+        // The other profile's pending plan can never run in a resume-profile pass: it is
+        // retired from the graph, and a return to that profile re-plans the document.
+        long UnfinishedOf(string profile)
+        {
+            using var db = new SqliteConnection($"Data Source={graph.DatabasePath};Mode=ReadOnly;Pooling=False"); db.Open();
+            using var c = db.CreateCommand();
+            c.CommandText = "SELECT count(*) FROM work_node n JOIN work_source s ON s.source=n.source WHERE s.profile=$p AND n.state IN ('ready','retry')";
+            c.Parameters.AddWithValue("$p", profile);
+            return Convert.ToInt64(c.ExecuteScalar());
+        }
+        check(UnfinishedOf("profile") == 0 && UnfinishedOf("resume-profile") > 0,
+            "a pass retires the unstarted text plans of another profile and keeps its own");
+        var returnDispatcher = new DurableWorkDispatcher(graph);
+        var returned = await new TextWorkPlanner(store, vectors, jobs, cache, graph).PrepareAsync(autoDefinition, returnDispatcher);
+        check(returned.Pending == 1 && returnDispatcher.RegisteredCount == 1 && UnfinishedOf("profile") > 0
+              && returnDispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget) is not null,
+            "returning to a retired profile re-plans its pending document instead of losing it");
+
         await CrossDomainDispatcher.ForGraph(graph).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
     }
 

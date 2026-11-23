@@ -18,6 +18,10 @@ public partial class MainWindow
     long resourceHostBytes;
     long? resourceModelBytes;
     long? resourceGpuDedicated,resourceGpuShared;
+    // GPU footprint of the current engine process at its first sample: what llama.cpp
+    // reserved when it created the context. The GPU limit and pressure follow it.
+    long? resourceGpuBaseline;
+    int? resourceGpuBaselinePid;
     string resourceProtectionReport="Presupuestos de proceso: sin muestra";
     async Task CheckResourceBudget(CancellationToken token)
     {
@@ -26,6 +30,8 @@ public partial class MainWindow
         await resourceProtectionGate.WaitAsync(token);
         try
         {
+            SemanticProcessBudget Calibrated(SemanticProcessBudget configured)=>resourceGpuBaselinePid==pid&&resourceGpuBaseline is long footprint?configured with{GpuBaselineBytes=footprint}:configured;
+            budget=Calibrated(budget);
             if(pid!=resourceSamplePid||DateTime.UtcNow-resourceSampleAt>TimeSpan.FromSeconds(5))
             {
                 bool native=CurrentEngineOptions.Native;
@@ -65,6 +71,8 @@ public partial class MainWindow
                 {
                     resourceModelBytes=observed.Value.Working;resourceGpuDedicated=observed.Value.Dedicated;resourceGpuShared=observed.Value.Shared;
                     resourceSamplePid=pid;resourceSampleAt=DateTime.UtcNow;
+                    if(resourceGpuBaselinePid!=pid&&resourceGpuDedicated is long baseDedicated&&resourceGpuShared is long baseShared)
+                    {resourceGpuBaseline=baseDedicated+baseShared;resourceGpuBaselinePid=pid;}
                 }
                 else
                 {
@@ -72,10 +80,12 @@ public partial class MainWindow
                     // pending WMI read is retried at later boundaries, with at
                     // most one underlying worker and no fabricated fresh sample.
                     if(resourceSamplePid!=pid){resourceModelBytes=null;resourceGpuDedicated=resourceGpuShared=null;resourceSamplePid=pid;}
+                    if(resourceGpuBaselinePid!=pid){resourceGpuBaseline=null;resourceGpuBaselinePid=null;}
                     resourceSampleAt=DateTime.UtcNow-TimeSpan.FromSeconds(4);
                 }
+                budget=Calibrated(budget);
                 string? sampleError=sameProcess?observed.Value.Error:observed.Error??"La muestra corresponde al proceso anterior; pendiente de actualizar.";
-                resourceProtectionReport=$"Job del motor: commit <= {(CurrentEngineOptions.Native?(semanticWorker?.NativeCommitBudgetBytes??LlamaEmbeddingBackend.NativeMemoryBudget()):4L*1024*1024*1024)/1048576} MiB; CPU <= {(settings.SemanticMode==SemanticModes.Economy?20:50)}% del equipo. RAM working set del arbol del motor supervisada <= {budget.ModelWorkingSetBytes/1048576} MiB; RAM privada supervisada <= {budget.HostPrivateBytes/1048576} MiB; GPU dedicada+compartida del motor <= {budget.GpuBytes/1048576} MiB. GPU: {(sampleError is null?resourceGpuDedicated is null?"sin contador disponible":"muestra disponible":sampleError)}. Revision en fronteras de lote; GPU no es un limite duro del asignador.";
+                resourceProtectionReport=$"Job del motor: commit <= {(CurrentEngineOptions.Native?(semanticWorker?.NativeCommitBudgetBytes??LlamaEmbeddingBackend.NativeMemoryBudget()):4L*1024*1024*1024)/1048576} MiB; CPU <= {(settings.SemanticMode==SemanticModes.Economy?20:50)}% del equipo. RAM working set del arbol del motor supervisada <= {budget.ModelWorkingSetBytes/1048576} MiB; RAM privada supervisada <= {budget.HostPrivateBytes/1048576} MiB; GPU dedicada+compartida del motor <= {budget.EffectiveGpuBytes/1048576} MiB{(budget.GpuBaselineBytes is long load?$" (huella al cargar {load/1048576} MiB + margen)":"")}. GPU: {(sampleError is null?resourceGpuDedicated is null?"sin contador disponible":"muestra disponible":sampleError)}. Revision en fronteras de lote; GPU no es un limite duro del asignador.";
             }
             // Refresh cheap process counters at every safe boundary. GPU WMI
             // counters above are sampled at most once per five seconds.
@@ -87,7 +97,7 @@ public partial class MainWindow
                 catch(InvalidOperationException){resourceModelBytes=null;}
             }
             ResourceGovernor.Process.ObserveComputePressure(resourceHostBytes>budget.HostPrivateBytes*.8||
-                (resourceGpuDedicated??0)+(resourceGpuShared??0)>budget.GpuBytes*.8||resourceModelBytes>budget.ModelWorkingSetBytes*.8);
+                budget.GpuPressure((resourceGpuDedicated??0)+(resourceGpuShared??0))||resourceModelBytes>budget.ModelWorkingSetBytes*.8);
             if(budget.Violation(resourceHostBytes,resourceGpuDedicated,resourceGpuShared,resourceModelBytes) is string reason)
             {
                 if(semanticStore is not null)await Task.Run(semanticStore.ClearSearchCache,token);

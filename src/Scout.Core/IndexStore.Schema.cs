@@ -78,6 +78,7 @@ public sealed partial class IndexStore
 
     void MigrateSchema(SqliteConnection db)
     {
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         // WAL cannot be enabled inside a transaction; it is a no-op once set.
         if(!string.Equals(Scalar(db,null,"PRAGMA journal_mode") as string,"wal",StringComparison.OrdinalIgnoreCase))
             Execute(db,null,"PRAGMA journal_mode=WAL");

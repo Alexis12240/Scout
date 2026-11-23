@@ -17,7 +17,7 @@ public sealed class ResumableFileHashStore
     {
         database=Path.GetFullPath(database);Directory.CreateDirectory(Path.GetDirectoryName(database)!);
         connection=new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=10}.ToString();
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="""
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();c.CommandText="""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS file_hash_checkpoint(
               key TEXT PRIMARY KEY,path TEXT NOT NULL,scope TEXT NOT NULL,revision TEXT NOT NULL,total INTEGER NOT NULL,
@@ -35,6 +35,7 @@ public sealed class ResumableFileHashStore
         using var c=db.CreateCommand();
         c.CommandText="PRAGMA synchronous=NORMAL;";
         c.ExecuteNonQuery();
+        SqlitePlannerStatistics.RefreshDue(db);
         return db;
     }
     public PendingFileHash? NextPending()

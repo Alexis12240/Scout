@@ -26,19 +26,27 @@ public static class NtfsRecordScope
     /// <summary>Classifies a whole page; used where every record is resolved up front.
     /// With <paramref name="links"/>, a content change written through an out-of-root
     /// hard link is still relevant when another link of the file lies inside a root.</summary>
-    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve,Func<ulong,IReadOnlyList<string>>? links=null)
+    /// <param name="outside">Files already known to lie outside every root, accumulated by
+    /// the caller across the pages of one session; this page's placements are added.</param>
+    /// <param name="inaccessible">True when a folder exists but the caller cannot open it.
+    /// A record whose folder the caller cannot open is outside the catalog: the catalog is
+    /// built by listing folders as the caller, so nothing in that folder can be in it.
+    /// Without this, such records (system temp, other profiles) could never be placed and
+    /// each became a reconciliation gap on every root.</param>
+    public static Placement[] Classify(IReadOnlyList<NtfsRecord> records,IReadOnlyList<string> roots,Func<ulong,string?> resolve,Func<ulong,IReadOnlyList<string>>? links=null,HashSet<ulong>? outside=null,Func<ulong,bool>? inaccessible=null)
     {
         ArgumentNullException.ThrowIfNull(records);ArgumentNullException.ThrowIfNull(roots);ArgumentNullException.ThrowIfNull(resolve);
         var cache=new Dictionary<ulong,string?>();
         string? Resolve(ulong id){if(!cache.TryGetValue(id,out var path))cache[id]=path=resolve(id);return path;}
         var result=new Placement[records.Count];
-        var outside=new HashSet<ulong>();var unknown=new List<int>();
+        outside??=new HashSet<ulong>();var unknown=new List<int>();
         for(int i=0;i<records.Count;i++)
         {
             var record=records[i];
             string? present=Resolve(record.File),parent=Resolve(record.Parent);
             string? prior=parent is null?null:Path.Combine(parent,record.Name);
             var kind=Place(record,present,prior,roots);
+            if(kind==Kind.Unknown&&parent is null&&inaccessible is not null&&inaccessible(record.Parent))kind=Kind.Unrelated;
             if(kind==Kind.Unrelated&&links is not null&&NeedsLinks(record)&&InScope(links(record.File),roots) is [var alias,..])
             {
                 kind=Kind.Relevant;present=alias;

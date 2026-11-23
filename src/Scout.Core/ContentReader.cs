@@ -45,6 +45,14 @@ public static class ContentReader
 
     // Retain the PDF extraction identity introduced by local-16. HTML changes
     // invalidate only that format, not all text or every existing embedding.
+    /// <summary>A stored PDF extraction at the PDF reader's version (1) is final when it
+    /// found text, or when the size limit skipped the file: the optional OCR fallback,
+    /// which carries the media version, runs only inside a PDF read that was admitted.</summary>
+    public static bool PdfReaderVersionIsFinal(string path, string profile, string coverage, bool hasText)
+        => Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrEmpty(profile) || profile.StartsWith("pdf-geometric", StringComparison.Ordinal))
+            && (hasText && coverage != nameof(ExtractionCoverage.Empty) || coverage == nameof(ExtractionCoverage.Skipped));
+
     public static int CurrentVersion(string path)
     {
         Func<string, int>? version;

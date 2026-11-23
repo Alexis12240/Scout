@@ -37,6 +37,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         connectionString = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false, DefaultTimeout = 5 }.ToString();
         using(var db=Open())
         {
+            DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
             using var c=db.CreateCommand();c.CommandText="""
                 PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS change_clock(id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);
@@ -60,7 +61,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         writes=Channel.CreateBounded<Write>(new BoundedChannelOptions(capacity){SingleReader=true,FullMode=BoundedChannelFullMode.Wait});
         worker=Task.Run(Consume);
     }
-    SqliteConnection Open(){var db=new SqliteConnection(connectionString);db.Open();return db;}
+    SqliteConnection Open(){var db=new SqliteConnection(connectionString);db.Open();SqlitePlannerStatistics.RefreshDue(db);return db;}
     // Watcher callbacks must never wait for SQLite or a full queue. Startup gap repairs an
     // abrupt exit before a queued event/overflow marker reaches WAL.
     public bool TryRecord(string root,string path,bool contentChanged=false)=>Enqueue(new(root,path,ContentChanged:contentChanged));

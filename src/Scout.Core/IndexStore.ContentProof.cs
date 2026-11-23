@@ -7,7 +7,7 @@ public sealed partial class IndexStore
     public async Task SeedAuthorizedMftAsync(IReadOnlyList<string> roots, CancellationToken token, IReadOnlyList<string>? selectedRoots = null)
     {
         var candidates = new List<string>(); var reports = new List<string>();
-        var graph=new DurableWorkGraph(WorkGraphPath);string source="mft/"+Guid.NewGuid().ToString("N");
+        var graph=WorkGraph;string source="mft/"+Guid.NewGuid().ToString("N");
         foreach(string root in roots)
         {
             using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"catalog.mft",token,BackendWorkKind.Discovery).ConfigureAwait(false);

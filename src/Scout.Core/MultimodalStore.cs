@@ -18,7 +18,7 @@ public sealed partial class MultimodalStore
         Health=health??new();
         connection=new SqliteConnectionStringBuilder{DataSource=System.IO.Path.GetFullPath(path),Pooling=true,DefaultTimeout=10}.ToString();
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="""
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();c.CommandText="""
           PRAGMA journal_mode=WAL;
           CREATE TABLE IF NOT EXISTS media_documents(path TEXT COLLATE NOCASE PRIMARY KEY,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,profile TEXT,coverage TEXT,detail TEXT);
           CREATE TABLE IF NOT EXISTS media_units(path TEXT COLLATE NOCASE,ordinal INTEGER,payload TEXT NOT NULL,vector BLOB NOT NULL,PRIMARY KEY(path,ordinal));
@@ -26,7 +26,7 @@ public sealed partial class MultimodalStore
           CREATE TABLE IF NOT EXISTS media_cache(key TEXT,profile TEXT,vector BLOB NOT NULL,PRIMARY KEY(key,profile));
           """;c.ExecuteNonQuery();InitializeContinuations(db);InitializePdfOcrPending(db);DerivedSourceProof.Initialize(db);
     }
-    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
+    SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();SqlitePlannerStatistics.RefreshDue(db);return db;}
     public (long Documents,long Units,long Partial,long Empty) State()
     {
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*),(SELECT count(*) FROM media_units),coalesce(sum(coverage='partial'),0),coalesce(sum(coverage='empty'),0) FROM media_documents";

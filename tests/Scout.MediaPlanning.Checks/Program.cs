@@ -83,6 +83,8 @@ try
     await OrderingChecks.Run(temporary,Check);
     await MoveChecks.Run(temporary,Check);
     await LegacyReviewChecks.Run(temporary,Check);
+    await SupersededRevisionChecks.Run(temporary,Check);
+    await AbsentPathChecks.Run(temporary,Check);
     Console.WriteLine($"{checks} media planning checks passed; no model/decoder execution or native filesystem acceptance is implied.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(temporary,true);}

@@ -51,6 +51,7 @@ public sealed partial class TranscriptStore
         }
 
         using var db = Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using var c = db.CreateCommand();
         c.CommandText = """
             PRAGMA journal_mode=WAL;
@@ -65,7 +66,7 @@ public sealed partial class TranscriptStore
         DerivedSourceProof.Initialize(db);
         InitializeLegacy(db);
     }
-    SqliteConnection Open() { var db = new SqliteConnection(connection); db.Open(); return db; }
+    SqliteConnection Open() { var db = new SqliteConnection(connection); db.Open(); SqlitePlannerStatistics.RefreshDue(db); return db; }
     internal static string Signature(IndexedDocument doc) => $"{doc.Stamp}:{doc.Bytes}:{doc.RevisionEpoch}";
     public bool Contains(IndexedDocument doc, string profile, double start)
     {
