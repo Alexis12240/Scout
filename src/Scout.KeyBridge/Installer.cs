@@ -103,8 +103,40 @@ internal static class Installer
         }
         return manifest;
     }
+    /// <summary>
+    /// After a successful install, removes earlier backups (<c>.previous-*</c>) and failed
+    /// stages (<c>.failed-*</c>) of <paramref name="destination"/> whose owner.json names this
+    /// user. Kept: <paramref name="keep"/>, the backup this install made (the rollback copy);
+    /// without one, the newest existing backup. A folder without a matching owner, another
+    /// scope's folder or one that cannot be removed is left alone (the next install retries).
+    /// </summary>
+    /// <returns>Folders removed.</returns>
+    internal static IReadOnlyList<string> PruneBackups(string destination,string? keep,string sid)
+    {
+        string target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        string parent=Path.GetDirectoryName(target)!,name=Path.GetFileName(target);
+        bool Owned(string directory)
+        {
+            try{return JsonSerializer.Deserialize<Program.Configuration>(File.ReadAllText(Path.Combine(directory,"owner.json")))?.Sid==sid;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){return false;}
+        }
+        var candidates=Directory.EnumerateDirectories(parent)
+            .Where(directory=>Path.GetFileName(directory) is var folder&&(folder.StartsWith(name+".previous-",StringComparison.OrdinalIgnoreCase)||folder.StartsWith(name+".failed-",StringComparison.OrdinalIgnoreCase)))
+            .Where(Owned).ToList();
+        string? retained=keep is null?null:Path.TrimEndingDirectorySeparator(Path.GetFullPath(keep));
+        if(retained is null||!candidates.Contains(retained,StringComparer.OrdinalIgnoreCase))
+            retained=candidates.Where(directory=>Path.GetFileName(directory).StartsWith(name+".previous-",StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
+        var removed=new List<string>();
+        foreach(string directory in candidates.Where(directory=>!string.Equals(directory,retained,StringComparison.OrdinalIgnoreCase)))
+        {
+            try{NoLinks(directory);Directory.Delete(directory,true);removed.Add(directory);}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
+        }
+        return removed;
+    }
     // Backups and failed stages stay within the protected product parent.
-    // Never delete an old helper while replacing it.
+    // Never delete an old helper while replacing it; PruneBackups runs only after success.
     static string Sibling(string suffix)
     {
         string parent=Path.GetDirectoryName(ScoutKeyBridgeProtocol.DirectoryPath)!;
@@ -175,6 +207,10 @@ internal static class Installer
             registration.SetValue("DisplayName","Scout — atajo en ventanas administrativas");registration.SetValue("Publisher","Scout");registration.SetValue("DisplayVersion",version);
             registration.SetValue("InstallLocation",destination);registration.SetValue("UninstallString","\""+ScoutKeyBridgeProtocol.Executable+"\" --remove");registration.SetValue("NoModify",1);registration.SetValue("NoRepair",1);
             registration.SetValue("SystemComponent",1,RegistryValueKind.DWord);registration.SetValue("ParentKeyName","Scout");registration.SetValue("ParentDisplayName","Scout");
+            // The install is complete: keep this run's backup as the rollback copy, retire older ones.
+            // Never let retention undo a completed install through the rollback below.
+            try{PruneBackups(destination,backup,ScoutKeyBridgeProtocol.Sid);}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){}
             return 0;
         }
         catch

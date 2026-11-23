@@ -80,6 +80,7 @@ if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
  bool denied=false;try{Scout.KeyBridge.Program.RequireAdministrator();}catch(UnauthorizedAccessException){denied=true;}
  Check(denied,"non-elevated process cannot install or run privileged helper");
 }
+BackupRetentionChecks.Run(Check);
 Console.WriteLine($"{checks} bridge contracts passed; no task registration, installation or generated input.");
 
 }
