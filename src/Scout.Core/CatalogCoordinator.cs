@@ -541,7 +541,14 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 Path.Combine(sidecarDirectory, "pdf-text.sqlite"),
                 Path.Combine(sidecarDirectory, "multimodal.sqlite"),
                 Path.Combine(sidecarDirectory, "semantic-multimodal.sqlite"),
-                Path.Combine(sidecarDirectory, "transcripts.sqlite")
+                Path.Combine(sidecarDirectory, "transcripts.sqlite"),
+                // Stores with no prunable tables: the pass only returns their freed pages.
+                // semantic-native-* stay out until trimming their maintenance change log is
+                // shown safe for the semantic index.
+                Path.Combine(sidecarDirectory, "changes.sqlite"),
+                Path.Combine(sidecarDirectory, "content-hashes.sqlite"),
+                Path.Combine(sidecarDirectory, "query-preferences.sqlite"),
+                store.WorkGraphPath + ".mft.sqlite"
             ];
             var existingPaths = candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var sidecarResults = existingPaths.Length == 0

@@ -43,6 +43,28 @@ static class CompactionBudgetChecks
                 using var c = db.CreateCommand(); c.CommandText = "PRAGMA freelist_count";
                 return Convert.ToInt64(c.ExecuteScalar());
             }
+            // The change journal sits next to the catalog and frees its pages as events are
+            // confirmed (the real one was 136 MB with 39 events); it was not in the pass.
+            string changesPath = Path.Combine(temporary, "changes.sqlite");
+            await using (new ChangeJournal(changesPath)) { }
+            using (var db = new SqliteConnection("Data Source=" + changesPath + ";Pooling=False"))
+            {
+                db.Open();
+                using var c = db.CreateCommand();
+                c.CommandText = """
+                    CREATE TABLE confirmed_fixture(x BLOB);
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<512) INSERT INTO confirmed_fixture SELECT randomblob(4000) FROM n;
+                    DROP TABLE confirmed_fixture;
+                    """;
+                c.ExecuteNonQuery();
+            }
+            long ChangesFree()
+            {
+                using var db = new SqliteConnection("Data Source=" + changesPath + ";Pooling=False"); db.Open();
+                using var c = db.CreateCommand(); c.CommandText = "PRAGMA freelist_count";
+                return Convert.ToInt64(c.ExecuteScalar());
+            }
+            long changesFreed = ChangesFree();
             long freed = Free();
             await using var catalog = new CatalogCoordinator(store);
             await catalog.ConfigureAccessAsync([root], []);
@@ -50,6 +72,9 @@ static class CompactionBudgetChecks
             long left = Free();
             check(freed > 1024 && compacted && left == 0,
                 $"one background pass returns the work graph's freed pages to the disk ({freed} free before, {left} after)");
+            long changesLeft = ChangesFree();
+            check(changesFreed > 256 && changesLeft == 0,
+                $"the background pass also compacts the change journal ({changesFreed} free before, {changesLeft} after)");
         }
         finally
         {
