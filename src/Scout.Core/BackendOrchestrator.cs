@@ -36,7 +36,7 @@ public sealed class BackendOrchestrator : IDisposable
     readonly TimeSpan aging, refresh;
     readonly ITimer timer;
     readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    int active, background, inference, catalog, discovery, extraction, interactiveBurst;
+    int active, background, workSlots, inference, catalog, discovery, extraction, interactiveBurst;
     long completed, cancelled, failed, rejected;
     bool closing;
     WorkCostEstimate reservations = new();
@@ -130,6 +130,10 @@ public sealed class BackendOrchestrator : IDisposable
     }
 
     static bool Background(BackendWorkKind kind) => kind is BackendWorkKind.Text or BackendWorkKind.Media or BackendWorkKind.Discovery or BackendWorkKind.Extraction;
+    /// <summary>Background work bounded by the CPU/disk policy's parallelism. Text is GPU
+    /// embedding with its own serialized inference lane: a discovery sweep re-taking the
+    /// only slot while the user is active must not hold the GPU idle.</summary>
+    static bool UsesWorkSlot(BackendWorkKind kind) => kind is BackendWorkKind.Media or BackendWorkKind.Discovery or BackendWorkKind.Extraction;
     void Reject(BackendWorkKind kind) { rejected++; domains[kind].Rejected++; }
     void Cancel(Pending request)
     {
@@ -171,7 +175,7 @@ public sealed class BackendOrchestrator : IDisposable
         // Interactive queries retain a reserved admission lane even when
         // catalog, discovery and extraction are concurrently active (active == 3).
         if ((!query && budget.MaxConcurrent == 0)
-            || (Background(request.Kind) && background >= budget.MaxConcurrent)
+            || (UsesWorkSlot(request.Kind) && workSlots >= budget.MaxConcurrent)
             || (!query && active >= 3)
             || !Fits(request.Estimate, reservations, budget))
             return false;
@@ -235,6 +239,8 @@ public sealed class BackendOrchestrator : IDisposable
             active++;
             if (Background(next.Kind))
                 background++;
+            if (UsesWorkSlot(next.Kind))
+                workSlots++;
             if (next.Kind == BackendWorkKind.Catalog)
                 catalog++;
             else if (next.Kind == BackendWorkKind.Discovery)
@@ -343,7 +349,7 @@ public sealed class BackendOrchestrator : IDisposable
             var root = Interlocked.Exchange(ref owner, null); if (root is null) return;
             lock (root.gate)
             {
-                root.active--; if (Background(Kind)) root.background--;
+                root.active--; if (Background(Kind)) root.background--; if (UsesWorkSlot(Kind)) root.workSlots--;
                 if (Kind == BackendWorkKind.Catalog) root.catalog--; else if (Kind == BackendWorkKind.Discovery) root.discovery--;
                 else if (Kind == BackendWorkKind.Extraction) root.extraction--; else root.inference--;
                 root.reservations = Subtract(root.reservations, request.Estimate);

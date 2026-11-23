@@ -26,6 +26,18 @@ using (var root = new BackendOrchestrator(governor: Governor()))
     catalog.Dispose(); interactive.Dispose(); discovered.Dispose(); text.Dispose();
     Check(root.Snapshot is { Active: 0, Waiting: 0, Completed: 4 } && root.Snapshot.Reservations.MemoryBytes == 0, "idempotent scopes return every reservation once");
 }
+// While the user is active the work policy grants one CPU/disk slot. A catalog sweep keeps
+// re-taking it; GPU text inference has its own lane and must not wait for that slot.
+using (var root = new BackendOrchestrator(governor: Governor(() => new(1, 100, 100, 100, 100, 100))))
+{
+    using var sweep = await Admit(root.AcquireAsync(BackendWorkKind.Discovery));
+    var extraction = root.AcquireAsync(BackendWorkKind.Extraction);
+    var text = root.AcquireAsync(BackendWorkKind.Text);
+    await Task.Delay(100);
+    Check(text.IsCompleted && !extraction.IsCompleted,
+        "text inference is admitted while a discovery sweep holds the only CPU/disk slot; extraction still waits for it");
+    (await text).Dispose(); sweep.Dispose(); (await Admit(extraction)).Dispose();
+}
 using (var root = new BackendOrchestrator(governor: Governor()))
 {
     var catalog = await root.AcquireAsync(BackendWorkKind.Catalog, new WorkCostEstimate(MemoryBytes: 70, ReadBytes: 70));
@@ -73,7 +85,7 @@ using (var root = new BackendOrchestrator(governor: Governor(), clock: time, agi
 using (var root = new BackendOrchestrator(governor: Governor(() => new(1, 100, 100, 100, 100))))
 {
     var scan = await root.AcquireAsync(BackendWorkKind.Discovery);
-    var extraction = root.AcquireAsync(BackendWorkKind.Text);
+    var extraction = root.AcquireAsync(BackendWorkKind.Extraction);
     using var metadata = await root.AcquireAsync(BackendWorkKind.Catalog);
     using var query = await root.AcquireAsync(BackendWorkKind.Query);
     Check(root.Snapshot is { Active: 3, BackgroundActive: 1 } && !extraction.IsCompleted,
