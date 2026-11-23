@@ -48,6 +48,7 @@ public sealed partial class DurableWorkGraph
             CREATE INDEX IF NOT EXISTS work_ready ON work_node(state,retry_at);
             CREATE INDEX IF NOT EXISTS work_node_owner_state ON work_node(owner,state);
             CREATE INDEX IF NOT EXISTS work_edge_dependency ON work_edge(dependency);
+            CREATE INDEX IF NOT EXISTS work_source_path_profile ON work_source(path,profile);
             """);
         bool hasDocument = false;
         using (var columns = db.CreateCommand()) { columns.CommandText = "PRAGMA table_info(work_source)"; using var rows = columns.ExecuteReader(); while (rows.Read()) hasDocument |= rows.GetString(1) == "document"; }

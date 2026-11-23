@@ -67,6 +67,7 @@ DispatchChecks.Run(Check);
 await InferenceLaneChecks.Run(Check);
 await PlannerStatisticsChecks.Run(Check);
 await GraphReuseChecks.Run(Check);
+await RevisionRetirementChecks.Run(Check);
 JobReportPlanChecks.Run(Check);
 await ExtractionScanChecks.Run(Check);
 AutomaticWorkChecks.Run(Check);

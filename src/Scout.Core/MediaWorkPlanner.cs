@@ -46,6 +46,9 @@ public sealed record MediaPlanningResult(MediaPlanDefinition Definition,int Docu
 public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,MultimodalStore sidecar,DurableWorkGraph graph,string mediaDatabase)
 {
     int active;
+    /// <summary>Plans of earlier revisions retired per page of 128 documents (~0.25 s). A real
+    /// profile held ~80k; each pass plans every current document, so passes drain the rest.</summary>
+    internal const int RetiredRevisionsPerPage = 256;
     public async Task<MediaPlanningResult> PrepareAsync(MediaPlanDefinition definition,DurableWorkDispatcher dispatcher,
         CancellationToken token=default,IProgress<MediaPlanProgress>? progress=null)
     {
@@ -142,6 +145,9 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                                     planned.Add(DerivedWorkSession.Prepare(store,doc,definition.WorkProfile(doc),definition.Priority,graph));
                                 }
                             }
+                            // Each eligible document was just verified current: plans of its
+                            // earlier revisions can never be registered again.
+                            graph.RetireSupersededRevisions(eligible.Select(doc=>(doc,definition.WorkProfile(doc))).ToArray(),RetiredRevisionsPerPage,token);
                         }
                     },token).ConfigureAwait(false);
                 }
