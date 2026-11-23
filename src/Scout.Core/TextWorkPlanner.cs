@@ -230,7 +230,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             {
                 await Task.Run(() =>
                 {
-                    var docs = store.TextPlanningMetadataForPaths(unchanged.Select(entry => entry.Path).ToArray(), definition.DocumentsOnly, token);
+                    // Catalog rows only: reusing a route reads no content, and the executor
+                    // proves access and identity before it does (TextUnitExecutor). Opening
+                    // every unchanged pending file on every pass is what kept a pass busy
+                    // for minutes with thousands pending while the GPU waited.
+                    var docs = store.TextPlanningMetadataForPaths(unchanged.Select(entry => entry.Path).ToArray(), definition.DocumentsOnly, token, verifyAccess: false);
                     var byPath = new Dictionary<string, IndexedDocument>(StringComparer.OrdinalIgnoreCase);
                     foreach (var doc in docs)
                     {

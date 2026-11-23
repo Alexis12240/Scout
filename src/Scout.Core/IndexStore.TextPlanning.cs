@@ -1,6 +1,9 @@
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
+// Planning checks count live access checks (ContentAccessPolicy.EntryChecks).
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Scout.TextPlanning.Checks")]
+
 namespace Scout.Core;
 
 public static class SemanticScopePolicy
@@ -92,7 +95,12 @@ public sealed partial class IndexStore
         return result;
     }
 
-    internal IReadOnlyList<IndexedDocument> TextPlanningMetadataForPaths(IReadOnlyList<string> paths, bool documentsOnly, CancellationToken token = default)
+    /// <summary>Catalog rows for <paramref name="paths"/> that are in text scope. With
+    /// <paramref name="verifyAccess"/> each row also proves live access by opening the file.
+    /// Without it the rows come from the catalog alone: callers may schedule or reuse work
+    /// with them but never read content, which <see cref="IsCurrent"/> and
+    /// <see cref="DocumentBodySnapshot"/> verify again at execution.</summary>
+    internal IReadOnlyList<IndexedDocument> TextPlanningMetadataForPaths(IReadOnlyList<string> paths, bool documentsOnly, CancellationToken token = default, bool verifyAccess = true)
     {
         if (paths.Count > 128)
         {
@@ -104,13 +112,16 @@ public sealed partial class IndexStore
             return [];
         }
         using var db = Open();
-        RegisterAccess(db);
+        if (verifyAccess)
+        {
+            RegisterAccess(db);
+        }
         db.CreateFunction<string, int>("scout_text_scope", path => SemanticScopePolicy.Contains(path, documentsOnly) ? 1 : 0);
         using var c = db.CreateCommand();
-        c.CommandText = """
+        c.CommandText = $"""
             SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files
             WHERE path IN (SELECT value FROM json_each($paths))
-              AND body_has_text=1 AND scout_access(path,root)=1 AND scout_text_scope(path)=1
+              AND body_has_text=1 {(verifyAccess ? "AND scout_access(path,root)=1" : "")} AND scout_text_scope(path)=1
             ORDER BY path COLLATE NOCASE;
             """;
         c.Parameters.AddWithValue("$paths", JsonSerializer.Serialize(paths));

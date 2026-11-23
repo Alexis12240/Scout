@@ -94,7 +94,13 @@ static class IncrementalPlanningChecks
         // reads, no stage re-registration), yet both routes stay dispatchable.
         pages = 0;
         var reuseDispatcher = new DurableWorkDispatcher(graph);
+        long accessBefore = ContentAccessPolicy.EntryChecks;
         var reused = await new TextWorkPlanner(store, vectors, jobs, cache, graph).PrepareAsync(autoDefinition, reuseDispatcher, progress: progress);
+        long reuseAccessChecks = ContentAccessPolicy.EntryChecks - accessBefore;
+        // Only the bounded recovery page (3 checks per inspected source) may open files;
+        // reusing a pending route must not, or a pass with thousands pending opens them all.
+        check(reuseAccessChecks <= 3 * reused.Recovery.Inspected,
+            $"reusing unchanged pending routes opens no file beyond the bounded recovery page ({reuseAccessChecks} checks, {reused.Recovery.Inspected} inspected)");
         check(reused.Documents == 261 && reused.Current == 259 && reused.Pending == 2 && pages == 0 && reuseDispatcher.RegisteredCount == 2
               && reuseDispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget) is not null,
             "unchanged pending documents reuse their durable routes without re-reading bodies on every automatic pass");
