@@ -298,8 +298,66 @@ internal static class ServicePayload
         return path;
     }
 
+    /// <summary>
+    /// After SCM runs <paramref name="current"/>, removes the payload folders it superseded.
+    /// Kept: the running payload and the one it replaced (the rollback target, from the
+    /// previous ImagePath; without one in this root, the newest other payload). Removed:
+    /// only folders named exactly like a published payload whose owner file names this
+    /// user. Folders set aside as invalid, other users' folders and anything else stay.
+    /// A folder that cannot be removed is left for the next update.
+    /// </summary>
+    /// <returns>Folders removed.</returns>
+    internal static IReadOnlyList<string> PruneSuperseded(string serviceRoot,string current,string? previousImagePath,string ownerSid)
+    {
+        string root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(serviceRoot));
+        string running=Path.TrimEndingDirectorySeparator(Path.GetFullPath(current));
+        RequireNoLinks(root);
+        bool Published(string directory)=>Path.GetFileName(directory) is {Length:24} name
+            &&name.StartsWith(VersionPrefix,StringComparison.Ordinal)&&name[VersionPrefix.Length..].All(character=>character is >='0' and <='9' or >='a' and <='f');
+        bool Owned(string directory)
+        {
+            try{return File.ReadAllText(Path.Combine(directory,OwnerFile)).Trim()==ownerSid;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}
+        }
+        var candidates=Directory.EnumerateDirectories(root)
+            .Where(directory=>Published(directory)&&!PathComparer.Equals(directory,running)&&Owned(directory))
+            .ToList();
+        string? rollback=PreviousPayload(root,previousImagePath);
+        if(rollback is null||!candidates.Contains(rollback,PathComparer))
+            rollback=candidates.OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
+        var removed=new List<string>();
+        foreach(string directory in candidates.Where(directory=>!PathComparer.Equals(directory,rollback)))
+        {
+            try
+            {
+                RequireNoLinks(directory);
+                Directory.Delete(directory,true);
+                removed.Add(directory);
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                // In use or unreadable: the next update retries.
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>The payload folder of a registered ImagePath (<c>"…\payload-id\Scout.Ntfs.Service.exe" args</c>) inside <paramref name="root"/>.</summary>
+    static string? PreviousPayload(string root,string? imagePath)
+    {
+        if(string.IsNullOrWhiteSpace(imagePath))return null;
+        string trimmed=imagePath.Trim();
+        string executable=trimmed.StartsWith('"')&&trimmed.IndexOf('"',1) is int end and >0?trimmed[1..end]:trimmed.Split(' ')[0];
+        try
+        {
+            string? directory=Path.GetDirectoryName(Path.GetFullPath(executable));
+            return directory is not null&&PathComparer.Equals(Path.GetDirectoryName(directory),root)?Path.TrimEndingDirectorySeparator(directory):null;
+        }
+        catch(Exception error) when(error is ArgumentException or NotSupportedException or PathTooLongException){return null;}
+    }
+
     // Only the staging folder created by this run is removed: it holds nothing but
-    // copies written moments ago. Previous version folders are never deleted.
+    // copies written moments ago. Superseded versions are removed by PruneSuperseded.
     static void DeleteOwnStaging(string staging)
     {
         try

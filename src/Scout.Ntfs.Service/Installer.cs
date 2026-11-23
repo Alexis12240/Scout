@@ -52,7 +52,11 @@ internal static class Installer
         // The staging folder gets the protected ACL before the first byte is copied, so
         // the verification that follows covers files the user can no longer modify.
         string published=ServicePayload.Stage(source,payload,serviceRoot,sid,staging=>Protect(staging,sid));
-        new ServiceRegistration(new ScServiceControl()).Commit(name,sid,published);
+        var scm=new ScServiceControl();
+        string? previousImagePath=scm.ImagePath(name);
+        new ServiceRegistration(scm).Commit(name,sid,published);
+        // Only after SCM runs the new payload: keep it and the rollback target, retire the rest.
+        ServicePayload.PruneSuperseded(serviceRoot,published,previousImagePath,sid);
         return 0;
     }
 
