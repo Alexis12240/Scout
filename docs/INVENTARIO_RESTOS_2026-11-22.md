@@ -85,6 +85,14 @@ En total son unos 65 s una sola vez para recuperar ~2,8 GB. Durante el `VACUUM` 
 
 **Pendiente.** Los `semantic-native-*` quedan fuera de la conversión y de la pasada: antes hay que verificar que recortar su registro de cambios de mantenimiento es seguro para el índice semántico. El anterior (1,86 GB, 337 MB libres) solo se lee, así que no crece.
 
+## A3 y A4: retención de versiones instaladas
+
+Ninguna regla decidía cuándo dejaban de hacer falta las versiones anteriores. Las dos instalaciones las conservan a propósito («never delete a previous folder») para poder volver atrás, pero ese mismo motivo solo justifica guardar una.
+
+- **A3, `054a46a`.** Cuando `ServiceRegistration.Commit` ha cambiado el servicio a la carpeta nueva y la ha visto arrancar, `ServicePayload.PruneSuperseded` conserva la carpeta en ejecución y el destino de una vuelta atrás. Ese destino es la carpeta del `ImagePath` anterior o, si no la hay, la más reciente. Retira las demás `payload-<16 hex>` cuyo `owner.sid` es el del usuario. No toca `.invalid-*`, carpetas de otros usuarios ni nada más. Si el cambio de versión falla, no se retira nada.
+- **A4, `54e0271`.** Al terminar una instalación correcta del auxiliar, `Installer.PruneBackups` conserva la copia `.previous-*` recién creada (o la más reciente). Retira las demás `.previous-*` y `.failed-*` de ese ámbito con `owner.json` del usuario. Un error de la retirada nunca activa la vuelta atrás de la instalación.
+- **Efecto esperado al instalar la 0.13.28.** Recupera unos 1,2 GB del servicio y unos 2,4 GB del auxiliar. Al no haber borrado elevado fuera de la instalación, se hace con el mismo UAC de siempre.
+
 ## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
 
 1. A1 retirada por revisión en el grafo (lo que más trabajo inútil y espacio genera).
