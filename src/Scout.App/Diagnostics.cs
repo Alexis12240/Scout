@@ -61,6 +61,7 @@ public partial class MainWindow
             lines.Append(UiText.Get(UiStrings.BlockedRunProgressedFailures,domain.Kind,domain.State,domain.BlockReason,p.Started,p.Advanced,p.Failed,p.Cancelled,(p.NextAttempt==DateTimeOffset.MinValue?UiText.Get(UiStrings.Available):p.NextAttempt.ToLocalTime().ToString("HH:mm:ss")))+
                 (p.LastFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+p.LastFailureClass)+"\n");
         }
+        lines.Append(StorageCompactionReport());
         lines.Append(UiText.Get(UiStrings.LocalQueryPreferences)+(settings.QueryLearningEnabled?UiText.Get(UiStrings.Enabled):UiText.Get(UiStrings.Disabled))+(queryAffinityError.Length==0?"":" · "+queryAffinityError)+"\n");
         var refresh=semanticRefreshPoll.Snapshot;
         lines.Append(UiText.Get(UiStrings.SemanticResultRefreshPublished,refresh.Advanced,refresh.Failed,(refresh.Active?UiText.Get(UiStrings.ReadingIndexes):UiText.Get(UiStrings.Waiting)))+(refresh.LastFailureClass is null?"":UiText.Get(UiStrings.PendingFailure)+refresh.LastFailureClass)+"\n");

@@ -112,7 +112,13 @@ Console.WriteLine("PASS CompactDatabase prunes orphan artifacts, truncates WAL, 
         writer.Open();
         using (var stamp = writer.CreateCommand())
         {
-            stamp.CommandText = "CREATE TABLE IF NOT EXISTS busy_probe(x INTEGER)";
+            // ~1 MB of freed pages, as retiring plans leaves in the work graph.
+            stamp.CommandText = """
+                CREATE TABLE IF NOT EXISTS busy_probe(x INTEGER);
+                CREATE TABLE freed_fixture(x BLOB);
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<256) INSERT INTO freed_fixture SELECT randomblob(4000) FROM n;
+                DROP TABLE freed_fixture;
+                """;
             stamp.ExecuteNonQuery();
         }
         using var hold = writer.BeginTransaction();
@@ -135,11 +141,20 @@ Console.WriteLine("PASS CompactDatabase prunes orphan artifacts, truncates WAL, 
         {
             throw new Exception("Idle retention reported pruning while the writer held the lock");
         }
+        // The yield used to be silent: a pass that returned nothing looked like a finished one.
+        if (!yielded.VacuumYielded || yielded.FreeBytesAfter < 512 * 1024)
+        {
+            throw new Exception($"A pass cut short by a busy writer must report the yield and the pages still free (yielded={yielded.VacuumYielded}, free={yielded.FreeBytesAfter})");
+        }
         hold.Rollback();
     }
     SqliteConnection.ClearAllPools();
-    DerivedRetention.CompactDatabase(busyPath, TimeSpan.Zero, walThresholdBytes: 0);
-    Console.WriteLine("PASS idle retention yields to a busy foreground writer instead of failing with SQLITE_BUSY, then resumes");
+    var resumed = DerivedRetention.CompactDatabase(busyPath, TimeSpan.Zero, walThresholdBytes: 0);
+    if (resumed.VacuumYielded || resumed.ReclaimedBytes < 512 * 1024 || resumed.FreeBytesAfter != 0)
+    {
+        throw new Exception($"The next pass must return the freed pages and report none left (returned={resumed.ReclaimedBytes}, free={resumed.FreeBytesAfter})");
+    }
+    Console.WriteLine("PASS idle retention yields to a busy foreground writer instead of failing with SQLITE_BUSY, reports the yield and what is left, then resumes");
 }
 
 await StorageConversionChecks.Run(directory);

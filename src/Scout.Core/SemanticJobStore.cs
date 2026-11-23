@@ -271,7 +271,10 @@ public sealed partial class SemanticJobStore : IDisposable
                 wal.WalBytesAfter,
                 wal.ReclaimedPages,
                 dbBytesBefore,
-                dbBytesAfter);
+                dbBytesAfter,
+                wal.ReclaimedBytes,
+                wal.FreeBytesAfter,
+                wal.VacuumYielded);
         }
     }
 

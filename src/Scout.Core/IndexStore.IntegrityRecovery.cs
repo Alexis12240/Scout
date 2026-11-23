@@ -427,7 +427,10 @@ public sealed partial class IndexStore
             wal.WalBytesAfter,
             wal.ReclaimedPages,
             dbBytesBefore,
-            dbBytesAfter);
+            dbBytesAfter,
+            wal.ReclaimedBytes,
+            wal.FreeBytesAfter,
+            wal.VacuumYielded);
     }
 
     internal static int PruneIntegrityHistoryCore(

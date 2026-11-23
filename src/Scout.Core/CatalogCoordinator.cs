@@ -22,6 +22,8 @@ public interface ICatalogBackend
     Task<bool> ContinueContentHashAsync(CancellationToken token) => Task.FromResult(false);
     Task<bool> ContinuePdfTextAsync(CancellationToken token) => Task.FromResult(false);
     Task<bool> ContinueStorageCompactionAsync(CancellationToken token) => Task.FromResult(false);
+    /// <summary>The last background compaction pass, or null before the first one.</summary>
+    StorageCompactionPass? LastStorageCompaction => null;
 }
 
 public sealed record CatalogCoordinatorSnapshot(long Generation, int Queued, int Active, long Completed,
@@ -74,6 +76,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     public CatalogCoordinator(IndexStore store, int capacity = 64, PdfTextCoordinator? pdfText=null) : this(new StoreBackend(store,pdfText), capacity) { }
 
     public string NativeReport => nativeChanges.Report;
+    public StorageCompactionPass? LastStorageCompaction => backend.LastStorageCompaction;
 
     public CatalogCoordinatorSnapshot Snapshot
     {
@@ -561,8 +564,16 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     BackgroundVacuumPages,
                     token: token,
                     truncateWal: false);
+            var databases = new List<StorageCompactionDatabase> { StorageCompactionDatabase.From(store.DatabasePath, catalogResult) };
+            if (sidecarResults is not null)
+            {
+                databases.AddRange(sidecarResults.Select(r => StorageCompactionDatabase.From(r.Key, r.Value)));
+            }
+            LastStorageCompaction = new StorageCompactionPass(DateTimeOffset.Now, databases);
             return DidCompact(catalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));
         }
+        volatile StorageCompactionPass? lastStorageCompaction;
+        public StorageCompactionPass? LastStorageCompaction { get => lastStorageCompaction; private set => lastStorageCompaction = value; }
 
         static bool DidCompact(DatabaseCompactionResult result) =>
             result.PrunedRows > 0

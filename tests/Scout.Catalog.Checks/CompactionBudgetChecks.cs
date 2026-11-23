@@ -75,6 +75,12 @@ static class CompactionBudgetChecks
             long changesLeft = ChangesFree();
             check(changesFreed > 256 && changesLeft == 0,
                 $"the background pass also compacts the change journal ({changesFreed} free before, {changesLeft} after)");
+            // Diagnostics read the last pass: whether it ran and what each database returned.
+            var pass = catalog.LastStorageCompaction;
+            var graphEntry = pass?.Databases.SingleOrDefault(d => d.Name == Path.GetFileName(store.WorkGraphPath));
+            check(graphEntry is { Yielded: false, FreeBytesAfter: 0 } && graphEntry.ReclaimedBytes >= freed * 4096 / 2
+                  && pass!.Databases.Any(d => d.Name == "changes.sqlite" && d.ReclaimedBytes > 0),
+                $"the last pass records what each database returned and what is left ({graphEntry})");
         }
         finally
         {

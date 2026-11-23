@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Scout.Core;
 
@@ -10,7 +11,29 @@ public partial class MainWindow
     readonly MaintenancePollPolicy storageCompactionPoll = new();
     DateTimeOffset nextStorageCompactionAt = DateTimeOffset.MinValue;
 
-    internal MaintenancePollSnapshot StorageCompactionSnapshot => storageCompactionPoll.Snapshot;
+    /// <summary>Whether the background compaction ran, what each database returned and what
+    /// is still free: without it a pass that never ran, yielded or failed looked the same.</summary>
+    string StorageCompactionReport()
+    {
+        var poll = storageCompactionPoll.Snapshot;
+        string next = nextStorageCompactionAt == DateTimeOffset.MinValue ? UiText.Get(UiStrings.Available) : nextStorageCompactionAt.ToLocalTime().ToString("HH:mm:ss");
+        var lines = new System.Text.StringBuilder();
+        lines.Append(UiText.Get(UiStrings.StorageCompactionPasses, poll.Started, poll.Advanced, poll.Failed, next));
+        if (poll.LastFailureClass is not null) lines.Append(UiText.Get(UiStrings.PendingFailure) + poll.LastFailureClass);
+        lines.Append('\n');
+        if (catalogCoordinator?.LastStorageCompaction is { } pass)
+        {
+            const double MB = 1024 * 1024;
+            lines.Append(UiText.Get(UiStrings.StorageCompactionLastPass, pass.At, pass.ReclaimedBytes / MB, pass.FreeBytesAfter / MB)).Append('\n');
+            foreach (var database in pass.Databases.Where(d => d.ReclaimedBytes > 0 || d.FreeBytesAfter >= MB || d.Yielded))
+            {
+                lines.Append(UiText.Get(UiStrings.StorageCompactionDatabaseLine, database.Name, database.ReclaimedBytes / MB, database.FreeBytesAfter / MB));
+                if (database.Yielded) lines.Append(UiText.Get(UiStrings.StorageCompactionYielded));
+                lines.Append('\n');
+            }
+        }
+        return lines.ToString();
+    }
 
     bool CanRunStorageCompaction() => StorageCompactionPolicy.CanRun(new(
         Exiting: exiting, Paused: paused, ConfigurationChanging: catalogConfigurationChanging, ManualInitialization: ManualInitialization,

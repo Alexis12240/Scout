@@ -1,5 +1,21 @@
 namespace Scout.Core;
 
+/// <summary>One database in a background compaction pass: rows pruned, bytes returned to the
+/// disk, bytes still free inside the file, and whether a busy writer cut the pass short.</summary>
+public sealed record StorageCompactionDatabase(string Name, int PrunedRows, long ReclaimedBytes, long FreeBytesAfter, bool Yielded)
+{
+    public static StorageCompactionDatabase From(string path, DatabaseCompactionResult result)
+        => new(Path.GetFileName(path), result.PrunedRows, result.ReclaimedBytes, result.FreeBytesAfter, result.VacuumYielded);
+}
+
+/// <summary>The last background compaction pass, kept so diagnostics can show whether the
+/// pass ran, what it returned and what is left.</summary>
+public sealed record StorageCompactionPass(DateTimeOffset At, IReadOnlyList<StorageCompactionDatabase> Databases)
+{
+    public long ReclaimedBytes => Databases.Sum(d => d.ReclaimedBytes);
+    public long FreeBytesAfter => Databases.Sum(d => d.FreeBytesAfter);
+}
+
 /// <summary>State the background storage compaction pass is admitted against.</summary>
 public sealed record StorageCompactionConditions(bool Exiting, bool Paused, bool ConfigurationChanging, bool ManualInitialization,
     bool IndexReady, bool WindowVisible, bool ForegroundRecentlyActive, bool IndexingBusy, bool QueryBusy);

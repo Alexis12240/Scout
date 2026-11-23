@@ -10,7 +10,10 @@ public sealed record DatabaseCompactionResult(
     long WalBytesAfter,
     long ReclaimedPages,
     long DatabaseBytesBefore,
-    long DatabaseBytesAfter);
+    long DatabaseBytesAfter,
+    long ReclaimedBytes = 0,
+    long FreeBytesAfter = 0,
+    bool VacuumYielded = false);
 
 /// <summary>Safe, bounded retention and SQLite/WAL compaction for derived databases.
 /// Preserves active semantic documents/chunks, user indexes, models, and legacy archives.</summary>
@@ -197,7 +200,10 @@ public static class DerivedRetention
             wal.WalBytesAfter,
             wal.ReclaimedPages,
             dbBytesBefore,
-            dbBytesAfter);
+            dbBytesAfter,
+            wal.ReclaimedBytes,
+            wal.FreeBytesAfter,
+            wal.VacuumYielded);
     }
 
     /// <summary>Compacts each existing database path in bounded fashion and returns per-path reports.</summary>
@@ -254,7 +260,7 @@ public static class DerivedRetention
         pragma.ExecuteNonQuery();
     }
 
-    internal static (bool Checkpointed, bool Truncated, long WalBytesBefore, long WalBytesAfter, long ReclaimedPages) CompactWalAndPages(
+    internal static (bool Checkpointed, bool Truncated, long WalBytesBefore, long WalBytesAfter, long ReclaimedPages, long ReclaimedBytes, long FreeBytesAfter, bool VacuumYielded) CompactWalAndPages(
         SqliteConnection db,
         string databasePath,
         long walThresholdBytes,
@@ -267,13 +273,14 @@ public static class DerivedRetention
         token.ThrowIfCancellationRequested();
         string walPath = databasePath + "-wal";
         long walBytesBefore = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
-        long reclaimedPages = 0;
+        long freelistBefore = -1;
+        bool vacuumYielded = false;
         try
         {
             if (maxVacuumPages > 0 || allowFullVacuum)
             {
                 long autoVacuum = ReadPragmaInt64(db, "PRAGMA auto_vacuum;");
-                long freelistBefore = ReadPragmaInt64(db, "PRAGMA freelist_count;");
+                freelistBefore = ReadPragmaInt64(db, "PRAGMA freelist_count;");
                 if (freelistBefore > 0)
                 {
                     if (autoVacuum == 2 && maxVacuumPages > 0)
@@ -291,24 +298,27 @@ public static class DerivedRetention
                             vacuumCmd.ExecuteNonQuery();
                             done += step;
                         }
-                        long freelistAfter = ReadPragmaInt64(db, "PRAGMA freelist_count;");
-                        reclaimedPages = Math.Max(0, freelistBefore - freelistAfter);
                     }
                     else if (allowFullVacuum)
                     {
                         using var vacuumCmd = db.CreateCommand();
                         vacuumCmd.CommandText = "VACUUM;";
                         vacuumCmd.ExecuteNonQuery();
-                        long freelistAfter = ReadPragmaInt64(db, "PRAGMA freelist_count;");
-                        reclaimedPages = Math.Max(0, freelistBefore - freelistAfter);
                     }
                 }
             }
         }
         catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
         {
-            // Vacuum yields when readers/writers hold locks.
+            // Vacuum yields when readers/writers hold locks. The steps already committed
+            // stay reclaimed, and the caller learns this database still has pages to return.
+            vacuumYielded = true;
         }
+        // What this pass returned and what is still free, so the scheduler and diagnostics
+        // can tell a finished database from one that still has a backlog.
+        long pageSize = ReadPragmaInt64(db, "PRAGMA page_size;");
+        long freePagesAfter = ReadPragmaInt64(db, "PRAGMA freelist_count;");
+        long reclaimedPages = freelistBefore > 0 ? Math.Max(0, freelistBefore - freePagesAfter) : 0;
 
         long walBytesCurrent = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
         bool checkpointed = false;
@@ -337,7 +347,7 @@ public static class DerivedRetention
             }
         }
         long walBytesAfter = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
-        return (checkpointed, truncated, walBytesBefore, walBytesAfter, reclaimedPages);
+        return (checkpointed, truncated, walBytesBefore, walBytesAfter, reclaimedPages, reclaimedPages * pageSize, freePagesAfter * pageSize, vacuumYielded);
     }
 
     static SqliteConnection OpenReadWrite(string database, bool foreignKeys)

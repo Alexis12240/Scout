@@ -422,6 +422,9 @@ public sealed class SemanticEmbeddingCache
             wal.WalBytesAfter,
             wal.ReclaimedPages,
             dbBytesBefore,
-            dbBytesAfter);
+            dbBytesAfter,
+            wal.ReclaimedBytes,
+            wal.FreeBytesAfter,
+            wal.VacuumYielded);
     }
 }
