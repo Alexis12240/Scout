@@ -11,7 +11,7 @@ using Scout.Ntfs.Service;
 /// </summary>
 static class BrokerChecks
 {
-    const ulong InScopeFile=1,OutsideWithScopedParent=2,ScopedFolder=3,DeletedOutside=4,OutsideFolder=5,ModifiedOutside=6,UnplacedFile=7,UnplacedParent=8;
+    const ulong InScopeFile=1,OutsideWithScopedParent=2,ScopedFolder=3,DeletedOutside=4,OutsideFolder=5,ModifiedOutside=6,UnplacedFile=7,UnplacedParent=8,DeniedFile=11,DeniedFolder=12;
 
     sealed class FakeVolume(string root):INtfsChangeSource
     {
@@ -36,6 +36,20 @@ static class BrokerChecks
                 OutsideWithScopedParent or DeletedOutside or OutsideFolder or ModifiedOutside=>@"C:\Outside-"+id,
                 _=>null,
             };
+        }
+        public int DenialChecks;
+        public int DenialChecksAsSelf;
+        // A folder that exists but the caller cannot open (another user's profile, system
+        // temp): Windows answers access denied instead of "not found".
+        public bool Inaccessible(ulong id)
+        {
+            Interlocked.Increment(ref DenialChecks);
+            using(var impersonated=WindowsIdentity.GetCurrent(true))
+            {
+                if(impersonated is null)
+                    Interlocked.Increment(ref DenialChecksAsSelf);
+            }
+            return id==DeniedFolder;
         }
         // Adds a deletion whose file and parent no longer resolve at all.
         public bool Unplaced;
@@ -175,6 +189,19 @@ static class BrokerChecks
                     "the folder's own record on the next page places it outside every root and releases the held child");
                 var orphan=(await Exchange(client,new("read",Position:400,Journal:7))).Page!;
                 check(!orphan.Reconcile&&orphan.Held==450,"a later unplaced deletion is held again for the client to decide");
+            }
+            // A file deleted inside a folder the caller cannot open: the caller could never
+            // list that folder, so nothing in it can be in the catalog. Held forever, it became
+            // a gap on every root several times an hour on a real machine.
+            await using(var client=await server.ConnectAsync())
+            {
+                await Exchange(client,new("open-v1",[root],Protocol:2));
+                volume.DenialChecks=volume.DenialChecksAsSelf=0;
+                volume.Pages=new([new(600,[new(DeniedFile,DeniedFolder,550,0x200,FileAttributes.Normal,"cache.tmp"),new(UnplacedFile,UnplacedParent,551,0x200,FileAttributes.Normal,"lost.txt")])]);
+                var denied=(await Exchange(client,new("read",Position:500,Journal:7))).Page!;
+                check(!denied.Reconcile&&denied.Held==551&&denied.HeldCount==1,
+                    $"a deletion inside a folder the caller cannot open is not held; one whose folder is gone still is (held {denied.Held}, {denied.HeldCount})");
+                check(volume.DenialChecks>0&&volume.DenialChecksAsSelf==0,"the access check runs impersonating the caller, never as the service identity");
             }
             await using(var legacy=await server.ConnectAsync())
             {

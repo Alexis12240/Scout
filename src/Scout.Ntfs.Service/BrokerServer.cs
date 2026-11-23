@@ -269,7 +269,8 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
                 var placements=NtfsRecordScope.Classify(page.Records,roots,
                     id=>{token.ThrowIfCancellationRequested();return volume.Resolve(id);},
                     id=>{token.ThrowIfCancellationRequested();return volume.Links(id);},
-                    carry?accounted:null);
+                    carry?accounted:null,
+                    id=>{token.ThrowIfCancellationRequested();return volume.Inaccessible(id);});
                 for(int index=0;index<page.Records.Count;index++)
                 {
                     var record=page.Records[index];
