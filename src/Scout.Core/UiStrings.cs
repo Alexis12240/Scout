@@ -508,6 +508,7 @@ public static partial class UiStrings
     public static readonly UiString CouldNotCheckIndex=S("Extra.15","No se pudo comprobar el índice","Could not check the index");
     public static readonly UiString PendingChangeCheck=S("Extra.16","Pendiente de comprobar cambios · ","Pending change check · ");
     public static readonly UiString OpeningSavedIndexApplications=S("Extra.17","Abriendo índice guardado · las aplicaciones siguen disponibles","Opening saved index · applications remain available");
+    public static readonly UiString OptimizingStorage=S("Extra.65","Optimizando almacenamiento (una sola vez) · {0} · la búsqueda sigue disponible","Optimizing storage (one time) · {0} · search remains available");
     public static readonly UiString CouldNotOpenSaved=S("Extra.18","No se pudo abrir el índice guardado","Could not open the saved index");
     public static readonly UiString PDFPageTextPending=S("Extra.19","Texto PDF por páginas: pendiente de comprobar","PDF page text: pending check");
     public static readonly UiString Maximize=S("Extra.20","Maximizar","Maximize");

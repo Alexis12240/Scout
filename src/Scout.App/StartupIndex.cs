@@ -54,6 +54,7 @@ public partial class MainWindow
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {
+            await ConvertLegacyStorageAsync();if(exiting)return;
             await PrepareNtfsRuntimeAtStartup();if(exiting)return;
             bool journalSessionInitialized=false;
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
@@ -71,5 +72,39 @@ public partial class MainWindow
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
-    string StartupReport()=>$"Arranque: evento Loaded {firstLoadedMs:F0} ms (no mide el primer píxel) · apps disponibles {appsReadyMs:F0} ms · apertura/migración SQLite {indexOpenMs:F0} ms\nÍndice listo: {indexReady}\nError de arranque: {startupError}";
+    string storageConversionReport="";
+    /// <summary>One-time conversion of databases created before Scout set incremental
+    /// auto-vacuum (see <see cref="SqliteStorageConversion"/>). Runs after the saved index is
+    /// searchable and before the change journal, extraction, maintenance timers and semantic
+    /// work start writing, so no background writer waits on it; readers keep searching.
+    /// A database skipped for disk space or a busy writer is retried on the next start.</summary>
+    async Task ConvertLegacyStorageAsync()
+    {
+        string data=ScoutSettings.DataDirectory;
+        string[] owned=
+        [
+            store.DatabasePath,store.WorkGraphPath,store.WorkGraphPath+".mft.sqlite",store.PdfTextPath,
+            Path.Combine(data,"changes.sqlite"),Path.Combine(data,"semantic-jobs.sqlite"),Path.Combine(data,"semantic-multimodal.sqlite"),
+            Path.Combine(data,"transcripts.sqlite"),Path.Combine(data,"content-hashes.sqlite"),Path.Combine(data,"query-preferences.sqlite")
+        ];
+        try
+        {
+            var pending=await Task.Run(()=>owned.Where(SqliteStorageConversion.Pending).ToArray());
+            if(pending.Length==0)return;
+            for(int i=0;i<pending.Length&&!exiting;i++)
+            {
+                indexPhase=StatusText.Of(UiStrings.OptimizingStorage,$"{i+1}/{pending.Length}");UpdateStatus();
+                string path=pending[i];
+                var r=await Task.Run(()=>SqliteStorageConversion.Convert(path,token:ntfsAccessLifetime.Token));
+                storageConversionReport+=$"{Path.GetFileName(r.Path)}: {r.Outcome} {r.BytesBefore/1048576.0:F0}→{r.BytesAfter/1048576.0:F0} MB {r.Elapsed.TotalSeconds:F1} s\n";
+            }
+        }
+        catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            // Conversion only improves compaction; Scout works unchanged without it.
+            storageConversionReport+="interrumpida: "+ex.GetType().Name+"\n";
+        }
+        finally{indexPhase=UiStrings.SavedIndexAvailable;UpdateStatus();}
+    }
+    string StartupReport()=>$"Arranque: evento Loaded {firstLoadedMs:F0} ms (no mide el primer píxel) · apps disponibles {appsReadyMs:F0} ms · apertura/migración SQLite {indexOpenMs:F0} ms\nÍndice listo: {indexReady}\nError de arranque: {startupError}"+(storageConversionReport.Length==0?"":"\nConversión única de almacenamiento:\n"+storageConversionReport.TrimEnd());
 }

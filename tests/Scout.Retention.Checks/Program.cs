@@ -141,3 +141,5 @@ Console.WriteLine("PASS CompactDatabase prunes orphan artifacts, truncates WAL, 
     DerivedRetention.CompactDatabase(busyPath, TimeSpan.Zero, walThresholdBytes: 0);
     Console.WriteLine("PASS idle retention yields to a busy foreground writer instead of failing with SQLITE_BUSY, then resumes");
 }
+
+await StorageConversionChecks.Run(directory);
