@@ -25,7 +25,7 @@ internal static class Program
         foreach(var attr in xml.Descendants().Attributes().Where(a=>a.Name.LocalName is "PreviewKeyDown" or "MouseLeftButtonUp" or "TextChanged").ToList())attr.Remove();
         var panel=(UserControl)XamlReader.Parse(xml.ToString());
         panel.Width=732;panel.MaxHeight=360;
-        var choices=(ListBox)panel.FindName("Choices");choices.MaxHeight=260;
+        var choices=(ListBox)panel.FindName("Choices");choices.MaxHeight=214;
         ((TextBlock)panel.FindName("Heading")).Text="Scout · Opciones";
         ListCollectionView Items(int count)
         {
@@ -40,7 +40,7 @@ internal static class Program
             return panel.DesiredSize.Height;
         }
         var longHeight=Layout(20);
-        if(longHeight>360||choices.ActualHeight>260)throw new Exception("Long menu exceeded its scroll bounds.");
+        if(longHeight>360||choices.ActualHeight>214)throw new Exception("Long menu exceeded its scroll bounds.");
         var shortHeight=Layout(1);
         if(shortHeight>=longHeight-50)throw new Exception("Filtered menu kept unnecessary empty height.");
         var emptyHeight=Layout(0);

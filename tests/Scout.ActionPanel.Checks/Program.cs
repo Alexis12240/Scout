@@ -22,7 +22,7 @@ internal static class Program
   foreach(var attribute in xml.Descendants().Attributes().Where(a=>a.Name.LocalName is "PreviewKeyDown" or "MouseLeftButtonUp" or "TextChanged").ToArray())attribute.Remove();
   var panel=(UserControl)XamlReader.Parse(xml.ToString());panel.MaxHeight=360;
   var heading=(TextBlock)panel.FindName("Heading");heading.Text="Scout · Opciones";
-  var search=(TextBox)panel.FindName("Search");var frame=(Border)panel.FindName("SearchFrame");var list=(ListBox)panel.FindName("Choices");list.MaxHeight=260;
+  var search=(TextBox)panel.FindName("Search");var frame=(Border)panel.FindName("SearchFrame");var list=(ListBox)panel.FindName("Choices");list.MaxHeight=214;
   var surface=new Border{Background=(Brush)app.Resources["SurfaceBrush"],Child=panel};
   var host=new Window{Content=surface,WindowStyle=WindowStyle.None};new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
   var labels=new[]{"Gestionar favoritos…","Progreso y diagnóstico…","Almacenamiento…","Preferencias · Apariencia y atajo…","Centrar ventana","Carpetas de proyectos…","Actualizar índice","Indexar por significado","Salir de Scout"};
@@ -35,7 +35,7 @@ internal static class Program
   foreach(var width in new[]{340d,732d})foreach(var color in new[]{"Amber","ShellViolet"})
   {
    Scout.AccentTheme.Apply(app.Resources,color);panel.Width=width;Items(20);Layout();
-   if(panel.DesiredSize.Height>360||list.ActualHeight>260||frame.ActualHeight!=36)throw new Exception("Límites o tamaño de filtro incorrectos.");
+   if(panel.DesiredSize.Height>360||list.ActualHeight>214||frame.ActualHeight!=36)throw new Exception("Límites o tamaño de filtro incorrectos.");
    if(frame.TranslatePoint(new Point(),panel).Y<=heading.TranslatePoint(new Point(),panel).Y||list.TranslatePoint(new Point(),panel).Y<frame.TranslatePoint(new Point(0,frame.ActualHeight),panel).Y)throw new Exception("El filtro no está sobre las acciones.");
    if(search.BorderThickness!=new Thickness(0))throw new Exception("Entrada anidada conserva doble contorno.");
    Save($"actions-{color}-{width}");

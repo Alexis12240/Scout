@@ -32,7 +32,7 @@ public partial class MainWindow
         {
             startupError=ex.Message;indexPhase=UiStrings.CouldNotOpenSaved;UpdateStatus();
             if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("local-index-failed",ex.GetType().Name);
-            if(!exiting)Notify("Las aplicaciones siguen disponibles. No se pudo abrir el índice: "+ex.Message);
+            if(!exiting)Notify(UiText.Get(UiStrings.IndexOpenFailedAppsAvailable,ex.Message));
         }
     }
     async Task<bool> EnsureIndexReady()

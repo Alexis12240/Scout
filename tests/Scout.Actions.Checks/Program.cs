@@ -162,4 +162,31 @@ bool invalidRejected = false;
 try { WindowLayoutMath.ComputeHalfSnap(new WindowWorkRect(100, 0, 100, 500), true); }
 catch (ArgumentOutOfRangeException) { invalidRejected = true; }
 Check(invalidRejected, "snap rejects non-positive work area width");
+// Result actions: Enter first, then what is done with the result, then copy, details, personalization.
+IReadOnlyList<ResultAction> Plan(ResultActionSubject subject)=>ResultActionPlan.For(subject).Select(entry=>entry.Action).ToList();
+var filePlan=ResultActionPlan.For(new(HitKinds.File));
+Check(filePlan[0].Action==ResultAction.Open&&filePlan[0].Gesture=="Enter","a file's first action is the Enter action, not pinning");
+Check(Plan(new(HitKinds.File)).SequenceEqual([ResultAction.Open,ResultAction.Preview,ResultAction.Reveal,ResultAction.OpenWith,ResultAction.OpenTerminal,
+    ResultAction.CopyPath,ResultAction.CopyFile,ResultAction.CopyName,ResultAction.Information,ResultAction.Properties,ResultAction.IndexState,ResultAction.Pin]),
+    "a file offers open, preview, location, open with, terminal, copies and details before pinning");
+Check(filePlan.Select(entry=>entry.Group).Distinct().SequenceEqual([UiStrings.MenuResult,UiStrings.MenuCopy,UiStrings.MenuDetails,UiStrings.MenuPersonalize]),
+    "each action group is contiguous and personalization comes last");
+Check(Plan(new(HitKinds.Folder)).Contains(ResultAction.SearchInside)&&!Plan(new(HitKinds.Folder)).Contains(ResultAction.CopyFile)&&!Plan(new(HitKinds.Folder)).Contains(ResultAction.IndexState),
+    "a folder can be searched inside and is not offered file-only actions");
+Check(Plan(new(HitKinds.App,CanElevate:true))[1]==ResultAction.RunAsAdmin&&!Plan(new(HitKinds.App)).Contains(ResultAction.RunAsAdmin),
+    "run as administrator follows open only for an app Windows can elevate");
+Check(Plan(new(HitKinds.Web)).SequenceEqual([ResultAction.Open,ResultAction.OpenInBrowser,ResultAction.CopyLink,ResultAction.Pin]),"a web result opens inside or outside Scout and copies its link");
+Check(Plan(new(HitKinds.Command)).SequenceEqual([ResultAction.Open,ResultAction.Pin]),"a command keeps only open and pin");
+Check(Plan(new(HitKinds.File,Favorite:true,Frequent:true)).TakeLast(3).SequenceEqual([ResultAction.Pin,ResultAction.RemoveFavorite,ResultAction.HideSuggestion]),
+    "favorite and suggestion management stay at the end");
+foreach(var kind in new[]{HitKinds.File,HitKinds.Folder,HitKinds.App,HitKinds.Web,HitKinds.Command})
+{
+    var gestures=ResultActionPlan.For(new(kind,CanElevate:true)).Select(entry=>entry.Gesture).Where(gesture=>gesture.Length>0).ToList();
+    Check(gestures.Distinct(StringComparer.OrdinalIgnoreCase).Count()==gestures.Count,"no two actions of a "+kind+" result share a shortcut");
+}
+Check(ResultLocation.Short(HitKinds.File,@"C:\Users\ana\Documents\Libros\Robótica\Fundamentos.pdf")==@"C:\…\Libros\Robótica","a deep file shows its drive and last two folders");
+Check(ResultLocation.Short(HitKinds.File,@"C:\Datos\informe.docx")==@"C:\Datos","a shallow file shows its whole folder");
+Check(ResultLocation.Short(HitKinds.Folder,@"D:\Proyectos\Scout\")==@"D:\Proyectos","a folder shows where it lives, not itself");
+Check(ResultLocation.Short(HitKinds.Folder,@"C:\")==""&&ResultLocation.Short(HitKinds.Command,"cmd:lock")=="","a drive root or a command has no location line");
+Check(ResultLocation.Short(HitKinds.Web,"https://www.google.com/search?q=estk")=="www.google.com","a web result shows its host");
 Console.WriteLine($"{checks} Windows action contracts passed; no Windows tool was executed.");

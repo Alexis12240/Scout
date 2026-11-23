@@ -63,4 +63,61 @@
 <PathGeometry Figures="m21 21-4.34-4.34"/>
 <EllipseGeometry Center="11,11" RadiusX="8" RadiusY="8"/>
 </GeometryGroup>
+<GeometryGroup x:Key="PinIcon">
+<PathGeometry Figures="M12 17v5"/>
+<PathGeometry Figures="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+</GeometryGroup>
+<GeometryGroup x:Key="EyeIcon">
+<PathGeometry Figures="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
+<EllipseGeometry Center="12,12" RadiusX="3" RadiusY="3"/>
+</GeometryGroup>
+<GeometryGroup x:Key="AppWindowIcon">
+<RectangleGeometry Rect="2,4,20,16" RadiusX="2" RadiusY="2"/>
+<PathGeometry Figures="M10 4v4"/>
+<PathGeometry Figures="M2 8h20"/>
+<PathGeometry Figures="M6 4v4"/>
+</GeometryGroup>
+<GeometryGroup x:Key="ShieldIcon">
+<PathGeometry Figures="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+</GeometryGroup>
+<GeometryGroup x:Key="TerminalIcon">
+<PathGeometry Figures="m4 17 6-6-6-6"/>
+<PathGeometry Figures="M12 19h8"/>
+</GeometryGroup>
+<GeometryGroup x:Key="GlobeIcon">
+<EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10"/>
+<PathGeometry Figures="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
+<PathGeometry Figures="M2 12h20"/>
+</GeometryGroup>
+<GeometryGroup x:Key="FileIcon">
+<PathGeometry Figures="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+<PathGeometry Figures="M14 2v4a2 2 0 0 0 2 2h4"/>
+</GeometryGroup>
+<GeometryGroup x:Key="TypeIcon">
+<PathGeometry Figures="M4 7V4h16v3"/>
+<PathGeometry Figures="M9 20h6"/>
+<PathGeometry Figures="M12 4v16"/>
+</GeometryGroup>
+<GeometryGroup x:Key="LinkIcon">
+<PathGeometry Figures="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+<PathGeometry Figures="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+</GeometryGroup>
+<GeometryGroup x:Key="ListIcon">
+<PathGeometry Figures="M3 6h.01"/>
+<PathGeometry Figures="M3 12h.01"/>
+<PathGeometry Figures="M3 18h.01"/>
+<PathGeometry Figures="M8 6h13"/>
+<PathGeometry Figures="M8 12h13"/>
+<PathGeometry Figures="M8 18h13"/>
+</GeometryGroup>
+<GeometryGroup x:Key="DatabaseIcon">
+<EllipseGeometry Center="12,5" RadiusX="9" RadiusY="3"/>
+<PathGeometry Figures="M3 5V19A9 3 0 0 0 21 19V5"/>
+<PathGeometry Figures="M3 12A9 3 0 0 0 21 12"/>
+</GeometryGroup>
+<GeometryGroup x:Key="ActivityIcon">
+<PathGeometry Figures="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+</GeometryGroup>
+<!-- One look for every keyboard key Scout shows: footer, action rows and hints. -->
+<Style x:Key="KeyChip" TargetType="Border"><Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="5,1"/></Style>
 </ResourceDictionary>

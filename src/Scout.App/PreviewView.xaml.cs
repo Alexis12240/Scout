@@ -22,7 +22,7 @@ public partial class PreviewView : UserControl,IDisposable
     readonly ScoutSettings? preferences;
     readonly CancellationTokenSource cancellation=new();bool playing,updating;
     TimeSpan? initialMediaPosition;
-    public PreviewView(ScoutSettings? settings=null){preferences=settings;InitializeComponent();InitializePdfInput();timer.Tick+=(_,_)=>{if(Video.NaturalDuration.HasTimeSpan){updating=true;Seek.Value=Video.Position.TotalSeconds;Time.Text=$"{Video.Position:mm\\:ss} / {Video.NaturalDuration.TimeSpan:mm\\:ss}";updating=false;}};}
+    public PreviewView(ScoutSettings? settings=null){preferences=settings;InitializeComponent();InitializePdfInput();Loaded+=TrackWindowState;Unloaded+=UntrackWindowState;timer.Tick+=(_,_)=>{if(Video.NaturalDuration.HasTimeSpan){updating=true;Seek.Value=Video.Position.TotalSeconds;Time.Text=$"{Video.Position:mm\\:ss} / {Video.NaturalDuration.TimeSpan:mm\\:ss}";updating=false;}};}
     internal async Task Load(Hit hit,IndexStore store,string query="")
     {
         Heading.Text=hit.Title;Note.Text=hit.Path;var ext=Path.GetExtension(hit.Path).ToLowerInvariant();
@@ -48,7 +48,7 @@ public partial class PreviewView : UserControl,IDisposable
                 var evidence=await Task.Run(()=>store.ContentEvidenceFor(hit.Path,hit.Preview),cancellation.Token);
                 var time=hit.Media?.StartSeconds??evidence.Media.FirstOrDefault(m=>m.StartSeconds.HasValue)?.StartSeconds;
                 initialMediaPosition=time.HasValue?TimeSpan.FromSeconds(time.Value):null;
-                Text.Visibility=Visibility.Collapsed;Video.Visibility=Visibility.Visible;VideoControls.Visibility=Visibility.Visible;Video.IsMuted=true;playing=resumeVideo=true;Video.Source=new Uri(hit.Path);Video.Play();Note.Text=UiText.Get(UiStrings.LocalPlayback)+(hit.Media?.StartSeconds is double start?$" · evidencia {TimeSpan.FromSeconds(start):hh\\:mm\\:ss}"+(hit.Media.EndSeconds is double end?$"–{TimeSpan.FromSeconds(end):hh\\:mm\\:ss}":""):"")+UiText.Get(UiStrings.FormatsDependWindowsCodecs);return;
+                Text.Visibility=Visibility.Collapsed;Video.Visibility=Visibility.Visible;VideoControls.Visibility=Visibility.Visible;Video.IsMuted=true;playing=resumeVideo=true;Video.Source=new Uri(hit.Path);Video.Play();ShowPlayback();Note.Text=UiText.Get(UiStrings.LocalPlayback)+(hit.Media?.StartSeconds is double start?" · "+UiText.Get(UiStrings.MediaEvidence)+$" {TimeSpan.FromSeconds(start):hh\\:mm\\:ss}"+(hit.Media.EndSeconds is double end?$"–{TimeSpan.FromSeconds(end):hh\\:mm\\:ss}":""):"")+UiText.Get(UiStrings.FormatsDependWindowsCodecs);return;
             }
             if(ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".ico")
             {
@@ -78,11 +78,29 @@ public partial class PreviewView : UserControl,IDisposable
     }
     void Close_Click(object sender,RoutedEventArgs e)=>CloseRequested?.Invoke();
     void Maximize_Click(object sender,RoutedEventArgs e)=>MaximizeRequested?.Invoke();
+    // The button names what it will do next, following the hosting window's real state:
+    // its own click, a title-bar double click and Win+Up all change it the same way.
+    Window? stateSource;
+    void TrackWindowState(object sender,RoutedEventArgs e)
+    {
+        UntrackWindowState(sender,e);stateSource=Window.GetWindow(this);
+        if(stateSource is null)return;
+        stateSource.StateChanged+=WindowStateChanged;WindowStateChanged(stateSource,EventArgs.Empty);
+    }
+    void UntrackWindowState(object sender,RoutedEventArgs e){if(stateSource is not null)stateSource.StateChanged-=WindowStateChanged;stateSource=null;}
+    void WindowStateChanged(object? sender,EventArgs e)=>MaximizeButton.SetResourceReference(ContentProperty,
+        "Ui."+(stateSource?.WindowState==WindowState.Maximized?UiStrings.Restore:UiStrings.Maximize).Key);
     void Video_Opened(object sender,RoutedEventArgs e){if(Video.NaturalDuration.HasTimeSpan){Seek.Maximum=Video.NaturalDuration.TimeSpan.TotalSeconds;if(initialMediaPosition is {} position){Video.Position=position<Video.NaturalDuration.TimeSpan?position:TimeSpan.Zero;initialMediaPosition=null;}}Play.Content=UiText.Get(UiStrings.Pause);if(suspended){Video.Pause();return;}Video.Play();playing=true;resumeVideo=true;timer.Start();}
     void Video_Failed(object sender,ExceptionRoutedEventArgs e){Video.Stop();Note.Text=UiText.Get(UiStrings.WindowsCouldNotPlay)+e.ErrorException.Message;}
-    void Video_Ended(object sender,RoutedEventArgs e){Video.Pause();Video.Position=TimeSpan.Zero;playing=false;Play.Content=UiText.Get(UiStrings.Play);}
-    void Play_Click(object sender,RoutedEventArgs e){if(playing)Video.Pause();else Video.Play();playing=!playing;Play.Content=playing?UiText.Get(UiStrings.Pause):UiText.Get(UiStrings.Play);}
-    void Mute_Click(object sender,RoutedEventArgs e){Video.IsMuted=!Video.IsMuted;((Button)sender).Content=Video.IsMuted?UiText.Get(UiStrings.Unmute):UiText.Get(UiStrings.Mute);}
+    void Video_Ended(object sender,RoutedEventArgs e){Video.Pause();Video.Position=TimeSpan.Zero;playing=false;ShowPlayback();}
+    void Play_Click(object sender,RoutedEventArgs e){if(playing)Video.Pause();else Video.Play();playing=!playing;ShowPlayback();}
+    void Mute_Click(object sender,RoutedEventArgs e){Video.IsMuted=!Video.IsMuted;ShowPlayback();}
+    // Media buttons name what they will do next and follow the language like the rest of the view.
+    void ShowPlayback()
+    {
+        Play.SetResourceReference(ContentProperty,"Ui."+(playing?UiStrings.Pause:UiStrings.Play).Key);
+        Mute.SetResourceReference(ContentProperty,"Ui."+(Video.IsMuted?UiStrings.Unmute:UiStrings.Mute).Key);
+    }
     void Seek_Changed(object sender,RoutedPropertyChangedEventArgs<double> e){if(!updating&&Video is not null&&Video.NaturalDuration.HasTimeSpan)Video.Position=TimeSpan.FromSeconds(e.NewValue);}
     public void Dispose(){DetachPdfInput();cancellation.Cancel();html?.Dispose();html=null;DisposePdf();timer.Stop();Video.Stop();Video.Close();Video.Source=null;Picture.Source=null;PictureSurface.Visibility=Visibility.Collapsed;}
 }

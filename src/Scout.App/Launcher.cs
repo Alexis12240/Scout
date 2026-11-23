@@ -290,21 +290,103 @@ internal static class Launcher
 
     internal static void Open(string path) => Start(OpenInfo(path))?.Dispose();
 
+    /// <summary>Selects a file or folder in its parent folder. A drive root has no
+    /// parent, so it is opened instead.</summary>
     internal static void Reveal(string path)
     {
-        if (Directory.Exists(path))
+        bool folder = Directory.Exists(path);
+        if (folder && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is null)
         {
             Open(path);
             return;
         }
-        if (!File.Exists(path))
+        if (!folder && !File.Exists(path))
         {
-            throw new FileNotFoundException("El archivo ya no existe. Actualiza el índice.", path);
+            throw new FileNotFoundException(UiText.Get(UiStrings.FileGoneUpdateIndex), path);
         }
         var info = OpenInfo("explorer.exe");
         info.Arguments = "/select,\"" + path + "\"";
         Start(info)?.Dispose();
     }
+
+    /// <summary>Starts a program or shortcut with the elevation prompt. Declining the
+    /// prompt is the user's answer, not an error: returns false.</summary>
+    internal static bool RunAsAdministrator(string path)
+    {
+        var info = OpenInfo(path);
+        info.Verb = "runas";
+        try
+        {
+            Start(info)?.Dispose();
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>True for a program Windows can start elevated: an .exe, or a shortcut to one.
+    /// Store apps and shortcuts to documents or URIs have no elevated form.</summary>
+    internal static bool CanRunAsAdministrator(string path)
+    {
+        string extension = Path.GetExtension(path);
+        if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return File.Exists(path);
+        }
+        return extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+            && ShortcutMetadata.CachedTarget(path) is { Length: > 0 } target
+            && Path.GetExtension(target).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Windows' own "Open with" chooser. It is modal for the calling thread, so it
+    /// runs on its own STA thread and Scout's window stays responsive.</summary>
+    internal static void OpenWith(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException(UiText.Get(UiStrings.FileGoneUpdateIndex), path);
+        }
+        var thread = new Thread(() =>
+        {
+            var info = new OpenAsInfo { File = path, Flags = OpenAsAllowRegistration | OpenAsRegisterExtension | OpenAsExecute };
+            _ = SHOpenWithDialog(IntPtr.Zero, ref info);
+        }) { IsBackground = true, Name = "Scout open with" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
+    /// <summary>Windows' property sheet for a file or folder. The shell shows it modelessly on its own thread.</summary>
+    internal static void ShowProperties(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            throw new FileNotFoundException(UiText.Get(UiStrings.FileGoneUpdateIndex), path);
+        }
+        if (!SHObjectProperties(IntPtr.Zero, ObjectPropertiesFilePath, path, null))
+        {
+            throw new InvalidOperationException(UiText.Get(UiStrings.PropertiesUnavailable));
+        }
+    }
+
+    const int OpenAsAllowRegistration = 0x1, OpenAsRegisterExtension = 0x2, OpenAsExecute = 0x4;
+    const uint ObjectPropertiesFilePath = 0x2;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct OpenAsInfo
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string File;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Class;
+        public int Flags;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHOpenWithDialog(IntPtr owner, ref OpenAsInfo info);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SHObjectProperties(IntPtr owner, uint type, string name, string? page);
 
     /// <summary>
     /// Single start point for external programs, documents, folders and URIs.

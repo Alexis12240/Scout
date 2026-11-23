@@ -35,20 +35,14 @@ public partial class MainWindow
         }
         void OpenDialog(Action action){ShowScout();action();}
         Add(UiStrings.TrayOpen,"LauncherIcon",ShowScout);
-        Add(UiStrings.TrayDiagnostics,"InfoIcon",()=>OpenDialog(ShowDiagnostics));
+        Add(UiStrings.TrayDiagnostics,"ActivityIcon",()=>OpenDialog(ShowDiagnostics));
         Add(UiStrings.TrayStorage,"MemoryIcon",()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Storage)));
-        Add(UiStrings.TrayFavorites,"PaintIcon",()=>OpenDialog(async()=>await ManageFavorites()));
+        Add(UiStrings.TrayFavorites,"PinIcon",()=>OpenDialog(async()=>await ManageFavorites()));
         Add(UiStrings.TrayAppearance,"SettingsIcon",()=>OpenDialog(Preferences));
         Add(UiStrings.TrayFolders,"FolderIcon",()=>OpenDialog(async()=>await ChooseFolders()));
         menu.Items.Add(new Separator());
         Add(indexingBusy ? UiStrings.TrayUpdating : UiStrings.TrayUpdate,"ReloadIcon",()=>OpenDialog(async()=>{paused=false;await IndexNow();}));
-        Add(UiStrings.TraySemanticIndex,"BrainIcon",()=>OpenDialog(async()=>await IndexSemantic()));
-        Add(UiStrings.TrayCancelSemantic,"StopIcon",StopSemanticIndexing);
-        Add(UiStrings.TrayReleaseModel,"MemoryIcon",()=>
-        {
-            if(semanticBusy||queryBusy){OpenDialog(()=>Notify(UiText.Get(UiStrings.TrayModelBusy)));return;}
-            ReleaseWorker();
-        });
+        foreach(var control in SemanticControls())Add(control.Label,control.Icon,control.ShowsScout?()=>OpenDialog(control.Run):control.Run);
         menu.Items.Add(new Separator());
         string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
         menu.Items.Add(new MenuItem{Header=UiText.Get(UiStrings.TrayCount,version,indexCount),IsEnabled=false,FontSize=11});

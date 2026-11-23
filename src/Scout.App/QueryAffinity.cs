@@ -72,10 +72,10 @@ public partial class MainWindow
                 queryAffinity??=new QueryAffinityStore(QueryAffinityPath);
                 if(query is null)queryAffinity.Clear();else queryAffinity.ForgetQuery(query,store);
             });
-            queryAffinityError="";if(!exiting)Notify("Preferencias de búsqueda olvidadas. Se aplicará a las próximas consultas.");
+            queryAffinityError="";if(!exiting)Notify(UiText.Get(UiStrings.QueryPreferencesForgotten));
         }
         catch(Exception error)when(error is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        {queryAffinityError=error.GetType().Name;if(!exiting)Notify("No se pudieron borrar las preferencias de búsqueda: "+queryAffinityError);}
+        {queryAffinityError=error.GetType().Name;if(!exiting)Notify(UiText.Get(UiStrings.QueryPreferencesForgetFailed,queryAffinityError));}
         finally{queryAffinityGate.Release();}
     });
 }

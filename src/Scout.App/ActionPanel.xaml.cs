@@ -10,8 +10,13 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Scout.Core;
 namespace Scout;
-internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="")
-{public Geometry Icon=>(Geometry)Application.Current.FindResource(IconKey);}
+/// <param name="Gesture">Runs the action from the launcher or the open panel; only gestures with a modifier.</param>
+/// <param name="OnlyWhenSearching">A Scout-wide action listed under a result appears once the user filters for it.</param>
+internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false)
+{
+    public Geometry Icon=>(Geometry)Application.Current.FindResource(IconKey);
+    internal bool Matches(KeyEventArgs e)=>Gesture is not null&&Keyboard.Modifiers!=ModifierKeys.None&&Gesture.Matches(null,e);
+}
 public partial class ActionPanel : UserControl
 {
     readonly List<PanelAction> actions;
@@ -20,9 +25,11 @@ public partial class ActionPanel : UserControl
     readonly IInputElement? priorFocus;
     bool open;
     internal bool IsOpen=>open;
-    internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below)
+    internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
         actions=entries;panelTitle=title;InitializeComponent();Heading.Text=title;Search.Text="";
+        HeadingDetail.Text=detail;HeadingDetail.Visibility=detail.Length>0?Visibility.Visible:Visibility.Collapsed;
+        HeadingIcon.Source=icon;HeadingIcon.Visibility=icon is null?Visibility.Collapsed:Visibility.Visible;
         owner=(MainWindow)Window.GetWindow(target);priorFocus=Keyboard.FocusedElement;open=true;
         Refresh();owner.AttachActionPanel(this,below);
         owner.PreviewMouseDown+=OutsideClick;
@@ -30,7 +37,9 @@ public partial class ActionPanel : UserControl
         Dispatcher.BeginInvoke(new Action(()=>{if(open){Search.Focus();Keyboard.Focus(Search);}}),System.Windows.Threading.DispatcherPriority.Input);
         ScoutMotion.Reveal(this);
     }
-    internal void LimitHeight(double height){MaxHeight=height;Choices.MaxHeight=Math.Max(1,height-100);}
+    /// <summary>Heading, filter, footer and padding around the list.</summary>
+    const double ChromeHeight=146;
+    internal void LimitHeight(double height){MaxHeight=height;Choices.MaxHeight=Math.Max(1,height-ChromeHeight);}
     internal void UseOverlaySurface(bool overlay)
     {
         if(overlay)PanelSurface.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");
@@ -50,7 +59,7 @@ public partial class ActionPanel : UserControl
     void Refresh()
     {
         if(Choices is null)return;
-        var query=Search.Text.Trim();var filtered=actions.Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
+        var query=Search.Text.Trim();var filtered=actions.Where(a=>query.Length>0||!a.OnlyWhenSearching).Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
         var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
         var view=new ListCollectionView(matches);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Choices.ItemsSource=view;if(matches.Count>0)Choices.SelectedIndex=0;
         Heading.Text=panelTitle;
@@ -79,6 +88,7 @@ public partial class ActionPanel : UserControl
     void Panel_KeyDown(object sender,KeyEventArgs e)
     {
         if(e.Key==Key.Escape||(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control)){e.Handled=true;Close();return;}
+        if(actions.FirstOrDefault(a=>a.Matches(e)) is { } shortcut){e.Handled=true;Close();shortcut.Run();return;}
         if(e.Key==Key.Enter){e.Handled=true;Execute();return;}
         if(e.Key is Key.Down or Key.Up){e.Handled=true;if(Choices.Items.Count>0){Choices.SelectedIndex=Math.Clamp(Choices.SelectedIndex+(e.Key==Key.Down ? 1 : -1),0,Choices.Items.Count-1);Choices.ScrollIntoView(Choices.SelectedItem);}}
     }

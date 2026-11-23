@@ -25,7 +25,7 @@ public partial class MainWindow
         if (exiting || catalogConfigurationChanging) return;
         // Work may have started while the folder editor was open.
         if (indexingBusy || semanticBusy || queryBusy || authorizingNtfs || preparingNtfs)
-        { Notify("Pausa la indexación y espera a que termine antes de aplicar las carpetas."); return; }
+        { Notify(UiText.Get(UiStrings.PauseIndexingWaitFinish)); return; }
         catalogConfigurationChanging = true;
         var previousRoots = settings.Roots.ToList();
         var previousExclusions = settings.ExcludedFolders.ToList();
@@ -45,7 +45,7 @@ public partial class MainWindow
             try { await ApplyExplicitRetention(); }
             catch (Exception error)
             {
-                if (!exiting) Notify("Las carpetas se guardaron; queda pendiente limpiar derivados: " + error.Message);
+                if (!exiting) Notify(UiText.Get(UiStrings.FoldersSavedCleanupPending, error.Message));
             }
         }
         catch (Exception error)
@@ -66,7 +66,7 @@ public partial class MainWindow
                     catch (Exception rollback)
                     {
                         paused = true;
-                        Notify("No se pudo restaurar la configuración de carpetas; indexación pausada: " + rollback.Message);
+                        Notify(UiText.Get(UiStrings.FoldersRollbackFailed, rollback.Message));
                         return;
                     }
                 }
@@ -81,7 +81,7 @@ public partial class MainWindow
             await PrepareNtfsRuntimeAtStartup();
             backgroundMaintenance.Wake(BackgroundMaintenanceKind.NtfsRuntime);
             try { await IndexNow(); }
-            catch (Exception error) { if (!exiting) Notify("Las carpetas se guardaron; no se pudo iniciar su comprobación: " + error.Message); }
+            catch (Exception error) { if (!exiting) Notify(UiText.Get(UiStrings.FoldersSavedCheckFailed, error.Message)); }
         }
     }
 }

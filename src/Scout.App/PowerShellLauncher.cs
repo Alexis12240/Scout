@@ -19,6 +19,20 @@ internal static class PowerShellLauncher
         var exe=Modern()??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
         Launcher.Open(exe);
     }
+    /// <summary>Opens a terminal in a folder: Windows Terminal when it is installed,
+    /// otherwise PowerShell started in that folder.</summary>
+    internal static void OpenAt(string directory)
+    {
+        if(!Directory.Exists(directory))throw new DirectoryNotFoundException(directory);
+        if(Scout.Core.WindowsSystemCommands.TryCreateLaunch("windows-terminal",Environment.GetFolderPath(Environment.SpecialFolder.System),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),out var terminal)&&File.Exists(terminal!.FileName))
+        {
+            var info=Launcher.OpenInfo(terminal.FileName);info.ArgumentList.Add("-d");info.ArgumentList.Add(directory);
+            Launcher.Start(info)?.Dispose();return;
+        }
+        var shell=Launcher.OpenInfo(Modern()??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe"));
+        shell.WorkingDirectory=directory;Launcher.Start(shell)?.Dispose();
+    }
     internal static bool IsShell(string path)
     {
         var target=ShortcutMetadata.Read(path).Target;var file=Path.GetFileName(target);

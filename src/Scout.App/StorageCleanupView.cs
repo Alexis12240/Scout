@@ -35,7 +35,8 @@ internal sealed class StorageCleanupView:UserControl
     {
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
         this.policy=policy;this.read=read;this.changed=changed;this.recycle=recycle;
-        this.confirm=confirm??((count,bytes)=>MessageBox.Show(Window.GetWindow(this),UiText.Get(UiStrings.CleanupConfirm,count,StorageUsage.FormatBytes(bytes)),UiText.Get(UiStrings.CleanupTitle),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes);
+        // Scout's own confirmation, like every other one; it opens with Cancel focused, as the system box defaulted to No.
+        this.confirm=confirm??((count,bytes)=>ConfirmDialog.Ask(Window.GetWindow(this),UiText.Get(UiStrings.CleanupConfirm,count,StorageUsage.FormatBytes(bytes))));
         var panel=new StackPanel{Margin=new Thickness(20)};
         panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupTitle),FontSize=20,FontWeight=FontWeights.SemiBold});
         panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupExplanation),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});panel.Children.Add(status);panel.Children.Add(list);

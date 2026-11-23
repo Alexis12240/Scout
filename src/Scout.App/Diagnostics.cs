@@ -198,7 +198,7 @@ public partial class MainWindow
             if(checkingSemanticProfile)activities.Add(UiText.Get(UiStrings.VerifyingEngineSavedIndex));
             summary.Text=activities.Count>0?string.Join(" · ",activities):semanticError.Length>0?UiText.Get(UiStrings.LastTaskEndedError):UiText.Get(UiStrings.NoActiveTasksSaved);
             panel.FileState.Text=local.Replace(UiText.Get(UiStrings.StatusLocalIndexPrefix),"")+"\n"+indexPhase.Show()+UiText.Get(UiStrings.ExcludedEntriesFilesFolders,store.ScanExcluded)+"\n"+pdfTextStatus.Show();
-            panel.SemanticState.Text=stored.Replace("Índice guardado: ","")+"\n"+((semanticBusy||semanticTotal>0)?SemanticPercentages()+"\n"+semanticStatus:checkingSemanticProfile?UiText.Get(UiStrings.VerifyingProfileNotGenerating):UiText.Get(UiStrings.NoSemanticIndexingProgress))+"\n"+AutomaticSummary();
+            panel.SemanticState.Text=stored+"\n"+((semanticBusy||semanticTotal>0)?SemanticPercentages()+"\n"+semanticStatus:checkingSemanticProfile?UiText.Get(UiStrings.VerifyingProfileNotGenerating):UiText.Get(UiStrings.NoSemanticIndexingProgress))+"\n"+AutomaticSummary();
             panel.MultimediaState.Text=NativeMediaSummary()+(nativeMediaWarning.Show() is {Length:>0} warning?"\n"+warning:"");
             // "Search stays available" only matters while something is updating; idle, the tiles say it all.
             panel.Availability.Text=UiText.Get(indexReady?UiStrings.StatusAvailable:UiStrings.StatusPreparing);panel.Availability.Visibility=!indexReady||activities.Count>0?Visibility.Visible:Visibility.Collapsed;

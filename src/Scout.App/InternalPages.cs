@@ -24,10 +24,16 @@ public partial class MainWindow
         actionPanelWasCompact=compact;actionPanelOpen=true;UpdateLauncherLayout();
         panel.UseOverlaySurface(!actionPanelWasCompact);
         if(actionPanelWasCompact){PausePreviewUpdates();HidePreviewCard();}
-        ActionHost.Children.Clear();ActionHost.VerticalAlignment=top||actionPanelWasCompact?VerticalAlignment.Top:VerticalAlignment.Bottom;ActionHost.Children.Add(panel);
+        // With a selection card open, the panel takes the card's whole column: a shorter
+        // popover would leave a slice of the card (a white page) showing above it.
+        bool overCard=!actionPanelWasCompact&&PreviewHost.Visibility==Visibility.Visible&&Grid.GetColumn(PreviewHost)==1&&PreviewColumn.ActualWidth>0;
+        Grid.SetColumn(ActionHost,overCard?1:0);Grid.SetColumnSpan(ActionHost,overCard?1:2);Grid.SetRowSpan(ActionHost,overCard?1:2);
+        ActionHost.HorizontalAlignment=overCard?HorizontalAlignment.Stretch:HorizontalAlignment.Right;
+        ActionHost.Children.Clear();ActionHost.VerticalAlignment=overCard?VerticalAlignment.Stretch:top||actionPanelWasCompact?VerticalAlignment.Top:VerticalAlignment.Bottom;ActionHost.Children.Add(panel);
         // Fill the compact bar's body instead of leaving a blank column to the left.
         if(actionPanelWasCompact)panel.Width=Math.Max(1,ActualWidth-18);
-        var available=actionPanelWasCompact?Math.Min(360,CurrentWorkArea().Height-80):ActualHeight-82;
+        else if(overCard)panel.Width=double.NaN;
+        var available=actionPanelWasCompact?Math.Min(360,CurrentWorkArea().Height-80):overCard?PreviewHost.ActualHeight-16:ActualHeight-82;
         panel.LimitHeight(Math.Max(100,available));
         ResizeActionPanel(panel);
     }

@@ -127,7 +127,7 @@ public partial class MainWindow : Window
     async void ExitScout()
     {
         try{await ExitScoutAsync();}
-        catch(Exception error){MessageBox.Show("No se pudo completar el cierre: "+error.Message,"Scout");}
+        catch(Exception error){MessageBox.Show(UiText.Get(UiStrings.ExitFailed,error.Message),"Scout");}
     }
     internal Task ExitScoutAsync()=>scoutExit??=ExitScoutCore();
     async Task ExitScoutCore()
@@ -394,9 +394,9 @@ public partial class MainWindow : Window
     {
         if(OpenButton is null)return;
         var item=Results.SelectedItem as ResultItem;
-        var label=UiText.Get(item?.Command is not null ? UiStrings.ActionRun : item?.Hit.Kind is HitKinds.Web or HitKinds.Semantic ? UiStrings.ActionSearch : UiStrings.ActionOpen);
+        var label=UiText.Get(item is null?UiStrings.ActionOpen:PrimaryLabel(item));
         var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-        footer.Children.Add(new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(3),Padding=new Thickness(4,1,4,1),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")}.UseTheme(Border.BorderBrushProperty,"BorderBrush"));OpenButton.Content=footer;
+        footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")});OpenButton.Content=footer;
         OpenButton.IsEnabled=item is not null;UpdateStatus();RefreshSelectionPreview();
     }
     // Progress callbacks (one per fragment, page or scan batch) call UpdateStatus far
@@ -497,7 +497,7 @@ public partial class MainWindow : Window
                 watcher.Renamed+=(_,e)=>{Changed(e.OldFullPath);Changed(e.FullPath);};watcher.Error+=(_,_)=>Changed();
                 watcher.EnableRaisingEvents=true;watchers.Add(watcher);
             }
-            catch(Exception ex){Notify("No se pudo vigilar la carpeta: "+ex.Message);}
+            catch(Exception ex){Notify(UiText.Get(UiStrings.FolderWatchFailed,ex.Message));}
         }
     }
     async Task ChooseFolders()
@@ -512,7 +512,7 @@ public partial class MainWindow : Window
         if(item.Hit.Kind==HitKinds.Web)return; // Web queries are not added to the launcher history.
         Learn(item);var key=item.Hit.Path;settings.UseCounts[key]=Math.Min(1000,settings.UseCounts.GetValueOrDefault(key)+1);
         settings.RecentPaths.Remove(key);settings.RecentPaths.Insert(0,key);settings.RecentPaths=settings.RecentPaths.Take(50).ToList();
-        try{settings.Save();}catch(Exception ex){Notify("No se pudo guardar el uso reciente: "+ex.Message);}
+        try{settings.Save();}catch(Exception ex){Notify(UiText.Get(UiStrings.RecentUseSaveFailed,ex.Message));}
     }
     async Task ExecuteSelected()
     {
@@ -543,7 +543,7 @@ public partial class MainWindow : Window
                 if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
-            if(item.Hit.Kind==HitKinds.File&&(Path.GetExtension(item.Hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(item.Hit.Path))){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
+            if(OpensInPreview(item.Hit)){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
             BrandMascot.Launch();
             if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
         }
@@ -559,29 +559,15 @@ public partial class MainWindow : Window
     {
         if(actionPanel?.IsOpen==true){actionPanel.Close();return;}
         var entries=new List<PanelAction>();
-        void Add(UiString title,UiString group,string icon,Action run,string shortcut="")=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut));
-        if(!settingsOnly && !compact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem result)
-        {
-            Add(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase))?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,UiStrings.MenuPersonalize,"PaintIcon",async()=>await PinSelected(result));
-            if(result.Group==ResultGroups.Frequent)Add(UiStrings.MenuHideSuggestion,UiStrings.MenuPersonalize,"CloseIcon",async()=>{settings.HiddenSuggestions.Add(result.Hit.Path);settings.Save();await RefreshResults();});
-            if(settings.Favorites.Any(f=>f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase)))Add(UiStrings.MenuRemoveFavorite,UiStrings.MenuPersonalize,"CloseIcon",async()=>{if(CommitFavorites(settings.Favorites.Where(f=>!f.Target.Equals(result.Hit.Path,StringComparison.OrdinalIgnoreCase)).ToList()))await RefreshResults();});
-            if(result.Hit.Kind is HitKinds.File or HitKinds.App or HitKinds.Folder)Add(UiStrings.MenuPreview,UiStrings.MenuResult,"SearchIcon",async()=>await ShowPreview(),UiText.Get(UiStrings.ShortcutPreview));
-            Add(UiStrings.MenuOpenRun,UiStrings.MenuResult,"ExternalIcon",async()=>await ExecuteSelected(),"↵");
-            if(result.Hit.Kind is HitKinds.App or HitKinds.File or HitKinds.Folder)
-            {
-                Add(UiStrings.MenuLocation,UiStrings.MenuResult,"FolderIcon",()=>{try{Launcher.Reveal(result.Hit.Path);}catch(Exception ex){Notify(ex.Message);}});
-                Add(UiStrings.MenuInformation,UiStrings.MenuResult,"InfoIcon",()=>ShowResultDetails(result));
-                if(result.Hit.Kind==HitKinds.File)Add(UiStrings.MenuIndexState,UiStrings.MenuResult,"InfoIcon",async()=>await ShowDocumentInspection(result.Hit.Path));
-                Add(UiStrings.MenuCopyPath,UiStrings.MenuResult,"CopyIcon",()=>{try{Clipboard.SetText(result.Hit.Path);Notify(UiText.Get(UiStrings.ClipboardPathCopied));}catch(Exception ex){Notify(ex.Message);}});
-
-
-            }
-        }
+        // A result's own actions come first; Scout-wide actions stay reachable by filtering.
+        bool forResult=!settingsOnly && !compact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem;
+        if(forResult)entries.AddRange(ResultActions((ResultItem)Results.SelectedItem));
+        void Add(UiString title,UiString group,string icon,Action run,string shortcut="",bool always=false)=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut,null,forResult&&!always));
         {
             if(settings.QueryLearningEnabled&&indexReady)
-            {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery));}
-            Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PaintIcon",async()=>await ManageFavorites());
-            Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"InfoIcon",ShowDiagnostics);
+            {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
+            Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
+            Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.MenuPreferences,UiStrings.MenuGeneral,"SettingsIcon",Preferences);
             Add(UiStrings.MenuCenter,UiStrings.MenuGeneral,"CenterIcon",()=>{WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;});
@@ -590,17 +576,13 @@ public partial class MainWindow : Window
             if(!indexingBusy)Add(UiStrings.TrayUpdate,UiStrings.MenuIndex,"ReloadIcon",async()=>{paused=false;await IndexNow();});
             Add(paused ? UiStrings.MenuResume : UiStrings.MenuPause,UiStrings.MenuIndex,paused ? "PlayIcon" : "PauseIcon",async()=>{if(paused){paused=false;await IndexNow();}else{paused=true;indexing?.Cancel();UpdateStatus();}});
             Add(UiStrings.MenuRefreshApps,UiStrings.MenuIndex,"ReloadIcon",async()=>{await RefreshApps(true);Notify(appDiscoveryError.Length==0?UiText.Get(UiStrings.ApplicationListRefreshed):UiText.Get(UiStrings.CouldNotRefresh)+appDiscoveryError);});
-            if(settings.SemanticEnabled)
-            {
-                if(!semanticBusy)Add(UiStrings.TraySemanticIndex,UiStrings.ModeSemantic,"BrainIcon",async()=>await IndexSemantic());
-                if(semanticBusy)Add(semanticPaused?UiStrings.MenuResumeSemantic:UiStrings.MenuPauseSemantic,UiStrings.ModeSemantic,semanticPaused?"PlayIcon":"PauseIcon",ToggleSemanticPause);
-                if(semanticBusy)Add(UiStrings.TrayCancelSemantic,UiStrings.ModeSemantic,"StopIcon",StopSemanticIndexing);
-                if(!semanticBusy && !queryBusy && semanticWorker is not null)Add(UiStrings.TrayReleaseModel,UiStrings.ModeSemantic,"MemoryIcon",()=>{ReleaseWorker();Notify(UiText.Get(UiStrings.ModelReleased));});
-            }
+            foreach(var control in SemanticControls())Add(control.Label,UiStrings.ModeSemantic,control.Icon,control.Run);
             Add(UiStrings.AboutTitle,UiStrings.KindApplication,"InfoIcon",ShowScoutInformation);
             Add(UiStrings.TrayExit,UiStrings.KindApplication,"ExitIcon",ExitScout);
         }
-        actionPanel=new ActionPanel(settingsOnly||compact ? SettingsButton : ActionsButton,settingsOnly ? UiText.Get(UiStrings.MenuOptionsTitle) : !compact&&Results.SelectedItem is ResultItem selected ? selected.Title : UiText.Get(UiStrings.MenuActionsTitle),entries,settingsOnly);
+        var subject=forResult?(ResultItem)Results.SelectedItem:null;
+        actionPanel=new ActionPanel(settingsOnly||compact ? SettingsButton : ActionsButton,settingsOnly ? UiText.Get(UiStrings.MenuOptionsTitle) : subject?.Title ?? UiText.Get(UiStrings.MenuActionsTitle),entries,settingsOnly,
+            subject is null?"":ResultLocation.Short(subject.Hit.Kind,subject.Hit.Path) is { Length: >0 } location?location:subject.Command is null?"":subject.Subtitle,subject?.Icon);
     }
     async void Window_KeyDown(object sender,KeyEventArgs e)
     {
@@ -616,6 +598,7 @@ public partial class MainWindow : Window
             else if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.L){e.Handled=true;Address.Focus();Address.SelectAll();}
             return;
         }
+        if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&TryRunResultShortcut(e))return;
         if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}await ExecuteSelected();}
         else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
         {if(compact){showSuggestions=true;UpdateLauncherLayout();Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
