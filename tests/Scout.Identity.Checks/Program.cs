@@ -2,7 +2,7 @@ using Scout.Core;
 using Microsoft.Data.Sqlite;
 using System.Runtime.InteropServices;
 
-var fixture=Path.Combine(Directory.GetCurrentDirectory(),".evaluation","ScoutIdentity-"+Guid.NewGuid().ToString("N"));
+var fixture=CheckScratch.New("ScoutIdentity-");
 Directory.CreateDirectory(fixture);var root=Path.Combine(fixture,"library");Directory.CreateDirectory(root);
 var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);int checks=0;
 void Check(bool condition,string label){if(!condition)throw new Exception(label);Console.WriteLine("PASS "+label);checks++;}

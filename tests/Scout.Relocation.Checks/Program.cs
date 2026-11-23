@@ -7,7 +7,7 @@ using Scout.Core;
 int checks=0;
 void Check(bool ok,string label){if(!ok)throw new Exception(label);checks++;Console.WriteLine("PASS "+label);}
 const string profile="synthetic-exact-input-v1";
-var output=Path.Combine(Environment.CurrentDirectory,".evaluation","relocation-"+Guid.NewGuid().ToString("N"));
+var output=CheckScratch.New("relocation-");
 Directory.CreateDirectory(output);
 async Task<Fixture> New(string name)
 {

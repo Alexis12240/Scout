@@ -4,7 +4,7 @@ using Scout.Core;
 
 int count=0;
 void Check(bool ok,string label){if(!ok)throw new Exception(label);Console.WriteLine("PASS "+label);count++;}
-var root=Path.Combine(Environment.CurrentDirectory,".evaluation","native-"+Guid.NewGuid().ToString("N"));
+var root=CheckScratch.New("native-");
 Directory.CreateDirectory(root);
 var file=Path.Combine(root,"identidad-ñ-測試.txt");File.WriteAllText(file,"SCOUT fixture identity");
 if(args.Contains("--expect-managed"))

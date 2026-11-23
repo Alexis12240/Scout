@@ -47,7 +47,7 @@ static class CatalogProgressChecks
 
         // Leave this small isolated fixture under evaluation for inspection; no
         // personal database is opened, reset or copied by the regression check.
-        string fixture=Path.GetFullPath(Path.Combine(".evaluation","catalog-progress-"+Guid.NewGuid().ToString("N")));
+        string fixture=CheckScratch.New("catalog-progress-");
         Directory.CreateDirectory(fixture);
         string journalPath=Path.Combine(fixture,"changes.sqlite"),work=Path.Combine(fixture,"work"),downloads=Path.Combine(fixture,"downloads"),outside=Path.Combine(fixture,"outside");
         string fresh=Path.Combine(downloads,"ZoomIt"),outsideFile=Path.Combine(outside,"outside.txt");

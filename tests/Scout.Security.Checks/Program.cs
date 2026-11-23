@@ -1,7 +1,7 @@
 using Scout.Core;
 using Microsoft.Data.Sqlite;
 using System.Diagnostics;
-var fixture=Path.Combine(Directory.GetCurrentDirectory(),".evaluation","ScoutSecurity-"+Guid.NewGuid().ToString("N"));
+var fixture=CheckScratch.New("ScoutSecurity-");
 var root=Path.Combine(fixture,"library");Directory.CreateDirectory(root);
 var sibling=Path.Combine(fixture,"library-secret");Directory.CreateDirectory(sibling);
 var path=Path.Combine(root,"allowed.txt");var outside=Path.Combine(sibling,"outside.txt");File.WriteAllText(path,"galaxia original");File.WriteAllText(outside,"confidential");int checks=0;

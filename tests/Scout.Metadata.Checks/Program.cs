@@ -8,7 +8,7 @@ void Check(bool condition,string label){if(!condition)throw new Exception(label)
 SqliteConnection Open(string path){var db=new SqliteConnection("Data Source="+path);db.Open();return db;}
 object? Scalar(SqliteConnection db,string sql){using var c=db.CreateCommand();c.CommandText=sql;return c.ExecuteScalar();}
 void Execute(SqliteConnection db,string sql){using var c=db.CreateCommand();c.CommandText=sql;c.ExecuteNonQuery();}
-var fixture=Path.Combine(Directory.GetCurrentDirectory(),".evaluation","metadata-"+Guid.NewGuid().ToString("N"));
+var fixture=CheckScratch.New("metadata-");
 Directory.CreateDirectory(fixture);var root=Path.Combine(fixture,"library");Directory.CreateDirectory(root);
 var path=Path.Combine(root,"planet.txt");File.WriteAllText(path,"planeta observado");
 var database=Path.Combine(fixture,"index.sqlite");var store=new IndexStore(database);

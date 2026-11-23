@@ -3,7 +3,7 @@ using System.Text.Json;
 using Scout;
 using Scout.Core;
 
-var output=Path.Combine(Environment.CurrentDirectory,".evaluation","requirements-"+Guid.NewGuid().ToString("N"));
+var output=CheckScratch.New("requirements-");
 var root=Path.Combine(output,"library");Directory.CreateDirectory(root);
 ScoutSettings.ConfigureDataDirectory(Path.Combine(output,"profile"));
 int checks=0;

@@ -1,7 +1,7 @@
 using Scout.Core;
 using Microsoft.Data.Sqlite;
 
-var directory=Path.Combine(Environment.CurrentDirectory,".evaluation","retention-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+var directory=CheckScratch.New("retention-");Directory.CreateDirectory(directory);
 var database=Path.Combine(directory,"semantic.sqlite");var store=new SemanticStore(database);
 var a=new IndexedDocument("C:/fixture/a.txt","a","root",1,1);var b=new IndexedDocument("C:/fixture/b.txt","b","root",1,1);
 store.Put(a,"profile",["shared"],[[1,0]],2);store.Put(b,"profile",["shared"],[[1,0]],2);

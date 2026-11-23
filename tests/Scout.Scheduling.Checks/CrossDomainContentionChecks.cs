@@ -5,7 +5,7 @@ static class CrossDomainContentionChecks
 {
     public static async Task Run(Action<bool,string> check)
     {
-        string folder=Path.GetFullPath(Path.Combine(".evaluation","dispatch-contention-"+Guid.NewGuid().ToString("N")));
+        string folder=CheckScratch.New("dispatch-contention-");
         Directory.CreateDirectory(folder);
         var graph=new DurableWorkGraph(Path.Combine(folder,"graph.sqlite"));
         WorkBudget Budget()=>new(1,long.MaxValue,long.MaxValue,long.MaxValue,long.MaxValue);
