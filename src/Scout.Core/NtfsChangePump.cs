@@ -6,7 +6,7 @@ namespace Scout.Core;
 /// <summary>Incremental metadata lane below the durable journal. Watchers remain active.</summary>
 public sealed record NtfsRootHealth(string Root,bool Healthy,DateTimeOffset ObservedAt,string Reason);
 
-public sealed class NtfsChangePump
+public sealed class NtfsChangePump : IDisposable
 {
     readonly SemaphoreSlim gate=new(1);
     readonly TimeProvider clock;
@@ -15,18 +15,52 @@ public sealed class NtfsChangePump
     readonly Func<string,(INtfsChangeSource? Source,string Reason)>? open;
     long lastPoll;
     /// <summary>The earliest record a poll could not place, whether that poll read to the
-    /// journal's end, and how many catch-up polls have run since the hold began.</summary>
-    sealed record Hold(long Earliest,bool ReachedEnd,int CatchUps);
-    // Volume -> hold left by the previous poll. The durable cursor stays at Earliest, so the
-    // next poll rereads from there; it uses the catch-up window to read past a backlog.
+    /// journal's end, and how many times reading had to restart from it.</summary>
+    sealed record Hold(long Earliest,bool ReachedEnd,int Restarts);
+    // Volume -> hold left by the previous poll. The durable cursor stays at Earliest, so a
+    // restart (new process, lost session) rereads from there.
     readonly Dictionary<string,Hold> holds=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Reading position kept between polls while a record is held. The records that can
+    /// place a held one (its folder's own deletion) live in the same session: the service
+    /// carries what it filtered out per session, and this pump carries what it read. Each
+    /// poll used to reopen and reread from the held record, so a backlog deeper than one
+    /// window (a suspend, an install) could never be crossed and ended as a gap on every
+    /// root. While a hold exists the session stays open and reading goes on from where it
+    /// stopped; without a hold it is closed as before, leaving the service's other slot free.
+    /// </summary>
+    sealed class Continuation(INtfsChangeSource source,string[] roots,string journal)
+    {
+        public INtfsChangeSource Source{get;}=source;
+        public string[] Roots{get;}=roots;
+        public string Journal{get;}=journal;
+        public long Durable,ReadFrom;
+        public List<NtfsRecord> Carried=[];
+        public HashSet<ulong> CarriedAccounted=[];
+        public long? BrokerHeld;
+        public int BrokerHeldCount;
+    }
+    readonly Dictionary<string,Continuation> continuations=new(StringComparer.OrdinalIgnoreCase);
+    void Release(string volume)
+    {
+        if(continuations.Remove(volume,out var kept))kept.Source.Dispose();
+    }
+    /// <summary>Disposes the source at the end of a poll unless it is kept for a hold.</summary>
+    sealed class SourceLease(INtfsChangeSource source) : IDisposable
+    {
+        bool kept;
+        public void Keep()=>kept=true;
+        public void Dispose(){if(!kept)source.Dispose();}
+    }
     /// <summary>Normal window per poll, and the wider catch-up window while a hold exists
     /// (a restart or an install leaves minutes of journal; a page is 64 KB, ~600 records).</summary>
     internal const int PollPages=8,CatchUpPages=64;
     static readonly TimeSpan PollBudget=TimeSpan.FromMilliseconds(250),CatchUpBudget=TimeSpan.FromSeconds(2);
-    /// <summary>Catch-up polls allowed to reach the journal's end before a hold becomes the
-    /// conservative gap anyway.</summary>
-    public const int CatchUpPolls=3;
+    /// <summary>Times reading may restart from a held record (the session was lost) before
+    /// the hold becomes the conservative gap anyway.</summary>
+    public const int RestartLimit=3;
+    /// <summary>Held records beyond which the hold becomes the gap instead of growing.</summary>
+    public const int HeldRecordLimit=65536;
     /// <summary>One poll that met records it could not place: held (cursor kept for one
     /// more poll), a gap after the second poll, or a page the service flagged for
     /// reconciliation. Only USNs and counts: no names or file IDs.</summary>
@@ -59,7 +93,12 @@ public sealed class NtfsChangePump
     public async Task RetryUnavailableAsync(CancellationToken token=default)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
-        try{unavailable.Clear();holds.Clear();lastPoll=0;lock(healthGate)health.Clear();}finally{gate.Release();}
+        try{unavailable.Clear();holds.Clear();foreach(var volume in continuations.Keys.ToArray())Release(volume);lastPoll=0;lock(healthGate)health.Clear();}finally{gate.Release();}
+    }
+    public void Dispose()
+    {
+        gate.Wait();
+        try{foreach(var volume in continuations.Keys.ToArray())Release(volume);}finally{gate.Release();}
     }
     void Defer(string volume,string reason)
     {
@@ -113,21 +152,55 @@ public sealed class NtfsChangePump
             if(lastPoll!=0&&clock.GetElapsedTime(lastPoll)<TimeSpan.FromSeconds(5))return;
             lastPoll=clock.GetTimestamp();
             lock(healthGate)foreach(var old in health.Keys.Where(r=>!roots.Contains(r,StringComparer.OrdinalIgnoreCase)).ToArray())health.Remove(old);
+            var volumesInScope=roots.Select(Path.GetPathRoot).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach(var volume in continuations.Keys.Where(v=>!volumesInScope.Contains(v)).ToArray())Release(volume);
             int volumes=0,events=0;
             foreach(var group in roots.GroupBy(Path.GetPathRoot,StringComparer.OrdinalIgnoreCase))
             {
                 token.ThrowIfCancellationRequested();if(group.Key is null)continue;
                 if(unavailable.TryGetValue(group.Key,out var retry)&&clock.GetTimestamp()<retry.RetryAt)continue;
                 using var turn=dispatchGraph is null?null:await DomainWorkTurn.EnterAsync(dispatchGraph,WorkDispatchRoute.Metadata,"usn/"+group.Key,"catalog.usn",token,BackendWorkKind.Catalog).ConfigureAwait(false);
-                var opened=await Task.Run(()=>{if(open is not null)return open(group.Key);var source=NtfsSources.TryOpen(group.Key,out var reason,group.ToArray());return(Source:source,Reason:reason);},token);
-                using var source=opened.Source;
-                if(source is null){Observe(group,false,opened.Reason);Defer(group.Key,opened.Reason);continue;}
-                volumes++;
                 var selected = group.ToArray();
+                // A session kept for a hold is reused while it answers for the same roots. A
+                // session the service closed (idle, request limit) or a suspend dropped is
+                // not a volume failure: it is reopened and reading restarts from the cursor.
+                continuations.TryGetValue(group.Key, out var kept);
+                NtfsJournalState? keptState = null;
+                if (kept is not null)
+                {
+                    if (kept.Roots.SequenceEqual(selected, StringComparer.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            keptState = await Task.Run(kept.Source.Query, token);
+                        }
+                        catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or OverflowException)
+                        {
+                        }
+                    }
+                    if (keptState is null)
+                    {
+                        Release(group.Key);
+                        kept = null;
+                    }
+                }
+                INtfsChangeSource? source = kept?.Source;
+                bool reusedSession = source is not null;
+                if (source is null)
+                {
+                    var opened=await Task.Run(()=>{if(open is not null)return open(group.Key);var fresh=NtfsSources.TryOpen(group.Key,out var reason,selected);return(Source:fresh,Reason:reason);},token);
+                    source=opened.Source;
+                    if(source is null){Observe(group,false,opened.Reason);Defer(group.Key,opened.Reason);continue;}
+                }
+                // The kept session's entry is removed for the poll and stored again at its
+                // end only if a record is still held; the lease closes it otherwise.
+                continuations.Remove(group.Key);
+                using var lease = new SourceLease(source);
+                volumes++;
                 NtfsJournalState state;
                 try
                 {
-                    state = await Task.Run(source.Query, token);
+                    state = keptState ?? await Task.Run(source.Query, token);
                 }
                 catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or OverflowException)
                 {
@@ -149,6 +222,11 @@ public sealed class NtfsChangePump
                     holds.Remove(source.Key);
                     continue;
                 }
+                // Continue only from the exact cursor this pump committed on the same journal.
+                if (kept is not null && (kept.Journal != identity || kept.Durable != previous.NextUsn || kept.ReadFrom < previous.NextUsn || kept.ReadFrom > state.Next))
+                {
+                    kept = null;
+                }
                 Observe(selected, true, "usn-continuous");
                 // Memoize MFT ID resolutions across pages in one pass so repeated
                 // parent directories do not multiply Win32/pipe round-trips.
@@ -158,19 +236,21 @@ public sealed class NtfsChangePump
                 // Rereading from a held record with the normal window would see the same
                 // pages and the same record again; the catch-up window reads past them.
                 holds.TryGetValue(source.Key, out var priorHold);
+                int restarts = priorHold is null ? 0 : kept is null ? priorHold.Restarts + 1 : priorHold.Restarts;
                 int pageLimit = priorHold is null ? PollPages : CatchUpPages;
                 TimeSpan timeLimit = priorHold is null ? PollBudget : CatchUpBudget;
                 // A deleted folder tree is logged child-first and often spans journal pages:
                 // records that cannot be placed yet are carried to the following pages, and
                 // the durable cursor never passes the earliest of them, so the next poll
                 // rereads them if this one ends first. Reading continues from readFrom.
-                long readFrom = previous.NextUsn;
-                var carried = new List<NtfsRecord>();
-                var carriedAccounted = new HashSet<ulong>();
+                long readFrom = kept?.ReadFrom ?? previous.NextUsn;
+                var carried = kept?.Carried ?? new List<NtfsRecord>();
+                var carriedAccounted = kept?.CarriedAccounted ?? new HashSet<ulong>();
                 // The broker (protocol 2) carries the records it filters out and reports only
                 // the earliest held USN; it holds the cursor exactly like a carried record.
-                long? brokerHeld = null;
-                int brokerHeldCount = 0;
+                long? brokerHeld = kept?.BrokerHeld;
+                int brokerHeldCount = kept?.BrokerHeldCount ?? 0;
+                bool sessionLost = false;
                 long? Hold() => carried.Count == 0 ? brokerHeld : Math.Min(carried.Min(r => (long)r.Usn), brokerHeld ?? long.MaxValue);
                 for (int pageNumber = 0; pageNumber < pageLimit && readFrom < state.Next && budget.Elapsed < timeLimit; pageNumber++)
                 {
@@ -179,6 +259,13 @@ public sealed class NtfsChangePump
                     try
                     {
                         page = await Task.Run(() => source.Read(readFrom, state.Id), token);
+                    }
+                    catch (Exception error) when (reusedSession && error is IOException)
+                    {
+                        // The kept session ended mid-poll (the service caps requests per
+                        // session). Nothing past the cursor is lost: the next poll reopens.
+                        sessionLost = true;
+                        break;
                     }
                     catch (Exception error) when (error is Win32Exception or IOException or InvalidDataException or OverflowException)
                     {
@@ -365,16 +452,22 @@ public sealed class NtfsChangePump
                 {
                     holds.Remove(source.Key);
                 }
+                else if (sessionLost)
+                {
+                    // The cursor stays at the held record; the next poll restarts from it.
+                    holds[source.Key] = new Hold(earliestHeld.Value, false, restarts);
+                }
                 else
                 {
                     long earliest = earliestHeld.Value;
                     int count = carried.Count + brokerHeldCount;
                     bool reachedEnd = readFrom >= state.Next;
                     bool sameRecord = priorHold is not null && priorHold.Earliest == earliest;
-                    int catchUps = sameRecord ? priorHold!.CatchUps + 1 : 0;
+                    if (!sameRecord) restarts = 0;
                     // Unplaceable only with evidence: two polls read the whole journal after
-                    // it without placing it, or catch-up polls could not reach the end.
-                    if (sameRecord && (reachedEnd && priorHold!.ReachedEnd || catchUps >= CatchUpPolls))
+                    // it without placing it. Reading that keeps restarting, or a hold that
+                    // keeps growing, is bounded and becomes the same conservative gap.
+                    if (sameRecord && reachedEnd && priorHold!.ReachedEnd || restarts >= RestartLimit || count > HeldRecordLimit)
                     {
                         holds.Remove(source.Key);
                         var advanced = new NtfsCursor(source.Key, identity, Math.Max(previous.NextUsn, readFrom));
@@ -384,8 +477,15 @@ public sealed class NtfsChangePump
                     }
                     else
                     {
-                        holds[source.Key] = new Hold(earliest, reachedEnd, catchUps);
+                        holds[source.Key] = new Hold(earliest, reachedEnd, restarts);
                         RecordUnresolved(source.Key, earliest, count, gap: false);
+                        var next = new Continuation(source, selected, identity)
+                        {
+                            Durable = previous.NextUsn, ReadFrom = readFrom, Carried = carried, CarriedAccounted = carriedAccounted,
+                            BrokerHeld = brokerHeld, BrokerHeldCount = brokerHeldCount
+                        };
+                        continuations[group.Key] = next;
+                        lease.Keep();
                     }
                 }
             }

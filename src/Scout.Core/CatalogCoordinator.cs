@@ -44,6 +44,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     readonly object gate = new();
     readonly ICatalogBackend backend;
     readonly NtfsChangePump nativeChanges;
+    readonly bool ownsNativeChanges;
     readonly Channel<Request> discovery, metadata, derived;
     readonly Task discoveryLoop, metadataLoop, derivedLoop;
     readonly TimeProvider clock;
@@ -62,6 +63,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         this.backend = backend;
+        ownsNativeChanges = nativeChanges is null;
         this.nativeChanges = nativeChanges ?? new NtfsChangePump();
         this.clock = clock ?? TimeProvider.System;
         this.discoveryDelay = discoveryDelay ?? (() => ResourceGovernor.Process.Policy.DelayMilliseconds);
@@ -447,7 +449,11 @@ public sealed class CatalogCoordinator : IAsyncDisposable
     { await retired.Drain.ConfigureAwait(false); retired.Stop.Dispose(); }
 
     public async ValueTask DisposeAsync()
-    { await DrainAsync().ConfigureAwait(false); }
+    {
+        await DrainAsync().ConfigureAwait(false);
+        // A session kept open for a held USN record belongs to this coordinator's pump.
+        if (ownsNativeChanges) nativeChanges.Dispose();
+    }
 
     static string NormalizePath(string path)
     {
