@@ -514,6 +514,10 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public async Task<bool> ContinueContentHashAsync(CancellationToken token)
             => await store.ContinueContentHashAsync(token).ConfigureAwait(false) is {BytesRead:>0};
         internal static readonly TimeSpan BackgroundMissingRevisionAge = TimeSpan.FromDays(30);
+        /// <summary>Free pages returned per database per background pass: 64 MB in 2 MB steps
+        /// (~3 s on a real graph). The former 128-512 pages (0.5-2 MB every 6 h) could not keep
+        /// up with retiring stale plans, which frees hundreds of MB.</summary>
+        internal const int BackgroundVacuumPages = 16384;
         public async Task<bool> ContinueStorageCompactionAsync(CancellationToken token)
         {
             // Background pass: a missing file keeps its identity trail for 30 days so a
@@ -524,6 +528,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 256,
                 4096,
                 128L * 1024 * 1024,
+                maxVacuumPages: BackgroundVacuumPages,
                 token: token,
                 truncateWal: false).ConfigureAwait(false);
             string sidecarDirectory = Path.GetDirectoryName(store.WorkGraphPath)!;
@@ -546,7 +551,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     TimeSpan.FromDays(7),
                     256,
                     8L * 1024 * 1024,
-                    128,
+                    BackgroundVacuumPages,
                     token: token,
                     truncateWal: false);
             return DidCompact(catalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));

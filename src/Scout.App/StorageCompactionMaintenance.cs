@@ -12,17 +12,10 @@ public partial class MainWindow
 
     internal MaintenancePollSnapshot StorageCompactionSnapshot => storageCompactionPoll.Snapshot;
 
-    bool CanRunStorageCompaction() =>
-        !exiting
-        && !paused
-        && !catalogConfigurationChanging
-        && !ManualInitialization
-        && indexReady
-        && !IsVisible
-        && !ForegroundRecentlyActive
-        && !indexingBusy
-        && !semanticBusy
-        && !queryBusy;
+    bool CanRunStorageCompaction() => StorageCompactionPolicy.CanRun(new(
+        Exiting: exiting, Paused: paused, ConfigurationChanging: catalogConfigurationChanging, ManualInitialization: ManualInitialization,
+        IndexReady: indexReady, WindowVisible: IsVisible, ForegroundRecentlyActive: ForegroundRecentlyActive,
+        IndexingBusy: indexingBusy, QueryBusy: queryBusy));
 
     Task RunStorageCompactionMaintenance()
     {

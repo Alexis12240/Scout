@@ -238,6 +238,9 @@ public static class DerivedRetention
         return results;
     }
 
+    /// <summary>Pages returned per incremental_vacuum statement (2 MB at 4 KB pages).</summary>
+    internal const int IncrementalVacuumStepPages = 512;
+
     internal static void EnableIncrementalAutoVacuumOnFreshDatabase(SqliteConnection db)
     {
         using var countCmd = db.CreateCommand();
@@ -275,10 +278,19 @@ public static class DerivedRetention
                 {
                     if (autoVacuum == 2 && maxVacuumPages > 0)
                     {
-                        long pages = Math.Min(freelistBefore, maxVacuumPages);
+                        // Short steps: each one is its own write transaction (~0.1 s for 2 MB
+                        // on a real 900 MB graph; 8 MB steps took up to 1.3 s), so other
+                        // writers interleave between them.
+                        long budget = Math.Min(freelistBefore, maxVacuumPages);
                         using var vacuumCmd = db.CreateCommand();
-                        vacuumCmd.CommandText = $"PRAGMA incremental_vacuum({pages});";
-                        vacuumCmd.ExecuteNonQuery();
+                        for (long done = 0; done < budget;)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            long step = Math.Min(IncrementalVacuumStepPages, budget - done);
+                            vacuumCmd.CommandText = $"PRAGMA incremental_vacuum({step});";
+                            vacuumCmd.ExecuteNonQuery();
+                            done += step;
+                        }
                         long freelistAfter = ReadPragmaInt64(db, "PRAGMA freelist_count;");
                         reclaimedPages = Math.Max(0, freelistBefore - freelistAfter);
                     }
