@@ -50,6 +50,41 @@ del PDF afectado: capítulo 4 (grafo durable: retención de nodos y fuentes), ca
 - **A1b sobre la copia real (tras A1).** Retira 16.374 fuentes en 42 s en total. Sin el límite por página, una carpeta borrada producía una página de 8,4 s.
 - **Resultado conjunto A1 + A1b.** Nodos pendientes de 474.122 a 89.484 (el trabajo de texto vigente) y fuentes de 143.299 a 47.165.
 
+## A5: causa raíz y medición (pendiente de decisión)
+
+**Recorrido.** `MainWindow.RunStorageCompactionMaintenance` → `CatalogCoordinator.ContinueStorageCompactionAsync` → `IndexStore.CompactCatalogAsync` y `DerivedRetention.CompactDatabases` → `CompactWalAndPages`.
+
+**Causas.**
+1. `CompactWalAndPages` solo recupera páginas con `incremental_vacuum`, que exige `auto_vacuum=INCREMENTAL`. Las pasadas en segundo plano usan `allowFullVacuum:false`. Todas las bases del perfil tienen `auto_vacuum=0`: `EnableIncrementalAutoVacuumOnFreshDatabase` solo actúa en bases nuevas, y solo en el grafo, la caché de embeddings y los trabajos semánticos. El espacio libre no se recupera nunca.
+2. `CanRunStorageCompaction` exige `!semanticBusy`. Mientras `v2` vectoriza, la semántica está ocupada casi siempre, así que la pasada apenas corre. Está deducido del código; no hay diagnóstico que lo muestre.
+3. `changes.sqlite` y los índices `semantic-native-*` no están en la lista de bases a compactar.
+
+**Coste de la conversión única** (`PRAGMA auto_vacuum=INCREMENTAL; VACUUM`), medido sobre copias:
+
+| Base | Antes | Después | `VACUUM` |
+|---|---|---|---|
+| `index.sqlite` | 3.027 MB | 1.046 MB | 32,6 s |
+| Grafo | 1.083 MB | 815 MB (menos aún tras A1/A1b) | 11,2 s |
+| `semantic-native-026000…` | 1.862 MB | 1.514 MB | 19,0 s |
+| `pdf-pages` | 256 MB | 190 MB | 2,3 s |
+| `changes.sqlite` | 136 MB | 0 MB | 0 s |
+
+En total son unos 65 s una sola vez para recuperar ~2,8 GB. Durante el `VACUUM` de cada base, sus escritores quedan bloqueados; los lectores en WAL siguen funcionando.
+
+**Comprobación de seguridad del `VACUUM`** (copia de `index.sqlite`, 33,6 s):
+- 68 búsquedas correctas durante la conversión, la más lenta de 12 ms.
+- Un escritor falla con «database is locked» a los 5,5 s.
+- Identificadores, rutas y resultados de texto completo idénticos; la comprobación de integridad del índice de texto pasa.
+- Las tablas de las que dependen los índices de texto (`files`, `catalog_folders`, `pdf_pages`, `pdf_page_ocr`, `transcript_window`) tienen clave entera, así que conservan sus identificadores.
+
+**Hecho (cuatro commits):**
+1. `dc9bc65`: conversión única al arrancar (`SqliteStorageConversion`). Va después de abrir el índice (la búsqueda ya funciona) y antes del diario de cambios, los temporizadores y la semántica. Antes comprueba el disco (2 × datos vivos + 256 MB); si la base está ocupada o falta espacio, lo reintenta en el siguiente arranque. El resultado queda en el informe de arranque.
+2. `7644234`: toda base que Scout crea nace con `auto_vacuum=INCREMENTAL`.
+3. `e7af065`: la pasada de fondo recupera hasta 64 MB por base en pasos de 2 MB (~0,1 s cada uno; con 8 MB llegaban a 1,3 s). Ya no espera a la semántica; sigue cediendo ante el usuario (`StorageCompactionPolicy`). Sobre una copia, el grafo convertido y con A1 aplicado bajaría de 905 a 372 MB.
+4. `6cf2321`: entran en la pasada `changes.sqlite`, `content-hashes.sqlite`, `query-preferences.sqlite` y la caché MFT.
+
+**Pendiente.** Los `semantic-native-*` quedan fuera de la conversión y de la pasada: antes hay que verificar que recortar su registro de cambios de mantenimiento es seguro para el índice semántico. El anterior (1,86 GB, 337 MB libres) solo se lee, así que no crece.
+
 ## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
 
 1. A1 retirada por revisión en el grafo (lo que más trabajo inútil y espacio genera).
