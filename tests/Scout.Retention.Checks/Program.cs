@@ -143,3 +143,4 @@ Console.WriteLine("PASS CompactDatabase prunes orphan artifacts, truncates WAL, 
 }
 
 await StorageConversionChecks.Run(directory);
+await FreshStorageChecks.Run(directory);

@@ -35,7 +35,7 @@ public sealed partial class QueryAffinityStore
         this.capacity=capacity;this.clock=clock??TimeProvider.System;
         path=Path.GetFullPath(path);Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         connection=new SqliteConnectionStringBuilder{DataSource=path,Pooling=false,DefaultTimeout=2}.ToString();
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="""
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();c.CommandText="""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS query_affinity(
               scope TEXT NOT NULL,query TEXT NOT NULL,path TEXT COLLATE NOCASE NOT NULL,root TEXT NOT NULL,

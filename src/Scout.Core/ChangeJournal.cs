@@ -37,6 +37,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         connectionString = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false, DefaultTimeout = 5 }.ToString();
         using(var db=Open())
         {
+            DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
             using var c=db.CreateCommand();c.CommandText="""
                 PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS change_clock(id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);

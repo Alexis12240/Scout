@@ -223,7 +223,7 @@ public sealed partial class SemanticStore
         this.readOnly=readOnly;searchCacheBudget=searchCacheBytes;database=path;
         if(readOnly)return;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
-        using var db=Open();using var c=db.CreateCommand();
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();
         c.CommandText="""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS semantic_pending(path TEXT COLLATE NOCASE,signature TEXT,profile TEXT,ordinal INTEGER,vector BLOB,PRIMARY KEY(path,signature,profile,ordinal));

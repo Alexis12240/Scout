@@ -34,6 +34,7 @@ public sealed partial class PdfPageTextStore
         }
 
         using var db = Open();
+        DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using var c = db.CreateCommand();
         c.CommandText = """
         PRAGMA journal_mode=WAL;
