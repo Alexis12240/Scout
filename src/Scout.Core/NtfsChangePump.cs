@@ -14,9 +14,19 @@ public sealed class NtfsChangePump
     readonly Dictionary<string,RetryState> unavailable=new(StringComparer.OrdinalIgnoreCase);
     readonly Func<string,(INtfsChangeSource? Source,string Reason)>? open;
     long lastPoll;
-    // Volume -> USN of the earliest record the previous poll could not place. A poll that
-    // stops at the same record again records the gap instead of holding the cursor forever.
-    readonly Dictionary<string,long> heldUnresolved=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The earliest record a poll could not place, whether that poll read to the
+    /// journal's end, and how many catch-up polls have run since the hold began.</summary>
+    sealed record Hold(long Earliest,bool ReachedEnd,int CatchUps);
+    // Volume -> hold left by the previous poll. The durable cursor stays at Earliest, so the
+    // next poll rereads from there; it uses the catch-up window to read past a backlog.
+    readonly Dictionary<string,Hold> holds=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Normal window per poll, and the wider catch-up window while a hold exists
+    /// (a restart or an install leaves minutes of journal; a page is 64 KB, ~600 records).</summary>
+    internal const int PollPages=8,CatchUpPages=64;
+    static readonly TimeSpan PollBudget=TimeSpan.FromMilliseconds(250),CatchUpBudget=TimeSpan.FromSeconds(2);
+    /// <summary>Catch-up polls allowed to reach the journal's end before a hold becomes the
+    /// conservative gap anyway.</summary>
+    public const int CatchUpPolls=3;
     /// <summary>One poll that met records it could not place: held (cursor kept for one
     /// more poll), a gap after the second poll, or a page the service flagged for
     /// reconciliation. Only USNs and counts: no names or file IDs.</summary>
@@ -49,7 +59,7 @@ public sealed class NtfsChangePump
     public async Task RetryUnavailableAsync(CancellationToken token=default)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
-        try{unavailable.Clear();lastPoll=0;lock(healthGate)health.Clear();}finally{gate.Release();}
+        try{unavailable.Clear();holds.Clear();lastPoll=0;lock(healthGate)health.Clear();}finally{gate.Release();}
     }
     void Defer(string volume,string reason)
     {
@@ -136,6 +146,7 @@ public sealed class NtfsChangePump
                 {
                     await journal.CommitNtfsAsync(previous, new(source.Key, identity, state.Next), [], selected, "usn-baseline-or-gap");
                     Observe(selected, false, "usn-baseline-or-gap");
+                    holds.Remove(source.Key);
                     continue;
                 }
                 Observe(selected, true, "usn-continuous");
@@ -144,6 +155,11 @@ public sealed class NtfsChangePump
                 var resolvedCache = new Dictionary<ulong, string?>();
                 var linkCache = new Dictionary<ulong, IReadOnlyList<string>>();
                 var budget = Stopwatch.StartNew();
+                // Rereading from a held record with the normal window would see the same
+                // pages and the same record again; the catch-up window reads past them.
+                holds.TryGetValue(source.Key, out var priorHold);
+                int pageLimit = priorHold is null ? PollPages : CatchUpPages;
+                TimeSpan timeLimit = priorHold is null ? PollBudget : CatchUpBudget;
                 // A deleted folder tree is logged child-first and often spans journal pages:
                 // records that cannot be placed yet are carried to the following pages, and
                 // the durable cursor never passes the earliest of them, so the next poll
@@ -156,7 +172,7 @@ public sealed class NtfsChangePump
                 long? brokerHeld = null;
                 int brokerHeldCount = 0;
                 long? Hold() => carried.Count == 0 ? brokerHeld : Math.Min(carried.Min(r => (long)r.Usn), brokerHeld ?? long.MaxValue);
-                for (int pageNumber = 0; pageNumber < 8 && readFrom < state.Next && budget.Elapsed < TimeSpan.FromMilliseconds(250); pageNumber++)
+                for (int pageNumber = 0; pageNumber < pageLimit && readFrom < state.Next && budget.Elapsed < timeLimit; pageNumber++)
                 {
                     token.ThrowIfCancellationRequested();
                     NtfsPage page;
@@ -206,7 +222,7 @@ public sealed class NtfsChangePump
                         foreach (var record in page.Records)
                         {
                             token.ThrowIfCancellationRequested();
-                            bool overBudget = budget.Elapsed > TimeSpan.FromMilliseconds(250);
+                            bool overBudget = budget.Elapsed > timeLimit;
                             if (overBudget && processed > 0 && record.Usn > readFrom && record.Usn < commitNext)
                             {
                                 // Stop at an exact unprocessed USN boundary so the next poll
@@ -347,16 +363,20 @@ public sealed class NtfsChangePump
                 long? earliestHeld = Hold();
                 if (earliestHeld is null)
                 {
-                    heldUnresolved.Remove(source.Key);
+                    holds.Remove(source.Key);
                 }
                 else
                 {
                     long earliest = earliestHeld.Value;
                     int count = carried.Count + brokerHeldCount;
-                    if (heldUnresolved.TryGetValue(source.Key, out long held) && held == earliest)
+                    bool reachedEnd = readFrom >= state.Next;
+                    bool sameRecord = priorHold is not null && priorHold.Earliest == earliest;
+                    int catchUps = sameRecord ? priorHold!.CatchUps + 1 : 0;
+                    // Unplaceable only with evidence: two polls read the whole journal after
+                    // it without placing it, or catch-up polls could not reach the end.
+                    if (sameRecord && (reachedEnd && priorHold!.ReachedEnd || catchUps >= CatchUpPolls))
                     {
-                        // A second poll from the same record could not place it either.
-                        heldUnresolved.Remove(source.Key);
+                        holds.Remove(source.Key);
                         var advanced = new NtfsCursor(source.Key, identity, Math.Max(previous.NextUsn, readFrom));
                         await journal.CommitNtfsAsync(previous, advanced, [], selected, reason: "usn-unresolved");
                         previous = advanced;
@@ -364,7 +384,7 @@ public sealed class NtfsChangePump
                     }
                     else
                     {
-                        heldUnresolved[source.Key] = earliest;
+                        holds[source.Key] = new Hold(earliest, reachedEnd, catchUps);
                         RecordUnresolved(source.Key, earliest, count, gap: false);
                     }
                 }

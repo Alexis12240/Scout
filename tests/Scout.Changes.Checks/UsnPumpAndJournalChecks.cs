@@ -260,6 +260,48 @@ static class UsnPumpAndJournalChecks
                 "a held USN still unplaced on the next poll becomes one gap, and diagnostics show the held poll and the gap: " + pump.Report);
         }
 
+        // 2e. A backlog larger than one poll's window (after a restart or an install). The
+        // folder record that places a held child lies beyond the first poll's eight pages: the
+        // next poll reads on past them instead of rereading the same window, and no gap is
+        // recorded. A held record becomes a gap only once polls have read to the journal's end
+        // twice without placing it, or a bounded number of catch-up polls could not reach it.
+        {
+            var clock = new FakeClock();
+            var source = new MockNtfsSource(root);
+            source.Extra[7] = Path.Combine(folder, "outside-cache");
+            await using var journal = new ChangeJournal(Path.Combine(folder, "usn-backlog.sqlite"));
+            await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 300), [], [root]);
+            await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+            // Page 300 holds a child deleted inside an out-of-root folder; pages 310..390 are
+            // other churn; page 400 holds the folder's own deletion, which places the child.
+            source.Pages[300] = new(310, [new(91, 90, 300, 0x80000200, 0, "a.tmp")]);
+            for (long start = 310; start < 400; start += 10) source.Pages[start] = new((ulong)(start + 10), []);
+            source.Pages[400] = new(410, [new(90, 7, 400, 0x80000200, FileAttributes.Directory, "tmp")]);
+            source.State = new(10, 0, 410, 0);
+            var pump = new NtfsChangePump(_ => (source, "fixture"), clock);
+            await pump.PollAsync([root], journal);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && journal.ReadNtfsCursor(source.Key)!.NextUsn == 300,
+                "a record still unplaced when the first poll's window ends holds the cursor");
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await pump.PollAsync([root], journal);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && journal.ReadNtfsCursor(source.Key)!.NextUsn == 410,
+                "the next poll reads past the first window, places the record with its folder's later record and records no gap");
+
+            // A backlog no catch-up poll can cross: the gap comes after a bounded number of polls.
+            await using var deep = new ChangeJournal(Path.Combine(folder, "usn-deep-backlog.sqlite"));
+            var deepSource = new MockNtfsSource(root);
+            await deep.CommitNtfsAsync(null, new(deepSource.Key, "000000000000000A", 1000), [], [root]);
+            await deep.ConfirmAsync(await deep.SnapshotAsync(), [root]);
+            deepSource.Pages[1000] = new(1010, [new(95, 96, 1000, 0x80000200, 0, "orphan.tmp")]);
+            for (long start = 1010; start < 3000; start += 10) deepSource.Pages[start] = new((ulong)(start + 10), []);
+            deepSource.State = new(10, 0, 3000, 0);
+            var deepPump = new NtfsChangePump(_ => (deepSource, "fixture"), clock);
+            int polls = 0;
+            while ((await deep.SnapshotAsync()).Gaps.Count == 0 && polls < 10) { clock.Advance(TimeSpan.FromSeconds(6)); await deepPump.PollAsync([root], deep); polls++; }
+            check(polls == 1 + NtfsChangePump.CatchUpPolls && deep.ReadNtfsCursor(deepSource.Key)!.NextUsn > 1000,
+                $"a hold that catch-up polls cannot resolve becomes the conservative gap after {polls} polls and the cursor moves on");
+        }
+
         // 3. DirectoryId high-64-bit validation.
         {
             var parseMethod = typeof(NtfsVolume).GetMethod("TryParseDirectoryId", BindingFlags.Static | BindingFlags.NonPublic)!;
