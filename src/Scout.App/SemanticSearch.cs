@@ -317,6 +317,12 @@ public partial class MainWindow
             semanticStatus=mediaPreparationPending?UiText.Get(UiStrings.PassCompletedFilesSaved,semanticDone-semanticDeferred-semanticErrors):automaticSemanticRunning&&automaticSemanticRequested?UiText.Get(UiStrings.BatchSavedFileTasks,Percentage(semanticDone,semanticTotal)):semanticDeferred>0?UiText.Get(UiStrings.PassCompletedSavedFiles,semanticDone-semanticErrors-semanticDeferred,semanticDeferred):UiText.Get(UiStrings.SemanticIndexReadyFiles,semanticDone,semanticTotal,semanticErrors);if(!automaticSemanticRunning)Notify(semanticStatus);
         }
         catch(OperationCanceledException){semanticStatus=UiText.Get(UiStrings.TaskStoppedSavedDocuments);Notify(semanticStatus);}
+        catch(SemanticResourceBudgetException ex)
+        {
+            // Not a pass error: the worker was released at a safe boundary and confirmed
+            // progress is kept. Marking it failed left automatic indexing off until resume.
+            semanticError=ex.Message;semanticStatus=ex.Message;automaticWork.ResourceStopped();
+        }
         catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;semanticStatus=UiText.Get(UiStrings.SemanticErrorSeeDiagnostics);Notify(ex.Message);}
         finally
         {
