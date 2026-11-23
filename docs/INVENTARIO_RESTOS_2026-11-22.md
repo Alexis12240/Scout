@@ -42,7 +42,13 @@ del PDF afectado: capítulo 4 (grafo durable: retención de nodos y fuentes), ca
   - Máximo de 256 retiradas por página.
   - Las pasadas siguientes vacían el resto.
   - Resultado esperado: de 474.122 a 154.900 nodos pendientes y de 143.299 a 63.499 fuentes.
-- **Pendiente: A1b.** Quedan 16.375 fuentes cuyos archivos ya no están en el catálogo; ninguna pasada las ve. Necesitan una retirada a partir del catálogo, que irá en un commit propio.
+- **A1b: planes de rutas que ya no están en el catálogo.** Un archivo sale del catálogo por cinco caminos distintos (`DELETE FROM files` en `IndexStore` y la pérdida de carpetas). En vez de engancharse a cada uno, la planificación multimedia concilia «rutas planificadas ⊆ catálogo» como ya hacía la recuperación del grafo:
+  - pasa por un turno de mantenimiento;
+  - lleva un cursor durable `work_retirement_cursor`;
+  - revisa 8 páginas de 256 rutas por pasada y retira como máximo 256 planes por página;
+  - el cursor queda en la última ruta retirada por completo.
+- **A1b sobre la copia real (tras A1).** Retira 16.374 fuentes en 42 s en total. Sin el límite por página, una carpeta borrada producía una página de 8,4 s.
+- **Resultado conjunto A1 + A1b.** Nodos pendientes de 474.122 a 89.484 (el trabajo de texto vigente) y fuentes de 143.299 a 47.165.
 
 ## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
 

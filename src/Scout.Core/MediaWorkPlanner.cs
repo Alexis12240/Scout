@@ -49,6 +49,26 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
     /// <summary>Plans of earlier revisions retired per page of 128 documents (~0.25 s). A real
     /// profile held ~80k; each pass plans every current document, so passes drain the rest.</summary>
     internal const int RetiredRevisionsPerPage = 256;
+    /// <summary>Planned paths checked against the catalog per pass (pages of 256). Plans of
+    /// any kind or profile whose path left the catalog are retired; the durable cursor
+    /// continues on the next pass, so the whole graph is covered over successive passes.</summary>
+    internal const int AbsentPathPagesPerPass = 8, AbsentPathPage = 256;
+    /// <summary>Plans of absent paths retired per page (~0.25 s at ~1 ms each).</summary>
+    internal const int AbsentPlansPerPage = 256;
+
+    async Task RetireAbsentPathsAsync(CancellationToken token)
+    {
+        string source = "media-absent/" + Guid.NewGuid().ToString("N");
+        using var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Maintenance, source, "maintenance.retire", token, BackendWorkKind.Discovery).ConfigureAwait(false);
+        await Task.Run(() =>
+        {
+            for (int page = 0; page < AbsentPathPagesPerPass; page++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (graph.RetireAbsentPaths(store.CatalogedPaths, AbsentPathPage, AbsentPlansPerPage, token).Complete) break;
+            }
+        }, token).ConfigureAwait(false);
+    }
     public async Task<MediaPlanningResult> PrepareAsync(MediaPlanDefinition definition,DurableWorkDispatcher dispatcher,
         CancellationToken token=default,IProgress<MediaPlanProgress>? progress=null)
     {
@@ -153,6 +173,7 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                 }
                 after=page[^1].Path;progress?.Report(new(documents,current,empty,planned.Count,unavailable));
             }
+            await RetireAbsentPathsAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();dispatcher.RegisterBatch(planned,WorkDispatchRoute.Media,token);
             return new(definition,documents,current,empty,planned.Count,unavailable);
         }

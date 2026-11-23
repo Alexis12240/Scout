@@ -55,6 +55,7 @@ public sealed partial class DurableWorkGraph
         if (!hasDocument) Execute(db, "ALTER TABLE work_source ADD COLUMN document TEXT NOT NULL DEFAULT ''");
         InitializeScheduling(db);
         InitializeRecovery(db);
+        InitializeRetirement(db);
         PruneUnusedOwners(db);
         var abandoned = new List<string>();
         using (var command = db.CreateCommand())

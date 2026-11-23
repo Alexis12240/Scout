@@ -134,6 +134,83 @@ public sealed partial class DurableWorkGraph
 
     internal const int RetirementBatch = 64;
 
+    void InitializeRetirement(SqliteConnection db) =>
+        Execute(db, "CREATE TABLE IF NOT EXISTS work_retirement_cursor(sweep TEXT PRIMARY KEY,after TEXT NOT NULL)");
+
+    /// <summary>
+    /// One bounded page of the reconciliation "planned paths ⊆ catalog". Files leave the
+    /// catalog through several paths (deletion, exclusion, root removal, folder loss); a
+    /// plan whose path is no longer cataloged can never be registered again. The page
+    /// continues after a durable cursor and wraps to the start once it reaches the end.
+    /// </summary>
+    /// <param name="cataloged">Returns which of the given paths the catalog still holds.</param>
+    /// <param name="limit">Planned paths read per page.</param>
+    /// <param name="maxSources">Plans retired per call before the page stops early; the
+    /// cursor then rests on the last fully retired path.</param>
+    /// <returns>Paths inspected, sources retired, and whether the sweep reached the end.</returns>
+    internal (int Inspected, int Retired, bool Complete) RetireAbsentPaths(Func<IReadOnlyCollection<string>, IReadOnlySet<string>> cataloged, int limit, int maxSources, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(cataloged);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxSources, 1);
+        token.ThrowIfCancellationRequested();
+        const string Sweep = "absent-paths";
+        using var db = Open();
+        var paths = new List<string>(limit);
+        using (var page = db.CreateCommand())
+        {
+            page.CommandText = """
+                SELECT DISTINCT s.path FROM work_source s
+                WHERE s.path>coalesce((SELECT after FROM work_retirement_cursor WHERE sweep=$sweep),'')
+                  AND EXISTS(SELECT 1 FROM work_node n WHERE n.source=s.source AND n.state IN ('ready','retry'))
+                ORDER BY s.path LIMIT $limit
+                """;
+            page.Parameters.AddWithValue("$sweep", Sweep);
+            page.Parameters.AddWithValue("$limit", limit);
+            using var registration = token.Register(page.Cancel);
+            using var rows = page.ExecuteReader();
+            while (rows.Read()) if (!rows.IsDBNull(0)) paths.Add(rows.GetString(0));
+        }
+        var present = paths.Count == 0 ? new HashSet<string>() : cataloged(paths);
+        // Paths are taken in order up to maxSources plans: a deleted folder can put many
+        // absent paths on one page (~8 s measured on a real graph without this bound).
+        var sources = new List<string>();
+        int processed = 0;
+        using (var select = db.CreateCommand())
+        {
+            select.CommandText = """
+                SELECT s.source FROM work_source s
+                WHERE s.path=$path AND EXISTS(SELECT 1 FROM work_node n WHERE n.source=s.source AND n.state IN ('ready','retry'))
+                """;
+            var path = select.Parameters.Add("$path", SqliteType.Text);
+            foreach (string candidate in paths)
+            {
+                token.ThrowIfCancellationRequested();
+                if (sources.Count >= maxSources) break;
+                processed++;
+                if (present.Contains(candidate)) continue;
+                path.Value = candidate;
+                using var rows = select.ExecuteReader();
+                while (rows.Read()) sources.Add(rows.GetString(0));
+            }
+        }
+        int retired = 0;
+        foreach (var batch in sources.Chunk(RetirementBatch))
+        {
+            token.ThrowIfCancellationRequested();
+            using var tx = db.BeginTransaction();
+            using var retire = new SourceRetirement(db, tx);
+            foreach (string source in batch)
+                if (retire.TryRetire(source)) retired++;
+            tx.Commit();
+        }
+        // Advance only past fully retired paths; a crash replays them (retirement is idempotent).
+        bool complete = processed == paths.Count && paths.Count < limit;
+        Execute(db, "INSERT INTO work_retirement_cursor VALUES($sweep,$after) ON CONFLICT(sweep) DO UPDATE SET after=excluded.after",
+            ("$sweep", Sweep), ("$after", complete || processed == 0 ? "" : paths[processed - 1]));
+        return (processed, retired, complete);
+    }
+
     /// <summary>Deletes the unstarted stages of one source inside the caller's write
     /// transaction, unless a stage is running or holds an unconfirmed outbox receipt.</summary>
     sealed class SourceRetirement : IDisposable
