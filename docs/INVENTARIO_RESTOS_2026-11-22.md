@@ -93,6 +93,15 @@ Ninguna regla decidía cuándo dejaban de hacer falta las versiones anteriores. 
 - **A4, `54e0271`.** Al terminar una instalación correcta del auxiliar, `Installer.PruneBackups` conserva la copia `.previous-*` recién creada (o la más reciente). Retira las demás `.previous-*` y `.failed-*` de ese ámbito con `owner.json` del usuario. Un error de la retirada nunca activa la vuelta atrás de la instalación.
 - **Efecto esperado al instalar la 0.13.28.** Recupera unos 1,2 GB del servicio y unos 2,4 GB del auxiliar. Al no haber borrado elevado fuera de la instalación, se hace con el mismo UAC de siempre.
 
+## A5b: el grafo no devolvía su espacio libre (0.13.29, 23-nov)
+
+- Medido: tras retirar planes viejos, el grafo tenía 533 MB libres dentro de 905 MB y siguió igual de 01:50 a 09:14.
+- Causa raíz (cadencia): cada pasada de fondo devuelve como mucho 64 MB por base y la siguiente se fijaba siempre a +6 h. 533 MB son unas nueve pasadas: ~50 h con la ventana oculta y sin uso.
+- Causa raíz (visibilidad): una pasada que no corrió, que cedió a otro escritor (SQLITE_BUSY aborta el resto del vacuum de esa base) o que terminó no dejaban rastro; no se podía distinguir cuál ocurrió.
+- `d61d70f`: cada base informa de lo devuelto, lo que sigue libre y si cedió; Diagnóstico muestra contadores, próxima pasada y el detalle por base. Prueba: Retention.Checks (cesión con 1 MB libre) y Catalog.Checks (resultado por base).
+- `ad4b1a9`: `StorageCompactionPolicy.NextDelay`: 2 min mientras una base devolvió páginas y conserva ≥16 MB libres, o cedió; si no, 6 h. Las condiciones de admisión (ventana oculta, sin uso reciente, sin pausa ni consultas) no cambian. Para 533 MB: ~18 min de reposo en lugar de ~50 h.
+- Pendiente: confirmarlo en la instalación real con la línea «Compactación de almacenamiento» de Diagnóstico.
+
 ## Orden propuesto (cada punto: causa raíz, prueba que falla antes, commit propio)
 
 1. A1 retirada por revisión en el grafo (lo que más trabajo inútil y espacio genera).
