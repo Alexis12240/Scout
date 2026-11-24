@@ -30,6 +30,23 @@ internal sealed class WindowsHashSource:IDisposable
         catch{handle.Dispose();throw;}
     }
     internal string? Revision()=>Revision(Stream.SafeFileHandle,Identity);
+    /// <summary>The same revision token as <see cref="Revision()"/>, observed from an
+    /// attributes-only handle. Identity, change time and USN need no data access; a data
+    /// open is what antivirus scans on every cold file and what an exclusive lock blocks,
+    /// which made checking a library after a suspend take minutes. Hashing still uses
+    /// <see cref="Open"/>, whose read handle also denies writers while bytes are read.</summary>
+    internal static string? ObserveRevision(string path)
+    {
+        if(!OperatingSystem.IsWindows())return null;
+        const uint forbidden=(uint)(FileAttributes.Offline|FileAttributes.ReparsePoint)|0x400000|0x40000;
+        if(((uint)File.GetAttributes(path)&forbidden)!=0)return null;
+        // FILE_READ_ATTRIBUTES only; open the object itself and never recall remote storage.
+        using var handle=CreateFileW(path,0x80,7,IntPtr.Zero,3,0x00200000|0x00100000,IntPtr.Zero);
+        if(handle.IsInvalid)return null;
+        if(!GetTag(handle,9,out var tag,8)||(tag.Attributes&forbidden)!=0)return null;
+        var identity=FileIdentity.Read(handle);
+        return identity is null?null:Revision(handle,identity);
+    }
     internal static string? Revision(SafeFileHandle handle,FileIdentity identity)
     {
         if(FileIdentity.Read(handle)!=identity||!GetBasic(handle,0,out var info,40)||info.ChangeTime<=0)return null;

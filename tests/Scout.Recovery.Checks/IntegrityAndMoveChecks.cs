@@ -20,6 +20,44 @@ static class IntegrityAndMoveChecks
         string root = Path.Combine(folder, "integrity-and-moves");
         Directory.CreateDirectory(root);
 
+        // 0. Production revision tokens (no test observer) are observed from attributes only:
+        //    no data open, which antivirus scans on every cold file. A file another program
+        //    holds exclusively is still recognized as unchanged; a changed one still is not.
+        if (OperatingSystem.IsWindows())
+        {
+            string dbPath = Path.Combine(folder, "gap-production-token.sqlite");
+            string tokenRoot = Path.Combine(folder, "production-token");
+            Directory.CreateDirectory(tokenRoot);
+            string file = Path.Combine(tokenRoot, "kept.txt");
+            File.WriteAllText(file, "production token body");
+            var store = new IndexStore(dbPath);
+            store.ConfigureAccess([tokenRoot]);
+            await store.IndexMetadataAsync([tokenRoot], null, CancellationToken.None);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, CancellationToken.None) > 0) { }
+            var extracted = store.Documents().Single(d => d.Path == file);
+            using (var locked = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                await store.PrepareGapRecoveryAsync(new ChangeSnapshot(5, [], [new(tokenRoot, "usn-unresolved", 5) { IntegrityGeneration = 5 }]) { JournalIdentity = "token-j1" }, [tokenRoot]);
+            }
+            check(store.IsCurrent(extracted) && store.DocumentBody(file) == "production token body",
+                "gap recovery reads the production revision token without opening data: an exclusively locked unchanged file keeps its body");
+            // Same size and write time, new content: only the token (change time, USN) differs.
+            var stamp = File.GetLastWriteTimeUtc(file);
+            File.WriteAllText(file, "production token BODY");
+            File.SetLastWriteTimeUtc(file, stamp);
+            await store.PrepareGapRecoveryAsync(new ChangeSnapshot(6, [], [new(tokenRoot, "usn-unresolved", 6) { IntegrityGeneration = 6 }]) { JournalIdentity = "token-j2" }, [tokenRoot]);
+            long epoch;
+            using (var db = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "SELECT content_epoch FROM files WHERE path=$p";
+                cmd.Parameters.AddWithValue("$p", file);
+                epoch = Convert.ToInt64(cmd.ExecuteScalar());
+            }
+            check(epoch == extracted.RevisionEpoch + 1, "gap recovery still invalidates a same-size same-stamp rewrite by its production token");
+        }
+
         // 1. PrepareGapRecoveryAsync with null revision token preserves unchanged extracted body
         //    via (stamp, bytes, created, native_id) and prunes catalog_integrity_history boundedly.
         {
