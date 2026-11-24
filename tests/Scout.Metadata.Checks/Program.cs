@@ -39,7 +39,7 @@ using(var db=Open(database))
     Check(Convert.ToInt64(Scalar(db,"SELECT total_changes()"))-before==1,"metadata update never wakes FTS update trigger");
 }
 scope=store.CreateSemanticEligibility();
-using(var locked=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None))Check(!scope.CanAdmit(path),"fresh permission handle rejects locked candidate");
+if(OperatingSystem.IsWindows())using(ReadDenials.Apply(path))Check(!scope.CanAdmit(path),"fresh permission check rejects a candidate whose read access was revoked");
 if(OperatingSystem.IsWindows())
 {
     var stamp=File.GetLastWriteTimeUtc(path);var replacement=Path.Combine(root,"replacement.txt");File.WriteAllText(replacement,File.ReadAllText(path));File.SetLastWriteTimeUtc(replacement,stamp);File.Move(replacement,path,true);

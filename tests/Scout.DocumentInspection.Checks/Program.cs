@@ -52,7 +52,7 @@ try
     Check(missing.State==DocumentInspectionState.Missing&&Redacted(missing),"missing original does not reveal its retained historic name profile or extraction details");
     string moved=root+"-offline";Directory.Move(root,moved);var offline=index.InspectDocument(pending);Directory.Move(moved,root);
     Check(offline.State==DocumentInspectionState.Offline&&Redacted(offline),"unavailable selected root is reported offline without exposing stale stored metadata");
-    using(var locked=new FileStream(pending,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+    if(OperatingSystem.IsWindows())using(var locked=ReadDenials.Apply(pending))
     {
         var denied=index.InspectDocument(pending);
         Check(denied.State==DocumentInspectionState.Restricted&&Redacted(denied),"ordinary source read denial redacts data even though a catalogue row exists");

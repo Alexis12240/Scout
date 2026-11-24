@@ -73,8 +73,8 @@ excluded.Index.ConfigureAccess([excluded.A,excluded.B],[]);
 Check(excluded.Vectors.RelocateExactMoves(excluded.Index,profile,4).MovedDocuments==1,"access configuration change permits later authorized relocation");
 
 var locked=await New("locked");await locked.Move();
-using(var handle=new FileStream(locked.New,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
-    Check(locked.Vectors.RelocateExactMoves(locked.Index,profile,4).MovedDocuments==0,"unavailable permission handle prevents publication");
+using(ReadDenials.Apply(locked.New))
+    Check(locked.Vectors.RelocateExactMoves(locked.Index,profile,4).MovedDocuments==0,"denied read permission prevents publication");
 Check(locked.Vectors.RelocateExactMoves(locked.Index,profile,4).MovedDocuments==1,"transient access denial is not cached as permanent");
 
 var destination=await New("destination");await destination.Move();var destinationDoc=destination.Index.Documents().Single();

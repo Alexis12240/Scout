@@ -135,9 +135,12 @@ public sealed class ContentAccessPolicy
 
             if (OperatingSystem.IsWindows())
             {
-                // Request ordinary read permission without reading any file bytes.
-                using var handle = CreateFileW(path, 1, 7, IntPtr.Zero, 3, directory ? 0x02300000u : 0x00300000u, IntPtr.Zero);
-                if (handle.IsInvalid)
+                // Open for attributes and the security descriptor only, never for data:
+                // a data open is what antivirus scans on every cold file (~6 ms each),
+                // which made checking a library after a suspend take minutes. Read
+                // permission is then proven from the descriptor against this user's token.
+                using var handle = CreateFileW(path, FileReadAttributes | ReadControl, 7, IntPtr.Zero, 3, directory ? 0x02300000u : 0x00300000u, IntPtr.Zero);
+                if (handle.IsInvalid || !ReadPermission.Granted(handle))
                 {
                     return new(false, "denied_or_unavailable");
                 }
@@ -183,6 +186,7 @@ public sealed class ContentAccessPolicy
             return new(false, "denied_or_unavailable");
         }
     }
+    const uint FileReadAttributes = 0x80, ReadControl = 0x00020000;
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern SafeFileHandle CreateFileW(string path,uint access,uint sharing,IntPtr security,uint disposition,uint flags,IntPtr template);
     // Final path of an opened handle, or null when it cannot be resolved within
