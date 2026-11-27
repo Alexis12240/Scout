@@ -232,7 +232,10 @@ public sealed class NtfsChangePump : IDisposable
                 // parent directories do not multiply Win32/pipe round-trips.
                 var resolvedCache = new Dictionary<ulong, string?>();
                 var linkCache = new Dictionary<ulong, IReadOnlyList<string>>();
-                var budget = Stopwatch.StartNew();
+                // The poll budget runs on the pump's clock like its other timers: the system
+                // clock in Scout, a controlled one in checks (a wall-clock budget expired early
+                // on a loaded machine and made fixtures nondeterministic).
+                long budgetStart = clock.GetTimestamp();
                 // Rereading from a held record with the normal window would see the same
                 // pages and the same record again; the catch-up window reads past them.
                 holds.TryGetValue(source.Key, out var priorHold);
@@ -252,7 +255,7 @@ public sealed class NtfsChangePump : IDisposable
                 int brokerHeldCount = kept?.BrokerHeldCount ?? 0;
                 bool sessionLost = false;
                 long? Hold() => carried.Count == 0 ? brokerHeld : Math.Min(carried.Min(r => (long)r.Usn), brokerHeld ?? long.MaxValue);
-                for (int pageNumber = 0; pageNumber < pageLimit && readFrom < state.Next && budget.Elapsed < timeLimit; pageNumber++)
+                for (int pageNumber = 0; pageNumber < pageLimit && readFrom < state.Next && clock.GetElapsedTime(budgetStart) < timeLimit; pageNumber++)
                 {
                     token.ThrowIfCancellationRequested();
                     NtfsPage page;
@@ -309,7 +312,7 @@ public sealed class NtfsChangePump : IDisposable
                         foreach (var record in page.Records)
                         {
                             token.ThrowIfCancellationRequested();
-                            bool overBudget = budget.Elapsed > timeLimit;
+                            bool overBudget = clock.GetElapsedTime(budgetStart) > timeLimit;
                             if (overBudget && processed > 0 && record.Usn > readFrom && record.Usn < commitNext)
                             {
                                 // Stop at an exact unprocessed USN boundary so the next poll

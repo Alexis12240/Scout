@@ -146,7 +146,10 @@ static class UsnPumpAndJournalChecks
         // 2. 250 ms budget expiration advances cursor only to the first unprocessed USN without losing contentChanges.
         {
             var clock = new FakeClock();
-            var source = new MockNtfsSource(root) { ResolveDelayMs = 140 };
+            // Each resolution costs 140 ms of the pump's clock. The poll budget is measured on
+            // that clock, never on wall time: a wall-clock budget expired early on a loaded
+            // machine and made unrelated checks below fail intermittently.
+            var source = new MockNtfsSource(root) { ResolveDelayMs = 140, Clock = clock };
             await using var journal = new ChangeJournal(Path.Combine(folder, "usn-budget.sqlite"));
             await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
             await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
@@ -413,6 +416,8 @@ static class UsnPumpAndJournalChecks
         public Exception? QueryException;
         public Exception? ReadException;
         public int ResolveDelayMs;
+        /// <summary>When set, a resolution delay advances this clock instead of sleeping.</summary>
+        public FakeClock? Clock;
 
         /// <summary>Calls that fail before the source answers again, as a closed pipe does.</summary>
         public int QueryFailures;
@@ -452,7 +457,8 @@ static class UsnPumpAndJournalChecks
             ResolveCalls[id] = ResolveCalls.GetValueOrDefault(id) + 1;
             if (ResolveDelayMs > 0)
             {
-                Thread.Sleep(ResolveDelayMs);
+                if (Clock is not null) Clock.Advance(TimeSpan.FromMilliseconds(ResolveDelayMs));
+                else Thread.Sleep(ResolveDelayMs);
             }
             return id switch
             {
