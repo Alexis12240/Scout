@@ -243,25 +243,25 @@ public sealed partial class SemanticJobStore : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
         token.ThrowIfCancellationRequested();
-        lock (gate)
         {
             long dbBytesBefore = File.Exists(databasePath) ? new FileInfo(databasePath).Length : 0;
             long cutoffMs = checked(Now - (long)Math.Ceiling(age.TotalMilliseconds));
             using var db = Open();
-            int pruned;
-            using (var tx = db.BeginTransaction())
+            // The search runs without the store gate or the writer; each short, re-checked
+            // deletion takes both.
+            int pruned = PruneTerminalJobsCore(db, cutoffMs, maxJobs, token, apply => { lock (gate) apply(); });
+            (bool Checkpointed, bool Truncated, long WalBytesBefore, long WalBytesAfter, long ReclaimedPages, long ReclaimedBytes, long FreeBytesAfter, bool VacuumYielded) wal;
+            lock (gate)
             {
-                pruned = PruneTerminalJobsCore(db, tx, cutoffMs, maxJobs, token);
-                tx.Commit();
+                wal = DerivedRetention.CompactWalAndPages(
+                    db,
+                    databasePath,
+                    walThresholdBytes,
+                    maxVacuumPages,
+                    allowFullVacuum: false,
+                    forceCheckpoint: pruned > 0,
+                    token);
             }
-            var wal = DerivedRetention.CompactWalAndPages(
-                db,
-                databasePath,
-                walThresholdBytes,
-                maxVacuumPages,
-                allowFullVacuum: false,
-                forceCheckpoint: pruned > 0,
-                token);
             long dbBytesAfter = File.Exists(databasePath) ? new FileInfo(databasePath).Length : 0;
             return new(
                 pruned,
@@ -278,125 +278,137 @@ public sealed partial class SemanticJobStore : IDisposable
         }
     }
 
+    /// <summary>Boundedly removes expired terminal jobs, orphan job children and old sessions.
+    /// Searches run as plain WAL reads, which never block a writer; each batch is then deleted
+    /// in its own short write transaction that re-checks every row by key, so a job that was
+    /// re-queued since the search keeps its rows. Searching inside the write transaction held
+    /// the jobs database ~8 s (297,615 stage rows) while the running pass waited to write.
+    /// <paramref name="underWriter"/> runs each short transaction under the caller's gate.</summary>
     internal static int PruneTerminalJobsCore(
         SqliteConnection db,
-        SqliteTransaction tx,
         long cutoffMs,
         int maxJobs,
-        CancellationToken token)
+        CancellationToken token,
+        Action<Action>? underWriter = null)
     {
         ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(tx);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxJobs, 1);
         token.ThrowIfCancellationRequested();
+        underWriter ??= apply => apply();
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using (var tableCmd = db.CreateCommand())
-        {
-            tableCmd.Transaction = tx;
-            tableCmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
-            using var tableRows = tableCmd.ExecuteReader();
-            while (tableRows.Read())
-            {
-                tables.Add(tableRows.GetString(0));
-            }
-        }
+        foreach (string name in ReadKeys(db, "SELECT name FROM sqlite_master WHERE type='table'", cutoffMs, maxJobs, token))
+            tables.Add(name);
         if (!tables.Contains("semantic_job"))
         {
             return 0;
         }
+        string[] children = ["semantic_work_stage", "semantic_work_contract", "semantic_input_plan"];
         int deleted = 0;
-        foreach (string childTable in new[] { "semantic_work_stage", "semantic_work_contract", "semantic_input_plan" })
+        foreach (string child in children)
         {
-            if (!tables.Contains(childTable))
-            {
-                continue;
-            }
-            using var orphanCmd = db.CreateCommand();
-            orphanCmd.Transaction = tx;
-            orphanCmd.CommandText = $"""
-                DELETE FROM {childTable}
-                WHERE rowid IN (
-                    SELECT c.rowid FROM {childTable} c
-                    WHERE NOT EXISTS(SELECT 1 FROM semantic_job j WHERE j.key = c.job_key)
-                    LIMIT $limit
-                )
-                """;
-            orphanCmd.Parameters.AddWithValue("$limit", maxJobs);
-            deleted += orphanCmd.ExecuteNonQuery();
-        }
-        var expiredKeys = new List<string>();
-        using (var selectCmd = db.CreateCommand())
-        {
-            selectCmd.Transaction = tx;
-            selectCmd.CommandText = """
-                SELECT key FROM semantic_job
-                WHERE state IN ('committed', 'empty', 'superseded')
-                  AND updated_ms <= $cutoff
-                ORDER BY updated_ms ASC, key ASC
+            if (!tables.Contains(child)) continue;
+            var orphans = ReadKeys(db, $"""
+                SELECT CAST(c.rowid AS TEXT) FROM {child} c
+                WHERE NOT EXISTS(SELECT 1 FROM semantic_job j WHERE j.key = c.job_key)
                 LIMIT $limit
-                """;
-            selectCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
-            selectCmd.Parameters.AddWithValue("$limit", maxJobs);
-            using var rows = selectCmd.ExecuteReader();
-            while (rows.Read())
-            {
-                token.ThrowIfCancellationRequested();
-                expiredKeys.Add(rows.GetString(0));
-            }
+                """, cutoffMs, maxJobs, token);
+            deleted += ApplyKeys(db, underWriter, orphans, null, [$"""
+                DELETE FROM {child} WHERE rowid = CAST($k AS INTEGER)
+                  AND NOT EXISTS(SELECT 1 FROM semantic_job j WHERE j.key = {child}.job_key)
+                """], cutoffMs, token).Sum();
         }
-        if (expiredKeys.Count > 0)
-        {
-            foreach (string childTable in new[] { "semantic_work_stage", "semantic_work_contract", "semantic_input_plan" })
-            {
-                if (!tables.Contains(childTable))
-                {
-                    continue;
-                }
-                deleted += DeleteKeys(db, tx, $"DELETE FROM {childTable} WHERE job_key = $k", expiredKeys, token);
-            }
-            deleted += DeleteKeys(db, tx, "DELETE FROM semantic_job WHERE key = $k", expiredKeys, token);
-        }
+        var expired = ReadKeys(db, """
+            SELECT key FROM semantic_job
+            WHERE state IN ('committed', 'empty', 'superseded')
+              AND updated_ms <= $cutoff
+            ORDER BY updated_ms ASC, key ASC
+            LIMIT $limit
+            """, cutoffMs, maxJobs, token);
+        var steps = children.Where(tables.Contains).Select(child => $"DELETE FROM {child} WHERE job_key = $k").ToList();
+        steps.Add("DELETE FROM semantic_job WHERE key = $k");
+        deleted += ApplyKeys(db, underWriter, expired, """
+            SELECT 1 FROM semantic_job WHERE key = $k AND state IN ('committed', 'empty', 'superseded') AND updated_ms <= $cutoff
+            """, steps, cutoffMs, token).Sum();
         if (tables.Contains("semantic_session"))
         {
-            using var sessionCmd = db.CreateCommand();
-            sessionCmd.Transaction = tx;
-            sessionCmd.CommandText = """
-                DELETE FROM semantic_session
-                WHERE id IN (
-                    SELECT id FROM semantic_session
-                    WHERE state IN ('Ended', 'Interrupted')
-                      AND last_ms <= $cutoff
-                      AND id NOT IN (SELECT id FROM semantic_session ORDER BY started_ms DESC LIMIT 100)
-                    ORDER BY started_ms ASC
-                    LIMIT $limit
-                )
-                """;
-            sessionCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
-            sessionCmd.Parameters.AddWithValue("$limit", maxJobs);
-            deleted += sessionCmd.ExecuteNonQuery();
+            var sessions = ReadKeys(db, """
+                SELECT id FROM semantic_session
+                WHERE state IN ('Ended', 'Interrupted')
+                  AND last_ms <= $cutoff
+                  AND id NOT IN (SELECT id FROM semantic_session ORDER BY started_ms DESC LIMIT 100)
+                ORDER BY started_ms ASC
+                LIMIT $limit
+                """, cutoffMs, maxJobs, token);
+            deleted += ApplyKeys(db, underWriter, sessions, null, ["""
+                DELETE FROM semantic_session WHERE id = $k AND state IN ('Ended', 'Interrupted') AND last_ms <= $cutoff
+                  AND id NOT IN (SELECT id FROM semantic_session ORDER BY started_ms DESC LIMIT 100)
+                """], cutoffMs, token).Sum();
         }
         return deleted;
     }
 
-    static int DeleteKeys(
-        SqliteConnection db,
-        SqliteTransaction tx,
-        string sql,
-        List<string> keys,
-        CancellationToken token)
+    /// <summary>A read outside any transaction: under WAL it never blocks a writer.</summary>
+    static List<string> ReadKeys(SqliteConnection db, string sql, long cutoffMs, int limit, CancellationToken token)
     {
-        int deleted = 0;
         using var command = db.CreateCommand();
-        command.Transaction = tx;
         command.CommandText = sql;
-        var keyParam = command.Parameters.Add("$k", SqliteType.Text);
-        command.Prepare();
-        foreach (string key in keys)
+        if (sql.Contains("$cutoff", StringComparison.Ordinal)) command.Parameters.AddWithValue("$cutoff", cutoffMs);
+        if (sql.Contains("$limit", StringComparison.Ordinal)) command.Parameters.AddWithValue("$limit", limit);
+        using var registration = token.Register(command.Cancel);
+        using var rows = command.ExecuteReader();
+        var keys = new List<string>();
+        while (rows.Read())
         {
             token.ThrowIfCancellationRequested();
-            keyParam.Value = key;
-            deleted += command.ExecuteNonQuery();
+            keys.Add(rows.GetString(0));
         }
-        return deleted;
+        return keys;
+    }
+
+    /// <summary>One short write transaction over found keys; a key whose
+    /// <paramref name="guard"/> no longer matches changed since the search and is kept.</summary>
+    static int[] ApplyKeys(SqliteConnection db, Action<Action> underWriter, List<string> keys, string? guard,
+        IReadOnlyList<string> statements, long cutoffMs, CancellationToken token)
+    {
+        var counts = new int[statements.Count];
+        if (keys.Count == 0) return counts;
+        underWriter(() =>
+        {
+            using var tx = db.BeginTransaction(deferred: false);
+            SqliteCommand Prepare(string sql)
+            {
+                var command = db.CreateCommand();
+                command.Transaction = tx;
+                command.CommandText = sql;
+                command.Parameters.Add("$k", SqliteType.Text);
+                if (sql.Contains("$cutoff", StringComparison.Ordinal)) command.Parameters.AddWithValue("$cutoff", cutoffMs);
+                return command;
+            }
+            using var check = guard is null ? null : Prepare(guard);
+            var commands = statements.Select(Prepare).ToArray();
+            try
+            {
+                foreach (string key in keys)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (check is not null)
+                    {
+                        check.Parameters["$k"].Value = key;
+                        if (check.ExecuteScalar() is null) continue;
+                    }
+                    for (int i = 0; i < commands.Length; i++)
+                    {
+                        commands[i].Parameters["$k"].Value = key;
+                        counts[i] += commands[i].ExecuteNonQuery();
+                    }
+                }
+                tx.Commit();
+            }
+            finally
+            {
+                foreach (var command in commands) command.Dispose();
+            }
+        });
+        return counts;
     }
 }

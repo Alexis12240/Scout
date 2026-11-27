@@ -76,7 +76,7 @@ internal static class FileCatalog
         MetadataChangeLog.EnsureCatalogRelations(db);
     }
 
-    static SqliteCommand Command(SqliteConnection db, SqliteTransaction tx, string sql, params (string, object?)[] args)
+    static SqliteCommand Command(SqliteConnection db, SqliteTransaction? tx, string sql, params (string, object?)[] args)
     {
         var c = db.CreateCommand(); c.Transaction = tx; c.CommandText = sql;
         foreach (var (key,value) in args) c.Parameters.AddWithValue(key,value ?? DBNull.Value);
@@ -145,116 +145,156 @@ internal static class FileCatalog
     }
 
     /// <summary>Boundedly prunes expired 'missing'/'excluded' locations and unreferenced revisions/content
-    /// in strict foreign-key order, preserving all 'available' and 'offline' catalog locations.</summary>
+    /// in strict foreign-key order, preserving all 'available' and 'offline' catalog locations.
+    /// Each step searches with plain WAL reads, which never block a writer, then deletes what it
+    /// found in its own short write transaction that re-checks every row by key. Steps run in
+    /// foreign-key order and each searches after the previous one committed, so one call still
+    /// removes a whole expired location, revision and content chain. Searching inside the write
+    /// transaction held the catalog writer for ~27 s on a 63,000-location catalog (19.8 s of it
+    /// in an orphan-content scan that probed the unindexed content column once per content).
+    /// <paramref name="underWriter"/> runs each short transaction under the caller's writer gate.</summary>
     internal static CatalogPruneResult PruneMissingRevisions(
         SqliteConnection db,
-        SqliteTransaction tx,
         long cutoffTicks,
         int maxBatch = 512,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        Action<Action>? underWriter = null)
     {
         ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(tx);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
         token.ThrowIfCancellationRequested();
-        var tables = ReadTableNames(db, tx);
+        underWriter ??= apply => apply();
+        var tables = ReadTableNames(db, null);
         if (!tables.Contains("catalog_location") || !tables.Contains("catalog_revision"))
         {
             return default;
         }
-        int deletedLocations = DeleteStaleMissingLocations(db, tx, tables.Contains("files"), cutoffTicks, maxBatch, token);
-        int deletedRevContent = 0;
-        int deletedRevisions = 0;
-        var staleRevisions = SelectIds(
-            db,
-            tx,
-            """
+        (string, object?)[] cutoff = [("$cutoff", cutoffTicks), ("$limit", maxBatch)];
+        string FilesGuard(string path) => tables.Contains("files") ? $"AND NOT EXISTS(SELECT 1 FROM files f WHERE f.path = {path})" : "";
+
+        var paths = SelectIds(db, null, $"""
+            SELECT path FROM catalog_location
+            WHERE availability IN ('missing', 'excluded')
+              AND observed_at <= $cutoff
+              {FilesGuard("catalog_location.path")}
+            ORDER BY observed_at ASC, path ASC
+            LIMIT $limit
+            """, cutoff, token);
+        int deletedLocations = Apply(db, underWriter, paths, null, [$"""
+            DELETE FROM catalog_location
+            WHERE path = $id AND availability IN ('missing', 'excluded') AND observed_at <= $cutoff
+              {FilesGuard("$id")}
+            """], cutoffTicks, token)[0];
+
+        var staleRevisions = SelectIds(db, null, """
             SELECT r.id FROM catalog_revision r
             WHERE r.observed_at <= $cutoff
               AND NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.revision_id = r.id)
             ORDER BY r.observed_at ASC, r.id ASC
             LIMIT $limit
-            """,
-            [("$cutoff", cutoffTicks), ("$limit", maxBatch)],
-            token);
-        if (staleRevisions.Count > 0)
-        {
-            if (tables.Contains("catalog_revision_content"))
-            {
-                deletedRevContent += DeleteByIdList(db, tx, "DELETE FROM catalog_revision_content WHERE revision_id = $id", staleRevisions, token);
-            }
-            if (tables.Contains("catalog_body_history"))
-            {
-                DeleteByIdList(db, tx, "DELETE FROM catalog_body_history WHERE revision_id = $id", staleRevisions, token);
-            }
-            deletedRevisions = DeleteByIdList(db, tx, "DELETE FROM catalog_revision WHERE id = $id", staleRevisions, token);
-        }
+            """, cutoff, token);
+        var revisionSteps = new List<string>();
+        if (tables.Contains("catalog_revision_content")) revisionSteps.Add("DELETE FROM catalog_revision_content WHERE revision_id = $id");
+        if (tables.Contains("catalog_body_history")) revisionSteps.Add("DELETE FROM catalog_body_history WHERE revision_id = $id");
+        revisionSteps.Add("DELETE FROM catalog_revision WHERE id = $id");
+        var revisionCounts = Apply(db, underWriter, staleRevisions, """
+            SELECT 1 FROM catalog_revision r
+            WHERE r.id = $id AND r.observed_at <= $cutoff
+              AND NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.revision_id = $id)
+            """, revisionSteps, cutoffTicks, token);
+        int deletedRevContent = tables.Contains("catalog_revision_content") ? revisionCounts[0] : 0;
+        int deletedRevisions = revisionCounts[^1];
+
         int deletedContents = 0;
         if (tables.Contains("catalog_content") && tables.Contains("catalog_revision_content"))
         {
-            using var contentCmd = Command(
-                db,
-                tx,
-                """
+            // NOT IN reads the referenced ids once; a correlated NOT EXISTS probed the
+            // unindexed content_id column once per content row.
+            var orphans = SelectIds(db, null, """
+                SELECT c.id FROM catalog_content c
+                WHERE c.id NOT IN (SELECT content_id FROM catalog_revision_content)
+                LIMIT $limit
+                """, cutoff, token);
+            deletedContents = Apply(db, underWriter, orphans, null, ["""
                 DELETE FROM catalog_content
-                WHERE id IN (
-                    SELECT c.id FROM catalog_content c
-                    WHERE NOT EXISTS(SELECT 1 FROM catalog_revision_content rc WHERE rc.content_id = c.id)
-                    LIMIT $limit
-                )
-                """,
-                ("$limit", maxBatch));
-            deletedContents = contentCmd.ExecuteNonQuery();
+                WHERE id = $id AND NOT EXISTS(SELECT 1 FROM catalog_revision_content rc WHERE rc.content_id = $id)
+                """], cutoffTicks, token)[0];
         }
         int deletedInstances = 0;
         if (tables.Contains("catalog_instance"))
         {
-            using var instanceCmd = Command(
-                db,
-                tx,
-                """
+            var orphans = SelectIds(db, null, """
+                SELECT i.id FROM catalog_instance i
+                WHERE NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.file_id = i.id)
+                  AND NOT EXISTS(SELECT 1 FROM catalog_revision r WHERE r.file_id = i.id)
+                LIMIT $limit
+                """, cutoff, token);
+            deletedInstances = Apply(db, underWriter, orphans, null, ["""
                 DELETE FROM catalog_instance
-                WHERE id IN (
-                    SELECT i.id FROM catalog_instance i
-                    WHERE NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.file_id = i.id)
-                      AND NOT EXISTS(SELECT 1 FROM catalog_revision r WHERE r.file_id = i.id)
-                    LIMIT $limit
-                )
-                """,
-                ("$limit", maxBatch));
-            deletedInstances = instanceCmd.ExecuteNonQuery();
+                WHERE id = $id
+                  AND NOT EXISTS(SELECT 1 FROM catalog_location l WHERE l.file_id = $id)
+                  AND NOT EXISTS(SELECT 1 FROM catalog_revision r WHERE r.file_id = $id)
+                """], cutoffTicks, token)[0];
         }
         return new(deletedLocations, deletedRevContent, deletedRevisions, deletedContents, deletedInstances);
     }
 
-    static int DeleteStaleMissingLocations(
+    /// <summary>One short write transaction over found keys. When <paramref name="guard"/>
+    /// returns no row for a key it changed since the search and is kept; otherwise each
+    /// statement runs for it in order. Returns the rows each statement removed.</summary>
+    static int[] Apply(
         SqliteConnection db,
-        SqliteTransaction tx,
-        bool hasFilesTable,
+        Action<Action> underWriter,
+        List<string> ids,
+        string? guard,
+        IReadOnlyList<string> statements,
         long cutoffTicks,
-        int maxBatch,
         CancellationToken token)
     {
-        string filesGuard = hasFilesTable
-            ? "AND NOT EXISTS(SELECT 1 FROM files f WHERE f.path = catalog_location.path)"
-            : "";
-        var paths = SelectIds(
-            db,
-            tx,
-            $"""
-            SELECT path FROM catalog_location
-            WHERE availability IN ('missing', 'excluded')
-              AND observed_at <= $cutoff
-              {filesGuard}
-            ORDER BY observed_at ASC, path ASC
-            LIMIT $limit
-            """,
-            [("$cutoff", cutoffTicks), ("$limit", maxBatch)],
-            token);
-        return DeleteByIdList(db, tx, "DELETE FROM catalog_location WHERE path = $id", paths, token);
+        var counts = new int[statements.Count];
+        if (ids.Count == 0)
+        {
+            return counts;
+        }
+        underWriter(() =>
+        {
+            using var tx = db.BeginTransaction(deferred: false);
+            SqliteCommand Prepare(string sql)
+            {
+                var command = Command(db, tx, sql);
+                command.Parameters.Add("$id", SqliteType.Text);
+                if (sql.Contains("$cutoff", StringComparison.Ordinal)) command.Parameters.AddWithValue("$cutoff", cutoffTicks);
+                return command;
+            }
+            using var check = guard is null ? null : Prepare(guard);
+            var commands = statements.Select(Prepare).ToArray();
+            try
+            {
+                foreach (string id in ids)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (check is not null)
+                    {
+                        check.Parameters["$id"].Value = id;
+                        if (check.ExecuteScalar() is null) continue;
+                    }
+                    for (int i = 0; i < commands.Length; i++)
+                    {
+                        commands[i].Parameters["$id"].Value = id;
+                        counts[i] += commands[i].ExecuteNonQuery();
+                    }
+                }
+                tx.Commit();
+            }
+            finally
+            {
+                foreach (var command in commands) command.Dispose();
+            }
+        });
+        return counts;
     }
 
-    static HashSet<string> ReadTableNames(SqliteConnection db, SqliteTransaction tx)
+    static HashSet<string> ReadTableNames(SqliteConnection db, SqliteTransaction? tx)
     {
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var command = Command(db, tx, "SELECT name FROM sqlite_master WHERE type='table'");
@@ -268,7 +308,7 @@ internal static class FileCatalog
 
     static List<string> SelectIds(
         SqliteConnection db,
-        SqliteTransaction tx,
+        SqliteTransaction? tx,
         string sql,
         (string Name, object? Value)[] args,
         CancellationToken token)
@@ -284,27 +324,4 @@ internal static class FileCatalog
         return ids;
     }
 
-    static int DeleteByIdList(
-        SqliteConnection db,
-        SqliteTransaction tx,
-        string sql,
-        List<string> ids,
-        CancellationToken token)
-    {
-        if (ids.Count == 0)
-        {
-            return 0;
-        }
-        int deleted = 0;
-        using var command = Command(db, tx, sql);
-        var idParam = command.Parameters.Add("$id", SqliteType.Text);
-        command.Prepare();
-        foreach (string id in ids)
-        {
-            token.ThrowIfCancellationRequested();
-            idParam.Value = id;
-            deleted += command.ExecuteNonQuery();
-        }
-        return deleted;
-    }
 }

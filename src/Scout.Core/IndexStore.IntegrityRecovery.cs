@@ -393,21 +393,37 @@ public sealed partial class IndexStore
         long dbBytesBefore = File.Exists(path) ? new FileInfo(path).Length : 0;
         long cutoffTicks = DateTime.UtcNow.Ticks - age.Ticks;
         int pruned = 0;
-        await writer.WaitAsync(token).ConfigureAwait(false);
-        try
+        using (var db = Open())
         {
-            using var db = Open();
-            using (var tx = db.BeginTransaction())
+            await writer.WaitAsync(token).ConfigureAwait(false);
+            try
             {
+                // Integrity history is bounded to a few thousand rows: cheap under the writer.
+                using var tx = db.BeginTransaction();
                 pruned += PruneIntegrityHistoryCore(db, tx, integrityHistoryMaxRows, integrityHistoryMaxBytes, maxBatch, token);
-                pruned += FileCatalog.PruneMissingRevisions(db, tx, cutoffTicks, maxBatch, token).TotalDeleted;
                 tx.Commit();
             }
-            pruned += MetadataChangeLog.Compact(db, catalogue: true, retainRevisions: changeLogRetainRevisions, maxBatch: maxBatch);
-        }
-        finally
-        {
-            writer.Release();
+            finally
+            {
+                writer.Release();
+            }
+            // Expired revisions are searched without the writer gate or lock (seconds on a
+            // large catalog); only each short, re-checked deletion takes them.
+            pruned += FileCatalog.PruneMissingRevisions(db, cutoffTicks, maxBatch, token, apply =>
+            {
+                writer.Wait(token);
+                try { apply(); }
+                finally { writer.Release(); }
+            }).TotalDeleted;
+            await writer.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                pruned += MetadataChangeLog.Compact(db, catalogue: true, retainRevisions: changeLogRetainRevisions, maxBatch: maxBatch);
+            }
+            finally
+            {
+                writer.Release();
+            }
         }
         using var walDb = Open();
         var wal = DerivedRetention.CompactWalAndPages(

@@ -289,6 +289,50 @@ try
             "SemanticJobStore.PruneTerminalJobs checkpoints and truncates WAL cleanly after readers close");
     }
 
+
+    // Pruning searched for orphan stages and expired jobs inside its write transaction:
+    // ~8 s on 297,615 stage rows while the running pass waited to save its session.
+    // Searching must not hold the writer; only the short, re-validated deletions may.
+    string lockPath=Path.Combine(folder,"prune-lock.sqlite");
+    using(var lockJobs=new SemanticJobStore(lockPath))
+    {
+        long oldMs=DateTimeOffset.UtcNow.AddDays(-30).ToUnixTimeMilliseconds();
+        using(var db=new SqliteConnection("Data Source="+lockPath+";Pooling=False"))
+        {
+            db.Open();using var tx=db.BeginTransaction();
+            using var job=db.CreateCommand();job.Transaction=tx;
+            job.CommandText="INSERT INTO semantic_job(key,path,profile,revision,state,created_ms,updated_ms) VALUES($k,$k,'p','r',$s,$t,$t)";
+            var lockKey=job.Parameters.Add("$k",SqliteType.Text);var lockState=job.Parameters.Add("$s",SqliteType.Text);var lockAt=job.Parameters.Add("$t",SqliteType.Integer);
+            using var stage=db.CreateCommand();stage.Transaction=tx;
+            stage.CommandText="INSERT INTO semantic_work_stage(job_key,stage,state,updated_ms) VALUES($k,$g,'committed',$t)";
+            var stageKey=stage.Parameters.Add("$k",SqliteType.Text);var stageName=stage.Parameters.Add("$g",SqliteType.Text);stage.Parameters.AddWithValue("$t",oldMs);
+            for(int i=0;i<20000;i++)
+            {
+                // A few expired jobs to prune; the rest stay pending with many stages.
+                lockKey.Value=$"job-{i:D5}";lockState.Value=i<16?"committed":"pending";lockAt.Value=i<16?oldMs:DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();job.ExecuteNonQuery();
+                for(int s=0;s<15;s++){stageKey.Value=$"job-{i:D5}";stageName.Value=$"stage-{s}";stage.ExecuteNonQuery();}
+            }
+            tx.Commit();
+        }
+        using var probe=new SqliteConnection("Data Source="+lockPath+";Default Timeout=60;Pooling=False");probe.Open();
+        using var begin=probe.CreateCommand();long longest=0;var elapsed=System.Diagnostics.Stopwatch.StartNew();
+        // Production path (idle retention). PruneTerminalJobs ends with a forced TRUNCATE
+        // checkpoint, which legitimately holds the writer and is measured elsewhere.
+        var prune=Task.Run(()=>DerivedRetention.PruneStaleDerivedArtifacts(lockPath,TimeSpan.FromDays(7),512));
+        while(!prune.IsCompleted)
+        {
+            var wait=System.Diagnostics.Stopwatch.StartNew();
+            begin.CommandText="BEGIN IMMEDIATE";begin.ExecuteNonQuery();longest=Math.Max(longest,wait.ElapsedMilliseconds);
+            begin.CommandText="ROLLBACK";begin.ExecuteNonQuery();await Task.Delay(5);
+        }
+        int pruned=await prune;
+        // The search dominates the pass (I/O-bound on a real 340 MB store); the writer may only
+        // be held for the deletions, a small fraction of it.
+        long passMs=elapsed.ElapsedMilliseconds;
+        Check(pruned>=16&&longest<Math.Max(50,passMs/3),
+            $"Idle retention of semantic jobs holds the writer only for its deletions (longest wait {longest} ms of a {passMs} ms pass, {pruned} rows)");
+    }
+
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

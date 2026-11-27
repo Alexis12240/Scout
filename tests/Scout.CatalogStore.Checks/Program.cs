@@ -30,9 +30,11 @@ if (reopenIndex >= 0)
     return;
 }
 
+if (args.Contains("--lock")) { await CatalogLockChecks.RunAsync(Check); return; }
 await BatchChecks.RunAsync(Check);
 await PruneChecks.RunAsync(Check);
 await SchemaChecks.RunAsync(Check);
 await RangeChecks.RunAsync(Check);
 await CompactionChecks.RunAsync(Check);
+await CatalogLockChecks.RunAsync(Check);
 Console.WriteLine($"{checks} catalog store checks passed.");

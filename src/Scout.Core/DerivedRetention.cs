@@ -100,10 +100,6 @@ public static class DerivedRetention
             using (var tx = db.BeginTransaction())
             {
                 existingTables = ReadTables(db, tx);
-                if (existingTables.Contains("semantic_job"))
-                {
-                    pruned += SemanticJobStore.PruneTerminalJobsCore(db, tx, cutoffMs, maxBatch, token);
-                }
                 if (existingTables.Contains("catalog_integrity_history") || existingTables.Contains("catalog_body_history"))
                 {
                     pruned += IndexStore.PruneIntegrityHistoryCore(
@@ -114,10 +110,6 @@ public static class DerivedRetention
                         maxBatch,
                         token);
                 }
-                if (existingTables.Contains("catalog_location") && existingTables.Contains("catalog_revision"))
-                {
-                    pruned += FileCatalog.PruneMissingRevisions(db, tx, cutoffTicks, maxBatch, token).TotalDeleted;
-                }
                 if (existingTables.Contains("semantic_pending_input") && existingTables.Contains("semantic_pending"))
                 {
                     pruned += DeleteOrphanPendingInputs(db, tx, maxBatch);
@@ -127,9 +119,17 @@ public static class DerivedRetention
             }
             // The graph upkeep runs its own short write transactions after a lock-free
             // search; inside this transaction its search would hold the writer lock.
+            if (existingTables.Contains("semantic_job"))
+            {
+                pruned += SemanticJobStore.PruneTerminalJobsCore(db, cutoffMs, maxBatch, token);
+            }
             if (existingTables.Contains("work_node"))
             {
                 pruned += DurableWorkGraph.CompactTerminalWorkCore(db, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
+            }
+            if (existingTables.Contains("catalog_location") && existingTables.Contains("catalog_revision"))
+            {
+                pruned += FileCatalog.PruneMissingRevisions(db, cutoffTicks, maxBatch, token).TotalDeleted;
             }
         }
         catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
