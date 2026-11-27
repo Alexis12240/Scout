@@ -34,6 +34,29 @@ internal static partial class Program
                 "NativeWorkerBackend rechaza lotes mayores a 32 textos");
         }
 
+        // A native worker that never answers must surface as an exceeded deadline, never as
+        // a cancellation: "The operation was canceled." reached the user as an engine
+        // verification failure, indistinguishable from their own cancel, and Auto never
+        // fell back to CPU because cancellations are not retried.
+        static Process? Stalled(ProcessStartInfo info)
+        {
+            var silent = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            silent.ArgumentList.Add("-NoProfile"); silent.ArgumentList.Add("-Command"); silent.ArgumentList.Add("Start-Sleep -Seconds 60");
+            return Process.Start(silent);
+        }
+        await using (var stalled = new NativeWorkerBackend(options with { StartupTimeout = TimeSpan.FromMilliseconds(1500) }, Stalled))
+            await Expect<TimeoutException>(() => stalled.StartAsync(CancellationToken.None),
+                "un worker nativo que no termina de arrancar se notifica como plazo excedido, no como cancelación");
+        await Expect<TimeoutException>(() => NativeWorkerBackend.EnumerateDevices(options, CancellationToken.None, Stalled, TimeSpan.FromMilliseconds(1500)),
+            "un inventario nativo que no responde se notifica como plazo excedido, no como cancelación");
+        await using (var cancelled = new NativeWorkerBackend(options with { StartupTimeout = TimeSpan.FromSeconds(30) }, Stalled))
+        {
+            using var cancel = new CancellationTokenSource(500);
+            await Expect<OperationCanceledException>(() => cancelled.StartAsync(cancel.Token),
+                "cancelar de verdad el arranque del worker nativo sigue siendo una cancelación");
+        }
+
         // Binary text request round-trip for 32 diverse texts (English, Spanish, code).
         string[] texts = Enumerable.Range(0, 32)
             .Select(i => i % 3 == 0

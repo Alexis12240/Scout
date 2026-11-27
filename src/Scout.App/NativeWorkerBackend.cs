@@ -35,6 +35,8 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     // for code) behind the document's real title.
     internal const string IpcProfileSuffix = "|ipc-b11671-v2|chunk=1600-256|title=document-name";
     readonly LlamaBackendOptions options;
+    // Starts the worker process; a seam for checks that need a worker which never answers.
+    readonly Func<ProcessStartInfo, Process?> start;
     readonly SemaphoreSlim gate = new(1);
     readonly CancellationTokenSource lifetime = new();
     Process? process; ProcessResourceJob? job; Task? diagnostics;
@@ -44,27 +46,38 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
     public long CommitBudgetBytes => LlamaEmbeddingBackend.NativeMemoryBudget(HasProjector && options.Device != "none");
     public bool HasProjector => options.Projector is not null;
-    internal NativeWorkerBackend(LlamaBackendOptions options)
+    internal NativeWorkerBackend(LlamaBackendOptions options, Func<ProcessStartInfo, Process?>? start = null)
     {
         this.options = options;
+        this.start = start ?? Process.Start;
         // A new, versioned runtime contract preserves legacy databases without mixing spaces.
         var legacy = new LlamaEmbeddingBackend(options); Profile = legacy.Profile with { Id = legacy.Profile.Id + IpcProfileSuffix, InputPolicy = legacy.Profile.InputPolicy + IpcProfileSuffix };
         legacy.DisposeAsync().GetAwaiter().GetResult();
     }
-    internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token)
+    // Each deadline below is the worker's own bound, not the caller's cancellation. When it
+    // expires the failure is reported as TimeoutException naming the step: surfaced as an
+    // OperationCanceledException it read "The operation was canceled." to the user and was
+    // excluded from Auto's CPU fallback like a real cancel.
+    internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token,
+        Func<ProcessStartInfo, Process?>? start = null, TimeSpan? timeoutAfter = null)
     {
+        var limit = timeoutAfter ?? TimeSpan.FromSeconds(20);
         // Owned Scout worker: Scout.exe in worker mode, job-limited and killed in
         // finally; it never outlives this call, so its directory cannot block updates.
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add("--native-embedding-worker");
-        using var process = Process.Start(start) ?? throw new IOException("No se pudo iniciar el inventario nativo.");
+        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        info.ArgumentList.Add("--native-embedding-worker");
+        using var process = (start ?? Process.Start)(info) ?? throw new IOException("No se pudo iniciar el inventario nativo.");
         using var job = new ProcessResourceJob(512L * 1024 * 1024, 20); job.Assign(process); var drain = Drain(process.StandardError);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(limit);
         try
         {
             await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "devices", options), timeout.Token).ConfigureAwait(false);
             var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, timeout.Token).ConfigureAwait(false); Validate(response);
             return response.Devices ?? throw new InvalidDataException("Inventario nativo vacío.");
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException($"El inventario de dispositivos del motor nativo no respondió en {limit.TotalSeconds:0.#} s.");
         }
         finally { if (!process.HasExited) process.Kill(true); await drain.ConfigureAwait(false); }
     }
@@ -82,7 +95,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe"))
         { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppContext.BaseDirectory };
         info.ArgumentList.Add("--native-embedding-worker");
-        process = Process.Start(info) ?? throw new IOException("No se pudo iniciar el worker nativo.");
+        process = start(info) ?? throw new IOException("No se pudo iniciar el worker nativo.");
         try
         {
             job = new ProcessResourceJob(CommitBudgetBytes, options.Threads <= 2 ? 20 : 50); job.Assign(process);
@@ -91,6 +104,11 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options), deadline.Token).ConfigureAwait(false);
             var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, deadline.Token).ConfigureAwait(false);
             Validate(response); startup = watch.Elapsed;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested)
+        {
+            Stop();
+            throw new TimeoutException($"El motor nativo no terminó de arrancar en {options.StartupTimeout.TotalSeconds:0.#} s.");
         }
         catch { Stop(); throw; }
     }
@@ -126,6 +144,11 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             return new(profile, vectors, new(startup, watch.Elapsed, count, options.NativeDimension, null));
         }
         catch (OperationCanceledException) when (drained && token.IsCancellationRequested && !lifetime.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested)
+        {
+            Stop();
+            throw new TimeoutException($"El motor nativo no respondió a la petición en {options.RequestTimeout.TotalSeconds:0.#} s.");
+        }
         catch { Stop(); throw; }
         finally { gate.Release(); }
     }
