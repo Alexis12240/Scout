@@ -162,6 +162,19 @@ try
         var waitUntil=DateTime.UtcNow.AddSeconds(5);
         while(!jobs.Sessions().Any(s=>s.State=="Paused")&&DateTime.UtcNow<waitUntil)await Task.Delay(10);
         Check(jobs.Sessions().Any(s=>s.State=="Paused"),"SemanticResourceSession persists Paused transition and stops idle timer writes");
+
+        // Every inference batch re-reports the current mode before it runs. Re-reporting
+        // Active must not restart the 5 s flush timer: batches every second postponed it
+        // forever, so whole passes were booked as unobserved instead of active work.
+        await using(var busySession=new SemanticResourceSession(jobs))
+        {
+            var started=jobs.Sessions().MaxBy(s=>s.StartedMs)!;
+            var until=DateTime.UtcNow.AddSeconds(7);
+            while(DateTime.UtcNow<until){busySession.Transition(SemanticSessionMode.Active);await Task.Delay(300);}
+            var observed=jobs.Sessions().Single(s=>s.Id==started.Id);
+            Check(observed.LastWallMs-observed.StartedMs>=4000&&observed.ActiveMs>=4000,
+                $"Re-reporting Active keeps the periodic session flush (observed {observed.LastWallMs-observed.StartedMs} ms, active {observed.ActiveMs:F0} ms)");
+        }
     }
     string extractFile=Path.Combine(corpus,"extract-doc.txt");
     File.WriteAllText(extractFile,"extractable body for coordinator lease check");

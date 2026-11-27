@@ -56,7 +56,10 @@ public sealed class SemanticResourceSession : IAsyncDisposable
         clock.Transition(mode);
         lock (timerGate)
         {
-            if (disposed)
+            // Each inference batch re-reports the current mode. Restarting the timer on
+            // every report postponed the periodic flush forever, booking a busy pass as
+            // unobserved; only a real change of mode starts or stops it.
+            if (disposed || mode == currentMode)
                 return;
             currentMode = mode;
             if (mode == SemanticSessionMode.Active)
