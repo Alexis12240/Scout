@@ -92,6 +92,8 @@ public partial class UpdaterWindow : Window
             // installs transactionally, keeps preferences, and reopens Scout.
             var start=new ProcessStartInfo(prepared.SetupExecutable){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(prepared.SetupExecutable)!};
             foreach(string value in new[]{"--payload",prepared.PayloadDirectory,"--update"})start.ArgumentList.Add(value);
+            // Owned Scout worker: the verified Scout installer of this update, run from its
+            // own folder by design; not a user program, so it bypasses Launcher.
             using(Process.Start(start)){}
             await exitScout();
         }

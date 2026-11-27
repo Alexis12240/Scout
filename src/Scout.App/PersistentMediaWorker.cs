@@ -320,6 +320,8 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
         ProcessResourceJob? startedJob = null;
         try
         {
+            // Owned Scout worker: Scout.exe in media-worker mode, job-limited below and
+            // stopped with this session; not a user program, so it bypasses Launcher.
             started = Process.Start(info) ?? throw new IOException("No inició el worker multimedia.");
             if (OperatingSystem.IsWindows())
             {
