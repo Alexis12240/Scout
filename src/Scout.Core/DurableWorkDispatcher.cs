@@ -20,6 +20,31 @@ public sealed class DurableWorkDispatcher
     string? availableJson;
     string AvailableJson() => availableJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Keys.Where(source => !deferred.Contains(source)).ToArray());
 
+    // Ordered candidate window. Ordering every ready stage of the pass costs a full scan
+    // and sort (300-430 ms over 45,000 stages); consecutive units are served from one
+    // ordered read instead. Candidates are grouped by (route, priority); each group holds
+    // a prefix of that group's durable order (or all of it, "exhausted"), so a group head
+    // and every "first with priority >= p" lane question are answered exactly in memory.
+    // Graph writes are followed through the graph change log and re-read per source by key;
+    // time alone (retry deadlines, expiring leases, aging buckets) rebuilds the window
+    // no later than one aging bucket after it was read.
+    const int WindowGroupCapacity = 16;
+    const int MaxSourceRefreshes = 64;
+    sealed class WindowGroup { public readonly List<WindowCandidate> Items = new(); public bool Exhausted = true; }
+    sealed class DispatchWindow
+    {
+        public readonly Dictionary<(WorkDispatchRoute Route, int Priority), WindowGroup> Groups = new();
+        public long Version, BuiltAt, WakeAt;
+        public WindowGroup Group(WorkDispatchRoute route, int priority)
+        {
+            if (!Groups.TryGetValue((route, priority), out var group)) Groups[(route, priority)] = group = new();
+            return group;
+        }
+    }
+    DispatchWindow? window;
+    /// <summary>Full ordered reads of the window (diagnostics and checks).</summary>
+    internal long WindowBuilds { get; private set; }
+
     public DurableWorkDispatcher(DurableWorkGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
@@ -41,6 +66,7 @@ public sealed class DurableWorkDispatcher
         {
             if (routes.TryGetValue(source, out var previous) && previous != route)
                 throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
+            if (!routes.ContainsKey(source)) window = null;
             routes[source] = route;
             availableJson = null;
         }
@@ -61,6 +87,7 @@ public sealed class DurableWorkDispatcher
                 if(routes.TryGetValue(source,out var old)&&old!=route)throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
             }
             token.ThrowIfCancellationRequested();
+            if(captured.Any(source=>!routes.ContainsKey(source)))window=null;
             foreach(string source in captured)routes[source]=route;
             availableJson=null;
         }
@@ -76,26 +103,149 @@ public sealed class DurableWorkDispatcher
     {
         lock (gate)
         {
-            bool AvailableSource(string source, bool hasBinding) => hasBinding
-                && routes.ContainsKey(source) && !deferred.Contains(source);
             string available = AvailableJson();
             if (available == "[]") return null;
-            IReadOnlyList<ScheduledWork> Read(Func<string, int, bool, bool> prefilter) => ordering
-                ? graph.DispatchCandidates(budget, prefilter, null, 1, token, available)
-                : graph.ReadyWork(budget, prefilter, null, 1, token, available);
-            var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
+            if (!ordering) return Exact(budget, token, false, available);
+            DurableWorkGraph.Validate(budget);
+            token.ThrowIfCancellationRequested();
+            var current = CurrentWindow(available, token);
+            long now = graph.NowMilliseconds;
+            if (!TryBest(current, _ => true, budget, now, out var work)) return Exact(budget, token, true, available);
             if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
             {
-                // At most two attempted units from one route when another route has
-                // work of at least the same explicit priority. This deliberately
-                // bounds cross-route aging preference; aging still orders each lane.
-                // A lower-priority or unaffordable alternative never displaces it.
+                // Same rule as the exact path: see Exact.
                 int priority = work.Priority;
-                work = Read((source, candidatePriority, hasBinding) => AvailableSource(source, hasBinding)
-                    && routes[source] != lane.Route && candidatePriority >= priority).FirstOrDefault() ?? work;
+                if (!TryBest(current, key => key.Route != lane.Route && key.Priority >= priority, budget, now, out var alternative))
+                    return Exact(budget, token, true, available);
+                work = alternative ?? work;
             }
             return work is null ? null : new(work, routes[work.Source]);
         }
+    }
+
+    bool AvailableSource(string source, bool hasBinding) => hasBinding && routes.ContainsKey(source) && !deferred.Contains(source);
+
+    /// <summary>One ordered query per selection, without the window. Used for the
+    /// non-ordering snapshot and when the window cannot answer exactly (all of a
+    /// group's cached units exceed the current budget).</summary>
+    WorkDispatch? Exact(WorkBudget budget, CancellationToken token, bool ordering, string available)
+    {
+        IReadOnlyList<ScheduledWork> Read(Func<string, int, bool, bool> prefilter) => ordering
+            ? graph.DispatchCandidates(budget, prefilter, null, 1, token, available)
+            : graph.ReadyWork(budget, prefilter, null, 1, token, available);
+        var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
+        if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
+        {
+            // At most two attempted units from one route when another route has
+            // work of at least the same explicit priority. This deliberately
+            // bounds cross-route aging preference; aging still orders each lane.
+            // A lower-priority or unaffordable alternative never displaces it.
+            int priority = work.Priority;
+            work = Read((source, candidatePriority, hasBinding) => AvailableSource(source, hasBinding)
+                && routes[source] != lane.Route && candidatePriority >= priority).FirstOrDefault() ?? work;
+        }
+        return work is null ? null : new(work, routes[work.Source]);
+    }
+
+    /// <summary>The first affordable unit, in durable order, among the groups accepted by
+    /// <paramref name="accept"/>. False when a group's cached prefix cannot prove it.</summary>
+    static bool TryBest(DispatchWindow current, Func<(WorkDispatchRoute Route, int Priority), bool> accept, WorkBudget budget, long now, out ScheduledWork? best)
+    {
+        WindowCandidate? found = null;
+        foreach (var (key, group) in current.Groups)
+        {
+            if (!accept(key)) continue;
+            WindowCandidate? head = null;
+            foreach (var candidate in group.Items)
+                if (DurableWorkGraph.FitsAlone(budget, candidate.Work.Estimate)
+                    && (head is null || DurableWorkGraph.CompareDispatchOrder(candidate, head, now) < 0))
+                    head = candidate;
+            if (head is null)
+            {
+                if (group.Exhausted) continue;
+                best = null;
+                return false;
+            }
+            if (found is null || DurableWorkGraph.CompareDispatchOrder(head, found, now) < 0) found = head;
+        }
+        best = found?.Work;
+        return true;
+    }
+
+    DispatchWindow CurrentWindow(string available, CancellationToken token)
+    {
+        long now = graph.NowMilliseconds;
+        if (window is { } current && now >= current.BuiltAt && now < current.WakeAt)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            if (graph.Changes.TryChangesSince(current.Version, keys, out long version))
+            {
+                var sources = ChangedSources(keys);
+                if (sources.Count <= MaxSourceRefreshes)
+                {
+                    foreach (string source in sources) RefreshSource(current, source, token);
+                    current.Version = version;
+                    if (!current.Groups.Values.Any(group => group.Items.Count == 0 && !group.Exhausted)) return current;
+                }
+            }
+        }
+        return window = Build(available, token);
+    }
+
+    DispatchWindow Build(string available, CancellationToken token)
+    {
+        long version = graph.Changes.Version, now = graph.NowMilliseconds;
+        var built = new DispatchWindow { Version = version, BuiltAt = now, WakeAt = now + DurableWorkGraph.DispatchWindowMilliseconds };
+        var counts = new Dictionary<(WorkDispatchRoute, int), int>();
+        var (rows, wake) = graph.DispatchWindow(available, (source, priority, hasBinding) =>
+        {
+            if (!AvailableSource(source, hasBinding)) return false;
+            var key = (routes[source], priority);
+            int count = counts.GetValueOrDefault(key) + 1;
+            counts[key] = count;
+            if (count <= WindowGroupCapacity) return true;
+            built.Group(key.Item1, priority).Exhausted = false;
+            return false;
+        }, token);
+        foreach (var row in rows) built.Group(routes[row.Work.Source], row.Work.Priority).Items.Add(row);
+        if (wake is { } at && at < built.WakeAt) built.WakeAt = at;
+        WindowBuilds++;
+        return built;
+    }
+
+    /// <summary>Re-read one source by key after a write touched it. A row joins a group
+    /// that holds only a prefix when it ranks before that prefix's last unit; otherwise it
+    /// lies beyond the prefix and the next rebuild reads it in order.</summary>
+    void RefreshSource(DispatchWindow current, string source, CancellationToken token)
+    {
+        foreach (var group in current.Groups.Values) group.Items.RemoveAll(candidate => candidate.Work.Source == source);
+        if (!routes.TryGetValue(source, out var route) || deferred.Contains(source)) return;
+        var (rows, wake) = graph.SourceWindow(source, (_, _, hasBinding) => hasBinding, token);
+        if (wake is { } at && at < current.WakeAt) current.WakeAt = at;
+        long now = graph.NowMilliseconds;
+        foreach (var row in rows)
+        {
+            var group = current.Group(route, row.Work.Priority);
+            if (group.Exhausted) { group.Items.Add(row); continue; }
+            WindowCandidate? tail = null;
+            foreach (var candidate in group.Items)
+                if (tail is null || DurableWorkGraph.CompareDispatchOrder(candidate, tail, now) > 0) tail = candidate;
+            if (tail is not null && DurableWorkGraph.CompareDispatchOrder(row, tail, now) < 0) group.Items.Add(row);
+        }
+    }
+
+    /// <summary>Registered sources named by change keys: a source, or a node id
+    /// "source/stage" (a source may itself contain '/').</summary>
+    HashSet<string> ChangedSources(IEnumerable<string> keys)
+    {
+        var sources = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string key in keys)
+        {
+            if (routes.ContainsKey(key)) { sources.Add(key); continue; }
+            for (int slash = key.IndexOf('/'); slash > 0; slash = key.IndexOf('/', slash + 1))
+                if (routes.ContainsKey(key[..slash])) sources.Add(key[..slash]);
+        }
+        return sources;
     }
 
     /// <summary>Skip a finished/unavailable/failed source for this pass. Rotate any
@@ -109,6 +259,7 @@ public sealed class DurableWorkDispatcher
             if (routes.TryGetValue(source, out var route) && deferred.Add(source))
             {
                 availableJson = null;
+                if (window is not null) foreach (var group in window.Groups.Values) group.Items.RemoveAll(candidate => candidate.Work.Source == source);
                 graph.RequeueSource(source);
                 graph.RecordDispatchRoute(route);
             }

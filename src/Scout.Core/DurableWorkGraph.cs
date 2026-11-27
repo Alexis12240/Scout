@@ -73,6 +73,7 @@ public sealed partial class DurableWorkGraph
             }
         }
         foreach (string previous in abandoned) Execute(db, "UPDATE work_node SET lease_until=0 WHERE owner=$owner AND state='running'", ("$owner", previous));
+        if (abandoned.Count > 0) Changes.TouchAll();
     }
     // Constructor/observation does not create ownership. Claims register process
     // identity in the same write transaction as the lease; released instances can
@@ -111,6 +112,7 @@ public sealed partial class DurableWorkGraph
         using var db = Open(); using var tx = db.BeginTransaction();
         BindCore(db, source, document, profile);
         tx.Commit();
+        Changes.Touch(source);
     }
     void BindCore(SqliteConnection db, string source, IndexedDocument document, string profile)
     {
@@ -165,7 +167,7 @@ public sealed partial class DurableWorkGraph
         if (dependencies.Contains(id) || dependencies.Any(d => !d.StartsWith(source + "/", StringComparison.Ordinal))) throw new ArgumentException("Dependencias inválidas.");
         using var db = Open(); using var tx = db.BeginTransaction();
         EnqueueCore(db, source, stage, dependencies);
-        tx.Commit(); return id;
+        tx.Commit(); Changes.Touch(source); return id;
     }
     string EnqueueCore(SqliteConnection db, string source, string stage, string[] dependencies)
     {
@@ -202,11 +204,12 @@ public sealed partial class DurableWorkGraph
             ScheduleCore(db, now, id, stage.Options);
         }
         tx.Commit();
+        Changes.Touch(source);
     }
     public WorkLease? Claim(string id)
     {
         using var db = Open(); using var tx = db.BeginTransaction();
-        var lease = ClaimCore(db, id); tx.Commit(); return lease;
+        var lease = ClaimCore(db, id); tx.Commit(); if (lease is not null) Changes.Touch(id); return lease;
     }
     WorkLease? ClaimCore(SqliteConnection db, string id)
     {
@@ -241,11 +244,12 @@ public sealed partial class DurableWorkGraph
     public void Complete(WorkLease lease, string receipt, Func<bool> current)
     {
         using var db = Open(); using var tx = db.BeginTransaction(); Fence(db, lease);
-        if (!current()) { Execute(db, "UPDATE work_node SET state='obsolete',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id)); ReleaseUnusedOwner(db,lease.Owner);tx.Commit(); throw new SemanticSourceChangedException("Revisión obsoleta al confirmar trabajo."); }
+        if (!current()) { Execute(db, "UPDATE work_node SET state='obsolete',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id)); ReleaseUnusedOwner(db,lease.Owner);tx.Commit(); Changes.Touch(lease.Id); throw new SemanticSourceChangedException("Revisión obsoleta al confirmar trabajo."); }
         Execute(db, "INSERT INTO work_outbox VALUES($id,$receipt,$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed", ("$id", lease.Id), ("$receipt", receipt), ("$now", Now));
         Execute(db, "UPDATE work_node SET state='completed',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id));
         ReleaseUnusedOwner(db, lease.Owner);
         tx.Commit();
+        Changes.Touch(lease.Id);
         MaybeRunPeriodicMaintenance();
     }
     public void Yield(WorkLease lease, string reason, TimeSpan? retryAfter = null)
@@ -275,6 +279,7 @@ public sealed partial class DurableWorkGraph
         }
         ReleaseUnusedOwner(db, lease.Owner);
         tx.Commit();
+        Changes.Touch(lease.Id);
     }
     void Fence(SqliteConnection db, WorkLease lease)
     {

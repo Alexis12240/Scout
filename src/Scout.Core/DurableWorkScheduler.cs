@@ -8,6 +8,7 @@ public sealed record WorkCostEstimate(double Milliseconds = 0, long MemoryBytes 
     long ReadBytes = 0, long WriteBytes = 0);
 public sealed record WorkBudget(int MaxConcurrent, long MemoryBytes, long VramBytes, long ReadBytes,
     long WriteBytes, double EstimatedMilliseconds = double.MaxValue);
+internal sealed record WindowCandidate(ScheduledWork Work, long Turn);
 public sealed record WorkScheduleOptions(string Family, int Priority = 0, WorkCostEstimate? Estimate = null);
 public sealed record ScheduledWork(string Id, string Source, string Stage, string Family, int Priority,
     long QueuedAt, WorkCostEstimate Estimate, WorkBinding? Binding = null);
@@ -32,6 +33,10 @@ public sealed partial class DurableWorkGraph
     const int PeriodicMaintenanceEveryCompletions = 256;
     const long PeriodicWalCheckpointBytes = 8L * 1024 * 1024;
     long completionCounter;
+    long scopedCandidateQueries;
+    /// <summary>Ordered candidate queries over a whole pass scope: the expensive
+    /// selection that sorts every ready stage of the pass's sources.</summary>
+    internal long ScopedCandidateQueries => Interlocked.Read(ref scopedCandidateQueries);
 
     void InitializeScheduling(SqliteConnection db)
     {
@@ -99,6 +104,7 @@ public sealed partial class DurableWorkGraph
         using var tx = db.BeginTransaction();
         ScheduleCore(db, Now, id, options);
         tx.Commit();
+        Changes.Touch(id);
     }
 
     /// <summary>Read-only eligibility snapshot. ClaimScheduled/ClaimNext repeat admission
@@ -198,6 +204,7 @@ public sealed partial class DurableWorkGraph
                 """, ("$source", source));
         }
         tx.Commit();
+        if (exists) Changes.Touch(source);
         return exists;
     }
 
@@ -243,7 +250,7 @@ public sealed partial class DurableWorkGraph
         token.ThrowIfCancellationRequested();
         var lease = candidate is null ? null : ClaimCore(db, candidate.Id);
         if (lease is not null) ReserveCost(db, lease.Id, candidate!.Estimate);
-        tx.Commit(); return lease;
+        tx.Commit(); if (lease is not null) Changes.Touch(lease.Id); return lease;
     }
 
     public WorkLease? ClaimScheduled(string id, WorkBudget budget, CancellationToken token = default)
@@ -255,7 +262,7 @@ public sealed partial class DurableWorkGraph
         token.ThrowIfCancellationRequested();
         var lease = candidate is not null && Fits(budget, active, candidate.Estimate) ? ClaimCore(db, id) : null;
         if (lease is not null) ReserveCost(db, lease.Id, candidate!.Estimate);
-        tx.Commit(); return lease;
+        tx.Commit(); if (lease is not null) Changes.Touch(lease.Id); return lease;
     }
 
     static void ReserveCost(SqliteConnection db, string id, WorkCostEstimate estimate)
@@ -295,6 +302,64 @@ public sealed partial class DurableWorkGraph
     IEnumerable<ScheduledWork> Candidates(SqliteConnection db, CancellationToken token, string? id = null,
         WorkBudget? budgetFilter = null, (int Count, WorkCostEstimate Cost)? activeReservation = null,
         Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null)
+        => CandidateRows(db, token, id, budgetFilter, activeReservation, prefilter, onlySource, onlySourcesJson).Select(row => row.Work);
+
+    /// <summary>Ordered candidates of a whole pass scope with their dispatch turn, without
+    /// budget filtering (the window applies the current budget when it serves a unit).</summary>
+    internal (IReadOnlyList<WindowCandidate> Candidates, long? Wake) DispatchWindow(string sourcesJson, Func<string, int, bool, bool> prefilter, CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcesJson); ArgumentNullException.ThrowIfNull(prefilter);
+        token.ThrowIfCancellationRequested();
+        using var db = Open();
+        var rows = CandidateRows(db, token, prefilter: prefilter, onlySourcesJson: sourcesJson).ToArray();
+        return (rows, Wake(db, "source IN (SELECT value FROM json_each($scope))", sourcesJson));
+    }
+
+    /// <summary>The candidates of one source, and the instant its next waiting stage
+    /// becomes runnable by time alone (a retry deadline or an expiring lease).</summary>
+    internal (IReadOnlyList<WindowCandidate> Candidates, long? Wake) SourceWindow(string source, Func<string, int, bool, bool> prefilter, CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source); ArgumentNullException.ThrowIfNull(prefilter);
+        token.ThrowIfCancellationRequested();
+        using var db = Open();
+        var rows = CandidateRows(db, token, prefilter: prefilter, onlySource: source).ToArray();
+        return (rows, Wake(db, "source=$scope", source));
+    }
+
+    /// <summary>The first instant a stage in scope becomes runnable by time alone:
+    /// a retry deadline passing or a live lease expiring.</summary>
+    long? Wake(SqliteConnection db, string scope, string value)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = $"""
+            SELECT MIN(CASE WHEN state IN ('ready','retry') AND retry_at>$now THEN retry_at
+                            WHEN state='running' AND lease_until>=$now THEN lease_until+1 END)
+            FROM work_node WHERE {scope} AND state IN ('ready','retry','running') AND attempts<$maxAttempts
+            """;
+        command.Parameters.AddWithValue("$scope", value);
+        command.Parameters.AddWithValue("$now", Now);
+        command.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);
+        return command.ExecuteScalar() is long wake ? wake : null;
+    }
+
+    internal long NowMilliseconds => Now;
+
+    /// <summary>The persisted dispatch order, evaluated in memory at <paramref name="now"/>:
+    /// priority plus aging, then dispatch turn, queue time and id, as in <see cref="CandidateRows"/>.</summary>
+    internal static int CompareDispatchOrder(WindowCandidate left, WindowCandidate right, long now)
+    {
+        static long Rank(ScheduledWork work, long now) => work.Priority + Math.Max(0, (now - work.QueuedAt) / AgingMilliseconds);
+        int order = Rank(right.Work, now).CompareTo(Rank(left.Work, now));
+        if (order == 0) order = left.Turn.CompareTo(right.Turn);
+        if (order == 0) order = left.Work.QueuedAt.CompareTo(right.Work.QueuedAt);
+        return order != 0 ? order : string.CompareOrdinal(left.Work.Id, right.Work.Id);
+    }
+
+    internal const long DispatchWindowMilliseconds = AgingMilliseconds;
+
+    IEnumerable<WindowCandidate> CandidateRows(SqliteConnection db, CancellationToken token, string? id = null,
+        WorkBudget? budgetFilter = null, (int Count, WorkCostEstimate Cost)? activeReservation = null,
+        Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null)
     {
         using var command = db.CreateCommand();
         // The node/source restriction is spelled as a plain equality, never "$x IS NULL OR",
@@ -311,7 +376,7 @@ public sealed partial class DurableWorkGraph
             SELECT n.id,n.source,n.stage,s.family,s.priority,s.queued_at,
               COALESCE(c.milliseconds,s.estimated_ms),MAX(s.memory_bytes,COALESCE(c.memory_bytes,0)),
               MAX(s.vram_bytes,COALESCE(c.vram_bytes,0)),MAX(s.read_bytes,COALESCE(c.read_bytes,0)),MAX(s.write_bytes,COALESCE(c.write_bytes,0)),
-              b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document
+              b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document,COALESCE(o.turn,0)
             FROM work_node n JOIN work_schedule s ON s.node=n.id
             LEFT JOIN work_cost_sample c ON c.family=s.family LEFT JOIN work_source b ON b.source=n.source
             LEFT JOIN work_dispatch_order o ON o.source=n.source
@@ -328,6 +393,7 @@ public sealed partial class DurableWorkGraph
         command.Parameters.AddWithValue("$now", Now);
         command.Parameters.AddWithValue("$aging", AgingMilliseconds);
         command.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);
+        if (onlySourcesJson is not null) Interlocked.Increment(ref scopedCandidateQueries);
         using var registration = token.Register(command.Cancel);
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -353,7 +419,7 @@ public sealed partial class DurableWorkGraph
                     : new(rows.GetString(11), rows.GetString(12), rows.GetString(13), rows.GetInt64(14), rows.GetInt64(15), RevisionEpoch: rows.GetInt32(16));
                 binding = new(source, document, rows.GetString(17));
             }
-            yield return new(rows.GetString(0), source, rows.GetString(2), rows.GetString(3), priority, rows.GetInt64(5), estimate, binding);
+            yield return new(new(rows.GetString(0), source, rows.GetString(2), rows.GetString(3), priority, rows.GetInt64(5), estimate, binding), rows.GetInt64(19));
         }
         }
         finally { WorkThroughputMetrics.ObserveGraphQuery(DatabasePath, started); }
@@ -380,6 +446,7 @@ public sealed partial class DurableWorkGraph
     }
 
     static long Add(long left, long right) => left > long.MaxValue - right ? long.MaxValue : left + right;
+    internal static bool FitsAlone(WorkBudget budget, WorkCostEstimate estimate) => Fits(budget, (0, new()), estimate);
     static bool Fits(WorkBudget budget, (int Count, WorkCostEstimate Cost) active, WorkCostEstimate estimate)
         => active.Count < budget.MaxConcurrent && estimate.Milliseconds <= budget.EstimatedMilliseconds - active.Cost.Milliseconds
         && estimate.MemoryBytes <= budget.MemoryBytes - active.Cost.MemoryBytes && estimate.VramBytes <= budget.VramBytes - active.Cost.VramBytes

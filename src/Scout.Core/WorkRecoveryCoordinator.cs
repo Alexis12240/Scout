@@ -102,6 +102,6 @@ public sealed partial class DurableWorkGraph
                 DELETE FROM work_outbox WHERE node IN affected;
                 """,("$id",id),("$now",Now));
         }
-        tx.Commit();return changed>0;
+        tx.Commit();if(changed>0)Changes.Touch(id);return changed>0;
     }
 }

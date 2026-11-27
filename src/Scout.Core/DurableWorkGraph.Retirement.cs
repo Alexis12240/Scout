@@ -69,6 +69,7 @@ public sealed partial class DurableWorkGraph
             if (retire.TryRetire(source)) retired++;
         }
         tx.Commit();
+        if (retired > 0) Changes.TouchAll();
         return retired;
     }
 
@@ -128,6 +129,7 @@ public sealed partial class DurableWorkGraph
             foreach (string source in batch)
                 if (retire.TryRetire(source)) retired++;
             tx.Commit();
+            if (retired > 0) Changes.TouchAll();
         }
         return retired;
     }
@@ -203,6 +205,7 @@ public sealed partial class DurableWorkGraph
             foreach (string source in batch)
                 if (retire.TryRetire(source)) retired++;
             tx.Commit();
+            if (retired > 0) Changes.TouchAll();
         }
         // Advance only past fully retired paths; a crash replays them (retirement is idempotent).
         bool complete = processed == paths.Count && paths.Count < limit;
