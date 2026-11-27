@@ -104,10 +104,6 @@ public static class DerivedRetention
                 {
                     pruned += SemanticJobStore.PruneTerminalJobsCore(db, tx, cutoffMs, maxBatch, token);
                 }
-                if (existingTables.Contains("work_node"))
-                {
-                    pruned += DurableWorkGraph.CompactTerminalWorkCore(db, tx, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
-                }
                 if (existingTables.Contains("catalog_integrity_history") || existingTables.Contains("catalog_body_history"))
                 {
                     pruned += IndexStore.PruneIntegrityHistoryCore(
@@ -128,6 +124,12 @@ public static class DerivedRetention
                 }
                 token.ThrowIfCancellationRequested();
                 tx.Commit();
+            }
+            // The graph upkeep runs its own short write transactions after a lock-free
+            // search; inside this transaction its search would hold the writer lock.
+            if (existingTables.Contains("work_node"))
+            {
+                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
             }
         }
         catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))

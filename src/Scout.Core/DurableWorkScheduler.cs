@@ -431,12 +431,7 @@ public sealed partial class DurableWorkGraph
         token.ThrowIfCancellationRequested();
         long cutoffMs = checked(Now - (long)Math.Ceiling(age.TotalMilliseconds));
         using var db = Open();
-        WorkGraphPruneCounts counts;
-        using (var tx = db.BeginTransaction())
-        {
-            counts = CompactTerminalWorkCore(db, tx, cutoffMs, maxNodes, requireTimestamp: age > TimeSpan.Zero, token);
-            tx.Commit();
-        }
+        var counts = CompactTerminalWorkCore(db, cutoffMs, maxNodes, requireTimestamp: age > TimeSpan.Zero, token);
         var wal = DerivedRetention.CompactWalAndPages(
             db,
             DatabasePath,
@@ -510,29 +505,25 @@ public sealed partial class DurableWorkGraph
 
     static readonly HashSet<string> PeriodicPasses = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Bounded upkeep of one graph database. Searching for prunable rows scans
+    /// every terminal stage (seconds on a large graph), so it runs as plain WAL reads that
+    /// never block a writer. Each batch is then deleted in its own short write transaction
+    /// that re-checks every row by key, so work that changed in between is never removed.
+    /// Holding the writer lock across the search stalled every graph writer past the
+    /// busy timeout ("database is locked") and stopped the running pass.</summary>
     internal static WorkGraphPruneCounts CompactTerminalWorkCore(
         SqliteConnection db,
-        SqliteTransaction tx,
         long cutoffMs,
         int maxNodes,
         bool requireTimestamp,
         CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(tx);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
         token.ThrowIfCancellationRequested();
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using (var tableCmd = db.CreateCommand())
-        {
-            tableCmd.Transaction = tx;
-            tableCmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
-            using var tableRows = tableCmd.ExecuteReader();
-            while (tableRows.Read())
-            {
-                tables.Add(tableRows.GetString(0));
-            }
-        }
+        foreach (var row in Read(db, "SELECT name FROM sqlite_master WHERE type='table'", [], token))
+            tables.Add(row);
         if (!tables.Contains("work_node"))
         {
             return default;
@@ -543,6 +534,7 @@ public sealed partial class DurableWorkGraph
         bool hasSource = tables.Contains("work_source");
         bool hasOwner = tables.Contains("work_owner");
         bool hasDispatchOrder = tables.Contains("work_dispatch_order");
+        (string, object)[] cutoff = [("$cutoff", cutoffMs)];
 
         int deletedNodes = 0;
         int deletedEdges = 0;
@@ -550,18 +542,16 @@ public sealed partial class DurableWorkGraph
         int deletedSchedules = 0;
         if (hasEdge)
         {
-            using var orphanEdgeCmd = db.CreateCommand();
-            orphanEdgeCmd.Transaction = tx;
-            orphanEdgeCmd.CommandText = """
-                DELETE FROM work_edge
-                WHERE rowid IN (
-                    SELECT e.rowid FROM work_edge e
-                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = e.node)
-                    LIMIT $limit
-                )
-                """;
-            orphanEdgeCmd.Parameters.AddWithValue("$limit", maxNodes);
-            deletedEdges += orphanEdgeCmd.ExecuteNonQuery();
+            // An edge key is "node\ndependency"; ids never contain a line break.
+            var orphans = Read(db, """
+                SELECT e.node || char(10) || e.dependency FROM work_edge e
+                WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = e.node)
+                LIMIT $limit
+                """, [("$limit", maxNodes)], token);
+            deletedEdges += Delete(db, orphans, """
+                DELETE FROM work_edge WHERE node = $a AND dependency = $b
+                  AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = $a)
+                """, [], token, pairs: true);
         }
 
         string outboxJoin = hasOutbox ? "LEFT JOIN work_outbox o ON o.node = n.id" : "";
@@ -599,67 +589,50 @@ public sealed partial class DurableWorkGraph
                 : hasSchedule
                     ? "ORDER BY COALESCE(s.queued_at, 0) ASC, n.id ASC"
                     : "ORDER BY n.id ASC";
+        string terminal = $"""
+            FROM work_node n
+            {outboxJoin}
+            {scheduleJoin}
+            WHERE n.state IN ('completed', 'obsolete', 'dead_letter')
+              AND n.lease_until <= 0
+              {timestampPresencePredicate}
+              {outboxPredicate}
+              {schedulePredicate}
+              {dependencyPredicate}
+            """;
 
+        // Leaves go first; deleting them makes their completed prerequisites leaves.
         while (deletedNodes < maxNodes)
         {
             token.ThrowIfCancellationRequested();
-            int remaining = maxNodes - deletedNodes;
-            var batch = new List<string>();
-            using (var selectCmd = db.CreateCommand())
-            {
-                selectCmd.Transaction = tx;
-                selectCmd.CommandText = $"""
-                    SELECT n.id
-                    FROM work_node n
-                    {outboxJoin}
-                    {scheduleJoin}
-                    WHERE n.state IN ('completed', 'obsolete', 'dead_letter')
-                      AND n.lease_until <= 0
-                      {timestampPresencePredicate}
-                      {outboxPredicate}
-                      {schedulePredicate}
-                      {dependencyPredicate}
-                    {orderBy}
-                    LIMIT $limit
-                    """;
-                selectCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
-                selectCmd.Parameters.AddWithValue("$limit", remaining);
-                using var rows = selectCmd.ExecuteReader();
-                while (rows.Read())
-                {
-                    token.ThrowIfCancellationRequested();
-                    batch.Add(rows.GetString(0));
-                }
-            }
+            var batch = Read(db, $"SELECT n.id {terminal} {orderBy} LIMIT $limit",
+                [.. cutoff, ("$limit", maxNodes - deletedNodes)], token);
             if (batch.Count == 0)
             {
                 break;
             }
-            if (hasEdge)
+            int deleted = 0;
+            using (var tx = db.BeginTransaction(deferred: false))
             {
-                deletedEdges += DeleteNodeRows(db, tx, "DELETE FROM work_edge WHERE node = $id", batch, token);
-            }
-            if (hasSchedule)
-            {
-                deletedSchedules += DeleteNodeRows(db, tx, "DELETE FROM work_schedule WHERE node = $id", batch, token);
-            }
-            if (hasOutbox)
-            {
-                using var outboxCmd = db.CreateCommand();
-                outboxCmd.Transaction = tx;
-                outboxCmd.CommandText = "DELETE FROM work_outbox WHERE node = $id AND confirmed > 0 AND confirmed <= $cutoff";
-                var idParam = outboxCmd.Parameters.Add("$id", SqliteType.Text);
-                outboxCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
-                outboxCmd.Prepare();
+                using var recheck = Command(db, tx, $"SELECT count(*) {terminal} AND n.id = $id", cutoff);
+                using var deleteEdges = Command(db, tx, "DELETE FROM work_edge WHERE node = $id", []);
+                using var deleteSchedule = Command(db, tx, "DELETE FROM work_schedule WHERE node = $id", []);
+                using var deleteOutbox = Command(db, tx, "DELETE FROM work_outbox WHERE node = $id AND confirmed > 0 AND confirmed <= $cutoff", cutoff);
+                using var deleteNode = Command(db, tx, "DELETE FROM work_node WHERE id = $id", []);
                 foreach (string id in batch)
                 {
                     token.ThrowIfCancellationRequested();
-                    idParam.Value = id;
-                    deletedOutbox += outboxCmd.ExecuteNonQuery();
+                    recheck.Parameters["$id"].Value = id;
+                    if (Convert.ToInt64(recheck.ExecuteScalar()) != 1) continue;
+                    if (hasEdge) { deleteEdges.Parameters["$id"].Value = id; deletedEdges += deleteEdges.ExecuteNonQuery(); }
+                    if (hasSchedule) { deleteSchedule.Parameters["$id"].Value = id; deletedSchedules += deleteSchedule.ExecuteNonQuery(); }
+                    if (hasOutbox) { deleteOutbox.Parameters["$id"].Value = id; deletedOutbox += deleteOutbox.ExecuteNonQuery(); }
+                    deleteNode.Parameters["$id"].Value = id; deleted += deleteNode.ExecuteNonQuery();
                 }
+                tx.Commit();
             }
-            deletedNodes += DeleteNodeRows(db, tx, "DELETE FROM work_node WHERE id = $id", batch, token);
-            if (!hasEdge)
+            deletedNodes += deleted;
+            if (!hasEdge || deleted == 0)
             {
                 break;
             }
@@ -667,106 +640,110 @@ public sealed partial class DurableWorkGraph
 
         if (hasOutbox)
         {
-            using var orphanOutboxCmd = db.CreateCommand();
-            orphanOutboxCmd.Transaction = tx;
-            orphanOutboxCmd.CommandText = """
-                DELETE FROM work_outbox
-                WHERE node IN (
-                    SELECT o.node FROM work_outbox o
-                    WHERE o.confirmed > 0
-                      AND o.confirmed <= $cutoff
-                      AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = o.node)
-                    LIMIT $limit
-                )
-                """;
-            orphanOutboxCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
-            orphanOutboxCmd.Parameters.AddWithValue("$limit", maxNodes);
-            deletedOutbox += orphanOutboxCmd.ExecuteNonQuery();
+            var orphans = Read(db, """
+                SELECT o.node FROM work_outbox o
+                WHERE o.confirmed > 0 AND o.confirmed <= $cutoff
+                  AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = o.node)
+                LIMIT $limit
+                """, [.. cutoff, ("$limit", maxNodes)], token);
+            deletedOutbox += Delete(db, orphans, """
+                DELETE FROM work_outbox WHERE node = $a AND confirmed > 0 AND confirmed <= $cutoff
+                  AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = $a)
+                """, cutoff, token);
         }
         if (hasSchedule)
         {
-            using var orphanScheduleCmd = db.CreateCommand();
-            orphanScheduleCmd.Transaction = tx;
-            orphanScheduleCmd.CommandText = """
-                DELETE FROM work_schedule
-                WHERE node IN (
-                    SELECT s.node FROM work_schedule s
-                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = s.node)
-                    LIMIT $limit
-                )
-                """;
-            orphanScheduleCmd.Parameters.AddWithValue("$limit", maxNodes);
-            deletedSchedules += orphanScheduleCmd.ExecuteNonQuery();
+            var orphans = Read(db, """
+                SELECT s.node FROM work_schedule s
+                WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = s.node)
+                LIMIT $limit
+                """, [("$limit", maxNodes)], token);
+            deletedSchedules += Delete(db, orphans,
+                "DELETE FROM work_schedule WHERE node = $a AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = $a)", [], token);
         }
         int deletedSources = 0;
         if (hasSource)
         {
-            using var sourceCmd = db.CreateCommand();
-            sourceCmd.Transaction = tx;
-            sourceCmd.CommandText = """
-                DELETE FROM work_source
-                WHERE source IN (
-                    SELECT s.source FROM work_source s
-                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = s.source)
-                    LIMIT $limit
-                )
-                """;
-            sourceCmd.Parameters.AddWithValue("$limit", maxNodes);
-            deletedSources = sourceCmd.ExecuteNonQuery();
+            var orphans = Read(db, """
+                SELECT s.source FROM work_source s
+                WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = s.source)
+                LIMIT $limit
+                """, [("$limit", maxNodes)], token);
+            deletedSources = Delete(db, orphans,
+                "DELETE FROM work_source WHERE source = $a AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = $a)", [], token);
         }
         if (hasDispatchOrder)
         {
-            using var dispatchCmd = db.CreateCommand();
-            dispatchCmd.Transaction = tx;
-            dispatchCmd.CommandText = """
-                DELETE FROM work_dispatch_order
-                WHERE source IN (
-                    SELECT o.source FROM work_dispatch_order o
-                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = o.source)
-                    LIMIT $limit
-                )
-                """;
-            dispatchCmd.Parameters.AddWithValue("$limit", maxNodes);
-            dispatchCmd.ExecuteNonQuery();
+            var orphans = Read(db, """
+                SELECT o.source FROM work_dispatch_order o
+                WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = o.source)
+                LIMIT $limit
+                """, [("$limit", maxNodes)], token);
+            Delete(db, orphans,
+                "DELETE FROM work_dispatch_order WHERE source = $a AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source = $a)", [], token);
         }
         int deletedOwners = 0;
         if (hasOwner)
         {
-            using var ownerCmd = db.CreateCommand();
-            ownerCmd.Transaction = tx;
-            ownerCmd.CommandText = """
-                DELETE FROM work_owner
-                WHERE owner IN (
-                    SELECT o.owner FROM work_owner o
-                    WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.owner = o.owner AND n.state = 'running')
-                    LIMIT $limit
-                )
-                """;
-            ownerCmd.Parameters.AddWithValue("$limit", maxNodes);
-            deletedOwners = ownerCmd.ExecuteNonQuery();
+            var orphans = Read(db, """
+                SELECT o.owner FROM work_owner o
+                WHERE NOT EXISTS(SELECT 1 FROM work_node n WHERE n.owner = o.owner AND n.state = 'running')
+                LIMIT $limit
+                """, [("$limit", maxNodes)], token);
+            deletedOwners = Delete(db, orphans,
+                "DELETE FROM work_owner WHERE owner = $a AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.owner = $a AND n.state = 'running')", [], token);
         }
         return new(deletedNodes, deletedEdges, deletedOutbox, deletedSchedules, deletedSources, deletedOwners);
     }
 
-    static int DeleteNodeRows(
-        SqliteConnection db,
-        SqliteTransaction tx,
-        string sql,
-        List<string> ids,
-        CancellationToken token)
+    /// <summary>A read outside any transaction: under WAL it never blocks a writer.</summary>
+    static List<string> Read(SqliteConnection db, string sql, (string Name, object Value)[] values, CancellationToken token)
     {
-        int deleted = 0;
-        using var command = db.CreateCommand();
-        command.Transaction = tx;
-        command.CommandText = sql;
-        var idParam = command.Parameters.Add("$id", SqliteType.Text);
-        command.Prepare();
-        foreach (string id in ids)
+        using var command = Command(db, null, sql, values);
+        using var registration = token.Register(command.Cancel);
+        using var rows = command.ExecuteReader();
+        var keys = new List<string>();
+        while (rows.Read())
         {
             token.ThrowIfCancellationRequested();
-            idParam.Value = id;
+            keys.Add(rows.GetString(0));
+        }
+        return keys;
+    }
+
+    /// <summary>Delete found keys in one short write transaction; each statement re-checks
+    /// its own condition by key, so a row that changed since the search is kept.</summary>
+    static int Delete(SqliteConnection db, List<string> keys, string sql, (string Name, object Value)[] values, CancellationToken token, bool pairs = false)
+    {
+        if (keys.Count == 0) return 0;
+        int deleted = 0;
+        using var tx = db.BeginTransaction(deferred: false);
+        using var command = Command(db, tx, sql, values);
+        foreach (string key in keys)
+        {
+            token.ThrowIfCancellationRequested();
+            if (pairs)
+            {
+                int split = key.IndexOf('\n');
+                command.Parameters["$a"].Value = key[..split];
+                command.Parameters["$b"].Value = key[(split + 1)..];
+            }
+            else command.Parameters["$a"].Value = key;
             deleted += command.ExecuteNonQuery();
         }
+        tx.Commit();
         return deleted;
+    }
+
+    static SqliteCommand Command(SqliteConnection db, SqliteTransaction? tx, string sql, (string Name, object Value)[] values)
+    {
+        var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = sql;
+        foreach (var (name, value) in values) command.Parameters.AddWithValue(name, value);
+        foreach (string name in new[] { "$id", "$a", "$b" })
+            if (sql.Contains(name, StringComparison.Ordinal) && !command.Parameters.Contains(name))
+                command.Parameters.Add(name, SqliteType.Text);
+        return command;
     }
 }
