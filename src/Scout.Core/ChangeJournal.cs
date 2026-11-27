@@ -128,6 +128,13 @@ public sealed partial class ChangeJournal : IAsyncDisposable
 
     void Persist(SqliteConnection db, IReadOnlyList<Write> batch)
     {
+        // A flush barrier alone has nothing to write: earlier batches already committed
+        // everything before it. Opening a write transaction for it made every snapshot
+        // wait for the writer lock held by any other connection.
+        if (batch.All(write => write.Barrier is not null))
+        {
+            return;
+        }
         using var tx = db.BeginTransaction();
         using var bumpClock = db.CreateCommand();
         bumpClock.Transaction = tx;
@@ -190,7 +197,9 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         await FlushAsync();
         return await Task.Run(()=>
         {
-            using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+            // One consistent read: deferred, so it never takes the writer lock (BEGIN IMMEDIATE
+            // made every snapshot wait for, then block, the journal's own writer).
+            using var db=Open();using var tx=db.BeginTransaction(deferred:true);using var c=db.CreateCommand();c.Transaction=tx;
             c.CommandText="SELECT generation FROM change_clock";var generation=(long)c.ExecuteScalar()!;
             bool truncated=false;
             var events=new List<ChangeEvent>();c.CommandText="SELECT e.root,e.path,e.generation,EXISTS(SELECT 1 FROM change_content_events c WHERE c.root=e.root AND c.path=e.path AND c.generation=e.generation) FROM change_events e WHERE ($roots IS NULL OR e.root COLLATE NOCASE IN (SELECT value FROM json_each($roots))) ORDER BY e.generation,e.root,e.path LIMIT $limit";c.Parameters.AddWithValue("$limit",(long)limit+1);c.Parameters.AddWithValue("$roots",roots is null?DBNull.Value:System.Text.Json.JsonSerializer.Serialize(roots));

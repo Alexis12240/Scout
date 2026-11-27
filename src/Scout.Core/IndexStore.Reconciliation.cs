@@ -16,7 +16,9 @@ public sealed partial class IndexStore
         {
             token.ThrowIfCancellationRequested();
             using var db = Open();
-            using var transaction = db.BeginTransaction();
+            // Read-only and consistent across roots; deferred, so it never takes the
+            // catalog writer lock (BEGIN IMMEDIATE waited behind catalog maintenance).
+            using var transaction = db.BeginTransaction(deferred: true);
             using var command = db.CreateCommand(); command.Transaction = transaction;
             command.CommandText = """
                 SELECT coalesce(r.run_id,''),s.state,s.errors,s.observed_at FROM catalog_scan s

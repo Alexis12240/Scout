@@ -31,6 +31,7 @@ void Complete(string root) { ScanState(root, "running"); ScanState(root, "comple
 
 try
 {
+    if(args.Contains("--read-snapshots")){await ReadSnapshotChecks.Run(folder,Check);Console.WriteLine($"{checks} read snapshot checks passed");return;}
     if(args.Contains("--media-relocation")){await MediaRelocationChecks.Run(folder,Check);Console.WriteLine($"{checks} media relocation checks passed");return;}
     await using (var journal = new ChangeJournal(journalPath))
     await using (var maintenance = new MaintenanceCoordinator(store, journal))
@@ -160,6 +161,7 @@ try
     await PollChecks.Run(Check);
     await SupervisorChecks.Run(folder,Check);
     await IntegrityChecks.Run(folder,Check);
+    await ReadSnapshotChecks.Run(folder,Check);
     await MediaRelocationChecks.Run(folder,Check);
     Console.WriteLine($"{checks} maintenance checks passed");
 }
