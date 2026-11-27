@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -161,6 +162,52 @@ internal static class FailureLog
     }
 
     static string? DefaultDirectory() => Scout.Core.ScoutSettings.DataDirectory;
+
+    /// <summary>The latest records of both log files, newest first. Damaged lines and an
+    /// unreadable profile are skipped: diagnostics must never fail because of them.</summary>
+    internal static IReadOnlyList<Entry> Recent(int count) =>
+        DefaultDirectory() is { Length: > 0 } directory ? Recent(directory, count) : Array.Empty<Entry>();
+
+    internal static IReadOnlyList<Entry> Recent(string directory, int count)
+    {
+        var entries = new List<Entry>();
+        foreach (string name in new[] { PreviousFileName, FileName })
+        {
+            string[] lines;
+            try
+            {
+                string path = Path.Combine(directory, name);
+                if (!File.Exists(path)) continue;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+            foreach (string line in lines)
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<Entry>(line) is { } entry) entries.Add(entry);
+                }
+                catch (JsonException)
+                {
+                }
+            }
+        }
+        return entries.OrderByDescending(entry => entry.CapturedUtc).Take(Math.Max(0, count)).ToArray();
+    }
+
+    /// <summary>One line for the diagnostics report: local time, origin, exception class
+    /// and its first frame. Like the record itself, it never carries a message.</summary>
+    internal static string Summarize(Entry entry)
+    {
+        string? frame = entry.Stack?.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith("at ", StringComparison.Ordinal));
+        string inner = entry.InnerTypes.Length > 0 ? " ← " + string.Join(", ", entry.InnerTypes) : "";
+        return $"{entry.CapturedUtc.ToLocalTime():dd/MM HH:mm:ss} · {entry.Origin} · {entry.Type}{inner}{(frame is null ? "" : " · " + frame)}";
+    }
 
     static void RotateIfFull(string directory, string path, int incoming)
     {

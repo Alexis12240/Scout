@@ -53,11 +53,23 @@ public partial class MainWindow
             automaticSemanticRunning=true;
             automaticSemanticState=UiStrings.AutomaticIndexingActiveConfirmed;
             await IndexSemantic();
-            if(semanticPassFailed){automaticSemanticFailed=true;automaticSemanticState=UiStrings.AutomaticIndexingStoppedError;}
-            else if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiStrings.AutomaticIndexingProgressSaved:automaticSemanticRequested?UiStrings.AutomaticIndexingNextBatch:UiStrings.AutomaticIndexingIdleWaiting;
+            if(semanticPassFailed)AutomaticPassFailed();
+            else
+            {
+                automaticWork.PassSucceeded();
+                if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiStrings.AutomaticIndexingProgressSaved:automaticSemanticRequested?UiStrings.AutomaticIndexingNextBatch:UiStrings.AutomaticIndexingIdleWaiting;
+            }
         }
-        catch(Exception ex){automaticSemanticFailed=true;semanticError=ex.Message;automaticSemanticState=UiStrings.AutomaticIndexingStoppedError;}
+        catch(Exception ex){semanticError=ex.Message;FailureLog.Record(ex,"automatic-indexing");AutomaticPassFailed();}
         finally{if(automaticSemanticRunning)automaticWork.Complete();automaticSemanticRunning=false;}
+    }
+    // One failed pass (an engine deadline, a busy database) used to switch automatic
+    // indexing off until the user resumed it; it now retries on its own with growing
+    // waits, and only a failure that keeps repeating stops it for review.
+    void AutomaticPassFailed()
+    {
+        if(automaticWork.PassFailed())automaticSemanticState=UiStrings.AutomaticIndexingRetryAfterError;
+        else{automaticSemanticFailed=true;automaticSemanticState=UiStrings.AutomaticIndexingStoppedError;}
     }
     string AutomaticSummary()=>!settings.SemanticEnabled?UiText.Get(UiStrings.AutomaticIndexingDisabledPreferences):settings.SemanticAutomaticPaused?UiText.Get(UiStrings.AutomaticIndexingStoppedYou):UiText.Get(automaticSemanticState);
     static string Percentage(int done,int total)=>total<=0?UiText.Get(UiStrings.NoFilesBatch):$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";

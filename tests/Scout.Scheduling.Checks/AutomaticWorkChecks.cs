@@ -41,6 +41,22 @@ static class AutomaticWorkChecks
         check(policy.State==AutomaticWorkState.WaitingRetry&&!policy.TryStart(true),"a pass stopped by a resource budget waits instead of retrying every tick");
         clock.Advance((int)AutomaticWorkPolicy.ResourceStopRetry.TotalSeconds-1);check(!policy.TryStart(true),"a resource stop is not retried before its pause");
         clock.Advance(1);check(policy.TryStart(true),"a resource stop resumes on its own after its pause, without the user");policy.Complete();
+        // A failed pass (an engine deadline, a busy database) used to switch automatic
+        // indexing off until the user pressed resume: observed on 0.13.34, nothing was
+        // indexed for two hours after one failure. It now retries on its own with growing
+        // waits, and only a failure that keeps repeating stops it.
+        policy.Stop();
+        check(policy.PassFailed()&&policy.State==AutomaticWorkState.WaitingRetry,"a failed pass schedules its own retry instead of stopping automatic work");
+        clock.Advance(59);check(!policy.TryStart(true),"a failed pass is not retried before its wait");
+        clock.Advance(1);check(policy.TryStart(true),"a failed pass is retried after one minute without the user");policy.Complete();
+        check(policy.PassFailed()&&policy.NextAttempt==clock.GetUtcNow().AddMinutes(2),"consecutive failures wait progressively longer");
+        policy.Request();clock.Advance(10);check(!policy.TryStart(true),"a file change cannot bypass the wait after a failure");
+        clock.Advance(110);check(policy.TryStart(true),"the retry runs when its wait ends");policy.Complete();policy.PassSucceeded();
+        check(policy.PassFailed()&&policy.NextAttempt==clock.GetUtcNow().AddMinutes(1),"a successful pass resets the failure wait");
+        for(int i=2;i<AutomaticWorkPolicy.MaxConsecutiveFailures;i++){clock.Advance(3600);policy.TryStart(true);policy.Complete();check(policy.PassFailed(),$"failure {i} still retries on its own");}
+        clock.Advance(3600);policy.TryStart(true);policy.Complete();
+        check(!policy.PassFailed()&&!policy.Requested,$"{AutomaticWorkPolicy.MaxConsecutiveFailures} consecutive failures stop automatic work for the user to review");
+        policy.ClearFailures();policy.Request();clock.Advance(10);check(policy.TryStart(true),"resuming clears the failures and runs at once");policy.Complete();
         policy.Stop();clock.Advance(3600);check(!policy.TryStart(true)&&!policy.Requested,"explicit stop clears scheduled retries");
         bool rejected=false;try{policy.Retry(TimeSpan.FromSeconds(-1));}catch(ArgumentOutOfRangeException){rejected=true;}
         check(rejected&&!policy.Requested,"invalid retry cannot corrupt idle state");

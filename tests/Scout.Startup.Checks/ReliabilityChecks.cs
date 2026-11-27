@@ -23,6 +23,7 @@ internal static partial class Program
             CheckFailureRecordContent(root);
             CheckFailureLogBounded(root);
             CheckFailureLogTolerant(root);
+            CheckRecentFailures(root);
             CheckObservedTask();
             CheckDispatcherPolicy();
             CheckHandlersAfterWorkers();
@@ -36,6 +37,29 @@ internal static partial class Program
             Console.Error.WriteLine(error);
             return 1;
         }
+    }
+
+    // Handled failures (a failed indexing pass, an engine verification) are recorded too,
+    // and "Copiar diagnóstico" lists the latest ones: until now a stopped pass left no
+    // trace of its cause anywhere.
+    static void CheckRecentFailures(string root)
+    {
+        string directory = Path.Combine(root, "recent");
+        Check(FailureLog.Recent(directory, 5).Count == 0, "no recorded failure reads as an empty list");
+        var timeout = Capture(() => throw new TimeoutException(SecretQuery));
+        var cancelled = Capture(() => throw new OperationCanceledException(SecretQuery));
+        FailureLog.Append(directory, FailureLog.Describe(cancelled, "semantic-pass", fatal: false));
+        File.Move(Path.Combine(directory, FailureLog.FileName), Path.Combine(directory, FailureLog.PreviousFileName));
+        FailureLog.Append(directory, FailureLog.Describe(timeout, "engine-verification", fatal: false));
+        File.AppendAllText(Path.Combine(directory, FailureLog.FileName), "{not json\n");
+        var recent = FailureLog.Recent(directory, 5);
+        Check(recent.Count == 2 && recent[0].Origin == "engine-verification" && recent[1].Origin == "semantic-pass",
+            "recent failures read both log files, newest first, skipping a damaged line");
+        Check(FailureLog.Recent(directory, 1).Single().Origin == "engine-verification", "recent failures honour their bound");
+        string line = FailureLog.Summarize(recent[0]);
+        Check(line.Contains("engine-verification") && line.Contains(typeof(TimeoutException).FullName!)
+            && line.Contains(nameof(CheckRecentFailures)) && !line.Contains(SecretQuery),
+            "a summarized failure names its origin, class and first frame, never its message");
     }
 
     static void CheckFailureRecordContent(string root)

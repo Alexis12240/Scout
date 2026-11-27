@@ -592,6 +592,9 @@ public static partial class UiStrings
     public static readonly UiString AutomaticIndexingPendingInstall=S("Presentation.3","Automático pendiente: instala el modelo y su motor local","Automatic indexing pending: install the model and local engine");
     public static readonly UiString AutomaticIndexingActiveConfirmed=S("Presentation.4","Automático activo · incorpora lotes confirmados sin esperar el barrido","Automatic indexing active · confirmed batches proceed without waiting for the scan");
     public static readonly UiString AutomaticIndexingStoppedError=S("Presentation.5","Automático detenido por error · revisa el diagnóstico y reintenta","Automatic indexing stopped by an error · review diagnostics and retry");
+    public static readonly UiString AutomaticIndexingRetryAfterError=S("Presentation.55","Automático: la última tarea falló · se reintentará sola","Automatic indexing: the last task failed · it will retry on its own");
+    public static readonly UiString RecentFailures=S("Presentation.56","Fallos recientes registrados (sin mensajes ni rutas): ","Recent recorded failures (no messages or paths): ");
+    public static readonly UiString NoRecentFailures=S("Presentation.57","ninguno","none");
     public static readonly UiString AutomaticIndexingProgressSaved=S("Presentation.6","Automático: avance guardado · esperando reintento","Automatic indexing: progress saved · waiting to retry");
     public static readonly UiString AutomaticIndexingNextBatch=S("Presentation.7","Automático: siguiente lote pendiente","Automatic indexing: next batch pending");
     public static readonly UiString AutomaticIndexingIdleWaiting=S("Presentation.8","Automático: en reposo · esperando nuevos cambios","Automatic indexing: idle · waiting for new changes");

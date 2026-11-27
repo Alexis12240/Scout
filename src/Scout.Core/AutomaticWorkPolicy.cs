@@ -8,9 +8,9 @@ public sealed class AutomaticWorkPolicy(TimeProvider? timeProvider = null)
 {
     readonly object gate = new();
     readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
-    DateTimeOffset? due, lastStart;
+    DateTimeOffset? due, lastStart, failureWaitUntil;
     bool running, blockedReported;
-    int blockedPasses;
+    int blockedPasses, failedPasses;
     public DateTimeOffset? NextAttempt { get { lock(gate)return due; } }
     public bool Requested { get { lock(gate)return due is not null; } }
     public AutomaticWorkState State { get { lock(gate)return running ? AutomaticWorkState.Running : due is null ? AutomaticWorkState.Idle : due>clock.GetUtcNow() ? AutomaticWorkState.WaitingRetry : AutomaticWorkState.Scheduled; } }
@@ -29,6 +29,33 @@ public sealed class AutomaticWorkPolicy(TimeProvider? timeProvider = null)
     /// until the user pressed resume.</summary>
     public static readonly TimeSpan ResourceStopRetry = TimeSpan.FromMinutes(5);
     public void ResourceStopped() => Retry(ResourceStopRetry);
+
+    /// <summary>Consecutive failed passes after which automatic work stops for the user.</summary>
+    public const int MaxConsecutiveFailures = 5;
+    public int ConsecutiveFailures { get { lock(gate)return failedPasses; } }
+
+    /// <summary>Record a failed pass. A failure (an engine deadline, a busy database) used
+    /// to switch automatic work off until the user resumed it; now the pass is retried on
+    /// its own after 1, 2, 4 and 8 minutes, and file changes cannot shorten that wait.
+    /// Returns false once <see cref="MaxConsecutiveFailures"/> failures in a row stop
+    /// automatic work: a failure that keeps repeating is for the user to review.</summary>
+    public bool PassFailed()
+    {
+        lock(gate)
+        {
+            failedPasses++;
+            if(failedPasses>=MaxConsecutiveFailures){due=null;failureWaitUntil=null;return false;}
+            var until=clock.GetUtcNow()+TimeSpan.FromMinutes(Math.Pow(2,failedPasses-1));
+            failureWaitUntil=until;due=until;
+            return true;
+        }
+    }
+
+    /// <summary>A pass completed: the next failure starts the waits from the beginning.</summary>
+    public void PassSucceeded(){lock(gate){failedPasses=0;failureWaitUntil=null;}}
+
+    /// <summary>The user resumed automatic work after it stopped for repeated failures.</summary>
+    public void ClearFailures(){lock(gate){failedPasses=0;failureWaitUntil=null;}}
     public void Blocked()
     {
         lock(gate)
@@ -39,7 +66,12 @@ public sealed class AutomaticWorkPolicy(TimeProvider? timeProvider = null)
             Schedule(clock.GetUtcNow()+TimeSpan.FromSeconds(seconds));
         }
     }
-    void Schedule(DateTimeOffset when){if(due is null||when<due)due=when;}
+    void Schedule(DateTimeOffset when)
+    {
+        // After a failure, no wakeup runs the pass before its wait ends.
+        if(failureWaitUntil is {} wait&&when<wait)when=wait;
+        if(due is null||when<due)due=when;
+    }
     public bool TryStart(bool eligible)
     {
         lock(gate)
@@ -50,5 +82,5 @@ public sealed class AutomaticWorkPolicy(TimeProvider? timeProvider = null)
         }
     }
     public void Complete(){lock(gate)running=false;}
-    public void Stop(){lock(gate){due=null;blockedPasses=0;}}
+    public void Stop(){lock(gate){due=null;blockedPasses=0;failedPasses=0;failureWaitUntil=null;}}
 }

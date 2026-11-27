@@ -180,6 +180,8 @@ public partial class MainWindow
         string passScope=settings.SemanticScope;bool passAutomatic=automaticSemanticRunning,passEconomic=settings.SemanticMode==SemanticModes.Economy;
         var passMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
         settings.SemanticAutomaticPaused=false;settings.Save();automaticSemanticFailed=false;
+        // Resuming by hand clears the failures that stopped automatic indexing.
+        if(!passAutomatic)automaticWork.ClearFailures();
         mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;mediaProcessing=false;semanticPassFailed=false;
         semanticBusy=true;semanticPaused=false;semanticTotal=0;semanticCancellation=new();var token=semanticCancellation.Token;
         semanticDone=fragmentDone=fragmentTotal=semanticErrors=measuredBatches=semanticAlreadySaved=fragmentRestored=semanticDeferred=0;secondsPerFragment=0;fragmentEncoded=fragmentReused=fragmentGlobalReused=fragmentBatchReused=semanticProgressiveWaiting=semanticLastMicrobatch=0;semanticReadMs=semanticLoadMs=semanticEncodeMs=semanticSaveMs=0;semanticError="";semanticElapsed.Restart();semanticStatus=UiText.Get(UiStrings.PreparingFilePlan);UpdateStatus();
@@ -292,7 +294,7 @@ public partial class MainWindow
                 if(execution.Outcome.State==WorkUnitState.Replaced)return execution.Outcome;
                 if(execution.Failure is {} error)
                 {
-                    semanticErrors++;semanticDone++;semanticError=error.Message;
+                    semanticErrors++;semanticDone++;semanticError=error.Message;FailureLog.Record(error,"semantic-unit");
                     semanticStatus=UiText.Get(UiStrings.FilePendingDueError)+doc.Title;UpdateStatus();return execution.Outcome;
                 }
                 if(execution.Result is {State:SemanticDocumentState.Partial} partial)
@@ -323,7 +325,7 @@ public partial class MainWindow
             // progress is kept. Marking it failed left automatic indexing off until resume.
             semanticError=ex.Message;semanticStatus=ex.Message;automaticWork.ResourceStopped();
         }
-        catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;semanticStatus=UiText.Get(UiStrings.SemanticErrorSeeDiagnostics);Notify(ex.Message);}
+        catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;FailureLog.Record(ex,"semantic-pass");semanticStatus=UiText.Get(UiStrings.SemanticErrorSeeDiagnostics);Notify(ex.Message);}
         finally
         {
             if(powerSubscribed)Microsoft.Win32.SystemEvents.PowerModeChanged-=powerChanged;
