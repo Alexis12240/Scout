@@ -68,6 +68,18 @@ try
     bounded.Put("p",2,new[]{new string('x',1000)},new[]{new[]{1f,0f}},none);
     Check(bounded.EstimatedBytes==before&&bounded.EntryCount==2,"Oversized input is not inserted or allowed to evict useful cache");
     Check(Scalar(budgetPath,"SELECT SUM(charged_bytes) FROM semantic_embedding_cache")==bounded.EstimatedBytes,"Trigger-maintained budget matches independently summed payload");
+    // A full cache evicts on every Put of the text pass. Ordering by the LRU column plus the
+    // primary key made SQLite scan and sort every row with its vector (2.5 s on a 64 MiB
+    // cache, holding the vector store's writer lock); the eviction order must be served
+    // by the LRU index alone.
+    string planPath=Path.Combine(root,"plan.sqlite");var planned=new SemanticEmbeddingCache(planPath);
+    for(int i=0;i<40;i++)planned.Put("p",2,Enumerable.Range(0,50).Select(j=>$"plan {i}-{j}").ToArray(),Enumerable.Range(0,50).Select(j=>new[]{1f,(float)j+1}).ToArray(),none);
+    Execute(planPath,"ANALYZE");
+    string plan;
+    using(var db=Open(planPath)){using var command=db.CreateCommand();command.CommandText="EXPLAIN QUERY PLAN "+SemanticEmbeddingCache.EvictionOrderSql;
+        using var rows=command.ExecuteReader();var steps=new List<string>();while(rows.Read())steps.Add(rows.GetString(3));plan=string.Join(" | ",steps);}
+    Check(plan.Contains("USING INDEX semantic_embedding_cache_lru",StringComparison.Ordinal)&&!plan.Contains("TEMP B-TREE",StringComparison.Ordinal),
+        $"Eviction reads the oldest entries from the LRU index without sorting the cache ({plan})");
     var disabled=new SemanticEmbeddingCache(budgetPath,0);
     Check(disabled.EntryCount==0&&disabled.EstimatedBytes==0,"Zero budget clears only optional cache rows");
 

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Scout.Cache.Checks")]
 
 namespace Scout.Core;
 
@@ -352,11 +353,15 @@ public sealed class SemanticEmbeddingCache
         c.Parameters.Add("$used",SqliteType.Integer);c.Parameters.Add("$p",SqliteType.Text);c.Parameters.Add("$d",SqliteType.Integer);c.Parameters.Add("$h",SqliteType.Text);c.Prepare();
         foreach(var key in keys){token.ThrowIfCancellationRequested();SetKey(c,key);c.Parameters["$used"].Value=checked(++clock);c.ExecuteNonQuery();}
     }
+    /// <summary>Oldest entries first. The rowid tie-break is part of the LRU index, so the
+    /// order is read from the index; breaking ties by the key forced a scan and sort of
+    /// every cached vector on each eviction.</summary>
+    internal const string EvictionOrderSql="SELECT profile,dimension,input_hash,charged_bytes FROM semantic_embedding_cache ORDER BY last_used,rowid LIMIT 128";
     long Evict(SqliteConnection db,SqliteTransaction tx,CancellationToken token)
     {
         using var state=db.CreateCommand();state.Transaction=tx;state.CommandText="SELECT used_bytes FROM semantic_embedding_cache_state WHERE id=1";
         long used=Convert.ToInt64(state.ExecuteScalar()),removed=0;
-        using var oldest=db.CreateCommand();oldest.Transaction=tx;oldest.CommandText="SELECT profile,dimension,input_hash,charged_bytes FROM semantic_embedding_cache ORDER BY last_used,profile,dimension,input_hash LIMIT 128";
+        using var oldest=db.CreateCommand();oldest.Transaction=tx;oldest.CommandText=EvictionOrderSql;
         using var delete=db.CreateCommand();delete.Transaction=tx;delete.CommandText="DELETE FROM semantic_embedding_cache WHERE profile=$p AND dimension=$d AND input_hash=$h";
         delete.Parameters.Add("$p",SqliteType.Text);delete.Parameters.Add("$d",SqliteType.Integer);delete.Parameters.Add("$h",SqliteType.Text);delete.Prepare();
         while(used>MaxBytes)
