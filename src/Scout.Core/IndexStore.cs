@@ -542,7 +542,7 @@ public sealed partial class IndexStore
                             }
                             else
                             {
-                                if(!Directory.Exists(root)||!ConfirmedMissing(path))continue;
+                                if(!Directory.Exists(root)||!ConfirmedMissing(path,root))continue;
                                 // Single-path incremental verification (descend=false) does not descend into
                                 // a renamed directory's new path yet; leave non-empty subtrees intact and
                                 // unconfirmed so reconciliation can relocate identities and bodies safely.
@@ -666,23 +666,43 @@ public sealed partial class IndexStore
         c.Parameters.AddWithValue("$range_to", to);
         return Convert.ToInt64(c.ExecuteScalar()) != 0;
     }
-    static bool ConfirmedMissing(string path)
+    /// <summary>True when <paramref name="path"/> provably no longer exists under a present
+    /// <paramref name="root"/>: the nearest existing ancestor inside the root is listed and
+    /// does not contain the next component of the path. A deleted tree (build output, a
+    /// temporary folder) removes the path's own parent too; requiring that parent to exist
+    /// reported every such deletion as unconfirmed, kept the stale rows and retried the
+    /// event through a DirectoryNotFoundException each time. A missing root (a disconnected
+    /// volume) and any unreadable ancestor still prove nothing.</summary>
+    static bool ConfirmedMissing(string path, string root)
     {
         string normalized = CatalogPathRange.Normalize(path);
-        var parent = System.IO.Path.GetDirectoryName(normalized);
-        if (parent is null)
+        string top = CatalogPathRange.Normalize(root);
+        if (!Inside(normalized, top) || normalized.Equals(top, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
-        try
+        string child = normalized;
+        for (var parent = System.IO.Path.GetDirectoryName(child); parent is not null; child = parent, parent = System.IO.Path.GetDirectoryName(child))
         {
-            return !Directory.GetFileSystemEntries(parent)
-                .Any(p => CatalogPathRange.Normalize(p).Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            if (!Inside(parent, top))
+            {
+                return false;
+            }
+            try
+            {
+                return !Directory.EnumerateFileSystemEntries(parent)
+                    .Any(p => CatalogPathRange.Normalize(p).Equals(child, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (DirectoryNotFoundException) when (!parent.Equals(top, StringComparison.OrdinalIgnoreCase))
+            {
+                // The whole branch is gone; its nearest existing ancestor decides.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        return false;
     }
     public Task IndexMetadataAsync(IEnumerable<string> selectedRoots,IProgress<IndexProgress>? progress,CancellationToken token)
         =>Task.Run(()=>

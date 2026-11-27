@@ -174,7 +174,7 @@ public sealed partial class IndexStore
                                 hiddenCommand.Parameters.AddWithValue("$p", path);
                                 confirmed = hiddenCommand.ExecuteScalar() is null;
                             }
-                            else if (!Directory.Exists(path) && Directory.Exists(root) && ConfirmedMissing(path))
+                            else if (!Directory.Exists(path) && Directory.Exists(root) && ConfirmedMissing(path, root))
                             {
                                 var (from, to) = CatalogPathRange.Bounds(path);
                                 missPath.Value = path;
