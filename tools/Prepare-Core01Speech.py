@@ -1,8 +1,9 @@
 import urllib.request,pathlib,hashlib,zipfile,json
 r=pathlib.Path(__file__).resolve().parent.parent; out=r/'.evaluation/speech';out.mkdir(parents=True,exist_ok=True)
-items=[('whisper-b5454.zip','https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip','6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb'),('ggml-base.bin','https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-base.bin','60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe')]
+items=[('whisper-b5454-vulkan-x64.zip',None,'e9cafd1c89c998301fe0ce1d3a335c043cf3585de9215db4732fc141a09198ee'),('ggml-base.bin','https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-base.bin','60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe')]
 for name,url,sha in items:
  target=out/name
+ if not target.exists() and url is None:raise FileNotFoundError(name+' is built, not downloaded: run tools/Build-WhisperVulkan.ps1 -Output '+str(out))
  if not target.exists():
   print('DOWNLOAD',name,flush=True); temp=target.with_suffix('.partial')
   with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Scout-development'}),timeout=60) as response,temp.open('wb') as f:

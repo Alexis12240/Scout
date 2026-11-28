@@ -38,10 +38,10 @@
       "Build": "Gyan.FFmpeg 9.0.1 full build", "License": "GPL-3.0"
     },
     "whisper": {
-      "File": "whisper-b5454.zip",
-      "Url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip",
-      "Sha256": "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb",
-      "Build": "whisper.cpp b5454", "License": "MIT"
+      "File": "whisper-b5454-vulkan-x64.zip",
+      "Url": "https://github.com/ggml-org/whisper.cpp/tree/d1be6fde11ac6e0407606b4e42fe72d34add8037 (built by tools/Build-WhisperVulkan.ps1)",
+      "Sha256": "e9cafd1c89c998301fe0ce1d3a335c043cf3585de9215db4732fc141a09198ee",
+      "Build": "whisper.cpp b5454 Vulkan x64 (Vulkan SDK 1.4.363.1, reproducible)", "License": "MIT"
     },
     "speech_model": {
       "File": "ggml-base.bin",

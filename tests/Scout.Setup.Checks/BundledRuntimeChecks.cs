@@ -46,7 +46,7 @@ static class BundledRuntimeChecks
             new PackageFile("runtime/archives/poppler-26.09.0-0.zip", 1024, "7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0"),
             new PackageFile("runtime/ffmpeg/ffmpeg.exe", 1024, "57c56e369d5b4873b4d93fc1a1d833cb7cd8bc9325c14b05c34ce60b22842d8a"),
             new PackageFile("runtime/ffmpeg/ffprobe.exe", 1024, "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208"),
-            new PackageFile("runtime/archives/whisper-b5454.zip", 1024, "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb")
+            new PackageFile("runtime/archives/whisper-b5454-vulkan-x64.zip", 1024, "e9cafd1c89c998301fe0ce1d3a335c043cf3585de9215db4732fc141a09198ee")
         };
 
         check(
