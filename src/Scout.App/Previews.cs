@@ -54,6 +54,8 @@ public partial class MainWindow
             || ext.Equals(".ico", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".docx", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".odt", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".m4v", StringComparison.OrdinalIgnoreCase)
             || PreviewableTextExtensions.Contains(ext);
     }
@@ -211,9 +213,20 @@ public partial class MainWindow
         PreviewHost.Visibility = Visibility.Visible;
 
         var panel = new StackPanel { Margin = new Thickness(16, 16, 12, 12) };
-        bool isPdf = Path.GetExtension(item.Hit.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+        string ext = Path.GetExtension(item.Hit.Path).ToLowerInvariant();
+        bool isPdf = ext == ".pdf";
+        bool isWord = ext is ".docx" or ".odt";
+        bool isPptx = ext == ".pptx";
+        bool isXlsx = ext == ".xlsx";
+        var syntaxLang = CodeSyntaxHighlighter.DetectLanguage(item.Hit.Path);
+        bool isCode = SearchQuery.IsCode(item.Hit.Path) || syntaxLang != SyntaxLanguage.Plain;
         bool isVideo = IsVideoExtension(item.Hit.Path);
+
         int? knownPdfPage = isPdf ? item.Hit.Media?.Page ?? evidence?.Units.FirstOrDefault(u => u.Page.HasValue)?.Page : null;
+        int? matchedSlide = isPptx ? PreviewView.ParseSlideNumberHint(item.Hit.Preview) ?? evidence?.Units.FirstOrDefault(u => u.Kind == "pptx_slide" && u.Page.HasValue)?.Page : null;
+        string? matchedSheet = isXlsx ? PreviewView.ParseSheetNameHint(item.Hit.Preview) : null;
+        int? matchedSheetRow = null;
+        string? matchedWordSection = null;
         double? matchedMediaSecond = item.Hit.Media?.StartSeconds ?? evidence?.Media.FirstOrDefault(m => m.StartSeconds.HasValue)?.StartSeconds;
         double? videoThumbnailSecond = isVideo ? matchedMediaSecond ?? 1.0 : null;
         int? codeLine = item.Hit.Code?.StartLine;
@@ -279,14 +292,16 @@ public partial class MainWindow
         }
 
         var pillsPanel = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        void RefreshPills(int? pdfPage, int? resolvedCodeLine)
+        void RefreshPills(int? pdfPage, int? resolvedCodeLine, int? slideNum, string? sheetName, int? sheetRow, string? wordSection)
         {
             pillsPanel.Children.Clear();
-            foreach (var (label, primary) in BuildMatchReasonPills(item, evidence, parsedQuery, isPdf, pdfPage, isVideo, matchedMediaSecond, resolvedCodeLine))
+            foreach (var (label, primary) in BuildMatchReasonPills(
+                item, parsedQuery, isPdf, pdfPage, isVideo, matchedMediaSecond,
+                isCode, resolvedCodeLine, isPptx, slideNum, isXlsx, sheetName, sheetRow, isWord, wordSection))
                 pillsPanel.Children.Add(CreateReasonPill(label, primary));
             pillsPanel.Visibility = pillsPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        RefreshPills(knownPdfPage, codeLine);
+        RefreshPills(knownPdfPage, codeLine, matchedSlide, matchedSheet, matchedSheetRow, matchedWordSection);
         panel.Children.Add(pillsPanel);
 
         if (evidence is not null && item.Hit.Media is null)
@@ -306,7 +321,11 @@ public partial class MainWindow
                 panel.Children.Add(new TextBlock { Text = coverage, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 6, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
         }
 
-        panel.Children.Add(BuildHighlightedExcerptBlock(item.Hit, parsedQuery));
+        var excerptHost = new Border { Margin = new Thickness(0, 10, 0, 0) };
+        excerptHost.Child = isCode && !string.IsNullOrWhiteSpace(item.Hit.Preview) && syntaxLang != SyntaxLanguage.Plain
+            ? BuildInitialSyntaxExcerptCard(item.Hit, parsedQuery, syntaxLang)
+            : BuildHighlightedExcerptBlock(item.Hit, parsedQuery);
+        panel.Children.Add(excerptHost);
 
         bool canPreview = OpensInPreview(item.Hit);
         var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
@@ -368,27 +387,72 @@ public partial class MainWindow
         panel.Children.Add(buttons);
         PreviewHost.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
 
-        if (codeLine is null && SearchQuery.IsCode(item.Hit.Path) && facts.Exists && facts.Length is > 0 and <= 512L * 1024 && !string.IsNullOrWhiteSpace(item.Hit.Preview))
+        // Asynchronous structured / syntax-colored mini-card enrichment
+        if (isCode && facts.Exists && facts.Length is > 0 and <= 512L * 1024)
         {
             try
             {
-                var locatedCode = await Task.Run(() =>
-                {
-                    using var stream = new FileStream(item.Hit.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    using var reader = new StreamReader(stream);
-                    var buffer = new char[120_000];
-                    int read = reader.ReadBlock(buffer, 0, buffer.Length);
-                    return CodeEvidence.Locate(item.Hit.Path, new string(buffer, 0, read), item.Hit.Preview);
-                }, token);
+                var snippetInfo = await Task.Run(() => LocateCodeSnippetWindow(item.Hit, parsedQuery, syntaxLang, codeLine, token), token);
                 if (token.IsCancellationRequested || !ReferenceEquals(Results.SelectedItem, item)) return;
-                if (locatedCode is not null)
+                if (snippetInfo is not null)
                 {
-                    codeLine = locatedCode.StartLine;
-                    RefreshPills(knownPdfPage, codeLine);
+                    codeLine = snippetInfo.PrimaryLine;
+                    RefreshPills(knownPdfPage, codeLine, matchedSlide, matchedSheet, matchedSheetRow, matchedWordSection);
+                    excerptHost.Child = BuildCodeLinesCard(snippetInfo.Lines, snippetInfo.PrimaryLine, PreviewView.ExtractMatchTerms(item.Hit, parsedQuery));
                 }
             }
             catch (OperationCanceledException) { return; }
-            catch { /* Optional line number lookup must not block the card. */ }
+            catch { /* Optional syntax snippet lookup must not block the card. */ }
+        }
+        else if (isWord && facts.Exists && facts.Length is > 0 and <= 32L * 1024 * 1024)
+        {
+            try
+            {
+                var wordData = await Task.Run(() => ExtractWordMiniSnippet(item.Hit, parsedQuery, token), token);
+                if (token.IsCancellationRequested || !ReferenceEquals(Results.SelectedItem, item)) return;
+                if (wordData is not null)
+                {
+                    matchedWordSection = wordData.SectionHeading;
+                    RefreshPills(knownPdfPage, codeLine, matchedSlide, matchedSheet, matchedSheetRow, matchedWordSection);
+                    if (wordData.MatchedBlock is not null)
+                        excerptHost.Child = BuildWordMiniCard(wordData.MatchedBlock, wordData.SectionHeading, PreviewView.ExtractMatchTerms(item.Hit, parsedQuery));
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch { /* Optional Word snippet must not block the card. */ }
+        }
+        else if (isPptx && facts.Exists && facts.Length is > 0 and <= 32L * 1024 * 1024)
+        {
+            try
+            {
+                var pptxData = await Task.Run(() => ExtractSlideMiniSnippet(item.Hit, parsedQuery, matchedSlide, token), token);
+                if (token.IsCancellationRequested || !ReferenceEquals(Results.SelectedItem, item)) return;
+                if (pptxData is not null)
+                {
+                    matchedSlide = pptxData.Slide.Number;
+                    RefreshPills(knownPdfPage, codeLine, matchedSlide, matchedSheet, matchedSheetRow, matchedWordSection);
+                    excerptHost.Child = BuildSlideMiniCard(pptxData.Slide, PreviewView.ExtractMatchTerms(item.Hit, parsedQuery));
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch { /* Optional PowerPoint snippet must not block the card. */ }
+        }
+        else if (isXlsx && facts.Exists && facts.Length is > 0 and <= 32L * 1024 * 1024)
+        {
+            try
+            {
+                var xlsxData = await Task.Run(() => ExtractExcelMiniSnippet(item.Hit, parsedQuery, matchedSheet, token), token);
+                if (token.IsCancellationRequested || !ReferenceEquals(Results.SelectedItem, item)) return;
+                if (xlsxData is not null)
+                {
+                    matchedSheet = xlsxData.SheetName;
+                    matchedSheetRow = xlsxData.RowNumber;
+                    RefreshPills(knownPdfPage, codeLine, matchedSlide, matchedSheet, matchedSheetRow, matchedWordSection);
+                    excerptHost.Child = BuildExcelMiniCard(xlsxData, PreviewView.ExtractMatchTerms(item.Hit, parsedQuery));
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch { /* Optional Excel snippet must not block the card. */ }
         }
 
         PdfEvidencePage? pdfEvidence = null;
@@ -422,7 +486,7 @@ public partial class MainWindow
         {
             thumbCaption.Text = targetPdfPage > 1 ? UiText.Get(UiStrings.ThumbnailMatchedPage, targetPdfPage) : UiText.Get(UiStrings.ThumbnailFirstPage);
             if (pdfEvidence is { Page: > 0 } && pdfEvidence.Page != knownPdfPage)
-                RefreshPills(pdfEvidence.Page, codeLine);
+                RefreshPills(pdfEvidence.Page, codeLine, matchedSlide, matchedSheet, matchedSheetRow, matchedWordSection);
         }
 
         try
@@ -441,6 +505,355 @@ public partial class MainWindow
         catch (OperationCanceledException) { }
         catch { /* The result card remains useful if its thumbnail cannot load. */ }
     }
+
+    sealed record MiniCodeLine(int LineNumber, string Text, IReadOnlyList<SyntaxSpan> Spans);
+    sealed record MiniCodeWindow(int PrimaryLine, IReadOnlyList<MiniCodeLine> Lines);
+
+    static MiniCodeWindow? LocateCodeSnippetWindow(Hit hit, string parsedQuery, SyntaxLanguage language, int? knownLine, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string body;
+        using (var stream = new FileStream(hit.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream))
+        {
+            var buffer = new char[120_000];
+            int read = reader.ReadBlock(buffer, 0, buffer.Length);
+            body = new string(buffer, 0, read);
+        }
+        if (string.IsNullOrEmpty(body)) return null;
+
+        string normalized = body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        string[] lines = normalized.Split('\n');
+        if (lines.Length == 0) return null;
+
+        int? line = knownLine;
+        if (line is null && SearchQuery.IsCode(hit.Path) && !string.IsNullOrWhiteSpace(hit.Preview))
+        {
+            line = CodeEvidence.Locate(hit.Path, normalized, hit.Preview)?.StartLine;
+        }
+        if (line is null && !string.IsNullOrWhiteSpace(hit.Preview))
+        {
+            string cleaned = hit.Preview.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
+            foreach (var fragment in cleaned.Split(['…'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string trimmed = fragment.Trim('.', ' ');
+                if (trimmed.Length < 4) continue;
+                line = PreviewView.FindFragmentLine(lines, trimmed);
+                if (line.HasValue) break;
+            }
+        }
+        var terms = PreviewView.ExtractMatchTerms(hit, parsedQuery);
+        if (line is null && terms.Count > 0)
+        {
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (PreviewView.ContainsAnyTerm(lines[i], terms)) { line = i + 1; break; }
+            }
+        }
+        if (line is null) return null;
+
+        int anchor = Math.Clamp(line.Value, 1, lines.Length);
+        int start = Math.Max(1, anchor - 1);
+        int end = Math.Min(lines.Length, anchor + 3);
+        var state = SyntaxLineState.Normal;
+        var scratch = new List<SyntaxSpan>(16);
+        if (language != SyntaxLanguage.Plain)
+        {
+            for (int pre = 1; pre < start; pre++)
+                state = CodeSyntaxHighlighter.TokenizeLine(lines[pre - 1].AsSpan(), language, state, scratch);
+        }
+        var result = new List<MiniCodeLine>(end - start + 1);
+        for (int n = start; n <= end; n++)
+        {
+            string raw = lines[n - 1];
+            string display = raw.Length > 180 ? raw[..179] + "…" : raw;
+            IReadOnlyList<SyntaxSpan> spans = language != SyntaxLanguage.Plain && raw.Length <= 4000
+                ? CodeSyntaxHighlighter.TokenizeLine(display, language, ref state)
+                : [];
+            result.Add(new(n, display, spans));
+        }
+        return new(anchor, result);
+    }
+
+    static Border BuildInitialSyntaxExcerptCard(Hit hit, string parsedQuery, SyntaxLanguage language)
+    {
+        string cleaned = CleanPreviewExcerpt(ResultText.Preview(hit), 320);
+        var terms = PreviewView.ExtractMatchTerms(hit, parsedQuery);
+        var state = SyntaxLineState.Normal;
+        var spans = CodeSyntaxHighlighter.TokenizeLine(cleaned, language, ref state);
+        var (inactive, _, _) = PreviewView.CreateHighlightBrushes();
+
+        var tb = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11.5,
+            LineHeight = 17
+        }.UseTheme(TextBlock.ForegroundProperty, "Ink");
+        PreviewView.AppendSyntaxHighlightedRuns(tb.Inlines, cleaned, spans, PreviewView.FindTermSpans(cleaned, terms), inactive, null);
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 7, 10, 7),
+            Child = tb
+        }.UseTheme(Border.BackgroundProperty, "PreviewCanvasBrush")
+         .UseTheme(Border.BorderBrushProperty, "BorderBrush");
+    }
+
+    static Border BuildCodeLinesCard(IReadOnlyList<MiniCodeLine> lines, int primaryLine, List<string> terms)
+    {
+        var (inactive, _, lineWash) = PreviewView.CreateHighlightBrushes();
+        var stack = new StackPanel();
+        var mono = new FontFamily("Consolas");
+        int padWidth = lines.Max(l => l.LineNumber).ToString(CultureInfo.InvariantCulture).Length;
+
+        foreach (var line in lines)
+        {
+            var tb = new TextBlock
+            {
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                FontFamily = mono,
+                FontSize = 11.5,
+                LineHeight = 17,
+                Padding = new Thickness(4, 1, 4, 1)
+            }.UseTheme(TextBlock.ForegroundProperty, "Ink");
+            if (line.LineNumber == primaryLine) tb.Background = lineWash;
+
+            var gutter = new Run(line.LineNumber.ToString(CultureInfo.InvariantCulture).PadLeft(padWidth) + " │ ") { FontFamily = mono };
+            gutter.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            tb.Inlines.Add(gutter);
+
+            PreviewView.AppendSyntaxHighlightedRuns(tb.Inlines, line.Text, line.Spans, PreviewView.FindTermSpans(line.Text, terms), inactive, null);
+            stack.Children.Add(tb);
+        }
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(6, 5, 6, 5),
+            ClipToBounds = true,
+            Child = stack
+        }.UseTheme(Border.BackgroundProperty, "PreviewCanvasBrush")
+         .UseTheme(Border.BorderBrushProperty, "BorderBrush");
+    }
+
+    sealed record WordMiniData(string? SectionHeading, WordBlock? MatchedBlock);
+
+    static WordMiniData? ExtractWordMiniSnippet(Hit hit, string parsedQuery, CancellationToken token)
+    {
+        var model = WordDocumentModel.Parse(hit.Path, maxBlocks: 250, maxChars: 60_000, token: token);
+        if (model.Blocks.Count == 0) return null;
+
+        string target = !string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : parsedQuery;
+        string? section = model.FindMatchingSection(target) ?? (!string.IsNullOrWhiteSpace(parsedQuery) ? model.FindMatchingSection(parsedQuery) : null);
+        var terms = PreviewView.ExtractMatchTerms(hit, parsedQuery);
+
+        WordBlock? matchedBlock = null;
+        if (terms.Count > 0)
+        {
+            foreach (var block in model.Blocks)
+            {
+                if (PreviewView.ContainsAnyTerm(block.GetPlainText(), terms))
+                {
+                    matchedBlock = block;
+                    break;
+                }
+            }
+        }
+        matchedBlock ??= model.Blocks.FirstOrDefault(b => b is not WordBlock.Heading) ?? model.Blocks[0];
+        return new(section, matchedBlock);
+    }
+
+    static Border BuildWordMiniCard(WordBlock block, string? sectionHeading, List<string> terms)
+    {
+        var (inactive, _, _) = PreviewView.CreateHighlightBrushes();
+        var stack = new StackPanel();
+        if (!string.IsNullOrWhiteSpace(sectionHeading))
+        {
+            var sec = new TextBlock
+            {
+                Text = PreviewView.TruncateLabel(sectionHeading, 52),
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 4),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            }.UseTheme(TextBlock.ForegroundProperty, "Accent");
+            stack.Children.Add(sec);
+        }
+
+        var tb = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            LineHeight = 18,
+            MaxHeight = 94,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        }.UseTheme(TextBlock.ForegroundProperty, "Ink");
+
+        IReadOnlyList<RichRun> runs = block switch
+        {
+            WordBlock.Heading h => h.Runs,
+            WordBlock.Paragraph p => p.Runs,
+            WordBlock.ListItem l => new RichRun[] { new(l.Numbered ? "1. " : "• ", Bold: true) }.Concat(l.Runs).ToArray(),
+            WordBlock.Table t => BuildTablePreviewRuns(t, terms),
+            _ => []
+        };
+        PreviewView.AppendRichRuns(tb.Inlines, runs, terms, inactive, null, new FontFamily("Consolas"));
+        stack.Children.Add(tb);
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 7, 10, 7),
+            Child = stack
+        }.UseTheme(Border.BackgroundProperty, "RaisedBrush")
+         .UseTheme(Border.BorderBrushProperty, "BorderBrush");
+    }
+
+    static IReadOnlyList<RichRun> BuildTablePreviewRuns(WordBlock.Table table, List<string> terms)
+    {
+        if (table.Rows.Count == 0) return [];
+        var matchingRow = table.Rows.FirstOrDefault(r => r.Any(c => PreviewView.ContainsAnyTerm(WordDocumentModel.JoinRuns(c), terms)))
+            ?? table.Rows[0];
+        var result = new List<RichRun>();
+        for (int i = 0; i < Math.Min(matchingRow.Count, 5); i++)
+        {
+            if (i > 0) result.Add(new("  |  "));
+            result.AddRange(matchingRow[i]);
+        }
+        return result;
+    }
+
+    sealed record SlideMiniData(SlideModel Slide);
+
+    static SlideMiniData? ExtractSlideMiniSnippet(Hit hit, string parsedQuery, int? knownSlide, CancellationToken token)
+    {
+        var model = PresentationModel.Parse(hit.Path, maxSlides: 80, maxChars: 60_000, token: token);
+        if (model.Slides.Count == 0) return null;
+
+        SlideModel? slide = knownSlide is int n ? model.Slides.FirstOrDefault(s => s.Number == n) : null;
+        slide ??= model.FindMatchingSlide(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : parsedQuery);
+        if (slide is null && !string.IsNullOrWhiteSpace(parsedQuery))
+            slide = model.FindMatchingSlide(parsedQuery);
+        slide ??= model.Slides[0];
+        return new(slide);
+    }
+
+    static Border BuildSlideMiniCard(SlideModel slide, List<string> terms)
+    {
+        var (inactive, _, _) = PreviewView.CreateHighlightBrushes();
+        var uiFont = Application.Current.TryFindResource("UiFont") as FontFamily ?? new FontFamily("Segoe UI");
+        var stack = new StackPanel();
+
+        if (!string.IsNullOrWhiteSpace(slide.Title))
+        {
+            var title = BuildInlineHighlightedBlock(PreviewView.TruncateLabel(slide.Title, 80), terms, 12.5, FontWeights.SemiBold, uiFont, inactive);
+            title.Margin = new Thickness(0, 0, 0, 4);
+            stack.Children.Add(title);
+        }
+
+        string? bodyText = slide.Bullets.FirstOrDefault(b => PreviewView.ContainsAnyTerm(b, terms))
+            ?? (PreviewView.ContainsAnyTerm(slide.Notes, terms) ? slide.Notes : null)
+            ?? slide.Tables.SelectMany(r => r).FirstOrDefault(c => PreviewView.ContainsAnyTerm(c, terms))
+            ?? slide.Bullets.FirstOrDefault()
+            ?? (!string.IsNullOrWhiteSpace(slide.Notes) ? slide.Notes : null);
+
+        if (!string.IsNullOrWhiteSpace(bodyText))
+        {
+            string line = (slide.Bullets.Contains(bodyText) ? "• " : "") + PreviewView.TruncateLabel(bodyText, 240);
+            stack.Children.Add(BuildInlineHighlightedBlock(line, terms, 11.5, FontWeights.Normal, uiFont, inactive));
+        }
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 7, 10, 7),
+            Child = stack
+        }.UseTheme(Border.BackgroundProperty, "RaisedBrush")
+         .UseTheme(Border.BorderBrushProperty, "BorderBrush");
+    }
+
+    sealed record ExcelMiniData(string SheetName, int RowNumber, IReadOnlyList<string> Headers, IReadOnlyList<string> RowCells);
+
+    static ExcelMiniData? ExtractExcelMiniSnippet(Hit hit, string parsedQuery, string? knownSheet, CancellationToken token)
+    {
+        var model = WorkbookModel.Parse(hit.Path, maxSheets: 25, maxRowsPerSheet: 200, maxColsPerRow: 24, maxChars: 60_000, token: token);
+        if (model.Sheets.Count == 0) return null;
+
+        var match = model.FindMatchingRow(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : parsedQuery)
+            ?? (!string.IsNullOrWhiteSpace(parsedQuery) ? model.FindMatchingRow(parsedQuery) : null);
+        if (match is { } found)
+        {
+            var headers = found.Sheet.Rows.Count > 0 ? found.Sheet.Rows[0] : [];
+            return new(found.Sheet.Name, found.RowIndex, headers, found.Sheet.Rows[found.RowIndex - 1]);
+        }
+
+        var fallbackSheet = (knownSheet is not null
+            ? model.Sheets.FirstOrDefault(s => string.Equals(s.Name, knownSheet, StringComparison.OrdinalIgnoreCase))
+            : null) ?? model.Sheets[0];
+        if (fallbackSheet.Rows.Count == 0) return new(fallbackSheet.Name, 1, [], []);
+        return new(fallbackSheet.Name, 1, fallbackSheet.Rows[0], fallbackSheet.Rows[0]);
+    }
+
+    static Border BuildExcelMiniCard(ExcelMiniData data, List<string> terms)
+    {
+        var (inactive, _, _) = PreviewView.CreateHighlightBrushes();
+        var uiFont = Application.Current.TryFindResource("UiFont") as FontFamily ?? new FontFamily("Segoe UI");
+        var stack = new StackPanel();
+
+        var header = new TextBlock
+        {
+            Text = UiText.Get(UiStrings.PillReasonSheetRow, data.SheetName, data.RowNumber),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 5)
+        }.UseTheme(TextBlock.ForegroundProperty, "Accent");
+        stack.Children.Add(header);
+
+        if (data.RowCells.Count > 0)
+        {
+            var cellsWrap = new WrapPanel();
+            int shown = 0;
+            for (int c = 0; c < data.RowCells.Count && shown < 6; c++)
+            {
+                string val = data.RowCells[c];
+                if (string.IsNullOrWhiteSpace(val)) continue;
+                shown++;
+                string colHeader = data.RowNumber > 1 && c < data.Headers.Count && !string.IsNullOrWhiteSpace(data.Headers[c])
+                    ? PreviewView.TruncateLabel(data.Headers[c], 18) + ": "
+                    : "";
+                var chip = new Border
+                {
+                    CornerRadius = new CornerRadius(4),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(6, 2, 6, 2),
+                    Margin = new Thickness(0, 0, 5, 4),
+                    Child = BuildInlineHighlightedBlock(colHeader + PreviewView.TruncateLabel(val, 42), terms, 11.5, FontWeights.Normal, uiFont, inactive)
+                }.UseTheme(Border.BackgroundProperty, "SurfaceBrush")
+                 .UseTheme(Border.BorderBrushProperty, "BorderBrush");
+                cellsWrap.Children.Add(chip);
+            }
+            stack.Children.Add(cellsWrap);
+        }
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 7, 10, 7),
+            Child = stack
+        }.UseTheme(Border.BackgroundProperty, "RaisedBrush")
+         .UseTheme(Border.BorderBrushProperty, "BorderBrush");
+    }
+
+    static TextBlock BuildInlineHighlightedBlock(string text, IReadOnlyList<string> terms, double fontSize, FontWeight weight, FontFamily font, Brush inactiveMatchBrush) =>
+        PreviewView.BuildHighlightedTextBlock(text, terms, fontSize, weight, font, inactiveMatchBrush);
 
     static void ApplyPdfThumbnailWithHighlights(Border thumbFrame, Image image, PdfEvidencePage pdfEvidence)
     {
@@ -518,13 +931,20 @@ public partial class MainWindow
 
     static List<(string Label, bool Primary)> BuildMatchReasonPills(
         ResultItem item,
-        IndexedContentEvidence? evidence,
         string parsedQuery,
         bool isPdf,
         int? matchedPdfPage,
         bool isVideo,
         double? mediaSecond,
-        int? codeLine)
+        bool isCode,
+        int? codeLine,
+        bool isPptx,
+        int? slideNumber,
+        bool isXlsx,
+        string? sheetName,
+        int? sheetRow,
+        bool isWord,
+        string? wordSection)
     {
         var pills = new List<(string Label, bool Primary)>(4);
 
@@ -547,7 +967,23 @@ public partial class MainWindow
         {
             pills.Add((UiText.Get(UiStrings.PillReasonPdfPage, page), false));
         }
-        if (SearchQuery.IsCode(item.Hit.Path))
+        if (isPptx && slideNumber is int slide && slide > 0)
+        {
+            pills.Add((UiText.Get(UiStrings.PillReasonSlide, slide), false));
+        }
+        if (isXlsx && !string.IsNullOrWhiteSpace(sheetName))
+        {
+            pills.Add((sheetRow is int row && row > 0
+                ? UiText.Get(UiStrings.PillReasonSheetRow, sheetName, row)
+                : UiText.Get(UiStrings.PillReasonSheet, sheetName), false));
+        }
+        if (isWord)
+        {
+            pills.Add((!string.IsNullOrWhiteSpace(wordSection)
+                ? UiText.Get(UiStrings.PillReasonSection, PreviewView.TruncateLabel(wordSection, 32))
+                : UiText.Get(UiStrings.PillReasonWordDoc), false));
+        }
+        if (isCode)
         {
             pills.Add((codeLine is int ln ? UiText.Get(UiStrings.PillReasonCodeLine, ln) : UiText.Get(UiStrings.PillReasonCode), false));
         }
@@ -605,8 +1041,7 @@ public partial class MainWindow
         {
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
-            LineHeight = 18,
-            Margin = new Thickness(0, 10, 0, 0)
+            LineHeight = 18
         }.UseTheme(TextBlock.ForegroundProperty, "Ink");
 
         string raw = ResultText.Preview(hit);
@@ -661,7 +1096,7 @@ public partial class MainWindow
 
     static string CleanPreviewExcerpt(string text, int maxChars)
     {
-        string cleaned = Regex.Replace(text, @"\[(?:Página|Page)\s+\d+\]", " ", RegexOptions.IgnoreCase);
+        string cleaned = Regex.Replace(text, @"\[(?:Página|Page|Diapositiva|Slide)\s+\d+\]|\[(?:Hoja|Sheet):\s*[^\[\]\r\n]+\]", " ", RegexOptions.IgnoreCase);
         cleaned = cleaned.Replace("[...]", "…", StringComparison.Ordinal).Replace("[…]", "…", StringComparison.Ordinal);
         cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim();
         if (cleaned.Length <= maxChars) return cleaned;

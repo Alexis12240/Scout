@@ -1580,4 +1580,18 @@ public static partial class UiStrings
     public static readonly UiString ModelsReprocessClearedDisabled=S("Models.ReprocessClearedDisabled","Vectores semánticos borrados. Activa la búsqueda por significado en Preferencias para volver a generarlos.","Semantic vectors cleared. Enable meaning search in Preferences to rebuild them.");
     public static readonly UiString ModelsReprocessFailed=S("Models.ReprocessFailed","No se pudo reiniciar el índice semántico: {0}","Could not reset the semantic index: {0}");
     public static readonly UiString MediaProjectorIncompatibleModel=S("Media.ProjectorIncompatibleModel","El modelo semántico GGUF activo es de solo texto; el índice visual/audio nativo requiere EmbeddingGemma 2.","The active GGUF semantic model is text-only; native visual/audio indexing requires EmbeddingGemma 2.");
+    public static readonly UiString PillReasonSlide=S("Preview.PillSlide","Diapositiva {0}","Slide {0}");
+    public static readonly UiString PillReasonSheet=S("Preview.PillSheet","Hoja {0}","Sheet {0}");
+    public static readonly UiString PillReasonSheetRow=S("Preview.PillSheetRow","Hoja {0} · fila {1}","Sheet {0} · row {1}");
+    public static readonly UiString PillReasonSection=S("Preview.PillSection","Sección: {0}","Section: {0}");
+    public static readonly UiString PillReasonWordDoc=S("Preview.PillWordDoc","Documento Word","Word document");
+    public static readonly UiString PreviewWordHeadingCount=S("Preview.WordHeadingCount","{0} secciones","{0} sections");
+    public static readonly UiString PreviewSlideCount=S("Preview.SlideCount","{0} diapositivas","{0} slides");
+    public static readonly UiString PreviewSlideHeader=S("Preview.SlideHeader","Diapositiva {0}","Slide {0}");
+    public static readonly UiString PreviewSlideSpeakerNotes=S("Preview.SlideSpeakerNotes","Notas del orador","Speaker notes");
+    public static readonly UiString PreviewSheetCount=S("Preview.SheetCount","{0} hojas","{0} sheets");
+    public static readonly UiString PreviewSheetRowLabel=S("Preview.SheetRowLabel","Fila {0}","Row {0}");
+    public static readonly UiString PreviewSheetEmpty=S("Preview.SheetEmpty","Hoja sin celdas con datos.","Sheet has no data cells.");
+    public static readonly UiString PreviewPreviousSlide=S("Preview.PreviousSlide","Anterior","Previous");
+    public static readonly UiString PreviewNextSlide=S("Preview.NextSlide","Siguiente","Next");
 }

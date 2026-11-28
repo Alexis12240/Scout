@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1574 (`es-MX` / `en-US`)  
-- `Scout.App`: 1126 claves
+**Total de claves sincronizadas:** 1588 (`es-MX` / `en-US`)  
+- `Scout.App`: 1140 claves
 - `Scout.Core`: 323 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -1629,4 +1629,18 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.ReprocessClearedDisabled` | `Scout.App` | `ModelsReprocessClearedDisabled` | Vectores semánticos borrados. Activa la búsqueda por significado en Preferencias para volver a generarlos. | Semantic vectors cleared. Enable meaning search in Preferences to rebuild them. |
 | `Models.ReprocessFailed` | `Scout.App` | `ModelsReprocessFailed` | No se pudo reiniciar el índice semántico: {0} | Could not reset the semantic index: {0} |
 | `Media.ProjectorIncompatibleModel` | `Scout.Core` | `MediaProjectorIncompatibleModel` | El modelo semántico GGUF activo es de solo texto; el índice visual/audio nativo requiere EmbeddingGemma 2. | The active GGUF semantic model is text-only; native visual/audio indexing requires EmbeddingGemma 2. |
+| `Preview.PillSlide` | `Scout.App` | `PillReasonSlide` | Diapositiva {0} | Slide {0} |
+| `Preview.PillSheet` | `Scout.App` | `PillReasonSheet` | Hoja {0} | Sheet {0} |
+| `Preview.PillSheetRow` | `Scout.App` | `PillReasonSheetRow` | Hoja {0} · fila {1} | Sheet {0} · row {1} |
+| `Preview.PillSection` | `Scout.App` | `PillReasonSection` | Sección: {0} | Section: {0} |
+| `Preview.PillWordDoc` | `Scout.App` | `PillReasonWordDoc` | Documento Word | Word document |
+| `Preview.WordHeadingCount` | `Scout.App` | `PreviewWordHeadingCount` | {0} secciones | {0} sections |
+| `Preview.SlideCount` | `Scout.App` | `PreviewSlideCount` | {0} diapositivas | {0} slides |
+| `Preview.SlideHeader` | `Scout.App` | `PreviewSlideHeader` | Diapositiva {0} | Slide {0} |
+| `Preview.SlideSpeakerNotes` | `Scout.App` | `PreviewSlideSpeakerNotes` | Notas del orador | Speaker notes |
+| `Preview.SheetCount` | `Scout.App` | `PreviewSheetCount` | {0} hojas | {0} sheets |
+| `Preview.SheetRowLabel` | `Scout.App` | `PreviewSheetRowLabel` | Fila {0} | Row {0} |
+| `Preview.SheetEmpty` | `Scout.App` | `PreviewSheetEmpty` | Hoja sin celdas con datos. | Sheet has no data cells. |
+| `Preview.PreviousSlide` | `Scout.App` | `PreviewPreviousSlide` | Anterior | Previous |
+| `Preview.NextSlide` | `Scout.App` | `PreviewNextSlide` | Siguiente | Next |
 <!-- END_TRANSLATION_INDEX -->

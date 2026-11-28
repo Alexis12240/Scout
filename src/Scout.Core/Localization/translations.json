@@ -11022,6 +11022,104 @@
       "scope": "Scout.Core",
       "es-MX": "El modelo semántico GGUF activo es de solo texto; el índice visual/audio nativo requiere EmbeddingGemma 2.",
       "en-US": "The active GGUF semantic model is text-only; native visual/audio indexing requires EmbeddingGemma 2."
+    },
+    {
+      "key": "Preview.PillSlide",
+      "field": "PillReasonSlide",
+      "scope": "Scout.App",
+      "es-MX": "Diapositiva {0}",
+      "en-US": "Slide {0}"
+    },
+    {
+      "key": "Preview.PillSheet",
+      "field": "PillReasonSheet",
+      "scope": "Scout.App",
+      "es-MX": "Hoja {0}",
+      "en-US": "Sheet {0}"
+    },
+    {
+      "key": "Preview.PillSheetRow",
+      "field": "PillReasonSheetRow",
+      "scope": "Scout.App",
+      "es-MX": "Hoja {0} · fila {1}",
+      "en-US": "Sheet {0} · row {1}"
+    },
+    {
+      "key": "Preview.PillSection",
+      "field": "PillReasonSection",
+      "scope": "Scout.App",
+      "es-MX": "Sección: {0}",
+      "en-US": "Section: {0}"
+    },
+    {
+      "key": "Preview.PillWordDoc",
+      "field": "PillReasonWordDoc",
+      "scope": "Scout.App",
+      "es-MX": "Documento Word",
+      "en-US": "Word document"
+    },
+    {
+      "key": "Preview.WordHeadingCount",
+      "field": "PreviewWordHeadingCount",
+      "scope": "Scout.App",
+      "es-MX": "{0} secciones",
+      "en-US": "{0} sections"
+    },
+    {
+      "key": "Preview.SlideCount",
+      "field": "PreviewSlideCount",
+      "scope": "Scout.App",
+      "es-MX": "{0} diapositivas",
+      "en-US": "{0} slides"
+    },
+    {
+      "key": "Preview.SlideHeader",
+      "field": "PreviewSlideHeader",
+      "scope": "Scout.App",
+      "es-MX": "Diapositiva {0}",
+      "en-US": "Slide {0}"
+    },
+    {
+      "key": "Preview.SlideSpeakerNotes",
+      "field": "PreviewSlideSpeakerNotes",
+      "scope": "Scout.App",
+      "es-MX": "Notas del orador",
+      "en-US": "Speaker notes"
+    },
+    {
+      "key": "Preview.SheetCount",
+      "field": "PreviewSheetCount",
+      "scope": "Scout.App",
+      "es-MX": "{0} hojas",
+      "en-US": "{0} sheets"
+    },
+    {
+      "key": "Preview.SheetRowLabel",
+      "field": "PreviewSheetRowLabel",
+      "scope": "Scout.App",
+      "es-MX": "Fila {0}",
+      "en-US": "Row {0}"
+    },
+    {
+      "key": "Preview.SheetEmpty",
+      "field": "PreviewSheetEmpty",
+      "scope": "Scout.App",
+      "es-MX": "Hoja sin celdas con datos.",
+      "en-US": "Sheet has no data cells."
+    },
+    {
+      "key": "Preview.PreviousSlide",
+      "field": "PreviewPreviousSlide",
+      "scope": "Scout.App",
+      "es-MX": "Anterior",
+      "en-US": "Previous"
+    },
+    {
+      "key": "Preview.NextSlide",
+      "field": "PreviewNextSlide",
+      "scope": "Scout.App",
+      "es-MX": "Siguiente",
+      "en-US": "Next"
     }
   ]
 }
