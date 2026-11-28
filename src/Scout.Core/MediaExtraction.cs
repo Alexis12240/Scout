@@ -56,7 +56,7 @@ public sealed class MediaOptions
         if (!applicable) return 0;
         bool ocr=MediaFormats.IsImage(path)||System.IO.Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase);
         // Unrelated channel settings must not invalidate this extraction.
-        string contract=ocr?JsonSerializer.Serialize(new{Schema="ocr-v1",OcrLanguage,MaxPages,MaxPixels,TimeoutSeconds})
+        string contract=ocr?JsonSerializer.Serialize(new{Schema="ocr-v2",OcrLanguage,MaxPages,MaxPixels,TimeoutSeconds})
             :JsonSerializer.Serialize(new{Schema="asr-v2",TimelineManagedAsr,AsrLanguage,MaxSeconds,TimeoutSeconds,AllowExternalProcesses,Ffmpeg,Whisper,WhisperModel});
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(contract));
         return 1000 + (int)(BitConverter.ToUInt32(hash, 0) % 1_000_000_000);

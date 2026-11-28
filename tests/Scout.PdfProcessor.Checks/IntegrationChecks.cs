@@ -37,7 +37,7 @@ static class IntegrationChecks
                 CheckBudget=ct=>{ct.ThrowIfCancellationRequested();return Task.CompletedTask;},
                 EncodeVisual=async(_,ct)=>{entered.TrySetResult();await release.Task.WaitAsync(ct);return new(profile,Vector(),1);},
                 EncodeText=(_,_)=>Task.FromResult(new PdfEncodedVector(textProfile,Vector(),1)),
-                Ocr=(_,_,_,_)=>Task.FromResult(new ContentExtraction("recognized","windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:[new("image_ocr",0,10,Region:new(0,0,10,10,100,100))]))
+                Ocr=(_,_,_,_)=>Task.FromResult(new ContentExtraction("recognized","windows-ocr-v2-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:[new("image_ocr",0,10,Region:new(0,0,10,10,100,100))]))
             },work!.Token);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await catalog.UpdatePathsAsync([path],[folder]).WaitAsync(TimeSpan.FromSeconds(10));

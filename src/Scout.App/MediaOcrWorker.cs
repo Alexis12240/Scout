@@ -264,7 +264,7 @@ public sealed class MediaOcrWorker : IDisposable, IAsyncDisposable
     internal static bool Valid(ContentExtraction value, int version)
     {
         if (value is null || value.BodyVersion != version || value.Text is null || value.Text.Length > ContentReader.MaxTextChars
-            || value.Units is null || value.ExtractorProfile is null || !value.ExtractorProfile.StartsWith("windows-ocr-v1", StringComparison.Ordinal)
+            || value.Units is null || value.ExtractorProfile is null || !value.ExtractorProfile.StartsWith("windows-ocr-v2", StringComparison.Ordinal)
             || !Enum.IsDefined(value.Coverage))
         {
             return false;

@@ -196,7 +196,7 @@ try
     var r1=new MediaRegion(1,1,10,10,100,100);
     var r2=new MediaRegion(50,60,20,20,100,100);
     regioned.NativeText=_=>"";
-    regioned.OnOcr=_=>new(fullOcr,"windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],
+    regioned.OnOcr=_=>new(fullOcr,"windows-ocr-v2-fixture",1,ExtractionCoverage.Complete,"fixture",[],
         Media:[new("image_ocr",10,5,Region:r1),new("image_ocr",1700,5,Region:r2)]);
     await regioned.Run([1]);
     using(var db=new SqliteConnection("Data Source="+regioned.Database))
@@ -363,7 +363,7 @@ static ContentExtraction Ocr(string text,int page)
 {
     var words=new List<MediaEvidence>();int offset=0;
     foreach(string line in text.Split('\n')){if(line.Length>0)words.Add(new("image_ocr",offset,line.Length,Region:new(0,0,10,10,100,100)));offset+=line.Length+1;}
-    return new(text,"windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:words);
+    return new(text,"windows-ocr-v2-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:words);
 }
 
 sealed class Fixture
@@ -385,7 +385,7 @@ sealed class Fixture
         this.jobs=jobs;this.total=total;string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);
         Document=new(Path.Combine(folder,"fixture.pdf"),"fixture",folder,100,1000);Database=Path.Combine(folder,"media.sqlite");
         Sidecar=new(Database);Pages=new(Path.Combine(folder,"pages.sqlite"));processor=new(Sidecar,Pages,jobs,_=>Current);
-        NeedsOcr=_=>ocr;OnOcr=page=>new("recognized","windows-ocr-v1-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:[new("image_ocr",0,10,Region:new(0,0,10,10,100,100))]);
+        NeedsOcr=_=>ocr;OnOcr=page=>new("recognized","windows-ocr-v2-fixture",1,ExtractionCoverage.Complete,"fixture",[],Media:[new("image_ocr",0,10,Region:new(0,0,10,10,100,100))]);
     }
     public async Task<PdfMediaResult> Run(int[] sequence,Action<int,int,int>? started=null,CancellationToken token=default)
     {

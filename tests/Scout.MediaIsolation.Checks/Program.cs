@@ -17,21 +17,21 @@ if (args.Length > 0 && args[0] == "--media-ocr-worker")
     if (request.Path.EndsWith("fail.png"))
     {
         File.WriteAllText(args[2], JsonSerializer.Serialize(new MediaOcrWorker.Response(1, request.Nonce, request.Size, request.Stamp,
-            new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", []))));
+            new("MUST NEVER PUBLISH", "windows-ocr-v2", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", []))));
         return 77;
     }
     if (request.Path.EndsWith("timeout.png")) { Thread.Sleep(10000); return 0; }
     if (request.Path.EndsWith("revision.png"))
     {
         File.WriteAllText(args[2], JsonSerializer.Serialize(new MediaOcrWorker.Response(1, "wrong", request.Size, request.Stamp,
-            new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", []))));
+            new("MUST NEVER PUBLISH", "windows-ocr-v2", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", []))));
         return 0;
     }
     if (request.Path.EndsWith("changed.png"))
     {
         File.AppendAllText(request.Path, "changed");
         File.WriteAllText(args[2], JsonSerializer.Serialize(new MediaOcrWorker.Response(1, request.Nonce, request.Size, request.Stamp,
-            new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", []))));
+            new("MUST NEVER PUBLISH", "windows-ocr-v2", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", []))));
         return 0;
     }
     return MediaOcrWorker.TryRun(args)!.Value;
@@ -62,14 +62,14 @@ if (args.Length > 0 && args[0] == "--media-ocr-worker")
             else if (request.Path.EndsWith("revision.png"))
             {
                 byte[] bad = JsonSerializer.SerializeToUtf8Bytes(new MediaOcrWorker.Response(1, "wrong", request.Size, request.Stamp,
-                    new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", [])));
+                    new("MUST NEVER PUBLISH", "windows-ocr-v2", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", [])));
                 envelope = MediaWorkerFraming.EncodeReplyEnvelope(0, bad);
             }
             else if (request.Path.EndsWith("changed.png"))
             {
                 File.AppendAllText(request.Path, "changed");
                 byte[] edited = JsonSerializer.SerializeToUtf8Bytes(new MediaOcrWorker.Response(1, request.Nonce, request.Size, request.Stamp,
-                    new("MUST NEVER PUBLISH", "windows-ocr-v1", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", [])));
+                    new("MUST NEVER PUBLISH", "windows-ocr-v2", request.Options.Version(request.Path), ExtractionCoverage.Complete, "", [])));
                 envelope = MediaWorkerFraming.EncodeReplyEnvelope(0, edited);
             }
             else

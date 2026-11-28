@@ -45,6 +45,18 @@ catch (InvalidDataException) { rejected = true; }
 Check(rejected, "nonmonotonic timestamps rejected");
 var limited = MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":0,"to":1000},"text":"AB😀C"}]}""", 60, 4);
 Check(limited.Text == "AB\n", "text quota preserves surrogate pairs");
+// OCR language per page: each recognizer's reading is scored against its own language.
+// The English recognizer reading Spanish drops accents and finds no English common words.
+string spanishAsEnglish = "El sistema de deteccion de incendios utiliza sensores que miden la temperatura y el humo en tiempo real para activar la alarma del edificio";
+string spanishAsSpanish = "El sistema de detección de incendios utiliza sensores que miden la temperatura y el humo en tiempo real para activar la alarma del edificio";
+string englishAsEnglish = "The controller uses a fuzzy gain scheduling approach to adjust the gains of the vehicle when the payload changes during the flight";
+string englishAsSpanish = "The controller uses a fuzzy gain scheduling approach to adjust the gains of the vehicle when the payload changes during the flight";
+Check(OcrLanguageChoice.Best([("en-US", spanishAsEnglish), ("es-MX", spanishAsSpanish)]) == 1, "a Spanish page keeps the Spanish recognizer's reading");
+Check(OcrLanguageChoice.Best([("es-MX", englishAsSpanish), ("en-US", englishAsEnglish)]) == 1, "an English page keeps the English recognizer's reading");
+Check(!OcrLanguageChoice.Settled(spanishAsEnglish, "en-US") && OcrLanguageChoice.Settled(spanishAsSpanish, "es-MX") && OcrLanguageChoice.Settled(englishAsEnglish, "en-US"),
+    "a recognizer reading its own language settles the page; one reading another language asks for the others");
+Check(OcrLanguageChoice.Settled("SCOUT 123", "en-US") && OcrLanguageChoice.Best([("en-US", "SCOUT 123"), ("es-MX", "SCOUT 123")]) == 0,
+    "too few words to tell languages apart keep the preferred recognizer");
 var options = new MediaOptions();
 Check(options.Version("image.png") == 0 && !options.AllowExternalProcesses, "capabilities default opt-in");
 options.OcrEnabled = true;

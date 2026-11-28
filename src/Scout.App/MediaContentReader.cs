@@ -36,7 +36,7 @@ public sealed class MediaContentReader
         return Task.Run(() => OcrAsync(path, pdf, token), token).GetAwaiter().GetResult();
     }
 
-    ContentExtraction Empty(string path, string reason) => new("", "windows-ocr-v1", options.Version(path), ExtractionCoverage.Skipped, reason, []);
+    ContentExtraction Empty(string path, string reason) => new("", "windows-ocr-v2", options.Version(path), ExtractionCoverage.Skipped, reason, []);
 
     static OcrEngine? GetEngine(string language)
     {
@@ -52,6 +52,47 @@ public sealed class MediaContentReader
         }
     }
 
+    static volatile string? preferredLanguage;
+    /// <summary>The configured language alone; otherwise every installed recognizer of the
+    /// user's profile languages, the one that last won first so most pages run once.</summary>
+    IReadOnlyList<OcrEngine> Candidates()
+    {
+        if (!string.IsNullOrEmpty(options.OcrLanguage)) return GetEngine(options.OcrLanguage) is { } fixedEngine ? [fixedEngine] : [];
+        var installed = OcrEngine.AvailableRecognizerLanguages.Select(l => l.LanguageTag).ToArray();
+        var engines = new List<OcrEngine>();
+        foreach (string profile in Windows.System.UserProfile.GlobalizationPreferences.Languages)
+        {
+            string? tag = installed.FirstOrDefault(t => t.Equals(profile, StringComparison.OrdinalIgnoreCase))
+                ?? installed.FirstOrDefault(t => t.Split('-')[0].Equals(profile.Split('-')[0], StringComparison.OrdinalIgnoreCase));
+            if (tag is not null && GetEngine(tag) is { } engine && !engines.Contains(engine)) engines.Add(engine);
+        }
+        if (engines.Count == 0 && GetEngine("") is { } fallback) engines.Add(fallback);
+        string? preferred = preferredLanguage;
+        return engines.OrderBy(e => e.RecognizerLanguage.LanguageTag.Equals(preferred, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToArray();
+    }
+
+    /// <summary>Reads with the preferred recognizer; when that reading is not clearly its own
+    /// language, the other candidates read too and the best-scored reading is kept.</summary>
+    static async Task<(OcrResult Result, string Language)> RecognizeAsync(IReadOnlyList<OcrEngine> engines, SoftwareBitmap bitmap, CancellationToken token)
+    {
+        await OcrGate.WaitAsync(token);
+        try
+        {
+            var readings = new List<(OcrResult Result, string Language, string Text)>();
+            foreach (var engine in engines)
+            {
+                var result = await engine.RecognizeAsync(bitmap).AsTask(token);
+                string tag = engine.RecognizerLanguage.LanguageTag, text = string.Join("\n", result.Lines.Select(l => l.Text));
+                readings.Add((result, tag, text));
+                if (readings.Count == 1 && OcrLanguageChoice.Settled(text, tag)) break;
+            }
+            var best = readings[OcrLanguageChoice.Best(readings.Select(r => (r.Language, r.Text)).ToArray())];
+            if (OcrLanguageChoice.Words(best.Text) >= OcrLanguageChoice.MinimumWords) preferredLanguage = best.Language;
+            return (best.Result, best.Language);
+        }
+        finally { OcrGate.Release(); }
+    }
+
     async Task<ContentExtraction> OcrAsync(string path, bool pdf, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -62,8 +103,9 @@ public sealed class MediaContentReader
             var source = new FileInfo(path);
             if (!source.Exists || source.Length > ContentReader.MaxFileBytes) return Empty(path, "file_limit");
             long size = source.Length; var stamp = source.LastWriteTimeUtc;
-            var engine = GetEngine(options.OcrLanguage);
-            if (engine is null) return Empty(path, "ocr_language_not_installed");
+            var engines = Candidates();
+            if (engines.Count == 0) return Empty(path, "ocr_language_not_installed");
+            var languages = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask(ct);
             var output = new StringBuilder(); var units = new List<ExtractionUnit>(); var evidence = new List<MediaEvidence>();
             int total = 1, processed = 0; bool truncated = false;
@@ -87,7 +129,7 @@ public sealed class MediaContentReader
                     var decoder = await BitmapDecoder.CreateAsync(rendered).AsTask(ct);
                     using var bitmap = await DecodeAsync(decoder, ct);
                     int start = output.Length;
-                    truncated |= await AppendOcrAsync(engine, bitmap, (int)i + 1, output, evidence, ct);
+                    truncated |= await AppendOcrAsync(engines, languages, bitmap, (int)i + 1, output, evidence, ct);
                     units.Add(new("ocr_page", start, output.Length - start, (int)i + 1)); processed++;
                     if (truncated || output.Length >= ContentReader.MaxTextChars) { truncated = true; break; }
                 }
@@ -99,14 +141,14 @@ public sealed class MediaContentReader
                 total = checked((int)decoder.FrameCount);
                 // First image/frame only; animated GIF and multipage TIFF explicitly partial.
                 using var bitmap = await DecodeAsync(decoder, ct);
-                truncated = await AppendOcrAsync(engine, bitmap, null, output, evidence, ct);
+                truncated = await AppendOcrAsync(engines, languages, bitmap, null, output, evidence, ct);
                 units.Add(new("image_ocr", 0, output.Length)); processed = 1;
                 truncated |= output.Length >= ContentReader.MaxTextChars;
             }
             source.Refresh();
             if (!source.Exists || source.Length != size || source.LastWriteTimeUtc != stamp) return Empty(path, "source_changed");
             bool partial = truncated || processed < total;
-            return new(output.ToString(), "windows-ocr-v1:" + engine.RecognizerLanguage.LanguageTag, options.Version(path),
+            return new(output.ToString(), "windows-ocr-v2:" + (languages.Count == 0 ? engines[0].RecognizerLanguage.LanguageTag : string.Join("+", languages)), options.Version(path),
                 partial ? ExtractionCoverage.Partial : output.Length == 0 ? ExtractionCoverage.Empty : ExtractionCoverage.Complete,
                 truncated ? "char_limit" : processed < total ? "page_or_frame_limit" : output.Length == 0 ? "no_text" : "",
                 units, total, processed, evidence);
@@ -127,12 +169,10 @@ public sealed class MediaContentReader
             ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage).AsTask(token);
     }
 
-    static async Task<bool> AppendOcrAsync(OcrEngine engine, SoftwareBitmap bitmap, int? page, StringBuilder output, List<MediaEvidence> evidence, CancellationToken token)
+    static async Task<bool> AppendOcrAsync(IReadOnlyList<OcrEngine> engines, SortedSet<string> languages, SoftwareBitmap bitmap, int? page, StringBuilder output, List<MediaEvidence> evidence, CancellationToken token)
     {
-        await OcrGate.WaitAsync(token);
-        try
-        {
-        var result = await engine.RecognizeAsync(bitmap).AsTask(token);
+        var (result, language) = await RecognizeAsync(engines, bitmap, token);
+        if (result.Lines.Count > 0) languages.Add(language);
         foreach (var line in result.Lines)
         {
             foreach (var word in line.Words)
@@ -145,7 +185,5 @@ public sealed class MediaContentReader
             if (output.Length < ContentReader.MaxTextChars) output.Append('\n');
         }
         return false;
-        }
-        finally { OcrGate.Release(); }
     }
 }

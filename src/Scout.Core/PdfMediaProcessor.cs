@@ -97,7 +97,7 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                     Check();
                     if(extraction is not null)
                     {
-                        if(!extraction.ExtractorProfile.StartsWith("windows-ocr-v1",StringComparison.Ordinal)||
+                        if(!extraction.ExtractorProfile.StartsWith("windows-ocr-v2",StringComparison.Ordinal)||
                             !Enum.IsDefined(extraction.Coverage)||extraction.Text.Length>ContentReader.MaxTextChars)
                             throw new InvalidDataException("Contrato OCR PDF inválido.");
                         ocr=extraction.Coverage is ExtractionCoverage.Unsupported or ExtractionCoverage.Skipped
