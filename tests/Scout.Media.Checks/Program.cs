@@ -69,6 +69,7 @@ string directory = Path.Combine(Path.GetTempPath(), "Scout-media-checks-" + Guid
 Directory.CreateDirectory(directory);
 try
 {
+    await ModelChecks.RunAsync(directory, Check);
     string artifactPath = Path.Combine(directory, "synthetic.artifact");
     await File.WriteAllTextAsync(artifactPath, "explicit local artifact");
     var artifact = new MediaArtifact { Path = artifactPath, Sha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(artifactPath))), License = "synthetic-test-only", Build = "fixture-v1" };
