@@ -140,6 +140,19 @@ internal static class UiChecks
         Check(refused&&File.Exists(Path.Combine(outside,"keep.txt")),"erase refuses any folder other than Scout's own data folder");
         var left=ScoutDataEraser.Erase(dataRoot,dataRoot);
         Check(left.Count==0&&!Directory.Exists(dataRoot)&&File.Exists(Path.Combine(outside,"keep.txt")),"erase removes Scout's data folder"+(linked?" and removes a link without following it":" (link case skipped: no symlink privilege)"));
+
+        // Direct executable launch without INSTALAR.cmd: resolves ./payload or ../payload.
+        string directBase = Path.Combine(output, "direct-pkg");
+        Directory.CreateDirectory(Path.Combine(directBase, "payload"));
+        File.WriteAllText(Path.Combine(directBase, "payload", "scout-package.json"), "{}");
+        Check(SetupArguments.ResolveDefaultPayload(directBase) == Path.Combine(directBase, "payload"), "SetupArguments finds payload beside Scout.Setup.exe");
+
+        string splitBase = Path.Combine(output, "split-pkg");
+        Directory.CreateDirectory(Path.Combine(splitBase, "setup"));
+        Directory.CreateDirectory(Path.Combine(splitBase, "payload"));
+        File.WriteAllText(Path.Combine(splitBase, "payload", "scout-package.json"), "{}");
+        Check(SetupArguments.ResolveDefaultPayload(Path.Combine(splitBase, "setup")) == Path.Combine(splitBase, "payload"), "SetupArguments finds sibling ../payload when run directly from setup/ without INSTALAR.cmd");
+
         app.Shutdown();Console.WriteLine($"{checks} WPF layout/control checks passed; no installation or preference write. Renders: {output}");return 0;
     }
 }

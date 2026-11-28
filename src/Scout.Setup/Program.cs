@@ -7,9 +7,26 @@ namespace Scout.Setup;
 
 internal sealed record SetupArguments(string ManifestPath,string Destination,bool Update=false)
 {
+    internal static string ResolveDefaultPayload(string baseDirectory)
+    {
+        string direct = Path.Combine(baseDirectory, "payload");
+        if (File.Exists(Path.Combine(direct, "scout-package.json")))
+        {
+            return direct;
+        }
+
+        string sibling = Path.GetFullPath(Path.Combine(baseDirectory, "..", "payload"));
+        if (File.Exists(Path.Combine(sibling, "scout-package.json")))
+        {
+            return sibling;
+        }
+
+        return direct;
+    }
+
     internal static SetupArguments Parse(string[] args)
     {
-        string payload=Path.Combine(AppContext.BaseDirectory,"payload"),destination=null;bool update=false;
+        string payload = ResolveDefaultPayload(AppContext.BaseDirectory), destination = null; bool update = false;
         for(int i=0;i<args.Length;i++)
         {
             // --update: started by Scout's updater after it downloaded and verified this

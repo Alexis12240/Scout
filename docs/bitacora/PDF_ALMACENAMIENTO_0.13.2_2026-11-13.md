@@ -56,7 +56,7 @@ exhaustivo. Evidencia local: `.evaluation/ui-0132/storage-real-readonly.json`.
 
 ## Canal
 
-Ver [CANAL_PUBLICO_2026-11-13](CANAL_PUBLICO_2026-11-13.md): ambas URLs públicas
+Ver [CANAL_PUBLICO_2026-11-13](../CANAL_PUBLICO_2026-11-13.md): ambas URLs públicas
 están operativas y verificadas con firma. Código privado conservado. No hay
 todavía un instalador publicado ni descarga/aplicación silenciosa.
 

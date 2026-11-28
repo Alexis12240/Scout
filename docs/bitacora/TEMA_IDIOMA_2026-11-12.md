@@ -36,7 +36,7 @@ Actualizaciones se integran en Ajustes/General y Acerca de Scout; admiten Avisar
 o Manual. El temporizador y las consultas no retrasan el inicio del buscador.
 La fuente pública todavía es nula de forma explícita. La interfaz informa de
 esa falta y no afirma estar actualizada. No existe descarga o instalación
-silenciosa; véase [SCOUT_ACTUALIZACIONES](SCOUT_ACTUALIZACIONES.md).
+silenciosa; véase [SCOUT_ACTUALIZACIONES](../SCOUT_ACTUALIZACIONES.md).
 
 ## Evidencia
 

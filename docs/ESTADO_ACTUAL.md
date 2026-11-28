@@ -1,0 +1,54 @@
+# Estado actual de Scout
+
+**Corte:** 28 de noviembre de 2026.  
+Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situación real entre la instalación local, GitHub y las ramas de trabajo activas.
+
+---
+
+## 1. Mapa de versiones y ramas
+
+| Entorno / Rama | Versión / Commit | Fecha | Estado |
+|---|---|---|---|
+| **`origin/main`** (y esta rama integrada) | `7f3438a` | 28-nov-2026 | Integra USN sin elevación, Whisper Vulkan + Silero VAD, catálogo/descarga de modelos ASR (`ModelsSettings`), HEIC/HEIF/WebP, docs canónicos y herramientas `Scout.Build` / `Scout.ChecksRunner`. |
+| **Instalado actualmente en Windows** (`%LOCALAPPDATA%\Programs\Scout`) | `0.13.35-alpha.20261127+245ae7b` | 27-nov-2026 | En ejecución (`Scout.exe` + `--native-embedding-worker`, `Scout.KeyBridge`, `Scout.Ntfs.Service`). Pendiente de actualizar con los cambios del 28-nov (`7f3438a`). |
+| **Canal público (`Alexis12240/Scout-releases`)** | `v0.13.12-alpha.20261116` (`3772946` / `f262661`) | 16-nov-2026 | Última release Preview publicada con feed firmado RSA-PSS. |
+
+---
+
+## 2. Qué está integrado en `main` (`0.13.12` → `7f3438a`)
+
+1. **Separación WPF → `Scout.Core` y localización unificada:**
+   - Extracción de estado y políticas fuera de `MainWindow` hacia `LauncherSurface`, `LauncherQueryPlan`, `LauncherBestMatchRow`, `ResultPublisher`, `ResultRefreshScheduler`, `HotkeyRegistrations`, `BackgroundStart`, `IdleCadence`, `QuickSettings` y `ShortcutRepair`.
+   - Tablas tipadas `UiStrings` / `UiIdentifiers` cubiertas por `Scout.Localization.Checks` (`golden.tsv`).
+   - Eliminación de 7 APIs heredadas sin consumidores en `Scout.Core`.
+2. **Experiencia de uso diario, visores e instalador directo:**
+   - **Best Match** estilo Spotlight en el lanzador, parser de lenguaje natural para fechas/tipos (`SearchQuery`), comandos de gestión de ventanas (`WindowLayoutMath`), **Quick Toggles de Windows 11** (`QuickToggles`), calculadora acotada y panel de acciones *result-first*.
+   - **PDF y multimedia:** resaltado exacto sin cajas dobles/entre palabras, pasaje semántico más denso, scroll garantizado al pasaje aunque exista posición guardada (`840ca54`, `deab4c5`), citas habladas con minuto exacto (`0:31 · «…»`) y salto en el reproductor (`7b2dd95`), más análisis de fotos `.heic`, `.heif` y `.webp` (`396f90b`).
+   - Actualizador integrado en `UpdaterWindow` + `Updates.Download` (`--update` bajo confirmación), desinstalador (`ScoutUninstaller`), `Scout.Setup.exe` directo sin `INSTALAR.cmd` y herramientas ejecutables C# `Scout.Build` / `Scout.ChecksRunner`.
+3. **Motor semántico, voz Vulkan y catálogo de modelos (`ModelCatalog`):**
+   - `NativeWorkerBackend` con IPC binario y `EmbedBatch` multi-secuencia (<= 32); distinción `TimeoutException` vs cancelación; presupuesto GPU ajustado a la huella real y `AutomaticWorkPolicy` con reintentos automáticos (`1/2/4/8 min`) y registro en `app-failures-v1.jsonl`.
+   - **Modern Standby:** detección mediante `PowerRegisterSuspendResumeNotification` (`3a6f448`).
+   - **ASR Vulkan + Silero VAD (`whisper-window-v2`):** `whisper.cpp b5454` compilado con Vulkan (`ggml-vulkan.dll`), decodificación en GPU con fallback automático a CPU (`c6fd8c8`), supresión de tokens no verbales + `ggml-silero-v6.2.0.bin` (`a54aa93`), recorte seguro de timestamps (`1faeb09`) y OCR multi-idioma por página (`OcrLanguageChoice`, `ocr-v2` para imágenes).
+   - **Página Ajustes → Semántica → Modelos (`ModelsSettings` / `ModelCatalog`):** catálogo fijado por SHA-256 (`whisper-base` integrado, `whisper-small-q5_1` CPU, `whisper-large-v3-turbo-q5_0` GPU) con descargas verificadas y reanudables bajo clic del usuario y selección automática según hardware.
+4. **NTFS sin elevación por defecto, SQLite sin bloqueos y compactación:**
+   - `UnprivilegedNtfsJournal` (`ba100c0`, `4e0ca90`): lee el diario USN como usuario estándar (`FSCTL_READ_UNPRIVILEGED_USN_JOURNAL` + `OpenFileById`), eliminando los diálogos UAC en instalación, reparación y arranque; el servicio `Scout.Ntfs.Service` (enumeración MFT) queda como opción avanzada *opt-in*.
+   - Retiro `A1`/`A1b` de planes obsoletos del grafo, retención `A3`/`A4` de payloads de servicio/teclado, `auto_vacuum=INCREMENTAL` + compactación `A5`/`A5b`, lecturas WAL sin `writer lock` (`7f82240`, `104fc1e`, `6c08083`), LRU por `rowid` (`a5e1b8d`), índice `catalog_revision_content(content_id)` (`8455bdb`) y confirmación de borrado de árboles por ancestro (`ConfirmedMissing`).
+
+---
+
+## 3. Pendientes de aceptación (no dar por resuelto)
+
+Detalle ampliado y seguimiento continuo en [HOJA_DE_RUTA_Y_PROBLEMAS.md](HOJA_DE_RUTA_Y_PROBLEMAS.md):
+- **Reinicio completo de Windows:** validar ausencia de destello en `--background` y medir el primer acceso tras arranque del sistema.
+- **Línea base y estabilidad prolongada:** ejecutar el protocolo de medición (2–3 h, consumo CPU/RAM/VRAM en reposo, p50/p95 real de primera etapa).
+- **Despliegue y prueba real de `7f3438a`:** probar en la instalación real `UnprivilegedNtfsJournal` sin UAC, Whisper Vulkan + Silero VAD + `large-v3-turbo` descargable y fotos HEIC/HEIF/WebP.
+- **Evaluación semántica humana (`qrels` ES/EN)** y comparación controlada `256D` vs `512D/768D`.
+- **Revisión y unificación completa de traducciones ES/EN** sin mezclas de idioma.
+
+---
+
+## 4. Reglas rápidas de operación
+
+- **Cerrar Scout correctamente:** `Scout.exe --exit` (solicita cierre normal y drenado al propietario del perfil).
+- **Probar sin tocar datos reales:** usar `--data-directory <carpeta-temporal>`.
+- **No publicar ni compilar sobre la instalación en uso:** generar candidatas con `Scout.Build setup --out C:\ScoutBuilds\<nombre>` y cerrar antes de instalar.

@@ -1,30 +1,48 @@
-# Dependencias de Scout 0.10
+# Dependencias de Scout
 
-Las licencias redistribuidas se conservan en `docs/licenses`. Paquetes directos y transitivos:
+Las licencias redistribuidas se conservan en `docs/licenses/` (y en `payload/licenses` de los paquetes compilados).
 
-- Microsoft.Data.Sqlite 10.0.13: MIT. https://www.nuget.org/packages/Microsoft.Data.Sqlite/10.0.13
-- Microsoft.Data.Sqlite.Core 10.0.13: MIT. https://www.nuget.org/packages/Microsoft.Data.Sqlite.Core/10.0.13
-- Microsoft.Web.WebView2 1.0.2903.40: LICENSE.txt. https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40
-- NAudio.Core 2.2.1: MIT. https://www.nuget.org/packages/NAudio.Core/2.2.1
-- NAudio.Wasapi 2.2.1: MIT. https://www.nuget.org/packages/NAudio.Wasapi/2.2.1
-- PdfPig 0.1.9: Apache-2.0. https://www.nuget.org/packages/PdfPig/0.1.9
-- SQLite 3.53.4: LICENSE.txt. https://www.nuget.org/packages/SQLite/3.53.4
-- SQLitePCLRaw.bundle_e_sqlite3 3.0.5: Apache-2.0. https://www.nuget.org/packages/SQLitePCLRaw.bundle_e_sqlite3/3.0.5
-- SQLitePCLRaw.config.e_sqlite3 3.0.5: Apache-2.0. https://www.nuget.org/packages/SQLitePCLRaw.config.e_sqlite3/3.0.5
-- SQLitePCLRaw.core 3.0.5: Apache-2.0. https://www.nuget.org/packages/SQLitePCLRaw.core/3.0.5
-- SQLitePCLRaw.provider.e_sqlite3 3.0.5: Apache-2.0. https://www.nuget.org/packages/SQLitePCLRaw.provider.e_sqlite3/3.0.5
-- System.Management 10.0.13: MIT. https://www.nuget.org/packages/System.Management/10.0.13
-- Microsoft.Web.WebView2.Core 1.0.2903.40: Ver ficha oficial. https://www.nuget.org/packages/Microsoft.Web.WebView2.Core/1.0.2903.40
-- Microsoft.Web.WebView2.WinForms 1.0.2903.40: Ver ficha oficial. https://www.nuget.org/packages/Microsoft.Web.WebView2.WinForms/1.0.2903.40
-- Microsoft.Web.WebView2.Wpf 1.0.2903.40: Ver ficha oficial. https://www.nuget.org/packages/Microsoft.Web.WebView2.Wpf/1.0.2903.40
+---
 
-Inter 4.1: SIL Open Font License. Archivos TTF estáticos integrados; licencia en `licenses/Inter-LICENSE.txt`. https://github.com/rsms/inter
+## 1. Paquetes NuGet (.NET 10)
 
+| Componente | Paquetes y versiones fijadas en `.csproj` | Licencia |
+|---|---|---|
+| **`Scout.Core`** | `Microsoft.Data.Sqlite` `10.0.13`, `SQLitePCLRaw.bundle_e_sqlite3` `3.0.5`, `PdfPig` `0.1.9` | MIT / Apache-2.0 |
+| **`Scout.App`** | `Microsoft.Web.WebView2` `1.0.2903.40`, `NAudio.Wasapi` `2.2.1`, `System.Management` `10.0.13` | Ver `docs/licenses/` y MIT |
+| **Fuentes y UI** | Inter 4.1 (TTF estáticos integrados en `Scout.App/Assets/Fonts/` y `Scout.Setup/Fonts/`), geometrías derivadas de Lucide y Tabler | SIL OFL 1.1 / ISC / MIT |
 
-Iconos de controles: Lucide (ISC), Tabler (MIT); SVG originales y licencias incluidos. Las geometrías WPF derivan de esos SVG.
+---
 
-Módulo opcional (no incluido como binarios en el ZIP): Python 3.12, PyTorch CPU 2.14.1, torchvision CPU 0.29.1, sentence-transformers 6.1.0, transformers 5.19.0, huggingface-hub 1.33.0, NumPy 2.5.4, Pillow 12.3.0 y httpx[socks] 0.28.1. El instalador usa los repositorios oficiales de PyTorch y PyPI. Torchvision se necesita para importar el procesador de la biblioteca aunque se desactiven los codificadores de imagen/audio.
+## 2. Componente nativo Rust (`native/scout_identity`) y lanzador (`Scout.KeyBridge`)
 
-Modelo opcional descargado en primer uso: google/embeddinggemma-2 (Apache-2.0), revisión fijada en semantic/model-lock.json. Pesos y entorno virtual no se redistribuyen dentro del paquete Scout.
+- `native/scout_identity/Cargo.toml`: `cdylib` (`scout_identity.dll`), edición Rust `2024`, compilado en Release (`lto = true`, `codegen-units = 1`, `panic = "abort"`) para `x86_64-pc-windows-msvc` mediante `Scout.Build native` (o el gancho MSBuild interno `tools/Build-ScoutNative.ps1`).
+- `src/Scout.KeyBridge/launcher.rs`: entrada nativa mínima (~9 KiB) compilada con `Scout.Build keybridge` para aislar el entorno del proceso elevado del atajo.
 
-Instalador: NSIS 3.09, Modern UI 2. Código del asistente en installer/Scout.nsi; licencia de NSIS y componentes en docs/licenses/NSIS.txt. Python y pesos del modelo siguen siendo opcionales, no se incluyen en ScoutSetup.
+---
+
+## 3. Runtime nativo externo fijado (`semantic/runtime-lock.json`)
+
+La edición normal (`SCOUT_NATIVE_ONLY=true`) no incluye Python ni PyTorch. Los artefactos externos se validan por SHA-256 mediante `tools/Prepare-Core01Runtime.py` (ver [CORE01_RUNTIME_PORTABLE.md](CORE01_RUNTIME_PORTABLE.md)):
+
+| Clave en lock | Artefacto fijado | Versión / Origen | Licencia |
+|---|---|---|---|
+| `llama` | `llama-b11671-bin-win-vulkan-x64.zip` | `llama.cpp b11671` Vulkan x64 | MIT |
+| `model` | `embeddinggemma-2-Q8_0.gguf` (309 855 456 B) | `ggml-org/embeddinggemma-2-GGUF` (`bfcd2987…`) | Gemma terms |
+| `projector` | `mmproj-embeddinggemma-2-Q8_0.gguf` (554 821 024 B) | Proyector multimodal pareado Q8_0 | Gemma terms |
+| `poppler` | `poppler-26.09.0-0.zip` | `poppler-windows 26.09.0-0` | GPL-2.0-or-later |
+| `ffmpeg` / `ffprobe` | `ffmpeg.exe`, `ffprobe.exe` | `Gyan.FFmpeg 9.0.1 full build` | GPL-3.0 |
+| `whisper` | `whisper-b5454-vulkan-x64.zip` (`e9cafd1c…`) | `whisper.cpp b5454` Vulkan x64 (reproducible vía `tools/Build-WhisperVulkan.ps1`) | MIT |
+| `speech_model` | `ggml-base.bin` (147 951 465 B) | `ggerganov/whisper.cpp` (`0b364b56…`) | MIT |
+| `speech_vad` | `ggml-silero-v6.2.0.bin` (885 098 B) | `ggml-org/whisper-vad` Silero v6.2.0 | MIT |
+
+Modelos ASR adicionales descargables bajo petición del usuario en `ModelCatalog` (**Ajustes → Semántica → Modelos**, verificados por SHA-256):
+- `whisper-small-q5_1` (`ggml-small-q5_1.bin`, 190 085 487 B, CPU, MIT).
+- `whisper-large-v3-turbo-q5_0` (`ggml-large-v3-turbo-q5_0.bin`, 574 041 195 B, GPU, MIT).
+
+---
+
+## 4. Instalador y motor de referencia opcional
+
+- **Instalador actual:** `Scout.Setup` + `Scout.Setup.Core` (WPF `.NET 10` self-contained `win-x64`, reemplaza al antiguo `NSIS` de la línea `0.10`–`0.12`). Ver [../src/Scout.Setup/README.md](../src/Scout.Setup/README.md).
+- **Motor Python de referencia (excluido por defecto):** `semantic/embedding_worker.py` + `semantic/model-lock.json` (`google/embeddinggemma-2` FP32). Solo se compila si se pasa `-p:ScoutIncludePythonReference=true`.

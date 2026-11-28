@@ -93,6 +93,8 @@
     <Project Path="tests/Scout.Worker.Checks/Scout.Worker.Checks.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Scout.Build/Scout.Build.csproj" />
+    <Project Path="tools/Scout.ChecksRunner/Scout.ChecksRunner.csproj" />
     <Project Path="tools/Scout.Maintenance/Scout.Maintenance.csproj" />
     <Project Path="tools/Scout.Package/Scout.Package.csproj" />
     <Project Path="tools/Scout.ReleaseChannel/Scout.ReleaseChannel.csproj" />

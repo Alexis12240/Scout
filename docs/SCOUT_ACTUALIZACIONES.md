@@ -1,8 +1,6 @@
 # Actualizaciones de Scout
 
-Estado desde 0.13.2: canales públicos estable/preview configurados y verificados,
-con metadatos firmados. Aún no hay instalador ofrecido públicamente. Ver
-[CANAL_PUBLICO_2026-11-13](CANAL_PUBLICO_2026-11-13.md).
+Canales públicos `Stable` y `Preview` configurados y verificados con metadatos firmados RSA-PSS (`v0.13.12-alpha.20261116` publicada en Preview). Ver [CANAL_PUBLICO_2026-11-13.md](CANAL_PUBLICO_2026-11-13.md).
 
 ## Distribución pública y código privado
 
@@ -87,28 +85,14 @@ correspondiente a cada canal es responsabilidad del host o del servicio público
 
 ## Integración con el instalador
 
-La futura descarga se hará a una carpeta separada de la instalación. El adaptador
-debe validar `Scout.Setup.Core.PackageManifest`, verificar todos los archivos y
-construir `ScoutVerifiedUpdatePayload` únicamente después de esas comprobaciones.
-Los hashes de un descriptor descargado prueban consistencia, pero por sí solos
-no prueban quién publicó el paquete. El canal ya verifica metadatos firmados
-con la clave pública fijada; falta integrar la autenticidad del instalador y
-el adaptador de descarga/aplicación; `IScoutUpdateAuthenticityVerifier` es una puerta obligatoria para
-preparar la aplicación, no una implementación ficticia que acepte cualquier SHA.
+Desde la integración del diseño v3.5 (`Updates.Download.cs` + `UpdaterWindow.xaml.cs`), cuando el canal firmado ofrece una versión nueva y el usuario decide actualizar explícitamente:
 
-`ScoutUpdateApplyPlanner` exige consentimiento vigente para la oferta exacta,
-autenticidad verificada, identidad de instalación válida, manifest coincidente,
-ausencia de retroceso y directorios de preparación e instalación separados.
-El plan resultante exige cierre normal de Scout y conserva preferencias, perfil,
-índices y modelos. No aplica preferencias de primera instalación.
+1. `ScoutUpdateDownloader` (`Updates.Download.cs`) descarga el paquete a una carpeta temporal limpia en `%TEMP%\Scout-Update-<id>` siguiendo solo redirecciones hacia hosts permitidos, verificando longitud exacta, `ArchiveSha256`, extracción acotada dentro de la carpeta temporal y `ManifestSha256`.
+2. La autenticidad proviene de la firma RSA-PSS del descriptor del feed (clave pública fijada en `PublicUpdateChannel`). No sustituye una firma Authenticode de Windows en el ejecutable.
+3. Solo al alcanzar el 100 % verificado se habilita **«Reiniciar y actualizar»**, que lanza el `Scout.Setup.exe` descargado con `--payload <dir> --update` y ejecuta el cierre normal drenado de Scout (`exitScout`). **No existe descarga ni aplicación silenciosa en segundo plano.**
+4. El instalador ejecuta `Scout.Setup.Core.TransactionalInstaller`, vuelve a verificar todos los hashes del payload y del destino, conserva preferencias/índices/modelos y reabre Scout al terminar.
 
-El adaptador debe convertir el plan al contrato existente de
-`Scout.Setup.Core.TransactionalInstaller`, que ya prepara, verifica, intercambia
-y revierte la instalación si falla. Inmediatamente antes del cambio debe volver
-a comparar el identificador de instalación y el hash del manifest anterior con
-los valores esperados. No se debe crear un segundo mecanismo de sustitución de
-archivos ni interrumpir escrituras de índices. Las migraciones de datos requieren
-un diseño y consentimiento propios; el plan actual las rechaza.
+Además, `ScoutUpdateApplyPlanner` conserva el contrato de validación por identidad de instalación, ausencia de retroceso y rechazo de migraciones de datos no autorizadas (`RequiresDataMigration`).
 
 ## Verificación disponible
 

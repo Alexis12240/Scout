@@ -1,14 +1,13 @@
 # CORE01: trazabilidad contra Scout_plan.pdf
 
-Fecha: 23 de octubre de 2026. Especificación: PDF aportado por el usuario,
-«Arquitectura de búsqueda inteligente», revisión 01, edición del 19 de octubre,
-19 páginas físicas. Esta matriz usa los capítulos, no la numeración física.
+Especificación: [especificacion/Scout_plan.pdf](especificacion/Scout_plan.pdf),
+«Arquitectura de búsqueda inteligente», revisión 01, 19 páginas físicas.
+Esta matriz usa los capítulos del PDF, no la numeración física.
 
-La instrucción vigente del usuario es integrar todo el alcance funcional del PDF
-únicamente con el agente principal y abordar la instalación después. El acuerdo
-anterior de multiagentes quedó sustituido el 24 de octubre. El PDF define el objetivo;
-los balances históricos y el número de pruebas no lo sustituyen. El capítulo 2 es
-un snapshot anterior y no autoriza a rehacer componentes ya existentes.
+> [!NOTE]
+> Las secciones cronológicas inferiores conservan el registro de integración de octubre de 2026.
+> Para el estado vigente actual (`0.13.35` / `origin/main` + rama `a54aa93`), arquitectura viva y brechas abiertas,
+> consultar [ESTADO_ACTUAL.md](ESTADO_ACTUAL.md), [ARQUITECTURA.md](ARQUITECTURA.md) y [HOJA_DE_RUTA_Y_PROBLEMAS.md](HOJA_DE_RUTA_Y_PROBLEMAS.md).
 
 ## Alcance de esta revisión
 

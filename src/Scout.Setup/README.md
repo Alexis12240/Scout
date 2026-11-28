@@ -6,7 +6,7 @@ con su licencia, geometrías/colores de Scout, animación, tema Windows, layout 
 PerMonitorV2 y ajuste de texto accesible. Los únicos timers son tema/accesibilidad y
 animación; progreso proviene del motor, coalescido a un callback de UI pendiente.
 
-Abrir la distribución preparada, o ejecutar:
+Abrir `Scout.Setup.exe` directamente (detecta automáticamente `.\payload` o `..\payload`), o ejecutar:
 
 ```text
 Scout.Setup.exe --payload C:\paquete\payload

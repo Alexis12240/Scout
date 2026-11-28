@@ -10,11 +10,11 @@ La estructura refleja la ubicación original.
 
 | Carpeta | Contenido | Ubicación original |
 | --- | --- | --- |
-| `raiz/` | Scripts del instalador antiguo (PowerShell/VBS, semántica con Python), `COMPILAR.ps1`, `LEEME.md` de CORE01, `design-qa.md` y la bitácora `RETOMAR_EN_CODEX` hasta 0.13.12 | raíz del repositorio |
+| `raiz/` | Scripts del instalador antiguo (PowerShell/VBS, semántica con Python), `COMPILAR.ps1`, `COMPILAR_INSTALADOR.ps1`, `LEEME.md` de CORE01, `design-qa.md` y la bitácora `RETOMAR_EN_CODEX` hasta 0.13.12 | raíz del repositorio |
 | `installer/` | Guiones NSIS `Scout.nsi` y `Scout.Core01.nsi` | `installer/` |
 | `semantic/` | Verificación e instalación del runtime Python/PyTorch | `semantic/` |
 | `tests/` | `Installer.Checks.ps1` y `Prerequisites.Checks.ps1`, que prueban los scripts anteriores | `tests/` |
-| `tools/` | Herramientas de candidatas CORE01, sección 1, empaquetado para ChatGPT y comparativas de motores | `tools/` |
+| `tools/` | Herramientas heredadas de candidatas CORE01, sección 1, empaquetado para ChatGPT, comparativas de motores y scripts `.ps1`/`.py` reemplazados por `Scout.Build` y `Scout.ChecksRunner` | `tools/` y `tests/` |
 | `docs/` | Informes, validaciones, objetivos y cambios de 0.2 a 0.12, evidencia de la continuidad de nube, capturas de feedback y propuestas de identidad | `docs/` |
 
 Los scripts de `raiz/` se llaman entre sí con rutas relativas a la raíz original;

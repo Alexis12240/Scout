@@ -8,11 +8,11 @@ ni procesos de Scout en ejecución.
 
 - Windows 10/11 x64.
 - .NET SDK 10.0.402 o posterior dentro de 10.x (`global.json`, `rollForward: latestMinor`).
-- PowerShell 7 (`pwsh`) para el corredor.
 - Rust/Cargo con el toolchain `x86_64-pc-windows-msvc` y `rust-lld`: `Scout.Core`
-  compila `native/scout_identity` en Windows (`tools/Build-ScoutNative.ps1`,
-  `--offline --locked`). Sin Cargo, use `-p:ScoutNativeEnabled=false` (ver abajo).
-- Opcional: Python 3 en `PATH` para `Scout.Worker.Checks` y para `-IncludePython`.
+  compila `native/scout_identity` en Windows (`Scout.Build native` o el gancho MSBuild
+  interno `tools/Build-ScoutNative.ps1`, `--offline --locked`). Sin Cargo, use
+  `-p:ScoutNativeEnabled=false` (ver abajo).
+- Opcional: Python 3 en `PATH` para `Scout.Worker.Checks` y para `--include-python`.
 
 ## Compilar
 
@@ -20,7 +20,7 @@ ni procesos de Scout en ejecución.
 dotnet build Scout.slnx -c Release
 ```
 
-`Scout.slnx` contiene los 86 proyectos en carpetas `src`, `tests` y `tools` y se
+`Scout.slnx` contiene los 92 proyectos en carpetas `src` (6), `tests` (81) y `tools` (5) y se
 abre en Visual Studio 2022 17.13+ o Rider. Compila todos.
 
 `Scout.Native.Checks` copia `native/scout_identity/target/release/scout_identity.dll`
@@ -88,31 +88,30 @@ Un solo mecanismo, por claves estables:
 ## Ejecutar las pruebas
 
 ```powershell
-pwsh tools/Run-ScoutChecks.ps1
+dotnet run --project tools/Scout.ChecksRunner -c Release
 ```
 
-El corredor compila `Scout.slnx` una vez (MSBuild construye `Scout.Core` una sola
+El corredor (`tools/Scout.ChecksRunner`) compila `Scout.slnx` una vez (`Scout.Core` se construye una sola
 vez para todas las suites), compila aparte y en serie los proyectos excluidos de la
 solución, y ejecuta cada suite desde su binario con la raíz del repositorio como
 carpeta de trabajo. Las suites son programas de consola que imprimen `PASS <nombre>`
 y terminan con error en el primer fallo. Continúa tras un fallo, guarda un log por
-suite y `summary.json`, muestra una tabla (suite, tipo, estado, nº de PASS,
-duración) y sale con código 1 si algo falla o no compila. Un bloqueo en
+suite y `summary.json`, y sale con código 1 si algo falla o no compila. Un bloqueo en
 `.evaluation/checks/.runner.lock` impide dos corredores (y dos compilaciones) a la vez.
 
 | Parámetro | Efecto |
 | --- | --- |
-| `-Filter <patrón>` | Suites cuyo nombre coincide (`-like`; sin comodines, subcadena). |
-| `-BuildOnly` | Solo compila e informa qué compila. |
-| `-NoBuild` | Reutiliza la última compilación. |
-| `-IncludeDesktop` | Ejecuta también las suites que abren ventanas. |
-| `-IncludePython` | Ejecuta también `tests/test_*.py` (`unittest`). |
-| `-Configuration` | `Release` (por defecto) o `Debug`. |
-| `-StopOnFirstFailure` | No ejecuta más suites tras el primer fallo. |
-| `-LogDirectory <ruta>` | Por defecto `.evaluation/checks/<fecha>` (ignorado por git). |
-| `-TimeoutSeconds <n>` | Límite por suite (600 s por defecto); al agotarse se detiene solo el árbol lanzado. |
+| `--filter <patrón>` | Suites cuyo nombre coincide (`*` / `?`; sin comodines, subcadena). |
+| `--build-only` | Solo compila e informa qué compila. |
+| `--no-build` | Reutiliza la última compilación. |
+| `--include-desktop` | Ejecuta también las suites que abren ventanas. |
+| `--include-python` | Ejecuta también `tests/test_*.py` (`unittest`). |
+| `--configuration` | `Release` (por defecto) o `Debug`. |
+| `--stop-on-first-failure` | No ejecuta más suites tras el primer fallo. |
+| `--log-directory <ruta>` | Por defecto `.evaluation/checks/<fecha>` (ignorado por git). |
+| `--timeout-seconds <n>` | Límite por suite (600 s por defecto); al agotarse se detiene solo el árbol lanzado. |
 
-Estados: `OK`, `FALLO`, `TIEMPO`, `NO COMPILA`, `OMITIDA`, `COMPILADA` (con `-BuildOnly`).
+Estados: `OK`, `FALLO`, `TIEMPO`, `NO COMPILA`, `OMITIDA`, `COMPILADA` (con `--build-only`).
 
 Varias suites crean fixtures sintéticos en `.evaluation/` o en `%TEMP%` y los
 conservan para inspección; `.evaluation/` está en `.gitignore`.
@@ -137,15 +136,16 @@ La tabla `$SuiteRules` de `tools/Run-ScoutChecks.ps1` recoge las excepciones;
 cualquier suite nueva en `tests/<Nombre>/<Nombre>.csproj` se descubre sola y se
 ejecuta sin argumentos.
 
-**Se ejecutan por defecto (59)**: Actions, Backend, Batch, Cache, Calculator,
-Catalog, Changes, Checks, Core01, Device, Distribution, DocumentInspection,
+**Se ejecutan por defecto (62)**: Actions, Backend, Batch, Cache, Calculator,
+Catalog, CatalogStore, Changes, Checks, Core01, Device, Distribution, DocumentInspection,
 Documents, Engine, Extraction, Filters, Hash, Health, Hybrid, IconCache,
-Identity (`--require-rust`), Index, Jobs, LauncherState (estado de MainWindow sin ventana), Llama (fixtures), Localization, Maintenance, Media,
+Identity (`--require-rust`), Index, Jobs, LauncherState (estado de MainWindow sin ventana),
+Llama (fixtures), Localization, Maintenance, Media,
 MediaExecution, MediaIsolation, MediaPlanning, Metadata, Native, NativePriority,
-Navigation (shell WPF sin mostrar ventanas), Observability, Orchestration,
+Navigation (shell WPF sin mostrar ventanas), Ntfs.Service, Observability, Orchestration,
 Pdf.Content, PdfProcessor, PdfTextCoordinator,
 Pipeline, Proof, QueryAffinity, Recovery, Relocation, Requirements, Retention,
-Retrieval, Scheduling, SearchCoordinator, Security, Setup, StartupRegistration,
+Retrieval, Scheduling, SearchCoordinator, Security, Setup, Shortcut, StartupRegistration,
 Storage, TextPlanning, Timeline, UiData, Updates y Worker (con la ruta de Python)
 — todas `Scout.<Nombre>.Checks`.
 

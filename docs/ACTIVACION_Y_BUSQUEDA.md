@@ -1,0 +1,83 @@
+# Activación, Búsqueda y Evidencia Navegable
+
+Este documento cubre cómo arranca Scout, cómo captura la tecla `Win` sin elevar la interfaz, cómo resuelve consultas en milisegundos y cómo presenta resultados y vistas previas.
+
+---
+
+## 1. Arranque, instancia única y recuperación gráfica
+
+- **Modos de línea de comandos (`App.xaml.cs`):**
+  - `--background`: inicia oculto en bandeja sin mostrar ni activar ventana en el primer frame (la primera pulsación o activación muestra la ventana).
+  - `--exit`: envía señal por `EventWaitHandle` al propietario del mismo perfil para ejecutar cierre normal con drenado de colas, leases y workers.
+  - `--data-directory <ruta>`: aísla completamente mutex, preferencias, índices y recibos en otra carpeta (usado para pruebas y mediciones).
+  - `--ntfs-preparation-attempted` / `--show-in-taskbar` / `--install-ntfs` / `--remove-ntfs`.
+- **Inicio en Windows (`ScoutStartupRegistration`):** una única tarea programada por usuario/perfil (sin elevación de UI); limpia entradas heredadas en `Run` solo tras verificar la tarea equivalente.
+- **Recuperación gráfica (`RenderRecovery`):** vigila fallos nativos de renderizador del proceso UI (p. ej. `atidxx64.dll` en GPUs AMD) y activa `SoftwareOnly` para WPF mientras persista exactamente el mismo binario del driver en `System32`, sin alterar la GPU de inferencia.
+
+---
+
+## 2. Activación con tecla Windows (`Scout.KeyBridge`)
+
+El objetivo es abrir/ocultar Scout con **una pulsación sola de `Win`** incluso cuando está al frente una ventana administrativa (como el Administrador de Tareas), manteniendo la interfaz principal sin elevar (`RID 8192`) y conservando todas las combinaciones del sistema (`Win+E`, `Win+R`, etc.).
+
+```mermaid
+sequenceDiagram
+    actor User as Usuario
+    participant KB as Scout.KeyBridge (RID 12288)
+    participant Win as Windows (WM_HOTKEY)
+    participant App as Scout.App (RID 8192)
+
+    User->>KB: Pulsa Win sola (Win+E pasa intacto)
+    KB->>KB: WindowsModifierRouter retiene Win-down, detecta Win-up sola y consume
+    KB->>Win: Emite hotkey interno reservado F13-F24 (ScoutRegisteredShortcut)
+    Win->>KB: Entrega WM_HOTKEY autentico en hilo de entrada
+    KB->>Win: AllowSetForegroundWindow(PID validado de Scout.App)
+    KB->>App: Protocolo 4 (RegisteredHotkey + ticket acotado)
+    App->>App: Decide mostrar u ocultar ANTES de activar y toma foco real
+```
+
+### Garantías del componente protegido
+- **Lanzador nativo (`launcher.rs`, ~9 KiB Rust):** arranca el binario protegido en `Program Files\Scout Keyboard` con entorno limpio (ignora variables CLR/profiler heredadas).
+- **ACL estricta:** propietario `Administradores`, escritura solo `Administradores`/`SYSTEM`, lectura y ejecución para el usuario; tarea registrada sin disparador independiente (la solicita `Scout.App` cuando la opción está activa).
+- **Traspaso seguro y diagnóstico:** antes de recibir eventos por `KeyBridge`, `Scout.App` retira su hook local y lo recupera automáticamente si el auxiliar desaparece. La salud de pulsaciones queda en `shortcut-health-v1.json` y `shortcut-last-tap.json` **sin registrar jamás teclas escritas, consultas ni títulos de ventanas**.
+
+---
+
+## 3. Pipeline de búsqueda híbrida, comandos y ranking
+
+```mermaid
+flowchart TD
+    IN["Entrada del usuario -> LauncherQueryPlan + SearchQuery.Parse"]
+    FAST["Via Rapida (sin modelo, paralela)\nQuickCalculator | WindowsSystemCommands | QuickToggles Win11\nScoutActions | LauncherSelection (Apps/Fijados/Frecuentes) | SearchNames + FTS5"]
+    GATE{"HybridSearch.ShouldUseSemantic\n(>=300 ms pausa y elegible)"}
+    SEM["Via Semantica (carril Query)\nInferenceCoordinator (256D) -> SemanticStore (SIMD) + MultimodalStore + TranscriptStore"]
+    FUSE["HybridSearch.Fuse (RRF k=60, peso nombres 0.5 en frases/preguntas)\n+ QueryAffinityStore (opt-in 90d) + ContentAccessPolicy"]
+    PUB["ResultPublisher (Lotes de 100, Mostrar mas resultados)\n+ MascotReaction + SavedSemanticQuery (refresco tras move)"]
+
+    IN --> FAST --> PUB
+    IN --> GATE -->|Si| SEM --> FUSE --> PUB
+```
+
+### Reglas principales
+1. **Respuesta inmediata sin modelo:**
+   - **Calculadora (`QuickCalculator`):** parser matemático seguro acotado, sin ejecución de código y copia directa con `Enter`.
+   - **Comandos de sistema y Win11:** herramientas administrativas (`WindowsSystemCommands` con tolerancia a errores tipográficos como *"administrados de tareas"*), gestión de ventanas (`WindowLayoutMath`: mitad izquierda/derecha) y **Quick Toggles de Windows 11** (`QuickToggles`: Wi-Fi, Bluetooth, hotspot, tema claro/oscuro, proyección de pantalla y Cast) con estado en fila.
+   - **Lanzador (`LauncherSelection`):** grupos **Fijados**, **Frecuentes** (reconciliados contra el catálogo actual cuando un `.lnk` cambia de ubicación o unidad), **Aplicaciones** y **Best Match** estilo Spotlight en cabecera (`b4d99fb`, `ac222db`).
+   - **Búsqueda de archivos y filtros (`SearchQuery`):** soporta operadores localizados (`tipo:`, `ext:`, `en:`, `antes:`, `despues:`, `tamano:`, `codigo:`, `pdf:`, `audio:`, `video:`, `imagen:`, `app:`, `web:`) y lenguaje natural (*"pdf de la semana pasada"*). Los filtros de fecha, tamaño y acceso se aplican en SQL **antes** del top-k.
+   - **Nombres y contenido (`IndexStore`):** consulta primero nombres (`SearchNames`) y en paralelo FTS5 sobre cuerpo (`SearchContent`), páginas PDF (`PdfPageTextStore`) y transcripciones (`TranscriptStore`), preservando diversidad de familias de documentos.
+2. **Enriquecimiento semántico (`HybridSearch`):**
+   - Solo se activa cuando `ShouldUseSemantic` lo aprueba (excluye rutas, URLs, filtros puros, calculadora, comandos y consultas de un solo término `< 4` chars).
+   - Fusiona las listas elegibles con **RRF (`k = 60`)**, un voto por documento/fuente, reduciendo el peso de nombres a `0.5` en preguntas o frases de 2+ términos.
+   - Si el modelo falla, expira o está ausente, se conservan íntegramente los resultados rápidos y léxicos.
+3. **Refresco automático tras reubicación (`SavedSemanticQuery`):**
+   - Si `MediaRelocationMaintenance` repara una ruta movida mientras una búsqueda semántica sigue visible, `SearchCoordinator.RefreshDocumentsAsync` relee ubicaciones vigentes y actualiza la evidencia sin volver a invocar el modelo.
+
+---
+
+## 4. Visores, almacenamiento visual y mascota
+
+- **PDF (`PreviewView` + `PdfSelectionLayer`):** selección real de texto por glifos, doble clic, entre páginas, `Ctrl+C`/`Ctrl+A`, acción explícita de OCR sobre páginas escaneadas, índice lateral con jerarquía, resaltado limpio de segmentos contiguos / pasaje semántico más denso y scroll garantizado al pasaje encontrado aunque exista posición guardada.
+- **Audio y Video:** reproductor con salto directo al timestamp encontrado y frase transcrita (`0:31 · «…»`) junto al reproductor (`TranscriptStore.CaptionAt`).
+- **HTML / Código / Inspección:** vista previa en `WebView2` aislada (`HtmlPreview`) y panel de inspección de metadatos y cobertura (`DocumentInspection`) sin activar inferencia.
+- **Almacenamiento (`StorageView`):** mapa de bandas estilo Clove por categorías con `AllocationSize` NTFS (sin hidratar placeholders de nube), medición de Papelera (`SHQueryRecycleBin`), inventario de programas instalados y reciclaje seguro de temporales (`StorageCleanup` + `IFileOperation` con doble verificación y confirmación).
+- **Mascota y Aro (`MascotView`, `ActivityHalo`, `MascotReaction`):** animaciones por vector compartido entre la app y `Scout.Setup` (8 estados + reposo «curiosidad natural»), respetando movimiento reducido y deteniendo timers al ocultar la ventana.

@@ -18,7 +18,7 @@ relativas a sus manifiestos, compatibilidad con rutas explícitas anteriores y
 rechazo de paquetes incompletos. Se extrajeron los contratos de herramientas PDF y
 multimedia de MainWindow para probar su resolución sin WPF. Se añadió un contrato
 versionado de artefactos, una herramienta de preparación y un runner reproducible.
-Detalle y comandos: [dependencias trasladables](CORE01_RUNTIME_PORTABLE.md).
+Detalle y comandos: [dependencias trasladables](../CORE01_RUNTIME_PORTABLE.md).
 
 La nueva preparación se prueba con artefactos sintéticos. Todavía no se ha generado
 un paquete completo con los binarios/modelos reales. Los ejecutables de la entrega
