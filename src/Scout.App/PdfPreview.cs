@@ -146,7 +146,10 @@ public partial class PreviewView
         PdfBookmarks.ItemsSource=bookmarks.Select(bookmark=>new PdfOutlineItem(bookmark)).ToArray();PdfNoBookmarks.Visibility=bookmarks.Count==0?Visibility.Visible:Visibility.Collapsed;
         PresentPdfMatch(hit,hasContent);
         RefreshPdfHighlights();
-        if(saved is null&&evidence?.Boxes.Count>0&&Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)<1)JumpToPdfEvidence();
+        // Opened from a result, the located passage wins over the saved reading position:
+        // that position only restored the top of the page, often far above the match.
+        // A scroll the user made while the evidence was being located is kept.
+        if(evidence?.Boxes.Count>0&&Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)<1)JumpToPdfEvidence();
     }
     void PresentPdfMatch(Hit hit,bool hasContent)
     {

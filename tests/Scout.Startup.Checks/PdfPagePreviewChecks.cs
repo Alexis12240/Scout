@@ -36,6 +36,11 @@ internal static partial class Program
     await Task.Delay(3000);
     Check(((System.Collections.IList)Get(preview,"pdfItems")!).Count==61,"preview retains all PDF pages");
     Check((int)Get(preview,"pageIndex")! ==60,"result page overrides the saved position on page 2");
+    {
+     var located=(PdfEvidencePage)Get(preview,"evidence")!;var viewer=(ScrollViewer)Get(preview,"pdfViewer")!;var offsets=(double[])Get(preview,"pageOffsets")!;
+     double pageHeight=(double)rendered.GetType().GetProperty("Height")!.GetValue(rendered)!,boxTop=offsets[60]+located.Boxes.Min(b=>b.Y)/located.Height*pageHeight;
+     Check(boxTop>=viewer.VerticalOffset&&boxTop<=viewer.VerticalOffset+viewer.ViewportHeight,"a saved reading position never hides the located passage: the match is scrolled into view");
+    }
     var visible=(int[])Call(preview,"VisiblePdfPages",preview.FindName("PdfPages"))!;
     Check(visible.Contains(60)&&visible[0]==60,"final-page container remains visible after virtualized layout settles");
     Check(((TextBlock)preview.FindName("Note")).Text.Contains("Fragmento del resultado localizado")&&((TextBlock)preview.FindName("Note")).Text.Contains("página 61"),"preview identifies located passage evidence and its exact page");
