@@ -291,8 +291,11 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                         prefetchedBatch = await prefetchTask;
                         prefetchTask = null;
                     }
+                    // Reused runs (up to 64 stored vectors) never reach the backend: only an
+                    // encode request is built and checked against the encode payload budget.
                     string[] texts;
-                    if (!reuse && prefetchedBatch is { } ready && ready.Offset == offset && ready.Texts.Length >= take)
+                    if (reuse) texts = [];
+                    else if (prefetchedBatch is { } ready && ready.Offset == offset && ready.Texts.Length >= take)
                     {
                         texts = ready.Texts.Length == take ? ready.Texts : ready.Texts[..take];
                     }
@@ -305,11 +308,11 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                         }
                     }
                     prefetchedBatch = null;
-                    host.ObserveBatch(texts);
                     bool writeCache = false;
                     if (reuse) reused += take;
                     else
                     {
+                        host.ObserveBatch(texts);
                         if (!await Task.Run(() => source.IsCurrent(doc), token)) { changed = true; break; }
                         int nextOffset = offset + take;
                         int nextAvailable = options.BoundedQuantum ? options.InitialBudget - (quantumWork + take) : budget - nextOffset;

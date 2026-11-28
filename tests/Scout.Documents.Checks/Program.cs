@@ -15,10 +15,10 @@ try
     var vectors=new SemanticStore(vectorPath);var cache=new SemanticEmbeddingCache(vectorPath);
     const string profile="documents-fixture-v1";var inputs=new List<string>();
     float[] Unit(){var v=new float[256];v[0]=1;return v;}
-    SemanticDocumentHost Host(Action<SemanticDocumentProgress>? progress=null,Func<CancellationToken,Action,Task>? wait=null,Func<string[],CancellationToken,Task<SemanticDocumentEncoding>>? encode=null,Func<bool>? shouldYield=null)=>new()
+    SemanticDocumentHost Host(Action<SemanticDocumentProgress>? progress=null,Func<CancellationToken,Action,Task>? wait=null,Func<string[],CancellationToken,Task<SemanticDocumentEncoding>>? encode=null,Func<bool>? shouldYield=null,Action<string[]>? observeBatch=null)=>new()
     {
         Budget=new(),Wait=wait??((ct,check)=>{ct.ThrowIfCancellationRequested();check();return Task.CompletedTask;}),
-        CheckBudget=ct=>Task.CompletedTask,ObserveBatch=_=>{},Progress=progress,ShouldYield=shouldYield??(()=>false),
+        CheckBudget=ct=>Task.CompletedTask,ObserveBatch=observeBatch??(_=>{}),Progress=progress,ShouldYield=shouldYield??(()=>false),
         Encode=encode??((texts,ct)=>{ct.ThrowIfCancellationRequested();inputs.AddRange(texts);return Task.FromResult(new SemanticDocumentEncoding(new(texts.Select(_=>Unit()).ToArray(),0,0,texts.Length)));})
     };
     async Task<IndexedDocument> Document(string name,string text)
@@ -150,6 +150,26 @@ try
         var resumed=await Processor(jobs).ProcessAsync(interrupted,interruptedBody,new(Continuing:true),Host(),default);
         Check(resumed.State==SemanticDocumentState.Committed,"cancelled lease is immediately resumable after asynchronous cleanup");
     }
+
+    // An edited file keeps most of its chunks; their stored vectors are reused in runs
+    // of up to 64 without reaching the backend. Those runs were validated as an encode
+    // request (16 inputs, 64 KiB), so every edited source file of more than 16 unchanged
+    // chunks failed with "El lote excede el presupuesto de payloads".
+    string reusedBody=string.Join(" ",Enumerable.Range(0,9000).Select(i=>$"segmento-{i:D5}"));
+    var reusedDoc=await Document("reused.txt",reusedBody);
+    var payloadBudget=new SemanticResourceBudget();
+    void Validate(string[] texts)=>payloadBudget.ValidateBatch(texts,256,out _,out _);
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        var first=await Processor(jobs).ProcessAsync(reusedDoc,source.DocumentBodySnapshot(reusedDoc),new(Continuing:true),Host(observeBatch:Validate),default);
+        var appended=await Document("reused.txt",reusedBody+" cola nueva añadida al final del archivo");
+        inputs.Clear();
+        var again=await Processor(jobs).ProcessAsync(appended,source.DocumentBodySnapshot(appended),new(Continuing:true),Host(observeBatch:Validate),default);
+        Check(first.State==SemanticDocumentState.Committed&&SemanticMath.Chunks(reusedBody).Count>MaxReuseRun()
+            &&again.State==SemanticDocumentState.Committed&&vectors.Current(appended,profile)&&inputs.Count<=2,
+            $"an edited document reuses more unchanged chunks than one encode batch without failing the payload budget ({first.State}, {again.State}, {SemanticMath.Chunks(reusedBody).Count} chunks, {inputs.Count} encoded)");
+    }
+    static int MaxReuseRun()=>SemanticResourceBudget.MaxBatchInputs;
 
     var edited=await Document("edited.txt","source before edit");var editedBody=source.DocumentBodySnapshot(edited)!;
     using(var jobs=new SemanticJobStore(jobPath))
