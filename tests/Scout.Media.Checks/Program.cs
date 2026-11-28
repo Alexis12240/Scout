@@ -89,6 +89,161 @@ try
     Check(missing.Reason=="asr_engine_not_configured","Enabled ASR without engines reports unavailable, not disabled");
     var independent=SpeechTools.ResolveLexical(new MediaOptions{AsrEnabled=true,TimelineManagedAsr=true},directory,"");
     Check(!independent.TimelineManagedAsr,"Literal transcription never waits for semantic timeline jobs");
+
+    // Literal speech extraction GPU Vulkan selection + fallback safety (Whisper large v3 turbo on GPU).
+    {
+        var speechStore = new ModelStore(Path.Combine(directory, "speech-gpu-models"));
+        var turbo = ModelCatalog.Find("whisper-large-v3-turbo-q5_0")!;
+        var bundledBase = ModelCatalog.Find("whisper-base")!;
+        Directory.CreateDirectory(speechStore.Directory);
+        using (var f = File.Create(speechStore.PathOf(turbo))) f.SetLength(turbo.Bytes);
+        var turboInfo = new FileInfo(speechStore.PathOf(turbo));
+        File.WriteAllText(speechStore.PathOf(turbo) + ".sha256", $"{turbo.Sha256} {turboInfo.Length} {turboInfo.LastWriteTimeUtc.Ticks}");
+
+        string fakeHash = new string('a', 64);
+        MediaOptions MakeSpeechOptions(bool withVulkan) => new()
+        {
+            AsrEnabled = true,
+            AllowExternalProcesses = true,
+            Ffmpeg = new() { Path = Path.Combine(directory, "ffmpeg.exe"), Sha256 = fakeHash, Build = "test", License = "LGPL" },
+            Whisper = new() { Path = Path.Combine(directory, "whisper-cli.exe"), Sha256 = fakeHash, Build = "test", License = "MIT" },
+            WhisperModel = new() { Path = Path.Combine(directory, "ggml-base.bin"), Sha256 = bundledBase.Sha256, Build = "bundled", License = "MIT" },
+            WhisperDependencies = withVulkan ? new Dictionary<string, string> { ["ggml-vulkan.dll"] = fakeHash } : new Dictionary<string, string>()
+        };
+
+        SpeechVulkanDevice[] dualGpu =
+        [
+            new("Vulkan0", "AMD Radeon(TM) Graphics", Integrated: true),
+            new("Vulkan1", "NVIDIA GeForce RTX 3060 Laptop GPU", Integrated: false)
+        ];
+
+        var acGpu = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: null, speechStore, discoveredDevices: dualGpu, nativeDevicePreference: NativeDevices.Auto, onBattery: false);
+        Check(acGpu.AsrDevice == "Vulkan1"
+            && acGpu.WhisperModel.Path == speechStore.PathOf(turbo)
+            && acGpu.WhisperModel.Sha256 == turbo.Sha256
+            && WhisperWindowSession.DecoderArguments(acGpu).Take(2).SequenceEqual(["-dev", "1"]),
+            "Literal speech extraction selects RTX Vulkan GPU and Whisper large v3 turbo when installed");
+
+        var fromActiveEngine = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: "Vulkan1", speechStore);
+        Check(fromActiveEngine.AsrDevice == "Vulkan1" && fromActiveEngine.WhisperModel.Sha256 == turbo.Sha256,
+            "Literal speech extraction follows active semantic engine Vulkan GPU device");
+
+        var batteryFallback = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: null, speechStore, discoveredDevices: dualGpu, nativeDevicePreference: NativeDevices.Auto, onBattery: true);
+        Check(batteryFallback.AsrDevice == "" && batteryFallback.WhisperModel.Sha256 == bundledBase.Sha256,
+            "Literal speech extraction respects conservative battery policy and falls back to CPU model");
+
+        var cpuPrefFallback = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: null, speechStore, discoveredDevices: dualGpu, nativeDevicePreference: NativeDevices.Cpu, onBattery: false);
+        Check(cpuPrefFallback.AsrDevice == "" && cpuPrefFallback.WhisperModel.Sha256 == bundledBase.Sha256,
+            "Literal speech extraction respects explicit CPU preference");
+
+        var noVulkanDllFallback = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: false), directory, "", ModelCatalog.Automatic, engineDevice: "Vulkan1", speechStore, discoveredDevices: dualGpu, nativeDevicePreference: NativeDevices.Auto, onBattery: false);
+        Check(noVulkanDllFallback.AsrDevice == "" && noVulkanDllFallback.WhisperModel.Sha256 == bundledBase.Sha256,
+            "Without ggml-vulkan.dll literal speech extraction safely stays on CPU");
+
+        var emptyDevicesFallback = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: null, speechStore, discoveredDevices: [], nativeDevicePreference: NativeDevices.Auto, onBattery: false);
+        Check(emptyDevicesFallback.AsrDevice == "" && emptyDevicesFallback.WhisperModel.Sha256 == bundledBase.Sha256,
+            "With no enumerated Vulkan GPUs literal speech extraction safely falls back to CPU");
+    }
+
+    // Orphan PDF/media pruning in MultimodalStore + MediaWorkPlanner (restores PDF/media progress to 100%).
+    {
+        string pruneDir = Path.Combine(directory, "orphan-media-prune");
+        string lib = Path.Combine(pruneDir, "library");
+        Directory.CreateDirectory(lib);
+        string keepPdf = Path.Combine(lib, "keep.pdf");
+        string orphanPdf = Path.Combine(lib, "orphan.pdf");
+        string orphanMp4 = Path.Combine(lib, "orphan.mp4");
+        File.WriteAllText(keepPdf, "%PDF-1.4\nkeep");
+        File.WriteAllText(orphanPdf, "%PDF-1.4\norphan");
+        File.WriteAllText(orphanMp4, "fake-video");
+
+        var pruneStore = new IndexStore(Path.Combine(pruneDir, "index.sqlite"));
+        pruneStore.ConfigureAccess([lib]);
+        await pruneStore.IndexMetadataAsync([lib], null, default);
+        var mediaDocs = pruneStore.MediaDocuments().ToDictionary(d => d.Path, StringComparer.OrdinalIgnoreCase);
+        var keepDoc = mediaDocs[keepPdf];
+        var orphanPdfDoc = mediaDocs[orphanPdf];
+        var orphanMp4Doc = mediaDocs[orphanMp4];
+
+        string sidecarPath = Path.Combine(pruneDir, "semantic-multimodal.sqlite");
+        var sidecar = new MultimodalStore(sidecarPath);
+        const string mediaProfile = "prune-test-profile";
+        const string pdfProc = "pdf-proc-v1";
+        const string tlProc = "tl-proc-v1";
+        var unitVec = new float[256];
+        unitVec[0] = 1f;
+        sidecar.Cache("preserved-cache-key", mediaProfile, unitVec);
+
+        // Publish keep.pdf (2/2 complete), orphan.pdf (1/5 partial with pending OCR), and orphan.mp4 (10/60 timeline).
+        var keepProof = sidecar.PrepareSourceProof(keepDoc, default);
+        var orphanPdfProof = sidecar.PrepareSourceProof(orphanPdfDoc, default);
+        var orphanMp4Proof = sidecar.PrepareSourceProof(orphanMp4Doc, default);
+        var keepState = new MediaDocumentState(keepDoc.Path, keepDoc.Title, keepDoc.Root, keepDoc.Stamp, keepDoc.Bytes, mediaProfile, "complete", "ok", keepDoc.RevisionEpoch);
+        sidecar.PublishPdfPage(keepState, 1, 2, [new("k1", "pdf_visual", 1, null, null, unitVec)], () => true, pdfProc, keepProof);
+        sidecar.PublishPdfPage(keepState, 2, 2, [new("k2", "pdf_visual", 2, null, null, unitVec)], () => true, pdfProc, keepProof);
+
+        var orphanPdfState = new MediaDocumentState(orphanPdfDoc.Path, orphanPdfDoc.Title, orphanPdfDoc.Root, orphanPdfDoc.Stamp, orphanPdfDoc.Bytes, mediaProfile, "partial", "partial", orphanPdfDoc.RevisionEpoch);
+        sidecar.PublishPdfPage(orphanPdfState, 1, 5, [new("o1", "pdf_visual", 1, null, null, unitVec)], () => true, pdfProc, orphanPdfProof, ocrPending: "ocr_retry");
+
+        var orphanMp4State = new MediaDocumentState(orphanMp4Doc.Path, orphanMp4Doc.Title, orphanMp4Doc.Root, orphanMp4Doc.Stamp, orphanMp4Doc.Bytes, mediaProfile, "partial", "partial", orphanMp4Doc.RevisionEpoch);
+        sidecar.PublishTimeline(orphanMp4State, 0, 10, 60, [new("v1", "audio_native", null, 0, 10, unitVec)], () => true, tlProc, orphanMp4Proof);
+
+        Check(sidecar.PdfState(mediaProfile, pdfProc) == (3, 7, 1) && sidecar.TimelineState(mediaProfile) == (10, 60, 1),
+            "before pruning, orphan PDF and video keep PdfState/TimelineState incomplete");
+
+        // Remove orphans from disk and catalog.
+        File.Delete(orphanPdf);
+        File.Delete(orphanMp4);
+        await pruneStore.IndexMetadataAsync([lib], null, default);
+
+        // Test bounded cursor-resumable PruneAbsentPaths (limit=1, maxDelete=1 across pages).
+        int totalPruned = 0;
+        bool reachedEnd = false;
+        for (int iter = 0; iter < 10; iter++)
+        {
+            var step = sidecar.PruneAbsentPaths(paths =>
+            {
+                var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var d in pruneStore.MediaDocuments()) present.Add(d.Path);
+                return paths.Where(present.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }, limit: 1, maxDelete: 1);
+            totalPruned += step.Pruned;
+            if (step.Complete) { reachedEnd = true; break; }
+        }
+        Check(reachedEnd && totalPruned == 2
+            && sidecar.PdfState(mediaProfile, pdfProc) == (2, 2, 0)
+            && sidecar.TimelineState(mediaProfile) == (0, 0, 0)
+            && sidecar.Cached("preserved-cache-key", mediaProfile) is not null,
+            "PruneAbsentPaths boundedly removes orphan PDF/video across all tables and restores PdfState to 100% while preserving media_cache");
+
+        using (var db = new SqliteConnection("Data Source=" + sidecarPath + ";Pooling=False"))
+        {
+            db.Open();
+            long CountOrphans(string table)
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = $"SELECT count(*) FROM {table} WHERE path IN ($a, $b)";
+                cmd.Parameters.AddWithValue("$a", orphanPdf);
+                cmd.Parameters.AddWithValue("$b", orphanMp4);
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            }
+            string[] tables = ["media_documents", "pdf_progress", "media_timeline", "media_units", "pdf_ocr_pending", "derived_revision", "derived_source_proof"];
+            Check(tables.All(t => CountOrphans(t) == 0),
+                "PruneAbsentPaths cleans every path-keyed multimodal table for absent files");
+        }
+
+        // Verify MediaWorkPlanner.PrepareAsync also triggers sidecar.PruneAbsentPaths automatically.
+        var orphanPdfState2 = new MediaDocumentState(orphanPdf, "orphan.pdf", lib, 123, 456, mediaProfile, "partial", "partial", 0);
+        sidecar.PublishPdfPage(orphanPdfState2, 1, 4, [new("o2", "pdf_visual", 1, null, null, unitVec)], () => true, pdfProc);
+        Check(sidecar.PdfState(mediaProfile, pdfProc) == (3, 6, 1), "re-seeded orphan PDF drops PdfState below 100%");
+        using var mediaJobs = new SemanticJobStore(Path.Combine(pruneDir, "jobs.sqlite"));
+        var mediaGraph = new DurableWorkGraph(pruneStore.WorkGraphPath);
+        var mediaDispatcher = new DurableWorkDispatcher(mediaGraph);
+        var mediaPlanner = new MediaWorkPlanner(pruneStore, mediaJobs, sidecar, mediaGraph, sidecarPath);
+        await mediaPlanner.PrepareAsync(new MediaPlanDefinition("text-prof", mediaProfile, new MediaOptions(), 0, documentsOnly: false), mediaDispatcher);
+        Check(sidecar.PdfState(mediaProfile, pdfProc) == (2, 2, 0),
+            "MediaWorkPlanner.PrepareAsync prunes absent orphan PDFs from MultimodalStore alongside graph retirement");
+    }
     string image = Path.Combine(directory, "ocr.png");
     byte[] jpeg;
     using (var bitmap = new Bitmap(1800, 250))

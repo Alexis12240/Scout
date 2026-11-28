@@ -152,16 +152,17 @@ public sealed partial class IndexStore
             c.Parameters.AddWithValue("$v", content.BodyVersion);
             if (revision.Repair && string.IsNullOrWhiteSpace(content.Text))
             {
-                if (content.Coverage != ExtractionCoverage.Empty || content.Reason != "no_text")
+                if (!IsValidEmptyRepair(content))
                 {
                     return new(ExtractionCommitState.RepairFailed, content.Reason);
                 }
+                string reason = string.IsNullOrWhiteSpace(content.Reason) ? "no_text" : content.Reason;
                 c.CommandText = "INSERT INTO catalog_repair_attempt(path,stamp,bytes,epoch,version,reason) VALUES($p,$s,$b,$e,$v,$reason) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,epoch=excluded.epoch,version=excluded.version,reason=excluded.reason";
-                c.Parameters.AddWithValue("$reason", content.Reason);
+                c.Parameters.AddWithValue("$reason", reason);
                 c.ExecuteNonQuery();
                 token.ThrowIfCancellationRequested();
                 tx.Commit();
-                return new(ExtractionCommitState.RetainedRepair, content.Reason);
+                return new(ExtractionCommitState.RetainedRepair, reason);
             }
             c.CommandText = "UPDATE files SET body=$body,body_stamp=stamp,body_version=$v WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e";
             c.Parameters.AddWithValue("$body", content.Text);
@@ -188,6 +189,20 @@ public sealed partial class IndexStore
             writer.Release();
         }
     }
+
+    static bool IsValidEmptyRepair(ContentExtraction content) => content.Coverage switch
+    {
+        ExtractionCoverage.Empty => string.IsNullOrEmpty(content.Reason)
+            || content.Reason is "no_text" or "no_speech_or_no_text" or "no_speech" or "no_audio_stream"
+                or "binary" or "office_entry_missing",
+        ExtractionCoverage.Skipped => content.Reason is "asr_disabled" or "ocr_disabled"
+            or "no_audio_stream" or "no_speech_or_no_text" or "no_speech"
+            or "format_unsupported" or "file_limit" or "pixel_limit"
+            or "pdf_encrypted" or "office_entry_limit" or "source_malformed",
+        ExtractionCoverage.Unsupported => true,
+        ExtractionCoverage.Partial => content.Reason == "timeline_managed",
+        _ => false
+    };
 }
 
 public sealed partial class IndexStore

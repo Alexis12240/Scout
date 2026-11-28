@@ -103,7 +103,7 @@ public static class MftDiscovery
             report=$"Rust MFT: {records.Count} registros examinados, {result.Count} candidatos; reconciliación Win32 obligatoria";
             return result;
         }
-        catch (Exception error) when (error is Win32Exception or IOException or OverflowException or InvalidDataException)
+        catch (Exception error) when (error is Win32Exception or IOException or OverflowException or InvalidDataException or NotSupportedException)
         {
             report = "MFT fallback -> Win32: " + error.GetType().Name;
             return [];

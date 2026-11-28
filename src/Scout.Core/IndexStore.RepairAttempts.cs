@@ -113,9 +113,10 @@ public sealed partial class IndexStore
             return new ExtractionProgressState(names, contentReady, 0, retained, unavailableBlocked);
         }
 
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var workNodes = ReadWorkGraphExtractStates();
         bool needCandidateScan = candidateCount <= MaxLiveAccessProbeCount
-            || workNodes.Values.Any(v => v.State == "dead_letter")
+            || workNodes.Values.Any(list => list.Any(v => IsActiveWorkGraphBlock(v, nowMs)))
             || !blockedExtractionSkips.IsEmpty;
         if (!needCandidateScan)
         {
@@ -143,11 +144,13 @@ public sealed partial class IndexStore
             int epoch = rows.GetInt32(4);
             int expectedVersion = rows.GetInt32(5);
 
-            if (workNodes.TryGetValue(path, out var node)
-                && node.State == "dead_letter"
-                && node.Stamp == stamp
-                && node.Bytes == bytes
-                && node.Epoch == epoch)
+            if (TryFindActiveWorkGraphBlock(workNodes, path, stamp, bytes, epoch, expectedVersion, nowMs, out _))
+            {
+                candidateBlocked++;
+                continue;
+            }
+
+            if (IsBlockedSkipActive(path, stamp, bytes, epoch, expectedVersion, nowMs, out _))
             {
                 candidateBlocked++;
                 continue;
@@ -164,14 +167,6 @@ public sealed partial class IndexStore
                     actionablePending++;
                 }
             }
-            else if (blockedExtractionSkips.TryGetValue(path, out var skip)
-                && skip.Stamp == stamp
-                && skip.Bytes == bytes
-                && skip.Epoch == epoch
-                && skip.ExpectedVersion == expectedVersion)
-            {
-                candidateBlocked++;
-            }
             else
             {
                 actionablePending++;
@@ -187,6 +182,7 @@ public sealed partial class IndexStore
         var reader = ContentReader.Capture();
         using var db = Open();
         RegisterExpectedVersionFunction(db, reader);
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var workNodes = ReadWorkGraphExtractStates();
         var items = new List<ExtractionPendingItem>();
 
@@ -252,21 +248,14 @@ public sealed partial class IndexStore
                 classification = "AccessDenied";
                 reason = denied.Reason;
             }
-            else if (workNodes.TryGetValue(path, out var node)
-                && node.Stamp == stamp
-                && node.Bytes == bytes
-                && node.Epoch == epoch)
+            else if (TryFindActiveWorkGraphBlock(workNodes, path, stamp, bytes, epoch, expectedVersion, nowMs, out var node))
             {
-                classification = node.State == "dead_letter" ? "DeadLetter" : "RetryBackoff";
+                classification = node!.State == "dead_letter" ? "DeadLetter" : "RetryBackoff";
                 reason = string.IsNullOrEmpty(node.Error) ? node.State : node.Error;
             }
-            else if (blockedExtractionSkips.TryGetValue(path, out var skip)
-                && skip.Stamp == stamp
-                && skip.Bytes == bytes
-                && skip.Epoch == epoch
-                && skip.ExpectedVersion == expectedVersion)
+            else if (IsBlockedSkipActive(path, stamp, bytes, epoch, expectedVersion, nowMs, out var skip))
             {
-                classification = "Blocked";
+                classification = skip!.RetryUntilMs > 0 ? "RetryBackoff" : "Blocked";
                 reason = skip.Reason;
             }
             else if (bodyStamp != stamp)
@@ -295,11 +284,75 @@ public sealed partial class IndexStore
         return items;
     }
 
-    sealed record WorkGraphExtractNode(long Stamp, long Bytes, int Epoch, string State, string Error);
+    sealed record WorkGraphExtractNode(long Stamp, long Bytes, int Epoch, string State, string Error, long RetryAtMs, int? Version);
 
-    Dictionary<string, WorkGraphExtractNode> ReadWorkGraphExtractStates()
+    static bool IsActiveWorkGraphBlock(WorkGraphExtractNode node, long nowMs)
+        => node.State == "dead_letter" || (node.State == "retry" && node.RetryAtMs > nowMs);
+
+    static int? TryParseExtractProfileVersion(string profile)
     {
-        var result = new Dictionary<string, WorkGraphExtractNode>(StringComparer.OrdinalIgnoreCase);
+        const string prefix = "extraction-v1|[";
+        if (!profile.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        ReadOnlySpan<char> span = profile.AsSpan(prefix.Length);
+        int end = span.IndexOfAny(',', ']');
+        if (end <= 0)
+        {
+            return null;
+        }
+        return int.TryParse(span[..end], System.Globalization.CultureInfo.InvariantCulture, out int version) ? version : null;
+    }
+
+    static bool TryFindActiveWorkGraphBlock(
+        Dictionary<string, List<WorkGraphExtractNode>> workNodes,
+        string path,
+        long stamp,
+        long bytes,
+        int epoch,
+        int expectedVersion,
+        long nowMs,
+        out WorkGraphExtractNode? matched)
+    {
+        matched = null;
+        if (!workNodes.TryGetValue(path, out var nodes))
+        {
+            return false;
+        }
+        WorkGraphExtractNode? bestRetry = null;
+        foreach (var node in nodes)
+        {
+            if (node.Stamp != stamp || node.Bytes != bytes || node.Epoch != epoch)
+            {
+                continue;
+            }
+            if (node.Version is int v && v != expectedVersion)
+            {
+                continue;
+            }
+            if (node.State == "dead_letter")
+            {
+                matched = node;
+                return true;
+            }
+            if (node.State == "retry" && node.RetryAtMs > nowMs
+                && (bestRetry is null || node.RetryAtMs > bestRetry.RetryAtMs))
+            {
+                bestRetry = node;
+            }
+        }
+        if (bestRetry is not null)
+        {
+            matched = bestRetry;
+            return true;
+        }
+        return false;
+    }
+
+    Dictionary<string, List<WorkGraphExtractNode>> ReadWorkGraphExtractStates()
+    {
+        var result = new Dictionary<string, List<WorkGraphExtractNode>>(StringComparer.OrdinalIgnoreCase);
         if (!File.Exists(WorkGraphPath))
         {
             return result;
@@ -317,7 +370,7 @@ public sealed partial class IndexStore
             db.Open();
             using var c = db.CreateCommand();
             c.CommandText = """
-                SELECT s.path, s.stamp, s.bytes, s.epoch, n.state, coalesce(n.error, '')
+                SELECT s.path, s.stamp, s.bytes, s.epoch, n.state, coalesce(n.error, ''), n.retry_at, coalesce(s.profile, '')
                 FROM work_node n
                 JOIN work_source s ON s.source = n.source
                 WHERE n.stage = 'extract' AND n.state IN ('dead_letter', 'retry')
@@ -325,12 +378,20 @@ public sealed partial class IndexStore
             using var r = c.ExecuteReader();
             while (r.Read())
             {
-                result[r.GetString(0)] = new WorkGraphExtractNode(
+                string path = r.GetString(0);
+                if (!result.TryGetValue(path, out var list))
+                {
+                    list = [];
+                    result[path] = list;
+                }
+                list.Add(new WorkGraphExtractNode(
                     r.GetInt64(1),
                     r.GetInt64(2),
                     r.GetInt32(3),
                     r.GetString(4),
-                    r.GetString(5));
+                    r.GetString(5),
+                    r.GetInt64(6),
+                    TryParseExtractProfileVersion(r.GetString(7))));
             }
         }
         catch (SqliteException)

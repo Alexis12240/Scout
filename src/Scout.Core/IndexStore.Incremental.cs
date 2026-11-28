@@ -280,7 +280,7 @@ public sealed partial class IndexStore
     const int MaxRevisionChangedRetriesPerTurn = 2;
     const int MaxRecordedSkipsPerScan = 4096;
 
-    sealed record BlockedExtractionSkip(long Stamp, long Bytes, int Epoch, int ExpectedVersion, string Reason);
+    sealed record BlockedExtractionSkip(long Stamp, long Bytes, int Epoch, int ExpectedVersion, string Reason, long RetryUntilMs = 0);
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, BlockedExtractionSkip> blockedExtractionSkips = new(StringComparer.OrdinalIgnoreCase);
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> reportedExtractionSkips = new(StringComparer.OrdinalIgnoreCase);
 
@@ -290,13 +290,34 @@ public sealed partial class IndexStore
         reportedExtractionSkips.Clear();
     }
 
-    void RecordTerminalSkip(string path, string transition, string reason, long stamp, long bytes, int epoch, int expectedVersion, bool writeScanIssue)
+    bool IsBlockedSkipActive(string path, long stamp, long bytes, int epoch, int expectedVersion, long nowMs, out BlockedExtractionSkip? active)
+    {
+        if (blockedExtractionSkips.TryGetValue(path, out var skip)
+            && skip.Stamp == stamp
+            && skip.Bytes == bytes
+            && skip.Epoch == epoch
+            && skip.ExpectedVersion == expectedVersion)
+        {
+            if (skip.RetryUntilMs > 0 && nowMs >= skip.RetryUntilMs)
+            {
+                blockedExtractionSkips.TryRemove(new KeyValuePair<string, BlockedExtractionSkip>(path, skip));
+                active = null;
+                return false;
+            }
+            active = skip;
+            return true;
+        }
+        active = null;
+        return false;
+    }
+
+    void RecordTerminalSkip(string path, string transition, string reason, long stamp, long bytes, int epoch, int expectedVersion, bool writeScanIssue, long retryUntilMs = 0)
     {
         if (blockedExtractionSkips.Count >= MaxRecordedSkipsPerScan)
         {
             blockedExtractionSkips.Clear();
         }
-        blockedExtractionSkips[path] = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, reason);
+        blockedExtractionSkips[path] = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, reason, retryUntilMs);
 
         if (reportedExtractionSkips.Count >= MaxRecordedSkipsPerScan)
         {
@@ -326,6 +347,11 @@ public sealed partial class IndexStore
     {
         token.ThrowIfCancellationRequested();
         if(maxFiles<=0)return 0;
+        if(File.Exists(WorkGraphPath)&&WorkGraph.RearmRecoverableDeadLetters(DurableWorkGraph.CurrentBuildStamp,token)>0)
+        {
+            ResetExtractionSkipTracking();
+        }
+        long turnNowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var reader=ContentReader.Capture();
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
         RegisterExpectedVersionFunction(db,reader);
@@ -346,42 +372,51 @@ public sealed partial class IndexStore
         const int Page=ExtractionPageSize;
         int terminalSkips=0;
         // First accessible row of a page of stale candidates; Last is the page's last path.
-        ((string Path,bool Repair)? Found,string? Last,int Count) Accessible()
+        ((string Path,bool Repair)? Found,string? Last,int Count,int CachedBlocked) Accessible()
         {
-            (string Path,bool Repair)? found=null;string? last=null;int count=0;
+            (string Path,bool Repair)? found=null;string? last=null;int count=0,cachedBlocked=0;
             using(token.Register(c.Cancel))using(var row=c.ExecuteReader())
                 while(row.Read())
                 {
                     count++;last=row.GetString(0);
                     string root=row.GetString(2);
+                    long stamp=row.GetInt64(3);long bytes=row.GetInt64(4);int epoch=row.GetInt32(5);int expectedVersion=row.GetInt32(6);
                     if(found is null)
                     {
+                        if(IsBlockedSkipActive(last,stamp,bytes,epoch,expectedVersion,turnNowMs,out _))
+                        {
+                            cachedBlocked++;
+                            continue;
+                        }
                         if(CanAccessPath(last,root)){found=(last,row.GetBoolean(1));break;}
                         string reason=Excluded(last,root)?"excluded":AccessPolicy(root).Check(last).Reason;
-                        long stamp=row.GetInt64(3);long bytes=row.GetInt64(4);int epoch=row.GetInt32(5);int expectedVersion=row.GetInt32(6);
                         RecordTerminalSkip(last,"access_denied",reason,stamp,bytes,epoch,expectedVersion,writeScanIssue:reason!="excluded");
                         terminalSkips++;
                     }
                 }
-            return(found,last,count);
+            return(found,last,count,cachedBlocked);
         }
         (string Path,bool Repair)? Next(out bool priority)
         {
             priority=true;
             c.Parameters.Clear();
             c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root,f.stamp,f.bytes,f.content_epoch,{ExpectedVersionSql} FROM extraction_priority p CROSS JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} ORDER BY p.queued DESC LIMIT {Page}";
-            if(Accessible().Found is {} queued)return queued;
+            var queuedPage=Accessible();
+            if(queuedPage.Found is {} queued)return queued;
             // Every queued file is current, gone or not accessible: prune only obsolete entries so concurrent queues survive.
-            c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
-            if(Convert.ToInt64(c.ExecuteScalar())!=0)
+            if(queuedPage.Count==0||queuedPage.CachedBlocked<queuedPage.Count)
             {
-                writer.Wait(token);
-                try
+                c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
+                if(Convert.ToInt64(c.ExecuteScalar())!=0)
                 {
-                    c.CommandText=$"DELETE FROM extraction_priority WHERE NOT EXISTS(SELECT 1 FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE f.path=extraction_priority.path AND ({Pending}))";
-                    c.ExecuteNonQuery();
+                    writer.Wait(token);
+                    try
+                    {
+                        c.CommandText=$"DELETE FROM extraction_priority WHERE NOT EXISTS(SELECT 1 FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE f.path=extraction_priority.path AND ({Pending}))";
+                        c.ExecuteNonQuery();
+                    }
+                    finally{writer.Release();}
                 }
-                finally{writer.Release();}
             }
             priority=false;
             c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
@@ -450,8 +485,13 @@ public sealed partial class IndexStore
                     finished.Add(candidate.Path);
                     if(result.State==ExtractionCommitState.RepairFailed)
                     {
+                        long nowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        var workNodes=ReadWorkGraphExtractStates();
+                        long retryUntilMs=TryFindActiveWorkGraphBlock(workNodes,candidate.Path,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,nowMs,out var failedNode)
+                            ?(failedNode!.State=="dead_letter"?0:failedNode.RetryAtMs)
+                            :checked(nowMs+(long)TimeSpan.FromMinutes(30).TotalMilliseconds);
                         string reason=string.IsNullOrEmpty(result.Reason)?"repair_failed":result.Reason;
-                        RecordTerminalSkip(candidate.Path,"repair_failed",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true);
+                        RecordTerminalSkip(candidate.Path,"repair_failed",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true,retryUntilMs:retryUntilMs);
                         terminalSkips++;
                     }
                     else if(result.State==ExtractionCommitState.RetainedRepair)
@@ -468,13 +508,22 @@ public sealed partial class IndexStore
                     }
                     else if(result.State==ExtractionCommitState.Deferred&&result.Reason=="durable-work-not-admitted")
                     {
+                        long nowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                         var workNodes=ReadWorkGraphExtractStates();
-                        if(workNodes.TryGetValue(candidate.Path,out var node)&&node.State=="dead_letter"
-                            &&node.Stamp==revision.Document.Stamp&&node.Bytes==revision.Document.Bytes&&node.Epoch==revision.Document.RevisionEpoch)
+                        if(TryFindActiveWorkGraphBlock(workNodes,candidate.Path,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,nowMs,out var node))
                         {
-                            string reason=string.IsNullOrEmpty(node.Error)?"dead_letter":node.Error;
-                            RecordTerminalSkip(candidate.Path,"blocked_dead_letter",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true);
-                            terminalSkips++;
+                            if(node!.State=="dead_letter")
+                            {
+                                string reason=string.IsNullOrEmpty(node.Error)?"dead_letter":node.Error;
+                                RecordTerminalSkip(candidate.Path,"blocked_dead_letter",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true,retryUntilMs:0);
+                                terminalSkips++;
+                            }
+                            else if(node.State=="retry"&&node.RetryAtMs>nowMs)
+                            {
+                                string reason=string.IsNullOrEmpty(node.Error)?"retry_backoff":node.Error;
+                                RecordTerminalSkip(candidate.Path,"deferred_backoff",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:false,retryUntilMs:node.RetryAtMs);
+                                terminalSkips++;
+                            }
                         }
                     }
                     if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent)){attempted++;WorkThroughputMetrics.ObserveExtractedFile(DatabasePath);}

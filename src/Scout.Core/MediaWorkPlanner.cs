@@ -67,6 +67,11 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                 token.ThrowIfCancellationRequested();
                 if (graph.RetireAbsentPaths(store.CatalogedPaths, AbsentPathPage, AbsentPlansPerPage, token).Complete) break;
             }
+            for (int page = 0; page < AbsentPathPagesPerPass; page++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (sidecar.PruneAbsentPaths(store.CatalogedPaths, AbsentPathPage, AbsentPlansPerPage, token).Complete) break;
+            }
         }, token).ConfigureAwait(false);
     }
     public async Task<MediaPlanningResult> PrepareAsync(MediaPlanDefinition definition,DurableWorkDispatcher dispatcher,
@@ -77,7 +82,11 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
         try
         {
             string source="media-planning/"+Guid.NewGuid().ToString("N");
-            await Task.Run(()=>jobs.RearmImageDimensionRetries(definition.Profile),token).ConfigureAwait(false);
+            await Task.Run(()=>
+            {
+                graph.RearmRecoverableDeadLetters(DurableWorkGraph.CurrentBuildStamp,token);
+                jobs.RearmImageDimensionRetries(definition.Profile);
+            },token).ConfigureAwait(false);
             var options=definition.CopyOptions();
             bool selectiveOcrEnabled=options.PdfSelectiveOcrEnabled;
             bool speechEnabled=MediaTimelineProcessor.SpeechContract(options) is not null;

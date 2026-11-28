@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,11 +13,23 @@ public sealed record WorkBinding(string Source, IndexedDocument Document, string
 /// remain idempotent in their owning store; no distributed transaction is implied.</summary>
 public sealed partial class DurableWorkGraph
 {
-    internal const int MaxFailedAttempts = 8;
+    public const int MaxFailedAttempts = 8;
     readonly string connection;
     public string DatabasePath { get; }
     readonly string owner = Guid.NewGuid().ToString("N");
     readonly TimeProvider clock;
+    readonly ConcurrentDictionary<string, byte> rearmedBuilds = new(StringComparer.Ordinal);
+    public static string CurrentBuildStamp { get; } = ResolveCurrentBuildStamp();
+    static string ResolveCurrentBuildStamp()
+    {
+        var entry = Assembly.GetEntryAssembly();
+        string version = entry?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(DurableWorkGraph).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? entry?.GetName().Version?.ToString()
+            ?? typeof(DurableWorkGraph).Assembly.GetName().Version?.ToString()
+            ?? "dev";
+        return $"{version}|{typeof(DurableWorkGraph).Module.ModuleVersionId:N}";
+    }
     static readonly Lazy<(int Pid,long Started)> processIdentity=new(()=>
     {
         using var process=System.Diagnostics.Process.GetCurrentProcess();
@@ -281,6 +295,57 @@ public sealed partial class DurableWorkGraph
         tx.Commit();
         Changes.Touch(lease.Id);
     }
+
+    /// <summary>Once per Scout build/version stamp (recorded in <c>work_scheduler_meta</c>),
+    /// re-arms recoverable <c>dead_letter</c> nodes caused by transient/fixed batch, repair,
+    /// or media unit failures so upgraded builds finish previously stranded work while
+    /// leaving unrecoverable IO or access faults untouched.</summary>
+    public int RearmRecoverableDeadLetters(string buildStamp, CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(buildStamp);
+        if (buildStamp.Length > 256) throw new ArgumentOutOfRangeException(nameof(buildStamp));
+        token.ThrowIfCancellationRequested();
+        string metaKey = "dead-letter-rearm:" + buildStamp;
+        if (rearmedBuilds.ContainsKey(metaKey)) return 0;
+
+        using var db = Open();
+        using (var check = db.CreateCommand())
+        {
+            check.CommandText = "SELECT 1 FROM work_scheduler_meta WHERE key=$key";
+            check.Parameters.AddWithValue("$key", metaKey);
+            using var reg = token.Register(check.Cancel);
+            if (check.ExecuteScalar() is not null)
+            {
+                rearmedBuilds.TryAdd(metaKey, 0);
+                return 0;
+            }
+        }
+
+        int rearmed = 0;
+        using (var tx = db.BeginTransaction())
+        {
+            int inserted = Execute(db, "INSERT OR IGNORE INTO work_scheduler_meta(key,value) VALUES($key,$now)",
+                ("$key", metaKey), ("$now", Now));
+            if (inserted == 1)
+            {
+                rearmed = Execute(db, """
+                    UPDATE work_node
+                    SET state='ready', owner=NULL, lease_until=0, retry_at=0, attempts=0, error=NULL
+                    WHERE state='dead_letter'
+                      AND (
+                        (stage IN ('embedding', 'media') AND error IN ('resume-at-checkpoint', 'repair-failed', 'media-unit-failed'))
+                        OR (stage = 'extract' AND error = 'repair-failed')
+                      )
+                    """);
+            }
+            tx.Commit();
+        }
+
+        rearmedBuilds.TryAdd(metaKey, 0);
+        if (rearmed > 0) Changes.TouchAll();
+        return rearmed;
+    }
+
     void Fence(SqliteConnection db, WorkLease lease)
     {
         using var c = db.CreateCommand(); c.CommandText = "SELECT count(*) FROM work_node WHERE id=$id AND owner=$owner AND fence=$fence AND state='running' AND lease_until>=$now";

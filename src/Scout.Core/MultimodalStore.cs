@@ -24,6 +24,7 @@ public sealed partial class MultimodalStore
           CREATE TABLE IF NOT EXISTS media_units(path TEXT COLLATE NOCASE,ordinal INTEGER,payload TEXT NOT NULL,vector BLOB NOT NULL,PRIMARY KEY(path,ordinal));
           CREATE TABLE IF NOT EXISTS pdf_progress(path TEXT COLLATE NOCASE PRIMARY KEY,stamp INTEGER,bytes INTEGER,profile TEXT,total INTEGER,completed INTEGER);
           CREATE TABLE IF NOT EXISTS media_cache(key TEXT,profile TEXT,vector BLOB NOT NULL,PRIMARY KEY(key,profile));
+          CREATE TABLE IF NOT EXISTS media_prune_cursor(sweep TEXT PRIMARY KEY,after TEXT NOT NULL);
           """;c.ExecuteNonQuery();InitializeContinuations(db);InitializePdfOcrPending(db);DerivedSourceProof.Initialize(db);
     }
     SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();SqlitePlannerStatistics.RefreshDue(db);return db;}
@@ -312,6 +313,144 @@ public sealed partial class MultimodalStore
     }
     // The preview keeps the Spanish label and " · cobertura " separator: Scout.App parses and localizes it.
     static string Label(MediaVectorUnit unit)=>MediaChannels.Label(unit.Channel,unit.Page,unit.StartSeconds,unit.EndSeconds,"es-MX");
+
+    const int PruneDeleteBatchSize = 64;
+
+    /// <summary>One bounded, cursor-resumable page of the reconciliation "media sidecar paths ⊆ catalog".
+    /// Removes orphaned rows across all path-keyed multimodal tables when a file is no longer in
+    /// the catalog, without touching the content-addressed <c>media_cache</c>.</summary>
+    public (int Inspected, int Pruned, bool Complete) PruneAbsentPaths(
+        Func<IReadOnlyCollection<string>, IReadOnlySet<string>> cataloged,
+        int limit = 256,
+        int maxDelete = 256,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(cataloged);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxDelete, 1);
+        token.ThrowIfCancellationRequested();
+
+        const string Sweep = "absent-paths";
+        using var db = Open();
+        string after;
+        using (var cur = db.CreateCommand())
+        {
+            cur.CommandText = "SELECT after FROM media_prune_cursor WHERE sweep=$sweep";
+            cur.Parameters.AddWithValue("$sweep", Sweep);
+            after = cur.ExecuteScalar() as string ?? "";
+        }
+
+        // Indexed range seeks on every path-keyed table outside any write transaction.
+        var merged = new SortedSet<string>(AsciiNoCaseComparer.Instance);
+        string[] queries =
+        [
+            "SELECT path FROM media_documents WHERE path>$after ORDER BY path LIMIT $limit",
+            "SELECT path FROM pdf_progress WHERE path>$after ORDER BY path LIMIT $limit",
+            "SELECT path FROM media_timeline WHERE path>$after ORDER BY path LIMIT $limit",
+            "SELECT DISTINCT path FROM media_units WHERE path>$after ORDER BY path LIMIT $limit",
+            "SELECT DISTINCT path FROM pdf_ocr_pending WHERE path>$after ORDER BY path LIMIT $limit",
+            "SELECT path FROM derived_revision WHERE path>$after ORDER BY path LIMIT $limit",
+            "SELECT path FROM derived_source_proof WHERE path>$after ORDER BY path LIMIT $limit",
+        ];
+        foreach (string sql in queries)
+        {
+            token.ThrowIfCancellationRequested();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.Parameters.AddWithValue("$after", after);
+            cmd.Parameters.AddWithValue("$limit", limit);
+            using var reg = token.Register(cmd.Cancel);
+            using var rows = cmd.ExecuteReader();
+            while (rows.Read())
+            {
+                if (!rows.IsDBNull(0))
+                {
+                    merged.Add(rows.GetString(0));
+                }
+            }
+        }
+
+        var page = new List<string>(Math.Min(limit, merged.Count));
+        foreach (string candidate in merged)
+        {
+            if (page.Count >= limit) break;
+            page.Add(candidate);
+        }
+
+        var presentRaw = page.Count == 0 ? new HashSet<string>() : cataloged(page);
+        var present = new HashSet<string>(presentRaw, StringComparer.OrdinalIgnoreCase);
+
+        var toDelete = new List<string>();
+        int processed = 0;
+        foreach (string candidate in page)
+        {
+            token.ThrowIfCancellationRequested();
+            if (toDelete.Count >= maxDelete) break;
+            processed++;
+            if (present.Contains(candidate)) continue;
+            toDelete.Add(candidate);
+        }
+
+        int pruned = 0;
+        foreach (var batch in toDelete.Chunk(PruneDeleteBatchSize))
+        {
+            token.ThrowIfCancellationRequested();
+            using var tx = db.BeginTransaction();
+            using var del = db.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = """
+                DELETE FROM media_units WHERE path=$p;
+                DELETE FROM pdf_progress WHERE path=$p;
+                DELETE FROM media_timeline WHERE path=$p;
+                DELETE FROM pdf_ocr_pending WHERE path=$p;
+                DELETE FROM derived_revision WHERE path=$p;
+                DELETE FROM derived_source_proof WHERE path=$p;
+                DELETE FROM media_documents WHERE path=$p;
+                """;
+            var p = del.Parameters.Add("$p", SqliteType.Text);
+            foreach (string path in batch)
+            {
+                token.ThrowIfCancellationRequested();
+                p.Value = path;
+                if (del.ExecuteNonQuery() > 0)
+                {
+                    pruned++;
+                }
+            }
+            tx.Commit();
+        }
+
+        bool complete = processed == page.Count && merged.Count < limit;
+        string nextAfter = complete || processed == 0 ? "" : page[processed - 1];
+        using (var saveCursor = db.CreateCommand())
+        {
+            saveCursor.CommandText = "INSERT INTO media_prune_cursor(sweep,after) VALUES($sweep,$after) ON CONFLICT(sweep) DO UPDATE SET after=excluded.after";
+            saveCursor.Parameters.AddWithValue("$sweep", Sweep);
+            saveCursor.Parameters.AddWithValue("$after", nextAfter);
+            saveCursor.ExecuteNonQuery();
+        }
+
+        return (processed, pruned, complete);
+    }
+
+    sealed class AsciiNoCaseComparer : IComparer<string>
+    {
+        public static readonly AsciiNoCaseComparer Instance = new();
+        static char Fold(char c) => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+        public int Compare(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return -1;
+            if (y is null) return 1;
+            int len = Math.Min(x.Length, y.Length);
+            for (int i = 0; i < len; i++)
+            {
+                int cmp = Fold(x[i]).CompareTo(Fold(y[i]));
+                if (cmp != 0) return cmp;
+            }
+            return x.Length.CompareTo(y.Length);
+        }
+    }
 }
 
 public sealed partial class IndexStore

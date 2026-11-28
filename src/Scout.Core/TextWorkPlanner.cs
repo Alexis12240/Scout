@@ -41,6 +41,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         }
         try
         {
+            int rearmed = await Task.Run(() => graph.RearmRecoverableDeadLetters(DurableWorkGraph.CurrentBuildStamp, token), token).ConfigureAwait(false);
             var recovery = await Task.Run(() => SemanticDocumentProcessor.ReconcilePublished(store, vectors, definition.Profile, token, jobs), token).ConfigureAwait(false);
             var relocation = await vectors.RelocateExactMovesAsync(store, definition.Profile, definition.Dimension, graph, token).ConfigureAwait(false);
             var reconciliation = await vectors.ReconcileAsync(store, graph, token).ConfigureAwait(false);
@@ -62,6 +63,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 && checkpoint.MetaIdentity == metaGen.Identity
                 && checkpoint.AccessIdentity == accessId
                 && recovery.Reopened == 0
+                && rearmed == 0
                 && (checkpoint.VectorsState == vecKey || vecState.Documents >= checkpoint.CurrentCount);
 
             // Fast path 1: catalog, moves, access and vectors unchanged after a completed sweep.

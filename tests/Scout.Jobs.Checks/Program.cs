@@ -392,6 +392,261 @@ try
     }
 
     await DiagnosticEventLogChecks.Run(Check);
+
+    // 1. EmbeddingCoalescer dynamic UTF-16 byte budget + single oversized request fallback.
+    {
+        var dispatchedBatches = new System.Collections.Concurrent.ConcurrentQueue<string[]>();
+        const long byteBudget = 2048;
+        await using var coalescer = new EmbeddingCoalescer(
+            async (texts, _) =>
+            {
+                dispatchedBatches.Enqueue(texts.ToArray());
+                await Task.Delay(10);
+                return texts.Select(_ => new float[256]).ToArray();
+            },
+            maxBatchInputs: 16,
+            channelCapacity: 32,
+            maxBatchBytes: byteBudget);
+
+        // Each request has 4 texts of 128 chars = 4 * 256 = 1024 UTF-16 bytes.
+        // 2 requests (8 texts, 2048 bytes) fit together; 4 concurrent requests must split cleanly <= 2048 bytes.
+        string[] MakeReq(char ch, int count, int charsEach) =>
+            Enumerable.Range(0, count).Select(i => new string(ch, charsEach)).ToArray();
+
+        {
+            using var p1 = coalescer.EnterProducer();
+            using var p2 = coalescer.EnterProducer();
+            using var p3 = coalescer.EnterProducer();
+            using var p4 = coalescer.EnterProducer();
+            Task<float[][]> t1, t2, t3, t4;
+            using (coalescer.BeginFilling())
+            {
+                t1 = coalescer.SubmitAsync(MakeReq('a', 4, 128));
+                t2 = coalescer.SubmitAsync(MakeReq('b', 4, 128));
+                t3 = coalescer.SubmitAsync(MakeReq('c', 4, 128));
+                t4 = coalescer.SubmitAsync(MakeReq('d', 4, 128));
+            }
+            var results = await Task.WhenAll(t1, t2, t3, t4).WaitAsync(TimeSpan.FromSeconds(5));
+            var batches = dispatchedBatches.ToArray();
+            Check(results.All(r => r.Length == 4)
+                && batches.Length == 2
+                && batches.All(b => b.Length == 8 && b.Sum(SemanticResourceBudget.TextBytes) <= byteBudget),
+                $"EmbeddingCoalescer packs within MaxBatchBytes={byteBudget} ({batches.Length} batches of [{string.Join(",", batches.Select(b => b.Length))}])");
+        }
+
+        // Single request exceeding MaxBatchBytes (3000 UTF-16 bytes) must still dispatch alone without deadlocking or merging with a neighbor.
+        dispatchedBatches.Clear();
+        {
+            var p1 = coalescer.EnterProducer();
+            var p2 = coalescer.EnterProducer();
+            Task<float[][]> bigTask, smallTask;
+            using (coalescer.BeginFilling())
+            {
+                bigTask = coalescer.SubmitAsync(MakeReq('x', 1, 1500)); // 3000 bytes > 2048
+                smallTask = coalescer.SubmitAsync(MakeReq('y', 1, 100)); // 200 bytes
+            }
+            var d1 = bigTask.ContinueWith(_ => p1.Dispose(), TaskScheduler.Default);
+            var d2 = smallTask.ContinueWith(_ => p2.Dispose(), TaskScheduler.Default);
+            var pair = await Task.WhenAll(bigTask, smallTask).WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.WhenAll(d1, d2);
+            var batches = dispatchedBatches.ToArray();
+            Check(pair[0].Length == 1 && pair[1].Length == 1
+                && batches.Length == 2 && batches[0].Length == 1 && batches[1].Length == 1,
+                "EmbeddingCoalescer dispatches an oversized single request alone without deadlocking or merging");
+        }
+    }
+
+    // 2. DurableWorkGraph.RearmRecoverableDeadLetters: version-stamped once per build in work_scheduler_meta.
+    {
+        string rearmDb = Path.Combine(folder, "rearm-graph.sqlite");
+        var rearmGraph = new DurableWorkGraph(rearmDb);
+        string[] stages = ["embedding", "media", "extract", "embedding", "extract", "extract", "media"];
+        string[] errors = ["resume-at-checkpoint", "media-unit-failed", "repair-failed", "repair-failed", "access-denied", "extraction-failed:IOException", "io-fault"];
+        var nodeIds = new string[stages.Length];
+        for (int i = 0; i < stages.Length; i++)
+        {
+            string src = $"rearm-src-{i}";
+            nodeIds[i] = rearmGraph.Enqueue(src, stages[i]);
+            var lease = rearmGraph.Claim(nodeIds[i])!;
+            rearmGraph.Checkpoint(lease, 3);
+            rearmGraph.Yield(lease, errors[i], TimeSpan.FromMinutes(1));
+        }
+        using (var db = new SqliteConnection("Data Source=" + rearmDb + ";Pooling=False"))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "UPDATE work_node SET state='dead_letter', attempts=$max, retry_at=0";
+            cmd.Parameters.AddWithValue("$max", DurableWorkGraph.MaxFailedAttempts);
+            cmd.ExecuteNonQuery();
+        }
+
+        int firstRearm = rearmGraph.RearmRecoverableDeadLetters("scout-test-build-1");
+        Check(firstRearm == 4, $"RearmRecoverableDeadLetters re-arms exactly 4 recoverable dead_letter nodes (got {firstRearm})");
+
+        using (var db = new SqliteConnection("Data Source=" + rearmDb + ";Pooling=False"))
+        {
+            db.Open();
+            (string State, int Attempts, int Checkpoint, string? Error) Inspect(string id)
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "SELECT state, attempts, checkpoint, error FROM work_node WHERE id=$id";
+                cmd.Parameters.AddWithValue("$id", id);
+                using var r = cmd.ExecuteReader();
+                r.Read();
+                return (r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetString(3));
+            }
+            bool recoveredOk = Enumerable.Range(0, 4).All(i => Inspect(nodeIds[i]) == ("ready", 0, 3, null));
+            bool unrecoverablePreserved = Enumerable.Range(4, 3).All(i => Inspect(nodeIds[i]).State == "dead_letter" && Inspect(nodeIds[i]).Attempts == DurableWorkGraph.MaxFailedAttempts);
+            Check(recoveredOk && unrecoverablePreserved,
+                "RearmRecoverableDeadLetters resets recoverable nodes to ready/attempts=0 preserving checkpoints and leaves IO/access dead letters untouched");
+
+            // Force node 0 back into dead_letter to verify idempotence within the same build stamp and re-arm on a newer build stamp.
+            using var reset = db.CreateCommand();
+            reset.CommandText = "UPDATE work_node SET state='dead_letter', attempts=$max, error='resume-at-checkpoint' WHERE id=$id";
+            reset.Parameters.AddWithValue("$max", DurableWorkGraph.MaxFailedAttempts);
+            reset.Parameters.AddWithValue("$id", nodeIds[0]);
+            reset.ExecuteNonQuery();
+        }
+        Check(rearmGraph.RearmRecoverableDeadLetters("scout-test-build-1") == 0
+            && new DurableWorkGraph(rearmDb).RearmRecoverableDeadLetters("scout-test-build-1") == 0,
+            "RearmRecoverableDeadLetters is strictly once per build stamp across restarts");
+        Check(new DurableWorkGraph(rearmDb).RearmRecoverableDeadLetters("scout-test-build-2") == 1
+            && rearmGraph.Claim(nodeIds[0]) is not null,
+            "RearmRecoverableDeadLetters runs once again on a new Scout build stamp");
+    }
+
+    // 3. TextWorkPlanner re-arms a dead-lettered code file on a fresh build so it becomes dispatchable.
+    {
+        string plannerRoot = Path.Combine(folder, "planner-rearm");
+        string codeLib = Path.Combine(plannerRoot, "src");
+        Directory.CreateDirectory(codeLib);
+        string codeFile = Path.Combine(codeLib, "Worker.cs");
+        File.WriteAllText(codeFile, "namespace Demo;\npublic sealed class Worker { public int Run() => 42; }\n");
+
+        var codeIndex = new IndexStore(Path.Combine(plannerRoot, "index.sqlite"));
+        codeIndex.ConfigureAccess([codeLib]);
+        await codeIndex.IndexMetadataAsync([codeLib], null, default);
+        while (await codeIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64) > 0) { }
+        var codeDoc = codeIndex.Documents().Single(d => d.Path == codeFile);
+
+        string codeVecPath = Path.Combine(plannerRoot, "vectors.sqlite");
+        var codeVectors = new SemanticStore(codeVecPath);
+        var codeCache = new SemanticEmbeddingCache(codeVecPath);
+        using var codeJobs = new SemanticJobStore(Path.Combine(plannerRoot, "jobs.sqlite"));
+        var codeGraph = new DurableWorkGraph(codeIndex.WorkGraphPath);
+        const string codeProfile = "rearm-code-profile|ipc-b11671-v2";
+        var codeProcessor = new SemanticDocumentProcessor(codeIndex, codeVectors, codeJobs, codeCache, codeProfile, 256);
+        string codeSource = codeProcessor.PreparePlan(codeDoc, codeIndex.DocumentBodySnapshot(codeDoc), new(Automatic: true, BoundedQuantum: true), new(), codeGraph);
+
+        // Complete prerequisites and simulate dead_letter on embedding due to resume-at-checkpoint, removing current build marker.
+        using (var db = new SqliteConnection("Data Source=" + codeIndex.WorkGraphPath + ";Pooling=False"))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                UPDATE work_node SET state='completed' WHERE source=$src AND stage IN ('observe','verify','extract','fts');
+                UPDATE work_node SET state='dead_letter', attempts=$max, retry_at=0, error='resume-at-checkpoint' WHERE id=$emb;
+                DELETE FROM work_scheduler_meta WHERE key LIKE 'dead-letter-rearm:%';
+                """;
+            cmd.Parameters.AddWithValue("$src", codeSource);
+            cmd.Parameters.AddWithValue("$emb", codeSource + "/embedding");
+            cmd.Parameters.AddWithValue("$max", DurableWorkGraph.MaxFailedAttempts);
+            cmd.ExecuteNonQuery();
+        }
+
+        var freshGraph = new DurableWorkGraph(codeIndex.WorkGraphPath);
+        var codeDispatcher = new DurableWorkDispatcher(freshGraph);
+        var codePlanner = new TextWorkPlanner(codeIndex, codeVectors, codeJobs, codeCache, freshGraph);
+        await codePlanner.PrepareAsync(new(codeProfile, 256, DocumentsOnly: false, new(Automatic: true, BoundedQuantum: true), new()), codeDispatcher);
+        var nextWork = codeDispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget);
+        Check(nextWork is not null && nextWork.Work.Id == codeSource + "/embedding",
+            "TextWorkPlanner re-arms recoverable dead_letter embedding stage for code file and makes it dispatchable");
+    }
+
+    // 4. Silent .mp4 extraction repair retention + backoff StateDetails classification + blockedExtractionSkips cache (no spin loop).
+    {
+        string mediaWorkspace = Path.Combine(folder, "silent-mp4-repair");
+        string mediaLib = Path.Combine(mediaWorkspace, "videos");
+        Directory.CreateDirectory(mediaLib);
+        string silentMp4 = Path.Combine(mediaLib, "silent.mp4");
+        string disabledMp4 = Path.Combine(mediaLib, "disabled.mp4");
+        string noAudioMp4 = Path.Combine(mediaLib, "no-audio.mp4");
+        string timeoutMp4 = Path.Combine(mediaLib, "timeout.mp4");
+        foreach (string p in new[] { silentMp4, disabledMp4, noAudioMp4, timeoutMp4 })
+        {
+            File.WriteAllBytes(p, [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
+        }
+
+        int readCalls = 0;
+        var callsByFile = new System.Collections.Concurrent.ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        ContentReader.ConfigureMedia((filePath, _) =>
+        {
+            Interlocked.Increment(ref readCalls);
+            callsByFile.AddOrUpdate(Path.GetFileName(filePath), 1, (_, n) => n + 1);
+            return Path.GetFileName(filePath) switch
+            {
+                "silent.mp4" => new ContentExtraction("", "whisper-local-v1:test", 2002, ExtractionCoverage.Empty, "no_speech_or_no_text", []),
+                "disabled.mp4" => new ContentExtraction("", "whisper-local-v1:test", 2002, ExtractionCoverage.Skipped, "asr_disabled", []),
+                "no-audio.mp4" => new ContentExtraction("", "whisper-local-v1:test", 2002, ExtractionCoverage.Skipped, "no_audio_stream", []),
+                _ => new ContentExtraction("", "whisper-local-v1:test", 2002, ExtractionCoverage.Skipped, "media_timeout", [])
+            };
+        }, _ => 2002);
+        try
+        {
+            string silentDb = Path.Combine(mediaWorkspace, "index.sqlite");
+            var mediaIndex = new IndexStore(silentDb);
+            mediaIndex.ConfigureAccess([mediaLib]);
+            await mediaIndex.IndexMetadataAsync([mediaLib], null, default);
+            // Seed legacy hallucinated body text at old version 1001 so repair=true is triggered.
+            using (var db = new SqliteConnection("Data Source=" + silentDb + ";Pooling=False"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "UPDATE files SET body='legacy transcript', body_stamp=stamp, body_version=1001";
+                cmd.ExecuteNonQuery();
+            }
+
+            int pass1 = await mediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            var details1 = mediaIndex.StateDetails();
+            var pendingItems = mediaIndex.PendingExtractionDetails();
+            Check(mediaIndex.RetainedRepairCount() == 3
+                && details1 == new ExtractionProgressState(4, 4, 0, 3, 1)
+                && pendingItems.Any(i => i.Path == silentMp4 && i.Classification == "RetainedRepair" && i.Reason == "no_speech_or_no_text")
+                && pendingItems.Any(i => i.Path == disabledMp4 && i.Classification == "RetainedRepair" && i.Reason == "asr_disabled")
+                && pendingItems.Any(i => i.Path == noAudioMp4 && i.Classification == "RetainedRepair" && i.Reason == "no_audio_stream")
+                && pendingItems.Any(i => i.Path == timeoutMp4 && i.Classification == "RetryBackoff"),
+                $"silent/disabled/no-audio mp4 repairs retain cleanly and retry-backoff failure does not inflate Pending (got {details1}, pass1={pass1})");
+
+            int callsAfterFirst = Volatile.Read(ref readCalls);
+            int pass2 = await mediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            int pass3 = await mediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            Check(pass2 == 0 && pass3 == 0 && Volatile.Read(ref readCalls) == callsAfterFirst,
+                "subsequent extraction turns cache blocked/backoff skips and do not spin or re-read videos");
+
+            // Reopen IndexStore (empty in-memory cache): first turn observes work_node retry backoff and caches it;
+            // second turn must do 0 work and emit no new turn_completed diagnostic event.
+            var reopenedMediaIndex = new IndexStore(silentDb);
+            reopenedMediaIndex.ConfigureAccess([mediaLib]);
+            var reopenedDetails = reopenedMediaIndex.StateDetails();
+            Check(reopenedDetails == new ExtractionProgressState(4, 4, 0, 3, 1),
+                $"reopened StateDetails excludes work_node retry backoff (retry_at > now) from Pending (got {reopenedDetails})");
+
+            int reopenPass1 = await reopenedMediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            await Task.Delay(100);
+            int eventsBeforeIdleTurn = DiagnosticEventLog.Recent(mediaWorkspace, 128).Count;
+            int reopenPass2 = await reopenedMediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            await Task.Delay(100);
+            int eventsAfterIdleTurn = DiagnosticEventLog.Recent(mediaWorkspace, 128).Count;
+            Check(reopenPass1 == 0 && reopenPass2 == 0 && eventsAfterIdleTurn == eventsBeforeIdleTurn
+                && Volatile.Read(ref readCalls) == callsAfterFirst,
+                "reopened ContinueExtractionAsync caches Deferred retry backoff and stops spinning diagnostic events");
+        }
+        finally
+        {
+            ContentReader.ConfigureMedia(null, null);
+        }
+    }
+
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

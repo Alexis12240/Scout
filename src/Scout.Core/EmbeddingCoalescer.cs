@@ -14,15 +14,18 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
     public const int DefaultMaxBatchInputs = SemanticResourceBudget.MaxBatchInputs;
     public const int MaxSupportedBatchInputs = SemanticBatchEncoder.MaximumBatchSize;
     public const int DefaultChannelCapacity = 64;
+    public const long DefaultMaxBatchBytes = SemanticResourceBudget.DefaultBatchBytes;
 
     enum RequestState { Queued, Dispatched, Completed }
 
     sealed class PendingRequest(
         string[] texts,
+        long textBytes,
         TaskCompletionSource<float[][]> completion,
         CancellationToken token)
     {
         internal readonly string[] Texts = texts;
+        internal readonly long TextBytes = textBytes;
         internal readonly TaskCompletionSource<float[][]> Completion = completion;
         internal readonly CancellationToken Token = token;
         internal LinkedListNode<PendingRequest>? QueueNode;
@@ -67,7 +70,8 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
     public EmbeddingCoalescer(
         Func<string[], CancellationToken, Task<float[][]>> encode,
         int maxBatchInputs = DefaultMaxBatchInputs,
-        int channelCapacity = DefaultChannelCapacity)
+        int channelCapacity = DefaultChannelCapacity,
+        long maxBatchBytes = DefaultMaxBatchBytes)
     {
         ArgumentNullException.ThrowIfNull(encode);
         if (maxBatchInputs is < 1 or > MaxSupportedBatchInputs)
@@ -77,15 +81,18 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                 $"maxBatchInputs debe estar entre 1 y {MaxSupportedBatchInputs}.");
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(channelCapacity, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatchBytes, 1L);
 
         this.encode = encode;
         MaxBatchInputs = maxBatchInputs;
+        MaxBatchBytes = maxBatchBytes;
         this.channelCapacity = channelCapacity;
         capacityGate = new SemaphoreSlim(channelCapacity, channelCapacity);
         consumerLoop = Task.Run(ConsumeAsync);
     }
 
     public int MaxBatchInputs { get; }
+    public long MaxBatchBytes { get; }
     public int ActiveProducers { get { lock (gate) return activeProducers; } }
     public int WaitingProducers { get { lock (gate) return waitingProducers; } }
     public long BatchesDispatched => Interlocked.Read(ref batchesDispatched);
@@ -148,9 +155,11 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
             throw new ArgumentException($"La petición debe contener entre 1 y {MaxBatchInputs} textos.", nameof(texts));
         }
         var snapshot = new string[texts.Length];
+        long textBytes = 0;
         for (int i = 0; i < texts.Length; i++)
         {
             snapshot[i] = texts[i] ?? throw new ArgumentException("Texto nulo en lote.", nameof(texts));
+            textBytes = checked(textBytes + SemanticResourceBudget.TextBytes(snapshot[i]));
         }
         token.ThrowIfCancellationRequested();
 
@@ -168,6 +177,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
 
         var request = new PendingRequest(
             snapshot,
+            textBytes,
             new TaskCompletionSource<float[][]>(TaskCreationOptions.RunContinuationsAsynchronously),
             token);
         bool enqueued = false;
@@ -279,17 +289,19 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                     {
                         int prefixNodes = 0;
                         int prefixTexts = 0;
+                        long prefixBytes = 0;
                         foreach (var item in queue)
                         {
-                            if (prefixTexts + item.Texts.Length > MaxBatchInputs)
+                            if (prefixNodes > 0 && (prefixTexts + item.Texts.Length > MaxBatchInputs || item.TextBytes > MaxBatchBytes - prefixBytes))
                             {
                                 break;
                             }
                             prefixTexts += item.Texts.Length;
+                            prefixBytes += item.TextBytes;
                             prefixNodes++;
                         }
 
-                        bool batchFull = prefixTexts >= MaxBatchInputs || prefixNodes < queue.Count;
+                        bool batchFull = prefixTexts >= MaxBatchInputs || prefixBytes >= MaxBatchBytes || prefixNodes < queue.Count;
                         bool allActiveWaiting = fillingCount == 0
                             && waitingProducers > 0
                             && (activeProducers == 0 || waitingProducers >= activeProducers);
