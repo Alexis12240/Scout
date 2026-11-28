@@ -16,14 +16,36 @@ public sealed partial class IndexStore
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string PdfTextPath {get;private set;}="";
+    internal const long MaxIssueReportBytes = 256 * 1024;
     public string IssueReportPath {get;private set;}="";
+    readonly object issueReportGate = new();
     int scanExcluded;
     public int ScanExcluded=>Volatile.Read(ref scanExcluded);
     public string DiscoveryReport {get;private set;}="Win32";
     void ScanIssue(string path,string phase,string reason)
     {
         // The report is local, belongs to this catalog, and records actual failures.
-        try{File.AppendAllText(IssueReportPath,System.Text.Json.JsonSerializer.Serialize(new{time=DateTimeOffset.Now,path,phase,reason})+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}
+        try
+        {
+            lock(issueReportGate)
+            {
+                var line=System.Text.Json.JsonSerializer.Serialize(new{time=DateTimeOffset.Now,path,phase,reason})+Environment.NewLine;
+                var current=new FileInfo(IssueReportPath);
+                if(current.Exists&&current.Length+System.Text.Encoding.UTF8.GetByteCount(line)>MaxIssueReportBytes)
+                {
+                    File.Move(IssueReportPath,IssueReportPath+".previous",overwrite:true);
+                }
+                File.AppendAllText(IssueReportPath,line);
+            }
+        }
+        catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    string? DiagnosticDirectory => readOnly ? null : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(DatabasePath));
+    void RecordExtractionDiagnostic(string transition,string? reasonCode=null,Exception? error=null,long? elapsedMs=null,int? processedCount=null,int? pendingCount=null,int? retainedCount=null,int? blockedCount=null)
+    {
+        if(readOnly||DiagnosticDirectory is not {Length:>0} directory)return;
+        var entry=DiagnosticEventLog.Create("extraction","IndexStore",transition,reasonCode,error,elapsedMs,processedCount,pendingCount,retainedCount,blockedCount);
+        _=DiagnosticEventLog.Record(entry,()=>directory);
     }
     readonly SemaphoreSlim writer = new(1);
     public void ConfigureAccess(IEnumerable<string> roots,IEnumerable<string>? exclusions=null)
@@ -32,6 +54,7 @@ public sealed partial class IndexStore
         IReadOnlyList<string>? excluded=exclusions?.ToArray();
         // One publication: a concurrent check sees the old pair or the new pair, never a mix.
         PublishAccess(current=>new(configured,excluded??current.Exclusions));
+        ResetExtractionSkipTracking();
     }
     public bool CanAccessPath(string path)
     {
@@ -463,8 +486,8 @@ public sealed partial class IndexStore
     }
     public (int Names,int ContentReady,int Pending) State()
     {
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*),coalesce(sum(CASE WHEN body_stamp=stamp THEN 1 ELSE 0 END),0),coalesce(sum(CASE WHEN body_stamp!=stamp THEN 1 ELSE 0 END),0) FROM files";
-        using var r=c.ExecuteReader();r.Read();return(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2));
+        var details=StateDetails();
+        return(details.Names,details.ContentReady,details.Pending);
     }
     static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     { ".git", ".vs", ".venv", "venv", "node_modules", "bin", "obj", "build", "dist", "__pycache__", "target", ".pio", ".next", "vendor", "Debug", "Release", "CMakeFiles", "packages", "site-packages", "__pypackages__" };
@@ -721,8 +744,8 @@ public sealed partial class IndexStore
         try
         {
         scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();
-        accessRoots=roots;Interlocked.Exchange(ref scanExcluded,0);
-        try{File.WriteAllText(IssueReportPath,"");}catch(IOException){}catch(UnauthorizedAccessException){}
+        accessRoots=roots;Interlocked.Exchange(ref scanExcluded,0);ResetExtractionSkipTracking();
+        try{lock(issueReportGate){File.WriteAllText(IssueReportPath,"");if(File.Exists(IssueReportPath+".previous"))File.Delete(IssueReportPath+".previous");}}catch(IOException){}catch(UnauthorizedAccessException){}
         using var db=Open();int scanned=0,updated=0,errors=0,metadataErrors=0;
         int knownTotal=Count();
         // Sweep metadata writes are grouped; see MetadataBatch for the invariants.

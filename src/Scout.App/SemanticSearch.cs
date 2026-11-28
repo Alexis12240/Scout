@@ -33,6 +33,7 @@ public partial class MainWindow
     readonly Dictionary<string,double> semanticQueryStages=new();
     long semanticSnapshotBytes,semanticSnapshotBuilds,semanticSnapshotHits,semanticSnapshotRefreshes;
     string QueryRetrievalReport()=>$"Última consulta por significado: preparación {semanticQueryLoadMs:F0} ms · embedding {semanticQueryEncodeMs:F0} ms · recuperación y filtros {semanticQueryScanMs:F0} ms\nCaché de recuperación: {semanticSnapshotBytes/1048576.0:F1} MiB estimados · {semanticSnapshotBuilds} cargas · {semanticSnapshotRefreshes} actualizaciones parciales · {semanticSnapshotHits} reutilizaciones · lotes ampliables de 100 documentos\nEtapas de la última consulta (ms, sin consultas ni rutas): "+string.Join(" · ",semanticQueryStages.Select(s=>$"{s.Key}: {s.Value:F0}"));
+    static readonly TimeSpan JobReportRefreshInterval=TimeSpan.FromMilliseconds(1500);
     bool semanticBusy,queryBusy,semanticPaused,semanticPassFailed;
     SemanticJobStore? semanticJobs;
     SemanticResourceSession? semanticResources;
@@ -234,6 +235,29 @@ public partial class MainWindow
                 semanticDeferred += unavailable; semanticDone += unavailable;
                 UpdateStatus();
             }
+            await using var coalescer=!passEconomic
+                ?new EmbeddingCoalescer(async(combined,batchToken)=>
+                {
+                    var session=await SemanticUiAsync(()=>ReadyWorker(batchToken)).ConfigureAwait(false);
+                    var values=await session.Embed(combined,"document",batchToken).ConfigureAwait(false);
+                    if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
+                    return values;
+                },maxBatchInputs:SemanticResourceBudget.MaxBatchInputs)
+                :null;
+            long lastJobReportStamp=Stopwatch.GetTimestamp();
+            int jobReportInFlight=0;
+            async Task MaybeRefreshJobReportAsync(CancellationToken reportToken)
+            {
+                if(Stopwatch.GetElapsedTime(Interlocked.Read(ref lastJobReportStamp))<JobReportRefreshInterval)return;
+                if(Interlocked.CompareExchange(ref jobReportInFlight,1,0)!=0)return;
+                try
+                {
+                    string report=await Task.Run(semanticJobs.Report,reportToken).ConfigureAwait(false);
+                    Interlocked.Exchange(ref lastJobReportStamp,Stopwatch.GetTimestamp());
+                    SemanticUi(()=>semanticJobReport=report);
+                }
+                finally{Volatile.Write(ref jobReportInFlight,0);}
+            }
             async Task<WorkUnitOutcome> ExecuteUnit(WorkDispatch selected,bool continuing,CancellationToken unitToken)
             {
                 unitToken.ThrowIfCancellationRequested();
@@ -242,69 +266,99 @@ public partial class MainWindow
                 if (selected.Route == WorkDispatchRoute.Media)
                 {
                     if (mediaPass is null) return new(WorkUnitState.Deferred);
-                    mediaProcessing = true;
+                    SemanticUi(()=>mediaProcessing=true);
                     MediaUnitState mediaState;
                     try { mediaState = await IndexNativeMediaUnit(mediaPass, doc, token); }
-                    finally { mediaProcessing = false; }
+                    finally { SemanticUi(()=>mediaProcessing=false); }
                     if (mediaState == MediaUnitState.Partial)return new(WorkUnitState.Partial);
-                    if (mediaState is MediaUnitState.Changed or MediaUnitState.Deferred)semanticDeferred++;
-                    semanticDone++; mediaProcessed++;
-                    semanticJobReport = await Task.Run(semanticJobs.Report, token); UpdateStatus();
+                    await MaybeRefreshJobReportAsync(token).ConfigureAwait(false);
+                    SemanticUi(()=>
+                    {
+                        if (mediaState is MediaUnitState.Changed or MediaUnitState.Deferred)semanticDeferred++;
+                        semanticDone++; mediaProcessed++;
+                        UpdateStatus();
+                    });
                     return new(mediaState switch
                     {
                         MediaUnitState.Committed=>WorkUnitState.Committed,MediaUnitState.Changed=>WorkUnitState.Changed,
                         MediaUnitState.Failed=>WorkUnitState.Failed,_=>WorkUnitState.Deferred
                     });
                 }
-                int doneBefore=fragmentDone,reusedBefore=fragmentReused,encodedBefore=fragmentEncoded,globalBefore=fragmentGlobalReused,batchBefore=fragmentBatchReused;
-                double loadBefore=semanticLoadMs,encodeBefore=semanticEncodeMs,saveBefore=semanticSaveMs;int lastEncoded=0;
+                int lastAdvanced=0,lastReused=0,lastEncodedCount=0,lastCacheHits=0,lastDuplicateHits=0,lastEncodedForRate=0;
+                double lastLoadMs=0,lastEncodeMs=0,lastSaveMs=0;
                 var host=new SemanticDocumentHost
                 {
                     Wait=(ct,check)=>WaitForIndexTurn(ct,check,yieldOnPause:true,inference:true),ShouldYield=()=>SemanticUi(()=>semanticPaused||semanticSuspended),CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),Budget=semanticResources.Budget,
                     ObserveBody=semanticResources.ObserveBody,ObserveBatch=semanticResources.ObserveBatch,
                     Encode=async(texts,ct)=>
                     {
-                        var session=await SemanticUiAsync(()=>ReadyWorker(ct));
+                        var session=await SemanticUiAsync(()=>ReadyWorker(ct)).ConfigureAwait(false);
                         var batch=await SemanticBatchEncoder.EncodeAsync(embeddingCache,profile,SemanticModelContract.Dimension,texts,async(missing,cancellation)=>
                         {
-                            var values=await session.Embed(missing,"document",cancellation);
+                            if(coalescer is not null)
+                                return await coalescer.SubmitAsync(missing,cancellation).ConfigureAwait(false);
+                            var values=await session.Embed(missing,"document",cancellation).ConfigureAwait(false);
                             if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                             return values;
-                        },ct);
+                        },ct).ConfigureAwait(false);
                         return new(batch,batch.EncodedInputs>0?session.LastLoadMilliseconds:0,batch.EncodedInputs>0?session.LastEncodeMilliseconds:0,session.LastBatchSize,session.LastWasCalibration);
                     },
                     Progress=p=>SemanticUi(()=>
                     {
                         if(p.Phase=="prepared"&&!continuing)fragmentTotal+=p.Total-ChunkCount(doc.Characters);
-                        fragmentDone=doneBefore+p.Advanced;fragmentReused=reusedBefore+p.Reused;fragmentEncoded=encodedBefore+p.Encoded;
-                        fragmentGlobalReused=globalBefore+p.CacheHits;fragmentBatchReused=batchBefore+p.DuplicateHits;
-                        semanticLoadMs=loadBefore+p.LoadMs;semanticEncodeMs=encodeBefore+p.EncodeMs;semanticSaveMs=saveBefore+p.SaveMs;
+                        fragmentDone+=p.Advanced-lastAdvanced;lastAdvanced=p.Advanced;
+                        fragmentReused+=p.Reused-lastReused;lastReused=p.Reused;
+                        fragmentEncoded+=p.Encoded-lastEncodedCount;lastEncodedCount=p.Encoded;
+                        fragmentGlobalReused+=p.CacheHits-lastCacheHits;lastCacheHits=p.CacheHits;
+                        fragmentBatchReused+=p.DuplicateHits-lastDuplicateHits;lastDuplicateHits=p.DuplicateHits;
+                        semanticLoadMs+=p.LoadMs-lastLoadMs;lastLoadMs=p.LoadMs;
+                        semanticEncodeMs+=p.EncodeMs-lastEncodeMs;lastEncodeMs=p.EncodeMs;
+                        semanticSaveMs+=p.SaveMs-lastSaveMs;lastSaveMs=p.SaveMs;
                         if(p.Encoded>0)semanticLastMicrobatch=p.Microbatch;
-                        if(p.Phase=="encoded"&&p.Encoded>lastEncoded)
+                        if(p.Phase=="encoded"&&p.Encoded>lastEncodedForRate)
                         {
-                            int inputs=p.Encoded-lastEncoded;
+                            int inputs=p.Encoded-lastEncodedForRate;
                             if(measuredBatches++>0&&!p.Calibration){double rate=p.BatchSeconds/inputs;secondsPerFragment=secondsPerFragment==0?rate:secondsPerFragment*.75+rate*.25;}
-                            lastEncoded=p.Encoded;
+                            lastEncodedForRate=p.Encoded;
                         }
                         semanticStatus=p.Phase=="publishing"?UiText.Get(UiStrings.Saving)+doc.Title:UiText.Get(UiStrings.ProcessingFragment,doc.Title,Math.Min(p.Completed+1,p.Total),p.Total);
                         lastSemanticActivity=semanticLastUse=DateTime.UtcNow;UpdateStatus();
                     })
                 };
-                var execution=await ExecuteTextUnitAsync(new TextUnitExecutor(store,processor,graph),selected,continuing,options,host,unitToken);
-                semanticReadMs+=execution.ReadMilliseconds;
-                if(execution.Outcome.State==WorkUnitState.Replaced)return execution.Outcome;
+                var execution=await ExecuteTextUnitAsync(new TextUnitExecutor(store,processor,graph),selected,continuing,options,host,unitToken).ConfigureAwait(false);
+                if(execution.Outcome.State==WorkUnitState.Replaced)
+                {
+                    SemanticUi(()=>semanticReadMs+=execution.ReadMilliseconds);
+                    return execution.Outcome;
+                }
                 if(execution.Failure is {} error)
                 {
-                    semanticErrors++;semanticDone++;semanticError=error.Message;FailureLog.Record(error,"semantic-unit");
-                    semanticStatus=UiText.Get(UiStrings.FilePendingDueError)+doc.Title;UpdateStatus();return execution.Outcome;
+                    SemanticUi(()=>
+                    {
+                        semanticReadMs+=execution.ReadMilliseconds;
+                        semanticErrors++;semanticDone++;semanticError=error.Message;FailureLog.Record(error,"semantic-unit");
+                        semanticStatus=UiText.Get(UiStrings.FilePendingDueError)+doc.Title;UpdateStatus();
+                    });
+                    return execution.Outcome;
                 }
                 if(execution.Result is {State:SemanticDocumentState.Partial} partial)
                 {
-                    semanticStatus=UiText.Get(UiStrings.ProgressSavedFirstFragments,doc.Title,partial.Completed);UpdateStatus();return execution.Outcome;
+                    SemanticUi(()=>
+                    {
+                        semanticReadMs+=execution.ReadMilliseconds;
+                        semanticStatus=UiText.Get(UiStrings.ProgressSavedFirstFragments,doc.Title,partial.Completed);UpdateStatus();
+                    });
+                    return execution.Outcome;
                 }
-                if(execution.Outcome.State is WorkUnitState.Changed or WorkUnitState.Deferred)
-                {semanticStatus=UiText.Get(UiStrings.FileChangedDeferredWithout)+doc.Title;semanticDeferred++;}
-                semanticJobReport=await Task.Run(semanticJobs.Report,unitToken);semanticDone++;UpdateStatus();return execution.Outcome;
+                await MaybeRefreshJobReportAsync(unitToken).ConfigureAwait(false);
+                SemanticUi(()=>
+                {
+                    semanticReadMs+=execution.ReadMilliseconds;
+                    if(execution.Outcome.State is WorkUnitState.Changed or WorkUnitState.Deferred)
+                    {semanticStatus=UiText.Get(UiStrings.FileChangedDeferredWithout)+doc.Title;semanticDeferred++;}
+                    semanticDone++;UpdateStatus();
+                });
+                return execution.Outcome;
             }
             var passCoordinator=new WorkPassCoordinator(graph,dispatcher,automaticWork);
             var passResult=await passCoordinator.RunAsync(passAutomatic?WorkPassOptions.Automatic:WorkPassOptions.Manual,new WorkPassHost
@@ -312,8 +366,10 @@ public partial class MainWindow
                 Wait=ct=>WaitForIndexTurn(ct),
                 CanExecute=()=>CaptureIndexActivity().CanExecute,
                 Execute=ExecuteUnit,
-                Progress=p=>semanticProgressiveWaiting=p.TextContinuing
+                Progress=p=>SemanticUi(()=>semanticProgressiveWaiting=p.TextContinuing),
+                Coalescer=coalescer
             },token);
+            semanticJobReport=await Task.Run(semanticJobs.Report,token);
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();
             if (mediaPass is not null) UpdateNativeMediaPass(mediaPass);

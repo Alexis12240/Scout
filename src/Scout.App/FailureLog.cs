@@ -5,8 +5,10 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using Scout.Core;
 
 namespace Scout;
 
@@ -23,6 +25,7 @@ internal static class FailureLog
     internal const int MaxStackCharacters = 8 * 1024;
     internal const int MaxInnerExceptions = 4;
     internal const int MaxRecordsPerSession = 200;
+    internal const int DefaultDiagnosticRecentCount = 8;
 
     static readonly object gate = new();
     static readonly object writeGate = new();
@@ -40,7 +43,11 @@ internal static class FailureLog
         string[] InnerTypes,
         string? Stack,
         string Version,
-        int ProcessId);
+        int ProcessId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Component = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StateTransition = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ElapsedMs = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Count = null);
 
     /// <summary>Queues a record on the thread pool; the caller never waits for IO.</summary>
     internal static Task<bool> Record(Exception error, string origin, bool fatal = false)
@@ -48,14 +55,40 @@ internal static class FailureLog
         return Record(error, origin, fatal, DefaultDirectory);
     }
 
+    internal static Task<bool> Record(
+        Exception error,
+        string origin,
+        string component,
+        string stateTransition,
+        long? elapsedMs = null,
+        int? count = null,
+        bool fatal = false)
+    {
+        var eventEntry = DiagnosticEventLog.Create(
+            origin,
+            component,
+            stateTransition,
+            error: error,
+            elapsedMs: elapsedMs,
+            processedCount: count);
+        _ = DiagnosticEventLog.Record(eventEntry, DefaultDirectory);
+        var entry = Describe(error, origin, fatal, component, stateTransition, elapsedMs, count);
+        return RecordEntry(entry, DefaultDirectory);
+    }
+
     internal static Task<bool> Record(Exception error, string origin, bool fatal, Func<string?> directory)
+    {
+        var entry = Describe(error, origin, fatal);
+        return RecordEntry(entry, directory);
+    }
+
+    static Task<bool> RecordEntry(Entry entry, Func<string?> directory)
     {
         // A failing timer can repeat every tick; keep disk use bounded per run.
         if (Interlocked.Increment(ref sessionRecords) > MaxRecordsPerSession)
         {
             return Task.FromResult(false);
         }
-        var entry = Describe(error, origin, fatal);
         lock (gate)
         {
             // Serialize writers so rotation and append never interleave.
@@ -92,6 +125,16 @@ internal static class FailureLog
     }
 
     internal static Entry Describe(Exception error, string origin, bool fatal)
+        => Describe(error, origin, fatal, component: null, stateTransition: null, elapsedMs: null, count: null);
+
+    internal static Entry Describe(
+        Exception error,
+        string origin,
+        bool fatal,
+        string? component,
+        string? stateTransition,
+        long? elapsedMs = null,
+        int? count = null)
     {
         var related = Related(error);
         var innerTypes = new List<string>();
@@ -107,14 +150,18 @@ internal static class FailureLog
         }
         return new Entry(
             DateTimeOffset.UtcNow,
-            origin,
+            DiagnosticEventLog.SanitizeToken(origin),
             fatal,
             TypeName(error),
             error.HResult,
             innerTypes.ToArray(),
             Trim(stack.ToString()),
             version,
-            Environment.ProcessId);
+            Environment.ProcessId,
+            DiagnosticEventLog.SanitizeOptionalToken(component),
+            DiagnosticEventLog.SanitizeOptionalToken(stateTransition),
+            elapsedMs,
+            count);
     }
 
     internal static bool Append(string directory, Entry entry)
@@ -206,7 +253,11 @@ internal static class FailureLog
     {
         string? frame = entry.Stack?.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith("at ", StringComparison.Ordinal));
         string inner = entry.InnerTypes.Length > 0 ? " ← " + string.Join(", ", entry.InnerTypes) : "";
-        return $"{entry.CapturedUtc.ToLocalTime():dd/MM HH:mm:ss} · {entry.Origin} · {entry.Type}{inner}{(frame is null ? "" : " · " + frame)}";
+        string context = entry.StateTransition is { Length: > 0 } transition
+            ? $" · {(entry.Component is { Length: > 0 } component ? component + "/" : "")}{transition}"
+            : "";
+        string timing = entry.ElapsedMs is long ms ? $" ({ms} ms)" : "";
+        return $"{entry.CapturedUtc.ToLocalTime():dd/MM HH:mm:ss} · {entry.Origin}{context} · {entry.Type}{inner}{timing}{(frame is null ? "" : " · " + frame)}";
     }
 
     static void RotateIfFull(string directory, string path, int incoming)

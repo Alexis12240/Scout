@@ -10665,6 +10665,34 @@
       "scope": "Scout.Core",
       "es-MX": "Sin bloqueos en la última hora.",
       "en-US": "No freezes in the last hour."
+    },
+    {
+      "key": "StatusTile.RetainedCount",
+      "field": "StatusTileRetainedCount",
+      "scope": "Scout.App",
+      "es-MX": "{0:N0} retenidos",
+      "en-US": "{0:N0} retained"
+    },
+    {
+      "key": "StatusTile.BlockedCount",
+      "field": "StatusTileBlockedCount",
+      "scope": "Scout.App",
+      "es-MX": "{0:N0} bloqueados",
+      "en-US": "{0:N0} blocked"
+    },
+    {
+      "key": "StatusTile.InaccessibleCount",
+      "field": "StatusTileInaccessibleCount",
+      "scope": "Scout.App",
+      "es-MX": "{0:N0} omitidos / sin acceso",
+      "en-US": "{0:N0} skipped / inaccessible"
+    },
+    {
+      "key": "Diagnostics.EventsHeading",
+      "field": "DiagnosticsEventsHeading",
+      "scope": "Scout.App",
+      "es-MX": "\nEventos de diagnóstico:",
+      "en-US": "\nDiagnostic events:"
     }
   ]
 }

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1523 (`es-MX` / `en-US`)  
-- `Scout.App`: 1076 claves
+**Total de claves sincronizadas:** 1527 (`es-MX` / `en-US`)  
+- `Scout.App`: 1080 claves
 - `Scout.Core`: 322 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -1578,4 +1578,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Health.Responsiveness` | `Scout.Core` | `HealthResponsiveness` | Respuesta de la ventana | Window responsiveness |
 | `Health.Stalls` | `Scout.Core` | `HealthStalls` | Se bloqueó {0} vez/veces en la última hora; la más larga, {1} s a las {2}. | It froze {0} time(s) in the last hour; the longest, {1} s at {2}. |
 | `Health.NoStalls` | `Scout.Core` | `HealthNoStalls` | Sin bloqueos en la última hora. | No freezes in the last hour. |
+| `StatusTile.RetainedCount` | `Scout.App` | `StatusTileRetainedCount` | {0:N0} retenidos | {0:N0} retained |
+| `StatusTile.BlockedCount` | `Scout.App` | `StatusTileBlockedCount` | {0:N0} bloqueados | {0:N0} blocked |
+| `StatusTile.InaccessibleCount` | `Scout.App` | `StatusTileInaccessibleCount` | {0:N0} omitidos / sin acceso | {0:N0} skipped / inaccessible |
+| `Diagnostics.EventsHeading` | `Scout.App` | `DiagnosticsEventsHeading` | <br>Eventos de diagnóstico: | <br>Diagnostic events: |
 <!-- END_TRANSLATION_INDEX -->

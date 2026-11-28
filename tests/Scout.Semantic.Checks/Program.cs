@@ -1,6 +1,7 @@
 using Scout;
 using Scout.Core;
 using System.Diagnostics;
+await CrossDocumentBatchingChecks.Run();
 if(args.Length<1){Console.WriteLine("Pasa la ruta del Python con el módulo opcional instalado.");return;}
 using var worker=new SemanticWorker(args[0]);using var token=new CancellationTokenSource(TimeSpan.FromMinutes(20));
 int progressEvents=0;worker.Progress=phase=>{progressEvents++;Console.WriteLine("Etapa: "+phase);};

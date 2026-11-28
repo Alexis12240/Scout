@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 
@@ -151,22 +152,24 @@ public sealed partial class SearchCoordinator : IDisposable
         finally { gate.Release(); }
     }
 
+    static readonly TimeSpan MaxSemanticDelay = TimeSpan.FromSeconds(10);
+
     public async Task<SearchDocumentResult> SearchDocumentsAsync(SearchSession session, SearchDocumentRequest request,
         ISearchDocumentSources sources, SearchDocumentOptions options, Action<SearchDocumentSnapshot> publish)
     {
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sources); ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(publish);
         if (!ReferenceEquals(session.owner, this)) throw new ArgumentException("The search session belongs to another coordinator.", nameof(session));
-        if (options.SemanticDelay < TimeSpan.Zero || options.SemanticDelay > TimeSpan.FromSeconds(10))
+        if (options.SemanticDelay < TimeSpan.Zero || options.SemanticDelay > MaxSemanticDelay)
             throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentNullException.ThrowIfNull(request.Query); ArgumentNullException.ThrowIfNull(request.Filter);
         if (Interlocked.Exchange(ref session.documentSearchStarted, 1) != 0)
             throw new InvalidOperationException("A search generation can own only one document pipeline.");
-        void Progress(SearchPublicationStage stage, IEnumerable<Hit> hits, bool semantic = false)
+        var searchClock = options.SemanticDelay > TimeSpan.Zero ? Stopwatch.StartNew() : null;
+        void PublishBounded(SearchPublicationStage stage, Hit[] boundedHits, bool semantic = false)
         {
             if (request.Background || !session.IsCurrent) return;
-            // Copy at the source boundary: a source may reuse/mutate its lists after returning.
-            publish(new(stage, hits.Take(request.ResultLimit).ToArray(), semantic));
+            publish(new(stage, boundedHits, semantic));
         }
         using var localPhaseCts = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         var localPublishSync = new object();
@@ -183,15 +186,15 @@ public sealed partial class SearchCoordinator : IDisposable
         {
             try
             {
-                var result = (await RunSource(namesGate, ScoutComponent.SearchNames, session,
-                    token => sources.NamesAsync(request, token), localPhaseCts.Token).ConfigureAwait(false))
-                    .Take(request.ResultLimit).ToArray();
+                var raw = await RunSource(namesGate, ScoutComponent.SearchNames, session,
+                    token => sources.NamesAsync(request, token), localPhaseCts.Token).ConfigureAwait(false);
+                var result = ToBoundedArray(raw, request.ResultLimit);
                 lock (localPublishSync)
                 {
                     completedNames = result;
                     if (!localPhaseClosed && !lexicalFirstPublished && result.Length > 0)
                     {
-                        Progress(SearchPublicationStage.Names, result);
+                        PublishBounded(SearchPublicationStage.Names, result);
                     }
                 }
                 return result;
@@ -206,19 +209,20 @@ public sealed partial class SearchCoordinator : IDisposable
         {
             try
             {
-                return (await RunSource(lexicalGate, ScoutComponent.SearchLexical, session, token => sources.LexicalAsync(request, partial =>
+                var raw = await RunSource(lexicalGate, ScoutComponent.SearchLexical, session, token => sources.LexicalAsync(request, partial =>
                 {
                     if (Volatile.Read(ref lexicalFinished) != 0 || !session.IsCurrent) return;
-                    var partialSnapshot = partial.Take(request.ResultLimit).ToArray();
+                    var partialSnapshot = ToBoundedArray(partial, request.ResultLimit);
                     lock (localPublishSync)
                     {
                         if (Volatile.Read(ref lexicalFinished) != 0 || localPhaseClosed || !session.IsCurrent) return;
                         lexicalFirstPublished = true;
                         var namesSnapshot = completedNames ?? [];
-                        Progress(SearchPublicationStage.LexicalFirst,
-                            HybridSearch.Fuse(request.Query, partialSnapshot, namesSnapshot, limit: request.ResultLimit).Select(h => h.Hit));
+                        PublishBounded(SearchPublicationStage.LexicalFirst,
+                            ExtractHits(HybridSearch.Fuse(request.Query, partialSnapshot, namesSnapshot, limit: request.ResultLimit)));
                     }
-                }, token), localPhaseCts.Token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
+                }, token), localPhaseCts.Token).ConfigureAwait(false);
+                return ToBoundedArray(raw, request.ResultLimit);
             }
             catch
             {
@@ -235,8 +239,8 @@ public sealed partial class SearchCoordinator : IDisposable
         try
         {
             await Task.WhenAll(namesTask, lexicalTask).ConfigureAwait(false);
-            names = await namesTask.ConfigureAwait(false);
-            lexical = await lexicalTask.ConfigureAwait(false);
+            names = namesTask.Result;
+            lexical = lexicalTask.Result;
         }
         catch
         {
@@ -257,14 +261,22 @@ public sealed partial class SearchCoordinator : IDisposable
         {
             lock (localPublishSync) localPhaseClosed = true;
         }
-        IReadOnlyList<Hit> documents = HybridSearch.Fuse(request.Query, lexical, names, limit: request.ResultLimit).Select(h => h.Hit).ToArray();
-        Progress(SearchPublicationStage.Lexical, documents);
+        Hit[] documents = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, limit: request.ResultLimit));
+        PublishBounded(SearchPublicationStage.Lexical, documents);
         bool phrase = HasMultipleWords(request.Query);
-        bool shouldUseSemantic = request.ShouldUseSemantic ?? HybridSearch.ShouldUseSemantic(request.Query);
+        SearchQuery? reusableFilter = request.Filter.Text.Length > 0 || request.Filter.HasFilters ? request.Filter : null;
+        bool shouldUseSemantic = request.ShouldUseSemantic ?? HybridSearch.ShouldUseSemantic(request.Query, reusableFilter);
         bool semantic = !request.Background && options.SemanticEnabled && shouldUseSemantic
             && (!options.LauncherMatched || phrase);
         if (!semantic) return new(documents, false);
-        await Task.Delay(options.SemanticDelay, session.Token).ConfigureAwait(false);
+        if (searchClock is not null && documents.Length > 0)
+        {
+            var remainingDelay = options.SemanticDelay - searchClock.Elapsed;
+            if (remainingDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(remainingDelay, session.Token).ConfigureAwait(false);
+            }
+        }
         var semanticProgressSync = new object();
         IReadOnlyList<Hit>? semanticTextDocuments = null;
         bool semanticFinished = false;
@@ -273,11 +285,11 @@ public sealed partial class SearchCoordinator : IDisposable
             IReadOnlyList<SemanticHit> meaning;
             try
             {
-                meaning = await RunSource(semanticGate,ScoutComponent.SearchSemantic, session, token => sources.SemanticAsync(request, text =>
+                meaning = await RunSource(semanticGate, ScoutComponent.SearchSemantic, session, token => sources.SemanticAsync(request, text =>
                 {
                     if (Volatile.Read(ref semanticFinished) || text.Count == 0 || !session.IsCurrent) return;
-                    var enriched = HybridSearch.Fuse(request.Query, lexical, names,
-                        text.Take(request.ResultLimit).ToArray(),limit:request.ResultLimit).Select(h => h.Hit).ToArray();
+                    var enriched = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names,
+                        ToBoundedArray(text, request.ResultLimit), limit: request.ResultLimit));
                     // A source may finish while its earlier callback is still
                     // enumerating. Commit only before phase closure; never share
                     // a variable with the immutable final result.
@@ -286,13 +298,13 @@ public sealed partial class SearchCoordinator : IDisposable
                         if (semanticFinished) return;
                         semanticTextDocuments = enriched;
                     }
-                    Progress(SearchPublicationStage.SemanticText, enriched, true);
+                    PublishBounded(SearchPublicationStage.SemanticText, enriched, true);
                 }, token)).ConfigureAwait(false);
             }
             finally { lock (semanticProgressSync) Volatile.Write(ref semanticFinished, true); }
-            var finalDocuments = HybridSearch.Fuse(request.Query, lexical, names,
-                meaning.Take(request.ResultLimit).ToArray(),limit:request.ResultLimit).Select(h => h.Hit).ToArray();
-            Progress(SearchPublicationStage.Semantic, finalDocuments, true);
+            var finalDocuments = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names,
+                ToBoundedArray(meaning, request.ResultLimit), limit: request.ResultLimit));
+            PublishBounded(SearchPublicationStage.Semantic, finalDocuments, true);
             return new(finalDocuments, true);
         }
         catch (OperationCanceledException) when (session.Token.IsCancellationRequested || !session.IsCurrent) { throw; }
@@ -305,6 +317,32 @@ public sealed partial class SearchCoordinator : IDisposable
             lock (semanticProgressSync) accepted = semanticTextDocuments;
             return new(accepted ?? documents, accepted is not null, error);
         }
+    }
+
+    static T[] ToBoundedArray<T>(IReadOnlyList<T> source, int limit)
+    {
+        if (limit <= 0 || source.Count == 0) return [];
+        if (source is T[] array)
+        {
+            return array.Length <= limit ? (T[])array.Clone() : array[..limit];
+        }
+        int count = Math.Min(source.Count, limit);
+        var copy = new T[count];
+        int index = 0;
+        foreach (var item in source)
+        {
+            if (index >= count) break;
+            copy[index++] = item;
+        }
+        return index == count ? copy : copy[..index];
+    }
+
+    static Hit[] ExtractHits(IReadOnlyList<HybridSearchHit> fused)
+    {
+        if (fused.Count == 0) return [];
+        var hits = new Hit[fused.Count];
+        for (int i = 0; i < fused.Count; i++) hits[i] = fused[i].Hit;
+        return hits;
     }
 
     /// <summary>Refresh a completed view using saved retrieval sources. The caller

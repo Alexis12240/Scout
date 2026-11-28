@@ -25,12 +25,27 @@ public partial class MainWindow
         catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotVerifyEngine)+ex.Message;FailureLog.Record(ex,"engine-verification");}
         finally{engineScope.Dispose();checkingSemanticProfile=false;if(!semanticBusy&&!queryBusy)ReleaseWorker();}
     }
+    const int PendingFilesDisplayLimit = 256;
+    static readonly TimeSpan DiagnosticSampleInterval = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan DiagnosticRefreshInterval = TimeSpan.FromSeconds(1);
+
     // Handled failures (passes, units, engine verification) and unhandled ones, newest
     // first, so a stopped pass leaves its cause in the copied diagnostics.
     static string RecentFailuresReport()
     {
-        var recent=FailureLog.Recent(8);
-        return UiText.Get(UiStrings.RecentFailures)+(recent.Count==0?UiText.Get(UiStrings.NoRecentFailures):string.Concat(System.Linq.Enumerable.Select(recent,entry=>"\n  "+FailureLog.Summarize(entry))));
+        var recent=FailureLog.Recent(FailureLog.DefaultDiagnosticRecentCount);
+        var events=DiagnosticEventLog.Recent(DiagnosticEventLog.DefaultRecentCount);
+        string failuresText=UiText.Get(UiStrings.RecentFailures)+(recent.Count==0?UiText.Get(UiStrings.NoRecentFailures):string.Concat(System.Linq.Enumerable.Select(recent,entry=>"\n  "+FailureLog.Summarize(entry))));
+        if(events.Count==0)return failuresText;
+        return failuresText+UiText.Get(UiStrings.DiagnosticsEventsHeading)+string.Concat(System.Linq.Enumerable.Select(events,entry=>"\n  "+DiagnosticEventLog.Summarize(entry)));
+    }
+    static string FormatRetainedBlockedSuffix(long retained,long blocked)
+    {
+        if(retained<=0&&blocked<=0)return "";
+        var parts=new System.Collections.Generic.List<string>(2);
+        if(retained>0)parts.Add(UiText.Get(UiStrings.StatusTileRetainedCount,retained));
+        if(blocked>0)parts.Add(UiText.Get(UiStrings.StatusTileBlockedCount,blocked));
+        return " · "+string.Join(" · ",parts);
     }
     static string SearchDuration(double? milliseconds)=>milliseconds.HasValue?milliseconds.Value.ToString("F1")+" ms":UiText.Get(UiStrings.PendingNotMeasured);
     static string BackendAdmissionReport()
@@ -145,15 +160,29 @@ public partial class MainWindow
                     }
                     files=lines.ToString();
                 }
+                string extractionPending="";
+                var pendingItems=store.PendingExtractionDetails(PendingFilesDisplayLimit);
+                if(pendingItems.Count>0)
+                {
+                    var pendingLines=new System.Text.StringBuilder();
+                    foreach(var item in pendingItems)
+                    {
+                        pendingLines.AppendLine(item.Path);
+                        pendingLines.AppendLine($"[{item.Classification}] {item.Reason} (stamp={item.Stamp}, body_stamp={item.BodyStamp}, v={item.BodyVersion}->{item.ExpectedVersion}, epoch={item.ContentEpoch}, availability={item.Availability})");
+                        pendingLines.AppendLine();
+                    }
+                    extractionPending=pendingLines.ToString();
+                }
+                string combinedCurrent=(files+extractionPending);
                 string jobs=semanticJobs?.PendingIssues(System.Linq.Enumerable.Concat(store.Documents(),store.MediaDocuments()))??"";
-                return UiText.Get(UiStrings.CurrentLastCheckHeading)+(files.Length>0?files:UiText.Get(UiStrings.NoErrorsRecordedCheck))+UiText.Get(UiStrings.DeferredMediaTextHeading)+(jobs.Length>0?jobs:UiText.Get(UiStrings.NoDeferredErrorsRecorded))+UiText.Get(UiStrings.ExcludedFromChecking)+store.ScanExcluded+UiText.Get(UiStrings.EntriesFilesFoldersContents);
+                return UiText.Get(UiStrings.CurrentLastCheckHeading)+(combinedCurrent.Length>0?combinedCurrent:UiText.Get(UiStrings.NoErrorsRecordedCheck))+UiText.Get(UiStrings.DeferredMediaTextHeading)+(jobs.Length>0?jobs:UiText.Get(UiStrings.NoDeferredErrorsRecorded))+UiText.Get(UiStrings.ExcludedFromChecking)+store.ScanExcluded+UiText.Get(UiStrings.EntriesFilesFoldersContents);
             });
             view.Text=report;
             }
             catch(Exception ex){view.Text=UiText.Get(UiStrings.CouldNotReadList)+ex.Message;}
         });
         string gpu=UiText.Get(UiStrings.GraphicsCardsReading),local=UiText.Get(UiStrings.LocalIndexReading),stored=UiText.Get(UiStrings.SemanticIndexReading);bool gpuRead=false,closed=false;
-        long fileNames=-1,fileReady=0,filePending=0;int? semanticCurrent=null,semanticDocuments=null;
+        long fileNames=-1,fileReady=0,filePending=0,fileRetained=0,fileBlocked=0;int? semanticCurrent=null,semanticDocuments=null;
         string tree=UiText.Get(UiStrings.ProcessTreeNoSample),treeMemory=UiText.Get(UiStrings.PendingSample);int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;HealthFacts? health=null;
         async Task ReadGpu()
         {
@@ -162,13 +191,15 @@ public partial class MainWindow
         }
         async void Sample()
         {
-            if(sampling||closed||DateTime.UtcNow-sampleTime<TimeSpan.FromSeconds(5))return;sampling=true;var pid=semanticWorker?.ProcessId;
+            if(sampling||closed||DateTime.UtcNow-sampleTime<DiagnosticSampleInterval)return;sampling=true;var pid=semanticWorker?.ProcessId;
             try
             {
                 if(!gpuRead){gpuRead=true;_=ReadGpu();}
                 if(!await EnsureIndexReady())return;
-                retainedRepairCount=await Task.Run(store.RetainedRepairCount);
-                var names=await Task.Run(store.State);fileNames=names.Names;fileReady=names.ContentReady;filePending=names.Pending;local=UiText.Get(UiStrings.LocalIndexNamesFiles,names.Names,names.ContentReady,names.Pending);
+                var details=await Task.Run(store.StateDetails);
+                fileNames=details.Names;fileReady=details.ContentReady;filePending=details.Pending;fileRetained=details.Retained;fileBlocked=details.Blocked;
+                retainedRepairCount=details.Retained;
+                local=UiText.Get(UiStrings.LocalIndexNamesFiles,details.Names,details.ContentReady,details.Pending)+FormatRetainedBlockedSuffix(details.Retained,details.Blocked);
                 var persistent=DiagnosticVectors;
                 if(persistent is null)stored=UiText.Get(UiStrings.EngineProfilePendingVerification);
                 else
@@ -197,7 +228,7 @@ public partial class MainWindow
         }
         string Report()=>UiText.Get(UiStrings.DiagnosticsOriginalNotice)+"\n"+UiText.Get(UiStrings.ResourceManager)+Scout.Core.ResourceGovernor.Process.Policy.Reason+UiText.Get(UiStrings.Batches)+Scout.Core.ResourceGovernor.Process.Policy.BatchSize+UiText.Get(UiStrings.InferencePolicyLine,Scout.Core.ResourceGovernor.Process.InferencePolicy.Reason,Scout.Core.SemanticResourceBudget.TextBatchSize(Scout.Core.ResourceGovernor.Process.InferencePolicy),Scout.Core.GpuContention.Process.ExternalLoad?.ToString("F0") is string gpuLoad?gpuLoad+" %":"—")+UiText.Get(UiStrings.BackgroundAdmission)+Scout.Core.ResourceGovernor.Process.Policy.BackgroundParallelism+UiText.Get(UiStrings.OwnReadWriteBudgets)+Scout.Core.ResourceGovernor.Process.Policy.ReadBytesPerSecond/1048576+"/"+Scout.Core.ResourceGovernor.Process.Policy.WriteBytesPerSecond/1048576+UiText.Get(UiStrings.MiBPerSecondNotQuotas)+BackendAdmissionReport()+"\n"+CoordinatorReport()+"\n"+BuildIdentity.Report+"\n"+RecentFailuresReport()+"\n"+RenderRecovery.Status+"\n"+StartupReport()+"\n"+QueryRetrievalReport()+"\n"+SearchObservabilityReport()+"\n"+local+"\n"+stored+UiText.Get(UiStrings.LocalIndexEntries)+indexCount+UiText.Get(UiStrings.FileStatus)+indexPhase+UiText.Get(UiStrings.LastSearchUntilList)+UiText.Get(searchTiming.Scope)+UiText.Get(UiStrings.FirstResults)+SearchDuration(searchTiming.FirstMs)+UiText.Get(UiStrings.FirstLocalFile)+SearchDuration(searchTiming.LocalFirstMs)+UiText.Get(UiStrings.Complete)+SearchDuration(searchTiming.CompleteMs)+"\n"+ShortcutReport()+UiText.Get(UiStrings.DetectedApplications)+apps.Count+UiText.Get(UiStrings.LastApplicationScan)+lastAppScan.ToLocalTime().ToString("T")+UiText.Get(UiStrings.ApplicationError)+appDiscoveryError+"\nUI: "+results.Publications+UiText.Get(UiStrings.Publications)+results.Changes+UiText.Get(UiStrings.Changed)+previewCardBuilds+UiText.Get(UiStrings.CardsBuilt)+backdropApplications+UiText.Get(UiStrings.BackdropApplications)+UiText.Get(UiStrings.Glass)+backdropStatus+UiText.Get(UiStrings.WindowsIdentity)+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.UpdatingSample))+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:UiText.Get(UiStrings.UpdatingProcessSample));
         Add(UiStrings.CopyDiagnostics,()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
-        var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+        var timer=new DispatcherTimer{Interval=DiagnosticRefreshInterval};
         // Download progress updates the card directly; a finished download asks for one fresh sample.
         void HealthChanged()
         {
@@ -223,7 +254,7 @@ public partial class MainWindow
             panel.MultimediaState.Text=NativeMediaSummary()+(nativeMediaWarning.Show() is {Length:>0} warning?"\n"+warning:"");
             // "Search stays available" only matters while something is updating; idle, the tiles say it all.
             panel.Availability.Text=UiText.Get(indexReady?UiStrings.StatusAvailable:UiStrings.StatusPreparing);panel.Availability.Visibility=!indexReady||activities.Count>0?Visibility.Visible:Visibility.Collapsed;
-            RefreshStatusTiles(panel,fileNames,fileReady,filePending,semanticCurrent,semanticDocuments,treePid==semanticWorker?.ProcessId?treeMemory:null);
+            RefreshStatusTiles(panel,fileNames,fileReady,filePending,semanticCurrent,semanticDocuments,treePid==semanticWorker?.ProcessId?treeMemory:null,fileRetained,fileBlocked);
             panel.EngineState.Text=UiText.Get(UiStrings.Engine)+((semanticWorker?.Options.Native??CurrentEngineOptions.Native)?"llama.cpp Q8 · experimental":"PyTorch FP32")+"\n"+(semanticWorker?.DeviceDescription??UiText.Get(UiStrings.NoActiveProcess))+UiText.Get(UiStrings.ModeLine)+UiText.Display(settings.SemanticMode,SemanticModes.Label)+UiText.Get(UiStrings.ProcessTreeRAMLine)+(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.Updating));
             panel.Timing.Text=(indexingBusy?UiText.Get(UiStrings.FileScan)+Scout.Core.Personalization.Duration(fileScanElapsed.Elapsed.TotalSeconds,UiText.Language)+"\n":"")+(semanticBusy||semanticElapsed.ElapsedTicks>0?UiText.Get(UiStrings.SemanticSearch)+(semanticBusy?"":UiText.Get(UiStrings.LastTask))+": "+Scout.Core.Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds,UiText.Language)+UiText.Get(UiStrings.TextRemainingLine)+(semanticBusy&&!semanticPaused&&!mediaProcessing&&secondsPerFragment>0?Scout.Core.Personalization.Duration(Math.Max(0,fragmentTotal-fragmentDone)*secondsPerFragment,UiText.Language):semanticBusy?UiText.Get(UiStrings.Calculating):UiText.Get(UiStrings.NoActiveSemanticTask))+UiText.Get(UiStrings.SemanticSpeedLine)+(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2")+UiText.Get(UiStrings.FragmentsPerSecond):UiText.Get(UiStrings.NoSample)):UiText.Get(UiStrings.SemanticSearchNoTask));
             // Running work is already listed in the activity summary; the hint only names what the user can change.

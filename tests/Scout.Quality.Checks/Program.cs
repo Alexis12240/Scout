@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Scout;
 using Scout.Core;
 
+if(args.Length==0||(args.Length==1&&args[0]=="--self-checks")){await QualitySelfChecks.Run();return;}
 if(args.Length==3&&args[0]=="--inspect-project") {await ProjectInspection.Run(args[1],args[2]);return;}
 if(args.Length==3&&args[0]=="--refresh-extraction")
 {try{await ExtractionRefresh.Run(args[1],args[2]);}catch(Exception error){Console.Error.WriteLine(error);Environment.ExitCode=1;}return;}

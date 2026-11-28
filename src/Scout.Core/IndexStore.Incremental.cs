@@ -273,13 +273,53 @@ public sealed partial class IndexStore
         c.Parameters.AddWithValue("$p", path);
         return c.ExecuteScalar() is not null;
     }
+    static readonly TimeSpan DefaultExtractionTurnBudget = TimeSpan.FromSeconds(1);
+    const int DefaultExtractionTurnMaxFiles = 64;
+    const int ExtractionPageSize = 64;
+    const int MaxExtractorCapacity = 32;
+    const int MaxRevisionChangedRetriesPerTurn = 2;
+    const int MaxRecordedSkipsPerScan = 4096;
+
+    sealed record BlockedExtractionSkip(long Stamp, long Bytes, int Epoch, int ExpectedVersion, string Reason);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, BlockedExtractionSkip> blockedExtractionSkips = new(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> reportedExtractionSkips = new(StringComparer.OrdinalIgnoreCase);
+
+    void ResetExtractionSkipTracking()
+    {
+        blockedExtractionSkips.Clear();
+        reportedExtractionSkips.Clear();
+    }
+
+    void RecordTerminalSkip(string path, string transition, string reason, long stamp, long bytes, int epoch, int expectedVersion, bool writeScanIssue)
+    {
+        if (blockedExtractionSkips.Count >= MaxRecordedSkipsPerScan)
+        {
+            blockedExtractionSkips.Clear();
+        }
+        blockedExtractionSkips[path] = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, reason);
+
+        if (reportedExtractionSkips.Count >= MaxRecordedSkipsPerScan)
+        {
+            reportedExtractionSkips.Clear();
+        }
+        string dedupeKey = path + "|" + transition + "|" + reason;
+        if (reportedExtractionSkips.TryAdd(dedupeKey, 0))
+        {
+            if (writeScanIssue)
+            {
+                ScanIssue(path, "extracción", reason);
+            }
+            RecordExtractionDiagnostic(transition, reason);
+        }
+    }
+
     /// <summary>One maintenance turn of content extraction: files that just
     /// changed first (newest first), then the path-ordered backlog. Each turn
     /// reads files until a short time budget is spent (at least one file), so a
     /// new download becomes searchable in seconds instead of waiting its
     /// alphabetical turn behind the backlog one tick at a time.</summary>
     public async Task<bool> ContinueExtractionAsync(CancellationToken token=default)=>
-        await ContinueExtractionAsync(TimeSpan.FromSeconds(1),64,token).ConfigureAwait(false)>0;
+        await ContinueExtractionAsync(DefaultExtractionTurnBudget,DefaultExtractionTurnMaxFiles,token).ConfigureAwait(false)>0;
     /// <returns>Files attempted. A file whose extraction fails still advances
     /// the queue, so one unreadable file never stalls the rest behind backoff.</returns>
     public async Task<int> ContinueExtractionAsync(TimeSpan budget,int maxFiles,CancellationToken token=default)
@@ -288,8 +328,7 @@ public sealed partial class IndexStore
         if(maxFiles<=0)return 0;
         var reader=ContentReader.Capture();
         using var db=Open();RegisterAccess(db);using var c=db.CreateCommand();
-        db.CreateFunction<string,string,string,int,int>("scout_expected_version",(path,profile,coverage,hasText)=>
-            ContentReader.PdfReaderVersionIsFinal(path,profile,coverage,hasText!=0)?1:reader.Version(path));
+        RegisterExpectedVersionFunction(db,reader);
         c.CommandText="SELECT count(*) FROM sqlite_master WHERE name IN ('incremental_extraction_cursor','extraction_priority','extraction_priority_queued')";
         if(Convert.ToInt32(c.ExecuteScalar())<3)
         {
@@ -302,12 +341,10 @@ public sealed partial class IndexStore
         // row, so a scan with nothing stale opened every cataloged file (28,019 handles per
         // pass on a real profile, the extraction loop's constant CPU). Access is therefore
         // checked in C#, only for stale candidates.
-        const string Stale="""
-            (f.body_stamp!=f.stamp OR f.body_version!=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
-              AND NOT EXISTS(SELECT 1 FROM catalog_repair_attempt a WHERE a.path=f.path AND a.stamp=f.stamp AND a.bytes=f.bytes AND a.epoch=f.content_epoch AND a.version=scout_expected_version(f.path,coalesce(e.profile,''),coalesce(e.coverage,''),f.body_has_text))
-            """;
+        const string Stale=StaleExtractionSql;
         const string Pending=Stale+" AND scout_access(f.path,f.root)=1";
-        const int Page=64;
+        const int Page=ExtractionPageSize;
+        int terminalSkips=0;
         // First accessible row of a page of stale candidates; Last is the page's last path.
         ((string Path,bool Repair)? Found,string? Last,int Count) Accessible()
         {
@@ -316,7 +353,15 @@ public sealed partial class IndexStore
                 while(row.Read())
                 {
                     count++;last=row.GetString(0);
-                    if(found is null&&CanAccessPath(last,row.GetString(2))){found=(last,row.GetBoolean(1));break;}
+                    string root=row.GetString(2);
+                    if(found is null)
+                    {
+                        if(CanAccessPath(last,root)){found=(last,row.GetBoolean(1));break;}
+                        string reason=Excluded(last,root)?"excluded":AccessPolicy(root).Check(last).Reason;
+                        long stamp=row.GetInt64(3);long bytes=row.GetInt64(4);int epoch=row.GetInt32(5);int expectedVersion=row.GetInt32(6);
+                        RecordTerminalSkip(last,"access_denied",reason,stamp,bytes,epoch,expectedVersion,writeScanIssue:reason!="excluded");
+                        terminalSkips++;
+                    }
                 }
             return(found,last,count);
         }
@@ -324,7 +369,7 @@ public sealed partial class IndexStore
         {
             priority=true;
             c.Parameters.Clear();
-            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root FROM extraction_priority p CROSS JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} ORDER BY p.queued DESC LIMIT {Page}";
+            c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root,f.stamp,f.bytes,f.content_epoch,{ExpectedVersionSql} FROM extraction_priority p CROSS JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} ORDER BY p.queued DESC LIMIT {Page}";
             if(Accessible().Found is {} queued)return queued;
             // Every queued file is current, gone or not accessible: prune only obsolete entries so concurrent queues survive.
             c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
@@ -345,7 +390,7 @@ public sealed partial class IndexStore
                 while(true)
                 {
                     token.ThrowIfCancellationRequested();
-                    c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} AND f.path COLLATE NOCASE>$after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT {Page}";
+                    c.CommandText=$"SELECT f.path,f.body_stamp=f.stamp AND f.body_has_text=1,f.root,f.stamp,f.bytes,f.content_epoch,{ExpectedVersionSql} FROM files f LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {Stale} AND f.path COLLATE NOCASE>$after COLLATE NOCASE ORDER BY f.path COLLATE NOCASE LIMIT {Page}";
                     c.Parameters.Clear();c.Parameters.AddWithValue("$after",after);
                     var page=Accessible();
                     if(page.Found is {} next)return next;
@@ -377,6 +422,7 @@ public sealed partial class IndexStore
         var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0,visited=0;ExtractionCoordinator? extractor=null;
         var finished=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var revisionRetries=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        Exception? turnFailure=null;
         try
         {
             while(attempted<maxFiles&&(visited==0||watch.Elapsed<budget))
@@ -392,24 +438,65 @@ public sealed partial class IndexStore
                 {
                     var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);
                     if(revision is null||(!revision.Repair&&revision.BodyStamp==revision.Document.Stamp&&revision.Document.ContentVersion==revision.RequestedVersion)){finished.Add(candidate.Path);continue;}
-                    extractor??=new ExtractionCoordinator(this,reader,capacity:Math.Clamp(maxFiles,1,32));
+                    extractor??=new ExtractionCoordinator(this,reader,capacity:Math.Clamp(maxFiles,1,MaxExtractorCapacity));
                     var result=await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
                     if(result.State==ExtractionCommitState.RevisionChanged)
                     {
                         int count=revisionRetries.GetValueOrDefault(candidate.Path)+1;
                         revisionRetries[candidate.Path]=count;
-                        if(count>=2){finished.Add(candidate.Path);attempted++;}
+                        if(count>=MaxRevisionChangedRetriesPerTurn){finished.Add(candidate.Path);attempted++;}
                         continue;
                     }
                     finished.Add(candidate.Path);
-                    if(result.State==ExtractionCommitState.RepairFailed)ScanIssue(candidate.Path,"extracción",result.Reason);
+                    if(result.State==ExtractionCommitState.RepairFailed)
+                    {
+                        string reason=string.IsNullOrEmpty(result.Reason)?"repair_failed":result.Reason;
+                        RecordTerminalSkip(candidate.Path,"repair_failed",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true);
+                        terminalSkips++;
+                    }
+                    else if(result.State==ExtractionCommitState.RetainedRepair)
+                    {
+                        string reason=string.IsNullOrEmpty(result.Reason)?"no_text":result.Reason;
+                        RecordExtractionDiagnostic("retained_repair",reason);
+                        terminalSkips++;
+                    }
+                    else if(result.State==ExtractionCommitState.AccessDenied)
+                    {
+                        string reason=string.IsNullOrEmpty(result.Reason)?"access_denied":result.Reason;
+                        RecordTerminalSkip(candidate.Path,"access_denied",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true);
+                        terminalSkips++;
+                    }
+                    else if(result.State==ExtractionCommitState.Deferred&&result.Reason=="durable-work-not-admitted")
+                    {
+                        var workNodes=ReadWorkGraphExtractStates();
+                        if(workNodes.TryGetValue(candidate.Path,out var node)&&node.State=="dead_letter"
+                            &&node.Stamp==revision.Document.Stamp&&node.Bytes==revision.Document.Bytes&&node.Epoch==revision.Document.RevisionEpoch)
+                        {
+                            string reason=string.IsNullOrEmpty(node.Error)?"dead_letter":node.Error;
+                            RecordTerminalSkip(candidate.Path,"blocked_dead_letter",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true);
+                            terminalSkips++;
+                        }
+                    }
                     if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent)){attempted++;WorkThroughputMetrics.ObserveExtractedFile(DatabasePath);}
                 }
                 // A cancelled turn returns its fresh file to the front of the queue.
                 catch(OperationCanceledException)when(priority){QueueExtractionPriority([candidate.Path]);throw;}
             }
         }
-        finally{if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);}
+        catch(Exception ex) when(ex is not OperationCanceledException)
+        {
+            turnFailure=ex;
+            RecordExtractionDiagnostic("turn_failed",null,ex,watch.ElapsedMilliseconds,attempted);
+            throw;
+        }
+        finally
+        {
+            if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);
+            if(turnFailure is null&&(attempted>0||terminalSkips>0))
+            {
+                RecordExtractionDiagnostic("turn_completed",null,null,watch.ElapsedMilliseconds,attempted,retainedCount:terminalSkips>0?terminalSkips:null);
+            }
+        }
         return attempted;
     }
     // The queue is read newest first and is usually empty. With planner statistics of an empty

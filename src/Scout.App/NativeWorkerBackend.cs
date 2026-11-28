@@ -29,6 +29,13 @@ internal sealed record NativeWorkerResponse(int Version, float[][]? Vectors = nu
 internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
 {
     internal const int MaxBatchSize = 32;
+    internal const int MaximumTextCharacters = 16000;
+    const long DeviceInventoryMemoryBudgetBytes = 512L * 1024 * 1024;
+    const int DeviceInventoryCpuPercent = 20;
+    const int EconomyWorkerCpuPercent = 20;
+    const int NormalWorkerCpuPercent = 50;
+    const int EconomyThreadThreshold = 2;
+    static readonly TimeSpan DefaultDeviceInventoryTimeout = TimeSpan.FromSeconds(20);
     // The base policy keeps its historical "chunk=3000-350" text so the previous
     // runtime's store keeps its identity and stays searchable. The suffix states the
     // representation v2 actually embeds: 1600/256 boundary-aware chunks (CodeEvidence
@@ -61,13 +68,13 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token,
         Func<ProcessStartInfo, Process?>? start = null, TimeSpan? timeoutAfter = null)
     {
-        var limit = timeoutAfter ?? TimeSpan.FromSeconds(20);
+        var limit = timeoutAfter ?? DefaultDeviceInventoryTimeout;
         // Owned Scout worker: Scout.exe in worker mode, job-limited and killed in
         // finally; it never outlives this call, so its directory cannot block updates.
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         info.ArgumentList.Add("--native-embedding-worker");
         using var process = (start ?? Process.Start)(info) ?? throw new IOException("No se pudo iniciar el inventario nativo.");
-        using var job = new ProcessResourceJob(512L * 1024 * 1024, 20); job.Assign(process); var drain = Drain(process.StandardError);
+        using var job = new ProcessResourceJob(DeviceInventoryMemoryBudgetBytes, DeviceInventoryCpuPercent); job.Assign(process); var drain = Drain(process.StandardError);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(limit);
         try
         {
@@ -98,7 +105,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         process = start(info) ?? throw new IOException("No se pudo iniciar el worker nativo.");
         try
         {
-            job = new ProcessResourceJob(CommitBudgetBytes, options.Threads <= 2 ? 20 : 50); job.Assign(process);
+            job = new ProcessResourceJob(CommitBudgetBytes, options.Threads <= EconomyThreadThreshold ? EconomyWorkerCpuPercent : NormalWorkerCpuPercent); job.Assign(process);
             diagnostics = Drain(process.StandardError);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token); deadline.CancelAfter(options.StartupTimeout);
             await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options), deadline.Token).ConfigureAwait(false);
@@ -114,7 +121,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     }
     public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> inputs, EmbeddingInputKind kind, CancellationToken token)
     {
-        if (inputs is null || inputs.Count is < 1 or > MaxBatchSize || inputs.Any(t => t is null || t.Length > 16000)) throw new ArgumentException("Lote de textos inválido.");
+        if (inputs is null || inputs.Count is < 1 or > MaxBatchSize || inputs.Any(t => t is null || t.Length > MaximumTextCharacters)) throw new ArgumentException("Lote de textos inválido.");
         var prepared = inputs.Select(t => EmbeddingText.Prepare(t, kind)).ToArray();
         return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteTextRequestAsync(stream, prepared, ct), Profile.Id, prepared.Length, token);
     }

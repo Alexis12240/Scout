@@ -34,15 +34,17 @@ internal static class Program
   var slider=new Slider{Minimum=30,Maximum=85,Value=35,Style=(Style)app.Resources["ModernSlider"],Margin=new Thickness(0,12,0,12)};panel.Children.Add(slider);
   var combo=new ComboBox{Margin=new Thickness(0,12,0,12)};combo.Items.Add("Inter");combo.Items.Add("Segoe UI");combo.SelectedIndex=0;panel.Children.Add(combo);
   var input=new TextBox{Text="Buscar en ajustes…",Margin=new Thickness(0,12,0,12)};panel.Children.Add(input);
-  var disabled=new Button{Content="Opción no disponible",IsEnabled=false,Style=(Style)app.Resources["PrimaryButton"],HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,12)};panel.Children.Add(disabled);
+  var disabled=new Button{Content="Núcleo conectado",IsEnabled=false,Style=(Style)app.Resources["PrimaryButton"],HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,12)};panel.Children.Add(disabled);
+  var expander=new Expander{Header="Detalles técnicos",Content=new TextBlock{Text="Contenido técnico"},Margin=new Thickness(0,6,0,0)};panel.Children.Add(expander);
   var surface=new Border{Child=panel};surface.SetResourceReference(Border.BackgroundProperty,"SurfaceBrush");
   // Resource changes are broadcast to application Windows. Attach the controls
   // to a real, hidden HWND instead of testing an unattached visual tree.
-  var host=new Window{Content=surface,Width=508,Height=600,WindowStyle=WindowStyle.None};new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
+  const int CanvasWidth=508,CanvasHeight=680;
+  var host=new Window{Content=surface,Width=CanvasWidth,Height=CanvasHeight,WindowStyle=WindowStyle.None};new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle();
   var colors=new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"};
   foreach(var mode in new[]{"Oscuro","Claro","Oscuro"})foreach(var color in colors)
   {
-   Scout.ThemePalette.Apply(app.Resources,mode,color,new(false,false));heading.Text="Controles · "+mode+" · "+color;Layout(surface);
+   Scout.ThemePalette.Apply(app.Resources,mode,color,new(false,false));heading.Text="Controles · "+mode+" · "+color;Layout(surface,CanvasWidth,CanvasHeight);
    Color accent=Paint("Accent"),ink=Paint("AccentInk");
    if(((SolidColorBrush)retainedText.Foreground).Color!=Paint("Ink"))throw new Exception("Vista abierta conserva tinta del tema anterior.");
    if(((SolidColorBrush)retainedSurface.Background).Color!=Paint("RaisedBrush"))throw new Exception("Superficie abierta conserva tema anterior.");
@@ -53,14 +55,21 @@ internal static class Program
    foreach(var control in new Control[]{toggle,input,combo})if(((SolidColorBrush)control.Foreground).Color!=Paint("Ink"))throw new Exception("Control foreground stale: "+control.GetType().Name);
    var track=(Border)toggle.Template.FindName("Track",toggle);
    if(((SolidColorBrush)track.Background).Color!=accent)throw new Exception(color+": switch existente no se actualiza.");
-   var disabledChrome=(Border)disabled.Template.FindName("Chrome",disabled);if(disabledChrome.Opacity!=.42)throw new Exception("Estado disabled perdido.");
+   var disabledChrome=(Border)disabled.Template.FindName("Chrome",disabled);
+   if(disabledChrome.Opacity!=.85)throw new Exception("Estado disabled perdido en PrimaryButton.");
+   if(((SolidColorBrush)disabledChrome.Background).Color!=Paint("RaisedBrush"))throw new Exception(mode+color+": PrimaryButton disabled debe usar RaisedBrush.");
+   if(((SolidColorBrush)disabledChrome.BorderBrush).Color!=Paint("BorderBrush"))throw new Exception(mode+color+": PrimaryButton disabled debe usar BorderBrush.");
+   if(((SolidColorBrush)disabled.Foreground).Color!=Paint("Muted"))throw new Exception(mode+color+": PrimaryButton disabled debe usar Muted.");
+   if(Scout.AccentTheme.Contrast(Paint("Muted"),Paint("RaisedBrush"))<4.5)throw new Exception(mode+color+": PrimaryButton disabled sin contraste legible.");
+   var expanderToggle=(ToggleButton)expander.Template.FindName("ExpanderToggle",expander);
+   if(expanderToggle is null||((SolidColorBrush)expanderToggle.Foreground).Color!=Paint("Ink"))throw new Exception(mode+color+": ExpanderToggle no propaga Ink.");
    var sliderTrack=(Track)slider.Template.FindName("PART_Track",slider);if(sliderTrack.Thumb is null||sliderTrack.DecreaseRepeatButton is null||sliderTrack.IncreaseRepeatButton is null)throw new Exception("Slider perdió partes nativas.");
-   slider.Value=72;Layout(surface);if(sliderTrack.Value!=72)throw new Exception("Slider no sincroniza valor.");slider.Value=35;
+   slider.Value=72;Layout(surface,CanvasWidth,CanvasHeight);if(sliderTrack.Value!=72)throw new Exception("Slider no sincroniza valor.");slider.Value=35;
    var popup=(Popup)combo.Template.FindName("PART_Popup",combo);if(((SolidColorBrush)((Border)popup.Child).Background).Color!=Paint("RaisedBrush"))throw new Exception("Popup existente conserva superficie del tema anterior.");if(popup is null||combo.SelectedItem as string!="Inter")throw new Exception("ComboBox perdió selección o popup.");
-   toggle.Toggle();Layout(surface);if(toggle.IsChecked!=false||((FrameworkElement)toggle.Template.FindName("Thumb",toggle)).HorizontalAlignment!=HorizontalAlignment.Left)throw new Exception("Switch no apaga.");toggle.Toggle();Layout(surface);
-   input.IsInactiveSelectionHighlightEnabled=true;input.SelectAll();Layout(surface);
+   toggle.Toggle();Layout(surface,CanvasWidth,CanvasHeight);if(toggle.IsChecked!=false||((FrameworkElement)toggle.Template.FindName("Thumb",toggle)).HorizontalAlignment!=HorizontalAlignment.Left)throw new Exception("Switch no apaga.");toggle.Toggle();Layout(surface,CanvasWidth,CanvasHeight);
+   input.IsInactiveSelectionHighlightEnabled=true;input.SelectAll();Layout(surface,CanvasWidth,CanvasHeight);
    if(((SolidColorBrush)input.SelectionTextBrush).Color!=Paint("Ink")||input.SelectionOpacity>.5)throw new Exception(color+": selección puede tapar el texto.");
-   var selectedSurface=new RenderTargetBitmap(508,600,96,96,PixelFormats.Pbgra32);selectedSurface.Render(surface);
+   var selectedSurface=new RenderTargetBitmap(CanvasWidth,CanvasHeight,96,96,PixelFormats.Pbgra32);selectedSurface.Render(surface);
    var inputOrigin=input.TransformToAncestor(surface).Transform(new Point());
    var selected=new CroppedBitmap(selectedSurface,new Int32Rect((int)Math.Ceiling(inputOrigin.X),(int)Math.Ceiling(inputOrigin.Y),(int)Math.Floor(input.ActualWidth),(int)Math.Floor(input.ActualHeight)));
    var pixels=new byte[selected.PixelWidth*selected.PixelHeight*4];selected.CopyPixels(pixels,selected.PixelWidth*4,0);int glyphPixels=0;
@@ -68,8 +77,8 @@ internal static class Program
    var selectedEncoder=new PngBitmapEncoder();selectedEncoder.Frames.Add(BitmapFrame.Create(selected));using(var selectedFile=File.Create(Path.Combine(AppContext.BaseDirectory,"selection-"+mode+"-"+color+".png")))selectedEncoder.Save(selectedFile);
    if(glyphPixels<50)throw new Exception(color+": texto seleccionado no legible en render ("+glyphPixels+" píxeles claros).");
    input.Select(input.Text.Length,0);input.IsInactiveSelectionHighlightEnabled=false;
-   var bitmap=new RenderTargetBitmap(508,600,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);
-   foreach(var control in new FrameworkElement[]{retainedText,toggle,combo,input})
+   var bitmap=new RenderTargetBitmap(CanvasWidth,CanvasHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);
+   foreach(var control in new FrameworkElement[]{retainedText,toggle,combo,input,expander})
    {
     var origin=control.TransformToAncestor(surface).Transform(new Point());
     var clip=new CroppedBitmap(bitmap,new Int32Rect((int)Math.Ceiling(origin.X),(int)Math.Ceiling(origin.Y),(int)Math.Min(200,Math.Floor(control.ActualWidth)),(int)Math.Floor(control.ActualHeight)));
@@ -78,12 +87,18 @@ internal static class Program
     if(visibleInk<15)throw new Exception(mode+": render con tinta obsoleta en "+control.GetType().Name+" ("+visibleInk+")");
    }
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"theme-"+mode+"-"+color+".png"));encoder.Save(stream);
-   Console.WriteLine($"PASS {mode} {color}: recursos dinámicos en controles existentes, contraste >=4.5 en normal/hover/pressed, switch, slider, selección y disabled.");
+   Console.WriteLine($"PASS {mode} {color}: recursos dinámicos en controles existentes, contraste >=4.5 en normal/hover/pressed, switch, slider, selección, expander y disabled.");
   }
   if(((SolidColorBrush)primary.Background).Color!=Paint("Accent"))throw new Exception("Se perdió actualización dinámica.");
+  Scout.ThemePalette.Apply(app.Resources,"Oscuro","ShellCyan",new(false,true));Layout(surface,CanvasWidth,CanvasHeight);
+  var hcChrome=(Border)disabled.Template.FindName("Chrome",disabled);
+  if(((SolidColorBrush)hcChrome.Background).Color!=Paint("RaisedBrush")||((SolidColorBrush)hcChrome.BorderBrush).Color!=Paint("BorderBrush")||((SolidColorBrush)disabled.Foreground).Color!=Paint("Muted"))throw new Exception("Alto contraste: PrimaryButton disabled perdió colores del sistema.");
+  var hcExpander=(ToggleButton)expander.Template.FindName("ExpanderToggle",expander);
+  if(((SolidColorBrush)hcExpander.Foreground).Color!=Paint("Ink"))throw new Exception("Alto contraste: Expander perdió Ink.");
+  Console.WriteLine("PASS HighContrast: PrimaryButton disabled y Expander usan colores de alto contraste.");
   host.Close();app.Shutdown();
   Color Paint(string key)=>((SolidColorBrush)app.Resources[key]).Color;
  }
- static void Layout(FrameworkElement root){root.Measure(new Size(508,600));root.Arrange(new Rect(0,0,508,600));root.UpdateLayout();System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);}
+ static void Layout(FrameworkElement root,double width,double height){root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);}
  sealed class TestToggle : CheckBox{internal void Toggle()=>OnToggle();}
 }

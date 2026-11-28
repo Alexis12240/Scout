@@ -1529,4 +1529,8 @@ public static partial class UiStrings
     public static readonly UiString HealthResponsiveness=S("Health.Responsiveness","Respuesta de la ventana","Window responsiveness");
     public static readonly UiString HealthStalls=S("Health.Stalls","Se bloqueó {0} vez/veces en la última hora; la más larga, {1} s a las {2}.","It froze {0} time(s) in the last hour; the longest, {1} s at {2}.");
     public static readonly UiString HealthNoStalls=S("Health.NoStalls","Sin bloqueos en la última hora.","No freezes in the last hour.");
+    public static readonly UiString StatusTileRetainedCount=S("StatusTile.RetainedCount","{0:N0} retenidos","{0:N0} retained");
+    public static readonly UiString StatusTileBlockedCount=S("StatusTile.BlockedCount","{0:N0} bloqueados","{0:N0} blocked");
+    public static readonly UiString StatusTileInaccessibleCount=S("StatusTile.InaccessibleCount","{0:N0} omitidos / sin acceso","{0:N0} skipped / inaccessible");
+    public static readonly UiString DiagnosticsEventsHeading=S("Diagnostics.EventsHeading","\nEventos de diagnóstico:","\nDiagnostic events:");
 }

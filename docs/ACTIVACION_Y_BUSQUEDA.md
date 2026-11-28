@@ -65,9 +65,10 @@ flowchart TD
    - **Lanzador (`LauncherSelection`):** grupos **Fijados**, **Frecuentes** (reconciliados contra el catálogo actual cuando un `.lnk` cambia de ubicación o unidad), **Aplicaciones** y **Best Match** estilo Spotlight en cabecera (`b4d99fb`, `ac222db`).
    - **Búsqueda de archivos y filtros (`SearchQuery`):** soporta operadores localizados (`tipo:`, `ext:`, `en:`, `antes:`, `despues:`, `tamano:`, `codigo:`, `pdf:`, `audio:`, `video:`, `imagen:`, `app:`, `web:`) y lenguaje natural (*"pdf de la semana pasada"*). Los filtros de fecha, tamaño y acceso se aplican en SQL **antes** del top-k.
    - **Nombres y contenido (`IndexStore`):** consulta primero nombres (`SearchNames`) y en paralelo FTS5 sobre cuerpo (`SearchContent`), páginas PDF (`PdfPageTextStore`) y transcripciones (`TranscriptStore`), preservando diversidad de familias de documentos.
-2. **Enriquecimiento semántico (`HybridSearch`):**
-   - Solo se activa cuando `ShouldUseSemantic` lo aprueba (excluye rutas, URLs, filtros puros, calculadora, comandos y consultas de un solo término `< 4` chars).
-   - Fusiona las listas elegibles con **RRF (`k = 60`)**, un voto por documento/fuente, reduciendo el peso de nombres a `0.5` en preguntas o frases de 2+ términos.
+2. **Enriquecimiento semántico (`HybridSearch` + `SemanticStore`):**
+   - Solo se activa cuando `ShouldUseSemantic` lo aprueba (excluye rutas, URLs, filtros puros, calculadora, comandos y consultas de un solo término `< 4` chars) y evita esperar `SemanticDelay` innecesariamente cuando la vía léxica vuelve vacía.
+   - `SemanticStore.SearchCore` resuelve el top-K mediante heap acotado sobre el snapshot SIMD en memoria sin diccionarios ni ordenamientos sobre todo el corpus.
+   - `HybridSearch.Fuse` combina **RRF (`k = 60`)** con una contribución calibrada de la similitud coseno (`0.25–0.90`) y poda segura de cola débil (`< 0.24` cuando existe evidencia fuerte), manteniendo prioridad de coincidencia literal de nombre (`Tier 3`) y frases verificadas (`Tier 2/1`), además de reducir peso de nombres a `0.5` en preguntas o frases de 2+ términos.
    - Si el modelo falla, expira o está ausente, se conservan íntegramente los resultados rápidos y léxicos.
 3. **Refresco automático tras reubicación (`SavedSemanticQuery`):**
    - Si `MediaRelocationMaintenance` repara una ruta movida mientras una búsqueda semántica sigue visible, `SearchCoordinator.RefreshDocumentsAsync` relee ubicaciones vigentes y actualiza la evidencia sin volver a invocar el modelo.

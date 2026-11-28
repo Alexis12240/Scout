@@ -8,11 +8,14 @@ namespace Scout;
 public partial class MainWindow
 {
     static double Ratio(double done,double total)=>total>0?Math.Clamp(done/total,0,1):-1;
-    void RefreshStatusTiles(StatusView panel,long fileNames,long fileReady,long filePending,int? semanticCurrent,int? semanticDocuments,string? memory)
+    void RefreshStatusTiles(StatusView panel,long fileNames,long fileReady,long filePending,int? semanticCurrent,int? semanticDocuments,string? memory,long fileRetained=0,long fileBlocked=0)
     {
-        // Files: content checked for every cataloged name.
+        // Files: content checked for every cataloged name. Actionable pending excludes
+        // intentionally retained repairs and inaccessible/blocked files so the ring
+        // settles cleanly at 100% once actionable extraction drains.
         panel.FileTitle.Text=UiText.Get(UiStrings.StatusTileFilesTitle);
-        panel.FileRing.Fraction=fileNames>0?Ratio(fileReady,fileNames):-1;
+        long fileCompleted=fileNames>0?Math.Clamp(fileNames-filePending,0,fileNames):0;
+        panel.FileRing.Fraction=fileNames>0?Ratio(fileCompleted,fileNames):-1;
         panel.FileRing.IsDimmed=paused;
         // The headline names what the ring measures (contents read). A sweep for
         // changes is separate work with its own percentage on the detail line.
@@ -25,6 +28,13 @@ public partial class MainWindow
         panel.FileRing.IsActive=!paused&&(filePending>0||indexingBusy||applyingFileChanges);
         var fileLines=new List<string>();
         if(fileNames>=0)fileLines.Add(UiText.Get(UiStrings.StatusTileFilesRead,fileReady,fileNames));
+        if(fileRetained>0||fileBlocked>0)
+        {
+            var notes=new List<string>(2);
+            if(fileRetained>0)notes.Add(UiText.Get(UiStrings.StatusTileRetainedCount,fileRetained));
+            if(fileBlocked>0)notes.Add(UiText.Get(UiStrings.StatusTileInaccessibleCount,fileBlocked));
+            fileLines.Add(string.Join(" · ",notes));
+        }
         if(indexingBusy&&fileProgressPercent is double scan)fileLines.Add(UiText.Get(UiStrings.StatusTileChangeCheck,scan));
         panel.FileDetail.Text=string.Join("\n",fileLines);
 

@@ -47,33 +47,63 @@ public sealed partial class IndexStore
         return info.Exists && info.Length == d.Bytes && info.LastWriteTimeUtc.Ticks == d.Stamp && revision.NativeIdentity is null;
     }
 
+    const FileAttributes RecallOnOpenAttribute = (FileAttributes)0x40000;
+    const FileAttributes RecallOnDataAccessAttribute = (FileAttributes)0x400000;
+    const FileAttributes NonLocalFileAttributes = FileAttributes.Offline | FileAttributes.ReparsePoint | RecallOnOpenAttribute | RecallOnDataAccessAttribute;
+
     internal FileStream? OpenExtractionSource(ExtractionRevision revision, out bool denied)
+        => OpenExtractionSource(revision, out denied, out _);
+
+    internal FileStream? OpenExtractionSource(ExtractionRevision revision, out bool denied, out string denyReason)
     {
-        denied = !CanAccessPath(revision.Document.Path);
-        if (denied)
+        string path = revision.Document.Path;
+        string root = revision.Document.Root;
+        if (Excluded(path, root))
         {
+            denied = true;
+            denyReason = "excluded";
             return null;
         }
-        var attrs = File.GetAttributes(revision.Document.Path);
-        if ((attrs & (FileAttributes.Offline | FileAttributes.ReparsePoint | (FileAttributes)0x400000 | (FileAttributes)0x40000)) != 0)
+        var access = AccessPolicy(root).Check(path);
+        if (!access.Allowed)
         {
+            denied = true;
+            denyReason = access.Reason;
             return null;
         }
-        var source = new FileStream(revision.Document.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        denied = false;
+        denyReason = "";
         try
         {
-            using var db = Open();
-            if (ExtractionSourceCurrent(db, revision, source))
+            var attrs = File.GetAttributes(path);
+            if ((attrs & NonLocalFileAttributes) != 0)
             {
-                return source;
+                denied = true;
+                denyReason = (attrs & FileAttributes.ReparsePoint) != 0 ? "reparse_point" : "not_hydrated";
+                return null;
             }
-            source.Dispose();
-            return null;
+            var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                using var db = Open();
+                if (ExtractionSourceCurrent(db, revision, source))
+                {
+                    return source;
+                }
+                source.Dispose();
+                return null;
+            }
+            catch
+            {
+                source.Dispose();
+                throw;
+            }
         }
-        catch
+        catch (UnauthorizedAccessException)
         {
-            source.Dispose();
-            throw;
+            denied = true;
+            denyReason = "denied_or_unavailable";
+            return null;
         }
     }
 
@@ -131,7 +161,7 @@ public sealed partial class IndexStore
                 c.ExecuteNonQuery();
                 token.ThrowIfCancellationRequested();
                 tx.Commit();
-                return new(ExtractionCommitState.RetainedRepair);
+                return new(ExtractionCommitState.RetainedRepair, content.Reason);
             }
             c.CommandText = "UPDATE files SET body=$body,body_stamp=stamp,body_version=$v WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e";
             c.Parameters.AddWithValue("$body", content.Text);

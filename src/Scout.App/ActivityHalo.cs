@@ -6,6 +6,16 @@ namespace Scout;
 
 public sealed class ActivityHalo : FrameworkElement
 {
+    const double SpinPeriodSeconds=1.6;
+    const double MinRenderSize=4;
+    const double HaloInset=2;
+    const double StartAngleDegrees=-90;
+    const double StrokeWidth=1.7;
+    // Keep starting/low determinate progress as a visible arc rather than a 1px speck above the mascot's horn.
+    const double MinimumArcFraction=0.14;
+    const double MaximumArcFraction=0.999;
+    const double IndeterminateArcFraction=0.24;
+
     public static readonly DependencyProperty AccentProperty=DependencyProperty.Register(nameof(Accent),typeof(Brush),typeof(ActivityHalo),new FrameworkPropertyMetadata(Brushes.LightSkyBlue,FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty AnimationsEnabledProperty=DependencyProperty.Register(nameof(AnimationsEnabled),typeof(bool),typeof(ActivityHalo),new FrameworkPropertyMetadata(true,FrameworkPropertyMetadataOptions.AffectsRender,StateChanged));
     public Brush Accent{get=>(Brush)GetValue(AccentProperty);set=>SetValue(AccentProperty,value);}
@@ -37,18 +47,19 @@ public sealed class ActivityHalo : FrameworkElement
         bool animate=IsLoaded&&IsVisible&&IsActive&&!IsPaused&&Progress<0&&AnimationsEnabled&&SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast;
         if(animate==spinning)return;
         if(!animate){StopMotion();return;}
-        spinning=true;spin.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromSeconds(1.6)){RepeatBehavior=RepeatBehavior.Forever});
+        spinning=true;spin.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromSeconds(SpinPeriodSeconds)){RepeatBehavior=RepeatBehavior.Forever});
     }
     protected override void OnRender(DrawingContext drawing)
     {
-        base.OnRender(drawing);if(!IsActive||ActualWidth<4||ActualHeight<4)return;
-        double fraction=double.IsFinite(Progress)&&Progress>=0?Math.Clamp(Progress,0.01,0.999):0.24;
-        double radius=Math.Min(ActualWidth,ActualHeight)/2-2;
-        var center=new Point(ActualWidth/2,ActualHeight/2);double angle=-90;
+        base.OnRender(drawing);if(!IsActive||ActualWidth<MinRenderSize||ActualHeight<MinRenderSize)return;
+        double radius=Math.Min(ActualWidth,ActualHeight)/2-HaloInset;
+        if(radius<=0)return;
+        double fraction=double.IsFinite(Progress)&&Progress>=0?Math.Clamp(Progress,MinimumArcFraction,MaximumArcFraction):IndeterminateArcFraction;
+        var center=new Point(ActualWidth/2,ActualHeight/2);
         Point At(double degrees)=>new(center.X+radius*Math.Cos(degrees*Math.PI/180),center.Y+radius*Math.Sin(degrees*Math.PI/180));
-        var geometry=new StreamGeometry();using(var path=geometry.Open()){path.BeginFigure(At(angle),false,false);path.ArcTo(At(angle+360*fraction),new Size(radius,radius),0,fraction>.5,SweepDirection.Clockwise,true,false);}geometry.Freeze();
+        var geometry=new StreamGeometry();using(var path=geometry.Open()){path.BeginFigure(At(StartAngleDegrees),false,false);path.ArcTo(At(StartAngleDegrees+360*fraction),new Size(radius,radius),0,fraction>.5,SweepDirection.Clockwise,true,false);}geometry.Freeze();
         var brush=IsPaused?Brushes.Gray:Accent;
-        if(pen is null||!ReferenceEquals(penBrush,brush)){penBrush=brush;pen=new Pen(brush,1.7){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};if(pen.CanFreeze)pen.Freeze();}
+        if(pen is null||!ReferenceEquals(penBrush,brush)){penBrush=brush;pen=new Pen(brush,StrokeWidth){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};if(pen.CanFreeze)pen.Freeze();}
         drawing.DrawGeometry(null,pen,geometry);
     }
 }

@@ -338,6 +338,7 @@ try
             $"Idle retention of semantic jobs holds the writer only for its deletions (longest wait {longest} ms of a {passMs} ms pass, {pruned} rows)");
     }
 
+    await DiagnosticEventLogChecks.Run(Check);
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

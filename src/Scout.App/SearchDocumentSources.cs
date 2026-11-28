@@ -16,30 +16,44 @@ public partial class MainWindow
         internal IReadOnlyList<SemanticHit> RetainedSemanticHits {get;private set;}=[];
         public async Task<IReadOnlyList<Hit>> NamesAsync(SearchDocumentRequest request, CancellationToken token) =>
             await window.MeasureSearch(SearchStage.Names,
-                () => Task.Run(() => window.store.SearchNames(request.Query, request.Root, token, request.Filter,request.ResultLimit), token)).ConfigureAwait(false);
+                () => window.Dispatcher.CheckAccess()
+                    ? Task.Run(() => window.store.SearchNames(request.Query, request.Root, token, request.Filter, request.ResultLimit), token)
+                    : Task.FromResult(window.store.SearchNames(request.Query, request.Root, token, request.Filter, request.ResultLimit))).ConfigureAwait(false);
 
         public async Task<IReadOnlyList<Hit>> LexicalAsync(SearchDocumentRequest request,
             Action<IReadOnlyList<Hit>> phraseReady, CancellationToken token)
         {
             var timer = Stopwatch.StartNew();
-            return await window.MeasureSearch(SearchStage.Lexical, () => Task.Run(() =>
-                window.store.SearchContent(request.Query, request.Root, token, partial =>
-                {
-                    window.searchTelemetry.Record(SearchStage.LexicalFirst, timer.Elapsed.TotalMilliseconds, partial.Count);
-                    phraseReady(partial);
-                }, request.Filter,request.ResultLimit), token)).ConfigureAwait(false);
+            List<Hit> Execute() => window.store.SearchContent(request.Query, request.Root, token, partial =>
+            {
+                window.searchTelemetry.Record(SearchStage.LexicalFirst, timer.Elapsed.TotalMilliseconds, partial.Count);
+                phraseReady(partial);
+            }, request.Filter, request.ResultLimit);
+
+            return await window.MeasureSearch(SearchStage.Lexical,
+                () => window.Dispatcher.CheckAccess() ? Task.Run(Execute, token) : Task.FromResult(Execute())).ConfigureAwait(false);
         }
 
         public async Task<IReadOnlyList<SemanticHit>> SemanticAsync(SearchDocumentRequest request,
             Action<IReadOnlyList<SemanticHit>> textReady, CancellationToken token)
         {
+            Task<List<SemanticHit>> StartSemantic() => window.MeasureSearch(SearchStage.Semantic,
+                () => saved is null
+                    ? window.FindSemanticHitsProgressive(request.Query, request.Root, token, request.Filter, hits =>
+                    {
+                        RetainedSemanticHits = System.Linq.Enumerable.ToArray(hits);
+                        textReady(hits);
+                    }, session, request.ResultLimit)
+                    : window.ReadSavedSemanticHits(saved, token));
+
             // Existing model status/lifetime still belongs to the WPF shell. Enter
-            // it on its dispatcher; the coordinator itself has no control dependency.
-            var result=await window.Dispatcher.InvokeAsync(() => window.MeasureSearch(SearchStage.Semantic,
-                () => saved is null ? window.FindSemanticHitsProgressive(request.Query, request.Root, token, request.Filter, hits=>{RetainedSemanticHits=System.Linq.Enumerable.ToArray(hits);textReady(hits);},session,request.ResultLimit) : window.ReadSavedSemanticHits(saved,token)),
-                System.Windows.Threading.DispatcherPriority.Normal, token)
-                .Task.Unwrap().ConfigureAwait(false);
-            RetainedSemanticHits=System.Linq.Enumerable.ToArray(result);return result;
+            // it on its dispatcher only when called off the UI thread.
+            var result = window.Dispatcher.CheckAccess()
+                ? await StartSemantic().ConfigureAwait(false)
+                : await window.Dispatcher.InvokeAsync(StartSemantic,
+                    System.Windows.Threading.DispatcherPriority.Normal, token).Task.Unwrap().ConfigureAwait(false);
+            RetainedSemanticHits = result;
+            return result;
         }
     }
 
@@ -60,7 +74,19 @@ public partial class MainWindow
         {
             if(!settings.SemanticEnabled||ConfiguredEngineOptions.Key!=engine)return [];
             if(saved is not null&&SemanticRefreshMatches(saved))return await ReadSavedSemanticHits(saved,token);
-            return await Task.Run<IReadOnlyList<SemanticHit>>(()=>System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(source.RetainedSemanticHits,h=>store.CanAccessPath(h.Hit.Path))),token);
+            var retained=source.RetainedSemanticHits;
+            if(retained.Count==0)return [];
+            return await Task.Run<IReadOnlyList<SemanticHit>>(()=>
+            {
+                var accessible=new List<SemanticHit>(retained.Count);
+                for(int i=0;i<retained.Count;i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var hit=retained[i];
+                    if(store.CanAccessPath(hit.Hit.Path))accessible.Add(hit);
+                }
+                return accessible;
+            },token);
         });
         refreshCurrentDocuments=async()=>
         {

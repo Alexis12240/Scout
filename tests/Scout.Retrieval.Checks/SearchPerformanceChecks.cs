@@ -16,6 +16,7 @@ internal static class SearchPerformanceChecks
         CheckRankingAndDocumentNameEquivalence(check);
         CheckMultimodalSearchParity(directory, check);
         CheckParallelMultiBlockVectorSearchParity(directory, check);
+        CheckSemanticTopKHeapParityAndAllocation(directory, check);
         CheckSearchNamesAndFoldersParity(directory, check);
     }
 
@@ -479,6 +480,94 @@ internal static class SearchPerformanceChecks
             && parallelAdmits == streamAdmits
             && parallelAdmits == 60,
             "Parallel SemanticStore.Search with canAdmit denials matches streaming admission count and batched details");
+    }
+
+    static void CheckSemanticTopKHeapParityAndAllocation(string directory, Action<bool, string> check)
+    {
+        string dbPath = Path.Combine(directory, "perf-topk-heap.sqlite");
+        const string profile = "topk-heap";
+        const int dim = 32;
+        const int docCount = 1000;
+        const int chunksPerDoc = 5; // 5,000 chunks -> 2 blocks
+
+        var random = new Random(20261128);
+        float[] MakeVector() => SemanticMath.Normalize(Enumerable.Range(0, dim).Select(_ => (float)(random.NextDouble() * 2 - 1)).ToArray(), dim);
+        var query = MakeVector();
+
+        var cached = new SemanticStore(dbPath, searchCacheBytes: 64L * 1024 * 1024);
+        using (var db = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var docCmd = db.CreateCommand();
+            docCmd.Transaction = tx;
+            docCmd.CommandText = "INSERT INTO semantic_documents VALUES($p,$t,$r,$s,$prof)";
+            docCmd.Parameters.Add("$p", SqliteType.Text);
+            docCmd.Parameters.Add("$t", SqliteType.Text);
+            docCmd.Parameters.Add("$r", SqliteType.Text);
+            docCmd.Parameters.Add("$s", SqliteType.Text);
+            docCmd.Parameters.AddWithValue("$prof", profile);
+            docCmd.Prepare();
+
+            using var chunkCmd = db.CreateCommand();
+            chunkCmd.Transaction = tx;
+            chunkCmd.CommandText = "INSERT INTO semantic_chunks VALUES($p,$o,$text,$v)";
+            chunkCmd.Parameters.Add("$p", SqliteType.Text);
+            chunkCmd.Parameters.Add("$o", SqliteType.Integer);
+            chunkCmd.Parameters.Add("$text", SqliteType.Text);
+            chunkCmd.Parameters.Add("$v", SqliteType.Blob);
+            chunkCmd.Prepare();
+
+            var raw = new byte[dim * sizeof(float)];
+            var tied = (float[])query.Clone();
+            for (int d = 0; d < docCount; d++)
+            {
+                string title = $"item-{d:D4}.txt";
+                string path = Path.Combine(directory, title);
+                docCmd.Parameters["$p"].Value = path;
+                docCmd.Parameters["$t"].Value = title;
+                docCmd.Parameters["$r"].Value = directory;
+                docCmd.Parameters["$s"].Value = "1:10:" + title + ":" + directory;
+                docCmd.ExecuteNonQuery();
+
+                for (int o = 0; o < chunksPerDoc; o++)
+                {
+                    var vec = (d is 10 or 500 or 990 && o == 2) ? tied : MakeVector();
+                    Buffer.BlockCopy(vec, 0, raw, 0, raw.Length);
+                    chunkCmd.Parameters["$p"].Value = path;
+                    chunkCmd.Parameters["$o"].Value = o;
+                    chunkCmd.Parameters["$text"].Value = $"item-{d:D4}-c{o}";
+                    chunkCmd.Parameters["$v"].Value = raw;
+                    chunkCmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+        }
+
+        var streaming = new SemanticStore(dbPath, searchCacheBytes: 0);
+        var top20 = cached.Search(query, profile, dim, directory, CancellationToken.None, limit: 20);
+        var stream20 = streaming.Search(query, profile, dim, directory, CancellationToken.None, limit: 20);
+        var top100 = cached.Search(query, profile, dim, directory, CancellationToken.None, limit: 100);
+        var stream100 = streaming.Search(query, profile, dim, directory, CancellationToken.None, limit: 100);
+
+        check(
+            top20.Count == 20
+            && top20.SequenceEqual(stream20)
+            && top100.Count == 100
+            && top100.SequenceEqual(stream100)
+            && cached.LastSearchTiming is { DocumentsScored: docCount, SnapshotReused: true }
+            && top20[0].Hit.Preview == "item-0010-c2"
+            && top20[1].Hit.Preview == "item-0500-c2"
+            && top20[2].Hit.Preview == "item-0990-c2",
+            "Bounded Floyd heap top-K matches streaming SQLite bit-for-bit across 1000 docs / 5000 chunks");
+
+        // Measure allocations on warm resident Search(limit: 20) — must stay well below full-corpus Dictionary allocation.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var warm20 = cached.Search(query, profile, dim, directory, CancellationToken.None, limit: 20);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        check(
+            warm20.SequenceEqual(top20) && allocated < 200_000,
+            $"Warm resident top-20 search over 1000 docs avoids full-corpus dictionary allocation ({allocated} B)");
     }
 
     static class LegacyRankingOracle

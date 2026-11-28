@@ -54,7 +54,7 @@ flowchart TB
 `Scout.Core` compila para `net10.0` sin dependencias de WPF. La migración de lógica desde `MainWindow` hacia `Scout.Core` y clases dedicadas de `Scout.App` cubre:
 - **En `Scout.Core`:** `SearchCoordinator`, `CatalogCoordinator`, `ExtractionCoordinator`, `PdfTextCoordinator`, `InferenceCoordinator`, `InferenceSessionOwner`, `PersistenceCoordinator`, `MaintenanceCoordinator`, `WorkRecoveryCoordinator`, `MediaRelocationMaintenance`, `WorkPassCoordinator`, `CrossDomainDispatcher`, `DurableWorkDispatcher`, `DurableWorkGraph`, `BackendOrchestrator`, `ResourceGovernor`, `CoordinatorHealthSupervisor`, `BackgroundMaintenanceSupervisor`, `AutomaticWorkPolicy`, `IndexActivityGate`, `MaintenancePollPolicy`, `TextWorkPlanner`, `TextUnitExecutor`, `MediaWorkPlanner`, `MediaUnitExecutor`, `ImageMediaProcessor`, `PdfMediaProcessor`, `MediaTimelineProcessor`, `LauncherSelection`, `SearchQuery`, `HybridSearch`, `Ranking`, `QuickCalculator`, `WindowsSystemCommands`, `QuickToggles`, `WindowLayoutMath`, `StorageCompactionPolicy`, `Updates.*`.
 - **En `Scout.App` (capa delgada de presentación y adaptadores):**
-  - Estado de UI extraído de `MainWindow`: `LauncherSurface`, `LauncherQueryPlan`, `LauncherBestMatchRow`, `ResultPublisher`, `ResultRefreshScheduler`, `HotkeyRegistrations`, `BackgroundStart`, `IdleCadence`, `QuickSettings`, `ShortcutRepair`, `ScoutHealth`, `UiIcons`.
+  - Estado de UI extraído de `MainWindow`: `LauncherSurface`, `LauncherQueryPlan`, `LauncherBestMatchRow`, `ResultPublisher`, `ResultRefreshScheduler`, `HotkeyRegistrations`, `BackgroundStart`, `IdleCadence`, `QuickSettings`, `ShortcutRepair`, `ScoutHealth`, `DiagnosticEventLog`, `UiIcons`.
   - Adaptadores hacia el SO y workers: `SearchDocumentSources`, `CatalogIntegration`, `FileChangeJournal`, `NativeMediaIntegration`, `NativeWorkerBackend`, `PersistentMediaWorker`, `SuspendResumeNotification` (en `a54aa93`), `PublicUpdateChannel`, `RenderRecovery`, `FailureLog`.
 
 ---
@@ -99,7 +99,8 @@ flowchart TD
 
 ### Despacho compartido (`CrossDomainDispatcher` + `WorkPassCoordinator` + `DurableWorkGraph`)
 - **`CrossDomainDispatcher` (`DomainWorkTurn`):** arbitra turnos entre *Text*, *Media*, *Extraction*, *Catalog Discovery* y *Maintenance* con aging de 5 s y exclusión por fuente, sin duplicar leases.
-- **`WorkPassCoordinator`:** posee el bucle único de selección sobre `DurableWorkDispatcher` (`ReadyWork` / `NextForDispatch`) sirviendo unidades consecutivas desde una ventana ordenada de candidatos (`38f6b5d`). En pasada automática se acota a 16 unidades o 30 s monotónicos; en pasada manual drena hasta vaciar o ceder por pausa/consulta.
+- **`EmbeddingCoalescer` y ventana `K = 4..8` (`WorkPassCoordinator`):** agrupa peticiones continuas de unidades textuales concurrentes en lotes mixtos (<= `16` entradas) dentro de un único turno de inferencia sin partir solicitudes y conservando checkpoints/leases independientes por documento.
+- **`WorkPassCoordinator`:** posee el bucle único de selección sobre `DurableWorkDispatcher` (`ReadyWork` / `NextForDispatch`) sirviendo unidades consecutivas desde una ventana ordenada de candidatos (`38f6b5d`). En pasada automática admite hasta `512` selecciones o `4 min` antes de replanificar y cede por entrada del usuario; en pasada manual drena hasta vaciar o ceder por pausa/consulta.
 - **`DurableWorkGraph` (`work-graph.sqlite`):** nodos (`work_node`), dependencias (`work_edge`), fuentes (`work_source`), outbox/recibos (`work_outbox`) y propietarios (`work_owner` registrados perezosamente solo al hacer `Claim` con `PID + StartTime`, purgando huérfanos en lotes de hasta 128). Las búsquedas de mantenimiento consultan en WAL sin `writer lock` y eliminan en transacciones cortas (`6c08083`).
 
 ---

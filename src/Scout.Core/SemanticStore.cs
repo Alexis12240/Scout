@@ -180,11 +180,16 @@ public static class SemanticMath
     internal static float DotSpan(ReadOnlySpan<float> a,ReadOnlySpan<float> b)
     {
         if(a.Length!=b.Length)throw new ArgumentException("Dimensiones incompatibles.");
-        if(!Vector.IsHardwareAccelerated||a.Length<Vector<float>.Count){double scalar=0;for(int n=0;n<a.Length;n++)scalar+=(double)a[n]*b[n];return (float)scalar;}
+        return DotSpanUnchecked(a,b,Vector.IsHardwareAccelerated&&a.Length>=Vector<float>.Count);
+    }
+    internal static float DotSpanUnchecked(ReadOnlySpan<float> a,ReadOnlySpan<float> b,bool useSimd)
+    {
+        if(!useSimd){double scalar=0;for(int n=0;n<a.Length;n++)scalar+=(double)a[n]*b[n];return (float)scalar;}
         // Widen before multiplication: unlike a float dot product, each product and
         // partial sum retains double precision. Reduction order can still differ.
         var lowSum=Vector<double>.Zero;var highSum=Vector<double>.Zero;int i=0;
-        for(;i<=a.Length-Vector<float>.Count;i+=Vector<float>.Count)
+        int vecCount=Vector<float>.Count;
+        for(;i<=a.Length-vecCount;i+=vecCount)
         {
             Vector.Widen(new Vector<float>(a.Slice(i)),out Vector<double> al,out Vector<double> ah);
             Vector.Widen(new Vector<float>(b.Slice(i)),out Vector<double> bl,out Vector<double> bh);
@@ -404,7 +409,7 @@ public sealed partial class SemanticStore
         public int MinDoc=int.MaxValue;
         public int MaxDoc=-1;
     }
-    const int BlockRows=4096,DetailsBatchSize=250;
+    const int BlockRows=4096,DetailsBatchSize=250,ScanCancellationCheckMask=63;
     static bool HasSearchRevision(SqliteCommand command)
     {
         command.CommandText="SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='semantic_search_revision')";
@@ -512,23 +517,13 @@ public sealed partial class SemanticStore
     }
     List<SemanticHit> SearchCore(float[] query,string profile,int dimension,string? root,CancellationToken token,IReadOnlySet<string>? eligiblePaths,int limit,Func<string,bool>? canAdmit)
     {
-        var order=Comparer<(string Path,float Score,int Ordinal)>.Create((a,b)=>
+        static int CompareMatch(string pathA,float scoreA,int ordA,string pathB,float scoreB,int ordB)
         {
-            int compare=b.Score.CompareTo(a.Score);if(compare!=0)return compare;
-            compare=StringComparer.OrdinalIgnoreCase.Compare(a.Path,b.Path);if(compare!=0)return compare;
-            compare=StringComparer.Ordinal.Compare(a.Path,b.Path);return compare!=0?compare:a.Ordinal.CompareTo(b.Ordinal);
-        });
-        // Score every document before filesystem admission. Checking transient
-        // top-k leaders while scanning chunks caused thousands of permission and
-        // identity opens in a large corpus. Final sorted admission is still exact:
-        // denied/stale candidates are skipped until the requested budget is full.
-        var best=new Dictionary<string,(string Path,float Score,int Ordinal)>(StringComparer.OrdinalIgnoreCase);
-        void Admit(string path,int ordinal,float score)
-        {
-            if(!float.IsFinite(score))return;
-            var candidate=(Path:path,Score:score,Ordinal:ordinal);
-            if(!best.TryGetValue(path,out var old)||order.Compare(candidate,old)<0)best[path]=candidate;
+            int compare=scoreB.CompareTo(scoreA);if(compare!=0)return compare;
+            compare=StringComparer.OrdinalIgnoreCase.Compare(pathA,pathB);if(compare!=0)return compare;
+            compare=StringComparer.Ordinal.Compare(pathA,pathB);return compare!=0?compare:ordA.CompareTo(ordB);
         }
+        var order=Comparer<(string Path,float Score,int Ordinal)>.Create((a,b)=>CompareMatch(a.Path,a.Score,a.Ordinal,b.Path,b.Score,b.Ordinal));
         using var db=Open();
         try
         {
@@ -536,11 +531,18 @@ public sealed partial class SemanticStore
             var phase=Stopwatch.StartNew();long buildsBefore=snapshotBuilds,refreshesBefore=SearchSnapshotRefreshes;
             var resident=GetSearchSnapshot(db,transaction,profile,dimension,token);
             double snapshotMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
+            double scoringMs=0,sortingMs=0,accessMs=0,detailsMs=0;
+            int accessChecks=0,documentsScored=0;
+            var hits=new List<SemanticHit>(limit);
+            var admitted=new List<(string Path,float Score,int Ordinal)>(Math.Min(limit,DetailsBatchSize));
             if (resident is not null)
             {
-                int docCount = resident.Documents.Length;
+                var docs=resident.Documents;
+                int docCount = docs.Length;
                 if (docCount > 0)
                 {
+                    (int DocIndex, float Score, int Ordinal)[]? heap = null;
+                    int heapCount = 0;
                     var docAllowed = ArrayPool<byte>.Shared.Rent(docCount);
                     var mergedHas = ArrayPool<byte>.Shared.Rent(docCount);
                     var mergedScore = ArrayPool<float>.Shared.Rent(docCount);
@@ -552,8 +554,11 @@ public sealed partial class SemanticStore
                         // (and cancellation checks) remain deterministic and race-free.
                         for (int d = 0; d < docCount; d++)
                         {
-                            token.ThrowIfCancellationRequested();
-                            var doc = resident.Documents[d];
+                            if ((d & ScanCancellationCheckMask) == 0)
+                            {
+                                token.ThrowIfCancellationRequested();
+                            }
+                            var doc = docs[d];
                             // SQLite's historical root comparison is BINARY, not NOCASE.
                             bool allowed = (root is null || StringComparer.Ordinal.Equals(root, doc.Root))
                                 && (eligiblePaths is null || eligiblePaths.Contains(doc.Path));
@@ -634,11 +639,16 @@ public sealed partial class SemanticStore
                                 });
                         }
 
+                        heap = ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Rent(docCount);
                         for (int d = 0; d < docCount; d++)
                         {
                             if (mergedHas[d] != 0)
                             {
-                                Admit(resident.Documents[d].Path, mergedOrdinal[d], mergedScore[d]);
+                                float score = mergedScore[d];
+                                if (float.IsFinite(score))
+                                {
+                                    heap[heapCount++] = (d, score, mergedOrdinal[d]);
+                                }
                             }
                         }
                     }
@@ -649,10 +659,88 @@ public sealed partial class SemanticStore
                         ArrayPool<float>.Shared.Return(mergedScore);
                         ArrayPool<int>.Shared.Return(mergedOrdinal);
                     }
+
+                    scoringMs = phase.Elapsed.TotalMilliseconds;
+                    phase.Restart();
+                    try
+                    {
+                        documentsScored = heapCount;
+                        // Build a Floyd min-heap in O(N) under CompareMatch so top-K extraction
+                        // takes O(K log N) without allocating a full-corpus Dictionary or sorting all N docs.
+                        for (int i = (heapCount >> 1) - 1; i >= 0; i--)
+                        {
+                            SiftDown(heap, heapCount, i, docs);
+                        }
+                        sortingMs = phase.Elapsed.TotalMilliseconds;
+
+                        HashSet<string>? seenPaths = null;
+                        while (hits.Count < limit && heapCount > 0)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            int needed = limit - hits.Count;
+                            admitted.Clear();
+                            while (admitted.Count < needed && heapCount > 0)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                var top = heap[0];
+                                heapCount--;
+                                if (heapCount > 0)
+                                {
+                                    heap[0] = heap[heapCount];
+                                    SiftDown(heap, heapCount, 0, docs);
+                                }
+                                string path = docs[top.DocIndex].Path;
+                                seenPaths ??= new HashSet<string>(Math.Min(limit, documentsScored), StringComparer.OrdinalIgnoreCase);
+                                if (!seenPaths.Add(path))
+                                {
+                                    continue;
+                                }
+                                if (canAdmit is not null)
+                                {
+                                    phase.Restart();
+                                    bool allowed = canAdmit(path);
+                                    accessMs += phase.Elapsed.TotalMilliseconds;
+                                    accessChecks++;
+                                    if (!allowed)
+                                    {
+                                        continue;
+                                    }
+                                }
+                                admitted.Add((path, top.Score, top.Ordinal));
+                            }
+
+                            if (admitted.Count == 0)
+                            {
+                                break;
+                            }
+
+                            phase.Restart();
+                            AppendDetailsBatch(db, transaction, admitted, hits, token);
+                            detailsMs += phase.Elapsed.TotalMilliseconds;
+                        }
+                    }
+                    finally
+                    {
+                        if (heap is not null)
+                        {
+                            ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Return(heap);
+                        }
+                    }
                 }
             }
             else
             {
+                // Score every document before filesystem admission. Checking transient
+                // top-k leaders while scanning chunks caused thousands of permission and
+                // identity opens in a large corpus. Final sorted admission is still exact:
+                // denied/stale candidates are skipped until the requested budget is full.
+                var best=new Dictionary<string,(string Path,float Score,int Ordinal)>(StringComparer.OrdinalIgnoreCase);
+                void Admit(string path,int ordinal,float score)
+                {
+                    if(!float.IsFinite(score))return;
+                    var candidate=(Path:path,Score:score,Ordinal:ordinal);
+                    if(!best.TryGetValue(path,out var old)||order.Compare(candidate,old)<0)best[path]=candidate;
+                }
                 using var command = db.CreateCommand();
                 command.Transaction = transaction;
                 using var cancel = token.Register(command.Cancel);
@@ -678,51 +766,75 @@ public sealed partial class SemanticStore
                     var vectorSpan = MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
                     Admit(path, rows.GetInt32(1), SemanticMath.DotSpan(query, vectorSpan));
                 }
-            }
-            double scoringMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
-            var ranked = new (string Path, float Score, int Ordinal)[best.Count];
-            best.Values.CopyTo(ranked, 0);
-            Array.Sort(ranked, order);
-            double sortingMs=phase.Elapsed.TotalMilliseconds;
-            double accessMs = 0, detailsMs = 0;
-            int accessChecks = 0;
-            var hits = new List<SemanticHit>();
-            int rankedIndex = 0;
-            while (hits.Count < limit && rankedIndex < ranked.Length)
-            {
-                token.ThrowIfCancellationRequested();
-                int needed = limit - hits.Count;
-                var admitted = new List<(string Path, float Score, int Ordinal)>(Math.Min(needed, ranked.Length - rankedIndex));
-                while (admitted.Count < needed && rankedIndex < ranked.Length)
+                scoringMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
+                documentsScored = best.Count;
+                var ranked = new (string Path, float Score, int Ordinal)[best.Count];
+                best.Values.CopyTo(ranked, 0);
+                Array.Sort(ranked, order);
+                sortingMs=phase.Elapsed.TotalMilliseconds;
+                int rankedIndex = 0;
+                while (hits.Count < limit && rankedIndex < ranked.Length)
                 {
                     token.ThrowIfCancellationRequested();
-                    var match = ranked[rankedIndex++];
-                    if (canAdmit is not null)
+                    int needed = limit - hits.Count;
+                    admitted.Clear();
+                    while (admitted.Count < needed && rankedIndex < ranked.Length)
                     {
-                        phase.Restart();
-                        bool allowed = canAdmit(match.Path);
-                        accessMs += phase.Elapsed.TotalMilliseconds;
-                        accessChecks++;
-                        if (!allowed)
+                        token.ThrowIfCancellationRequested();
+                        var match = ranked[rankedIndex++];
+                        if (canAdmit is not null)
                         {
-                            continue;
+                            phase.Restart();
+                            bool allowed = canAdmit(match.Path);
+                            accessMs += phase.Elapsed.TotalMilliseconds;
+                            accessChecks++;
+                            if (!allowed)
+                            {
+                                continue;
+                            }
                         }
+                        admitted.Add(match);
                     }
-                    admitted.Add(match);
-                }
 
-                if (admitted.Count == 0)
+                    if (admitted.Count == 0)
+                    {
+                        break;
+                    }
+
+                    phase.Restart();
+                    AppendDetailsBatch(db, transaction, admitted, hits, token);
+                    detailsMs += phase.Elapsed.TotalMilliseconds;
+                }
+            }
+            token.ThrowIfCancellationRequested();LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,documentsScored,resident is not null&&snapshotBuilds==buildsBefore&&SearchSnapshotRefreshes==refreshesBefore,SearchSnapshotRefreshes!=refreshesBefore);return hits;
+        }
+        catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
+
+        static int CompareHeapEntry((int DocIndex, float Score, int Ordinal) a, (int DocIndex, float Score, int Ordinal) b, SnapshotDocument[] docs)
+            => CompareMatch(docs[a.DocIndex].Path, a.Score, a.Ordinal, docs[b.DocIndex].Path, b.Score, b.Ordinal);
+
+        static void SiftDown((int DocIndex, float Score, int Ordinal)[] items, int count, int index, SnapshotDocument[] docs)
+        {
+            var item = items[index];
+            int half = count >> 1;
+            while (index < half)
+            {
+                int left = (index << 1) + 1;
+                int right = left + 1;
+                int smallest = left;
+                if (right < count && CompareHeapEntry(items[right], items[left], docs) < 0)
+                {
+                    smallest = right;
+                }
+                if (CompareHeapEntry(item, items[smallest], docs) <= 0)
                 {
                     break;
                 }
-
-                phase.Restart();
-                AppendDetailsBatch(db, transaction, admitted, hits, token);
-                detailsMs += phase.Elapsed.TotalMilliseconds;
+                items[index] = items[smallest];
+                index = smallest;
             }
-            token.ThrowIfCancellationRequested();LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,best.Count,resident is not null&&snapshotBuilds==buildsBefore&&SearchSnapshotRefreshes==refreshesBefore,SearchSnapshotRefreshes!=refreshesBefore);return hits;
+            items[index] = item;
         }
-        catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
     }
 
     static void ScoreBlock(
@@ -741,9 +853,12 @@ public sealed partial class SemanticStore
         var documents = block.Documents;
         var ordinals = block.Ordinals;
         int count = block.Count;
-        for (int i = 0; i < count; i++)
+        ReadOnlySpan<float> querySpan = query;
+        bool useSimd = Vector.IsHardwareAccelerated && dimension >= Vector<float>.Count;
+        int vectorOffset = 0;
+        for (int i = 0; i < count; i++, vectorOffset += dimension)
         {
-            if ((i & 63) == 0)
+            if ((i & ScanCancellationCheckMask) == 0)
             {
                 token.ThrowIfCancellationRequested();
             }
@@ -754,7 +869,7 @@ public sealed partial class SemanticStore
                 continue;
             }
 
-            float score = SemanticMath.DotSpan(query, vectors.AsSpan(i * dimension, dimension));
+            float score = SemanticMath.DotSpanUnchecked(querySpan, vectors.AsSpan(vectorOffset, dimension), useSimd);
             if (!float.IsFinite(score))
             {
                 continue;

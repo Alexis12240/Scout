@@ -180,6 +180,12 @@ internal sealed class PytorchSemanticEngineAdapter : ISemanticEngineAdapter
 
 internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
 {
+    const int EconomyWorkerThreads=2;
+    const int DefaultWorkerThreads=4;
+    const int NvidiaMaxSequences=16;
+    const int FallbackMaxSequences=8;
+    static readonly TimeSpan ProjectorOperationTimeout=TimeSpan.FromMinutes(3);
+
     readonly SemanticEngineOptions options;readonly SemanticPowerGate power=new();
     readonly Func<CancellationToken,Task<LlamaPinnedRuntime>> createRuntime;
     readonly Func<LlamaBackendOptions,IEmbeddingBackend> createBackend;
@@ -240,7 +246,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     async Task Ensure(CancellationToken token)
     {
         runtime??=await createRuntime(token).ConfigureAwait(false);
-        int threads=options.Mode==SemanticModes.Economy?2:4;
+        int threads=options.Mode==SemanticModes.Economy?EconomyWorkerThreads:DefaultWorkerThreads;
         // The actual adapter defines its full pinned profile. It excludes device
         // ID, so switching AC/battery preserves this native index's identity.
         if(profile is null){using var template=new BackendProfileProbe(createBackend(runtime.CreateOptions("none",threads)));profile=template.Backend.Profile.Id;}
@@ -277,9 +283,9 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     }
     int MaxSequencesForTarget(string target)
     {
-        if(options.Mode==SemanticModes.Economy||target=="none")return 8;
+        if(options.Mode==SemanticModes.Economy||target=="none")return FallbackMaxSequences;
         var device=devices?.FirstOrDefault(d=>d.Id==target);
-        return device is not null&&Classify(device)==SemanticAdapterKind.Nvidia?16:8;
+        return device is not null&&Classify(device)==SemanticAdapterKind.Nvidia?NvidiaMaxSequences:FallbackMaxSequences;
     }
     async Task EnsureDevice(string target,string name,int threads,CancellationToken token)
     {
@@ -289,7 +295,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         if(previous is not null)await previous.DisposeAsync().ConfigureAwait(false);
         Progress?.Invoke("Preparando llama.cpp experimental · "+name);DeviceDescription="Nativo experimental · preparando "+name;
         var nativeOptions=runtime!.CreateOptions(target,threads) with { MaxSequences = MaxSequencesForTarget(target) };
-        if(mediaRequested)nativeOptions=nativeOptions with{Projector=new LlamaArtifact(Path.Combine(Path.GetDirectoryName(runtime.ModelPath)!,"mmproj-embeddinggemma-2-Q8_0.gguf"),LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=target,StartupTimeout=TimeSpan.FromMinutes(3),RequestTimeout=TimeSpan.FromMinutes(3)};
+        if(mediaRequested)nativeOptions=nativeOptions with{Projector=new LlamaArtifact(Path.Combine(Path.GetDirectoryName(runtime.ModelPath)!,"mmproj-embeddinggemma-2-Q8_0.gguf"),LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=target,StartupTimeout=ProjectorOperationTimeout,RequestTimeout=ProjectorOperationTimeout};
         var candidate=createBackend(nativeOptions);
         if(candidate.Profile.Id!=profile){await candidate.DisposeAsync().ConfigureAwait(false);throw new InvalidDataException("Perfil nativo distinto al cambiar dispositivo.");}
         try

@@ -1,0 +1,498 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+
+namespace Scout.Core;
+
+/// <summary>
+/// Continuous-batching coalescer for embedding inference. Multiple text-unit producers submit
+/// unsplit chunk arrays into a bounded queue; a single consumer packs whole requests up to
+/// <see cref="MaxBatchInputs"/> and dispatches one backend encode call as soon as the batch is
+/// full or all active producers are waiting (with no fixed sleep timer).
+/// </summary>
+public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
+{
+    public const int DefaultMaxBatchInputs = SemanticResourceBudget.MaxBatchInputs;
+    public const int MaxSupportedBatchInputs = SemanticBatchEncoder.MaximumBatchSize;
+    public const int DefaultChannelCapacity = 64;
+
+    enum RequestState { Queued, Dispatched, Completed }
+
+    sealed class PendingRequest(
+        string[] texts,
+        TaskCompletionSource<float[][]> completion,
+        CancellationToken token)
+    {
+        internal readonly string[] Texts = texts;
+        internal readonly TaskCompletionSource<float[][]> Completion = completion;
+        internal readonly CancellationToken Token = token;
+        internal LinkedListNode<PendingRequest>? QueueNode;
+        internal CancellationTokenRegistration CancellationRegistration;
+        internal RequestState State = RequestState.Queued;
+    }
+
+    sealed class ProducerScope(EmbeddingCoalescer owner) : IDisposable
+    {
+        EmbeddingCoalescer? owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref owner, null)?.ExitProducer();
+    }
+
+    sealed class FillingScope(EmbeddingCoalescer owner) : IDisposable
+    {
+        EmbeddingCoalescer? owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref owner, null)?.EndFilling();
+    }
+
+    readonly Func<string[], CancellationToken, Task<float[][]>> encode;
+    readonly int channelCapacity;
+    readonly object gate = new();
+    readonly LinkedList<PendingRequest> queue = [];
+    readonly SemaphoreSlim capacityGate;
+    readonly Channel<bool> signals = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
+    {
+        SingleReader = true,
+        SingleWriter = false,
+        FullMode = BoundedChannelFullMode.DropWrite,
+        AllowSynchronousContinuations = false
+    });
+    readonly CancellationTokenSource lifetime = new();
+    readonly Task consumerLoop;
+
+    int activeProducers;
+    int waitingProducers;
+    int fillingCount;
+    bool disposing;
+    long batchesDispatched;
+    long inputsDispatched;
+
+    public EmbeddingCoalescer(
+        Func<string[], CancellationToken, Task<float[][]>> encode,
+        int maxBatchInputs = DefaultMaxBatchInputs,
+        int channelCapacity = DefaultChannelCapacity)
+    {
+        ArgumentNullException.ThrowIfNull(encode);
+        if (maxBatchInputs is < 1 or > MaxSupportedBatchInputs)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(maxBatchInputs),
+                $"maxBatchInputs debe estar entre 1 y {MaxSupportedBatchInputs}.");
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(channelCapacity, 1);
+
+        this.encode = encode;
+        MaxBatchInputs = maxBatchInputs;
+        this.channelCapacity = channelCapacity;
+        capacityGate = new SemaphoreSlim(channelCapacity, channelCapacity);
+        consumerLoop = Task.Run(ConsumeAsync);
+    }
+
+    public int MaxBatchInputs { get; }
+    public int ActiveProducers { get { lock (gate) return activeProducers; } }
+    public int WaitingProducers { get { lock (gate) return waitingProducers; } }
+    public long BatchesDispatched => Interlocked.Read(ref batchesDispatched);
+    public long InputsDispatched => Interlocked.Read(ref inputsDispatched);
+
+    /// <summary>Marks a text-unit producer as active for the lifetime of the returned scope.
+    /// Continuous batching flushes partial batches immediately when every active producer is waiting.</summary>
+    public IDisposable EnterProducer()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposing, this);
+            activeProducers++;
+        }
+        return new ProducerScope(this);
+    }
+
+    /// <summary>Temporarily holds partial-batch flushing while the coordinator populates a
+    /// concurrent window of producers, preventing an early first producer from flushing alone.</summary>
+    public IDisposable BeginFilling()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposing, this);
+            fillingCount++;
+        }
+        return new FillingScope(this);
+    }
+
+    void ExitProducer()
+    {
+        lock (gate)
+        {
+            if (activeProducers > 0)
+            {
+                activeProducers--;
+            }
+            SignalLocked();
+        }
+    }
+
+    void EndFilling()
+    {
+        lock (gate)
+        {
+            if (fillingCount > 0)
+            {
+                fillingCount--;
+            }
+            SignalLocked();
+        }
+    }
+
+    /// <summary>Submits a single unsplit text batch and awaits its embedding vectors.</summary>
+    public async Task<float[][]> SubmitAsync(string[] texts, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        if (texts.Length < 1 || texts.Length > MaxBatchInputs)
+        {
+            throw new ArgumentException($"La petición debe contener entre 1 y {MaxBatchInputs} textos.", nameof(texts));
+        }
+        var snapshot = new string[texts.Length];
+        for (int i = 0; i < texts.Length; i++)
+        {
+            snapshot[i] = texts[i] ?? throw new ArgumentException("Texto nulo en lote.", nameof(texts));
+        }
+        token.ThrowIfCancellationRequested();
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
+        bool slotAcquired = false;
+        try
+        {
+            await capacityGate.WaitAsync(linked.Token).ConfigureAwait(false);
+            slotAcquired = true;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            throw new ObjectDisposedException(nameof(EmbeddingCoalescer));
+        }
+
+        var request = new PendingRequest(
+            snapshot,
+            new TaskCompletionSource<float[][]>(TaskCreationOptions.RunContinuationsAsynchronously),
+            token);
+        bool enqueued = false;
+        try
+        {
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(disposing, this);
+                token.ThrowIfCancellationRequested();
+                request.QueueNode = queue.AddLast(request);
+                waitingProducers++;
+                enqueued = true;
+                SignalLocked();
+            }
+        }
+        catch
+        {
+            if (!enqueued && slotAcquired)
+            {
+                capacityGate.Release();
+            }
+            throw;
+        }
+
+        if (token.CanBeCanceled)
+        {
+            request.CancellationRegistration = token.Register(static state =>
+            {
+                var (coalescer, pending) = ((EmbeddingCoalescer, PendingRequest))state!;
+                coalescer.CancelQueuedRequest(pending);
+            }, (this, request));
+        }
+
+        return await request.Completion.Task.ConfigureAwait(false);
+    }
+
+    void CancelQueuedRequest(PendingRequest request)
+    {
+        bool removed = false;
+        lock (gate)
+        {
+            if (request.State == RequestState.Queued)
+            {
+                if (request.QueueNode?.List is not null)
+                {
+                    queue.Remove(request.QueueNode);
+                }
+                request.QueueNode = null;
+                request.State = RequestState.Completed;
+                if (waitingProducers > 0)
+                {
+                    waitingProducers--;
+                }
+                removed = true;
+                SignalLocked();
+            }
+        }
+        if (removed)
+        {
+            request.CancellationRegistration.Dispose();
+            capacityGate.Release();
+            request.Completion.TrySetCanceled(request.Token);
+        }
+    }
+
+    void SignalLocked() => signals.Writer.TryWrite(true);
+
+    async Task ConsumeAsync()
+    {
+        await foreach (var _ in signals.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            while (true)
+            {
+                List<PendingRequest>? batch = null;
+                List<PendingRequest>? cancelled = null;
+                int totalTexts = 0;
+                bool completeChannel = false;
+
+                lock (gate)
+                {
+                    // Prune any requests whose token already cancelled before dispatch.
+                    var cursor = queue.First;
+                    while (cursor is not null)
+                    {
+                        var next = cursor.Next;
+                        var item = cursor.Value;
+                        if (item.Token.IsCancellationRequested || lifetime.IsCancellationRequested)
+                        {
+                            queue.Remove(cursor);
+                            item.QueueNode = null;
+                            item.State = RequestState.Completed;
+                            if (waitingProducers > 0)
+                            {
+                                waitingProducers--;
+                            }
+                            (cancelled ??= []).Add(item);
+                        }
+                        cursor = next;
+                    }
+
+                    if (queue.Count == 0)
+                    {
+                        if (disposing)
+                        {
+                            completeChannel = true;
+                        }
+                    }
+                    else
+                    {
+                        int prefixNodes = 0;
+                        int prefixTexts = 0;
+                        foreach (var item in queue)
+                        {
+                            if (prefixTexts + item.Texts.Length > MaxBatchInputs)
+                            {
+                                break;
+                            }
+                            prefixTexts += item.Texts.Length;
+                            prefixNodes++;
+                        }
+
+                        bool batchFull = prefixTexts >= MaxBatchInputs || prefixNodes < queue.Count;
+                        bool allActiveWaiting = fillingCount == 0
+                            && waitingProducers > 0
+                            && (activeProducers == 0 || waitingProducers >= activeProducers);
+
+                        if (batchFull || allActiveWaiting || disposing)
+                        {
+                            batch = new List<PendingRequest>(prefixNodes);
+                            for (int i = 0; i < prefixNodes; i++)
+                            {
+                                var head = queue.First!.Value;
+                                queue.RemoveFirst();
+                                head.QueueNode = null;
+                                head.State = RequestState.Dispatched;
+                                batch.Add(head);
+                            }
+                            totalTexts = prefixTexts;
+                        }
+                    }
+                }
+
+                if (cancelled is not null)
+                {
+                    foreach (var item in cancelled)
+                    {
+                        item.CancellationRegistration.Dispose();
+                        capacityGate.Release();
+                        if (item.Token.IsCancellationRequested)
+                        {
+                            item.Completion.TrySetCanceled(item.Token);
+                        }
+                        else
+                        {
+                            item.Completion.TrySetException(new ObjectDisposedException(nameof(EmbeddingCoalescer)));
+                        }
+                    }
+                }
+
+                if (completeChannel)
+                {
+                    signals.Writer.TryComplete();
+                    break;
+                }
+
+                if (batch is null)
+                {
+                    break;
+                }
+
+                await DispatchBatchAsync(batch, totalTexts).ConfigureAwait(false);
+            }
+        }
+    }
+
+    async Task DispatchBatchAsync(List<PendingRequest> batch, int totalTexts)
+    {
+        var combined = new string[totalTexts];
+        int offset = 0;
+        foreach (var item in batch)
+        {
+            Array.Copy(item.Texts, 0, combined, offset, item.Texts.Length);
+            offset += item.Texts.Length;
+        }
+
+        // Only cancel the underlying backend call if every item in this batch cancels
+        // (or the coalescer itself is disposed). One document cancelling must never abort
+        // other documents sharing the same batch.
+        using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        await DispatchBatchCoreAsync(batch, combined, batchCts).ConfigureAwait(false);
+    }
+
+    async Task DispatchBatchCoreAsync(List<PendingRequest> batch, string[] combined, CancellationTokenSource batchCts)
+    {
+        var state = new BatchCancellationState(batchCts, batch.Count);
+        var registrations = new CancellationTokenRegistration[batch.Count];
+        for (int i = 0; i < batch.Count; i++)
+        {
+            var req = batch[i];
+            if (req.Token.CanBeCanceled)
+            {
+                if (req.Token.IsCancellationRequested)
+                {
+                    state.MarkOneCancelled();
+                }
+                else
+                {
+                    registrations[i] = req.Token.Register(static s => ((BatchCancellationState)s!).MarkOneCancelled(), state);
+                }
+            }
+        }
+
+        float[][]? vectors = null;
+        Exception? failure = null;
+        try
+        {
+            Interlocked.Increment(ref batchesDispatched);
+            Interlocked.Add(ref inputsDispatched, combined.Length);
+            vectors = await encode(combined, batchCts.Token).ConfigureAwait(false);
+            if (vectors is null || vectors.Length != combined.Length)
+            {
+                throw new InvalidDataException($"El motor devolvió {vectors?.Length ?? 0} vectores para {combined.Length} entradas.");
+            }
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            for (int i = 0; i < registrations.Length; i++)
+            {
+                registrations[i].Dispose();
+            }
+            foreach (var item in batch)
+            {
+                item.CancellationRegistration.Dispose();
+            }
+        }
+
+        lock (gate)
+        {
+            foreach (var item in batch)
+            {
+                item.State = RequestState.Completed;
+                if (waitingProducers > 0)
+                {
+                    waitingProducers--;
+                }
+            }
+            if (disposing && queue.Count == 0)
+            {
+                SignalLocked();
+            }
+        }
+
+        capacityGate.Release(batch.Count);
+
+        if (failure is not null)
+        {
+            foreach (var item in batch)
+            {
+                if (failure is OperationCanceledException && item.Token.IsCancellationRequested)
+                {
+                    item.Completion.TrySetCanceled(item.Token);
+                }
+                else if (failure is OperationCanceledException && lifetime.IsCancellationRequested)
+                {
+                    item.Completion.TrySetException(new ObjectDisposedException(nameof(EmbeddingCoalescer), failure));
+                }
+                else
+                {
+                    item.Completion.TrySetException(failure);
+                    _ = item.Completion.Task.Exception;
+                }
+            }
+            return;
+        }
+
+        int cursor = 0;
+        foreach (var item in batch)
+        {
+            int count = item.Texts.Length;
+            if (item.Token.IsCancellationRequested)
+            {
+                item.Completion.TrySetCanceled(item.Token);
+            }
+            else
+            {
+                var slice = new float[count][];
+                Array.Copy(vectors!, cursor, slice, 0, count);
+                item.Completion.TrySetResult(slice);
+            }
+            cursor += count;
+        }
+    }
+
+    sealed class BatchCancellationState(CancellationTokenSource cts, int count)
+    {
+        int remaining = count;
+        internal void MarkOneCancelled()
+        {
+            if (Interlocked.Decrement(ref remaining) == 0)
+            {
+                try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        lock (gate)
+        {
+            if (disposing)
+            {
+                return;
+            }
+            disposing = true;
+            SignalLocked();
+        }
+        lifetime.Cancel();
+        await consumerLoop.ConfigureAwait(false);
+        lifetime.Dispose();
+        capacityGate.Dispose();
+    }
+
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+}

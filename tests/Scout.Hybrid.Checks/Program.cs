@@ -12,9 +12,14 @@ Check(fused.Count==2&&fused[0].Hit.Path==a.Path,"case-insensitive union and agre
 Check(fused[0].LexicalRank==1&&fused[0].NameRank==1&&fused[0].SemanticRank==1,"independent one-based source ranks retained");
 Check(fused[0].Hit.Preview==a.Preview&&fused[0].SemanticPreview=="semantic evidence"&&fused[0].HasSemanticEvidence,"lexical excerpt displayed and semantic evidence retained");
 Check(fused[1].Hit.Preview==b.Preview,"semantic-only excerpt survives");
-var sameScores=HybridSearch.Fuse("control",[],[],[new(a,999),new(b,-999)]);
+var extremeScores=HybridSearch.Fuse("control",[],[],[new(a,999),new(b,-999)]);
 var swappedScores=HybridSearch.Fuse("control",[],[],[new(a,-999),new(b,999)]);
-Check(sameScores.Select(h=>h.Score).SequenceEqual(swappedScores.Select(h=>h.Score)),"raw cosine scores never affect fusion");
+Check(extremeScores.Single(h=>h.Hit.Path==a.Path).RrfScore==swappedScores.Single(h=>h.Hit.Path==a.Path).RrfScore
+    && extremeScores.Single(h=>h.Hit.Path==b.Path).RrfScore==swappedScores.Single(h=>h.Hit.Path==b.Path).RrfScore
+    && extremeScores.All(h=>h.SemanticScore>=0&&h.SemanticScore<=HybridSearch.MaxSemanticScoreContribution)
+    && swappedScores[0].Hit.Path==b.Path
+    && extremeScores.Single(h=>h.Hit.Path==b.Path).SemanticScore==0,
+    "raw cosine scores remain bounded and RRF base stays score-invariant");
 var duplicate=HybridSearch.Fuse("control",[a,a,a,b],[],[]);
 var unique=HybridSearch.Fuse("control",[a,b],[],[]);
 Check(duplicate.Select(h=>h.Score).SequenceEqual(unique.Select(h=>h.Score))&&duplicate[1].LexicalRank==2,"duplicate source entries neither vote nor consume rank");
@@ -77,7 +82,10 @@ Check(nestedChunks[1].Contains("var step",StringComparison.Ordinal),"CodeEvidenc
 Check(MediaQuery.WantsAudio("a person speaking English")&&MediaQuery.WantsAudio("voz inglesa")&&!MediaQuery.WantsAudio("manual de audio"),"media description selects audio evidence while technical documents remain mixed");
 var mediaHead=H("C:/media/evidence.png");
 var singleMediaVote=HybridSearch.Fuse("foto",[],[],[new(mediaHead,.7f)]).Single();
-Check(Math.Abs(singleMediaVote.Score-(1.0/(HybridSearch.RankConstant+1)))<1e-9,"Fuse applies a single RRF vote per semantic item without duplicate mediaRank voting");
+Check(Math.Abs(singleMediaVote.RrfScore-(1.0/(HybridSearch.RankConstant+1)))<1e-9
+    && singleMediaVote.Score==singleMediaVote.RrfScore+singleMediaVote.SemanticScore
+    && singleMediaVote.SemanticScore>0&&singleMediaVote.SemanticScore<=HybridSearch.MaxSemanticScoreContribution,
+    "Fuse applies a single RRF vote per semantic item without duplicate mediaRank voting");
 var titleBodyHit=H("C:/notes/presupuesto_2026.pdf","resumen anualizado");
 var singleTermHit=H("C:/notes/otro.pdf","presupuesto general");
 var tierFused=HybridSearch.Fuse("presupuesto anual",[singleTermHit,titleBodyHit],[],[new(singleTermHit,0.9f)]);
@@ -259,5 +267,74 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     bool hasScout = ScoutActions.Intent(parsed.Text) is not null;
     Check(HybridSearch.ShouldUseSemantic(sample) == HybridSearch.ShouldUseSemantic(sample, parsed, isCalc, hasSys, hasScout),
         "precomputed ShouldUseSemantic overload matches single-argument gate: " + sample);
+}
+{
+    var weakSem = H("C:/notes/weak-sem.md", "general overview");
+    var strongSem = H("C:/notes/strong-sem.md", "relevant conceptual match");
+    var calibrated = HybridSearch.Fuse("architecture design", [], [], [new(weakSem, 0.22f), new(strongSem, 0.85f)]);
+    Check(calibrated[0].Hit.Path == strongSem.Path
+        && calibrated[0].SemanticScore > 0
+        && calibrated[1].SemanticScore == 0
+        && calibrated[0].Score > calibrated[1].Score,
+        "calibrated semantic score lifts strong match (0.85) above weak noise (0.22) at adjacent ranks");
+
+    var exactFile = H("C:/notes/architecture.md", "short");
+    var phraseFile = H("C:/notes/phrase.md", "architecture design notes") with { PhraseMatch = true };
+    var distractor = H("C:/notes/distractor.md", "architecture");
+    var precedence = HybridSearch.Fuse("architecture design",
+        [distractor, phraseFile],
+        [distractor, exactFile],
+        [new(distractor, 0.99f)]);
+    Check(precedence[0].Hit.Path == distractor.Path || precedence[0].Hit.Path == phraseFile.Path,
+        "precedence pool contains verified candidates");
+    var exactTierQuery = HybridSearch.Fuse("architecture",
+        [distractor],
+        [distractor, exactFile],
+        [new(distractor, 0.99f)]);
+    Check(exactTierQuery[0].Hit.Path == exactFile.Path && exactTierQuery[0].EvidenceTier == 3,
+        "Tier 3 exact filename always precedes 0.99 semantic distractor");
+
+    var tier2Precedence = HybridSearch.Fuse("architecture design",
+        [distractor, phraseFile],
+        [distractor],
+        [new(distractor, 0.99f)]);
+    Check(tier2Precedence[0].Hit.Path == phraseFile.Path && tier2Precedence[0].EvidenceTier == 2,
+        "Tier 2 verified phrase beats multi-signal Tier 0 distractor even at 0.99 cosine");
+
+    var multiSignalLocal = H("C:/notes/local-both.md", "architecture");
+    var singleStrongSem = H("C:/notes/single-sem.md", "semantic only");
+    var localVsSem = HybridSearch.Fuse("architecture design",
+        [multiSignalLocal],
+        [multiSignalLocal],
+        [new(singleStrongSem, 0.99f)]);
+    Check(localVsSem[0].Hit.Path == multiSignalLocal.Path,
+        "multi-signal lexical+name match stays ahead of single-signal 0.99 semantic hit");
+
+    var strongLex = Enumerable.Range(0, 5).Select(i => H($"C:/notes/lex-{i}.md", "architecture")).ToArray();
+    var strongSemHit = new SemanticHit(H("C:/notes/sem-good.md", "design"), 0.82f);
+    var noiseHits = new[]
+    {
+        new SemanticHit(H("C:/notes/noise-1.md", "unrelated"), 0.21f),
+        new SemanticHit(H("C:/notes/noise-2.md", "unrelated"), 0.18f),
+        new SemanticHit(H("C:/notes/noise-nonfinite.md", "nan"), float.NaN)
+    };
+    var pruned = HybridSearch.Fuse("architecture design", strongLex, [], [strongSemHit, .. noiseHits]);
+    Check(pruned.Count == 6
+        && pruned.Any(h => h.Hit.Path == strongSemHit.Hit.Path)
+        && pruned.All(h => !h.Hit.Path.Contains("noise-")),
+        "ultra-weak single-signal semantic tail noise is pruned when strong evidence exists");
+
+    var nonFiniteOnly = HybridSearch.Fuse("architecture design", [], [], [new(H("C:/notes/nan.md"), float.NaN), new(H("C:/notes/inf.md"), float.PositiveInfinity)]).ToArray();
+    Check(nonFiniteOnly.Length == 2 && nonFiniteOnly.All(h => h.SemanticScore == 0 && double.IsFinite(h.Score)),
+        "non-finite semantic scores stay safe with zero calibrated bonus");
+
+    var fewFallback = HybridSearch.Fuse("architecture design", [], [], [strongSemHit, noiseHits[0], noiseHits[1]]);
+    Check(fewFallback.Count == 3 && fewFallback[0].Hit.Path == strongSemHit.Hit.Path,
+        "weak semantic tail fallback is preserved when fewer than MinResultsBeforeSemanticPruning match");
+
+    var mediaWeak = H("C:/media/clip.mp4", "visual") with { Media = new("video_keyframe", 0, 0, StartSeconds: 1.0, EndSeconds: 2.0) };
+    var withMediaNoise = HybridSearch.Fuse("architecture design", strongLex, [], [strongSemHit, new SemanticHit(mediaWeak, 0.20f)]);
+    Check(withMediaNoise.Any(h => h.Hit.Path == mediaWeak.Path),
+        "media hits are never pruned as text semantic tail noise");
 }
 Console.WriteLine($"{checks}/{checks} checks passed");

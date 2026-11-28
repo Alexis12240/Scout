@@ -12,12 +12,13 @@ public partial class MainWindow
 {
     readonly SemaphoreSlim queryAffinityGate=new(1,1);
     QueryAffinityStore? queryAffinity;
+    string? queryAffinityPath;
     long queryAffinityPolicyRevision;
     string queryAffinityError="";
-    string QueryAffinityPath=>Path.Combine(ScoutSettings.DataDirectory,"query-preferences.sqlite");
+    string QueryAffinityPath=>queryAffinityPath??=Path.Combine(ScoutSettings.DataDirectory,"query-preferences.sqlite");
     async Task<IReadOnlyList<Hit>> ApplyQueryAffinityAsync(string query,IReadOnlyList<Hit> hits,CancellationToken token)
     {
-        if(!settings.QueryLearningEnabled||hits.Count<2||!File.Exists(QueryAffinityPath))return hits;
+        if(!settings.QueryLearningEnabled||hits.Count<2||string.IsNullOrWhiteSpace(query)||query.Length>256||!File.Exists(QueryAffinityPath))return hits;
         long revision=Interlocked.Read(ref queryAffinityPolicyRevision);
         await queryAffinityGate.WaitAsync(token);
         try
@@ -26,7 +27,18 @@ public partial class MainWindow
             {
                 if(!settings.QueryLearningEnabled||revision!=Interlocked.Read(ref queryAffinityPolicyRevision))return hits;
                 queryAffinity??=new QueryAffinityStore(QueryAffinityPath);
-                var head=queryAffinity.Reorder(query,store,hits.Take(HybridSearch.MaximumResults).ToArray(),token);
+                IReadOnlyList<Hit> boundedHead;
+                if(hits.Count<=HybridSearch.MaximumResults)
+                {
+                    boundedHead=hits;
+                }
+                else
+                {
+                    var slice=new Hit[HybridSearch.MaximumResults];
+                    for(int i=0;i<HybridSearch.MaximumResults;i++)slice[i]=hits[i];
+                    boundedHead=slice;
+                }
+                var head=queryAffinity.Reorder(query,store,boundedHead,token);
                 // Some runtimes throw when Concat materializes Skip past the end
                 // of an IList. Copy the bounded head and optional tail explicitly.
                 if(hits.Count<=HybridSearch.MaximumResults)return head;

@@ -29,7 +29,7 @@ public partial class MainWindow
         }
         catch(BackgroundMaintenanceScopeChangedException){}
         catch(OperationCanceledException)when(ntfsAccessLifetime.IsCancellationRequested||catalogConfigurationChanging){}
-        catch(Exception){ /* The supervisor retains the fault without blaming the change journal. */ }
+        catch(Exception ex){ _=FailureLog.Record(ex,"content-extraction","ContentExtractionMaintenance","maintenance_failed"); }
     }
     /// <summary>Runs one extraction turn soon, at background dispatcher priority,
     /// without waiting for the maintenance tick (1 s visible, 5 s hidden).</summary>

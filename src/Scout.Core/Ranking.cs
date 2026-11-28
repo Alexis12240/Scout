@@ -3,6 +3,21 @@ using System.Text;
 namespace Scout.Core;
 public static partial class Ranking
 {
+    const int EmptyQueryScore = 100;
+    const int ExactMatchScore = 2000;
+    const int PrefixMatchScore = 1400;
+    const int WordPrefixMatchScore = 1100;
+    const int SubstringMatchScore = 800;
+    const int AllTokenPrefixMatchScore = 500;
+    const int FuzzyPrefixMatchScore = 300;
+    const int AuxiliaryPenaltyScore = 650;
+    const int MinSubstringOrFuzzyLength = 4;
+    const int MaxFuzzyGaps = 3;
+    const int MaxUseBoostCount = 20;
+    const int UseBoostMultiplier = 8;
+    const int MaxTitleLengthPenalty = 100;
+    const int StackTokenCapacity = 16;
+
     public static string Normalize(string text)
     {
         if (System.Text.Ascii.IsValid(text))
@@ -17,7 +32,7 @@ public static partial class Ranking
             return text;
         }
 
-        var output = new StringBuilder();
+        var output = new StringBuilder(text.Length);
         foreach (var c in text.Normalize(NormalizationForm.FormD))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
@@ -39,41 +54,42 @@ public static partial class Ranking
         int score;
         if (q.Length == 0)
         {
-            score = 100;
+            score = EmptyQueryScore;
         }
-        else if (name == q)
+        else if (string.Equals(name, q, StringComparison.Ordinal))
         {
-            score = 2000;
+            score = ExactMatchScore;
         }
-        else if (name.StartsWith(q))
+        else if (name.StartsWith(q, StringComparison.Ordinal))
         {
-            score = 1400;
+            score = PrefixMatchScore;
         }
         else
         {
+            bool singleContinuousWord = IsAllLettersOrDigits(q);
             var normalizedAliases = aliases.Length == 0 ? string.Empty : Normalize(aliases);
-            if (HasWordWithPrefix(name, q) || (normalizedAliases.Length > 0 && HasWordWithPrefix(normalizedAliases, q)))
+            if (singleContinuousWord && (HasWordWithPrefix(name, q) || (normalizedAliases.Length > 0 && HasWordWithPrefix(normalizedAliases, q))))
             {
-                score = 1100;
+                score = WordPrefixMatchScore;
             }
             else
             {
-                Span<(int Start, int Length)> stackTokens = stackalloc (int, int)[16];
+                Span<(int Start, int Length)> stackTokens = stackalloc (int, int)[StackTokenCapacity];
                 List<(int Start, int Length)>? heapTokens = null;
                 int tokenCount = CollectTokens(q, stackTokens, ref heapTokens);
                 // Short input is a word prefix, never an arbitrary interior syllable:
                 // "que" must not offer Bloquear equipo or VisualizeQueue.
-                if (tokenCount == 1 && q.Length >= 4 && name.Contains(q))
+                if (tokenCount == 1 && q.Length >= MinSubstringOrFuzzyLength && name.Contains(q, StringComparison.Ordinal))
                 {
-                    score = 800;
+                    score = SubstringMatchScore;
                 }
                 else if (tokenCount > 0 && AllTokensMatchWordPrefix(q, stackTokens, heapTokens, tokenCount, name, normalizedAliases))
                 {
-                    score = 500;
+                    score = AllTokenPrefixMatchScore;
                 }
-                else if (q.Length >= 4 && tokenCount == 1 && (HasFuzzyPrefix(name, q) || (normalizedAliases.Length > 0 && HasFuzzyPrefix(normalizedAliases, q))))
+                else if (q.Length >= MinSubstringOrFuzzyLength && tokenCount == 1 && (HasFuzzyPrefix(name, q) || (normalizedAliases.Length > 0 && HasFuzzyPrefix(normalizedAliases, q))))
                 {
-                    score = 300;
+                    score = FuzzyPrefixMatchScore;
                 }
                 else
                 {
@@ -86,7 +102,19 @@ public static partial class Ranking
         {
             score -= AuxiliaryPenalty(name);
         }
-        return score + Math.Min(uses, 20) * 8 - Math.Min(title.Length, 100);
+        return score + Math.Min(uses, MaxUseBoostCount) * UseBoostMultiplier - Math.Min(title.Length, MaxTitleLengthPenalty);
+    }
+
+    static bool IsAllLettersOrDigits(ReadOnlySpan<char> text)
+    {
+        foreach (char c in text)
+        {
+            if (!char.IsLetterOrDigit(c))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     static bool HasWordWithPrefix(ReadOnlySpan<char> text, ReadOnlySpan<char> prefix)
@@ -216,7 +244,7 @@ public static partial class Ranking
         {
             if (normalizedTitle.Contains(AuxiliaryNames[i], StringComparison.Ordinal))
             {
-                return 650;
+                return AuxiliaryPenaltyScore;
             }
         }
         return 0;
@@ -231,7 +259,7 @@ public static partial class Ranking
 
         if (word[0] != query[0])
         {
-            if (query.Length < 4)
+            if (query.Length < MinSubstringOrFuzzyLength)
             {
                 return false;
             }
@@ -256,7 +284,7 @@ public static partial class Ranking
             }
 
             gaps += relative;
-            if (gaps > 3)
+            if (gaps > MaxFuzzyGaps)
             {
                 subsequence = false;
                 break;
@@ -269,7 +297,7 @@ public static partial class Ranking
             return true;
         }
 
-        if (query.Length >= 4)
+        if (query.Length >= MinSubstringOrFuzzyLength)
         {
             // Support a single adjacent transposition inside a prefix (e.g. "chorme" -> "chrome").
             for (int k = 1; k + 1 < query.Length; k++)

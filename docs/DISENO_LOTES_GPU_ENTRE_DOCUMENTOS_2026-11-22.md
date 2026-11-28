@@ -1,9 +1,6 @@
 # Lotes de GPU entre documentos (diseño, 22-nov-2026)
 
-Estado: **diseño sin implementar**. Requisito del PDF: capítulo 4 (scheduler DAG con
-costes y presupuestos) y capítulo 8 (worker nativo). No hay código de producción de este
-bloque en la rama; este documento fija el diseño antes de tocar `WorkPassCoordinator.cs`
-y `TextWorkPlanner.cs`.
+Estado: **implementado y verificado en suites portables** (28-nov-2026; pendiente medición final de docs/min en GPU real). Ver [`EmbeddingCoalescer.cs`](../src/Scout.Core/EmbeddingCoalescer.cs), [`WorkPassCoordinator.cs`](../src/Scout.Core/WorkPassCoordinator.cs) y [`SemanticSearch.cs`](../src/Scout.App/SemanticSearch.cs).
 
 ## Problema medido
 
