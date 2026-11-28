@@ -32,6 +32,8 @@ public static class ContentReader
     public const long MaxFileBytes = 25 * 1024 * 1024;
     public const int MaxTextChars = 500_000;
     public const int MaxPdfPages = 500;
+    public const int MaxPptxSlides = 500;
+    public const int MaxXlsxSheets = 100;
     static readonly Encoding Windows1252 = InitWindows1252();
     static Encoding InitWindows1252()
     {
@@ -80,6 +82,13 @@ public static class ContentReader
         {
             return 2;
         }
+        if (ext.Equals(".docx", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".odt", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
         return 0;
     }
 
@@ -106,8 +115,12 @@ public static class ContentReader
         bool isPdf = extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase);
         bool isHtml = !isPdf && (extension.Equals(".html", StringComparison.OrdinalIgnoreCase) || extension.Equals(".htm", StringComparison.OrdinalIgnoreCase));
         bool isNotebook = !isPdf && !isHtml && extension.Equals(".ipynb", StringComparison.OrdinalIgnoreCase);
-        bool isOffice = !isPdf && !isHtml && !isNotebook && (extension.Equals(".docx", StringComparison.OrdinalIgnoreCase) || extension.Equals(".odt", StringComparison.OrdinalIgnoreCase));
-        string profile = isPdf ? "pdf-geometric-v1" : isHtml ? "html-passive-v2" : isOffice ? "office-xml-v0" : "text-utf8-bom-v0";
+        bool isDocx = !isPdf && !isHtml && !isNotebook && extension.Equals(".docx", StringComparison.OrdinalIgnoreCase);
+        bool isOdt = !isPdf && !isHtml && !isNotebook && !isDocx && extension.Equals(".odt", StringComparison.OrdinalIgnoreCase);
+        bool isPptx = !isPdf && !isHtml && !isNotebook && !isDocx && !isOdt && extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase);
+        bool isXlsx = !isPdf && !isHtml && !isNotebook && !isDocx && !isOdt && !isPptx && extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase);
+        bool isOffice = isDocx || isOdt || isPptx || isXlsx;
+        string profile = isPdf ? "pdf-geometric-v1" : isHtml ? "html-passive-v2" : isOffice ? "office-xml-v1" : "text-utf8-bom-v0";
         // A digital PDF stays at its native text profile when OCR is configured.
         // The optional OCR fallback returns its own distinct media version.
         int version = isPdf ? 1 : CurrentVersion(path, optionalVersion);
@@ -249,132 +262,24 @@ public static class ContentReader
                 throw new InvalidDataException("Documento PDF inválido.", error);
             }
         }
-        if (isOffice)
+        if (isDocx || isOdt)
         {
-            bool isDocx = extension.Equals(".docx", StringComparison.OrdinalIgnoreCase);
             using var zip = ZipFile.OpenRead(path);
-            var entry = zip.GetEntry(isDocx ? "word/document.xml" : "content.xml");
+            var entry = OfficeXmlHelpers.FindEntry(zip, isDocx ? "word/document.xml" : "content.xml");
             if (entry is null) return Empty(ExtractionCoverage.Empty, "office_entry_missing");
-            if (entry.Length > 8 * 1024 * 1024) return Empty(ExtractionCoverage.Skipped, "office_entry_limit");
-            using var stream = entry.Open();
-            using var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 8 * 1024 * 1024 });
-            // Stream incrementally rather than loading an XDocument DOM + 8M-char join into LOH.
-            var output = new StringBuilder(Math.Min(65536, MaxTextChars));
-            int paragraphDepth = 0;
-            int skipDepth = 0;
-            bool hasParagraph = false;
-            bool partial = false;
-            void AppendBounded(ReadOnlySpan<char> span)
-            {
-                int remaining = MaxTextChars + 1 - output.Length;
-                if (remaining <= 0)
-                {
-                    partial = true;
-                    return;
-                }
-                if (span.Length >= remaining)
-                {
-                    output.Append(span[..remaining]);
-                    partial = true;
-                }
-                else
-                {
-                    output.Append(span);
-                }
-            }
-            try
-            {
-                while (xml.Read())
-                {
-                    token.ThrowIfCancellationRequested();
-                    switch (xml.NodeType)
-                    {
-                        case XmlNodeType.Element:
-                            if (skipDepth > 0)
-                            {
-                                if (!xml.IsEmptyElement)
-                                {
-                                    skipDepth++;
-                                }
-                                break;
-                            }
-                            if (isDocx && xml.LocalName is "instrText" or "delText")
-                            {
-                                if (!xml.IsEmptyElement)
-                                {
-                                    skipDepth = 1;
-                                }
-                                break;
-                            }
-                            if (xml.LocalName is "p" or "h")
-                            {
-                                if (hasParagraph)
-                                {
-                                    AppendBounded("\n");
-                                }
-                                hasParagraph = true;
-                                if (!xml.IsEmptyElement)
-                                {
-                                    paragraphDepth++;
-                                }
-                            }
-                            else if (paragraphDepth > 0)
-                            {
-                                if (xml.LocalName is "tab")
-                                {
-                                    AppendBounded("\t");
-                                }
-                                else if (xml.LocalName is "br" or "cr" or "line-break")
-                                {
-                                    AppendBounded("\n");
-                                }
-                                else if (xml.LocalName is "s")
-                                {
-                                    AppendBounded(" ");
-                                }
-                            }
-                            break;
-                        case XmlNodeType.Text:
-                        case XmlNodeType.CDATA:
-                        case XmlNodeType.SignificantWhitespace:
-                            if (skipDepth == 0 && paragraphDepth > 0)
-                            {
-                                AppendBounded(xml.Value.AsSpan());
-                            }
-                            break;
-                        case XmlNodeType.EndElement:
-                            if (skipDepth > 0)
-                            {
-                                skipDepth--;
-                                break;
-                            }
-                            if (xml.LocalName is "p" or "h" && paragraphDepth > 0)
-                            {
-                                paragraphDepth--;
-                            }
-                            break;
-                    }
-                    if (output.Length > MaxTextChars)
-                    {
-                        partial = true;
-                        break;
-                    }
-                }
-            }
-            catch (XmlException error)
-            {
-                throw new InvalidDataException("Documento Office XML inválido.", error);
-            }
-            if (output.Length > MaxTextChars)
-            {
-                partial = true;
-                output.Length = MaxTextChars;
-                if (output.Length > 0 && char.IsHighSurrogate(output[^1]))
-                {
-                    output.Length--;
-                }
-            }
-            return Text(output.ToString(), "office_document", partial, partial ? "char_limit" : "");
+            if (entry.Length > OfficeXmlHelpers.MaxDocumentXmlBytes) return Empty(ExtractionCoverage.Skipped, "office_entry_limit");
+            var (text, partial) = isDocx
+                ? ExtractDocxText(entry, MaxTextChars, token)
+                : ExtractOdtText(entry, MaxTextChars, token);
+            return Text(text, "office_document", partial, partial ? "char_limit" : "");
+        }
+        if (isPptx)
+        {
+            return ExtractPptx(path, profile, version, token);
+        }
+        if (isXlsx)
+        {
+            return ExtractXlsx(path, profile, version, token);
         }
         if ((MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path)) && optionalReader is { } mediaReader && mediaReader(path, token) is { } mediaResult)
             return mediaResult;
@@ -577,6 +482,587 @@ public static class ContentReader
                 len--;
             }
             return (text[..len], true);
+        }
+    }
+
+    static (string Text, bool Partial) ExtractDocxText(ZipArchiveEntry entry, int maxChars, CancellationToken token)
+    {
+        using var stream = entry.Open();
+        using var xml = XmlReader.Create(stream, OfficeXmlHelpers.CreateXmlSettings(OfficeXmlHelpers.MaxDocumentXmlBytes));
+        var output = new StringBuilder(Math.Min(65536, maxChars));
+        int paragraphDepth = 0;
+        int textElementDepth = 0;
+        int skipDepth = 0;
+        int tableRowDepth = 0;
+        int tableCellDepth = 0;
+        bool rowHasCellContent = false;
+        bool cellHasContent = false;
+        bool hasEmittedContent = false;
+        char pendingSeparator = '\0';
+        bool partial = false;
+
+        void AppendRaw(ReadOnlySpan<char> span)
+        {
+            if (span.IsEmpty || partial) return;
+            int remaining = maxChars + 1 - output.Length;
+            if (remaining <= 0)
+            {
+                partial = true;
+                return;
+            }
+            if (span.Length >= remaining)
+            {
+                output.Append(span[..remaining]);
+                partial = true;
+            }
+            else
+            {
+                output.Append(span);
+            }
+        }
+
+        void Emit(ReadOnlySpan<char> span)
+        {
+            if (span.IsEmpty || partial) return;
+            if (pendingSeparator != '\0')
+            {
+                Span<char> sep = [pendingSeparator];
+                pendingSeparator = '\0';
+                AppendRaw(sep);
+                if (partial) return;
+            }
+            AppendRaw(span);
+            hasEmittedContent = true;
+            if (tableCellDepth > 0)
+            {
+                cellHasContent = true;
+                rowHasCellContent = true;
+            }
+        }
+
+        try
+        {
+            while (xml.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                switch (xml.NodeType)
+                {
+                    case XmlNodeType.Element:
+                        if (skipDepth > 0)
+                        {
+                            if (!xml.IsEmptyElement) skipDepth++;
+                            break;
+                        }
+                        if (OfficeXmlHelpers.IsDocxSkippedElement(xml.LocalName))
+                        {
+                            if (!xml.IsEmptyElement) skipDepth = 1;
+                            break;
+                        }
+                        if (xml.LocalName == "tr" && OfficeXmlHelpers.IsWordNamespaceOrUnprefixed(xml))
+                        {
+                            if (!xml.IsEmptyElement)
+                            {
+                                tableRowDepth++;
+                                if (tableRowDepth == 1) rowHasCellContent = false;
+                            }
+                            break;
+                        }
+                        if (xml.LocalName == "tc" && OfficeXmlHelpers.IsWordNamespaceOrUnprefixed(xml))
+                        {
+                            if (!xml.IsEmptyElement)
+                            {
+                                tableCellDepth++;
+                                if (tableCellDepth == 1) cellHasContent = false;
+                            }
+                            break;
+                        }
+                        if (xml.LocalName == "p" && OfficeXmlHelpers.IsWordOrDrawingNamespaceOrUnprefixed(xml))
+                        {
+                            if (hasEmittedContent)
+                            {
+                                pendingSeparator = tableRowDepth == 1 && tableCellDepth == 1 && rowHasCellContent && !cellHasContent ? '\t' : '\n';
+                            }
+                            if (!xml.IsEmptyElement) paragraphDepth++;
+                            break;
+                        }
+                        if (paragraphDepth > 0)
+                        {
+                            if (OfficeXmlHelpers.IsDocxTextElement(xml))
+                            {
+                                if (!xml.IsEmptyElement) textElementDepth++;
+                            }
+                            else if (xml.LocalName == "tab")
+                            {
+                                Emit("\t");
+                            }
+                            else if (xml.LocalName is "br" or "cr")
+                            {
+                                Emit("\n");
+                            }
+                            else if (xml.LocalName == "noBreakHyphen")
+                            {
+                                Emit("-");
+                            }
+                        }
+                        break;
+                    case XmlNodeType.Text:
+                    case XmlNodeType.CDATA:
+                    case XmlNodeType.SignificantWhitespace:
+                        if (skipDepth == 0 && paragraphDepth > 0 && textElementDepth > 0)
+                        {
+                            Emit(xml.Value.AsSpan());
+                        }
+                        break;
+                    case XmlNodeType.Whitespace:
+                        if (skipDepth == 0 && paragraphDepth > 0 && textElementDepth > 0)
+                        {
+                            var ws = xml.Value.AsSpan();
+                            if (!ws.Contains('\n') && !ws.Contains('\r'))
+                            {
+                                Emit(ws);
+                            }
+                        }
+                        break;
+                    case XmlNodeType.EndElement:
+                        if (skipDepth > 0)
+                        {
+                            skipDepth--;
+                            break;
+                        }
+                        if (textElementDepth > 0 && OfficeXmlHelpers.IsDocxTextElement(xml))
+                        {
+                            textElementDepth--;
+                        }
+                        else if (paragraphDepth > 0 && xml.LocalName == "p" && OfficeXmlHelpers.IsWordOrDrawingNamespaceOrUnprefixed(xml))
+                        {
+                            paragraphDepth--;
+                        }
+                        else if (tableCellDepth > 0 && xml.LocalName == "tc" && OfficeXmlHelpers.IsWordNamespaceOrUnprefixed(xml))
+                        {
+                            tableCellDepth--;
+                        }
+                        else if (tableRowDepth > 0 && xml.LocalName == "tr" && OfficeXmlHelpers.IsWordNamespaceOrUnprefixed(xml))
+                        {
+                            tableRowDepth--;
+                        }
+                        break;
+                }
+                if (output.Length > maxChars)
+                {
+                    partial = true;
+                    break;
+                }
+            }
+        }
+        catch (XmlException error)
+        {
+            throw new InvalidDataException("Documento Office XML inválido.", error);
+        }
+
+        return FinalizeBounded(output, maxChars, partial);
+    }
+
+    static (string Text, bool Partial) ExtractOdtText(ZipArchiveEntry entry, int maxChars, CancellationToken token)
+    {
+        using var stream = entry.Open();
+        using var xml = XmlReader.Create(stream, OfficeXmlHelpers.CreateXmlSettings(OfficeXmlHelpers.MaxDocumentXmlBytes));
+        var output = new StringBuilder(Math.Min(65536, maxChars));
+        var textContainerStack = new Stack<bool>(16);
+        int paragraphDepth = 0;
+        int skipDepth = 0;
+        int tableRowDepth = 0;
+        int tableCellDepth = 0;
+        bool rowHasCellContent = false;
+        bool cellHasContent = false;
+        bool hasEmittedContent = false;
+        char pendingSeparator = '\0';
+        bool partial = false;
+
+        void AppendRaw(ReadOnlySpan<char> span)
+        {
+            if (span.IsEmpty || partial) return;
+            int remaining = maxChars + 1 - output.Length;
+            if (remaining <= 0)
+            {
+                partial = true;
+                return;
+            }
+            if (span.Length >= remaining)
+            {
+                output.Append(span[..remaining]);
+                partial = true;
+            }
+            else
+            {
+                output.Append(span);
+            }
+        }
+
+        void Emit(ReadOnlySpan<char> span)
+        {
+            if (span.IsEmpty || partial) return;
+            if (pendingSeparator != '\0')
+            {
+                Span<char> sep = [pendingSeparator];
+                pendingSeparator = '\0';
+                AppendRaw(sep);
+                if (partial) return;
+            }
+            AppendRaw(span);
+            hasEmittedContent = true;
+            if (tableCellDepth > 0)
+            {
+                cellHasContent = true;
+                rowHasCellContent = true;
+            }
+        }
+
+        try
+        {
+            while (xml.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                switch (xml.NodeType)
+                {
+                    case XmlNodeType.Element:
+                        if (skipDepth > 0)
+                        {
+                            if (!xml.IsEmptyElement) skipDepth++;
+                            break;
+                        }
+                        if (OfficeXmlHelpers.IsOdtSkippedElement(xml.LocalName))
+                        {
+                            if (!xml.IsEmptyElement) skipDepth = 1;
+                            break;
+                        }
+                        bool isTextContainer = OfficeXmlHelpers.IsOdtTextElement(xml);
+                        if (isTextContainer && xml.LocalName is "p" or "h")
+                        {
+                            if (hasEmittedContent)
+                            {
+                                pendingSeparator = tableRowDepth == 1 && tableCellDepth == 1 && rowHasCellContent && !cellHasContent ? '\t' : '\n';
+                            }
+                            if (!xml.IsEmptyElement) paragraphDepth++;
+                        }
+                        else if (xml.LocalName == "table-row")
+                        {
+                            if (!xml.IsEmptyElement)
+                            {
+                                tableRowDepth++;
+                                if (tableRowDepth == 1) rowHasCellContent = false;
+                            }
+                        }
+                        else if (xml.LocalName == "table-cell")
+                        {
+                            if (!xml.IsEmptyElement)
+                            {
+                                tableCellDepth++;
+                                if (tableCellDepth == 1) cellHasContent = false;
+                            }
+                        }
+                        else if (paragraphDepth > 0 && textContainerStack.Count > 0 && textContainerStack.Peek())
+                        {
+                            if (xml.LocalName == "tab")
+                            {
+                                Emit("\t");
+                            }
+                            else if (xml.LocalName == "line-break")
+                            {
+                                Emit("\n");
+                            }
+                            else if (xml.LocalName == "s")
+                            {
+                                int count = OfficeXmlHelpers.ParseOdtSpaceCount(xml);
+                                Emit(OfficeXmlHelpers.Spaces(count));
+                            }
+                        }
+                        if (!xml.IsEmptyElement)
+                        {
+                            textContainerStack.Push(isTextContainer);
+                        }
+                        break;
+                    case XmlNodeType.Text:
+                    case XmlNodeType.CDATA:
+                    case XmlNodeType.SignificantWhitespace:
+                        if (skipDepth == 0 && paragraphDepth > 0 && textContainerStack.Count > 0 && textContainerStack.Peek())
+                        {
+                            Emit(xml.Value.AsSpan());
+                        }
+                        break;
+                    case XmlNodeType.Whitespace:
+                        if (skipDepth == 0 && paragraphDepth > 0 && textContainerStack.Count > 0 && textContainerStack.Peek())
+                        {
+                            var ws = xml.Value.AsSpan();
+                            if (!ws.Contains('\n') && !ws.Contains('\r'))
+                            {
+                                Emit(ws);
+                            }
+                        }
+                        break;
+                    case XmlNodeType.EndElement:
+                        if (skipDepth > 0)
+                        {
+                            skipDepth--;
+                            break;
+                        }
+                        if (textContainerStack.Count > 0)
+                        {
+                            textContainerStack.Pop();
+                        }
+                        if (paragraphDepth > 0 && xml.LocalName is "p" or "h" && OfficeXmlHelpers.IsOdtTextElement(xml))
+                        {
+                            paragraphDepth--;
+                        }
+                        else if (tableCellDepth > 0 && xml.LocalName == "table-cell")
+                        {
+                            tableCellDepth--;
+                        }
+                        else if (tableRowDepth > 0 && xml.LocalName == "table-row")
+                        {
+                            tableRowDepth--;
+                        }
+                        break;
+                }
+                if (output.Length > maxChars)
+                {
+                    partial = true;
+                    break;
+                }
+            }
+        }
+        catch (XmlException error)
+        {
+            throw new InvalidDataException("Documento Office XML inválido.", error);
+        }
+
+        return FinalizeBounded(output, maxChars, partial);
+    }
+
+    static ContentExtraction ExtractPptx(string path, string profile, int version, CancellationToken token)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var slides = OfficeXmlHelpers.GetOrderedSlideEntries(zip);
+        if (slides.Count == 0)
+        {
+            return new("", profile, version, ExtractionCoverage.Empty, "office_entry_missing", []);
+        }
+
+        var output = new StringBuilder(Math.Min(65536, MaxTextChars));
+        var units = new List<ExtractionUnit>(Math.Min(slides.Count, MaxPptxSlides));
+        int totalSlides = slides.Count;
+        int processedSlides = 0;
+        bool hasText = false;
+        bool charLimit = false;
+        bool oversizedSkipped = false;
+
+        foreach (var (slideNumber, slideEntry) in slides)
+        {
+            token.ThrowIfCancellationRequested();
+            if (processedSlides >= MaxPptxSlides)
+            {
+                break;
+            }
+            processedSlides++;
+
+            if (slideEntry.Length > OfficeXmlHelpers.MaxDocumentXmlBytes)
+            {
+                oversizedSkipped = true;
+                continue;
+            }
+
+            int remaining = MaxTextChars - output.Length;
+            if (remaining <= 0)
+            {
+                charLimit = true;
+                break;
+            }
+
+            var (slideText, slidePartial) = OfficeXmlHelpers.ExtractDrawingMlText(slideEntry, remaining, skipChromePlaceholders: true, token);
+            string notesText = "";
+            bool notesPartial = false;
+            var notesEntry = OfficeXmlHelpers.FindNotesEntry(zip, slideNumber);
+            if (notesEntry is not null && notesEntry.Length <= OfficeXmlHelpers.MaxDocumentXmlBytes && !slidePartial)
+            {
+                int notesBudget = Math.Max(0, remaining - slideText.Length - 32);
+                if (notesBudget > 0)
+                {
+                    (notesText, notesPartial) = OfficeXmlHelpers.ExtractDrawingMlText(notesEntry, notesBudget, skipChromePlaceholders: true, token);
+                }
+            }
+
+            bool slideHasContent = !string.IsNullOrWhiteSpace(slideText) || !string.IsNullOrWhiteSpace(notesText);
+            if (slideHasContent)
+            {
+                hasText = true;
+                if (output.Length > 0 && output[^1] != '\n')
+                {
+                    if (output.Length >= MaxTextChars) { charLimit = true; break; }
+                    output.Append('\n');
+                }
+                int unitStart = output.Length;
+                AppendClamped(output, $"[Diapositiva {slideNumber}]\n", MaxTextChars, ref charLimit);
+                if (!string.IsNullOrWhiteSpace(slideText) && !charLimit)
+                {
+                    AppendClamped(output, slideText, MaxTextChars, ref charLimit);
+                }
+                if (!string.IsNullOrWhiteSpace(notesText) && !charLimit)
+                {
+                    if (output.Length > unitStart && output[^1] != '\n')
+                    {
+                        AppendClamped(output, "\n", MaxTextChars, ref charLimit);
+                    }
+                    AppendClamped(output, "[Notas]\n", MaxTextChars, ref charLimit);
+                    AppendClamped(output, notesText, MaxTextChars, ref charLimit);
+                }
+                TrimTrailingHighSurrogate(output);
+                if (output.Length > unitStart)
+                {
+                    units.Add(new("pptx_slide", unitStart, output.Length - unitStart, Page: slideNumber));
+                }
+            }
+
+            if (slidePartial || notesPartial || charLimit || output.Length >= MaxTextChars)
+            {
+                charLimit = true;
+                break;
+            }
+        }
+
+        if (!hasText)
+        {
+            if (oversizedSkipped)
+            {
+                return new("", profile, version, ExtractionCoverage.Skipped, "office_entry_limit", [], totalSlides, processedSlides);
+            }
+            return new("", profile, version, ExtractionCoverage.Empty, "no_text", [], totalSlides, processedSlides);
+        }
+
+        bool pageLimit = processedSlides < totalSlides || oversizedSkipped;
+        var coverage = charLimit || pageLimit ? ExtractionCoverage.Partial : ExtractionCoverage.Complete;
+        string reason = charLimit ? "char_limit" : pageLimit ? (oversizedSkipped ? "office_entry_limit" : "page_limit") : "";
+        return new(output.ToString(), profile, version, coverage, reason, units, totalSlides, processedSlides);
+    }
+
+    static ContentExtraction ExtractXlsx(string path, string profile, int version, CancellationToken token)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var worksheets = OfficeXmlHelpers.GetOrderedWorksheetEntries(zip, token);
+        if (worksheets.Count == 0)
+        {
+            return new("", profile, version, ExtractionCoverage.Empty, "office_entry_missing", []);
+        }
+
+        var sharedStrings = OfficeXmlHelpers.ReadSharedStrings(zip, token, out bool sharedTruncated);
+        var output = new StringBuilder(Math.Min(65536, MaxTextChars));
+        var units = new List<ExtractionUnit>(Math.Min(worksheets.Count, MaxXlsxSheets));
+        int totalSheets = worksheets.Count;
+        int processedSheets = 0;
+        bool hasText = false;
+        bool charLimit = sharedTruncated;
+        bool oversizedSkipped = false;
+
+        foreach (var (sheetNumber, sheetName, sheetEntry) in worksheets)
+        {
+            token.ThrowIfCancellationRequested();
+            if (processedSheets >= MaxXlsxSheets)
+            {
+                break;
+            }
+            processedSheets++;
+
+            if (sheetEntry.Length > OfficeXmlHelpers.MaxWorkbookXmlBytes)
+            {
+                oversizedSkipped = true;
+                continue;
+            }
+
+            int remaining = MaxTextChars - output.Length;
+            if (remaining <= 0)
+            {
+                charLimit = true;
+                break;
+            }
+
+            var (sheetText, sheetPartial) = OfficeXmlHelpers.ExtractWorksheetText(sheetEntry, sharedStrings, remaining, token);
+            if (!string.IsNullOrWhiteSpace(sheetText))
+            {
+                hasText = true;
+                if (output.Length > 0 && output[^1] != '\n')
+                {
+                    if (output.Length >= MaxTextChars) { charLimit = true; break; }
+                    output.Append('\n');
+                }
+                int unitStart = output.Length;
+                AppendClamped(output, $"[Hoja: {sheetName}]\n", MaxTextChars, ref charLimit);
+                if (!charLimit)
+                {
+                    AppendClamped(output, sheetText, MaxTextChars, ref charLimit);
+                }
+                TrimTrailingHighSurrogate(output);
+                if (output.Length > unitStart)
+                {
+                    units.Add(new("xlsx_sheet", unitStart, output.Length - unitStart, Page: sheetNumber));
+                }
+            }
+
+            if (sheetPartial || charLimit || output.Length >= MaxTextChars)
+            {
+                charLimit = true;
+                break;
+            }
+        }
+
+        if (!hasText)
+        {
+            if (oversizedSkipped)
+            {
+                return new("", profile, version, ExtractionCoverage.Skipped, "office_entry_limit", [], totalSheets, processedSheets);
+            }
+            return new("", profile, version, ExtractionCoverage.Empty, "no_text", [], totalSheets, processedSheets);
+        }
+
+        bool sheetLimit = processedSheets < totalSheets || oversizedSkipped;
+        var coverage = charLimit || sheetLimit ? ExtractionCoverage.Partial : ExtractionCoverage.Complete;
+        string reason = charLimit ? "char_limit" : sheetLimit ? (oversizedSkipped ? "office_entry_limit" : "page_limit") : "";
+        return new(output.ToString(), profile, version, coverage, reason, units, totalSheets, processedSheets);
+    }
+
+    static (string Text, bool Partial) FinalizeBounded(StringBuilder output, int maxChars, bool partial)
+    {
+        if (output.Length > maxChars)
+        {
+            partial = true;
+            output.Length = maxChars;
+            TrimTrailingHighSurrogate(output);
+        }
+        return (output.ToString(), partial);
+    }
+
+    static void AppendClamped(StringBuilder output, ReadOnlySpan<char> span, int maxChars, ref bool truncated)
+    {
+        if (span.IsEmpty || truncated) return;
+        int remaining = maxChars - output.Length;
+        if (remaining <= 0)
+        {
+            truncated = true;
+            return;
+        }
+        if (span.Length > remaining)
+        {
+            output.Append(span[..remaining]);
+            truncated = true;
+        }
+        else
+        {
+            output.Append(span);
+        }
+    }
+
+    static void TrimTrailingHighSurrogate(StringBuilder output)
+    {
+        if (output.Length > 0 && char.IsHighSurrogate(output[^1]))
+        {
+            output.Length--;
         }
     }
 }
