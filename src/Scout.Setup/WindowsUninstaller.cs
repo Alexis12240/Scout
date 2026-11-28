@@ -486,12 +486,11 @@ internal static class WindowsUninstaller
                     await Task.Run(() => Register(destination, installedVersion));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { notes.Add(Tr("Registro en Windows pendiente: ", "Windows registration pending: ") + error.Message); }
-                progress.Report((Tr("Preparando teclado y NTFS", "Preparing keyboard and NTFS"), 0.82));
-                bool keyboard = false, ntfs = false;
+                progress.Report((Tr("Preparando el teclado", "Preparing the keyboard"), 0.82));
+                bool keyboard = false;
                 try { keyboard = await WindowsKeyboardComponent.PrepareAsync(destination); } catch (Exception error) { notes.Add(Tr("Teclado: ", "Keyboard: ") + error.Message); }
-                try { ntfs = await WindowsIntegration.PrepareNtfsAsync(destination); } catch (Exception error) { notes.Add("NTFS: " + error.Message); }
                 if (!keyboard) notes.Add(Tr("La integración de teclado queda pendiente (requiere autorización).", "Keyboard integration is pending (needs authorization)."));
-                if (!ntfs) notes.Add(Tr("El componente NTFS queda pendiente (requiere autorización).", "The NTFS component is pending (needs authorization)."));
+                // NTFS needs no repair authorization: Scout reads the journal as a standard user.
                 progress.Report((Tr("Listo", "Done"), 1));
                 string files = damaged.Count == 0
                     ? Tr("Los archivos de Scout están completos.", "Scout's files are complete.")

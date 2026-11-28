@@ -368,11 +368,10 @@ internal sealed class InstallerController:IDisposable
         Text("StageText","Preparando la integración de Scout","Preparing Scout integration");
         try{keyboardPrepared=await WindowsKeyboardComponent.PrepareAsync(destination);}
         catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,"Teclado: ","Keyboard: "));}
-        Text("StageText","Preparando el núcleo NTFS","Preparing NTFS component");
-        Text("ProgressDescription","Los archivos están verificados. Windows solicitará autorización para el componente NTFS.","Files are verified. Windows will request authorization for the NTFS component.");
-        try{ntfsPrepared=await WindowsIntegration.PrepareNtfsAsync(destination);}
-        catch(Exception error){ntfsPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,"NTFS: ","NTFS: "));}
-        finally{ntfsAttempted|=WindowsIntegration.NtfsAuthorizationAttempted;}
+        // Scout reads the NTFS change journal as a standard user, so installing asks for
+        // no NTFS authorization. The elevated component (MFT enumeration for the first
+        // discovery) is an optional advanced choice made later from Scout.
+        ntfsPrepared=true;
     }
     async Task RetryNtfsAsync()
     {
@@ -408,7 +407,7 @@ internal sealed class InstallerController:IDisposable
         details.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};details.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(details);details.ShowDialog();
     }
     void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr("Archivos instalados y verificados. Tus índices y modelos se conservan.\n","Files installed and verified. Your indexes and models are preserved.\n")+
-        (ntfsPrepared?Tr("Componente NTFS preparado; Scout comprobará el journal de tus carpetas al abrir.","NTFS component prepared; Scout checks your folders' journal access on launch."):Tr("Preparación NTFS pendiente; puedes completarla desde Scout.","NTFS preparation is pending; complete it from Scout."))+(!keyboardPrepared?Tr("\nIntegración de teclado pendiente.","\nKeyboard integration pending."):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
+Tr("Scout sigue los cambios de tus carpetas sin permisos de administrador.","Scout follows changes in your folders without administrator rights.")+(!keyboardPrepared?Tr("\nIntegración de teclado pendiente.","\nKeyboard integration pending."):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
     static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
     internal static void AnimateBlink(ScaleTransform target)
     {

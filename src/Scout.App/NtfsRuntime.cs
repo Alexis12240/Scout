@@ -77,9 +77,9 @@ public partial class MainWindow
         if(ManualInitialization||exiting||preparingNtfs)return;preparingNtfs=true;
         try
         {
+            // Never a Windows authorization prompt at startup: the journal reads as a standard
+            // user, and the elevated component is an advanced choice in NTFS settings.
             await ntfsRuntime.EnsureAsync(settings.Roots.ToArray(),token:ntfsAccessLifetime.Token);
-            if(ntfsRuntime.Snapshot.State==NtfsRuntimeState.AuthorizationRequired&&!settings.NtfsRuntimeAuthorizationAttempted)
-                await AuthorizeNtfs();
         }
         catch(OperationCanceledException)when(ntfsAccessLifetime.IsCancellationRequested){}
         catch(Exception){ /* The lifecycle owner retains the failure class; startup keeps the saved index available. */ }
