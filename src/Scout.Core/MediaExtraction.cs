@@ -85,9 +85,14 @@ public static class MediaTranscript
         {
             var offsets = segment.GetProperty("offsets");
             double start = offsets.GetProperty("from").GetDouble() / 1000, end = offsets.GetProperty("to").GetDouble() / 1000;
-            if (!double.IsFinite(start) || !double.IsFinite(end) || start < priorStart || start < 0 || end < start || end > maxSeconds + .1)
+            if (!double.IsFinite(start) || !double.IsFinite(end) || start < priorStart || start < 0 || end < start)
                 throw new InvalidDataException("asr_invalid_timestamps");
             priorStart = start;
+            // whisper.cpp decodes in 30 s frames and often closes the last segment past
+            // the end of a shorter window. Evidence never points outside the audio: the
+            // end is clamped to the window, and a segment starting after it is dropped.
+            if (start >= maxSeconds) continue;
+            end = Math.Min(end, maxSeconds);
             string text = (segment.GetProperty("text").GetString() ?? "").Trim();
             if (text.Length == 0) continue;
             int available = maxChars - output.Length;

@@ -32,10 +32,17 @@ bool rejected = false;
 try { MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":900,"to":100},"text":"wrong"}]}""", 60); }
 catch (InvalidDataException) { rejected = true; }
 Check(rejected, "reversed timestamps rejected");
+// whisper.cpp decodes in 30 s frames and routinely closes the last segment past the
+// end of a shorter window (31.84 s for a 30 s window on a real video). Rejecting that
+// discarded the whole video's transcript; the evidence is clamped to the window and a
+// segment that only starts after the audio ends carries no audio and is dropped.
+var overshoot = MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":25840,"to":29840},"text":"dentro"},{"offsets":{"from":29840,"to":31840},"text":"cola"},{"offsets":{"from":30500,"to":32000},"text":"después"}]}""", 30);
+Check(overshoot.Text == "dentro\ncola\n" && overshoot.Evidence.Count == 2 && overshoot.Evidence[1].EndSeconds == 30
+    && overshoot.Evidence.All(e => e.EndSeconds <= 30), "ASR segments past the window end are clamped to it, never pointing outside the audio");
 rejected = false;
-try { MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":0,"to":65000},"text":"outside"}]}""", 60); }
+try { MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":2000,"to":3000},"text":"b"},{"offsets":{"from":1000,"to":1500},"text":"a"}]}""", 60); }
 catch (InvalidDataException) { rejected = true; }
-Check(rejected, "out of coverage timestamps rejected");
+Check(rejected, "nonmonotonic timestamps rejected");
 var limited = MediaTranscript.ParseWhisperJson("""{"transcription":[{"offsets":{"from":0,"to":1000},"text":"AB😀C"}]}""", 60, 4);
 Check(limited.Text == "AB\n", "text quota preserves surrogate pairs");
 var options = new MediaOptions();
