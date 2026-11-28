@@ -9,7 +9,7 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
 
 | Entorno / Rama | Versión / Commit | Fecha | Estado |
 |---|---|---|---|
-| **`origin/main`** (y esta rama integrada) | `7f3438a` + docs/localización + cierre UI/Setup + `31f40f9` | 28-nov-2026 | Integra USN sin elevación, Whisper Vulkan + Silero VAD, modelos ASR, `HeifImage` FFmpeg, `StatusHealth` + freeze log (`31f40f9`), mejoras UI/Setup/toggles/rendimiento/iconografía unificada y base única ES/EN `translations.json` (`1523` claves). |
+| **`origin/main`** (y esta rama integrada) | `86991d9` + mejoras de vista previa, resaltado y cola semántica | 28-nov-2026 | Integra USN sin elevación, Whisper Vulkan + Silero VAD, modelos ASR, `HeifImage` FFmpeg, `StatusHealth`, tarjetas mini estilo DigUp con píldoras de coincidencia y apertura con `Enter`, resaltado en código y momentos clicables de audio/video, caché LRU PDF y `SharedWebEnvironment` WebView2, retiro de revisiones antiguas en `semantic_job` (`RetireSupersededPending`/`ActivitySummary`) y base única ES/EN `translations.json` (`1547` claves). |
 | **Instalado actualmente en Windows** (`%LOCALAPPDATA%\Programs\Scout`) | `0.13.35-alpha.20261127+245ae7b` | 27-nov-2026 | En ejecución (`Scout.exe` + `--native-embedding-worker`, `Scout.KeyBridge`, `Scout.Ntfs.Service`). Pendiente de actualizar con los cambios del 28-nov (`7f3438a`). |
 | **Canal público (`Alexis12240/Scout-releases`)** | `v0.13.12-alpha.20261116` (`3772946` / `f262661`) | 16-nov-2026 | Última release Preview publicada con feed firmado RSA-PSS. |
 

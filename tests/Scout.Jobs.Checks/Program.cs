@@ -338,6 +338,59 @@ try
             $"Idle retention of semantic jobs holds the writer only for its deletions (longest wait {longest} ms of a {passMs} ms pass, {pruned} rows)");
     }
 
+    using (var retireJobs = new SemanticJobStore(Path.Combine(folder, "retire-superseded.sqlite"), () => now, TimeSpan.FromSeconds(10)))
+    {
+        var baseDoc = new IndexedDocument("C:/retire/file.txt", "file", "C:/retire/", 1, 100, 100, 0);
+        string r1 = retireJobs.Enqueue(baseDoc, "model-v2|ipc-b11671-v2");
+        string r2 = retireJobs.Enqueue(baseDoc with { Stamp = 2 }, "model-v2|ipc-b11671-v2");
+        string r3 = retireJobs.Enqueue(baseDoc with { Stamp = 3 }, "model-v2|ipc-b11671-v2");
+        string otherProfile = retireJobs.Enqueue(baseDoc, "model-v2|media-v1");
+        string oldProfile = retireJobs.Enqueue(baseDoc, "model-v1|ipc-b11671-v1");
+        string retryOldDoc = retireJobs.Enqueue(baseDoc with { Path = "C:/retire/retry.txt", Stamp = 1 }, "model-v2|ipc-b11671-v2");
+        retireJobs.Retry(retireJobs.Claim(retryOldDoc)!, "transient", TimeSpan.FromMinutes(5));
+        string retryNewerDoc = retireJobs.Enqueue(baseDoc with { Path = "C:/retire/retry.txt", Stamp = 2 }, "model-v2|ipc-b11671-v2");
+
+        // Before retiring: raw Activity counts every non-terminal row (7), while ActivitySummary deduplicates by (path, profile) (4) and scopes by prefix (3).
+        Check(retireJobs.Activity(DateTimeOffset.FromUnixTimeMilliseconds(0)).Pending == 7,
+            "raw Activity preserves un-deduplicated count for existing queue invariants");
+        Check(retireJobs.ActivitySummary(DateTimeOffset.FromUnixTimeMilliseconds(0)).Pending == 4
+            && retireJobs.ActivitySummary(DateTimeOffset.FromUnixTimeMilliseconds(0), "model-v2").Pending == 3,
+            "ActivitySummary deduplicates multiple queued revisions per (path, profile) and filters activeProfilePrefix");
+
+        // Complete r3 and verify stale r1/r2 no longer count as pending even before RetireSupersededPending runs.
+        var r3Lease = retireJobs.Claim(r3)!;
+        retireJobs.Checkpoint(r3Lease, 1, () => true, () => { }, commit: true);
+        Check(retireJobs.ActivitySummary(DateTimeOffset.FromUnixTimeMilliseconds(0), "model-v2") == (2, 1),
+            "ActivitySummary excludes older pending revisions when a newer revision is already committed");
+
+        // RetireSupersededPending retires r1, r2, and retryOldDoc (3 rows), keeping otherProfile, oldProfile, and retryNewerDoc intact.
+        int retiredBatch = retireJobs.RetireSupersededPending(batchLimit: 2);
+        int retiredRest = retireJobs.RetireSupersededPending(batchLimit: 10);
+        Check(retiredBatch == 2 && retiredRest == 1 && retireJobs.RetireSupersededPending() == 0,
+            "RetireSupersededPending retires older revisions boundedly and becomes idempotent");
+        Check(retireJobs.Claim(r1) is null && retireJobs.Claim(r2) is null && retireJobs.Claim(retryOldDoc) is null,
+            "retired superseded revisions can no longer be claimed");
+        Check(retireJobs.Stages(r1).All(s => s.State == "superseded"),
+            "RetireSupersededPending marks non-completed child stages superseded");
+
+        // Different profiles and the newest revision remain claimable.
+        var otherLease = retireJobs.Claim(otherProfile);
+        var oldLease = retireJobs.Claim(oldProfile);
+        var newerLease = retireJobs.Claim(retryNewerDoc);
+        Check(otherLease is not null && oldLease is not null && newerLease is not null,
+            "RetireSupersededPending preserves distinct profiles and newest revisions");
+
+        // Live running lease on an older revision is not stolen; expired running lease is retired.
+        string liveDocOld = retireJobs.Enqueue(baseDoc with { Path = "C:/retire/live.txt", Stamp = 1 }, "model-v2|ipc-b11671-v2");
+        var liveLease = retireJobs.Claim(liveDocOld)!;
+        string liveDocNew = retireJobs.Enqueue(baseDoc with { Path = "C:/retire/live.txt", Stamp = 2 }, "model-v2|ipc-b11671-v2");
+        Check(retireJobs.RetireSupersededPending() == 0,
+            "RetireSupersededPending does not steal a live running lease on an older revision");
+        now += TimeSpan.FromSeconds(15);
+        Check(retireJobs.RetireSupersededPending() == 1 && retireJobs.Claim(liveDocOld) is null && retireJobs.Claim(liveDocNew) is not null,
+            "RetireSupersededPending retires an expired running older revision once a newer revision exists");
+    }
+
     await DiagnosticEventLogChecks.Run(Check);
     Console.WriteLine($"{passed} checks passed");
 }

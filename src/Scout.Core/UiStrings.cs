@@ -1533,4 +1533,24 @@ public static partial class UiStrings
     public static readonly UiString StatusTileBlockedCount=S("StatusTile.BlockedCount","{0:N0} bloqueados","{0:N0} blocked");
     public static readonly UiString StatusTileInaccessibleCount=S("StatusTile.InaccessibleCount","{0:N0} omitidos / sin acceso","{0:N0} skipped / inaccessible");
     public static readonly UiString DiagnosticsEventsHeading=S("Diagnostics.EventsHeading","\nEventos de diagnóstico:","\nDiagnostic events:");
+    public static readonly UiString PillReasonSemantic=S("Preview.PillSemantic","Por significado","By meaning");
+    public static readonly UiString PillReasonExactText=S("Preview.PillText","Texto coincidente","Text match");
+    public static readonly UiString PillReasonName=S("Preview.PillName","Por nombre","Filename match");
+    public static readonly UiString PillReasonCodeLine=S("Preview.PillCodeLine","Código · línea {0}","Code · line {0}");
+    public static readonly UiString PillReasonCode=S("Preview.PillCode","Código","Code");
+    public static readonly UiString PillReasonPdfPage=S("Preview.PillPdfPage","PDF · pág. {0}","PDF · p. {0}");
+    public static readonly UiString PillReasonImageOcr=S("Preview.PillImageOcr","Texto en imagen","Text in image");
+    public static readonly UiString PillReasonImageVisual=S("Preview.PillImageVisual","Imagen visual","Visual image");
+    public static readonly UiString PillReasonAudioMoment=S("Preview.PillAudioMoment","Audio en {0}","Audio at {0}");
+    public static readonly UiString PillReasonVideoMoment=S("Preview.PillVideoMoment","Video en {0}","Video at {0}");
+    public static readonly UiString PillReasonVideoFrame=S("Preview.PillVideoFrame","Fotograma · {0}","Frame · {0}");
+    public static readonly UiString ThumbnailMatchedPage=S("Preview.ThumbnailMatchedPage","Vista previa · pág. {0}","Preview · page {0}");
+    public static readonly UiString ThumbnailVideoFrame=S("Preview.ThumbnailVideoFrame","Fotograma · {0}","Frame · {0}");
+    public static readonly UiString PreviewEnterButton=S("Preview.EnterButton","Vista previa · ↵","Preview · ↵");
+    public static readonly UiString OpenWithDefaultApp=S("Preview.OpenDefaultAppHint","Abrir en aplicación predeterminada","Open in default app");
+    public static readonly UiString PreviewJumpToMatch=S("Preview.JumpToMatch","Ir a coincidencia","Jump to match");
+    public static readonly UiString PreviewMatchCount=S("Preview.MatchCount","{0} coincidencias","{0} matches");
+    public static readonly UiString PreviewCodeLine=S("Preview.CodeLine","Línea {0}","Line {0}");
+    public static readonly UiString PreviewMatchedMoments=S("Preview.MatchedMoments","Momentos coincidentes:","Matched moments:");
+    public static readonly UiString PreviewEmptyDocument=S("Preview.EmptyDocument","El documento no contiene texto legible.","The document contains no readable text.");
 }

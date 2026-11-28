@@ -10693,6 +10693,146 @@
       "scope": "Scout.App",
       "es-MX": "\nEventos de diagnóstico:",
       "en-US": "\nDiagnostic events:"
+    },
+    {
+      "key": "Preview.PillSemantic",
+      "field": "PillReasonSemantic",
+      "scope": "Scout.App",
+      "es-MX": "Por significado",
+      "en-US": "By meaning"
+    },
+    {
+      "key": "Preview.PillText",
+      "field": "PillReasonExactText",
+      "scope": "Scout.App",
+      "es-MX": "Texto coincidente",
+      "en-US": "Text match"
+    },
+    {
+      "key": "Preview.PillName",
+      "field": "PillReasonName",
+      "scope": "Scout.App",
+      "es-MX": "Por nombre",
+      "en-US": "Filename match"
+    },
+    {
+      "key": "Preview.PillCodeLine",
+      "field": "PillReasonCodeLine",
+      "scope": "Scout.App",
+      "es-MX": "Código · línea {0}",
+      "en-US": "Code · line {0}"
+    },
+    {
+      "key": "Preview.PillCode",
+      "field": "PillReasonCode",
+      "scope": "Scout.App",
+      "es-MX": "Código",
+      "en-US": "Code"
+    },
+    {
+      "key": "Preview.PillPdfPage",
+      "field": "PillReasonPdfPage",
+      "scope": "Scout.App",
+      "es-MX": "PDF · pág. {0}",
+      "en-US": "PDF · p. {0}"
+    },
+    {
+      "key": "Preview.PillImageOcr",
+      "field": "PillReasonImageOcr",
+      "scope": "Scout.App",
+      "es-MX": "Texto en imagen",
+      "en-US": "Text in image"
+    },
+    {
+      "key": "Preview.PillImageVisual",
+      "field": "PillReasonImageVisual",
+      "scope": "Scout.App",
+      "es-MX": "Imagen visual",
+      "en-US": "Visual image"
+    },
+    {
+      "key": "Preview.PillAudioMoment",
+      "field": "PillReasonAudioMoment",
+      "scope": "Scout.App",
+      "es-MX": "Audio en {0}",
+      "en-US": "Audio at {0}"
+    },
+    {
+      "key": "Preview.PillVideoMoment",
+      "field": "PillReasonVideoMoment",
+      "scope": "Scout.App",
+      "es-MX": "Video en {0}",
+      "en-US": "Video at {0}"
+    },
+    {
+      "key": "Preview.PillVideoFrame",
+      "field": "PillReasonVideoFrame",
+      "scope": "Scout.App",
+      "es-MX": "Fotograma · {0}",
+      "en-US": "Frame · {0}"
+    },
+    {
+      "key": "Preview.ThumbnailMatchedPage",
+      "field": "ThumbnailMatchedPage",
+      "scope": "Scout.App",
+      "es-MX": "Vista previa · pág. {0}",
+      "en-US": "Preview · page {0}"
+    },
+    {
+      "key": "Preview.ThumbnailVideoFrame",
+      "field": "ThumbnailVideoFrame",
+      "scope": "Scout.App",
+      "es-MX": "Fotograma · {0}",
+      "en-US": "Frame · {0}"
+    },
+    {
+      "key": "Preview.EnterButton",
+      "field": "PreviewEnterButton",
+      "scope": "Scout.App",
+      "es-MX": "Vista previa · ↵",
+      "en-US": "Preview · ↵"
+    },
+    {
+      "key": "Preview.OpenDefaultAppHint",
+      "field": "OpenWithDefaultApp",
+      "scope": "Scout.App",
+      "es-MX": "Abrir en aplicación predeterminada",
+      "en-US": "Open in default app"
+    },
+    {
+      "key": "Preview.JumpToMatch",
+      "field": "PreviewJumpToMatch",
+      "scope": "Scout.App",
+      "es-MX": "Ir a coincidencia",
+      "en-US": "Jump to match"
+    },
+    {
+      "key": "Preview.MatchCount",
+      "field": "PreviewMatchCount",
+      "scope": "Scout.App",
+      "es-MX": "{0} coincidencias",
+      "en-US": "{0} matches"
+    },
+    {
+      "key": "Preview.CodeLine",
+      "field": "PreviewCodeLine",
+      "scope": "Scout.App",
+      "es-MX": "Línea {0}",
+      "en-US": "Line {0}"
+    },
+    {
+      "key": "Preview.MatchedMoments",
+      "field": "PreviewMatchedMoments",
+      "scope": "Scout.App",
+      "es-MX": "Momentos coincidentes:",
+      "en-US": "Matched moments:"
+    },
+    {
+      "key": "Preview.EmptyDocument",
+      "field": "PreviewEmptyDocument",
+      "scope": "Scout.App",
+      "es-MX": "El documento no contiene texto legible.",
+      "en-US": "The document contains no readable text."
     }
   ]
 }

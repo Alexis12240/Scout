@@ -189,6 +189,45 @@ public sealed partial class SemanticJobStore : IDisposable
         c.Parameters.AddWithValue("$since",since.ToUnixTimeMilliseconds());
         using var r=c.ExecuteReader();r.Read();return(r.GetInt32(0),r.GetInt32(1));
     }
+
+    /// <summary>Deduplicated work still to do (counting only the latest active revision per
+    /// path and profile when no newer revision is already committed or empty) and units
+    /// finished since <paramref name="since"/>, optionally scoped by
+    /// <paramref name="activeProfilePrefix"/>.</summary>
+    public (int Pending, int Done) ActivitySummary(DateTimeOffset since, string? activeProfilePrefix = null)
+    {
+        string? prefix = string.IsNullOrWhiteSpace(activeProfilePrefix) ? null : activeProfilePrefix;
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT
+                (SELECT count(*)
+                 FROM semantic_job j
+                 WHERE j.state IN ('pending', 'retry_wait', 'running')
+                   AND ($prefix IS NULL OR substr(j.profile, 1, length($prefix)) = $prefix)
+                   AND NOT EXISTS (
+                     SELECT 1 FROM semantic_job newer
+                     WHERE newer.path COLLATE NOCASE = j.path COLLATE NOCASE
+                       AND newer.profile = j.profile
+                       AND newer.key <> j.key
+                       AND newer.state IN ('pending', 'retry_wait', 'running', 'committed', 'empty')
+                       AND (
+                           newer.created_ms > j.created_ms
+                           OR (newer.created_ms = j.created_ms AND newer.rowid > j.rowid)
+                       )
+                   )),
+                (SELECT count(*)
+                 FROM semantic_job j
+                 WHERE j.state = 'committed'
+                   AND j.updated_ms >= $since
+                   AND ($prefix IS NULL OR substr(j.profile, 1, length($prefix)) = $prefix))
+            """;
+        c.Parameters.AddWithValue("$since", since.ToUnixTimeMilliseconds());
+        c.Parameters.AddWithValue("$prefix", prefix ?? (object)DBNull.Value);
+        using var r = c.ExecuteReader();
+        r.Read();
+        return (r.GetInt32(0), r.GetInt32(1));
+    }
     public string PendingIssues(IEnumerable<IndexedDocument>? current=null)
     {
         var revisions=current?.GroupBy(d=>d.Path,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Select(Revision).ToHashSet(),StringComparer.OrdinalIgnoreCase);

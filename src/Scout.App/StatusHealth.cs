@@ -14,6 +14,7 @@ namespace Scout;
 public partial class MainWindow
 {
     bool EngineOnGpu => semanticWorker?.ActiveDeviceId?.StartsWith("Vulkan", StringComparison.Ordinal) == true;
+    DateTime lastSupersededSweepUtc = DateTime.MinValue;
 
     async Task<HealthFacts> GatherHealthAsync(long files, long filesPending)
     {
@@ -22,7 +23,29 @@ public partial class MainWindow
         bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
         var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, gpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, gpu, Available)));
         var since = DateTimeOffset.UtcNow.AddHours(-1);
-        var activity = semanticJobs is { } jobs ? await Task.Run(() => jobs.Activity(since)) : (Pending: 0, Done: 0);
+        string? activeProfilePrefix = semanticVerifiedProfile is { } verified && semanticStoreKey == CurrentEngineOptions.Key
+            ? CompatibleMediaTextProfile(verified)
+            : null;
+        bool sweepSuperseded = false;
+        if (semanticJobs is not null && DateTime.UtcNow - lastSupersededSweepUtc >= TimeSpan.FromMinutes(3))
+        {
+            lastSupersededSweepUtc = DateTime.UtcNow;
+            sweepSuperseded = true;
+        }
+        var activity = semanticJobs is { } jobs
+            ? await Task.Run(() =>
+            {
+                try
+                {
+                    if (sweepSuperseded) jobs.RetireSupersededPending(1000);
+                    return jobs.ActivitySummary(since, activeProfilePrefix);
+                }
+                catch (ObjectDisposedException)
+                {
+                    return (Pending: 0, Done: 0);
+                }
+            })
+            : (Pending: 0, Done: 0);
         var failures = await Task.Run(() => FailureLog.Recent(200).Where(e => e.CapturedUtc >= since && e.Origin != "ui-stall")
             .GroupBy(e => e.Origin).Select(g => (g.Key, g.Count())).ToArray());
         string? device = semanticWorker?.DeviceDescription is { Length: > 0 } description && semanticWorker.ActiveDeviceId is not null

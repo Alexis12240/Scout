@@ -12,6 +12,7 @@ using Scout.Core;
 namespace Scout;
 internal sealed class HtmlPreview : UserControl,IDisposable
 {
+    internal static Func<string,Task<CoreWebView2Environment>>? EnvironmentProvider;
     internal event Action? CloseRequested;
     internal readonly WebView2 Browser=new();
     readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0)};
@@ -46,8 +47,15 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     {
         if(disposed)return;
         document=LocalHtmlDocument.Open(path);status.Text=UiText.Get(UiStrings.LoadingHTMLDocument);
+        string targetProfile=profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"HtmlPreviewProfile");
         CoreWebView2Environment environment;
-        try{environment=await CoreWebView2Environment.CreateAsync(null,profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"HtmlPreviewProfile")).WaitAsync(lifetime.Token);}
+        try
+        {
+            var environmentTask=EnvironmentProvider is { } provider
+                ? provider(targetProfile)
+                : CoreWebView2Environment.CreateAsync(null,targetProfile);
+            environment=await environmentTask.WaitAsync(lifetime.Token);
+        }
         catch(OperationCanceledException) when(disposed){return;}
         if(disposed)return;
         try{await Browser.EnsureCoreWebView2Async(environment).WaitAsync(lifetime.Token);}

@@ -47,7 +47,7 @@ public partial class MainWindow : Window
     CancellationTokenSource? indexing;
     string mode=SearchModes.All;
     long searchRevision;
-    bool exiting,indexingBusy,paused,webVisible;
+    bool exiting,indexingBusy,paused,webVisible,webEnvironmentPrewarmed;
     int dirty,indexCount;
     DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow;
     HwndSource? source;
@@ -109,6 +109,7 @@ public partial class MainWindow : Window
             if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
             StartUiStallMonitor();
             if(!ManualInitialization)await StartInitializationOnce();
+            ScheduleWebEnvironmentPrewarm();
         };
         Activated+=(_,_)=>
         {
@@ -746,10 +747,19 @@ public partial class MainWindow : Window
         Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
+    void ScheduleWebEnvironmentPrewarm()
+    {
+        if(webEnvironmentPrewarmed||exiting||ManualInitialization||App.SuppressAutomaticStartup)return;
+        webEnvironmentPrewarmed=true;
+        Dispatcher.BeginInvoke(new Action(()=>
+        {
+            if(!exiting&&!ManualInitialization&&!App.SuppressAutomaticStartup)SharedWebEnvironment.Prewarm();
+        }),DispatcherPriority.ApplicationIdle);
+    }
     async Task EnsureBrowser()
     {
         browser=new WebView2{DefaultBackgroundColor=System.Drawing.Color.FromArgb(32,32,34)};BrowserHost.Children.Add(browser);
-        var environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
+        var environment=await SharedWebEnvironment.GetAsync(Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
         await browser.EnsureCoreWebView2Async(environment);
         browser.CoreWebView2.Settings.AreHostObjectsAllowed=false;browser.CoreWebView2.Settings.IsWebMessageEnabled=false;
         browser.CoreWebView2.SourceChanged+=(_,_)=>Address.Text=browser.Source?.ToString()??"";

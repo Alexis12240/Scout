@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1527 (`es-MX` / `en-US`)  
-- `Scout.App`: 1080 claves
+**Total de claves sincronizadas:** 1547 (`es-MX` / `en-US`)  
+- `Scout.App`: 1100 claves
 - `Scout.Core`: 322 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -1582,4 +1582,24 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `StatusTile.BlockedCount` | `Scout.App` | `StatusTileBlockedCount` | {0:N0} bloqueados | {0:N0} blocked |
 | `StatusTile.InaccessibleCount` | `Scout.App` | `StatusTileInaccessibleCount` | {0:N0} omitidos / sin acceso | {0:N0} skipped / inaccessible |
 | `Diagnostics.EventsHeading` | `Scout.App` | `DiagnosticsEventsHeading` | <br>Eventos de diagnóstico: | <br>Diagnostic events: |
+| `Preview.PillSemantic` | `Scout.App` | `PillReasonSemantic` | Por significado | By meaning |
+| `Preview.PillText` | `Scout.App` | `PillReasonExactText` | Texto coincidente | Text match |
+| `Preview.PillName` | `Scout.App` | `PillReasonName` | Por nombre | Filename match |
+| `Preview.PillCodeLine` | `Scout.App` | `PillReasonCodeLine` | Código · línea {0} | Code · line {0} |
+| `Preview.PillCode` | `Scout.App` | `PillReasonCode` | Código | Code |
+| `Preview.PillPdfPage` | `Scout.App` | `PillReasonPdfPage` | PDF · pág. {0} | PDF · p. {0} |
+| `Preview.PillImageOcr` | `Scout.App` | `PillReasonImageOcr` | Texto en imagen | Text in image |
+| `Preview.PillImageVisual` | `Scout.App` | `PillReasonImageVisual` | Imagen visual | Visual image |
+| `Preview.PillAudioMoment` | `Scout.App` | `PillReasonAudioMoment` | Audio en {0} | Audio at {0} |
+| `Preview.PillVideoMoment` | `Scout.App` | `PillReasonVideoMoment` | Video en {0} | Video at {0} |
+| `Preview.PillVideoFrame` | `Scout.App` | `PillReasonVideoFrame` | Fotograma · {0} | Frame · {0} |
+| `Preview.ThumbnailMatchedPage` | `Scout.App` | `ThumbnailMatchedPage` | Vista previa · pág. {0} | Preview · page {0} |
+| `Preview.ThumbnailVideoFrame` | `Scout.App` | `ThumbnailVideoFrame` | Fotograma · {0} | Frame · {0} |
+| `Preview.EnterButton` | `Scout.App` | `PreviewEnterButton` | Vista previa · ↵ | Preview · ↵ |
+| `Preview.OpenDefaultAppHint` | `Scout.App` | `OpenWithDefaultApp` | Abrir en aplicación predeterminada | Open in default app |
+| `Preview.JumpToMatch` | `Scout.App` | `PreviewJumpToMatch` | Ir a coincidencia | Jump to match |
+| `Preview.MatchCount` | `Scout.App` | `PreviewMatchCount` | {0} coincidencias | {0} matches |
+| `Preview.CodeLine` | `Scout.App` | `PreviewCodeLine` | Línea {0} | Line {0} |
+| `Preview.MatchedMoments` | `Scout.App` | `PreviewMatchedMoments` | Momentos coincidentes: | Matched moments: |
+| `Preview.EmptyDocument` | `Scout.App` | `PreviewEmptyDocument` | El documento no contiene texto legible. | The document contains no readable text. |
 <!-- END_TRANSLATION_INDEX -->

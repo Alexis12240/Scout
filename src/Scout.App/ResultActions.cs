@@ -69,8 +69,8 @@ public partial class MainWindow
         return UiStrings.ActionOpen;
     }
 
-    /// <summary>Enter opens PDF and local HTML documents in Scout's own preview, not in another app.</summary>
-    static bool OpensInPreview(Hit hit)=>hit.Kind==HitKinds.File&&(Path.GetExtension(hit.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)||LocalHtmlDocument.Supports(hit.Path));
+    /// <summary>Enter opens previewable files in Scout's own preview, not in another app.</summary>
+    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
 
     /// <summary>An app is revealed at the program its shortcut starts, not at the Start menu shortcut.</summary>
     static string RevealTarget(ResultItem result)
