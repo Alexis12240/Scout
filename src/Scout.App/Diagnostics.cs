@@ -154,7 +154,7 @@ public partial class MainWindow
         });
         string gpu=UiText.Get(UiStrings.GraphicsCardsReading),local=UiText.Get(UiStrings.LocalIndexReading),stored=UiText.Get(UiStrings.SemanticIndexReading);bool gpuRead=false,closed=false;
         long fileNames=-1,fileReady=0,filePending=0;int? semanticCurrent=null,semanticDocuments=null;
-        string tree=UiText.Get(UiStrings.ProcessTreeNoSample),treeMemory=UiText.Get(UiStrings.PendingSample);int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;
+        string tree=UiText.Get(UiStrings.ProcessTreeNoSample),treeMemory=UiText.Get(UiStrings.PendingSample);int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;HealthFacts? health=null;
         async Task ReadGpu()
         {
             try{var value=await Task.Run(ProcessDiagnostics.Gpus);if(!closed)gpu=value;}
@@ -190,6 +190,7 @@ public partial class MainWindow
                 }
                 else{tree=UiText.Get(UiStrings.WorkerUnloadedNoActive);treeMemory=UiText.Get(UiStrings.NoActiveProcess);}
                 treePid=pid;sampleTime=DateTime.UtcNow;
+                health=await GatherHealthAsync(Math.Max(0,fileNames),filePending);
             }
             catch(Exception ex){stored=UiText.Get(UiStrings.CouldNotReadPersisted)+ex.Message;}
             finally{sampling=false;}
@@ -197,10 +198,18 @@ public partial class MainWindow
         string Report()=>UiText.Get(UiStrings.DiagnosticsOriginalNotice)+"\n"+UiText.Get(UiStrings.ResourceManager)+Scout.Core.ResourceGovernor.Process.Policy.Reason+UiText.Get(UiStrings.Batches)+Scout.Core.ResourceGovernor.Process.Policy.BatchSize+UiText.Get(UiStrings.InferencePolicyLine,Scout.Core.ResourceGovernor.Process.InferencePolicy.Reason,Scout.Core.SemanticResourceBudget.TextBatchSize(Scout.Core.ResourceGovernor.Process.InferencePolicy),Scout.Core.GpuContention.Process.ExternalLoad?.ToString("F0") is string gpuLoad?gpuLoad+" %":"—")+UiText.Get(UiStrings.BackgroundAdmission)+Scout.Core.ResourceGovernor.Process.Policy.BackgroundParallelism+UiText.Get(UiStrings.OwnReadWriteBudgets)+Scout.Core.ResourceGovernor.Process.Policy.ReadBytesPerSecond/1048576+"/"+Scout.Core.ResourceGovernor.Process.Policy.WriteBytesPerSecond/1048576+UiText.Get(UiStrings.MiBPerSecondNotQuotas)+BackendAdmissionReport()+"\n"+CoordinatorReport()+"\n"+BuildIdentity.Report+"\n"+RecentFailuresReport()+"\n"+RenderRecovery.Status+"\n"+StartupReport()+"\n"+QueryRetrievalReport()+"\n"+SearchObservabilityReport()+"\n"+local+"\n"+stored+UiText.Get(UiStrings.LocalIndexEntries)+indexCount+UiText.Get(UiStrings.FileStatus)+indexPhase+UiText.Get(UiStrings.LastSearchUntilList)+UiText.Get(searchTiming.Scope)+UiText.Get(UiStrings.FirstResults)+SearchDuration(searchTiming.FirstMs)+UiText.Get(UiStrings.FirstLocalFile)+SearchDuration(searchTiming.LocalFirstMs)+UiText.Get(UiStrings.Complete)+SearchDuration(searchTiming.CompleteMs)+"\n"+ShortcutReport()+UiText.Get(UiStrings.DetectedApplications)+apps.Count+UiText.Get(UiStrings.LastApplicationScan)+lastAppScan.ToLocalTime().ToString("T")+UiText.Get(UiStrings.ApplicationError)+appDiscoveryError+"\nUI: "+results.Publications+UiText.Get(UiStrings.Publications)+results.Changes+UiText.Get(UiStrings.Changed)+previewCardBuilds+UiText.Get(UiStrings.CardsBuilt)+backdropApplications+UiText.Get(UiStrings.BackdropApplications)+UiText.Get(UiStrings.Glass)+backdropStatus+UiText.Get(UiStrings.WindowsIdentity)+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.UpdatingSample))+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:UiText.Get(UiStrings.UpdatingProcessSample));
         Add(UiStrings.CopyDiagnostics,()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+        // Download progress updates the card directly; a finished download asks for one fresh sample.
+        void HealthChanged()
+        {
+            if(closed||health?.SpeechRecommended is not {} model)return;
+            if(modelDownloads.TryGetValue(model.Id,out var download))health=health with{SpeechDownloadDone=download.Done};
+            else{health=health with{SpeechDownloadDone=null};sampleTime=DateTime.MinValue;}
+            RenderHealth(panel,health,HealthChanged);
+        }
         void Refresh()
         {
             retryMaintenance.IsEnabled=backgroundMaintenance.Snapshot.Faulted>0&&!catalogConfigurationChanging&&!exiting;
-            Sample();if(panel.TechnicalDetails.IsExpanded){var report=Report();
+            Sample();if(health is not null)RenderHealth(panel,health,HealthChanged);if(panel.TechnicalDetails.IsExpanded){var report=Report();
             if(detail.Text!=report){var selection=detail.SelectionStart;var length=detail.SelectionLength;var scroll=detail.VerticalOffset;detail.Text=report;detail.Select(Math.Min(selection,detail.Text.Length),Math.Min(length,Math.Max(0,detail.Text.Length-selection)));detail.ScrollToVerticalOffset(scroll);}}
             var activities=new System.Collections.Generic.List<string>();
             if(indexingBusy)activities.Add(UiText.Get(UiStrings.CheckingFilesContent));else if(applyingFileChanges)activities.Add(UiText.Get(UiStrings.ApplyingFileChanges));

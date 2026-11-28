@@ -100,6 +100,7 @@ public partial class MainWindow : Window
             var viewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
             if(!startedHidden)RestoreWindow();_ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);ModeChoice.SelectedIndex=0;UpdateRoots();UpdateLauncherLayout();QueryBox.Focus();
             if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
+            StartUiStallMonitor();
             if(!ManualInitialization)await StartInitializationOnce();
         };
         Activated+=(_,_)=>QueueBackdropRefresh();
