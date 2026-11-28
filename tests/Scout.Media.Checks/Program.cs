@@ -57,6 +57,8 @@ Check(!OcrLanguageChoice.Settled(spanishAsEnglish, "en-US") && OcrLanguageChoice
     "a recognizer reading its own language settles the page; one reading another language asks for the others");
 Check(OcrLanguageChoice.Settled("SCOUT 123", "en-US") && OcrLanguageChoice.Best([("en-US", "SCOUT 123"), ("es-MX", "SCOUT 123")]) == 0,
     "too few words to tell languages apart keep the preferred recognizer");
+Check(MediaFormats.IsImage("IMG_4516.HEIC") && MediaFormats.IsImage("viaje.heif") && MediaFormats.IsImage("descarga.webp"),
+    "phone and web photo formats (HEIC, HEIF, WebP) are images to analyse");
 var options = new MediaOptions();
 Check(options.Version("image.png") == 0 && !options.AllowExternalProcesses, "capabilities default opt-in");
 options.OcrEnabled = true;

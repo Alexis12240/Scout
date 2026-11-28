@@ -71,7 +71,9 @@ public sealed class MediaOptions
 
 public static class MediaFormats
 {
-    static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif" };
+    // HEIC/HEIF is what phones save (127 of the 131 photos of the owner's trip folder were
+    // .HEIC and were never analysed); WebP is common in downloads.
+    static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif", ".heic", ".heif", ".webp" };
     static readonly HashSet<string> AudioVideo = new(StringComparer.OrdinalIgnoreCase) { ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv" };
     public static bool IsImage(string path) => Images.Contains(System.IO.Path.GetExtension(path));
     public static bool IsAudioVideo(string path) => AudioVideo.Contains(System.IO.Path.GetExtension(path));
