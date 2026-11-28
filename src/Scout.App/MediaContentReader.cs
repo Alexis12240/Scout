@@ -136,6 +136,17 @@ public sealed class MediaContentReader
             }
             else
             {
+                // HEIC/HEIF: FFmpeg in software, not the Windows HEVC hardware path that
+                // crashed the image worker in the AMD driver (OCR reads the same photos).
+                string? heifPng = null;
+                if (HeifImage.IsHeif(path) && options.Ffmpeg.IsConfigured)
+                {
+                    heifPng = Path.Combine(Path.GetTempPath(), "Scout-ocr-heif-" + Guid.NewGuid().ToString("N") + ".png");
+                    await HeifImage.ToPngAsync(options.Ffmpeg, path, heifPng, (int)Math.Min(OcrEngine.MaxImageDimension, 4096), ct);
+                    file = await StorageFile.GetFileFromPathAsync(heifPng).AsTask(ct);
+                }
+                try
+                {
                 using var stream = await file.OpenAsync(FileAccessMode.Read).AsTask(ct);
                 var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(ct);
                 total = checked((int)decoder.FrameCount);
@@ -144,6 +155,8 @@ public sealed class MediaContentReader
                 truncated = await AppendOcrAsync(engines, languages, bitmap, null, output, evidence, ct);
                 units.Add(new("image_ocr", 0, output.Length)); processed = 1;
                 truncated |= output.Length >= ContentReader.MaxTextChars;
+                }
+                finally { if (heifPng is not null) try { File.Delete(heifPng); } catch (IOException) { } }
             }
             source.Refresh();
             if (!source.Exists || source.Length != size || source.LastWriteTimeUtc != stamp) return Empty(path, "source_changed");
