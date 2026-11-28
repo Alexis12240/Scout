@@ -101,6 +101,27 @@ try
     var spoken=transcripts.Search("control",path=>path==doc.Path?doc:null,CancellationToken.None);
     Check(spoken.Count==1&&spoken[0].Media?.StartSeconds==90,"FTS speech result retains its absolute interval");
     Check(transcripts.Search("control",_=>doc with{RevisionEpoch=doc.RevisionEpoch+1},CancellationToken.None).Count==0,"stale speech cannot enter search");
+    // A semantic audio or frame hit used to show only "Audio · 25.0–55.0 s · cobertura
+    // partial": nothing of what was said. It now carries the spoken segment of that moment.
+    {
+        string captionRoot=Path.Combine(root,"captions"),clips=Path.Combine(captionRoot,"clips");Directory.CreateDirectory(clips);
+        string clip=Path.Combine(clips,"clip.mp4");File.WriteAllBytes(clip,new byte[64]);
+        var captionStore=new IndexStore(Path.Combine(captionRoot,"index.sqlite"));captionStore.ConfigureAccess([clips]);
+        await captionStore.IndexMetadataAsync([clips],null,CancellationToken.None);
+        var clipDoc=captionStore.MediaDocuments().Single(d=>d.Path==clip);
+        var spokenWindows=new TranscriptStore(Path.Combine(captionRoot,"transcripts.sqlite"));
+        spokenWindows.Put(clipDoc,"speech-test",25,55,new("[Música]\nhay que revisar el presupuesto\nnos vemos el lunes\n",
+            [new("asr",0,8,StartSeconds:25,EndSeconds:31),new("asr",9,30,StartSeconds:31.4,EndSeconds:36.2),new("asr",40,18,StartSeconds:40,EndSeconds:44)]),()=>true);
+        SemanticHit Timed(string channel,double start,double? end)=>new(new Hit("clip.mp4",clip,"clips","Audio · cobertura partial",HitKinds.File){Media=new(channel,0,0,StartSeconds:start,EndSeconds:end)},.5f);
+        var captioned=captionStore.AttachMediaCaptions([Timed("audio_native",25,37),Timed("video_frame",42,42),Timed("audio_native",46,50)]);
+        Check(captioned[0].Hit.Preview=="hay que revisar el presupuesto"&&captioned[0].Hit.Media is {Channel:"audio_native",StartSeconds:31.4,EndSeconds:36.2},
+            "a semantic audio hit carries the spoken segment of its window and that segment's own moment, never a sound tag");
+        Check(captioned[1].Hit.Preview=="nos vemos el lunes"&&captioned[1].Hit.Media?.StartSeconds==40,"a video frame hit carries what was being said at that instant");
+        Check(captioned[2].Hit.Preview=="Audio · cobertura partial","a moment without speech keeps its window label");
+        Check(MediaChannels.Clock(42.9)=="0:42"&&MediaChannels.Clock(725)=="12:05"&&MediaChannels.Clock(3729)=="1:02:09","media positions read as a player shows them");
+        File.WriteAllBytes(clip,new byte[96]);await captionStore.UpdatePathsAsync([clip],[clips]);
+        Check(captionStore.AttachMediaCaptions([Timed("audio_native",25,37)])[0].Hit.Preview=="Audio · cobertura partial","a changed file never shows the old revision's caption");
+    }
     var phrases=Enumerable.Range(0,100).Select(i=>new Hit("Document "+i,"C:/docs/"+i+".txt","","[red car]","Archivo"){PhraseMatch=true}).ToArray();
     var image=new Hit("photo.png","C:/photos/photo.png","","Contenido visual","Archivo"){Media=new("image_visual",0,0)};
     Check(HybridSearch.Fuse("red car",phrases,[],[new(image,.7f)]).Any(h=>h.Hit.Path==image.Path),"100 phrase matches no longer erase the independent media head");

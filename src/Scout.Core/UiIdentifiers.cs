@@ -150,6 +150,12 @@ public static class IndexPhases
 /// <summary>Media evidence channels (<see cref="MediaEvidence.Channel"/>) and their display label.</summary>
 public static class MediaChannels
 {
+    /// <summary>A media position as a player shows it: 0:42, 12:05 or 1:02:09.</summary>
+    public static string Clock(double seconds)
+    {
+        var time=TimeSpan.FromSeconds(Math.Max(0,Math.Floor(seconds)));
+        return time.TotalHours>=1?$"{(int)time.TotalHours}:{time.Minutes:D2}:{time.Seconds:D2}":$"{time.Minutes}:{time.Seconds:D2}";
+    }
     public static string Label(string channel,int? page,double? start,double? end,string? language)
     {
         var name=channel switch{"image_visual"=>UiStrings.MediaVisualContent,"pdf_visual"=>UiStrings.MediaVisualPage,"pdf_text"=>UiStrings.MediaPdfText,"pdf_ocr"=>UiStrings.MediaPageOcrText,"audio_native"=>UiStrings.MediaAudio,"video_frame"=>UiStrings.MediaVideoFrame,_=>UiStrings.MediaGeneric};

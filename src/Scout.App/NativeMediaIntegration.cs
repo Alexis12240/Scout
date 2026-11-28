@@ -208,6 +208,6 @@ public partial class MainWindow
         var tools=FindMediaTools();if(tools is null)return [];
         // Route repair is independently supervised; an interactive lookup never hashes originals.
         var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);string profile=NativeMediaProfile(textProfile,options,tools);
-        return sidecar.Search(vector,profile,root,d=>queryPlan?.Matches(d.Path,d.Stamp,d.Bytes)!=false&&InSemanticScope(d.Path,scope)&&store.IsMediaCurrent(new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch)),token,audioOnly,textQuery,resultLimit);
+        return store.AttachMediaCaptions(sidecar.Search(vector,profile,root,d=>queryPlan?.Matches(d.Path,d.Stamp,d.Bytes)!=false&&InSemanticScope(d.Path,scope)&&store.IsMediaCurrent(new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch)),token,audioOnly,textQuery,resultLimit));
     }
 }

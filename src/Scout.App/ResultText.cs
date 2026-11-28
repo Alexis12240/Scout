@@ -8,9 +8,11 @@ namespace Scout;
 internal static class ResultText
 {
     static string MediaSeparator=>ScoutLocalization.Text(UiStrings.MediaCoverage,"es-MX");
-    /// <summary>Subtitle of a hit with media evidence: its localized label, or the preview when it has none.</summary>
+    /// <summary>Subtitle of a hit with media evidence: its localized label; a spoken caption
+    /// with the moment it was said; or the preview when it has neither.</summary>
     internal static string MediaSubtitle(Hit hit)=>hit.Media is {} media&&hit.Preview.Contains(MediaSeparator,StringComparison.Ordinal)
-        ?MediaChannels.Label(media.Channel,media.Page,media.StartSeconds,media.EndSeconds,UiText.Language):hit.Preview;
+        ?MediaChannels.Label(media.Channel,media.Page,media.StartSeconds,media.EndSeconds,UiText.Language)
+        :hit.Media is {StartSeconds:double start}&&MediaFormats.IsAudioVideo(hit.Path)?MediaChannels.Clock(start)+" · «"+hit.Preview.Trim()+"»":hit.Preview;
     /// <summary>Preview text of a hit in the interface language.</summary>
     internal static string Preview(Hit hit)
     {
