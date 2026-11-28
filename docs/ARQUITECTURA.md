@@ -1,6 +1,6 @@
 # Arquitectura interna de Scout
 
-Este documento describe la arquitectura real implementada en Scout (`origin/main` `245ae7b` / `0.13.35` y extensiones en `claude/scout-performance-architecture-53d00b` `a54aa93`) frente a la especificación objetivo de [Scout_plan.pdf](especificacion/Scout_plan.pdf).
+Este documento describe la arquitectura real implementada en Scout (`0.13.40-alpha.20261128`, commit `ddf8cd9`) frente a la especificación objetivo de [Scout_plan.pdf](especificacion/Scout_plan.pdf).
 
 ---
 
@@ -40,12 +40,12 @@ flowchart TB
 
 | Proceso / Binario | Nivel de privilegio | Responsabilidad exacta |
 |---|---|---|
-| `Scout.exe` (`Scout.App`) | Usuario normal (`RID 8192`) | Ventana WPF (`WindowFrame` Win32 + `WindowMaterial` cacheado), bandeja, vistas (`PreviewView`, `HtmlPreview`, `StorageView`, `StatusView` + `StatusHealth`, `PreferencesWindow`, `ModelsSettings`, `UpdaterWindow`), iconografía externa `UiIcons` (`Lucide`/`Tabler`/`Menu`), monitor de freezes `UiResponsiveness`, lector USN estándar (`UnprivilegedNtfsJournal`) y adaptadores hacia `Scout.Core`. |
+| `Scout.exe` (`Scout.App`) | Usuario normal (`RID 8192`) | Ventana WPF (`WindowFrame` Win32 + `WindowMaterial` cacheado), bandeja, vistas (`PreviewView` con Word/PPTX/XLSX/código/PDF/multimedia, `HtmlPreview`, `StorageView`, `StatusView` + `StatusHealth`, `PreferencesWindow`, `ModelsSettings`, `UpdaterWindow`), iconografía externa `UiIcons` (`Lucide`/`Tabler`/`Menu`), monitor de freezes `UiResponsiveness`, lector USN estándar (`UnprivilegedNtfsJournal`), `scout_identity.dll` (identidad + kernel SIMD `#![no_std]`) y adaptadores hacia `Scout.Core`. |
 | `Scout.KeyBridge.exe` + `launcher.rs` | Elevado interactivo (`RID 12288`, sin `Scout.Core`, sin red) | Captura física de tecla `Win` sola / `Win+E`, reserva canal `F13-F24` y otorga permiso real de primer plano a `Scout.App`. |
 | `Scout.Ntfs.Service.exe` + `scout_identity.dll` | Servicio Windows (`SYSTEM`, **opt-in** avanzado) | Lectura avanzada de MFT (`FSCTL_ENUM_USN_DATA`), diario USN (`FSCTL_READ_USN_JOURNAL`) e identidad física por handle bajo impersonación del usuario llamador. |
 | `--native-embedding-worker` | Usuario normal (subproceso) | Aísla `llama.cpp` (carga GGUF + proyector multimodal + Vulkan/CPU) para que un fallo nativo no tire la interfaz. |
 | `--pdf-text-worker`, `--media-visual-worker`, `--media-ocr-worker`, `whisper-cli.exe` | Usuario normal (subprocesos) | Aíslan Poppler, FFmpeg, OCR de Windows y `whisper.cpp` (Vulkan/CPU + Silero VAD) evitando conflictos D3D con WPF (p. ej. `atidxx64.dll`). |
-| `Scout.Setup.exe` | Usuario normal (eleva UAC solo en `--prepare-keyboard` o `--install-ntfs` opt-in) | Motor transaccional `Scout.Setup.Core`: instala, actualiza (`--update`), repara y desinstala validando manifiestos SHA-256 sin solicitar UAC NTFS al instalar/arrancar. |
+| `Scout.Setup.exe` | Usuario normal (eleva UAC en `--prepare-keyboard` o `--install-ntfs` opt-in) | Motor transaccional `Scout.Setup.Core`: instala, actualiza (`--update`), repara y desinstala validando manifiestos SHA-256 sin solicitar UAC NTFS al instalar/arrancar. |
 
 ---
 
@@ -78,6 +78,8 @@ flowchart TD
 
 ### Contratos clave de coordinación
 - **Carriles prioritarios (`BackendOrchestrator`):** `Query` y `Metadata` nunca quedan bloqueados detrás de barridos de descubrimiento o extracción. La inferencia GPU de texto no espera innecesariamente al slot de CPU/disco (`e2707f6`) y continúa mientras el usuario teclea salvo contención real de GPU (`6a21741`).
+- **Rampa dinámica en reposo (`ResourceGovernor`, `94086b1`):** en reposo sostenido (`SustainedIdleRampDuration = 30 s`) escala de forma progresiva la lectura/escritura (`IdleReadBytesPerSecond = 96 MiB/s` → `SustainedIdleReadBytesPerSecond = 256 MiB/s`, `IdleWriteBytesPerSecond = 24 MiB/s` → `64 MiB/s`), el tamaño de lote (`BatchSize 8 → 16`) y el paralelismo (`MinIdleParallelism 2 → MaxIdleParallelism 4`), modulados por margen de CPU (`CpuHeadroomSoftThreshold = 0.35`). `NotifyInput()` cae de inmediato a `ActiveYieldingPolicy` reiniciando el crédito de ráfaga previo.
+- **Scoring SIMD nativo y paralelo (`94086b1`):** `NativeIdentity` expone `scout_score_block_f32` (`native/scout_identity/src/scoring.rs`, `#![no_std]`, despacho `CPUID`/`OSXSAVE` entre `AVX2+FMA`, `AVX2` y `SSE2`) con fallback a `Vector<float>`. `SemanticStore.SearchCore` ejecuta `Parallel.For` lock-free por bloque cuando `totalVectors > 8192` (`BlockRows * 2`).
 - **Salud supervisada (`CoordinatorHealthSupervisor`):** distingue `Defer` (conflicto de revisión/epoch o cancelación) de `Failed` (error real de SQLite, I/O o contrato inválido de vectores). Supervisa búsqueda (nombres/léxico/semántica), inferencia, persistencia de catálogo y **7 fronteras derivadas** (`checkpoint` textual, publicación vectorial, caché multimedia, imagen, página PDF, intervalo temporal y transcripción).
 - **Resiliencia automática (`AutomaticWorkPolicy`):**
   - Mínimo 10 s entre inicios automáticos; cola sin candidatos hace backoff `30 → 60 → 120 → 240 → 300 s`.
@@ -91,17 +93,17 @@ flowchart TD
 | Coordinador | Propiedad exacta | Conexión productiva |
 |---|---|---|
 | **`SearchCoordinator`** | Generaciones de consulta, cancelación cooperativa con drenaje físico de lectores, canales `Names`/`Lexical`/`Semantic`, refresco sin re-inferencia (`RefreshDocumentsAsync` + `SavedSemanticQuery`). | `MainWindow` → `SearchDocumentSources` |
-| **`CatalogCoordinator`** | Mailboxes de metadatos/descubrimiento, generaciones de acceso, `ConfigureAccessAsync` (retira y drena antes de cambiar raíces/exclusiones), `CatalogRefreshPolicy`, `NtfsChangePump`, `ScopedMftDiscovery`. | `CatalogIntegration` + `FileChangeJournal` |
-| **`ExtractionCoordinator` + `PdfTextCoordinator`** | Extracción gobernada paralela de cuerpos (`ContentReader`), cola acotada de 16 solicitudes para texto PDF, cursor durable de 128 candidatos y prioridad a archivos nuevos/cambiados. | `IndexStore.Extraction` + `PdfIndexing` + `ContentExtractionMaintenance` |
-| **`InferenceCoordinator` + `InferenceSessionOwner`** | Runtime de sesión de modelo, cola acotada por requests/bytes, validación de perfil y vectores `256D`, creación/reemplazo/retiro serializado y política idle (60 s sin actividad, 30 s pausado). | `SemanticEngineSession` + `NativeWorkerBackend` |
+| **`CatalogCoordinator`** | Mailboxes de metadatos/descubrimiento, generaciones de acceso, `ConfigureAccessAsync` (retira y drena antes de cambiar raíces/exclusiones), `CatalogRefreshPolicy`, `NtfsChangePump`, `ScopedMftDiscovery`, `MftDiscovery` (con fallback a Win32 ante `NotSupportedException` de `UnprivilegedNtfsJournal`, `2e2c837`). | `CatalogIntegration` + `FileChangeJournal` |
+| **`ExtractionCoordinator` + `PdfTextCoordinator`** | Extracción gobernada paralela de cuerpos (`ContentReader` + `RichDocumentStructure`), cola acotada de 16 solicitudes para texto PDF, cursor durable de 128 candidatos, prioridad a archivos nuevos/cambiados y caché `blockedExtractionSkips` en `ContinueExtractionAsync`. | `IndexStore.Extraction` + `PdfIndexing` + `ContentExtractionMaintenance` |
+| **`InferenceCoordinator` + `InferenceSessionOwner`** | Runtime de sesión de modelo, cola acotada por requests/bytes, validación de perfil y vectores `256D` (incluyendo GGUF seleccionables/locales validados con `GgufInspector`, `23cd574`), creación/reemplazo/retiro serializado y política idle (60 s sin actividad, 30 s pausado). | `SemanticEngineSession` + `NativeWorkerBackend` |
 | **`PersistenceCoordinator`** | Commits CAS de extracción y fronteras idempotentes con `PreparedSourceProof` calculado fuera del lock de SQLite. | `IndexStore` + stores derivados |
-| **`MaintenanceCoordinator` + `WorkRecoveryCoordinator` + `MediaRelocationMaintenance`** | Reconciliación de snapshots de diario con watermark durable, recuperación de integridad tras gaps USN, reconciliación de jobs/recibos (`SemanticJobStore.ReconcilePublished`), revisión histórica `LegacyDerivedReview` y reubicación verificada por SHA-256. | `BackgroundMaintenanceSupervisor` + `DurableWorkGraph` |
+| **`MaintenanceCoordinator` + `WorkRecoveryCoordinator` + `MediaRelocationMaintenance`** | Reconciliación de snapshots de diario con watermark durable, recuperación de integridad tras gaps USN, reconciliación de jobs/recibos (`SemanticJobStore.ReconcilePublished`), poda acotada por cursor (`MultimodalStore.PruneAbsentPaths` vía `MediaWorkPlanner.RetireAbsentPathsAsync`), revisión histórica `LegacyDerivedReview` y reubicación verificada por SHA-256. | `BackgroundMaintenanceSupervisor` + `DurableWorkGraph` |
 
 ### Despacho compartido (`CrossDomainDispatcher` + `WorkPassCoordinator` + `DurableWorkGraph`)
 - **`CrossDomainDispatcher` (`DomainWorkTurn`):** arbitra turnos entre *Text*, *Media*, *Extraction*, *Catalog Discovery* y *Maintenance* con aging de 5 s y exclusión por fuente, sin duplicar leases.
-- **`EmbeddingCoalescer` y ventana `K = 4..8` (`WorkPassCoordinator`):** agrupa peticiones continuas de unidades textuales concurrentes en lotes mixtos (<= `16` entradas) dentro de un único turno de inferencia sin partir solicitudes y conservando checkpoints/leases independientes por documento.
+- **`EmbeddingCoalescer` y ventana `K = 4..8` (`WorkPassCoordinator`):** agrupa peticiones continuas de unidades textuales concurrentes en lotes mixtos (<= `16` entradas y tope `MaxBatchBytes` sobre bytes UTF-16 respetando `SemanticResourceBudget.DefaultBatchBytes`, despachando una solicitud individual si ya llena el límite, `2e2c837`) dentro de un único turno de inferencia sin partir solicitudes y conservando checkpoints/leases independientes por documento.
 - **`WorkPassCoordinator`:** posee el bucle único de selección sobre `DurableWorkDispatcher` (`ReadyWork` / `NextForDispatch`) sirviendo unidades consecutivas desde una ventana ordenada de candidatos (`38f6b5d`). En pasada automática admite hasta `512` selecciones o `4 min` antes de replanificar y cede por entrada del usuario; en pasada manual drena hasta vaciar o ceder por pausa/consulta.
-- **`DurableWorkGraph` (`work-graph.sqlite`):** nodos (`work_node`), dependencias (`work_edge`), fuentes (`work_source`), outbox/recibos (`work_outbox`) y propietarios (`work_owner` registrados perezosamente solo al hacer `Claim` con `PID + StartTime`, purgando huérfanos en lotes de hasta 128). Las búsquedas de mantenimiento consultan en WAL sin `writer lock` y eliminan en transacciones cortas (`6c08083`).
+- **`DurableWorkGraph` (`work-graph.sqlite`):** nodos (`work_node`), dependencias (`work_edge`), fuentes (`work_source`), outbox/recibos (`work_outbox`) y propietarios (`work_owner` registrados perezosamente solo al hacer `Claim` con `PID + StartTime`, purgando huérfanos en lotes de hasta 128). Las búsquedas de mantenimiento consultan en WAL sin `writer lock` y eliminan en transacciones cortas (`6c08083`). `RearmRecoverableDeadLetters(string buildStamp)` (`2e2c837`) registra `dead-letter-rearm:<buildStamp>` en `work_scheduler_meta` y re-arma una sola vez por compilación los `dead_letter` recuperables en `embedding`/`media`/`extract` sin tocar fallos de I/O o acceso.
 
 ---
 
