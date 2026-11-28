@@ -29,13 +29,16 @@ public static class ModelCatalog
 
     public static CatalogModel? Find(string id) => All.FirstOrDefault(m => m.Id == id);
 
-    /// <summary>The model to use for a kind. A named choice wins when it is available; "auto"
-    /// (or an unavailable choice) takes the best available model the hardware runs well, so a
-    /// GPU-only model is skipped without a GPU. Null only when nothing of the kind exists.</summary>
+    /// <summary>The model to use for a kind. A named choice wins when it is available and the
+    /// path running it has the hardware for it; otherwise ("auto", or a choice that is missing
+    /// or GPU-only on a CPU path) the best available model the hardware runs well. A GPU-only
+    /// model never runs on CPU: the turbo read 30 s in ~65 s there, ~2.5 s on the GPU.
+    /// Null only when nothing of the kind exists.</summary>
     public static CatalogModel? Choose(string kind, string? choice, bool gpu, Func<CatalogModel, bool> available)
     {
         var candidates = All.Where(m => m.Kind == kind && available(m)).ToArray();
-        if (choice is not null && choice != Automatic && candidates.FirstOrDefault(m => m.Id == choice) is { } chosen) return chosen;
+        if (choice is not null && choice != Automatic && candidates.FirstOrDefault(m => m.Id == choice) is { } chosen
+            && (gpu || chosen.Hardware != ModelHardware.Gpu)) return chosen;
         return candidates.Where(m => gpu || m.Hardware != ModelHardware.Gpu).OrderByDescending(m => m.Quality).FirstOrDefault()
             ?? candidates.OrderBy(m => m.Quality).FirstOrDefault();
     }
