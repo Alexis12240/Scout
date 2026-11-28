@@ -10,6 +10,7 @@ public sealed record ResourcePolicy(int BackgroundParallelism, int BatchSize, lo
 public sealed class ResourceGovernor
 {
     public const int IdleInferenceBatchSize = 8;
+    public const int SustainedIdleBatchSize = 16;
     public const int StressedDelayMilliseconds = 150;
     public const int YieldingDelayMilliseconds = 40;
     public const long StressedReadBytesPerSecond = 4 * 1024 * 1024;
@@ -18,15 +19,20 @@ public sealed class ResourceGovernor
     public const long YieldingWriteBytesPerSecond = 2 * 1024 * 1024;
     public const long IdleReadBytesPerSecond = 96 * 1024 * 1024;
     public const long IdleWriteBytesPerSecond = 24 * 1024 * 1024;
+    public const long SustainedIdleReadBytesPerSecond = 256 * 1024 * 1024;
+    public const long SustainedIdleWriteBytesPerSecond = 64 * 1024 * 1024;
     public const long DefaultPayloadBudgetBytes = 64L * 1024 * 1024;
     public const long MinPayloadBudgetBytes = 1024L * 1024;
     public const long MaxPayloadBudgetBytes = 512L * 1024 * 1024;
     public const uint HighMemoryLoadPercent = 85;
     public const ulong MinimumAvailableMemoryBytes = 512UL * 1024 * 1024;
     public const double HighCpuLoadThreshold = 0.85;
+    public const double CpuHeadroomSoftThreshold = 0.35;
+    public const double MinCpuHeadroomScale = 0.35;
     public const int MinIdleParallelism = 2;
     public const int MaxIdleParallelism = 4;
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan SustainedIdleRampDuration = TimeSpan.FromSeconds(30);
     public const uint ActiveInputWindowMilliseconds = 2000;
 
     public static ResourceGovernor Process { get; } = new();
@@ -77,9 +83,11 @@ public sealed class ResourceGovernor
         }
     }
 
-    long lastSample, lastInput, readAt, writeAt;
+    readonly long createdAt = Stopwatch.GetTimestamp();
+    long lastSample, lastCpuSample, lastInput, readAt, writeAt;
     ulong previousIdle, previousTotal;
     bool computePressure;
+    bool lastObservedBattery;
     public double? CpuLoad { get; private set; }
 
     public void ObserveComputePressure(bool pressure)
@@ -93,6 +101,10 @@ public sealed class ResourceGovernor
             }
         }
     }
+
+    static readonly ResourcePolicy StressedPolicy = new(1, 1, StressedReadBytesPerSecond, StressedWriteBytesPerSecond, StressedDelayMilliseconds, "Presión de CPU/memoria/GPU observada");
+    static readonly ResourcePolicy ActiveYieldingPolicy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Usuario activo");
+    static readonly ResourcePolicy BatteryYieldingPolicy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Batería/energía desconocida");
 
     ResourcePolicy policy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Sin muestra; conservador");
     ResourcePolicy inferencePolicy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Sin muestra; conservador");
@@ -108,20 +120,89 @@ public sealed class ResourceGovernor
 
     readonly Func<bool> gpuStressed = () => GpuContention.Process.Stressed;
 
-    /// <summary>The two policies for one observation. Pure, so the rule is tested apart
-    /// from the machine it runs on.</summary>
+    /// <summary>The two policies for one observation at sustained idle headroom. Pure, so the
+    /// rule is tested apart from the machine it runs on.</summary>
     public static (ResourcePolicy Work, ResourcePolicy Inference) Decide(bool pressure, bool active, bool battery, bool gpuStressed)
+        => Decide(pressure, active, battery, gpuStressed,
+            TimeSpan.FromMilliseconds(ActiveInputWindowMilliseconds) + SustainedIdleRampDuration,
+            cpuLoad: null);
+
+    /// <summary>The two policies for one observation, dynamically scaling idle parallelism,
+    /// batch size, and I/O throughput smoothly with idle duration and available CPU headroom
+    /// while dropping immediately on foreground input.</summary>
+    public static (ResourcePolicy Work, ResourcePolicy Inference) Decide(
+        bool pressure,
+        bool active,
+        bool battery,
+        bool gpuStressed,
+        TimeSpan idleDuration,
+        double? cpuLoad = null)
     {
-        var stressed = new ResourcePolicy(1, 1, StressedReadBytesPerSecond, StressedWriteBytesPerSecond, StressedDelayMilliseconds, "Presión de CPU/memoria/GPU observada");
-        var yielding = new ResourcePolicy(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, battery ? "Batería/energía desconocida" : "Usuario activo");
-        var free = new ResourcePolicy(IdleParallelism, IdleInferenceBatchSize, IdleReadBytesPerSecond, IdleWriteBytesPerSecond, 0, "Corriente y equipo libre");
-        var work = pressure ? stressed : active || battery ? yielding : free;
-        var inference = pressure ? stressed
-            : gpuStressed ? stressed with { Reason = "GPU ocupada por otro programa" }
-            : battery ? yielding
-            : active ? free with { Reason = "Usuario activo · GPU libre" }
-            : free;
+        if (pressure)
+        {
+            return (StressedPolicy, StressedPolicy);
+        }
+        if (battery)
+        {
+            return (BatteryYieldingPolicy, BatteryYieldingPolicy);
+        }
+
+        double headroom = ComputeCpuHeadroomScale(cpuLoad);
+        if (active)
+        {
+            var activeInference = gpuStressed
+                ? StressedPolicy with { Reason = "GPU ocupada por otro programa" }
+                : ScaleIdlePolicy(smoothRamp: 0.0, headroom, "Usuario activo · GPU libre");
+            return (ActiveYieldingPolicy, activeInference);
+        }
+
+        double idleBeyondActiveSeconds = Math.Max(0.0, idleDuration.TotalSeconds - ActiveInputWindowMilliseconds / 1000.0);
+        double ramp = SustainedIdleRampDuration.TotalSeconds > 0
+            ? Math.Clamp(idleBeyondActiveSeconds / SustainedIdleRampDuration.TotalSeconds, 0.0, 1.0)
+            : 1.0;
+        // Smoothstep (3t^2 - 2t^3) ramps gently right after user input stops and climbs
+        // smoothly to full throughput during sustained idle.
+        double smoothRamp = ramp * ramp * (3.0 - 2.0 * ramp);
+
+        string reason = ramp >= 0.99 ? "Corriente y equipo en reposo" : "Corriente y equipo libre";
+        var work = ScaleIdlePolicy(smoothRamp, headroom, reason);
+        var inference = gpuStressed
+            ? StressedPolicy with { Reason = "GPU ocupada por otro programa" }
+            : work;
         return (work, inference);
+    }
+
+    static double ComputeCpuHeadroomScale(double? cpuLoad)
+    {
+        if (cpuLoad is not { } load || !double.IsFinite(load) || load <= CpuHeadroomSoftThreshold)
+        {
+            return 1.0;
+        }
+        double span = Math.Max(0.01, HighCpuLoadThreshold - CpuHeadroomSoftThreshold);
+        double t = Math.Clamp((load - CpuHeadroomSoftThreshold) / span, 0.0, 1.0);
+        return 1.0 - (1.0 - MinCpuHeadroomScale) * t;
+    }
+
+    static ResourcePolicy ScaleIdlePolicy(double smoothRamp, double headroom, string reason)
+    {
+        int maxParallel = IdleParallelism;
+        int minParallel = Math.Min(MinIdleParallelism, maxParallel);
+        double rawParallel = (minParallel + (maxParallel - minParallel) * smoothRamp) * headroom;
+        int parallelism = Math.Clamp((int)Math.Round(rawParallel, MidpointRounding.AwayFromZero), minParallel, maxParallel);
+
+        double rawBatch = (IdleInferenceBatchSize + (SustainedIdleBatchSize - IdleInferenceBatchSize) * smoothRamp) * headroom;
+        int batchSize = Math.Clamp((int)Math.Round(rawBatch, MidpointRounding.AwayFromZero), 2, SustainedIdleBatchSize);
+
+        const long mib = 1024L * 1024;
+        double rawRead = (IdleReadBytesPerSecond + (SustainedIdleReadBytesPerSecond - IdleReadBytesPerSecond) * smoothRamp) * headroom;
+        long readBps = Math.Clamp((long)Math.Round(rawRead), IdleReadBytesPerSecond / 2, SustainedIdleReadBytesPerSecond);
+        readBps = Math.Max(YieldingReadBytesPerSecond * 2, (readBps / mib) * mib);
+
+        double rawWrite = (IdleWriteBytesPerSecond + (SustainedIdleWriteBytesPerSecond - IdleWriteBytesPerSecond) * smoothRamp) * headroom;
+        long writeBps = Math.Clamp((long)Math.Round(rawWrite), IdleWriteBytesPerSecond / 2, SustainedIdleWriteBytesPerSecond);
+        writeBps = Math.Max(YieldingWriteBytesPerSecond * 2, (writeBps / mib) * mib);
+
+        return new ResourcePolicy(parallelism, batchSize, readBps, writeBps, 0, reason);
     }
 
     /// <summary>Background readers on AC with the machine free: a quarter of the logical
@@ -137,8 +218,23 @@ public sealed class ResourceGovernor
     {
         lock (gate)
         {
-            lastInput = Stopwatch.GetTimestamp();
-            lastSample = 0;
+            long now = Stopwatch.GetTimestamp();
+            lastInput = now;
+            // Immediately yield CPU/disk background work without forcing a noisy sub-second
+            // CPU sample window; GPU inference keeps running unless under stress/battery.
+            if (!computePressure && !lastObservedBattery && policy.DelayMilliseconds < StressedDelayMilliseconds)
+            {
+                policy = ActiveYieldingPolicy;
+            }
+            // Drop any pre-input idle burst credit so I/O pacing yields immediately.
+            if (readAt < now)
+            {
+                readAt = now;
+            }
+            if (writeAt < now)
+            {
+                writeAt = now;
+            }
         }
     }
 
@@ -150,7 +246,10 @@ public sealed class ResourceGovernor
             return;
         }
         lastSample = now;
-        bool active = lastInput != 0 && Stopwatch.GetElapsedTime(lastInput, now) < SampleInterval;
+        double scoutIdleMs = lastInput != 0
+            ? Stopwatch.GetElapsedTime(lastInput, now).TotalMilliseconds
+            : double.MaxValue;
+        double observedIdleMs = scoutIdleMs;
         bool battery = true, pressure = computePressure;
         if (OperatingSystem.IsWindows())
         {
@@ -164,24 +263,37 @@ public sealed class ResourceGovernor
                 availableMemoryBytes = (long)Math.Min(memory.Available, (ulong)long.MaxValue);
                 pressure |= memory.Load >= HighMemoryLoadPercent || memory.Available < MinimumAvailableMemoryBytes;
             }
-            if (GetSystemTimes(out ulong idle, out ulong kernel, out ulong user))
+            if ((lastCpuSample == 0 || Stopwatch.GetElapsedTime(lastCpuSample, now) >= SampleInterval)
+                && GetSystemTimes(out ulong idle, out ulong kernel, out ulong user))
             {
+                lastCpuSample = now;
                 ulong total = kernel + user;
                 if (previousTotal != 0 && total > previousTotal && idle >= previousIdle)
                 {
                     CpuLoad = Math.Clamp(1 - (idle - previousIdle) / (double)(total - previousTotal), 0, 1);
-                    pressure |= CpuLoad > HighCpuLoadThreshold;
                 }
                 previousIdle = idle;
                 previousTotal = total;
             }
+            if (CpuLoad > HighCpuLoadThreshold)
+            {
+                pressure = true;
+            }
             var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
             if (GetLastInputInfo(ref input))
             {
-                active |= unchecked((uint)Environment.TickCount - input.Tick) < ActiveInputWindowMilliseconds;
+                uint systemIdleMs = unchecked((uint)Environment.TickCount - input.Tick);
+                observedIdleMs = Math.Min(observedIdleMs, systemIdleMs);
             }
         }
-        (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed());
+        if (double.IsPositiveInfinity(observedIdleMs) || observedIdleMs == double.MaxValue)
+        {
+            observedIdleMs = Stopwatch.GetElapsedTime(createdAt, now).TotalMilliseconds;
+        }
+        lastObservedBattery = battery;
+        bool active = observedIdleMs < ActiveInputWindowMilliseconds;
+        TimeSpan idleDuration = TimeSpan.FromMilliseconds(Math.Max(0.0, observedIdleMs));
+        (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed(), idleDuration, CpuLoad);
     }
 
     public async Task WaitAsync(CancellationToken token)

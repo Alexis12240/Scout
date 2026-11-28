@@ -409,7 +409,7 @@ public sealed partial class SemanticStore
         public int MinDoc=int.MaxValue;
         public int MaxDoc=-1;
     }
-    const int BlockRows=4096,DetailsBatchSize=250,ScanCancellationCheckMask=63;
+    const int BlockRows=4096,DetailsBatchSize=250,ScanCancellationCheckMask=63,ParallelScoringVectorThreshold=BlockRows*2;
     static bool HasSearchRevision(SqliteCommand command)
     {
         command.CommandText="SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='semantic_search_revision')";
@@ -566,77 +566,141 @@ public sealed partial class SemanticStore
                         }
                         token.ThrowIfCancellationRequested();
 
-                        if (resident.Blocks.Length <= 1 || Environment.ProcessorCount <= 1)
+                        long totalVectors = 0;
+                        foreach (var block in resident.Blocks)
+                        {
+                            totalVectors += block.Count;
+                        }
+
+                        bool useNativeScoring = NativeIdentity.IsScoringAvailable;
+                        if (totalVectors <= ParallelScoringVectorThreshold || resident.Blocks.Length <= 1 || Environment.ProcessorCount <= 1)
                         {
                             int minDoc = int.MaxValue, maxDoc = -1;
-                            foreach (var block in resident.Blocks)
+                            float[]? scoreBuffer = useNativeScoring ? ArrayPool<float>.Shared.Rent(BlockRows) : null;
+                            try
                             {
-                                ScoreBlock(block, query, dimension, docAllowed, mergedHas, mergedScore, mergedOrdinal, token, ref minDoc, ref maxDoc);
+                                foreach (var block in resident.Blocks)
+                                {
+                                    ScoreBlock(block, query, dimension, docAllowed, docCount, mergedHas, mergedScore, mergedOrdinal, scoreBuffer, token, ref minDoc, ref maxDoc);
+                                }
+                            }
+                            finally
+                            {
+                                if (scoreBuffer is not null)
+                                {
+                                    ArrayPool<float>.Shared.Return(scoreBuffer);
+                                }
                             }
                         }
                         else
                         {
-                            var mergeGate = new object();
+                            var blocks = resident.Blocks;
+                            int workerCount = Math.Min(Environment.ProcessorCount, blocks.Length);
+                            var accumulators = new BlockScanAccumulator?[workerCount];
+                            int nextBlock = -1;
                             var parallelOptions = new ParallelOptions
                             {
                                 CancellationToken = token,
-                                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, resident.Blocks.Length)
+                                MaxDegreeOfParallelism = workerCount
                             };
-                            Parallel.ForEach(
-                                resident.Blocks,
-                                parallelOptions,
-                                () =>
+                            try
+                            {
+                                // Zero lock contention during the hot loop: each worker owns its
+                                // thread-local accumulator and steals contiguous blocks atomically.
+                                Parallel.For(0, workerCount, parallelOptions, workerIndex =>
                                 {
-                                    var localHas = ArrayPool<byte>.Shared.Rent(docCount);
-                                    localHas.AsSpan(0, docCount).Clear();
-                                    return new BlockScanAccumulator(
-                                        localHas,
-                                        ArrayPool<float>.Shared.Rent(docCount),
-                                        ArrayPool<int>.Shared.Rent(docCount));
-                                },
-                                (block, _, acc) =>
-                                {
-                                    ScoreBlock(block, query, dimension, docAllowed, acc.HasScore, acc.BestScore, acc.BestOrdinal, token, ref acc.MinDoc, ref acc.MaxDoc);
-                                    return acc;
-                                },
-                                acc =>
-                                {
+                                    int blockIdx = Interlocked.Increment(ref nextBlock);
+                                    if (blockIdx >= blocks.Length)
+                                    {
+                                        return;
+                                    }
+
+                                    byte[]? localHas = null;
+                                    float[]? localScore = null;
+                                    int[]? localOrdinal = null;
+                                    BlockScanAccumulator acc;
                                     try
                                     {
-                                        if (!token.IsCancellationRequested && acc.MaxDoc >= acc.MinDoc)
-                                        {
-                                            lock (mergeGate)
-                                            {
-                                                var localHas = acc.HasScore;
-                                                var localScore = acc.BestScore;
-                                                var localOrdinal = acc.BestOrdinal;
-                                                int end = acc.MaxDoc;
-                                                for (int d = acc.MinDoc; d <= end; d++)
-                                                {
-                                                    if (localHas[d] == 0)
-                                                    {
-                                                        continue;
-                                                    }
+                                        localHas = ArrayPool<byte>.Shared.Rent(docCount);
+                                        localHas.AsSpan(0, docCount).Clear();
+                                        localScore = ArrayPool<float>.Shared.Rent(docCount);
+                                        localOrdinal = ArrayPool<int>.Shared.Rent(docCount);
+                                        acc = new BlockScanAccumulator(localHas, localScore, localOrdinal);
+                                        accumulators[workerIndex] = acc;
+                                    }
+                                    catch
+                                    {
+                                        if (localHas is not null) ArrayPool<byte>.Shared.Return(localHas);
+                                        if (localScore is not null) ArrayPool<float>.Shared.Return(localScore);
+                                        if (localOrdinal is not null) ArrayPool<int>.Shared.Return(localOrdinal);
+                                        throw;
+                                    }
 
-                                                    float score = localScore[d];
-                                                    int ordinal = localOrdinal[d];
-                                                    if (mergedHas[d] == 0 || score > mergedScore[d] || (score == mergedScore[d] && ordinal < mergedOrdinal[d]))
-                                                    {
-                                                        mergedScore[d] = score;
-                                                        mergedOrdinal[d] = ordinal;
-                                                        mergedHas[d] = 1;
-                                                    }
-                                                }
-                                            }
+                                    float[]? localScores = useNativeScoring ? ArrayPool<float>.Shared.Rent(BlockRows) : null;
+                                    try
+                                    {
+                                        do
+                                        {
+                                            ScoreBlock(blocks[blockIdx], query, dimension, docAllowed, docCount,
+                                                acc.HasScore, acc.BestScore, acc.BestOrdinal, localScores, token,
+                                                ref acc.MinDoc, ref acc.MaxDoc);
+                                            blockIdx = Interlocked.Increment(ref nextBlock);
                                         }
+                                        while (blockIdx < blocks.Length);
                                     }
                                     finally
+                                    {
+                                        if (localScores is not null)
+                                        {
+                                            ArrayPool<float>.Shared.Return(localScores);
+                                        }
+                                    }
+                                });
+
+                                token.ThrowIfCancellationRequested();
+                                // Deterministic lock-free post-merge in fixed worker order.
+                                for (int w = 0; w < workerCount; w++)
+                                {
+                                    var acc = accumulators[w];
+                                    if (acc is null || acc.MaxDoc < acc.MinDoc)
+                                    {
+                                        continue;
+                                    }
+                                    var localHas = acc.HasScore;
+                                    var localScore = acc.BestScore;
+                                    var localOrdinal = acc.BestOrdinal;
+                                    int end = acc.MaxDoc;
+                                    for (int d = acc.MinDoc; d <= end; d++)
+                                    {
+                                        if (localHas[d] == 0)
+                                        {
+                                            continue;
+                                        }
+
+                                        float score = localScore[d];
+                                        int ordinal = localOrdinal[d];
+                                        if (mergedHas[d] == 0 || score > mergedScore[d] || (score == mergedScore[d] && ordinal < mergedOrdinal[d]))
+                                        {
+                                            mergedScore[d] = score;
+                                            mergedOrdinal[d] = ordinal;
+                                            mergedHas[d] = 1;
+                                        }
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                for (int w = 0; w < workerCount; w++)
+                                {
+                                    var acc = accumulators[w];
+                                    if (acc is not null)
                                     {
                                         ArrayPool<byte>.Shared.Return(acc.HasScore);
                                         ArrayPool<float>.Shared.Return(acc.BestScore);
                                         ArrayPool<int>.Shared.Return(acc.BestOrdinal);
                                     }
-                                });
+                                }
+                            }
                         }
 
                         heap = ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Rent(docCount);
@@ -748,23 +812,90 @@ public sealed partial class SemanticStore
                 command.Parameters.AddWithValue("$profile", profile);
                 command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
                 using var rows = command.ExecuteReader();
-                while (rows.Read())
+                int expectedBytes = checked(dimension * sizeof(float));
+                if (NativeIdentity.IsScoringAvailable && dimension > 0)
                 {
-                    token.ThrowIfCancellationRequested();
-                    var path = rows.GetString(0);
-                    if (eligiblePaths is not null && !eligiblePaths.Contains(path))
+                    int batchCap = Math.Clamp(65536 / dimension, 1, 256);
+                    var batchVectors = ArrayPool<float>.Shared.Rent(checked(batchCap * dimension));
+                    var batchScores = ArrayPool<float>.Shared.Rent(batchCap);
+                    var batchMeta = ArrayPool<(string Path, int Ordinal)>.Shared.Rent(batchCap);
+                    int batchCount = 0;
+                    void FlushStreamBatch()
                     {
-                        continue;
+                        if (batchCount == 0)
+                        {
+                            return;
+                        }
+                        if (NativeIdentity.TryScoreBlock(batchVectors, query, batchCount, dimension, batchScores))
+                        {
+                            for (int i = 0; i < batchCount; i++)
+                            {
+                                Admit(batchMeta[i].Path, batchMeta[i].Ordinal, batchScores[i]);
+                            }
+                        }
+                        else
+                        {
+                            for (int i = 0; i < batchCount; i++)
+                            {
+                                Admit(batchMeta[i].Path, batchMeta[i].Ordinal, SemanticMath.DotSpan(query, batchVectors.AsSpan(i * dimension, dimension)));
+                            }
+                        }
+                        batchCount = 0;
                     }
-
-                    var bytes = (byte[])rows.GetValue(2);
-                    if (bytes.Length != dimension * sizeof(float))
+                    try
                     {
-                        continue;
-                    }
+                        while (rows.Read())
+                        {
+                            token.ThrowIfCancellationRequested();
+                            var path = rows.GetString(0);
+                            if (eligiblePaths is not null && !eligiblePaths.Contains(path))
+                            {
+                                continue;
+                            }
 
-                    var vectorSpan = MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
-                    Admit(path, rows.GetInt32(1), SemanticMath.DotSpan(query, vectorSpan));
+                            var bytes = (byte[])rows.GetValue(2);
+                            if (bytes.Length != expectedBytes)
+                            {
+                                continue;
+                            }
+
+                            Buffer.BlockCopy(bytes, 0, batchVectors, checked(batchCount * expectedBytes), expectedBytes);
+                            batchMeta[batchCount++] = (path, rows.GetInt32(1));
+                            if (batchCount == batchCap)
+                            {
+                                FlushStreamBatch();
+                            }
+                        }
+                        FlushStreamBatch();
+                    }
+                    finally
+                    {
+                        Array.Clear(batchMeta, 0, batchCap);
+                        ArrayPool<(string Path, int Ordinal)>.Shared.Return(batchMeta);
+                        ArrayPool<float>.Shared.Return(batchScores);
+                        ArrayPool<float>.Shared.Return(batchVectors);
+                    }
+                }
+                else
+                {
+                    while (rows.Read())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var path = rows.GetString(0);
+                        if (eligiblePaths is not null && !eligiblePaths.Contains(path))
+                        {
+                            continue;
+                        }
+
+                        var bytes = (byte[])rows.GetValue(2);
+                        if (bytes.Length != expectedBytes)
+                        {
+                            continue;
+                        }
+
+                        var vectorSpan = MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
+                        Admit(path, rows.GetInt32(1), SemanticMath.DotSpan(query, vectorSpan));
+                    }
                 }
                 scoringMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
                 documentsScored = best.Count;
@@ -842,6 +973,91 @@ public sealed partial class SemanticStore
         float[] query,
         int dimension,
         byte[] docAllowed,
+        int docCount,
+        byte[] hasScore,
+        float[] bestScore,
+        int[] bestOrdinal,
+        float[]? scoreBuffer,
+        CancellationToken token,
+        ref int minDoc,
+        ref int maxDoc)
+    {
+        token.ThrowIfCancellationRequested();
+        int count = block.Count;
+        if (count <= 0)
+        {
+            return;
+        }
+
+        var vectors = block.Vectors;
+        var documents = block.Documents;
+        var ordinals = block.Ordinals;
+
+        if (scoreBuffer is not null)
+        {
+            int maxChunk = scoreBuffer.Length;
+            for (int start = 0; start < count; start += maxChunk)
+            {
+                if (start > 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                }
+                int sliceCount = Math.Min(maxChunk, count - start);
+                var vecSlice = vectors.AsSpan(start * dimension, sliceCount * dimension);
+                var docSlice = documents.AsSpan(start, sliceCount);
+                if (NativeIdentity.TryScoreBlock(vecSlice, query, sliceCount, dimension, docSlice, docAllowed, docCount, scoreBuffer))
+                {
+                    for (int i = 0; i < sliceCount; i++)
+                    {
+                        float score = scoreBuffer[i];
+                        if (!float.IsFinite(score))
+                        {
+                            continue;
+                        }
+                        int row = start + i;
+                        int document = documents[row];
+                        if ((uint)document >= (uint)docCount)
+                        {
+                            continue;
+                        }
+                        int ordinal = ordinals[row];
+                        if (hasScore[document] == 0 || score > bestScore[document] || (score == bestScore[document] && ordinal < bestOrdinal[document]))
+                        {
+                            bestScore[document] = score;
+                            bestOrdinal[document] = ordinal;
+                            hasScore[document] = 1;
+                            if (document < minDoc)
+                            {
+                                minDoc = document;
+                            }
+                            if (document > maxDoc)
+                            {
+                                maxDoc = document;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    ScoreBlockSliceManaged(vectors, documents, ordinals, start, sliceCount, query, dimension, docAllowed, docCount, hasScore, bestScore, bestOrdinal, token, ref minDoc, ref maxDoc);
+                }
+            }
+            return;
+        }
+
+        ScoreBlockSliceManaged(vectors, documents, ordinals, 0, count, query, dimension, docAllowed, docCount, hasScore, bestScore, bestOrdinal, token, ref minDoc, ref maxDoc);
+    }
+
+    static void ScoreBlockSliceManaged(
+        float[] vectors,
+        int[] documents,
+        int[] ordinals,
+        int start,
+        int sliceCount,
+        float[] query,
+        int dimension,
+        byte[] docAllowed,
+        int docCount,
         byte[] hasScore,
         float[] bestScore,
         int[] bestOrdinal,
@@ -849,14 +1065,11 @@ public sealed partial class SemanticStore
         ref int minDoc,
         ref int maxDoc)
     {
-        var vectors = block.Vectors;
-        var documents = block.Documents;
-        var ordinals = block.Ordinals;
-        int count = block.Count;
         ReadOnlySpan<float> querySpan = query;
         bool useSimd = Vector.IsHardwareAccelerated && dimension >= Vector<float>.Count;
-        int vectorOffset = 0;
-        for (int i = 0; i < count; i++, vectorOffset += dimension)
+        int end = start + sliceCount;
+        int vectorOffset = start * dimension;
+        for (int i = start; i < end; i++, vectorOffset += dimension)
         {
             if ((i & ScanCancellationCheckMask) == 0)
             {
@@ -864,7 +1077,7 @@ public sealed partial class SemanticStore
             }
 
             int document = documents[i];
-            if (document < 0 || docAllowed[document] == 0)
+            if ((uint)document >= (uint)docCount || docAllowed[document] == 0)
             {
                 continue;
             }

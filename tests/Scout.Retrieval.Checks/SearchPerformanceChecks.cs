@@ -18,6 +18,8 @@ internal static class SearchPerformanceChecks
         CheckParallelMultiBlockVectorSearchParity(directory, check);
         CheckSemanticTopKHeapParityAndAllocation(directory, check);
         CheckSearchNamesAndFoldersParity(directory, check);
+        CheckRustSimdScoringAndParallelEquivalence(directory, check);
+        CheckResourceGovernorDynamicIdleScaling(check);
     }
 
     static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
@@ -765,5 +767,292 @@ internal static class SearchPerformanceChecks
             && accented.SequenceEqual(accentedExact)
             && plainRootA.All(h => !h.Path.StartsWith(rootB, StringComparison.OrdinalIgnoreCase)),
             "SearchNames diacritic-normalized query produces identical results for accented and unaccented terms");
+    }
+
+    static void CheckRustSimdScoringAndParallelEquivalence(string directory, Action<bool, string> check)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            check(
+                NativeIdentity.IsScoringAvailable && NativeIdentity.ScoringBackendName.StartsWith("Rust", StringComparison.Ordinal),
+                $"NativeIdentity Rust SIMD scoring active ({NativeIdentity.ScoringBackendName}, tier={NativeIdentity.ScoringSimdLevel})");
+        }
+
+        // 1. Direct kernel accuracy & masking equivalence across SIMD widths and tails.
+        var rng = new Random(20261128);
+        float maxDiff = 0f;
+        foreach (int dim in new[] { 1, 3, 4, 7, 8, 15, 16, 31, 32, 33, 63, 64, 255, 256, 257, 768 })
+        {
+            const int count = 35;
+            const int docCount = 10;
+            float[] MakeVec() => SemanticMath.Normalize(Enumerable.Range(0, dim).Select(_ => (float)(rng.NextDouble() * 2 - 1)).ToArray(), dim);
+            var query = MakeVec();
+            var block = new float[count * dim];
+            var docs = new int[count];
+            var allowed = new byte[docCount];
+            for (int d = 0; d < docCount; d++)
+            {
+                allowed[d] = (byte)(d % 3 == 0 ? 0 : 1);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                Array.Copy(MakeVec(), 0, block, i * dim, dim);
+                docs[i] = i switch { 1 => -1, 7 => docCount, 17 => 500, _ => i % docCount };
+            }
+
+            var nativeUnmasked = new float[count];
+            var nativeMasked = new float[count];
+            var managedMasked = new float[count];
+            NativeIdentity.ScoreBlockManaged(block, query, count, dim, docs, allowed, docCount, managedMasked);
+
+            if (NativeIdentity.IsScoringAvailable)
+            {
+                bool ok1 = NativeIdentity.TryScoreBlock(block, query, count, dim, nativeUnmasked);
+                bool ok2 = NativeIdentity.TryScoreBlock(block, query, count, dim, docs, allowed, docCount, nativeMasked);
+                if (!ok1 || !ok2)
+                {
+                    throw new Exception($"NativeIdentity.TryScoreBlock failed at dim={dim}");
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    float scalar = SemanticMath.DotScalar(query, block.AsSpan(i * dim, dim).ToArray());
+                    float diff = MathF.Abs(nativeUnmasked[i] - scalar);
+                    if (diff > maxDiff) maxDiff = diff;
+                    if (diff > 1e-5f)
+                    {
+                        throw new Exception($"Rust SIMD unmasked mismatch at dim={dim} row={i}: actual={nativeUnmasked[i]} scalar={scalar}");
+                    }
+
+                    int doc = docs[i];
+                    bool isAllowed = (uint)doc < (uint)docCount && allowed[doc] != 0;
+                    if (isAllowed)
+                    {
+                        if (BitConverter.SingleToInt32Bits(nativeMasked[i]) != BitConverter.SingleToInt32Bits(nativeUnmasked[i]))
+                        {
+                            throw new Exception($"Rust SIMD masked vs unmasked bit mismatch at dim={dim} row={i}");
+                        }
+                        if (MathF.Abs(nativeMasked[i] - managedMasked[i]) > 1e-5f)
+                        {
+                            throw new Exception($"Rust SIMD vs managed mismatch at dim={dim} row={i}");
+                        }
+                    }
+                    else if (!float.IsNegativeInfinity(nativeMasked[i]) || !float.IsNegativeInfinity(managedMasked[i]))
+                    {
+                        throw new Exception($"Masked row did not produce -Infinity at dim={dim} row={i}");
+                    }
+                }
+            }
+        }
+        check(maxDiff <= 1e-5f, $"NativeIdentity.TryScoreBlock matches scalar & managed SIMD across 16 dimensions (maxDiff={maxDiff:E2})");
+
+        // Verify unmasked managed fallback and zero-count / zero-docCount edge cases.
+        var unmaskedManaged = new float[4];
+        var edgeQuery = new float[] { 1f, 0f, 0f, 0f };
+        var edgeVecs = new float[] { 0.5f, 0f, 0f, 0f, -0.25f, 0f, 0f, 0f };
+        NativeIdentity.ScoreBlockManaged(edgeVecs, edgeQuery, 2, 4, unmaskedManaged);
+        var zeroOut = new float[2];
+        bool zeroCountOk = NativeIdentity.TryScoreBlock(ReadOnlySpan<float>.Empty, ReadOnlySpan<float>.Empty, 0, 4, zeroOut);
+        var zeroDocOut = new float[2];
+        bool zeroDocOk = !NativeIdentity.IsScoringAvailable || NativeIdentity.TryScoreBlock(edgeVecs, edgeQuery, 2, 4, [0, 1], ReadOnlySpan<byte>.Empty, 0, zeroDocOut);
+        check(
+            MathF.Abs(unmaskedManaged[0] - 0.5f) < 1e-6f
+            && MathF.Abs(unmaskedManaged[1] + 0.25f) < 1e-6f
+            && (!NativeIdentity.IsScoringAvailable || (zeroCountOk && zeroDocOk && float.IsNegativeInfinity(zeroDocOut[0]) && float.IsNegativeInfinity(zeroDocOut[1]))),
+            "NativeIdentity handles unmasked managed fallback, zero-count, and empty docAllowed safely");
+
+        // 2. Large 256D multi-block (>8,192 vectors) parallel + Rust SIMD SemanticStore search equivalence.
+        string dbPath = Path.Combine(directory, "perf-rust-simd-256d.sqlite");
+        const string profile = "rust-simd-256d";
+        const int vecDim = 256;
+        const int docsTotal = 512;
+        const int chunksEach = 48; // 24,576 vectors across 6 blocks (>8,192 parallel threshold)
+
+        float[] Make256() => SemanticMath.Normalize(Enumerable.Range(0, vecDim).Select(_ => (float)(rng.NextDouble() * 2 - 1)).ToArray(), vecDim);
+        var query256 = Make256();
+        var oracleBest = new (string Path, float Score, int Ordinal)[docsTotal];
+
+        var cached = new SemanticStore(dbPath, searchCacheBytes: 128L * 1024 * 1024);
+        using (var db = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var docCmd = db.CreateCommand();
+            docCmd.Transaction = tx;
+            docCmd.CommandText = "INSERT INTO semantic_documents VALUES($p,$t,$r,$s,$prof)";
+            docCmd.Parameters.Add("$p", SqliteType.Text);
+            docCmd.Parameters.Add("$t", SqliteType.Text);
+            docCmd.Parameters.Add("$r", SqliteType.Text);
+            docCmd.Parameters.Add("$s", SqliteType.Text);
+            docCmd.Parameters.AddWithValue("$prof", profile);
+            docCmd.Prepare();
+
+            using var chunkCmd = db.CreateCommand();
+            chunkCmd.Transaction = tx;
+            chunkCmd.CommandText = "INSERT INTO semantic_chunks VALUES($p,$o,$text,$v)";
+            chunkCmd.Parameters.Add("$p", SqliteType.Text);
+            chunkCmd.Parameters.Add("$o", SqliteType.Integer);
+            chunkCmd.Parameters.Add("$text", SqliteType.Text);
+            chunkCmd.Parameters.Add("$v", SqliteType.Blob);
+            chunkCmd.Prepare();
+
+            var raw = new byte[vecDim * sizeof(float)];
+            var exactMatch = (float[])query256.Clone();
+            for (int d = 0; d < docsTotal; d++)
+            {
+                string title = $"simd-{d:D4}.txt";
+                string path = Path.Combine(directory, title);
+                docCmd.Parameters["$p"].Value = path;
+                docCmd.Parameters["$t"].Value = title;
+                docCmd.Parameters["$r"].Value = directory;
+                docCmd.Parameters["$s"].Value = "1:10:" + title + ":" + directory;
+                docCmd.ExecuteNonQuery();
+
+                float bestScore = float.NegativeInfinity;
+                int bestOrd = int.MaxValue;
+                for (int o = 0; o < chunksEach; o++)
+                {
+                    var v = (d is 7 or 255 or 500 && o is 5 or 41) ? exactMatch : Make256();
+                    float s = SemanticMath.DotScalar(query256, v);
+                    if (s > bestScore || (s == bestScore && o < bestOrd))
+                    {
+                        bestScore = s;
+                        bestOrd = o;
+                    }
+                    Buffer.BlockCopy(v, 0, raw, 0, raw.Length);
+                    chunkCmd.Parameters["$p"].Value = path;
+                    chunkCmd.Parameters["$o"].Value = o;
+                    chunkCmd.Parameters["$text"].Value = $"simd-{d:D4}-c{o:D2}";
+                    chunkCmd.Parameters["$v"].Value = raw;
+                    chunkCmd.ExecuteNonQuery();
+                }
+                oracleBest[d] = (path, bestScore, bestOrd);
+            }
+            tx.Commit();
+        }
+
+        // Prime snapshot, then measure warm parallel Rust SIMD scoring.
+        _ = cached.Search(query256, profile, vecDim, directory, CancellationToken.None, limit: 50);
+        long nativeBefore = NativeIdentity.NativeScoredVectors;
+        var warmParallel = cached.Search(query256, profile, vecDim, directory, CancellationToken.None, limit: 50);
+        long nativeDelta = NativeIdentity.NativeScoredVectors - nativeBefore;
+        var warmTiming = cached.LastSearchTiming;
+        var warmRepeat = cached.Search(query256, profile, vecDim, directory, CancellationToken.None, limit: 50);
+
+        var streaming = new SemanticStore(dbPath, searchCacheBytes: 0);
+        var streamTop50 = streaming.Search(query256, profile, vecDim, directory, CancellationToken.None, limit: 50);
+
+        var oracleTop50 = oracleBest
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Path, StringComparer.Ordinal)
+            .ThenBy(x => x.Ordinal)
+            .Take(50)
+            .ToArray();
+
+        float maxSearchDiff = 0f;
+        bool oraclePathOrderMatches = warmParallel.Count == 50;
+        for (int i = 0; i < warmParallel.Count && oraclePathOrderMatches; i++)
+        {
+            if (!StringComparer.Ordinal.Equals(warmParallel[i].Hit.Path, oracleTop50[i].Path))
+            {
+                oraclePathOrderMatches = false;
+            }
+            maxSearchDiff = MathF.Max(maxSearchDiff, MathF.Abs(warmParallel[i].Score - oracleTop50[i].Score));
+        }
+
+        check(
+            warmParallel.SequenceEqual(streamTop50)
+            && warmParallel.SequenceEqual(warmRepeat)
+            && oraclePathOrderMatches
+            && maxSearchDiff <= 1e-5f
+            && warmParallel[0].Hit.Preview == "simd-0007-c05"
+            && warmParallel[1].Hit.Preview == "simd-0255-c05"
+            && warmParallel[2].Hit.Preview == "simd-0500-c05"
+            && (!NativeIdentity.IsScoringAvailable || nativeDelta >= docsTotal * chunksEach),
+            $"Parallel 256D ({docsTotal * chunksEach} vecs) SemanticStore matches streaming bit-for-bit & scalar oracle within {maxSearchDiff:E2} (scoring={warmTiming?.ScoringMs:F2} ms, backend={NativeIdentity.ScoringBackendName})");
+
+        // Masked subset parity: keep only odd-indexed documents.
+        var oddEligible = new HashSet<string>(
+            Enumerable.Range(0, docsTotal).Where(d => (d & 1) == 1).Select(d => Path.Combine(directory, $"simd-{d:D4}.txt")),
+            StringComparer.OrdinalIgnoreCase);
+        var maskedParallel = cached.Search(query256, profile, vecDim, directory, CancellationToken.None, oddEligible, limit: 30);
+        var maskedStream = streaming.Search(query256, profile, vecDim, directory, CancellationToken.None, oddEligible, limit: 30);
+        check(
+            maskedParallel.Count == 30
+            && maskedParallel.SequenceEqual(maskedStream)
+            && maskedParallel.All(h => oddEligible.Contains(h.Hit.Path)),
+            "Parallel Rust SIMD masked search matches streaming SQLite bit-for-bit and excludes disallowed documents");
+
+        // Cancellation stops cleanly without corrupting subsequent searches.
+        using (var cts = new CancellationTokenSource())
+        {
+            cts.Cancel();
+            bool cancelled = false;
+            try
+            {
+                _ = cached.Search(query256, profile, vecDim, directory, cts.Token, limit: 50);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+            }
+            check(cancelled && cached.Search(query256, profile, vecDim, directory, CancellationToken.None, limit: 50).SequenceEqual(warmParallel),
+                "Parallel Rust SIMD search respects cancellation cleanly and remains exact afterwards");
+        }
+    }
+
+    static void CheckResourceGovernorDynamicIdleScaling(Action<bool, string> check)
+    {
+        var (justIdleWork, justIdleInf) = ResourceGovernor.Decide(pressure: false, active: false, battery: false, gpuStressed: false, TimeSpan.FromSeconds(2), cpuLoad: 0.10);
+        var (midIdleWork, _) = ResourceGovernor.Decide(pressure: false, active: false, battery: false, gpuStressed: false, TimeSpan.FromSeconds(17), cpuLoad: 0.10);
+        var (sustainedWork, sustainedInf) = ResourceGovernor.Decide(pressure: false, active: false, battery: false, gpuStressed: false, TimeSpan.FromSeconds(35), cpuLoad: 0.10);
+        var (busyCpuWork, _) = ResourceGovernor.Decide(pressure: false, active: false, battery: false, gpuStressed: false, TimeSpan.FromSeconds(35), cpuLoad: 0.70);
+        var (activeWork, activeInf) = ResourceGovernor.Decide(pressure: false, active: true, battery: false, gpuStressed: false, TimeSpan.FromMilliseconds(200), cpuLoad: 0.10);
+
+        check(
+            justIdleWork.DelayMilliseconds == 0
+            && justIdleWork.BackgroundParallelism >= ResourceGovernor.MinIdleParallelism
+            && justIdleWork.BatchSize >= ResourceGovernor.IdleInferenceBatchSize
+            && justIdleWork.ReadBytesPerSecond >= ResourceGovernor.IdleReadBytesPerSecond
+            && justIdleWork.WriteBytesPerSecond >= ResourceGovernor.IdleWriteBytesPerSecond
+            && justIdleWork == justIdleInf,
+            "ResourceGovernor exits yielding immediately once idle (never throttled to 1 file / 8 MiB/s)");
+
+        check(
+            midIdleWork.ReadBytesPerSecond > justIdleWork.ReadBytesPerSecond
+            && sustainedWork.ReadBytesPerSecond > midIdleWork.ReadBytesPerSecond
+            && sustainedWork.ReadBytesPerSecond == ResourceGovernor.SustainedIdleReadBytesPerSecond
+            && sustainedWork.WriteBytesPerSecond > justIdleWork.WriteBytesPerSecond
+            && sustainedWork.BatchSize > justIdleWork.BatchSize
+            && sustainedWork.BackgroundParallelism >= justIdleWork.BackgroundParallelism
+            && sustainedWork.BackgroundParallelism == ResourceGovernor.IdleParallelism
+            && sustainedWork == sustainedInf,
+            $"ResourceGovernor scales idle throughput smoothly ({justIdleWork.ReadBytesPerSecond / (1024 * 1024)} -> {midIdleWork.ReadBytesPerSecond / (1024 * 1024)} -> {sustainedWork.ReadBytesPerSecond / (1024 * 1024)} MiB/s, batch {justIdleWork.BatchSize} -> {sustainedWork.BatchSize})");
+
+        check(
+            busyCpuWork.DelayMilliseconds == 0
+            && busyCpuWork.ReadBytesPerSecond < sustainedWork.ReadBytesPerSecond
+            && busyCpuWork.ReadBytesPerSecond > ResourceGovernor.YieldingReadBytesPerSecond,
+            "ResourceGovernor scales idle throughput down smoothly under moderate CPU load before stress cutoff");
+
+        check(
+            activeWork.BackgroundParallelism == 1
+            && activeWork.BatchSize == 1
+            && activeWork.ReadBytesPerSecond == ResourceGovernor.YieldingReadBytesPerSecond
+            && activeWork.DelayMilliseconds == ResourceGovernor.YieldingDelayMilliseconds
+            && activeInf.DelayMilliseconds == 0
+            && SemanticResourceBudget.TextBatchSize(activeInf) == SemanticResourceBudget.MaxBatchInputs,
+            "ResourceGovernor drops CPU/disk work immediately on active input while keeping free GPU inference active");
+
+        var live = new ResourceGovernor();
+        _ = live.Policy;
+        live.NotifyInput();
+        var afterInput = live.Policy;
+        check(
+            afterInput.BackgroundParallelism == 1
+            && afterInput.BatchSize == 1
+            && afterInput.ReadBytesPerSecond <= ResourceGovernor.YieldingReadBytesPerSecond
+            && afterInput.DelayMilliseconds >= ResourceGovernor.YieldingDelayMilliseconds,
+            "ResourceGovernor.NotifyInput drops live Policy immediately on foreground input");
     }
 }
