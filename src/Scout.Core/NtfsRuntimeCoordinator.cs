@@ -45,7 +45,9 @@ public sealed class NtfsRuntimeCoordinator(INtfsRuntimeHost host)
             if(selected.Length==0)return Set(Result(inaccessible?NtfsRuntimeState.Degraded:NtfsRuntimeState.Compatible));
             bool running=inspection.Service==NtfsServiceState.Running;
             if(inspection.Service==NtfsServiceState.Stopped)running=await host.StartAsync(token).ConfigureAwait(false);
-            int verified=running?await Verify(selected,token).ConfigureAwait(false):0;
+            // The journal is readable without the component (standard-user source), so
+            // roots are verified whether or not it runs: elevation is never a precondition.
+            int verified=await Verify(selected,token).ConfigureAwait(false);
             if(verified==selected.Length)return Set(Result(inaccessible?NtfsRuntimeState.Degraded:NtfsRuntimeState.Ready,verified));
             if(!authorize)return Set(Result(running||inspection.Service==NtfsServiceState.Unavailable?NtfsRuntimeState.Degraded:NtfsRuntimeState.AuthorizationRequired,verified));
             if(!inspection.PayloadAvailable)return Set(Result(NtfsRuntimeState.ComponentMissing,verified));

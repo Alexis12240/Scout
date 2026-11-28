@@ -16,6 +16,8 @@ public interface ICatalogBackend
     /// <summary>Cataloged file and folder paths under a folder, or null above <paramref name="limit"/>
     /// or when unknown; null keeps the whole-root reconciliation for a folder change.</summary>
     IReadOnlyList<string>? CatalogEntriesUnder(string folder,int limit)=>null;
+    /// <summary>Names the NTFS journal withholds from a standard user, from the catalog.</summary>
+    INtfsCatalogNames? CatalogNames=>null;
     /// <summary>True when the catalog never indexes <paramref name="path"/> under <paramref name="root"/>
     /// (built-in build/VCS folders, sensitive names and user exclusions).</summary>
     bool IsExcludedPath(string path,string root)=>false;
@@ -289,7 +291,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 switch (request.Operation)
                 {
                     case Operation.InitializeSession:
-                        await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph,backend.CatalogEntriesUnder,backend.IsExcludedPath).ConfigureAwait(false);
+                        await nativeChanges.PollAsync(request.Scope.Roots,request.Journal!,token,backend.DispatchGraph,backend.CatalogEntriesUnder,backend.IsExcludedPath,backend.CatalogNames).ConfigureAwait(false);
                         // With a saved USN cursor the pump replays the offline window when the
                         // service answers; the conservative gap waits for the startup grace.
                         foreach(var root in request.Scope.Refresh.PendingStartupRecovery(request.Scope.Roots,nativeChanges.Health,request.Journal!.HasNtfsCursor()))
@@ -297,7 +299,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         await request.Journal!.FlushAsync().ConfigureAwait(false);
                         break;
                     case Operation.ApplyChanges:
-                        await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token, backend.DispatchGraph, backend.CatalogEntriesUnder, backend.IsExcludedPath).ConfigureAwait(false);
+                        await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token, backend.DispatchGraph, backend.CatalogEntriesUnder, backend.IsExcludedPath, backend.CatalogNames).ConfigureAwait(false);
                         var before = await request.Journal!.IncrementalSnapshotAsync(512, request.Scope.Roots, token).ConfigureAwait(false);
                         var paths = before.Events.Select(e => NormalizePath(e.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                         var contentPaths = before.Events.Where(e => e.ContentChanged).Select(e => NormalizePath(e.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -325,13 +327,13 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     case Operation.ContinueExtraction:
                         result=await backend.ContinueExtractionAsync(token).ConfigureAwait(false);break;
                     case Operation.PollChanges:
-                        await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token, backend.DispatchGraph, backend.CatalogEntriesUnder, backend.IsExcludedPath).ConfigureAwait(false);
+                        await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token, backend.DispatchGraph, backend.CatalogEntriesUnder, backend.IsExcludedPath, backend.CatalogNames).ConfigureAwait(false);
                         break;
                     case Operation.RetryNative:
                         await nativeChanges.RetryUnavailableAsync(token).ConfigureAwait(false);
                         break;
                     case Operation.Reconcile:
-                        if(request.Journal is not null)await nativeChanges.PollAsync(request.Scope.Roots,request.Journal,token,backend.DispatchGraph,backend.CatalogEntriesUnder,backend.IsExcludedPath).ConfigureAwait(false);
+                        if(request.Journal is not null)await nativeChanges.PollAsync(request.Scope.Roots,request.Journal,token,backend.DispatchGraph,backend.CatalogEntriesUnder,backend.IsExcludedPath,backend.CatalogNames).ConfigureAwait(false);
                         await request.Maintenance!.ReconcileAsync(request.Scope.Roots,
                             ct => backend.ScanAsync(request.Scope.Roots, request.Progress, ct), token).ConfigureAwait(false);
                         break;
@@ -506,6 +508,12 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public Task<IReadOnlyList<CatalogScanEvidence>> EvidenceAsync(IReadOnlyList<string> roots,CancellationToken token)=>store.ReconciliationEvidenceAsync(roots,token);
         public Task<bool> ContinueExtractionAsync(CancellationToken token)=>store.ContinueExtractionAsync(token);
         public IReadOnlyList<string>? CatalogEntriesUnder(string folder,int limit)=>store.CatalogEntriesUnder(folder,limit);
+        public INtfsCatalogNames CatalogNames {get;}=new StoreNames(store);
+        sealed class StoreNames(IndexStore store) : INtfsCatalogNames
+        {
+            public string? PathOf(string volumeSerial,ulong file)=>store.CatalogPathOf(volumeSerial,file);
+            public IReadOnlyList<string> Folders(string parent,int limit)=>store.CatalogFoldersIn(parent,limit);
+        }
         public bool IsExcludedPath(string path,string root)=>store.IsExcludedPath(path,root);
         public async Task<bool> ContinuePdfTextAsync(CancellationToken token)
         {

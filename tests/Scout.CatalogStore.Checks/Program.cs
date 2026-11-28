@@ -39,4 +39,5 @@ await RangeChecks.RunAsync(Check);
 await CompactionChecks.RunAsync(Check);
 await CatalogLockChecks.RunAsync(Check);
 await MissingTreeChecks.RunAsync(Check);
+await CatalogNameChecks.RunAsync(Check);
 Console.WriteLine($"{checks} catalog store checks passed.");

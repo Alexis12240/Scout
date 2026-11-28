@@ -144,7 +144,7 @@ public sealed class NtfsChangePump : IDisposable
         return receipts.Count>2*SubtreeReceiptLimit?null:receipts;
     }
 
-    public async Task PollAsync(IReadOnlyList<string> roots,ChangeJournal journal,CancellationToken token=default,DurableWorkGraph? dispatchGraph=null,Func<string,int,IReadOnlyList<string>?>? catalogSubtree=null,Func<string,string,bool>? excluded=null)
+    public async Task PollAsync(IReadOnlyList<string> roots,ChangeJournal journal,CancellationToken token=default,DurableWorkGraph? dispatchGraph=null,Func<string,int,IReadOnlyList<string>?>? catalogSubtree=null,Func<string,string,bool>? excluded=null,INtfsCatalogNames? catalogNames=null)
     {
         if(!await gate.WaitAsync(0,token))return;
         try
@@ -188,7 +188,7 @@ public sealed class NtfsChangePump : IDisposable
                 bool reusedSession = source is not null;
                 if (source is null)
                 {
-                    var opened=await Task.Run(()=>{if(open is not null)return open(group.Key);var fresh=NtfsSources.TryOpen(group.Key,out var reason,selected);return(Source:fresh,Reason:reason);},token);
+                    var opened=await Task.Run(()=>{if(open is not null)return open(group.Key);var fresh=NtfsSources.TryOpen(group.Key,out var reason,selected,catalogNames);return(Source:fresh,Reason:reason);},token);
                     source=opened.Source;
                     if(source is null){Observe(group,false,opened.Reason);Defer(group.Key,opened.Reason);continue;}
                 }

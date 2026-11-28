@@ -44,7 +44,11 @@ sealed class WindowsNtfsRuntimeHost : INtfsRuntimeHost
         foreach(var selected in roots.GroupBy(Path.GetPathRoot,StringComparer.OrdinalIgnoreCase).SelectMany(g=>g.Chunk(32)))
         {
             token.ThrowIfCancellationRequested();bool healthy=false;string reason="component-unavailable";
-            try{using var source=NtfsBrokerClient.TryOpen(selected,out reason);if(source is not null){_ = source.Query();healthy=true;reason="verified-journal";}}
+            try
+            {
+                using var source=(INtfsChangeSource?)NtfsBrokerClient.TryOpen(selected,out reason)??UnprivilegedNtfsJournal.TryOpen(selected[0],null,out reason);
+                if(source is not null){_ = source.Query();healthy=true;reason=source is UnprivilegedNtfsJournal?"verified-standard-journal":"verified-journal";}
+            }
             catch(Exception error)when(error is IOException or UnauthorizedAccessException){reason=error.GetType().Name;}
             token.ThrowIfCancellationRequested();foreach(string root in selected)result.Add(new(root,healthy,DateTimeOffset.UtcNow,reason));
         }

@@ -73,6 +73,7 @@ try
         await fixtureJournal.ConfirmAsync(pending,[fixtureRoot]);Check((await fixtureJournal.SnapshotAsync()).Events.Count==0,"complete returned root permits cursor confirmation");
     }
     await UsnPumpAndJournalChecks.RunAsync(folder, Check);
+    UnprivilegedJournalChecks.Run(folder, Check);
     {
         var policy = new JournalApplyFailurePolicy();
         bool cancelled = policy.RecordFailure(new OperationCanceledException());

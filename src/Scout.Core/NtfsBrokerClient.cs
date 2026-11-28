@@ -8,13 +8,18 @@ namespace Scout.Core;
 
 public static class NtfsSources
 {
-    public static INtfsChangeSource? TryOpen(string root,out string reason,string[]? scope=null)
+    /// <summary>The elevated broker (optional, advanced: MFT enumeration), a volume handle
+    /// when the process itself is elevated, or the standard-user journal, which needs no
+    /// administrator rights at all.</summary>
+    public static INtfsChangeSource? TryOpen(string root,out string reason,string[]? scope=null,INtfsCatalogNames? names=null)
     {
         var broker=NtfsBrokerClient.TryOpen(scope??[root],out reason);
         if(broker is not null)return broker;
         string serviceReason=reason;var direct=NtfsVolume.TryOpen(root,out reason);
-        if(direct is null)reason=serviceReason+"; "+reason;
-        return direct;
+        if(direct is not null)return direct;
+        string volumeReason=reason;var standard=UnprivilegedNtfsJournal.TryOpen(root,names,out reason);
+        if(standard is null)reason=serviceReason+"; "+volumeReason+"; "+reason;
+        return standard;
     }
 }
 

@@ -59,6 +59,30 @@ public sealed partial class IndexStore
         while(r.Read()){paths.Add(r.GetString(0));if(paths.Count>limit)return null;}
         return paths;
     }
+    /// <summary>The last cataloged path of a file by its NTFS id. The catalog stores the
+    /// 128-bit FILE_ID_INFO id as Low:X16 High:X16; NTFS ids have a zero high half.</summary>
+    public string? CatalogPathOf(string volumeSerial,ulong file)
+    {
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="""
+            SELECT l.path FROM catalog_volume v JOIN catalog_instance i ON i.volume_id=v.id JOIN catalog_location l ON l.file_id=i.id
+            WHERE v.native_serial=$serial AND i.native_id=$id ORDER BY l.availability='available' DESC LIMIT 1
+            """;
+        c.Parameters.AddWithValue("$serial",volumeSerial);c.Parameters.AddWithValue("$id",file.ToString("X16")+"0000000000000000");
+        return c.ExecuteScalar() as string;
+    }
+    /// <summary>Cataloged folders directly inside <paramref name="parent"/>, at most <paramref name="limit"/>.</summary>
+    public IReadOnlyList<string> CatalogFoldersIn(string parent,int limit)
+    {
+        if(!foldersAvailable)return [];
+        string prefix=Path.TrimEndingDirectorySeparator(NormalizePath(parent));
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT path FROM catalog_folders WHERE path>=$lo AND path<$hi";
+        c.Parameters.AddWithValue("$lo",prefix+"\\");c.Parameters.AddWithValue("$hi",prefix+"]");
+        var folders=new List<string>();using var r=c.ExecuteReader();
+        while(r.Read()&&folders.Count<limit){string path=r.GetString(0);if(path.IndexOf('\\',prefix.Length+1)<0)folders.Add(path);}
+        return folders;
+    }
     bool FolderCatalogPathExists(string path)
     {if(!foldersAvailable)return false;using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);return c.ExecuteScalar() is not null;}
     bool WriteFolderMetadata(SqliteConnection db,string path,string root,CancellationToken token)

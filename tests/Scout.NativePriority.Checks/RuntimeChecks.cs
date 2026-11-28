@@ -4,7 +4,7 @@ static class RuntimeChecks
     sealed class Host:INtfsRuntimeHost
     {
         public NtfsServiceState Service=NtfsServiceState.Missing;
-        public bool Payload=true,Healthy=true,Accept=true,StartWorks=true,ProvisionRuns=true;
+        public bool Payload=true,Healthy=true,Accept=true,StartWorks=true,ProvisionRuns=true,StandardJournal;
         public int Starts,Provisions,Probes,Inspections;
         public Func<IReadOnlyList<string>,CancellationToken,Task<NtfsRuntimeInspection>>? Inspect;
         public Func<CancellationToken,Task<bool>>? Prepare;
@@ -16,7 +16,7 @@ static class RuntimeChecks
         public async Task<bool> ProvisionAsync(CancellationToken token)
         {Provisions++;if(Prepare is not null)return await Prepare(token);if(Accept&&ProvisionRuns)Service=NtfsServiceState.Running;return Accept;}
         public Task<IReadOnlyList<NtfsRootHealth>> ProbeAsync(IReadOnlyList<string> roots,CancellationToken token)
-        {Probes++;return Task.FromResult<IReadOnlyList<NtfsRootHealth>>(roots.Select(r=>new NtfsRootHealth(r,Healthy&&!r.EndsWith("denied"),DateTimeOffset.UtcNow,"fixture")).ToArray());}
+        {Probes++;return Task.FromResult<IReadOnlyList<NtfsRootHealth>>(roots.Select(r=>new NtfsRootHealth(r,(Service==NtfsServiceState.Running||StandardJournal)&&Healthy&&!r.EndsWith("denied"),DateTimeOffset.UtcNow,"fixture")).ToArray());}
     }
     public static async Task Run(Action<bool,string> check)
     {
@@ -24,6 +24,13 @@ static class RuntimeChecks
         check(!legacySettings.NtfsRuntimeAuthorizationAttempted,"legacy explanation preference does not disable integrated NTFS preparation");
         legacySettings.NtfsRuntimeAuthorizationAttempted=true;
         check(System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>(System.Text.Json.JsonSerializer.Serialize(legacySettings))!.NtfsRuntimeAuthorizationAttempted,"authorization attempt survives settings serialization without introducing an NTFS enable switch");
+        // The change journal reads as a standard user: with no component installed, an NTFS
+        // root is ready without any Windows authorization prompt.
+        {
+            var standard=new Host{StandardJournal=true};var standardRuntime=new NtfsRuntimeCoordinator(standard);
+            check((await standardRuntime.EnsureAsync(["native","compat-share"])) is{State:NtfsRuntimeState.Ready,VerifiedRoots:1,CompatibleRoots:1}
+                &&standard.Provisions==0&&standard.Starts==0,"a root readable through the standard-user journal is ready without installing or starting the elevated component");
+        }
         var host=new Host();var runtime=new NtfsRuntimeCoordinator(host);
         check((await runtime.EnsureAsync([])).State==NtfsRuntimeState.NoRoots&&host.Provisions==0,"empty Scout scope never installs an unnecessary NTFS component");
         check((await runtime.EnsureAsync(["compat-network"])).State==NtfsRuntimeState.Compatible&&host.Provisions==0,"unsupported filesystem uses its required compatible provider rather than requesting elevation");
