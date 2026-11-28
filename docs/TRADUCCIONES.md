@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1493 (`es-MX` / `en-US`)  
-- `Scout.App`: 1075 claves
-- `Scout.Core`: 293 claves
+**Total de claves sincronizadas:** 1523 (`es-MX` / `en-US`)  
+- `Scout.App`: 1076 claves
+- `Scout.Core`: 322 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
 
@@ -1548,4 +1548,34 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Color.Amber` | `Scout.Setup` | `SetupColorAmber` | Ámbar | Amber |
 | `KeyBridge.TaskDescription` | `Scout.KeyBridge` | `KeyBridgeTaskDescription` | Auxiliar de Scout para detectar el atajo en ventanas de administrador. | Scout helper for detecting the shortcut in elevated windows. |
 | `KeyBridge.UacRequired` | `Scout.KeyBridge` | `KeyBridgeUacRequired` | Se requiere permiso de administrador para preparar el auxiliar del atajo. | Administrator permission is required to set up the shortcut helper. |
+| `Health.Ok` | `Scout.Core` | `HealthOk` | Todo funciona y está al día. | Everything works and is up to date. |
+| `Health.Working` | `Scout.Core` | `HealthWorking` | Todo funciona; Scout sigue indexando en segundo plano. | Everything works; Scout keeps indexing in the background. |
+| `Health.Attention` | `Scout.Core` | `HealthAttention` | Hay algo que conviene revisar. | Something is worth a look. |
+| `Health.Files` | `Scout.Core` | `HealthFiles` | Archivos | Files |
+| `Health.FilesPreparing` | `Scout.Core` | `HealthFilesPreparing` | Preparando el catálogo de tus carpetas. | Preparing the catalog of your folders. |
+| `Health.FilesReading` | `Scout.Core` | `HealthFilesReading` | {0} archivos; leyendo el contenido de {1}. | {0} files; reading the content of {1}. |
+| `Health.FilesReady` | `Scout.Core` | `HealthFilesReady` | {0} archivos buscables por nombre y contenido. | {0} files searchable by name and content. |
+| `Health.Meaning` | `Scout.Core` | `HealthMeaning` | Búsqueda por significado | Search by meaning |
+| `Health.MeaningOff` | `Scout.Core` | `HealthMeaningOff` | Desactivada en Preferencias. | Turned off in Preferences. |
+| `Health.MeaningFailed` | `Scout.Core` | `HealthMeaningFailed` | La última tarea terminó con un error; Scout la reintentará sola. | The last task ended with an error; Scout will retry it on its own. |
+| `Health.MeaningPending` | `Scout.Core` | `HealthMeaningPending` | {0} elementos por procesar. | {0} items to process. |
+| `Health.MeaningReady` | `Scout.Core` | `HealthMeaningReady` | Todo procesado. | Everything processed. |
+| `Health.Pace` | `Scout.Core` | `HealthPace` | Ritmo: {0} en la última hora (unas {1} restantes a este ritmo). | Pace: {0} in the last hour (about {1} left at this pace). |
+| `Health.PaceStarting` | `Scout.Core` | `HealthPaceStarting` | Empezando. | Starting. |
+| `Health.PaceWaiting` | `Scout.Core` | `HealthPaceWaiting` | Sin avance en la última hora. | No progress in the last hour. |
+| `Health.Engine` | `Scout.Core` | `HealthEngine` | Motor | Engine |
+| `Health.EngineIdle` | `Scout.Core` | `HealthEngineIdle` | En reposo; se inicia cuando hay trabajo. | Idle; it starts when there is work. |
+| `Health.EngineGpu` | `Scout.Core` | `HealthEngineGpu` | Funcionando en la tarjeta gráfica ({0}). | Running on the graphics card ({0}). |
+| `Health.EngineCpu` | `Scout.Core` | `HealthEngineCpu` | Funcionando en el procesador ({0}). | Running on the processor ({0}). |
+| `Health.Speech` | `Scout.Core` | `HealthSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
+| `Health.SpeechGpu` | `Scout.Core` | `HealthSpeechGpu` | {0}, en la tarjeta gráfica. | {0}, on the graphics card. |
+| `Health.SpeechCpu` | `Scout.Core` | `HealthSpeechCpu` | {0}, en el procesador. | {0}, on the processor. |
+| `Health.SpeechBetter` | `Scout.Core` | `HealthSpeechBetter` | Usando {0}. {1} transcribe mucho mejor en este equipo ({2} MB). | Using {0}. {1} transcribes much better on this computer ({2} MB). |
+| `Health.SpeechDownloading` | `Scout.Core` | `HealthSpeechDownloading` | Descargando {0}… {1} % | Downloading {0}… {1}% |
+| `Health.SpeechDownload` | `Scout.App` | `HealthSpeechDownload` | Descargar y usar | Download and use |
+| `Health.Problems` | `Scout.Core` | `HealthProblems` | Errores recientes | Recent errors |
+| `Health.Failures` | `Scout.Core` | `HealthFailures` | {0} en la última hora ({1}); Scout los reintenta solo. | {0} in the last hour ({1}); Scout retries them on its own. |
+| `Health.Responsiveness` | `Scout.Core` | `HealthResponsiveness` | Respuesta de la ventana | Window responsiveness |
+| `Health.Stalls` | `Scout.Core` | `HealthStalls` | Se bloqueó {0} vez/veces en la última hora; la más larga, {1} s a las {2}. | It froze {0} time(s) in the last hour; the longest, {1} s at {2}. |
+| `Health.NoStalls` | `Scout.Core` | `HealthNoStalls` | Sin bloqueos en la última hora. | No freezes in the last hour. |
 <!-- END_TRANSLATION_INDEX -->

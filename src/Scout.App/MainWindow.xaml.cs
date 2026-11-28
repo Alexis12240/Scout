@@ -107,6 +107,7 @@ public partial class MainWindow : Window
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
             else QueryBox.Focus();
             if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
+            StartUiStallMonitor();
             if(!ManualInitialization)await StartInitializationOnce();
         };
         Activated+=(_,_)=>

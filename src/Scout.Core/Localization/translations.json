@@ -10455,6 +10455,216 @@
       "scope": "Scout.KeyBridge",
       "es-MX": "Se requiere permiso de administrador para preparar el auxiliar del atajo.",
       "en-US": "Administrator permission is required to set up the shortcut helper."
+    },
+    {
+      "key": "Health.Ok",
+      "field": "HealthOk",
+      "scope": "Scout.Core",
+      "es-MX": "Todo funciona y está al día.",
+      "en-US": "Everything works and is up to date."
+    },
+    {
+      "key": "Health.Working",
+      "field": "HealthWorking",
+      "scope": "Scout.Core",
+      "es-MX": "Todo funciona; Scout sigue indexando en segundo plano.",
+      "en-US": "Everything works; Scout keeps indexing in the background."
+    },
+    {
+      "key": "Health.Attention",
+      "field": "HealthAttention",
+      "scope": "Scout.Core",
+      "es-MX": "Hay algo que conviene revisar.",
+      "en-US": "Something is worth a look."
+    },
+    {
+      "key": "Health.Files",
+      "field": "HealthFiles",
+      "scope": "Scout.Core",
+      "es-MX": "Archivos",
+      "en-US": "Files"
+    },
+    {
+      "key": "Health.FilesPreparing",
+      "field": "HealthFilesPreparing",
+      "scope": "Scout.Core",
+      "es-MX": "Preparando el catálogo de tus carpetas.",
+      "en-US": "Preparing the catalog of your folders."
+    },
+    {
+      "key": "Health.FilesReading",
+      "field": "HealthFilesReading",
+      "scope": "Scout.Core",
+      "es-MX": "{0} archivos; leyendo el contenido de {1}.",
+      "en-US": "{0} files; reading the content of {1}."
+    },
+    {
+      "key": "Health.FilesReady",
+      "field": "HealthFilesReady",
+      "scope": "Scout.Core",
+      "es-MX": "{0} archivos buscables por nombre y contenido.",
+      "en-US": "{0} files searchable by name and content."
+    },
+    {
+      "key": "Health.Meaning",
+      "field": "HealthMeaning",
+      "scope": "Scout.Core",
+      "es-MX": "Búsqueda por significado",
+      "en-US": "Search by meaning"
+    },
+    {
+      "key": "Health.MeaningOff",
+      "field": "HealthMeaningOff",
+      "scope": "Scout.Core",
+      "es-MX": "Desactivada en Preferencias.",
+      "en-US": "Turned off in Preferences."
+    },
+    {
+      "key": "Health.MeaningFailed",
+      "field": "HealthMeaningFailed",
+      "scope": "Scout.Core",
+      "es-MX": "La última tarea terminó con un error; Scout la reintentará sola.",
+      "en-US": "The last task ended with an error; Scout will retry it on its own."
+    },
+    {
+      "key": "Health.MeaningPending",
+      "field": "HealthMeaningPending",
+      "scope": "Scout.Core",
+      "es-MX": "{0} elementos por procesar.",
+      "en-US": "{0} items to process."
+    },
+    {
+      "key": "Health.MeaningReady",
+      "field": "HealthMeaningReady",
+      "scope": "Scout.Core",
+      "es-MX": "Todo procesado.",
+      "en-US": "Everything processed."
+    },
+    {
+      "key": "Health.Pace",
+      "field": "HealthPace",
+      "scope": "Scout.Core",
+      "es-MX": "Ritmo: {0} en la última hora (unas {1} restantes a este ritmo).",
+      "en-US": "Pace: {0} in the last hour (about {1} left at this pace)."
+    },
+    {
+      "key": "Health.PaceStarting",
+      "field": "HealthPaceStarting",
+      "scope": "Scout.Core",
+      "es-MX": "Empezando.",
+      "en-US": "Starting."
+    },
+    {
+      "key": "Health.PaceWaiting",
+      "field": "HealthPaceWaiting",
+      "scope": "Scout.Core",
+      "es-MX": "Sin avance en la última hora.",
+      "en-US": "No progress in the last hour."
+    },
+    {
+      "key": "Health.Engine",
+      "field": "HealthEngine",
+      "scope": "Scout.Core",
+      "es-MX": "Motor",
+      "en-US": "Engine"
+    },
+    {
+      "key": "Health.EngineIdle",
+      "field": "HealthEngineIdle",
+      "scope": "Scout.Core",
+      "es-MX": "En reposo; se inicia cuando hay trabajo.",
+      "en-US": "Idle; it starts when there is work."
+    },
+    {
+      "key": "Health.EngineGpu",
+      "field": "HealthEngineGpu",
+      "scope": "Scout.Core",
+      "es-MX": "Funcionando en la tarjeta gráfica ({0}).",
+      "en-US": "Running on the graphics card ({0})."
+    },
+    {
+      "key": "Health.EngineCpu",
+      "field": "HealthEngineCpu",
+      "scope": "Scout.Core",
+      "es-MX": "Funcionando en el procesador ({0}).",
+      "en-US": "Running on the processor ({0})."
+    },
+    {
+      "key": "Health.Speech",
+      "field": "HealthSpeech",
+      "scope": "Scout.Core",
+      "es-MX": "Transcripción de audio y vídeo",
+      "en-US": "Audio and video transcription"
+    },
+    {
+      "key": "Health.SpeechGpu",
+      "field": "HealthSpeechGpu",
+      "scope": "Scout.Core",
+      "es-MX": "{0}, en la tarjeta gráfica.",
+      "en-US": "{0}, on the graphics card."
+    },
+    {
+      "key": "Health.SpeechCpu",
+      "field": "HealthSpeechCpu",
+      "scope": "Scout.Core",
+      "es-MX": "{0}, en el procesador.",
+      "en-US": "{0}, on the processor."
+    },
+    {
+      "key": "Health.SpeechBetter",
+      "field": "HealthSpeechBetter",
+      "scope": "Scout.Core",
+      "es-MX": "Usando {0}. {1} transcribe mucho mejor en este equipo ({2} MB).",
+      "en-US": "Using {0}. {1} transcribes much better on this computer ({2} MB)."
+    },
+    {
+      "key": "Health.SpeechDownloading",
+      "field": "HealthSpeechDownloading",
+      "scope": "Scout.Core",
+      "es-MX": "Descargando {0}… {1} %",
+      "en-US": "Downloading {0}… {1}%"
+    },
+    {
+      "key": "Health.SpeechDownload",
+      "field": "HealthSpeechDownload",
+      "scope": "Scout.App",
+      "es-MX": "Descargar y usar",
+      "en-US": "Download and use"
+    },
+    {
+      "key": "Health.Problems",
+      "field": "HealthProblems",
+      "scope": "Scout.Core",
+      "es-MX": "Errores recientes",
+      "en-US": "Recent errors"
+    },
+    {
+      "key": "Health.Failures",
+      "field": "HealthFailures",
+      "scope": "Scout.Core",
+      "es-MX": "{0} en la última hora ({1}); Scout los reintenta solo.",
+      "en-US": "{0} in the last hour ({1}); Scout retries them on its own."
+    },
+    {
+      "key": "Health.Responsiveness",
+      "field": "HealthResponsiveness",
+      "scope": "Scout.Core",
+      "es-MX": "Respuesta de la ventana",
+      "en-US": "Window responsiveness"
+    },
+    {
+      "key": "Health.Stalls",
+      "field": "HealthStalls",
+      "scope": "Scout.Core",
+      "es-MX": "Se bloqueó {0} vez/veces en la última hora; la más larga, {1} s a las {2}.",
+      "en-US": "It froze {0} time(s) in the last hour; the longest, {1} s at {2}."
+    },
+    {
+      "key": "Health.NoStalls",
+      "field": "HealthNoStalls",
+      "scope": "Scout.Core",
+      "es-MX": "Sin bloqueos en la última hora.",
+      "en-US": "No freezes in the last hour."
     }
   ]
 }

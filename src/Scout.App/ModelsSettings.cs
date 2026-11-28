@@ -24,6 +24,22 @@ public partial class MainWindow
     });
     static string Size(long bytes) => (bytes / 1048576d).ToString("N0", CultureInfo.CurrentCulture) + " MB";
 
+    /// <summary>Downloads a model with progress in <see cref="modelDownloads"/>; the same download
+    /// serves the Models page and the status page's one-click button. Returns the failure, or
+    /// null when it finished or was cancelled. A finished model is picked up at once.</summary>
+    async Task<string?> DownloadModelAsync(CatalogModel model, Action refresh)
+    {
+        if (modelDownloads.ContainsKey(model.Id)) return null;
+        var store = new ModelStore(ScoutSettings.ModelsDirectory);
+        var cancel = new CancellationTokenSource();
+        modelDownloads[model.Id] = (cancel, store.PartialBytes(model)); refresh();
+        var progress = new Progress<(long Done, long Total)>(p => { if (modelDownloads.ContainsKey(model.Id)) { modelDownloads[model.Id] = (cancel, p.Done); refresh(); } });
+        try { await Task.Run(() => store.DownloadAsync(model, modelClient.Value, progress, cancel.Token)); ConfigureMediaExtraction(); return null; }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is HttpRequestException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { return error.Message; }
+        finally { modelDownloads.Remove(model.Id); cancel.Dispose(); refresh(); }
+    }
+
     void ShowModelsSettings()
     {
         var store = new ModelStore(ScoutSettings.ModelsDirectory);
@@ -82,13 +98,7 @@ public partial class MainWindow
             {
                 if (modelDownloads.TryGetValue(model.Id, out var running)) { running.Cancel.Cancel(); return; }
                 failure = null;
-                var cancel = new CancellationTokenSource();
-                modelDownloads[model.Id] = (cancel, store.PartialBytes(model)); Refresh();
-                var progress = new Progress<(long Done, long Total)>(p => { if (modelDownloads.ContainsKey(model.Id)) { modelDownloads[model.Id] = (cancel, p.Done); Refresh(); } });
-                try { await Task.Run(() => store.DownloadAsync(model, modelClient.Value, progress, cancel.Token)); ConfigureMediaExtraction(); }
-                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-                catch (Exception error) when (error is HttpRequestException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { failure = error.Message; }
-                finally { modelDownloads.Remove(model.Id); cancel.Dispose(); Refresh(); }
+                failure = await DownloadModelAsync(model, Refresh);
             };
             use.Click += (_, _) => Choose(model.Id);
             remove.Click += (_, _) =>

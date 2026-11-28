@@ -40,7 +40,7 @@ flowchart TB
 
 | Proceso / Binario | Nivel de privilegio | Responsabilidad exacta |
 |---|---|---|
-| `Scout.exe` (`Scout.App`) | Usuario normal (`RID 8192`) | Ventana WPF, bandeja, vistas (`PreviewView`, `HtmlPreview`, `StorageView`, `StatusView`, `PreferencesWindow`, `ModelsSettings`, `UpdaterWindow`), lector USN estándar (`UnprivilegedNtfsJournal`) y adaptadores hacia `Scout.Core`. |
+| `Scout.exe` (`Scout.App`) | Usuario normal (`RID 8192`) | Ventana WPF (`WindowFrame` Win32 + `WindowMaterial` cacheado), bandeja, vistas (`PreviewView`, `HtmlPreview`, `StorageView`, `StatusView` + `StatusHealth`, `PreferencesWindow`, `ModelsSettings`, `UpdaterWindow`), iconografía externa `UiIcons` (`Lucide`/`Tabler`/`Menu`), monitor de freezes `UiResponsiveness`, lector USN estándar (`UnprivilegedNtfsJournal`) y adaptadores hacia `Scout.Core`. |
 | `Scout.KeyBridge.exe` + `launcher.rs` | Elevado interactivo (`RID 12288`, sin `Scout.Core`, sin red) | Captura física de tecla `Win` sola / `Win+E`, reserva canal `F13-F24` y otorga permiso real de primer plano a `Scout.App`. |
 | `Scout.Ntfs.Service.exe` + `scout_identity.dll` | Servicio Windows (`SYSTEM`, **opt-in** avanzado) | Lectura avanzada de MFT (`FSCTL_ENUM_USN_DATA`), diario USN (`FSCTL_READ_USN_JOURNAL`) e identidad física por handle bajo impersonación del usuario llamador. |
 | `--native-embedding-worker` | Usuario normal (subproceso) | Aísla `llama.cpp` (carga GGUF + proyector multimodal + Vulkan/CPU) para que un fallo nativo no tire la interfaz. |
@@ -54,7 +54,7 @@ flowchart TB
 `Scout.Core` compila para `net10.0` sin dependencias de WPF. La migración de lógica desde `MainWindow` hacia `Scout.Core` y clases dedicadas de `Scout.App` cubre:
 - **En `Scout.Core`:** `SearchCoordinator`, `CatalogCoordinator`, `ExtractionCoordinator`, `PdfTextCoordinator`, `InferenceCoordinator`, `InferenceSessionOwner`, `PersistenceCoordinator`, `MaintenanceCoordinator`, `WorkRecoveryCoordinator`, `MediaRelocationMaintenance`, `WorkPassCoordinator`, `CrossDomainDispatcher`, `DurableWorkDispatcher`, `DurableWorkGraph`, `BackendOrchestrator`, `ResourceGovernor`, `CoordinatorHealthSupervisor`, `BackgroundMaintenanceSupervisor`, `AutomaticWorkPolicy`, `IndexActivityGate`, `MaintenancePollPolicy`, `TextWorkPlanner`, `TextUnitExecutor`, `MediaWorkPlanner`, `MediaUnitExecutor`, `ImageMediaProcessor`, `PdfMediaProcessor`, `MediaTimelineProcessor`, `LauncherSelection`, `SearchQuery`, `HybridSearch`, `Ranking`, `QuickCalculator`, `WindowsSystemCommands`, `QuickToggles`, `WindowLayoutMath`, `StorageCompactionPolicy`, `Updates.*`.
 - **En `Scout.App` (capa delgada de presentación y adaptadores):**
-  - Estado de UI extraído de `MainWindow`: `LauncherSurface`, `LauncherQueryPlan`, `LauncherBestMatchRow`, `ResultPublisher`, `ResultRefreshScheduler`, `HotkeyRegistrations`, `BackgroundStart`, `IdleCadence`, `QuickSettings`, `ShortcutRepair`.
+  - Estado de UI extraído de `MainWindow`: `LauncherSurface`, `LauncherQueryPlan`, `LauncherBestMatchRow`, `ResultPublisher`, `ResultRefreshScheduler`, `HotkeyRegistrations`, `BackgroundStart`, `IdleCadence`, `QuickSettings`, `ShortcutRepair`, `ScoutHealth`, `UiIcons`.
   - Adaptadores hacia el SO y workers: `SearchDocumentSources`, `CatalogIntegration`, `FileChangeJournal`, `NativeMediaIntegration`, `NativeWorkerBackend`, `PersistentMediaWorker`, `SuspendResumeNotification` (en `a54aa93`), `PublicUpdateChannel`, `RenderRecovery`, `FailureLog`.
 
 ---

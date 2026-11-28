@@ -53,7 +53,18 @@ internal sealed class NativeMediaReader
                 for(int page=firstPage;page<Math.Min(total,firstPage+options.MaxPages);page++)
                 {
                     MediaVisualWorker.Reply? reply=null;byte[]? data=null;
-                    if(!nativePdf&&visualWorker is not null)
+                    // Phone HEIC/HEIF photos decode in FFmpeg, not through the Windows HEVC
+                    // hardware path that crashed the image worker in the AMD driver.
+                    if(!pdf&&HeifImage.IsHeif(doc.Path))
+                    {
+                        string png=Path.Combine(EnsureTemporary(),"heif.png");
+                        var size=await HeifImage.ToPngAsync(ffmpeg,doc.Path,png,1280,ct);
+                        var source=new FileInfo(doc.Path);
+                        if(!source.Exists||source.Length!=doc.Bytes||source.LastWriteTimeUtc.Ticks!=doc.Stamp)throw new IOException("La foto cambió durante la lectura; se comprobará otra vez.");
+                        if((long)size.Width*size.Height>options.MaxPixels)throw new InvalidDataException("Dimensiones de render inválidas.");
+                        data=await Bounded(png,ct);File.Delete(png);reply=new(1,size.Width,size.Height,false);
+                    }
+                    else if(!nativePdf&&visualWorker is not null)
                     {
                         try
                         {

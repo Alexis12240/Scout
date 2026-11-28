@@ -22,6 +22,11 @@ try
         Check(key!=jobs.Enqueue(doc,"profile-b"),"profile separation");
         Check(key!=jobs.Enqueue(doc with{Stamp=2},"profile-a"),"revision separation");
         Check(key!=jobs.Enqueue(doc with{RevisionEpoch=1},"profile-a"),"strong revision epoch separates queued work");
+        // The status page's pace: work still to do and units finished in the last hour.
+        var activity=jobs.Activity(DateTimeOffset.FromUnixTimeMilliseconds(0));
+        Check(activity.Pending==4&&activity.Done==0,"activity counts queued work and nothing finished yet");
+        var paced=jobs.Claim(jobs.Enqueue(doc with{Path="C:/fixture/paced.txt"},"profile-a"))!;jobs.Checkpoint(paced,1,()=>true,()=>{},commit:true);
+        Check(jobs.Activity(DateTimeOffset.FromUnixTimeMilliseconds(0))==(4,1)&&jobs.Activity(DateTimeOffset.MaxValue)==(4,0),"a committed unit counts as done only within the asked window");
         bool locked=false;try{using var second=new SemanticJobStore(path);}catch(IOException){locked=true;}Check(locked,"exclude second coordinator");
         var image=doc with{Path="C:/fixture/large.jpg",Stamp=20};var imageKey=jobs.Enqueue(image,"image-profile");var imageLease=jobs.Claim(imageKey)!;
         jobs.Retry(imageLease,"large.jpg · El lector multimedia terminó con error 6",TimeSpan.FromMinutes(30));

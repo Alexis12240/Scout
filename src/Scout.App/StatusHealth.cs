@@ -1,0 +1,79 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Scout.Core;
+namespace Scout;
+
+/// <summary>The status page's first card: one sentence saying whether everything is all right
+/// and one row per area (files, meaning, engine, transcription, errors, window
+/// responsiveness), with a one-click download where a better speech model fits this computer.</summary>
+public partial class MainWindow
+{
+    bool EngineOnGpu => semanticWorker?.ActiveDeviceId?.StartsWith("Vulkan", StringComparison.Ordinal) == true;
+
+    async Task<HealthFacts> GatherHealthAsync(long files, long filesPending)
+    {
+        var store = new ModelStore(ScoutSettings.ModelsDirectory);
+        bool gpu = EngineOnGpu;
+        bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
+        var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, gpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, gpu, Available)));
+        var since = DateTimeOffset.UtcNow.AddHours(-1);
+        var activity = semanticJobs is { } jobs ? await Task.Run(() => jobs.Activity(since)) : (Pending: 0, Done: 0);
+        var failures = await Task.Run(() => FailureLog.Recent(200).Where(e => e.CapturedUtc >= since && e.Origin != "ui-stall")
+            .GroupBy(e => e.Origin).Select(g => (g.Key, g.Count())).ToArray());
+        string? device = semanticWorker?.DeviceDescription is { Length: > 0 } description && semanticWorker.ActiveDeviceId is not null
+            ? description.Replace("llama.cpp · ", "").Replace(" · experimental", "") : null;
+        return new(indexReady, files, filesPending,
+            settings.SemanticEnabled, semanticBusy, semanticError.Length > 0 || automaticSemanticFailed, null, null,
+            activity.Pending, activity.Done, device, gpu,
+            settings.Media.AsrEnabled, speech?.Name, gpu, recommended,
+            recommended is not null && modelDownloads.TryGetValue(recommended.Id, out var download) ? download.Done : null,
+            failures, uiStalls.Since(DateTime.Now.AddHours(-1)));
+    }
+
+    void RenderHealth(StatusView panel, HealthFacts facts, Action refresh)
+    {
+        var (overall, headline, rows) = ScoutHealth.Evaluate(facts, UiText.Language);
+        // Rebuilt only when something changed: a button rebuilt every second loses its click.
+        string signature = headline + "|" + string.Join("|", rows.Select(r => r.Level + r.Area + r.Text + r.Action));
+        if (Equals(panel.HealthRows.Tag, signature)) return;
+        panel.HealthRows.Tag = signature;
+        panel.HealthHeadline.Text = headline;
+        panel.HealthRows.Children.Clear();
+        foreach (var row in rows)
+        {
+            var line = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            line.ColumnDefinitions.Add(new() { Width = new GridLength(16) });
+            line.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) };
+            dot.SetResourceReference(Shape.FillProperty, row.Level switch { HealthLevel.Attention => "WarningBrush", HealthLevel.Working => "FocusBrush", _ => "Muted" });
+            line.Children.Add(dot);
+            var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+            text.Inlines.Add(new System.Windows.Documents.Run(row.Area + ": ") { FontWeight = FontWeights.SemiBold });
+            text.Inlines.Add(new System.Windows.Documents.Run(row.Text));
+            Grid.SetColumn(text, 1); line.Children.Add(text);
+            if (row.Action == ScoutHealth.DownloadSpeechModel && facts.SpeechRecommended is { } model)
+            {
+                var download = new Button { Content = UiText.Get(UiStrings.HealthSpeechDownload), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top, MinWidth = 120 };
+                download.SetResourceReference(StyleProperty, "PrimaryButton");
+                download.Click += async (_, _) =>
+                {
+                    download.IsEnabled = false;
+                    // Automatic choice picks the new model once verified; a named choice of a
+                    // weaker model would hide it, so the button makes the choice automatic.
+                    settings.SpeechModel = ModelCatalog.Automatic; settings.Save();
+                    if (await DownloadModelAsync(model, refresh) is { } failure) Notify(UiText.Get(UiStrings.ModelsFailed, failure));
+                    refresh();
+                };
+                Grid.SetColumn(download, 2); line.Children.Add(download);
+            }
+            panel.HealthRows.Children.Add(line);
+        }
+    }
+}

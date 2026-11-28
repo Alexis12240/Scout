@@ -70,6 +70,12 @@ Directory.CreateDirectory(directory);
 try
 {
     await ModelChecks.RunAsync(directory, Check);
+    // HEIC/HEIF decode through FFmpeg; the PNG size comes from its IHDR, never from a decoder.
+    Check(HeifImage.IsHeif("IMG_4516.HEIC") && HeifImage.IsHeif("x.heif") && !HeifImage.IsHeif("x.jpg"), "HEIC and HEIF are routed to the FFmpeg decoder");
+    string pngProbe = Path.Combine(directory, "probe.png");
+    using (var bitmap = new Bitmap(37, 19)) bitmap.Save(pngProbe, ImageFormat.Png);
+    File.WriteAllText(Path.Combine(directory, "not.png"), "not a png at all, padded to 24 bytes");
+    Check(HeifImage.Size(pngProbe) == (37, 19) && HeifImage.Size(Path.Combine(directory, "not.png")) is null, "decoded size is read from the PNG header and anything else is rejected");
     string artifactPath = Path.Combine(directory, "synthetic.artifact");
     await File.WriteAllTextAsync(artifactPath, "explicit local artifact");
     var artifact = new MediaArtifact { Path = artifactPath, Sha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(artifactPath))), License = "synthetic-test-only", Build = "fixture-v1" };

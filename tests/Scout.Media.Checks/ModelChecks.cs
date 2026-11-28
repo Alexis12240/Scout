@@ -79,9 +79,14 @@ static class ModelChecks
         check(ModelCatalog.Choose(ModelCatalog.Speech, ModelCatalog.Automatic, gpu: true, everything)?.Id == "whisper-large-v3-turbo-q5_0"
             && ModelCatalog.Choose(ModelCatalog.Speech, ModelCatalog.Automatic, gpu: false, everything)?.Id == "whisper-small-q5_1",
             "automatic choice takes the GPU model only with a GPU, and the best CPU model without one");
-        check(ModelCatalog.Choose(ModelCatalog.Speech, "whisper-large-v3-turbo-q5_0", gpu: false, everything)?.Id == "whisper-large-v3-turbo-q5_0"
+        check(ModelCatalog.Choose(ModelCatalog.Speech, "whisper-large-v3-turbo-q5_0", gpu: true, everything)?.Id == "whisper-large-v3-turbo-q5_0"
             && ModelCatalog.Choose(ModelCatalog.Speech, "whisper-large-v3-turbo-q5_0", gpu: true, bundledOnly)?.Id == "whisper-base",
             "a named model is used when installed; when it is missing the best available model is used instead");
+        // Live 0.13.36: with the turbo chosen by name, the CPU-only literal extraction path
+        // ran it with -ng on a 16 s clip. A GPU-only model never runs on a CPU path.
+        check(ModelCatalog.Choose(ModelCatalog.Speech, "whisper-large-v3-turbo-q5_0", gpu: false, everything)?.Id == "whisper-small-q5_1"
+            && ModelCatalog.Choose(ModelCatalog.Speech, "whisper-large-v3-turbo-q5_0", gpu: false, m => m.Bundled || m.Hardware == ModelHardware.Gpu)?.Id == "whisper-base",
+            "a GPU-only model chosen by name is not run on a CPU path; the best CPU model is used there");
         check(ModelCatalog.Recommended(ModelCatalog.Speech, gpu: true, bundledOnly)?.Id == "whisper-large-v3-turbo-q5_0"
             && ModelCatalog.Recommended(ModelCatalog.Speech, gpu: false, bundledOnly)?.Id == "whisper-small-q5_1"
             && ModelCatalog.Recommended(ModelCatalog.Speech, gpu: true, everything) is null,

@@ -180,6 +180,15 @@ public sealed partial class SemanticJobStore : IDisposable
             c.Parameters.AddWithValue("$p",profile);c.Parameters.AddWithValue("$n",Now);return c.ExecuteNonQuery();
         }
     }
+    /// <summary>Work still to do (pending, waiting to retry or running) and units finished
+    /// since <paramref name="since"/>; both read the (state, updated_ms) index.</summary>
+    public (int Pending,int Done) Activity(DateTimeOffset since)
+    {
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT (SELECT count(*) FROM semantic_job WHERE state IN ('pending','retry_wait','running')),(SELECT count(*) FROM semantic_job WHERE state='committed' AND updated_ms>=$since)";
+        c.Parameters.AddWithValue("$since",since.ToUnixTimeMilliseconds());
+        using var r=c.ExecuteReader();r.Read();return(r.GetInt32(0),r.GetInt32(1));
+    }
     public string PendingIssues(IEnumerable<IndexedDocument>? current=null)
     {
         var revisions=current?.GroupBy(d=>d.Path,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Select(Revision).ToHashSet(),StringComparer.OrdinalIgnoreCase);
