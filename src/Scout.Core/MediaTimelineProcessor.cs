@@ -48,7 +48,7 @@ public sealed class MediaTimelineProcessor
         this.speechFactory=speechFactory??CreateSpeech;
     }
     public static string? SpeechContract(MediaOptions options)=>options.AsrEnabled&&options.AllowExternalProcesses&&options.Whisper.IsConfigured&&options.WhisperModel.IsConfigured
-        ?"whisper-window-v1|"+options.Whisper.Sha256+"|"+options.WhisperModel.Sha256+"|"+options.AsrLanguage:null;
+        ?WhisperWindowSession.ProfileFor(options):null;
     public static string Contract(MediaOptions options)=>Processor+"|"+(SpeechContract(options)??"asr-off");
 
     public async Task<TimelineResult> RunAsync(IndexedDocument doc,string profile,MediaOptions options,

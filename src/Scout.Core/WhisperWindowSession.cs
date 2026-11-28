@@ -16,7 +16,20 @@ public sealed class WhisperWindowSession : IAsyncDisposable
     readonly MediaOptions options;
     readonly List<FileStream> locks = [];
     WhisperWindowSession(MediaOptions options) => this.options = options;
-    public string Profile => "whisper-window-v1|" + options.Whisper.Sha256 + "|" + options.WhisperModel.Sha256 + "|" + options.AsrLanguage;
+    public string Profile => ProfileFor(options);
+    /// <summary>Transcript identity. v2 suppresses non-speech tokens and, with a VAD model,
+    /// transcribes only detected speech; its windows replace v1 readings.</summary>
+    public static string ProfileFor(MediaOptions options) => "whisper-window-v2|" + options.Whisper.Sha256 + "|" + options.WhisperModel.Sha256 + "|" + options.AsrLanguage
+        + "|sns|vad:" + (options.WhisperVad.IsConfigured ? options.WhisperVad.Sha256 : "none");
+    /// <summary>Decoder arguments after the input paths: CPU unless a GPU is named.</summary>
+    public static IEnumerable<string> DecoderArguments(MediaOptions options)
+    {
+        if (options.AsrDevice.StartsWith("Vulkan", StringComparison.Ordinal) && int.TryParse(options.AsrDevice.AsSpan(6), out int device) && device >= 0)
+        { yield return "-dev"; yield return device.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+        else yield return "-ng";
+        yield return "-sns";
+        if (options.WhisperVad.IsConfigured) { yield return "--vad"; yield return "-vm"; yield return options.WhisperVad.Path; }
+    }
     public static async Task<WhisperWindowSession?> CreateAsync(MediaOptions options, CancellationToken token)
     {
         if (!options.AsrEnabled || !options.AllowExternalProcesses || !options.Whisper.IsConfigured || !options.WhisperModel.IsConfigured) return null;
@@ -25,7 +38,7 @@ public sealed class WhisperWindowSession : IAsyncDisposable
         {
             if (options.WhisperDependencies.Keys.Any(name => string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) || name.Contains('/') || name.Contains('\\')))
                 throw new InvalidDataException("Nombre de dependencia ASR inválido.");
-            var artifacts = new[] { options.Whisper, options.WhisperModel }.Concat(options.WhisperDependencies.Select(d => new MediaArtifact { Path = Path.Combine(Path.GetDirectoryName(options.Whisper.Path)!, d.Key), Sha256 = d.Value, Build = options.Whisper.Build, License = options.Whisper.License }));
+            var artifacts = new[] { options.Whisper, options.WhisperModel }.Concat(options.WhisperVad.IsConfigured ? [options.WhisperVad] : Array.Empty<MediaArtifact>()).Concat(options.WhisperDependencies.Select(d => new MediaArtifact { Path = Path.Combine(Path.GetDirectoryName(options.Whisper.Path)!, d.Key), Sha256 = d.Value, Build = options.Whisper.Build, License = options.Whisper.License }));
             foreach (var artifact in artifacts)
             {
                 if (!artifact.IsConfigured) throw new InvalidDataException("Artefacto ASR inválido.");
@@ -68,7 +81,7 @@ public sealed class WhisperWindowSession : IAsyncDisposable
             string input = Path.Combine(directory, "audio.wav"), prefix = Path.Combine(directory, "transcript");
             await File.WriteAllBytesAsync(input, wave, deadline.Token).ConfigureAwait(false);
             var info = new ProcessStartInfo(options.Whisper.Path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(options.Whisper.Path)!, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string arg in new[] { "-m", options.WhisperModel.Path, "-f", input, "-l", options.AsrLanguage, "-t", ResourceGovernor.Process.Policy.BatchSize == 1 ? "2" : "4", "-ng", "-oj", "-of", prefix, "-nth", "0.6" }) info.ArgumentList.Add(arg);
+            foreach (string arg in new[] { "-m", options.WhisperModel.Path, "-f", input, "-l", options.AsrLanguage, "-t", ResourceGovernor.Process.Policy.BatchSize == 1 ? "2" : "4", "-oj", "-of", prefix, "-nth", "0.6" }.Concat(DecoderArguments(options))) info.ArgumentList.Add(arg);
             Process? process = null;
             ProcessResourceJob? job = null;
             Task? stdout = null;

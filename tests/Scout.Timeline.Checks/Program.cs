@@ -113,7 +113,15 @@ try
         Whisper=new(){Path=Path.Combine(root,"whisper.exe"),Sha256=new string('A',64),License="fixture",Build="fixture"}};
     Check(MediaTimelineProcessor.Contract(incompleteSpeech).EndsWith("|asr-off"),"incomplete speech artifacts cannot advertise an active ASR processor");
     incompleteSpeech.WhisperModel=new(){Path=Path.Combine(root,"speech.gguf"),Sha256=new string('B',64),License="fixture",Build="fixture"};
-    Check(MediaTimelineProcessor.Contract(incompleteSpeech)==MediaTimelineProcessor.Processor+"|whisper-window-v1|"+new string('A',64)+"|"+new string('B',64)+"|auto","valid speech configuration preserves the existing immutable processor contract");
+    // v2 transcripts suppress non-speech tokens and, with a VAD model, read only speech:
+    // a deliberate new identity, so v1 windows are transcribed again.
+    Check(MediaTimelineProcessor.Contract(incompleteSpeech)==MediaTimelineProcessor.Processor+"|whisper-window-v2|"+new string('A',64)+"|"+new string('B',64)+"|auto|sns|vad:none","valid speech configuration names its decoder, its non-speech suppression and its absent VAD");
+    Check(WhisperWindowSession.DecoderArguments(incompleteSpeech).SequenceEqual(["-ng","-sns"]),"without a VAD model or GPU the decoder runs on CPU and still suppresses non-speech tokens");
+    incompleteSpeech.WhisperVad=new(){Path=Path.Combine(root,"silero.bin"),Sha256=new string('C',64),License="fixture",Build="fixture"};incompleteSpeech.AsrDevice="Vulkan1";
+    Check(MediaTimelineProcessor.Contract(incompleteSpeech).EndsWith("|sns|vad:"+new string('C',64))
+        &&WhisperWindowSession.DecoderArguments(incompleteSpeech).SequenceEqual(["-dev","1","-sns","--vad","-vm",Path.Combine(root,"silero.bin")]),
+        "a VAD model joins the transcript identity and the decoder; a GPU choice selects the device without changing the identity");
+    incompleteSpeech.AsrDevice="";incompleteSpeech.WhisperVad=new();
     var unitLimit=Create("unit-limit");
     await Reject<InvalidDataException>(()=>unitLimit.Run(Enumerable.Repeat(Piece(0),257).ToArray(),new(30,60,"partial","overflow")),"unbounded decoder stream is stopped at the vector-count budget");
     Check(unitLimit.Calls==1&&unitLimit.ReadDisposed&&unitLimit.Sidecar.State().Units==0,"unit cap drains reader and retains exact cache without publishing excess links");

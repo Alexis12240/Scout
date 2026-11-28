@@ -44,10 +44,16 @@ public sealed class MediaOptions
     public MediaArtifact Ffmpeg { get; set; } = new();
     public MediaArtifact Whisper { get; set; } = new();
     public MediaArtifact WhisperModel { get; set; } = new();
+    /// <summary>Optional voice-activity model: without it whisper reads music and engine
+    /// noise as words ("¡Suscríbete al canal!") and spans silence in its timestamps.</summary>
+    public MediaArtifact WhisperVad { get; set; } = new();
+    /// <summary>GPU for speech ("Vulkan1"), or "" for CPU. A device choice, not part of
+    /// the transcript identity.</summary>
+    public string AsrDevice { get; set; } = "";
     public Dictionary<string,string> WhisperDependencies {get;set;}=new();
     public bool IsValid => MaxPages is >= 1 and <= 100 && MaxPixels is >= 1024 and <= 40_000_000
         && MaxSeconds is >= 1 and <= 600 && TimeoutSeconds is >= 1 and <= 600
-        && Ffmpeg is not null && Whisper is not null && WhisperModel is not null
+        && Ffmpeg is not null && Whisper is not null && WhisperModel is not null && WhisperVad is not null && AsrDevice is not null
         && OcrLanguage is not null && (AsrLanguage == "auto" || AsrLanguage is { Length: >= 2 and <= 8 } && AsrLanguage.All(char.IsAsciiLetter));
     public int Version(string path)
     {
@@ -57,7 +63,7 @@ public sealed class MediaOptions
         bool ocr=MediaFormats.IsImage(path)||System.IO.Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase);
         // Unrelated channel settings must not invalidate this extraction.
         string contract=ocr?JsonSerializer.Serialize(new{Schema="ocr-v2",OcrLanguage,MaxPages,MaxPixels,TimeoutSeconds})
-            :JsonSerializer.Serialize(new{Schema="asr-v2",TimelineManagedAsr,AsrLanguage,MaxSeconds,TimeoutSeconds,AllowExternalProcesses,Ffmpeg,Whisper,WhisperModel});
+            :JsonSerializer.Serialize(new{Schema="asr-v3",TimelineManagedAsr,AsrLanguage,MaxSeconds,TimeoutSeconds,AllowExternalProcesses,Ffmpeg,Whisper,WhisperModel,WhisperVad});
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(contract));
         return 1000 + (int)(BitConverter.ToUInt32(hash, 0) % 1_000_000_000);
     }

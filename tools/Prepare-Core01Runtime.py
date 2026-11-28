@@ -84,7 +84,7 @@ def prepare(inputs, destination, media=False, speech=False, *, lock=None):
     if media:
         required += ["ffmpeg", "ffprobe", "poppler"]
     if speech:
-        required += ["whisper", "speech_model"]
+        required += ["whisper", "speech_model"] + (["speech_vad"] if "speech_vad" in lock["Assets"] else [])
     assets = lock["Assets"]
     sources = {}
     for key in required:
@@ -141,9 +141,12 @@ def prepare(inputs, destination, media=False, speech=False, *, lock=None):
             extract(archive, stage / "speech")
             whisper = single(stage / "speech", "whisper-cli.exe")
             model = copy("speech_model", "speech-models")
-            write_json(stage / "speech-tools.json", dict(
-                Whisper=artifact(whisper, "whisper"), Model=artifact(model, "speech_model"),
-                Dependencies={p.name: digest(p) for p in sorted(whisper.parent.glob("*.dll"))}))
+            speech = dict(Whisper=artifact(whisper, "whisper"), Model=artifact(model, "speech_model"),
+                          Dependencies={p.name: digest(p) for p in sorted(whisper.parent.glob("*.dll"))})
+            if "speech_vad" in sources:
+                # Voice activity: without it whisper turns music and noise into words.
+                speech["Vad"] = artifact(copy("speech_vad", "speech-models"), "speech_vad")
+            write_json(stage / "speech-tools.json", speech)
         write_json(stage / "scout-runtime.json", dict(SchemaVersion=1,
             RuntimePath=server.relative_to(stage).as_posix(), ModelPath=assets["model"]["File"]))
         # Record immutable source identities and every staged byte. This inventory is

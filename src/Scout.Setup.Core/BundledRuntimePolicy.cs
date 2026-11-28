@@ -17,7 +17,8 @@ internal static class BundledRuntimePolicy
     {
         ["runtime/embeddinggemma-2-Q8_0.gguf"] = new("model", "embeddinggemma-2-Q8_0.gguf", 309855456),
         ["runtime/mmproj-embeddinggemma-2-Q8_0.gguf"] = new("projector", "mmproj-embeddinggemma-2-Q8_0.gguf", 554821024),
-        ["runtime/speech-models/ggml-base.bin"] = new("speech_model", "ggml-base.bin", 147951465)
+        ["runtime/speech-models/ggml-base.bin"] = new("speech_model", "ggml-base.bin", 147951465),
+        ["runtime/speech-models/ggml-silero-v6.2.0.bin"] = new("speech_vad", "ggml-silero-v6.2.0.bin", 885098)
     };
 
     static readonly string[] NativeAssetKeys = ["llama", "poppler", "ffmpeg", "ffprobe", "whisper"];

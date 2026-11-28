@@ -6,7 +6,7 @@ using Scout.Core;
 
 namespace Scout;
 
-internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, Dictionary<string, string> Dependencies)
+internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, Dictionary<string, string> Dependencies, MediaArtifact? Vad = null)
 {
     internal static MediaOptions ResolveLexical(MediaOptions original,string appBase,string modelPath)
     {
@@ -29,7 +29,7 @@ internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, D
         if (!File.Exists(manifest)) return options;
         var tools = RuntimeAssetPaths.ReadManifest<SpeechTools>(manifest);
         RuntimeAssetPaths.ValidateDependencies(tools.Dependencies);
-        options.Whisper = RuntimeAssetPaths.Resolve(manifest, tools.Whisper); options.WhisperModel = RuntimeAssetPaths.Resolve(manifest, tools.Model); options.WhisperDependencies = tools.Dependencies; options.Ffmpeg = ffmpeg; options.AllowExternalProcesses = true;
+        options.Whisper = RuntimeAssetPaths.Resolve(manifest, tools.Whisper); options.WhisperModel = RuntimeAssetPaths.Resolve(manifest, tools.Model); options.WhisperDependencies = tools.Dependencies; if (tools.Vad is { } vad) options.WhisperVad = RuntimeAssetPaths.Resolve(manifest, vad); options.Ffmpeg = ffmpeg; options.AllowExternalProcesses = true;
         return options;
     }
 }
