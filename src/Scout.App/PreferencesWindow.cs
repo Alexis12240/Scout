@@ -12,7 +12,7 @@ namespace Scout;
 internal sealed class PreferencesWindow : InternalPageWindow
 {
     internal Action? CaptureStarted,CaptureEnded,Changed;
-    internal Action? OpenNtfs,ForgetQueryPreferences,OpenUpdates;
+    internal Action? OpenNtfs,OpenModels,ForgetQueryPreferences,OpenUpdates;
     internal Action<PreferenceSection>? SectionChanged;
     internal uint Modifiers,VirtualKey;
     internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor,SelectedTheme,UILanguage,UpdateMode;
@@ -138,6 +138,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Choice(PreferenceSection.Semantic,UiStrings.SettingsImageLanguage,languages.Length==0?UiStrings.SettingsOcrMissing:UiStrings.SettingsOcrLanguageHint,"\uE8C1",new[]{AutomaticOcrLanguage}.Concat(languages).ToArray(),Media.OcrLanguage,value=>Media.OcrLanguage=value,value=>value==AutomaticOcrLanguage?UiStrings.SettingsAuto:null);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsMedia,UiStrings.SettingsMediaHintBrief,"\uE8B9",Media.NativeMultimodalEnabled,value=>Media.NativeMultimodalEnabled=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsAudio,UiStrings.SettingsAudioHintBrief,"\uE720",Media.AsrEnabled,value=>Media.AsrEnabled=value);
+        var models=new Button{Content=UiText.Get(UiStrings.SettingsConfigure),MinWidth=112};
+        models.Click+=(_,_)=>{Flush();OpenModels?.Invoke();};
+        Row(PreferenceSection.Semantic,UiStrings.SettingsModels,UiStrings.SettingsModelsHint,"\uE896",models,"modelos descargar whisper transcripción voz models download speech");
         var backend=Choice(PreferenceSection.Semantic,UiStrings.SettingsEngine,SemanticEngineSession.ReferenceAvailable?UiStrings.SettingsEngineHintBrief:UiStrings.SettingsNativeOnlyHintBrief,"\uE945",SemanticEngineSession.ReferenceAvailable||Backend!="LlamaCpp"?new[]{"PyTorch FP32","llama.cpp Q8 · experimental"}:new[]{"llama.cpp Q8 · experimental"},Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32",value=>Backend=value.StartsWith("llama.cpp",StringComparison.Ordinal)?"LlamaCpp":"Pytorch");engineControls.Add(backend);
         restoreEngineControls.Add(()=>backend.SelectedItem=Backend=="LlamaCpp"?"llama.cpp Q8 · experimental":"PyTorch FP32");
         bool nativeOnly=!SemanticEngineSession.ReferenceAvailable&&Backend=="LlamaCpp";

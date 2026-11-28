@@ -1292,4 +1292,27 @@ public static partial class UiStrings
     public static readonly UiString CommandWindowSnapLeftDetail=S("Command.window-snap-left.Detail","Ajusta la ventana anterior a la mitad izquierda de su pantalla.","Snap the previous window to the left half of its screen.");
     public static readonly UiString CommandWindowSnapRightTitle=S("Command.window-snap-right.Title","Acoplar ventana a la derecha","Snap previous window right");
     public static readonly UiString CommandWindowSnapRightDetail=S("Command.window-snap-right.Detail","Ajusta la ventana anterior a la mitad derecha de su pantalla.","Snap the previous window to the right half of its screen.");
+    public static readonly UiString SettingsModels=S("Settings.Models","Modelos","Models");
+    public static readonly UiString SettingsModelsHint=S("Settings.ModelsHint","Descarga modelos mejores para transcribir audio y vídeo; Scout usa siempre el mejor que tengas.","Download better models to transcribe audio and video; Scout always uses the best one you have.");
+    public static readonly UiString ModelsTitle=S("Models.Title","Modelos de Scout","Scout models");
+    public static readonly UiString ModelsIntro=S("Models.Intro","Scout funciona con lo que tenga instalado. Los modelos opcionales se descargan solo cuando lo pides, desde una dirección fija, y se aceptan únicamente si su huella coincide con la esperada.","Scout works with whatever is installed. Optional models download only when you ask, from a fixed address, and are accepted only if their fingerprint matches.");
+    public static readonly UiString ModelsSpeech=S("Models.Speech","Transcripción de audio y vídeo","Audio and video transcription");
+    public static readonly UiString ModelsInUse=S("Models.InUse","En uso: {0}","In use: {0}");
+    public static readonly UiString ModelsAutomatic=S("Models.Automatic","Automático","Automatic");
+    public static readonly UiString ModelsAutomaticHint=S("Models.AutomaticHint","Automático usa el mejor modelo instalado que tu equipo ejecuta bien.","Automatic uses the best installed model your computer runs well.");
+    public static readonly UiString ModelsBundled=S("Models.Bundled","Incluido con Scout","Included with Scout");
+    public static readonly UiString ModelsInstalled=S("Models.Installed","Descargado","Downloaded");
+    public static readonly UiString ModelsNotInstalled=S("Models.NotInstalled","No descargado","Not downloaded");
+    public static readonly UiString ModelsPartial=S("Models.Partial","Descarga interrumpida: {0} de {1}","Download interrupted: {0} of {1}");
+    public static readonly UiString ModelsDownloading=S("Models.Downloading","Descargando… {0} de {1}","Downloading… {0} of {1}");
+    public static readonly UiString ModelsDownload=S("Models.Download","Descargar","Download");
+    public static readonly UiString ModelsResume=S("Models.Resume","Continuar descarga","Resume download");
+    public static readonly UiString ModelsCancel=S("Models.Cancel","Cancelar","Cancel");
+    public static readonly UiString ModelsUse=S("Models.Use","Usar","Use");
+    public static readonly UiString ModelsRemove=S("Models.Remove","Quitar","Remove");
+    public static readonly UiString ModelsFailed=S("Models.Failed","No se pudo descargar: {0}","Download failed: {0}");
+    public static readonly UiString ModelsRecommended=S("Models.Recommended","Recomendado para este equipo","Recommended for this computer");
+    public static readonly UiString ModelsHardwareAny=S("Models.HardwareAny","Rápido en cualquier equipo; precisión básica.","Fast on any computer; basic accuracy.");
+    public static readonly UiString ModelsHardwareCpu=S("Models.HardwareCpu","Más preciso; adecuado sin tarjeta gráfica.","More accurate; suited to computers without a graphics card.");
+    public static readonly UiString ModelsHardwareGpu=S("Models.HardwareGpu","El más preciso; necesita tarjeta gráfica (sin ella es muy lento y Automático no lo usa).","Most accurate; needs a graphics card (without one it is very slow and Automatic skips it).");
 }

@@ -18,7 +18,8 @@ public partial class MainWindow
         // A frozen options snapshot prevents settings changes mid-extraction.
         var options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(settings.Media)) ?? new();
         lexicalMediaDiagnostic="";
-        try{options=SpeechTools.ResolveLexical(options,AppContext.BaseDirectory,settings.SemanticNativeModelPath);}
+        // Literal extraction transcribes on CPU: it takes the best CPU-friendly installed model.
+        try{options=SpeechTools.ApplyModel(SpeechTools.ResolveLexical(options,AppContext.BaseDirectory,settings.SemanticNativeModelPath),settings.SpeechModel,false,new ModelStore(ScoutSettings.ModelsDirectory));}
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
         {options.TimelineManagedAsr=false;lexicalMediaDiagnostic="Motores de transcripción no disponibles: "+error.Message;}
         mediaContentReader = new MediaOcrWorker(options);

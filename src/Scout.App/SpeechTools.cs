@@ -20,6 +20,19 @@ internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, D
         var media=NativeMediaTools.Load(localModel);
         return media is null?options:Resolve(options,localModel,media.Ffmpeg);
     }
+    /// <summary>The speech model to transcribe with: the chosen one when installed, else the
+    /// best installed model this hardware runs well, else the bundled model from the runtime
+    /// manifest. Without a resolved runtime nothing changes (speech stays off).</summary>
+    internal static MediaOptions ApplyModel(MediaOptions options, string? choice, bool gpu, ModelStore store)
+    {
+        if (!options.WhisperModel.IsConfigured) return options;
+        var bundled = options.WhisperModel;
+        bool Available(CatalogModel model) => model.Bundled ? string.Equals(model.Sha256, bundled.Sha256, StringComparison.OrdinalIgnoreCase) : store.Installed(model);
+        var chosen = ModelCatalog.Choose(ModelCatalog.Speech, choice, gpu, Available);
+        if (chosen is null || chosen.Bundled) return options;
+        options.WhisperModel = new MediaArtifact { Path = store.PathOf(chosen), Sha256 = chosen.Sha256, Build = "whisper.cpp model " + chosen.File, License = chosen.License };
+        return options;
+    }
     /// <summary>The engine's Vulkan device when the verified speech runtime includes the
     /// Vulkan backend; otherwise "" (CPU).</summary>
     internal static string Device(MediaOptions options, string? engineDevice) =>

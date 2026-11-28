@@ -202,7 +202,7 @@ public partial class MainWindow : Window
         dialog.CaptureStarted=()=>SetHotkeyCapture(true);
         dialog.CaptureEnded=()=>SetHotkeyCapture(false);
         dialog.Changed=()=>ApplyPreferences(dialog);
-        dialog.OpenNtfs=ShowNtfsSettings;
+        dialog.OpenNtfs=ShowNtfsSettings;dialog.OpenModels=ShowModelsSettings;
         dialog.OpenUpdates=ShowReleaseUpdates;
         dialog.ForgetQueryPreferences=()=>ForgetQueryPreferencesAsync().Observe("forget-query-preferences");
         dialog.SectionChanged=section=>{if(internalPageOpen)PageTitle.Text=UiText.Get(PreferenceSections.Label(section));};

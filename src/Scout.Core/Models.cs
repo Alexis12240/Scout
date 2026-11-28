@@ -12,6 +12,11 @@ public record IndexProgress(int Scanned, int Updated, int Errors, string Current
 public sealed class ScoutSettings
 {
     public MediaOptions Media { get; set; } = new();
+    /// <summary>Speech model id from <see cref="ModelCatalog"/>, or "auto": the best installed
+    /// model the hardware runs well.</summary>
+    public string SpeechModel { get; set; } = ModelCatalog.Automatic;
+    /// <summary>Where downloaded models live.</summary>
+    public static string ModelsDirectory => Path.Combine(DataDirectory, "models");
     public Dictionary<string,PdfViewPosition> PdfPositions { get; set; } = new();
     public List<Favorite> Favorites { get; set; } = [];
     public bool UseWindowsKey { get; set; }
@@ -93,7 +98,7 @@ public sealed class ScoutSettings
         if(value.IdentityVersion<1){value.BrandShape="Scout";value.IdentityVersion=1;}
         value.SemanticBackend??="Pytorch";value.SemanticNativeDevice??="Auto";
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
-        value.Media??=new();
+        value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         return value;
     }
     public void Save(string? directory=null)

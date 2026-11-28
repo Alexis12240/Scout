@@ -25,6 +25,7 @@ internal static partial class Program
             CheckFailureLogTolerant(root);
             CheckRecentFailures(root);
             CheckSuspendResume();
+            CheckSpeechModelChoice(root);
             CheckObservedTask();
             CheckDispatcherPolicy();
             CheckHandlersAfterWorkers();
@@ -43,6 +44,25 @@ internal static partial class Program
     // Handled failures (a failed indexing pass, an engine verification) are recorded too,
     // and "Copiar diagnóstico" lists the latest ones: until now a stopped pass left no
     // trace of its cause anywhere.
+    // Transcription uses the best installed speech model the hardware runs well and always
+    // falls back to the model bundled with Scout.
+    static void CheckSpeechModelChoice(string root)
+    {
+        var store = new Scout.Core.ModelStore(Path.Combine(root, "models-choice"));
+        var bundled = new MediaOptions { WhisperModel = new() { Path = Path.Combine(root, "bundled-ggml-base.bin"), Sha256 = Scout.Core.ModelCatalog.Find("whisper-base")!.Sha256, License = "MIT", Build = "bundled" } };
+        MediaOptions Copy() => System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(bundled))!;
+        Check(Scout.SpeechTools.ApplyModel(Copy(), "auto", true, store).WhisperModel.Path == bundled.WhisperModel.Path, "with no downloaded model transcription keeps the bundled one");
+        var turbo = Scout.Core.ModelCatalog.Find("whisper-large-v3-turbo-q5_0")!;
+        Directory.CreateDirectory(store.Directory);
+        using (var file = File.Create(store.PathOf(turbo))) file.SetLength(turbo.Bytes);
+        var info = new FileInfo(store.PathOf(turbo));
+        File.WriteAllText(store.PathOf(turbo) + ".sha256", turbo.Sha256 + " " + info.Length + " " + info.LastWriteTimeUtc.Ticks);
+        var gpu = Scout.SpeechTools.ApplyModel(Copy(), "auto", true, store).WhisperModel;
+        Check(gpu.Path == store.PathOf(turbo) && gpu.Sha256 == turbo.Sha256, "with a GPU and the turbo model downloaded, transcription uses it with its pinned hash");
+        Check(Scout.SpeechTools.ApplyModel(Copy(), "auto", false, store).WhisperModel.Path == bundled.WhisperModel.Path, "without a GPU automatic choice does not pick the GPU-only model");
+        Check(Scout.SpeechTools.ApplyModel(new MediaOptions(), "auto", true, store).WhisperModel.IsConfigured == false, "without a speech runtime no model is invented");
+    }
+
     // Modern Standby freezes desktop processes without WM_POWERBROADCAST; only a
     // suspend-resume registration is told, so standby stops counting as unobserved.
     static void CheckSuspendResume()
