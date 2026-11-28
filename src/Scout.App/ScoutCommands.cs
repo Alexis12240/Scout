@@ -30,7 +30,7 @@ public partial class MainWindow
             case "scout-storage":OpenPreferences(PreferenceSection.Storage);return true;
             case "scout-center":WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;return true;
             case "scout-folders":await ChooseFolders();return true;
-            case "scout-index":case "scout-resume":paused=false;await IndexNow();return true;
+            case "scout-index":case "scout-resume":paused=false;UpdateStatus();await IndexNow();return true;
             case "scout-pause":paused=true;indexing?.Cancel();UpdateStatus();return true;
             case "scout-refresh-apps":if(refreshingApps)Notify(UiText.Get(UiStrings.ApplicationListAlreadyRefreshing));else{await RefreshApps(true);Notify(appDiscoveryError.Length==0?UiText.Get(UiStrings.ApplicationListRefreshed):UiText.Get(UiStrings.CouldNotRefresh)+appDiscoveryError);}return true;
             case "scout-semantic-start":if(!settings.SemanticEnabled)OpenPreferences(PreferenceSection.Semantic);else await IndexSemantic();return true;

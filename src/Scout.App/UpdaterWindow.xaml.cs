@@ -2,10 +2,12 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using Scout.Core;
 namespace Scout;
@@ -21,6 +23,11 @@ public partial class UpdaterWindow : Window
     readonly CancellationTokenSource cancellation=new();
     readonly string work=Path.Combine(Path.GetTempPath(),"Scout-Update-"+Guid.NewGuid().ToString("N"));
     ScoutPreparedUpdate? prepared;bool applying;long revision;
+    HwndSource? hwndSource;
+
+    [DllImport("user32.dll",SetLastError=true)]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+    [DllImport("user32.dll",EntryPoint="DefWindowProcW")]static extern IntPtr FrameDefWindowProc(IntPtr window,int message,IntPtr wParam,IntPtr lParam);
+    [DllImport("dwmapi.dll",PreserveSig=true)]static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
 
     internal UpdaterWindow(ScoutUpdateRelease release,ScoutUpdateSource source,string brandColor,Func<Task> exitScout)
     {
@@ -36,8 +43,59 @@ public partial class UpdaterWindow : Window
         CloseButton.Click+=(_,_)=>Close();LaterButton.Click+=(_,_)=>Close();
         ApplyButton.Click+=async(_,_)=>await ApplyAsync();
         MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed&&e.OriginalSource is not System.Windows.Controls.Button)try{DragMove();}catch(InvalidOperationException){}};
-        Closed+=(_,_)=>{cancellation.Cancel();if(!applying)Task.Run(()=>{try{Directory.Delete(work,true);}catch(IOException){}catch(UnauthorizedAccessException){}});};
+        SourceInitialized+=(_,_)=>AttachFrame();
+        StateChanged+=(_,_)=>UpdateFrameCorners();
+        UpdaterSurface.SizeChanged+=(_,_)=>UpdateClip();
+        ThemePalette.Changed+=OnThemeChanged;
+        Closed+=(_,_)=>{ThemePalette.Changed-=OnThemeChanged;hwndSource?.RemoveHook(FrameMessage);hwndSource=null;cancellation.Cancel();if(!applying)Task.Run(()=>{try{Directory.Delete(work,true);}catch(IOException){}catch(UnauthorizedAccessException){}});};
         ContentRendered+=async(_,_)=>await PrepareAsync();
+    }
+
+    void AttachFrame()
+    {
+        IntPtr hwnd=new WindowInteropHelper(this).Handle;
+        if(hwnd==IntPtr.Zero)return;
+        hwndSource=HwndSource.FromHwnd(hwnd);
+        hwndSource?.AddHook(FrameMessage);
+        UpdateFrameCorners();
+        SetWindowPos(hwnd,IntPtr.Zero,0,0,0,0,0x0037);
+    }
+
+    void OnThemeChanged()=>Dispatcher.BeginInvoke(new Action(UpdateFrameCorners));
+
+    void UpdateFrameCorners()
+    {
+        bool maximized=WindowState==WindowState.Maximized;
+        double radius=maximized?0:16;
+        UpdaterFrame.CornerRadius=new CornerRadius(radius);
+        UpdateClip();
+        IntPtr hwnd=new WindowInteropHelper(this).Handle;
+        if(hwnd==IntPtr.Zero)return;
+        try
+        {
+            int dark=ThemePalette.IsDark?1:0;
+            DwmSetWindowAttribute(hwnd,20,ref dark,sizeof(int));
+            int corners=maximized?1:2;
+            DwmSetWindowAttribute(hwnd,33,ref corners,sizeof(int));
+            if(OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)){int caption=-1;DwmSetWindowAttribute(hwnd,35,ref caption,sizeof(int));}
+        }
+        catch(DllNotFoundException){}
+        catch(EntryPointNotFoundException){}
+    }
+
+    void UpdateClip()
+    {
+        if(UpdaterSurface.ActualWidth<=0||UpdaterSurface.ActualHeight<=0)return;
+        double radius=WindowState==WindowState.Maximized?0:16;
+        UpdaterClip.Rect=new Rect(0,0,UpdaterSurface.ActualWidth,UpdaterSurface.ActualHeight);
+        UpdaterClip.RadiusX=radius;UpdaterClip.RadiusY=radius;
+    }
+
+    IntPtr FrameMessage(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
+    {
+        if(message==0x0083){handled=true;return IntPtr.Zero;} // WM_NCCALCSIZE
+        if(message==0x0086&&WindowState!=WindowState.Minimized){handled=true;return FrameDefWindowProc(hwnd,message,wParam,new IntPtr(-1));}
+        return IntPtr.Zero;
     }
 
     async Task PrepareAsync()

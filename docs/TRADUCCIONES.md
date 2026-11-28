@@ -1333,13 +1333,13 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.window-snap-right.Title` | `Scout.Core` | `CommandWindowSnapRightTitle` | Acoplar ventana a la derecha | Snap previous window right |
 | `Command.window-snap-right.Detail` | `Scout.Core` | `CommandWindowSnapRightDetail` | Ajusta la ventana anterior a la mitad derecha de su pantalla. | Snap the previous window to the right half of its screen. |
 | `Settings.Models` | `Scout.App` | `SettingsModels` | Modelos | Models |
-| `Settings.ModelsHint` | `Scout.App` | `SettingsModelsHint` | Descarga modelos mejores para transcribir audio y vídeo; Scout usa siempre el mejor que tengas. | Download better models to transcribe audio and video; Scout always uses the best one you have. |
+| `Settings.ModelsHint` | `Scout.App` | `SettingsModelsHint` | Modelos locales para transcribir audio y video. | Local models for audio and video transcription. |
 | `Models.Title` | `Scout.App` | `ModelsTitle` | Modelos de Scout | Scout models |
-| `Models.Intro` | `Scout.App` | `ModelsIntro` | Scout funciona con lo que tenga instalado. Los modelos opcionales se descargan solo cuando lo pides, desde una dirección fija, y se aceptan únicamente si su huella coincide con la esperada. | Scout works with whatever is installed. Optional models download only when you ask, from a fixed address, and are accepted only if their fingerprint matches. |
+| `Models.Intro` | `Scout.App` | `ModelsIntro` | Descarga modelos opcionales para transcribir audio y video. Solo se descargan cuando lo pides. | Download optional models for audio and video transcription. Downloads only start when you request them. |
 | `Models.Speech` | `Scout.App` | `ModelsSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
 | `Models.InUse` | `Scout.App` | `ModelsInUse` | En uso: {0} | In use: {0} |
 | `Models.Automatic` | `Scout.App` | `ModelsAutomatic` | Automático | Automatic |
-| `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Automático usa el mejor modelo instalado que tu equipo ejecuta bien. | Automatic uses the best installed model your computer runs well. |
+| `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Elige el mejor modelo instalado para tu equipo. | Picks the best installed model for your computer. |
 | `Models.Bundled` | `Scout.App` | `ModelsBundled` | Incluido con Scout | Included with Scout |
 | `Models.Installed` | `Scout.App` | `ModelsInstalled` | Descargado | Downloaded |
 | `Models.NotInstalled` | `Scout.App` | `ModelsNotInstalled` | No descargado | Not downloaded |
@@ -1354,17 +1354,17 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.Recommended` | `Scout.App` | `ModelsRecommended` | Recomendado para este equipo | Recommended for this computer |
 | `Models.HardwareAny` | `Scout.App` | `ModelsHardwareAny` | Rápido en cualquier equipo; precisión básica. | Fast on any computer; basic accuracy. |
 | `Models.HardwareCpu` | `Scout.App` | `ModelsHardwareCpu` | Más preciso; adecuado sin tarjeta gráfica. | More accurate; suited to computers without a graphics card. |
-| `Models.HardwareGpu` | `Scout.App` | `ModelsHardwareGpu` | El más preciso; necesita tarjeta gráfica (sin ella es muy lento y Automático no lo usa). | Most accurate; needs a graphics card (without one it is very slow and Automatic skips it). |
+| `Models.HardwareGpu` | `Scout.App` | `ModelsHardwareGpu` | El más preciso; requiere tarjeta gráfica. | Most accurate; requires a graphics card. |
 | `Group.FileNames` | `Scout.Core` | `GroupFileNames` | Archivos · nombre | Files · name |
 | `Group.FilePaths` | `Scout.Core` | `GroupFilePaths` | Archivos · ruta | Files · path |
 | `Group.ContentMatches` | `Scout.Core` | `GroupContentMatches` | Coincidencias de contenido | Content matches |
 | `Group.Libraries` | `Scout.Core` | `GroupLibraries` | Contenido · bibliotecas | Content · libraries |
 | `PdfEvidence.Exact` | `Scout.Core` | `PdfEvidenceExact` | Fragmento del resultado localizado en el documento | Result passage located in the document |
 | `PdfEvidence.Prefix` | `Scout.Core` | `PdfEvidencePrefix` | Inicio del fragmento localizado en el documento | Start of the passage located in the document |
-| `PdfEvidence.Keywords` | `Scout.Core` | `PdfEvidenceKeywords` | Palabras de la consulta; no es una explicación de la similitud semántica | Query terms; not an explanation of semantic similarity |
-| `PdfEvidence.NotFound` | `Scout.Core` | `PdfEvidenceNotFound` | No se pudo ubicar el fragmento; no se inventan resaltados | Could not locate the passage; no highlights are invented |
+| `PdfEvidence.Keywords` | `Scout.Core` | `PdfEvidenceKeywords` | Palabras de tu búsqueda | Terms from your search |
+| `PdfEvidence.NotFound` | `Scout.Core` | `PdfEvidenceNotFound` | No se encontró el fragmento exacto en la página | Exact passage not found on this page |
 | `Media.TimelineSavedDetail` | `Scout.Core` | `MediaTimelineSavedDetail` | Línea temporal guardada: {0:F1}/{1:F1} s · {2} | Saved timeline: {0:F1}/{1:F1} s · {2} |
-| `Media.PdfSemanticPagesDetail` | `Scout.Core` | `MediaPdfSemanticPagesDetail` | {0:N0}/{1:N0} páginas visuales y de texto semántico · continuación automática por página | {0:N0}/{1:N0} visual and semantic-text pages · automatic page continuation |
+| `Media.PdfSemanticPagesDetail` | `Scout.Core` | `MediaPdfSemanticPagesDetail` | {0:N0}/{1:N0} páginas procesadas | {0:N0}/{1:N0} pages processed |
 | `App.DataDirectoryMissingArg` | `Scout.App` | `AppDataDirectoryMissingArg` | Falta la carpeta para --data-directory. | Missing folder for --data-directory. |
 | `App.DataDirectoryTitle` | `Scout.App` | `AppDataDirectoryTitle` | Carpeta de datos de Scout | Scout data folder |
 | `App.StartupFailedTitle` | `Scout.App` | `AppStartupFailedTitle` | Scout no pudo iniciar | Scout could not start |
@@ -1373,9 +1373,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Launcher.Compact.SemanticPaused` | `Scout.App` | `CompactStatusSemanticPaused` | Semántica pausada | Semantic paused |
 | `Launcher.Compact.SemanticActive` | `Scout.App` | `CompactStatusSemanticActive` | Procesando semántica | Processing semantics |
 | `Launcher.Compact.DragHint` | `Scout.App` | `CompactDragHint` | {0} · Arrastra para mover. Escribe estado para ver el progreso. | {0} · Drag to move. Type status to view progress. |
-| `Settings.Apply.WindowNotReady` | `Scout.App` | `PreferencesWindowNotReady` | La ventana todavía no está preparada para aplicar cambios. | The window is not ready to apply changes yet. |
+| `Settings.Apply.WindowNotReady` | `Scout.App` | `PreferencesWindowNotReady` | La ventana aún no está lista para aplicar cambios. | The window is not ready to apply changes yet. |
 | `Settings.Apply.HotkeyBusy` | `Scout.App` | `PreferencesHotkeyBusy` | La combinación está ocupada. Se conserva el atajo anterior. | That shortcut is already in use. The previous shortcut was kept. |
-| `Settings.Apply.Partial` | `Scout.App` | `PreferencesApplyPartial` | Los ajustes se guardaron, pero no pudieron aplicarse por completo. Reinicia Scout. {0} | Settings were saved, but could not be fully applied. Restart Scout. {0} |
+| `Settings.Apply.Partial` | `Scout.App` | `PreferencesApplyPartial` | Ajustes guardados; reinicia Scout para aplicarlos por completo. {0} | Settings saved; restart Scout to finish applying them. {0} |
 | `Settings.Apply.StartupRollbackFailed` | `Scout.App` | `PreferencesStartupRollbackFailed` |  No se pudo restaurar el inicio de Windows: {0} |  Could not restore Windows startup: {0} |
 | `Settings.Apply.SaveFailedDetail` | `Scout.App` | `PreferencesSaveFailedWithDetail` | No se guardaron los cambios: {0}{1} | Changes were not saved: {0}{1} |
 | `Folders.SavedPresentationPending` | `Scout.App` | `FoldersSavedPresentationPending` | Las carpetas se guardaron; falta actualizar su presentación: {0} | Folders were saved; their display still needs updating: {0} |
@@ -1396,12 +1396,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Semantic.Details.Worker` | `Scout.App` | `SemanticDetailsWorker` | Dispositivo: {0}<br>Política de alimentación: {1}<br>Memoria del motor: {2}<br>Última sesión: {3}<br>Motor: {4}<br>Perfil: {5}<br>Modelo: {6}<br>Índice: {7} | Device: {0}<br>Power policy: {1}<br>Engine memory: {2}<br>Last session: {3}<br>Engine: {4}<br>Profile: {5}<br>Model: {6}<br>Index: {7} |
 | `Semantic.Details.Process` | `Scout.App` | `SemanticDetailsProcess` | PID propio: {0}<br>RAM del árbol del motor: {1}<br>RAM del lanzador: {2:F0} MB (puede existir un intérprete hijo)<br>Python: {3}<br>Último error: {4}<br>Diagnóstico del proceso: {5} | Own PID: {0}<br>Engine process tree RAM: {1}<br>Launcher RAM: {2:F0} MB (a child interpreter may exist)<br>Python: {3}<br>Last error: {4}<br>Process diagnostics: {5} |
 | `Backdrop.NotRequested` | `Scout.App` | `BackdropNotRequested` | No solicitado | Not requested |
-| `Backdrop.AcrylicAccepted` | `Scout.App` | `BackdropAcrylicAccepted` | Acrylic aceptado · DWM tipo {0} · composición NC {1} · tinte {2}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía) | Acrylic accepted · DWM type {0} · NC composition {1} · tint {2}% (Windows may limit the effect for accessibility or power saving) |
+| `Backdrop.AcrylicAccepted` | `Scout.App` | `BackdropAcrylicAccepted` | Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}% | Acrylic active · DWM type {0} · NC composition {1} · tint {2}% |
 | `Backdrop.SolidSelected` | `Scout.App` | `BackdropSolidSelected` | Fondo sólido seleccionado | Solid background selected |
 | `Backdrop.RequiresWin11` | `Scout.App` | `BackdropRequiresWin11` | Requiere Windows 11 22H2 | Requires Windows 11 22H2 |
 | `Backdrop.TransparencyDisabled` | `Scout.App` | `BackdropTransparencyDisabled` | Transparencia desactivada en Windows | Transparency effects disabled in Windows |
 | `Backdrop.HighContrast` | `Scout.App` | `BackdropHighContrast` | Alto contraste activo | High contrast active |
-| `Backdrop.TransparentWindow` | `Scout.App` | `BackdropTransparentWindow` | Fondo sólido · esta ventana no admite material DWM | Solid background · this window does not support DWM material |
+| `Backdrop.TransparentWindow` | `Scout.App` | `BackdropTransparentWindow` | Fondo sólido · esta ventana no admite transparencia | Solid background · this window does not support transparency |
 | `Backdrop.SolidDwm` | `Scout.App` | `BackdropSolidDwm` | Fondo sólido · DWM tipo {0} · composición NC {1} · 0x{2:X8} | Solid background · DWM type {0} · NC composition {1} · 0x{2:X8} |
 | `Journal.NativePriorityPrefix` | `Scout.App` | `ChangeJournalNativePrefix` | Prioridad MFT/USN · {0} | MFT/USN priority · {0} |
 | `Journal.FallbackPrefix` | `Scout.App` | `ChangeJournalFallbackPrefix` | Reconciliación/fallback · {0} | Reconciliation/fallback · {0} |
@@ -1434,17 +1434,17 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Installer.ChangePath` | `Scout.Setup` | `SetupChangePath` | Cambiar | Change |
 | `Setup.Installer.ChooseFolderTitle` | `Scout.Setup` | `SetupChooseFolderTitle` | Elige una carpeta dedicada a Scout dentro de tu perfil de usuario. | Choose a dedicated Scout folder in your user profile. |
 | `Setup.Installer.ColorCaption` | `Scout.Setup` | `SetupColorCaption` | Elige tu color | Choose your color |
-| `Setup.Installer.ColorHint` | `Scout.Setup` | `SetupColorHint` | Se guardarán el color y el inicio elegidos. Tus demás ajustes se conservan. | Your color and startup choices will be saved. Other settings are preserved. |
+| `Setup.Installer.ColorHint` | `Scout.Setup` | `SetupColorHint` | Tus demás ajustes se conservan. | Your other settings are preserved. |
 | `Setup.Installer.CreateShortcut` | `Scout.Setup` | `SetupCreateShortcut` | Crear acceso directo en el escritorio | Create a desktop shortcut |
 | `Setup.Installer.StartWithWindows` | `Scout.Setup` | `SetupStartWithWindows` | Iniciar Scout con Windows | Start Scout with Windows |
-| `Setup.Installer.StartWithWindowsTooltip` | `Scout.Setup` | `SetupStartWithWindowsTooltip` | Se guardará tu elección; puedes cambiarla después desde Ajustes. | Your choice will be saved; you can change it later in Settings. |
-| `Setup.Installer.IndexTitle` | `Scout.Setup` | `SetupIndexTitle` | Núcleo NTFS integrado | Integrated NTFS component |
-| `Setup.Installer.IndexHint` | `Scout.Setup` | `SetupIndexHint` | Windows solicitará autorización. Elegirás tus carpetas desde Scout. | Windows authorization is required. Choose your search folders in Scout. |
+| `Setup.Installer.StartWithWindowsTooltip` | `Scout.Setup` | `SetupStartWithWindowsTooltip` | Puedes cambiar esta opción después en Ajustes. | You can change this later in Settings. |
+| `Setup.Installer.IndexTitle` | `Scout.Setup` | `SetupIndexTitle` | Indexación rápida NTFS | Fast NTFS indexing |
+| `Setup.Installer.IndexHint` | `Scout.Setup` | `SetupIndexHint` | Windows pedirá permiso; luego eliges tus carpetas en Scout. | Windows will ask for permission; choose your folders in Scout. |
 | `Setup.Installer.Back` | `Scout.Setup` | `SetupBack` | Atrás | Back |
 | `Setup.Installer.Install` | `Scout.Setup` | `SetupInstall` | Instalar | Install |
 | `Setup.Installer.ProgressTitle` | `Scout.Setup` | `SetupProgressTitle` | Instalando Scout | Installing Scout |
 | `Setup.Installer.PermissionTitle` | `Scout.Setup` | `SetupPermissionTitle` | Scout instalado;<br>integración pendiente | Scout installed;<br>integration pending |
-| `Setup.Installer.PermissionDescription` | `Scout.Setup` | `SetupPermissionDescription` | Los archivos de Scout están verificados. Falta preparar o comprobar su integración con Windows. | Scout files are verified. Windows integration still needs to be prepared or checked. |
+| `Setup.Installer.PermissionDescription` | `Scout.Setup` | `SetupPermissionDescription` | Scout está instalado, pero falta completar su integración con Windows. | Scout is installed, but Windows integration still needs to be completed. |
 | `Setup.Installer.PermissionFact1` | `Scout.Setup` | `SetupPermissionFact1` | • Tu índice y tus preferencias se conservan | • Your index and preferences are preserved |
 | `Setup.Installer.PermissionFact2` | `Scout.Setup` | `SetupPermissionFact2` | • Completa la autorización desde Scout cuando estés listo | • Complete authorization from Scout when ready |
 | `Setup.Installer.Details` | `Scout.Setup` | `SetupDetails` | Ver detalles | Details |
@@ -1454,31 +1454,31 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Installer.TryAgain` | `Scout.Setup` | `SetupTryAgain` | Volver a intentar | Try again |
 | `Setup.Installer.StageValidating` | `Scout.Setup` | `SetupStageValidating` | Validando el paquete | Validating package |
 | `Setup.Installer.StageCopying` | `Scout.Setup` | `SetupStageCopying` | Copiando archivos | Copying files |
-| `Setup.Installer.StageVerifying` | `Scout.Setup` | `SetupStageVerifying` | Verificando SHA-256 | Verifying SHA-256 |
-| `Setup.Installer.StageCommitting` | `Scout.Setup` | `SetupStageCommitting` | Activando archivos verificados | Activating verified files |
+| `Setup.Installer.StageVerifying` | `Scout.Setup` | `SetupStageVerifying` | Verificando archivos | Verifying files |
+| `Setup.Installer.StageCommitting` | `Scout.Setup` | `SetupStageCommitting` | Finalizando instalación | Finalizing installation |
 | `Setup.Installer.StageRollingBack` | `Scout.Setup` | `SetupStageRollingBack` | Restaurando la instalación anterior | Restoring previous installation |
 | `Setup.Installer.StageRecovering` | `Scout.Setup` | `SetupStageRecovering` | Recuperando una operación interrumpida | Recovering interrupted operation |
 | `Setup.Installer.StageVerified` | `Scout.Setup` | `SetupStageVerified` | Archivos verificados | Files verified |
 | `Setup.Installer.StageConfiguringWindows` | `Scout.Setup` | `SetupStageConfiguringWindows` | Configurando integración con Windows | Configuring Windows integration |
 | `Setup.Installer.StagePreparingIntegration` | `Scout.Setup` | `SetupStagePreparingIntegration` | Preparando la integración de Scout | Preparing Scout integration |
-| `Setup.Installer.StageCancelling` | `Scout.Setup` | `SetupStageCancelling` | Cancelando · conservando el progreso confirmado | Cancelling · preserving committed progress |
+| `Setup.Installer.StageCancelling` | `Scout.Setup` | `SetupStageCancelling` | Cancelando instalación… | Cancelling installation… |
 | `Setup.Installer.StageWaitingFinish` | `Scout.Setup` | `SetupStageWaitingFinish` | Esperando que termine la operación en curso | Waiting for the active operation to finish |
 | `Setup.Installer.FilesProgress` | `Scout.Setup` | `SetupFilesProgress` | {0}/{1} archivos · {2} / {3} | {0}/{1} files · {2} / {3} |
-| `Setup.Installer.MissingManifest` | `Scout.Setup` | `SetupMissingManifest` | Falta el manifiesto del paquete real. Usa --payload con la carpeta preparada de Scout. | The real payload manifest is missing. Use --payload with a prepared Scout package. |
+| `Setup.Installer.MissingManifest` | `Scout.Setup` | `SetupMissingManifest` | Falta el manifiesto del paquete de instalación. | The installer package manifest is missing. |
 | `Setup.Installer.UninstallRegPending` | `Scout.Setup` | `SetupUninstallRegPending` | Desinstalación en Windows pendiente:  | Windows uninstall registration pending:  |
-| `Setup.Installer.CleanupBackupPending` | `Scout.Setup` | `SetupCleanupBackupPending` | La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior. | The version is verified; removing the previous transaction backup remains pending. |
+| `Setup.Installer.CleanupBackupPending` | `Scout.Setup` | `SetupCleanupBackupPending` | Instalación lista; quedó un respaldo temporal por limpiar. | Installation ready; a temporary backup remains to be removed. |
 | `Setup.Installer.AdditionalConfigPending` | `Scout.Setup` | `SetupAdditionalConfigPending` | La configuración adicional sigue pendiente. | Additional configuration remains pending. |
 | `Setup.Installer.WindowsIntegrationPending` | `Scout.Setup` | `SetupWindowsIntegrationPending` | Integración de Windows pendiente:  | Windows integration pending:  |
 | `Setup.Installer.KeyboardPrefix` | `Scout.Setup` | `SetupKeyboardPrefix` | Teclado:  | Keyboard:  |
 | `Setup.Installer.CanceledTitle` | `Scout.Setup` | `SetupCanceledTitle` | Instalación cancelada | Installation canceled |
-| `Setup.Installer.CanceledDescription` | `Scout.Setup` | `SetupCanceledDescription` | La operación se detuvo. Se conserva la instalación anterior; los datos personales no se modificaron. | The operation stopped. The previous installation and personal data were preserved. |
+| `Setup.Installer.CanceledDescription` | `Scout.Setup` | `SetupCanceledDescription` | Instalación detenida. No se realizaron cambios. | Installation stopped. No changes were made. |
 | `Setup.Installer.InstalledPendingConfigTitle` | `Scout.Setup` | `SetupInstalledPendingConfigTitle` | Scout instalado; configuración pendiente | Scout installed; configuration pending |
 | `Setup.Installer.InstallFailedTitle` | `Scout.Setup` | `SetupInstallFailedTitle` | No se completó la instalación | Installation did not complete |
-| `Setup.Installer.FailedDataPreserved` | `Scout.Setup` | `SetupFailedDataPreserved` | No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar. | Indexes and models were not deleted. Pending transactions are checked before retrying. |
+| `Setup.Installer.FailedDataPreserved` | `Scout.Setup` | `SetupFailedDataPreserved` | Tus índices, modelos y preferencias no se tocaron. | Your indexes, models, and preferences were not touched. |
 | `Setup.Installer.PreparationWindowTitle` | `Scout.Setup` | `SetupPreparationWindowTitle` | Scout — Preparación | Scout — Preparation |
-| `Setup.Installer.PreparationWindowDetail` | `Scout.Setup` | `SetupPreparationWindowDetail` | Scout ya está instalado y sus archivos están verificados. El núcleo NTFS requiere autorización de Windows. No se elevó esta interfaz ni se borraron datos. | Scout files are installed and verified. The NTFS component needs Windows authorization. This interface was not elevated and no user data was deleted. |
+| `Setup.Installer.PreparationWindowDetail` | `Scout.Setup` | `SetupPreparationWindowDetail` | Scout está instalado. Autoriza el acceso NTFS de Windows para habilitar la indexación rápida. | Scout is installed. Authorize Windows NTFS access to enable fast indexing. |
 | `Setup.Installer.OpenOfficialWebsite` | `Scout.Setup` | `SetupOpenOfficialWebsite` | Abrir sitio oficial:  | Open official website:  |
-| `Setup.Installer.FinishPreservedLead` | `Scout.Setup` | `SetupFinishPreservedLead` | Archivos instalados y verificados. Tus índices y modelos se conservan.<br>Scout sigue los cambios de tus carpetas sin permisos de administrador. | Files installed and verified. Your indexes and models are preserved.<br>Scout follows changes in your folders without administrator rights. |
+| `Setup.Installer.FinishPreservedLead` | `Scout.Setup` | `SetupFinishPreservedLead` | Scout está listo. Tus índices y modelos se conservan. | Scout is ready. Your indexes and models are preserved. |
 | `Setup.Installer.FinishKeyboardPending` | `Scout.Setup` | `SetupFinishKeyboardPending` | Integración de teclado pendiente. | Keyboard integration pending. |
 | `Setup.Installer.WindowsTextScale` | `Scout.Setup` | `SetupWindowsTextScale` | Texto de Windows: {0}% | Windows text size: {0}% |
 | `Setup.Uninstaller.Title` | `Scout.Setup` | `SetupUninstallerWindowTitle` | Scout — Desinstalar | Scout — Uninstall |
@@ -1501,12 +1501,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Uninstaller.UninstalledFinished` | `Scout.Setup` | `SetupUninstalledFinished` | Scout se desinstaló | Scout was uninstalled |
 | `Setup.Uninstaller.RepairFailed` | `Scout.Setup` | `SetupRepairFailed` | No se completó la reparación | Repair did not complete |
 | `Setup.Uninstaller.UninstallFailed` | `Scout.Setup` | `SetupUninstallFailed` | No se completó la desinstalación | Uninstall did not complete |
-| `Setup.Uninstaller.NothingUnverifiedDeleted` | `Scout.Setup` | `SetupNothingUnverifiedDeleted` | No se borró nada que no se pudiera verificar. | Nothing that could not be verified was deleted. |
+| `Setup.Uninstaller.NothingUnverifiedDeleted` | `Scout.Setup` | `SetupNothingUnverifiedDeleted` | No se borraron archivos ajenos a Scout. | No files outside Scout were deleted. |
 | `Setup.Uninstaller.CheckingFiles` | `Scout.Setup` | `SetupCheckingFiles` | Comprobando archivos | Checking files |
 | `Setup.Uninstaller.RegisteringWindows` | `Scout.Setup` | `SetupRegisteringWindows` | Registrando Scout en Windows | Registering Scout with Windows |
 | `Setup.Uninstaller.WindowsRegistrationPending` | `Scout.Setup` | `SetupWindowsRegistrationPending` | Registro en Windows pendiente:  | Windows registration pending:  |
 | `Setup.Uninstaller.PreparingKeyboard` | `Scout.Setup` | `SetupPreparingKeyboard` | Preparando el teclado | Preparing the keyboard |
-| `Setup.Uninstaller.KeyboardNeedsAuth` | `Scout.Setup` | `SetupKeyboardNeedsAuth` | La integración de teclado queda pendiente (requiere autorización). | Keyboard integration is pending (needs authorization). |
+| `Setup.Uninstaller.KeyboardNeedsAuth` | `Scout.Setup` | `SetupKeyboardNeedsAuth` | Integración de teclado pendiente de permiso. | Keyboard integration is awaiting permission. |
 | `Setup.Uninstaller.FilesComplete` | `Scout.Setup` | `SetupFilesComplete` | Los archivos de Scout están completos. | Scout's files are complete. |
 | `Setup.Uninstaller.FilesDamaged` | `Scout.Setup` | `SetupFilesDamaged` | {0} archivos están dañados o faltan. Ejecuta el instalador de Scout para restaurarlos. | {0} files are damaged or missing. Run the Scout installer to restore them. |
 | `Setup.Uninstaller.ClosingScout` | `Scout.Setup` | `SetupClosingScout` | Cerrando Scout | Closing Scout |
@@ -1515,18 +1515,18 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Uninstaller.ErasedDone` | `Scout.Setup` | `SetupErasedDone` | Scout se desinstaló y sus datos se borraron. | Scout was uninstalled and its data was erased. |
 | `Setup.Uninstaller.ErasedPartial` | `Scout.Setup` | `SetupErasedPartial` | Scout se desinstaló. {0} elementos de datos estaban en uso y quedaron en {1}. | Scout was uninstalled. {0} data items were in use and remain in {1}. |
 | `Setup.Uninstaller.DataKept` | `Scout.Setup` | `SetupDataKept` | Tus índices, modelos y preferencias se conservaron. | Your indexes, models and preferences were kept. |
-| `Setup.Uninstaller.KeyboardRemovalPending` | `Scout.Setup` | `SetupKeyboardRemovalPending` | Integración de teclado pendiente de retirar: no se autorizó o no pudo completarse la elevación. | Keyboard integration removal pending: elevation was canceled or could not complete. |
-| `Setup.Uninstaller.NtfsRemovalPending` | `Scout.Setup` | `SetupNtfsRemovalPending` | Servicio NTFS pendiente de retirar: requiere autorización administrativa para completar su retiro. | NTFS service removal pending: administrative authorization is required to complete removal. |
+| `Setup.Uninstaller.KeyboardRemovalPending` | `Scout.Setup` | `SetupKeyboardRemovalPending` | No se quitó el auxiliar de teclado porque faltó permiso. | Keyboard helper removal was skipped without permission. |
+| `Setup.Uninstaller.NtfsRemovalPending` | `Scout.Setup` | `SetupNtfsRemovalPending` | No se quitó el servicio NTFS porque requiere permiso de administrador. | NTFS service removal requires administrator permission. |
 | `Setup.Uninstaller.RecoveryRetained` | `Scout.Setup` | `SetupRecoveryRetained` | Copia temporal de recuperación conservada (limpieza pendiente):<br> | Temporary recovery copy retained (cleanup pending):<br> |
-| `Setup.Uninstaller.FatalMessage` | `Scout.Setup` | `SetupUninstallerFatalMessage` | No se completó la desinstalación. Se conservaron los archivos que no se pudieron verificar.<br><br> | Uninstall did not complete. Files that could not be verified were preserved.<br><br> |
+| `Setup.Uninstaller.FatalMessage` | `Scout.Setup` | `SetupUninstallerFatalMessage` | No se completó la desinstalación. Se conservaron los archivos restantes.<br><br> | Uninstall did not complete. Remaining files were preserved.<br><br> |
 | `Setup.Integration.StartupPending` | `Scout.Setup` | `SetupStartupPending` | Inicio automático pendiente:  | Startup pending:  |
 | `Setup.Integration.ShortcutPending` | `Scout.Setup` | `SetupShortcutPending` | Acceso directo pendiente:  | Shortcut pending:  |
-| `Setup.Integration.ExitScoutFirst` | `Scout.Setup` | `SetupExitScoutFirst` | Cierra Scout desde su bandeja antes de instalar o reparar. No se cerrará automáticamente ni se borrarán sus datos. | Exit Scout from its tray before installing or repairing. Scout will not be closed automatically and its data will not be deleted. |
-| `Setup.Integration.ChooseDedicatedFolder` | `Scout.Setup` | `SetupChooseDedicatedFolder` | Elige una carpeta local dedicada a Scout dentro de tu perfil de usuario. La interfaz no solicita privilegios de administrador para copiar la aplicación. | Choose a dedicated local Scout folder within your user profile. The interface does not request administrator privileges to copy the application. |
+| `Setup.Integration.ExitScoutFirst` | `Scout.Setup` | `SetupExitScoutFirst` | Cierra Scout desde la bandeja del sistema antes de continuar. | Exit Scout from the system tray before continuing. |
+| `Setup.Integration.ChooseDedicatedFolder` | `Scout.Setup` | `SetupChooseDedicatedFolder` | Elige una carpeta local para Scout dentro de tu usuario. | Choose a local folder for Scout inside your user profile. |
 | `Setup.Integration.SeparateDataFolder` | `Scout.Setup` | `SetupSeparateDataFolder` | La aplicación debe instalarse separada de la carpeta de datos de Scout. | Install the application separately from Scout's data folder. |
 | `Setup.Integration.ShortcutCreatorUnavailable` | `Scout.Setup` | `SetupShortcutCreatorUnavailable` | Windows no ofrece el creador de accesos directos. | The Windows shortcut creator is unavailable. |
 | `Setup.Integration.NoFreeShortcutName` | `Scout.Setup` | `SetupNoFreeShortcutName` | No hay un nombre libre para el acceso directo. | No unused shortcut name is available. |
-| `Setup.Integration.MissingNtfsComponent` | `Scout.Setup` | `SetupMissingNtfsComponent` | Falta el componente NTFS en el paquete. Los archivos instalados se conservan; prepara un paquete completo para reparar esta parte. | The package is missing the NTFS component. Installed files are preserved; use a complete package to repair this component. |
+| `Setup.Integration.MissingNtfsComponent` | `Scout.Setup` | `SetupMissingNtfsComponent` | Falta el componente NTFS en este paquete. Usa un instalador completo para repararlo. | This package is missing the NTFS component. Use a full installer to repair it. |
 | `Setup.Integration.CannotPrepareNtfs` | `Scout.Setup` | `SetupCannotPrepareNtfs` | No se pudo preparar el núcleo NTFS. | The NTFS component could not be prepared. |
 | `Setup.Integration.NtfsPrepPendingCode` | `Scout.Setup` | `SetupNtfsPrepPendingCode` | Preparación NTFS pendiente ({0}). | NTFS preparation pending ({0}). |
 | `Setup.Integration.MissingDotnetRuntime` | `Scout.Setup` | `SetupMissingDotnetRuntime` | Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0 | .NET 10 Desktop Runtime x64 is missing: https://dotnet.microsoft.com/download/dotnet/10.0 |
@@ -1536,8 +1536,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Integration.StartupErrorTitle` | `Scout.Setup` | `SetupStartupErrorTitle` | Scout Setup no pudo iniciar | Scout Setup could not start |
 | `Setup.Integration.StartupErrorPrefix` | `Scout.Setup` | `SetupStartupErrorPrefix` | No se pudo iniciar Scout Setup.<br><br> | Could not start Scout Setup.<br><br> |
 | `Setup.Integration.CleanupPendingTitle` | `Scout.Setup` | `SetupCleanupPendingTitle` | Scout — Limpieza pendiente | Scout — Cleanup pending |
-| `Setup.Integration.CleanupFontsFailed` | `Scout.Setup` | `SetupCleanupFontsFailed` | No se pudo retirar la carpeta temporal de fuentes. Esto no revierte una instalación confirmada.<br> | Could not remove the temporary fonts folder. This does not roll back a committed installation.<br> |
-| `Setup.Integration.KeyboardComponentMissing` | `Scout.Setup` | `SetupKeyboardComponentMissing` | El paquete de Scout no incluye su componente de teclado. Repara con un paquete completo. | The Scout package is missing its keyboard component. Repair with a complete package. |
+| `Setup.Integration.CleanupFontsFailed` | `Scout.Setup` | `SetupCleanupFontsFailed` | No se pudo quitar la carpeta temporal de fuentes.<br> | Could not remove the temporary fonts folder.<br> |
+| `Setup.Integration.KeyboardComponentMissing` | `Scout.Setup` | `SetupKeyboardComponentMissing` | Falta el componente de teclado en este paquete. Repara con un instalador completo. | This package is missing the keyboard component. Repair with a full installer. |
 | `Setup.Integration.KeyboardPendingCode` | `Scout.Setup` | `SetupKeyboardPendingCode` | Integración de teclado pendiente ({0}). | Keyboard integration pending ({0}). |
 | `Setup.Common.Minimize` | `Scout.Setup` | `SetupMinimize` | Minimizar | Minimize |
 | `Setup.Common.Close` | `Scout.Setup` | `SetupClose` | Cerrar | Close |
@@ -1546,6 +1546,6 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Color.Cyan` | `Scout.Setup` | `SetupColorCyan` | Cian | Cyan |
 | `Setup.Color.Coral` | `Scout.Setup` | `SetupColorCoral` | Coral | Coral |
 | `Setup.Color.Amber` | `Scout.Setup` | `SetupColorAmber` | Ámbar | Amber |
-| `KeyBridge.TaskDescription` | `Scout.KeyBridge` | `KeyBridgeTaskDescription` | Scout: captura del atajo con ventanas administrativas. Sólo se inicia a petición de Scout; no ejecuta búsquedas ni comandos. | Scout: shortcut capture with elevated windows. Starts only on Scout's request; does not run searches or commands. |
-| `KeyBridge.UacRequired` | `Scout.KeyBridge` | `KeyBridgeUacRequired` | Se requiere autorización UAC para preparar el auxiliar del atajo. | UAC authorization is required to prepare the shortcut bridge. |
+| `KeyBridge.TaskDescription` | `Scout.KeyBridge` | `KeyBridgeTaskDescription` | Auxiliar de Scout para detectar el atajo en ventanas de administrador. | Scout helper for detecting the shortcut in elevated windows. |
+| `KeyBridge.UacRequired` | `Scout.KeyBridge` | `KeyBridgeUacRequired` | Se requiere permiso de administrador para preparar el auxiliar del atajo. | Administrator permission is required to set up the shortcut helper. |
 <!-- END_TRANSLATION_INDEX -->

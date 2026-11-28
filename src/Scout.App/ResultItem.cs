@@ -1,32 +1,111 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
-internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
+internal sealed partial class ResultItem : System.ComponentModel.INotifyPropertyChanged
 {
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
+
     public Hit Hit { get; }
     public string Title=>Command is null||Hit.Title!=Command.Title&&Hit.Title!=CommandLocalization.Title(Command,"en-US")?Hit.Title:CommandLocalization.Title(Command,UiText.Language);
     bool ExecutableFile=>Hit.Kind==HitKinds.File&&System.IO.Path.GetExtension(Hit.Path).ToLowerInvariant() is ".exe" or ".msi" or ".msix";
     public string Kind=>ExecutableFile?UiText.Get(UiStrings.SearchExecutableKind):(Command?.Id.StartsWith("win:")==true ? UiText.Get(UiStrings.KindSettings) : UiText.Display(Hit.Kind,HitKinds.Label));
-    internal void RefreshLanguage(){foreach(var property in new[]{nameof(Title),nameof(Subtitle),nameof(Kind)})PropertyChanged?.Invoke(this,new(property));}
+    internal void RefreshLanguage()
+    {
+        foreach(var property in new[]{nameof(Title),nameof(Subtitle),nameof(Kind),nameof(ToggleChecked),nameof(StateBadgeText),nameof(HasStateBadge),nameof(VectorIcon)})
+            PropertyChanged?.Invoke(this,new(property));
+        if(Command is not null&&QuickToggles.ShowsState(Command.Id))LoadState(Command.Id);
+    }
+    internal void RefreshVectorIcon()=>PropertyChanged?.Invoke(this,new(nameof(VectorIcon)));
+    public Geometry VectorIcon=>UiIcons.Resolve(Hit,Command);
     public string Group { get; }
     readonly string subtitle;
     string? feedback;
+    bool? toggleChecked;
+    string? stateBadgeText;
+    public bool IsToggle=>Command is not null&&QuickToggles.IsToggle(Command.Id);
+    internal bool IsScoutToggle=>Command is not null&&Command.Id.StartsWith("scout-",StringComparison.Ordinal)&&QuickToggles.IsToggle(Command.Id);
+    public bool? ToggleChecked=>toggleChecked;
+    public string StateBadgeText=>stateBadgeText??"";
+    public bool HasStateBadge=>!IsToggle&&!string.IsNullOrEmpty(stateBadgeText);
+    public Visibility ToggleVisibility=>IsToggle?Visibility.Visible:Visibility.Collapsed;
+    public Visibility StateBadgeVisibility=>HasStateBadge?Visibility.Visible:Visibility.Collapsed;
+    public Visibility KindVisibility=>IsToggle||HasStateBadge?Visibility.Collapsed:Visibility.Visible;
     public string Subtitle=>feedback??(Command is null?CurrentSubtitle():Command.Category==CommandCategories.Scout?"Scout · "+CommandLocalization.Detail(Command,UiText.Language):CommandLocalization.Category(Command,UiText.Language));
     string CurrentSubtitle()
     {
         string raw=Hit.Media is not null
-            ?System.Text.RegularExpressions.Regex.Replace(ResultText.MediaSubtitle(Hit),@"\s+"," ").Trim()
+            ?WhitespaceRegex().Replace(ResultText.MediaSubtitle(Hit)," ").Trim()
             :subtitle;
         return ExecutableFile?UiText.Get(UiStrings.SearchExecutableFile,raw):raw;
     }
-    internal void SetFeedback(string value){feedback=value;PropertyChanged?.Invoke(this,new(nameof(Subtitle)));}
-    internal bool SameState(ResultItem other)=>running==other.running&&string.Equals(feedback,other.feedback,StringComparison.Ordinal)&&string.Equals(Subtitle,other.Subtitle,StringComparison.Ordinal);
+    internal void SetFeedback(string value)
+    {
+        feedback=value;
+        if(Command is not null)
+        {
+            if(QuickToggles.IsToggle(Command.Id)&&TryParseToggleState(Command.Id,value,out var parsed))
+                SetToggleState(parsed);
+            else if(QuickToggles.IsStateBadge(Command.Id))
+                SetStateBadge(value);
+        }
+        PropertyChanged?.Invoke(this,new(nameof(Subtitle)));
+    }
+    internal void SetToggleState(bool? value)
+    {
+        if(toggleChecked==value)return;
+        toggleChecked=value;
+        PropertyChanged?.Invoke(this,new(nameof(ToggleChecked)));
+    }
+    internal void SetStateBadge(string? value)
+    {
+        string? normalized=string.IsNullOrWhiteSpace(value)?null:value;
+        if(string.Equals(stateBadgeText,normalized,StringComparison.Ordinal))return;
+        stateBadgeText=normalized;
+        PropertyChanged?.Invoke(this,new(nameof(StateBadgeText)));
+        PropertyChanged?.Invoke(this,new(nameof(HasStateBadge)));
+        PropertyChanged?.Invoke(this,new(nameof(StateBadgeVisibility)));
+        PropertyChanged?.Invoke(this,new(nameof(KindVisibility)));
+    }
+    internal void RefreshScoutToggleState(bool paused,bool semanticEnabled,bool semanticBusy,bool semanticPaused)
+    {
+        if(Command is null)return;
+        switch(Command.Id)
+        {
+            case "scout-pause":SetToggleState(paused);break;
+            case "scout-resume":SetToggleState(!paused);break;
+            case "scout-semantic-start":SetToggleState(semanticEnabled&&semanticBusy&&!semanticPaused);break;
+            case "scout-semantic-pause":SetToggleState(semanticPaused);break;
+            case "scout-semantic-resume":SetToggleState(semanticBusy&&!semanticPaused);break;
+        }
+    }
+    static bool TryParseToggleState(string id,string state,out bool? value)
+    {
+        if(id==QuickToggles.Theme)
+        {
+            if(string.Equals(state,UiText.Get(UiStrings.QuickToggleDark),StringComparison.Ordinal)){value=true;return true;}
+            if(string.Equals(state,UiText.Get(UiStrings.QuickToggleLight),StringComparison.Ordinal)){value=false;return true;}
+        }
+        else
+        {
+            if(string.Equals(state,UiText.Get(UiStrings.QuickToggleOn),StringComparison.Ordinal)){value=true;return true;}
+            if(string.Equals(state,UiText.Get(UiStrings.QuickToggleOff),StringComparison.Ordinal)){value=false;return true;}
+        }
+        if(string.Equals(state,UiText.Get(UiStrings.QuickToggleUnavailable),StringComparison.Ordinal))
+        {
+            value=null;return true;
+        }
+        value=null;
+        return false;
+    }
+    internal bool SameState(ResultItem other)=>running==other.running&&toggleChecked==other.toggleChecked&&string.Equals(stateBadgeText,other.stateBadgeText,StringComparison.Ordinal)&&string.Equals(feedback,other.feedback,StringComparison.Ordinal)&&string.Equals(Subtitle,other.Subtitle,StringComparison.Ordinal);
     public string Glyph { get; }
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     ImageSource? icon;
@@ -77,7 +156,7 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
             subtitle=ResultText.MediaSubtitle(hit);
         }
         // A result row has two lines. Embedded PDF newlines must not push its title outside the row.
-        subtitle=System.Text.RegularExpressions.Regex.Replace(subtitle,@"\s+"," ").Trim();
+        subtitle=WhitespaceRegex().Replace(subtitle," ").Trim();
         Glyph=command?.Glyph ?? (hit.Kind==HitKinds.Folder ? "\uE8B7" : hit.Kind==HitKinds.File ? "\uE8A5" : hit.Kind==HitKinds.Web ? "\uE774" : "\uE71D");
         if(hit.Kind==HitKinds.App)IsRunning=Running?.Invoke(hit.Path)==true;
         if(command is not null&&QuickToggles.ShowsState(command.Id))LoadState(command.Id);

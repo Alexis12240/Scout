@@ -67,7 +67,7 @@ public partial class App : Application
             MainWindow = window;
             // A background start never shows a frame; the first activation shows it.
             if(background){var started=window.StartHidden();_=StartupReceipt.RecordAsync("background-ready");started.Observe("background-start");}
-            else window.Show();
+            else{window.PrepareInitialLayout();window.Show();}
             RenderRecovery.ObserveAsync().Observe("render-recovery");
             exitWait=ThreadPool.RegisterWaitForSingleObject(exitRequest,(_,_)=>
             {

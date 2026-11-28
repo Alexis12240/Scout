@@ -62,15 +62,27 @@ internal static class UiChecks
                 Check(choice.IsEnabled&&((SolidColorBrush)window.Resources["Accent"]).Color.ToString()==pair.Item2,$"{language} {scale:P0}: {pair.Item1} applies to the actual palette");
             }
             Check(window.Icon is not null,$"{language} {scale:P0}: the installer window carries the mascot icon for the taskbar");
+            Check(window.ToolTip is null,$"{language} {scale:P0}: the installer window does not show a scale tooltip");
+            var stageText=Get<TextBlock>("StageText");
+            Check(stageText.TextTrimming==TextTrimming.CharacterEllipsis&&stageText.Margin.Right>=12,$"{language} {scale:P0}: StageText trims with margin before PercentText");
             if(language=="Es"&&scale==1.0&&SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
             {
                 var pose=typeof(InstallerController).GetField("pose",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(controller)!;
+                pose.GetType().GetMethod("Start",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
                 pose.GetType().GetMethod("InstallBegin",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
                 pose.GetType().GetMethod("InstallFinished",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(pose,null);
                 // Block 2 · Found B: the eyes look toward the result and return; the body never hops.
                 double looked=0,hop=0;var eyes=(TranslateTransform)window.FindName("PoseEyes");var body=(TranslateTransform)window.FindName("PoseBob");
                 for(int i=0;i<60;i++){System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{}));System.Threading.Thread.Sleep(15);looked=Math.Max(looked,eyes.X);hop=Math.Max(hop,Math.Abs(body.Y));}
                 Check(looked>=3&&hop==0,"the installer mascot shares the approved reactions: a finished install glances at the result without a body hop");
+                var applyMethod=pose.GetType().GetMethod("Apply",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                var normalEyes=(System.Windows.Shapes.Path)window.FindName("EyeShapes");
+                var happyEyes=(System.Windows.Shapes.Path)window.FindName("HappyEyeShapes");
+                applyMethod.Invoke(pose,new object[]{new Scout.Core.MascotPose(Happy:1)});
+                Check(happyEyes.Visibility==Visibility.Visible&&happyEyes.Opacity==1&&normalEyes.Visibility==Visibility.Collapsed,"happy mascot pose switches to curved happy eye arcs");
+                applyMethod.Invoke(pose,new object[]{Scout.Core.MascotPose.Neutral});
+                Check(happyEyes.Visibility==Visibility.Collapsed&&normalEyes.Visibility==Visibility.Visible&&normalEyes.Opacity==1,"neutral mascot pose restores normal eyes");
+                Check(Get<Button>("CloseButton").Style==window.FindResource("ChromeCloseButton"),"installer close button uses ChromeCloseButton style");
                 // One owner per gesture: the older installer motion only blinks, so a choice,
                 // Continue, progress or finish never plays twice on top of the shared model.
                 var motion=typeof(InstallerController).GetField("motion",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(controller)!;
@@ -127,6 +139,7 @@ internal static class UiChecks
             Get<CheckBox>("EraseConfirm").IsChecked=true;
             Check(primary.IsEnabled,(english?"En":"Es")+": confirming enables uninstall and erase");
             Check(english?Get<TextBlock>("ChoiceHeadline").Text.StartsWith("What"):Get<TextBlock>("ChoiceHeadline").Text.StartsWith("¿Qué"),(english?"En":"Es")+": uninstall panel follows the app language");
+            Check(Get<Button>("UninstallerClose").Style==window.FindResource("ChromeCloseButton"),(english?"En":"Es")+": uninstaller close button uses ChromeCloseButton style");
             var bitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(window);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(Path.Combine(output,english?"uninstall-En.png":"uninstall-Es.png")))encoder.Save(stream);
             window.Close();

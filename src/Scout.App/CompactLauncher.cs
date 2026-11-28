@@ -1,15 +1,35 @@
 using System;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
-    bool compact,showSuggestions;
+    bool compact,showSuggestions,initialLayoutPrepared;
     double expandedHeight=510;
+    internal void PrepareInitialLayout()
+    {
+        if(!initialLayoutPrepared)
+        {
+            initialLayoutPrepared=true;
+            new WindowInteropHelper(this).EnsureHandle();
+            if(!startedHidden)
+            {
+                if(settings.WindowLeft>-99999&&settings.WindowTop>-99999)WindowStartupLocation=WindowStartupLocation.Manual;
+                RestoreWindow();
+            }
+            if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
+        }
+        ApplyLauncherLayout(allowMotion:false);
+    }
     void UpdateLauncherLayout()
     {
         if(!IsLoaded)return;
+        ApplyLauncherLayout(allowMotion:true);
+    }
+    void ApplyLauncherLayout(bool allowMotion)
+    {
         // Opening a menu from the compact bar keeps its compact layout state.
         // The menu sizes only the temporary body; expandedHeight belongs to results.
         bool compactMenu=actionPanelOpen&&actionPanelWasCompact;
@@ -23,17 +43,21 @@ public partial class MainWindow
             }
             else
             {
-                compact=false;MinHeight=350;Height=expandedHeight;ResizeMode=ResizeMode.CanResize;ScoutMotion.Reveal(LauncherPanel);
+                compact=false;MinHeight=350;Height=expandedHeight;ResizeMode=ResizeMode.CanResize;
+                if(allowMotion&&IsLoaded)ScoutMotion.Reveal(LauncherPanel);
             }
             ClampWindow();
         }
+        bool hideHeaderControls=compact||internalPageOpen||compactMenu;
         BodyRow.Height=compact&&!compactMenu?new GridLength(0):new GridLength(1,GridUnitType.Star);
-        FooterRow.Height=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?new GridLength(0):new GridLength(38);
-        LauncherPanel.Visibility=compact||webVisible||internalPageOpen||previewOpen||(actionPanelOpen&&actionPanelWasCompact)?Visibility.Collapsed:Visibility.Visible;
-        Footer.Visibility=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?Visibility.Collapsed:Visibility.Visible;
+        FooterRow.Height=hideHeaderControls?new GridLength(0):new GridLength(38);
+        LauncherPanel.Visibility=compact||webVisible||internalPageOpen||previewOpen||compactMenu?Visibility.Collapsed:Visibility.Visible;
+        Footer.Visibility=hideHeaderControls?Visibility.Collapsed:Visibility.Visible;
         HeaderDivider.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
-        ModeChoice.Visibility=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?Visibility.Collapsed:Visibility.Visible;
-        ModeColumn.Width=compact||internalPageOpen||(actionPanelOpen&&actionPanelWasCompact)?new GridLength(0):new GridLength(110);
+        ModeChoice.Visibility=hideHeaderControls?Visibility.Collapsed:Visibility.Visible;
+        ModeColumn.Width=hideHeaderControls?new GridLength(0):new GridLength(110);
+        SettingsButton.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+        SettingsColumn.Width=compact?new GridLength(0):new GridLength(36);
         UpdateProgressChip();
     }
     void UpdateProgressChip()

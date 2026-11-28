@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -6,18 +7,53 @@ using System.Windows.Media;
 namespace Scout;
 internal static class WindowMaterial
 {
+    readonly record struct MaterialKey(IntPtr Handle,bool Requested,int Tint,bool IsDark,bool HighContrast,Color SurfaceColor,bool AllowsTransparency,bool Transparency,string Language);
+    sealed class CachedMaterial
+    {
+        public MaterialKey Key;
+        public bool Enabled;
+        public string Status="";
+    }
+    static readonly ConditionalWeakTable<Window,CachedMaterial> appliedCache=new();
+    static bool? cachedTransparency;
+    static (byte Alpha,Color Surface,Brush Brush)? lastTintBrush;
+
     [StructLayout(LayoutKind.Sequential)]struct Margins{public int Left,Right,Top,Bottom;}
     [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
     [DllImport("dwmapi.dll")]static extern int DwmExtendFrameIntoClientArea(IntPtr window,ref Margins margins);
     [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
-    internal static bool Apply(Window window,bool requested,int tint,out string status)
+
+    internal static void InvalidateSystemSettings()=>cachedTransparency=null;
+
+    static bool ReadTransparency(bool refresh)
     {
+        if(!refresh&&cachedTransparency is bool known)return known;
         bool transparency=true;
         // Unreadable personalization keeps the default: material stays requested.
         try{using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");transparency=key?.GetValue("EnableTransparency") is not int value||value!=0;}catch{}
-        bool supported=OperatingSystem.IsWindowsVersionAtLeast(10,0,22621);
-        bool enabled=requested&&supported&&transparency&&!ThemePalette.HighContrast&&!window.AllowsTransparency;
+        cachedTransparency=transparency;
+        return transparency;
+    }
+
+    internal static bool Apply(Window window,bool requested,int tint,out string status)=>Apply(window,requested,tint,out status,force:false);
+
+    internal static bool Apply(Window window,bool requested,int tint,out string status,bool force)
+    {
+        bool transparency=ReadTransparency(force);
         var handle=new WindowInteropHelper(window).Handle;
+        bool isDark=ThemePalette.IsDark;
+        bool highContrast=ThemePalette.HighContrast;
+        var surfaceColor=ThemePalette.SurfaceColor;
+        bool allowsTransparency=window.AllowsTransparency;
+        string lang=Scout.Core.ScoutLocalization.CurrentLanguage;
+        var key=new MaterialKey(handle,requested,tint,isDark,highContrast,surfaceColor,allowsTransparency,transparency,lang);
+        if(!force&&appliedCache.TryGetValue(window,out var cached)&&cached.Key==key)
+        {
+            status=cached.Status;
+            return cached.Enabled;
+        }
+        bool supported=OperatingSystem.IsWindowsVersionAtLeast(10,0,22621);
+        bool enabled=requested&&supported&&transparency&&!highContrast&&!allowsTransparency;
         var source=handle==IntPtr.Zero?null:HwndSource.FromHwnd(handle);
         int result=-1;
         if(source is not null&&supported)
@@ -25,19 +61,19 @@ internal static class WindowMaterial
             // WPF borderless windows can disable non-client composition.
             // Enable it before glass, and clear the render target before DWM runs.
             int policy=2;DwmSetWindowAttribute(source.Handle,2,ref policy,4);
-            int dark=ThemePalette.IsDark?1:0;DwmSetWindowAttribute(source.Handle,20,ref dark,4);
+            int dark=isDark?1:0;DwmSetWindowAttribute(source.Handle,20,ref dark,4);
             // Reset a caption color previously supplied by a theme. It paints
             // an opaque strip even when WM_NCCALCSIZE exposes the full client.
             int caption=-1;DwmSetWindowAttribute(source.Handle,35,ref caption,4);
             int corners=2;DwmSetWindowAttribute(source.Handle,33,ref corners,4);
             int border=-2;DwmSetWindowAttribute(source.Handle,34,ref border,4);
-            source.CompositionTarget.BackgroundColor=enabled?Colors.Transparent:ThemePalette.SurfaceColor;
+            source.CompositionTarget.BackgroundColor=enabled?Colors.Transparent:surfaceColor;
             var margins=enabled?new Margins{Left=-1,Right=-1,Top=-1,Bottom=-1}:new Margins();
             int frame=DwmExtendFrameIntoClientArea(source.Handle,ref margins);
             int kind=enabled&&frame==0?3:1;
             result=DwmSetWindowAttribute(source.Handle,38,ref kind,4);
             enabled=enabled&&frame==0&&result==0;
-            if(!enabled){kind=1;DwmSetWindowAttribute(source.Handle,38,ref kind,4);source.CompositionTarget.BackgroundColor=ThemePalette.SurfaceColor;}
+            if(!enabled){kind=1;DwmSetWindowAttribute(source.Handle,38,ref kind,4);source.CompositionTarget.BackgroundColor=surfaceColor;}
         }
         else enabled=false;
         int actual=0,nc=0;
@@ -50,11 +86,14 @@ internal static class WindowMaterial
             {
                 enabled=false;int none=1;DwmSetWindowAttribute(source.Handle,38,ref none,4);
                 var reset=new Margins();DwmExtendFrameIntoClientArea(source.Handle,ref reset);
-                source.CompositionTarget.BackgroundColor=ThemePalette.SurfaceColor;
+                source.CompositionTarget.BackgroundColor=surfaceColor;
             }
         }
-        string lang=Scout.Core.ScoutLocalization.CurrentLanguage;
-        status=enabled?Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BackdropAcrylicAccepted,lang,actual,nc,Math.Clamp(tint,30,85)):!requested?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropSolidSelected,lang):!supported?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropRequiresWin11,lang):!transparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparencyDisabled,lang):ThemePalette.HighContrast?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropHighContrast,lang):window.AllowsTransparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparentWindow,lang):Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BackdropSolidDwm,lang,actual,nc,result);
+        status=enabled?Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BackdropAcrylicAccepted,lang,actual,nc,Math.Clamp(tint,30,85)):!requested?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropSolidSelected,lang):!supported?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropRequiresWin11,lang):!transparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparencyDisabled,lang):highContrast?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropHighContrast,lang):allowsTransparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparentWindow,lang):Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BackdropSolidDwm,lang,actual,nc,result);
+        var entry=appliedCache.GetOrCreateValue(window);
+        entry.Key=key;
+        entry.Enabled=enabled;
+        entry.Status=status;
         return enabled;
     }
     internal static Brush Tint(bool enabled,int tint)
@@ -63,6 +102,10 @@ internal static class WindowMaterial
         // This is the user's tint opacity, not total material opacity. DWM owns
         // the blurred backdrop below it; never silently replace the slider value.
         byte alpha=enabled?(byte)(Math.Clamp(tint,30,85)*255/100):byte.MaxValue;
-        return new SolidColorBrush(Color.FromArgb(alpha,surface.R,surface.G,surface.B));
+        if(lastTintBrush is { } cached&&cached.Alpha==alpha&&cached.Surface==surface)return cached.Brush;
+        var brush=new SolidColorBrush(Color.FromArgb(alpha,surface.R,surface.G,surface.B));
+        brush.Freeze();
+        lastTintBrush=(alpha,surface,brush);
+        return brush;
     }
 }

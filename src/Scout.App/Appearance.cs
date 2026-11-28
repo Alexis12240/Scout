@@ -19,6 +19,7 @@ public partial class MainWindow
         foreach(var key in new[]{"BackIcon","LauncherIcon","ReloadIcon","CloseIcon","SettingsIcon","ExternalIcon"})resources.Remove(key);
         var pack=settings.IconPack=="Tabler" ? "Tabler" : "Lucide";
         iconDictionary=new(){Source=new Uri($"pack://application:,,,/Assets/Controls/{pack}.xaml")};resources.MergedDictionaries.Add(iconDictionary);
+        foreach(var item in results.Visible)item.RefreshVectorIcon();
         var shape="Scout";
         var color=new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"}.Contains(settings.BrandColor)?settings.BrandColor:"Cyan";
         ApplyTheme();

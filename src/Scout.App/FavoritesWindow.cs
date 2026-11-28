@@ -21,9 +21,11 @@ internal sealed class FavoritesWindow : InternalPageWindow
     {
         favorites=source.ToList();hidden=new(hiddenSuggestions,StringComparer.OrdinalIgnoreCase);var usage=suggested.ToList();var apps=applications.ToList();
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title=UiText.Get(UiStrings.ScoutFavorites);Width=650;Height=480;
-        var host=new Grid();Content=host;
+        this.UseTheme(Control.ForegroundProperty,"Ink");
+        list.UseTheme(Control.ForegroundProperty,"Ink");
+        var host=new Grid();host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");Content=host;
         var panel=new DockPanel{Margin=new Thickness(10)};host.Children.Add(panel);
-        var note=new TextBlock{Text=UiText.Get(UiStrings.PinnedItemsKeepYour),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
+        var note=new TextBlock{Text=UiText.Get(UiStrings.PinnedItemsKeepYour),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)}.UseTheme(TextBlock.ForegroundProperty,"Ink");DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
         var saveRow=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(saveRow,Dock.Bottom);panel.Children.Add(saveRow);
         var save=new Button{Content=UiText.Get(UiStrings.SaveChanges)};save.Click+=(_,_)=>Complete(true);saveRow.Children.Add(save);
         var notice=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"WarningBrush");DockPanel.SetDock(notice,Dock.Bottom);panel.Children.Add(notice);
@@ -34,8 +36,8 @@ internal sealed class FavoritesWindow : InternalPageWindow
         var frequentPage=new DockPanel{Margin=new Thickness(0,12,0,0)};tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.GroupAutomaticFavorites),Content=frequentPage});
         var frequentButtons=new WrapPanel{Margin=new Thickness(0,12,0,0)};DockPanel.SetDock(frequentButtons,Dock.Bottom);frequentPage.Children.Add(frequentButtons);
         var frequentEmpty=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(12,20,12,12)}.UseTheme(TextBlock.ForegroundProperty,"Muted");DockPanel.SetDock(frequentEmpty,Dock.Top);frequentPage.Children.Add(frequentEmpty);
-        var frequent=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0)};
-        var row=new FrameworkElementFactory(typeof(StackPanel));var title=new FrameworkElementFactory(typeof(TextBlock));title.SetBinding(TextBlock.TextProperty,new Binding("Title"));row.AppendChild(title);var count=new FrameworkElementFactory(typeof(TextBlock));count.SetBinding(TextBlock.TextProperty,new Binding("Uses"){StringFormat=UiText.Get(UiStrings.LaunchesFromScout)});count.SetValue(TextBlock.FontSizeProperty,11d);count.SetResourceReference(TextBlock.ForegroundProperty,"Muted");row.AppendChild(count);frequent.ItemTemplate=new DataTemplate{VisualTree=row};frequentPage.Children.Add(frequent);
+        var frequent=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0)}.UseTheme(Control.ForegroundProperty,"Ink");
+        var row=new FrameworkElementFactory(typeof(StackPanel));var title=new FrameworkElementFactory(typeof(TextBlock));title.SetBinding(TextBlock.TextProperty,new Binding("Title"));title.SetResourceReference(TextBlock.ForegroundProperty,"Ink");row.AppendChild(title);var count=new FrameworkElementFactory(typeof(TextBlock));count.SetBinding(TextBlock.TextProperty,new Binding("Uses"){StringFormat=UiText.Get(UiStrings.LaunchesFromScout)});count.SetValue(TextBlock.FontSizeProperty,11d);count.SetResourceReference(TextBlock.ForegroundProperty,"Muted");row.AppendChild(count);frequent.ItemTemplate=new DataTemplate{VisualTree=row};frequentPage.Children.Add(frequent);
         Button Add(Panel target,UiString label,Action run){var button=new Button{Content=UiText.Get(label)};button.Click+=(_,_)=>{try{notice.Text="";run();}catch(Exception ex){notice.Text=ex.Message;}};target.Children.Add(button);return button;}
         Button? edit=null,remove=null,up=null,down=null,pin=null,dismiss=null;
         void Selection()
@@ -72,7 +74,7 @@ internal sealed class FavoritesWindow : InternalPageWindow
             var chooser=new DockPanel{Margin=new Thickness(10)};panel.Visibility=Visibility.Collapsed;host.Children.Add(chooser);
             var search=new TextBox{Margin=new Thickness(0,0,0,10),ToolTip=UiText.Get(UiStrings.TypeToFilterCaption,UiText.Get(caption))};System.Windows.Automation.AutomationProperties.SetName(search,UiText.Get(UiStrings.SearchCaption,UiText.Get(caption)));DockPanel.SetDock(search,Dock.Top);chooser.Children.Add(search);
             var chooserButtons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(chooserButtons,Dock.Bottom);chooser.Children.Add(chooserButtons);
-            var choice=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),DisplayMemberPath="Label"};chooser.Children.Add(choice);
+            var choice=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),DisplayMemberPath="Label"}.UseTheme(Control.ForegroundProperty,"Ink");chooser.Children.Add(choice);
             var options=values.ToList();
             void Filter(){var query=search.Text.Trim();var matches=options.Select(value=>new Choice<T>(value,label(value),score?.Invoke(value,query)??Ranking.Score(label(value),query))).Where(item=>item.Score!=int.MinValue).OrderByDescending(item=>item.Score).ToList();choice.ItemsSource=matches;choice.SelectedIndex=matches.Count==0?-1:0;}
             var cancel=new Button{Content=UiText.Get(UiStrings.WindowBack)};chooserButtons.Children.Add(cancel);void Back(){back=null;host.Children.Remove(chooser);panel.Visibility=Visibility.Visible;}back=Back;cancel.Click+=(_,_)=>Back();

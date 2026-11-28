@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,14 +21,17 @@ internal record PanelAction(string Label,string Group,string IconKey,Action Run,
 public partial class ActionPanel : UserControl
 {
     readonly List<PanelAction> actions;
+    readonly ObservableCollection<PanelAction> visibleActions=[];
+    readonly ListCollectionView choicesView;
     readonly string panelTitle;
     readonly MainWindow owner;
     readonly IInputElement? priorFocus;
-    bool open;
+    bool open,resizeQueued;
     internal bool IsOpen=>open;
     internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
         actions=entries;panelTitle=title;InitializeComponent();Heading.Text=title;Search.Text="";
+        choicesView=new ListCollectionView(visibleActions);choicesView.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Choices.ItemsSource=choicesView;
         HeadingDetail.Text=detail;HeadingDetail.Visibility=detail.Length>0?Visibility.Visible:Visibility.Collapsed;
         HeadingIcon.Source=icon;HeadingIcon.Visibility=icon is null?Visibility.Collapsed:Visibility.Visible;
         owner=(MainWindow)Window.GetWindow(target);priorFocus=Keyboard.FocusedElement;open=true;
@@ -59,15 +63,21 @@ public partial class ActionPanel : UserControl
     void Refresh()
     {
         if(Choices is null)return;
+        int previousCount=visibleActions.Count;
         var query=Search.Text.Trim();var filtered=actions.Where(a=>query.Length>0||!a.OnlyWhenSearching).Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
         var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
-        var view=new ListCollectionView(matches);view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Choices.ItemsSource=view;if(matches.Count>0)Choices.SelectedIndex=0;
-        Heading.Text=panelTitle;
+        bool changed=ResultReconciler.Apply(visibleActions,matches,a=>a.Group+"\0"+a.Label+"\0"+a.Shortcut,ReferenceEquals);
+        if(!changed&&previousCount==matches.Count)return;
+        if(visibleActions.Count>0)Choices.SelectedIndex=0;
         if(open)
         {
             owner.ResizeActionPanel(this);
-            // Group templates may invalidate measure during their first layout pass.
-            Dispatcher.BeginInvoke(new Action(()=>{if(open)owner.ResizeActionPanel(this);}),System.Windows.Threading.DispatcherPriority.Loaded);
+            if(previousCount!=visibleActions.Count&&!resizeQueued)
+            {
+                resizeQueued=true;
+                // Group templates may invalidate measure during their first layout pass.
+                Dispatcher.BeginInvoke(new Action(()=>{resizeQueued=false;if(open)owner.ResizeActionPanel(this);}),System.Windows.Threading.DispatcherPriority.Loaded);
+            }
         }
     }
     static int ActionScore(PanelAction action,string query)

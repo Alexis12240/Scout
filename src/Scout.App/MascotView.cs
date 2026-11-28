@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using Scout.Core;
 using System.Windows;
 using System.Windows.Media;
@@ -29,38 +30,100 @@ public sealed class MascotView : FrameworkElement
     public double Blink{get=>(double)GetValue(BlinkProperty);set=>SetValue(BlinkProperty,value);}
     static readonly Geometry body=CreateBody();
     static readonly Brush eyeBrush=CreateEyes();
+    static readonly Pen smilePen=CreateSmilePen();
     static Geometry CreateBody(){var value=Geometry.Parse(BrandArt.Body);value.Freeze();return value;}
     static Brush CreateEyes(){var value=new SolidColorBrush(Color.FromRgb(23,35,51));value.Freeze();return value;}
+    static Pen CreateSmilePen(){var pen=new Pen(eyeBrush,5){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};pen.Freeze();return pen;}
     readonly DispatcherTimer blinkTimer=new(),idleTimer=new(){Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay)};
     Brush bodyBrush=Brushes.DodgerBlue;
     readonly MascotReaction reaction=new();
     MascotPose pose=MascotPose.Neutral;
-    readonly DispatcherTimer reactionTimer=new(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(33)};
+    bool reactionRendering;
+    TimeSpan lastRenderingTime=TimeSpan.MinValue;
+    long lastRenderTimestamp;
+    Window? hostWindow;
+    bool CanAnimate=>IsVisible&&ScoutMotion.Enabled&&(hostWindow is null||hostWindow.IsVisible&&hostWindow.IsActive);
     public MascotView()
     {
         IsHitTestVisible=true;MouseEnter+=(_,_)=>Greet();
         // Block 3 · B: each glance sets the delay to the next one in its 28 s cycle.
-        idleTimer.Tick+=(_,_)=>{if(IsVisible&&ScoutMotion.Enabled){idleTimer.Interval=TimeSpan.FromMilliseconds(reaction.IdleGesture(Environment.TickCount64));reactionTimer.Start();}};
-        reactionTimer.Tick+=(_,_)=>AdvanceReaction();Loaded+=(_,_)=>{SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};Unloaded+=(_,_)=>{SystemParameters.StaticPropertyChanged-=MotionChanged;StopMotion();};
-        blinkTimer.Tick+=(_,_)=>{blinkTimer.Stop();if(ScoutMotion.Enabled){var blink=new DoubleAnimationUsingKeyFrames();blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));blink.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));BeginAnimation(BlinkProperty,blink);}ScheduleBlink();};
-        IsVisibleChanged+=(_,_)=>{if(IsVisible)ScheduleBlink();else{StopMotion();}};
+        idleTimer.Tick+=(_,_)=>{if(CanAnimate){idleTimer.Interval=TimeSpan.FromMilliseconds(reaction.IdleGesture(Environment.TickCount64));StartReaction();}};
+        Loaded+=(_,_)=>{AttachHost();SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};
+        Unloaded+=(_,_)=>{DetachHost();SystemParameters.StaticPropertyChanged-=MotionChanged;StopMotion();};
+        blinkTimer.Tick+=(_,_)=>{blinkTimer.Stop();if(CanAnimate){var blink=new DoubleAnimationUsingKeyFrames();blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));blink.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));BeginAnimation(BlinkProperty,blink);}ScheduleBlink();};
+        IsVisibleChanged+=(_,_)=>{if(IsVisible){ScheduleBlink();if(pose.Phase!=MascotPhase.Idle)StartReaction();}else{StopMotion();}};
+    }
+    void AttachHost()
+    {
+        var window=Window.GetWindow(this);
+        if(ReferenceEquals(hostWindow,window))return;
+        DetachHost();
+        hostWindow=window;
+        if(hostWindow is not null)
+        {
+            hostWindow.Activated+=HostActivated;
+            hostWindow.Deactivated+=HostDeactivated;
+        }
+    }
+    void DetachHost()
+    {
+        if(hostWindow is null)return;
+        hostWindow.Activated-=HostActivated;
+        hostWindow.Deactivated-=HostDeactivated;
+        hostWindow=null;
+    }
+    void HostActivated(object? sender,EventArgs e)
+    {
+        ScheduleBlink();
+        if(pose.Phase!=MascotPhase.Idle)StartReaction();
+    }
+    void HostDeactivated(object? sender,EventArgs e)=>StopReaction();
+    void StartReaction()
+    {
+        if(!IsVisible||!ScoutMotion.Enabled||(hostWindow is not null&&!hostWindow.IsVisible))return;
+        if(!reactionRendering)
+        {
+            reactionRendering=true;
+            lastRenderingTime=TimeSpan.MinValue;
+            lastRenderTimestamp=Stopwatch.GetTimestamp();
+            CompositionTarget.Rendering+=OnCompositionRendering;
+        }
+    }
+    void StopReaction()
+    {
+        if(!reactionRendering)return;
+        reactionRendering=false;
+        CompositionTarget.Rendering-=OnCompositionRendering;
+    }
+    void OnCompositionRendering(object? sender,EventArgs e)
+    {
+        if(e is RenderingEventArgs rendering)
+        {
+            if(rendering.RenderingTime==lastRenderingTime)return;
+            lastRenderingTime=rendering.RenderingTime;
+        }
+        long now=Stopwatch.GetTimestamp();
+        _=(now-lastRenderTimestamp)*1000.0/Stopwatch.Frequency;
+        lastRenderTimestamp=now;
+        AdvanceReaction();
     }
     void MotionChanged(object? sender,PropertyChangedEventArgs args){if(args.PropertyName is "ClientAreaAnimation" or "HighContrast"){StopMotion();ScheduleBlink();}}
-    void StopMotion(){blinkTimer.Stop();idleTimer.Stop();idleTimer.Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay);reactionTimer.Stop();reaction.Reset();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
+    void StopMotion(){blinkTimer.Stop();idleTimer.Stop();idleTimer.Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay);StopReaction();reaction.Reset();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
     internal void RefreshMotion(){StopMotion();ScheduleBlink();InvalidateVisual();}
     internal void SetColor(string name){bodyBrush=BrandArt.Paint(name);InvalidateVisual();}
     void ScheduleBlink(){if(IsVisible&&ScoutMotion.Enabled){idleTimer.Start();blinkTimer.Interval=TimeSpan.FromMilliseconds(Random.Shared.Next(2400,5200));blinkTimer.Start();}}
-    internal void Greet(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Greet(Environment.TickCount64);reactionTimer.Start();}
-    internal void Typing(bool hasText){if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}if(hasText){reaction.Type(Environment.TickCount64);reactionTimer.Start();}else{reaction.Cancel(reaction.Revision,Environment.TickCount64);reactionTimer.Start();}}
-    internal void Selection(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Selection(Environment.TickCount64);reactionTimer.Start();}
-    internal void Launch(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Launch(Environment.TickCount64);reactionTimer.Start();}
-    internal void SearchBegin(long revision,bool continuing=false){if(!IsVisible||!ScoutMotion.Enabled)return;if(continuing)reaction.Continue(revision,Environment.TickCount64);else reaction.Begin(revision,Environment.TickCount64);reactionTimer.Start();}
-    internal void SearchPublished(long revision,int count,bool changed,bool complete){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Publish(revision,count,changed,complete,Environment.TickCount64);reactionTimer.Start();}
-    internal void SearchFailed(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Fail(revision,Environment.TickCount64);reactionTimer.Start();}
+    internal void Greet(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Greet(Environment.TickCount64);StartReaction();}
+    internal void Typing(bool hasText){if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}if(hasText){reaction.Type(Environment.TickCount64);StartReaction();}else{reaction.Cancel(reaction.Revision,Environment.TickCount64);StartReaction();}}
+    internal void Selection(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Selection(Environment.TickCount64);StartReaction();}
+    internal void Launch(){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Launch(Environment.TickCount64);StartReaction();}
+    internal void SearchBegin(long revision,bool continuing=false){if(!IsVisible||!ScoutMotion.Enabled)return;if(continuing)reaction.Continue(revision,Environment.TickCount64);else reaction.Begin(revision,Environment.TickCount64);StartReaction();}
+    internal void SearchPublished(long revision,int count,bool changed,bool complete){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Publish(revision,count,changed,complete,Environment.TickCount64);StartReaction();}
+    internal void SearchFailed(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;reaction.Fail(revision,Environment.TickCount64);StartReaction();}
     void AdvanceReaction()
     {
         if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}
-        pose=reaction.Sample(Environment.TickCount64);InvalidateVisual();if(pose.Phase==MascotPhase.Idle)reactionTimer.Stop();
+        pose=reaction.Sample(Environment.TickCount64);InvalidateVisual();
+        if(pose.Phase==MascotPhase.Idle||(hostWindow is not null&&(!hostWindow.IsVisible||!hostWindow.IsActive)&&pose.Phase!=MascotPhase.Attention))StopReaction();
     }
     protected override void OnRender(DrawingContext dc)
     {
@@ -75,7 +138,7 @@ public sealed class MascotView : FrameworkElement
             if(pose.Happy>0)
             {
                 var smile=new StreamGeometry();using(var path=smile.Open()){path.BeginFigure(new Point(x-10,y+3),false,false);path.QuadraticBezierTo(new Point(x,y-10*Blink),new Point(x+10,y+3),true,false);}smile.Freeze();
-                dc.PushOpacity(pose.Happy);dc.DrawGeometry(null,new Pen(eyeBrush,5){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},smile);dc.Pop();
+                dc.PushOpacity(pose.Happy);dc.DrawGeometry(null,smilePen,smile);dc.Pop();
             }
         }
         dc.Pop();dc.Pop();dc.Pop();dc.Pop();dc.Pop();

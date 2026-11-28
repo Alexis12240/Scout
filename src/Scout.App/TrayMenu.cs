@@ -17,7 +17,9 @@ public partial class MainWindow
         trayMenu?.Dismiss();
         // A composed HWND supports DWM acrylic; WPF's layered Popup does not.
         var popup=new TrayPopup{Title=UiText.Get(UiStrings.TrayTitle),Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
-        var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent};
+        popup.UseTheme(Control.ForegroundProperty,"Ink");
+        popup.Surface.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");
+        var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent}.UseTheme(Control.ForegroundProperty,"Ink");
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
         popup.Surface.Padding=new Thickness(5);
         popup.Surface.Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
@@ -30,7 +32,7 @@ public partial class MainWindow
         {
             var panel=new DockPanel();
             var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)}.UseTheme(Path.StrokeProperty,"Muted");
-            panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=UiText.Get(label),VerticalAlignment=VerticalAlignment.Center});
+            panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=UiText.Get(label),VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink"));
             var item=new MenuItem{Header=panel};item.Click+=(_,_)=>{popup.Dismiss();action();};menu.Items.Add(item);
         }
         void OpenDialog(Action action){ShowScout();action();}
@@ -45,7 +47,7 @@ public partial class MainWindow
         foreach(var control in SemanticControls())Add(control.Label,control.Icon,control.ShowsScout?()=>OpenDialog(control.Run):control.Run);
         menu.Items.Add(new Separator());
         string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
-        menu.Items.Add(new MenuItem{Header=UiText.Get(UiStrings.TrayCount,version,indexCount),IsEnabled=false,FontSize=11});
+        menu.Items.Add(new MenuItem{Header=UiText.Get(UiStrings.TrayCount,version,indexCount),IsEnabled=false,FontSize=11}.UseTheme(Control.ForegroundProperty,"Muted"));
         Add(UiStrings.AboutTitle,"InfoIcon",()=>OpenDialog(ShowScoutInformation));
         Add(UiStrings.TrayExit,"ExitIcon",ExitScout);
         popup.Closed+=(_,_)=>{if(ReferenceEquals(trayMenu,popup))trayMenu=null;};

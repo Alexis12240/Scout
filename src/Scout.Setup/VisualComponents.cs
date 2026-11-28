@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -48,7 +49,15 @@ namespace Scout.Setup
             {"DividerBrush", new[] {"#EAE5F0", "#393347"}},
             {"TrackBrush", new[] {"#E7E3EF", "#3A3549"}},
             {"ChoiceSelected", new[] {"#F7F3FC", "#393049"}},
-            {"ChoiceHover", new[] {"#F2EEFA", "#40334F"}}
+            {"ChoiceHover", new[] {"#F2EEFA", "#40334F"}},
+            {"SecondaryHover", new[] {"#F2EEFA", "#302C45"}},
+            {"SecondaryPressed", new[] {"#E6DFF5", "#3A3552"}},
+            {"SecondaryHoverBorder", new[] {"#C9C0DE", "#645A7A"}},
+            {"OptionHover", new[] {"#F2EEFA", "#342F49"}},
+            {"OptionPressed", new[] {"#E6DFF5", "#3F3958"}},
+            {"ChromeHover", new[] {"#EDE8F8", "#2F2B42"}},
+            {"ChromePressed", new[] {"#E0D8F2", "#3A3550"}},
+            {"FlyoutBorder", new[] {"#CBC3DF", "#5A5170"}}
         };
 
         internal static bool Dark { get; private set; }
@@ -180,20 +189,119 @@ namespace Scout.Setup
     // solicita el redondeo y la sombra gestionados por Windows 11.
     internal static class WindowAppearance
     {
+        private const int WM_NCCALCSIZE = 0x0083;
+        private const int WM_NCHITTEST = 0x0084;
+        private const int WM_NCACTIVATE = 0x0086;
+        private const uint SWP_FRAME_FLAGS = 0x0037; // NOSIZE | NOMOVE | NOZORDER | NOACTIVATE | FRAMECHANGED
+        private const double ResizeBorderDip = 7.0;
+
+        private sealed class FrameState
+        {
+            internal bool SourceSubscribed;
+            internal bool HookAdded;
+        }
+
+        private static readonly ConditionalWeakTable<Window, FrameState> States = new ConditionalWeakTable<Window, FrameState>();
+
         [DllImport("dwmapi.dll", PreserveSig = true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute,
             ref int preference, int size);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr hwndInsertAfter,
+            int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static extern IntPtr DefWindowProcW(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+        internal static void AttachFrame(Window window)
+        {
+            if (window == null || window.WindowStyle != WindowStyle.None) return;
+            FrameState state = States.GetOrCreateValue(window);
+            IntPtr hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                if (!state.SourceSubscribed)
+                {
+                    state.SourceSubscribed = true;
+                    window.SourceInitialized += delegate { AttachFrame(window); };
+                }
+                return;
+            }
+
+            if (state.HookAdded) return;
+            HwndSource source = HwndSource.FromHwnd(hwnd);
+            if (source == null) return;
+            state.HookAdded = true;
+
+            HwndSourceHook hook = (IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+                FrameMessage(window, handle, message, wParam, lParam, ref handled);
+            source.AddHook(hook);
+            window.Closed += delegate { source.RemoveHook(hook); };
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FRAME_FLAGS);
+            RequestRoundedCorners(window);
+        }
+
+        private static IntPtr FrameMessage(Window window, IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (message == WM_NCCALCSIZE)
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+            if (message == WM_NCACTIVATE && window.WindowState != WindowState.Minimized)
+            {
+                handled = true;
+                return DefWindowProcW(hwnd, message, wParam, new IntPtr(-1));
+            }
+            if (message == WM_NCHITTEST && window.WindowState == WindowState.Normal && window.ResizeMode == ResizeMode.CanResize)
+            {
+                long packed = lParam.ToInt64();
+                Point point;
+                try
+                {
+                    point = window.PointFromScreen(new Point((short)(packed & 0xFFFF), (short)((packed >> 16) & 0xFFFF)));
+                }
+                catch (InvalidOperationException)
+                {
+                    return IntPtr.Zero;
+                }
+
+                bool left = point.X < ResizeBorderDip;
+                bool right = point.X >= window.ActualWidth - ResizeBorderDip;
+                bool top = point.Y < ResizeBorderDip;
+                bool bottom = point.Y >= window.ActualHeight - ResizeBorderDip;
+                int hit = top && left ? 13 : top && right ? 14 : bottom && left ? 16 : bottom && right ? 17 :
+                          left ? 10 : right ? 11 : top ? 12 : bottom ? 15 : 0;
+                if (hit != 0)
+                {
+                    handled = true;
+                    return new IntPtr(hit);
+                }
+            }
+            return IntPtr.Zero;
+        }
+
         internal static void RequestRoundedCorners(Window window)
         {
+            if (window == null) return;
+            if (window.WindowStyle == WindowStyle.None)
+                AttachFrame(window);
             try
             {
-                int preference = 2;  // DWMWCP_ROUND
+                int preference = window.WindowState == WindowState.Maximized ? 1 : 2;  // DWMWCP_DONOTROUND / DWMWCP_ROUND
                 IntPtr hwnd = new WindowInteropHelper(window).Handle;
                 if (hwnd != IntPtr.Zero)
+                {
                     // En Windows 10 el atributo 33 puede no existir: DWM
                     // devuelve error sin impedir la apertura de la ventana.
                     DwmSetWindowAttribute(hwnd, 33, ref preference, sizeof(int));
+                    if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+                    {
+                        int caption = -1;
+                        DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
+                    }
+                }
                 UpdateFrameTheme(window);
             }
             catch (DllNotFoundException) { }
@@ -202,6 +310,7 @@ namespace Scout.Setup
 
         internal static void UpdateFrameTheme(Window window)
         {
+            if (window == null) return;
             try
             {
                 int dark = ScoutTheme.Dark ? 1 : 0;

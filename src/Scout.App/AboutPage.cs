@@ -12,7 +12,7 @@ internal static class AboutPage
     {
         var group=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=440,Margin=new Thickness(18)};
         group.Children.Add(new Image{Source=BrandArt.Vector(brandColor),Width=64,Height=64,Margin=new Thickness(0,0,0,12)});
-        group.Children.Add(new TextBlock{Text="Scout",FontSize=24,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center});
+        group.Children.Add(new TextBlock{Text="Scout",FontSize=24,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink"));
         group.Children.Add(Line(UiText.Get(UiStrings.AboutSummary),13,new Thickness(0,8,0,0)));
         group.Children.Add(Line(UiText.Get(UiStrings.AboutVersion,version),12,new Thickness(0,4,0,0)));
         var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,24,0,0)};
@@ -20,8 +20,8 @@ internal static class AboutPage
         var finish=new Button{Content=UiText.Get(UiStrings.AboutDone),MinWidth=108,Margin=new Thickness(0)};finish.SetResourceReference(FrameworkElement.StyleProperty,"PrimaryButton");finish.Click+=(_,_)=>done();actions.Children.Add(finish);
         group.Children.Add(actions);
         // Fill the viewport so the group is centered, and still scroll when the window is very short.
-        var scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        var frame=new Grid{Children={group}};frame.SetBinding(FrameworkElement.MinHeightProperty,new Binding(nameof(ScrollViewer.ViewportHeight)){Source=scroll});
+        var scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto}.UseTheme(Control.ForegroundProperty,"Ink");
+        var frame=new Grid{Children={group}};frame.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");frame.SetBinding(FrameworkElement.MinHeightProperty,new Binding(nameof(ScrollViewer.ViewportHeight)){Source=scroll});
         scroll.Content=frame;return scroll;
     }
     static TextBlock Line(string text,double size,Thickness margin)

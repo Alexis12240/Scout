@@ -15,12 +15,13 @@ internal sealed class FoldersWindow : InternalPageWindow
     internal FoldersWindow(IEnumerable<string> roots,IEnumerable<string> exclusions)
     {
         list.UseTheme(Control.ForegroundProperty,"Ink");excluded.UseTheme(Control.ForegroundProperty,"Ink");
+        this.UseTheme(Control.ForegroundProperty,"Ink");
         Style=(Style)Application.Current.FindResource("ScoutWindow");
         Title=UiText.Get(UiStrings.ScoutProjectFolders); Width=660; Height=360; WindowStartupLocation=WindowStartupLocation.CenterOwner;
-        var panel=new DockPanel(); Content=panel;
-        var note=new TextBlock { Text=UiText.Get(UiStrings.SelectOnlyFoldersYou), TextWrapping=TextWrapping.Wrap, Margin=new Thickness(16) };
+        var panel=new DockPanel(); panel.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink"); Content=panel;
+        var note=new TextBlock { Text=UiText.Get(UiStrings.SelectOnlyFoldersYou), TextWrapping=TextWrapping.Wrap, Margin=new Thickness(16) }.UseTheme(TextBlock.ForegroundProperty,"Ink");
         DockPanel.SetDock(note,Dock.Top); panel.Children.Add(note);
-        var tabs=new TabControl();tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.FoldersSearch),Content=list});tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.ExcludedFolders),Content=excluded});tabs.SelectedIndex=0;
+        var tabs=new TabControl().UseTheme(Control.ForegroundProperty,"Ink");tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.FoldersSearch),Content=list});tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.ExcludedFolders),Content=excluded});tabs.SelectedIndex=0;
         var buttons=new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right };
         DockPanel.SetDock(buttons,Dock.Bottom); panel.Children.Add(buttons);
         void Button(UiString text,RoutedEventHandler action) { var b=new Button { Content=UiText.Get(text) }; b.Click+=action; buttons.Children.Add(b); }

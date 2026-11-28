@@ -34,6 +34,7 @@ internal sealed class UninstallerController : IDisposable
     internal UninstallerController(Window window,bool english,string destination,Operation repair,Func<bool,Operation> uninstall,Func<long?> measureData)
     {
         this.window=window;this.english=english;this.repair=repair;this.uninstall=uninstall;this.measureData=measureData;
+        WindowAppearance.AttachFrame(window);
         motion=new(Get<ScaleTransform>("UninstallerBlink"),Get<TranslateTransform>("UninstallerGaze"),Get<RotateTransform>("UninstallerRotation"),Get<TranslateTransform>("UninstallerMove"));
         window.Title=Tr(UiStrings.SetupUninstallerWindowTitle);
         Get<Button>("UninstallerClose").ToolTip=Tr(UiStrings.SetupClose);
@@ -78,6 +79,7 @@ internal sealed class UninstallerController : IDisposable
         var primary=Get<Button>("PrimaryAction");
         primary.Content=Selected switch{Choice.Repair=>Tr(UiStrings.SetupRepairButton),Choice.Erase=>Tr(UiStrings.SetupEraseButton),_=>Tr(UiStrings.SetupUninstallTitle)};
         primary.IsEnabled=!erase||confirm.IsChecked==true;
+        primary.Tag=erase?"Danger":null;
         primary.SetResourceReference(Control.BackgroundProperty,erase?"Danger":"Accent");
     }
     void Show(Page next)
@@ -90,7 +92,7 @@ internal sealed class UninstallerController : IDisposable
         secondary.Visibility=next==Page.Choose?Visibility.Visible:Visibility.Collapsed;secondary.Content=Tr(UiStrings.Cancel);
         primary.Visibility=next==Page.Working?Visibility.Hidden:Visibility.Visible;
         if(next==Page.Choose)Refresh();
-        if(next==Page.Done){primary.Content=Tr(UiStrings.SetupClose);primary.IsEnabled=true;primary.SetResourceReference(Control.BackgroundProperty,"Accent");}
+        if(next==Page.Done){primary.Content=Tr(UiStrings.SetupClose);primary.IsEnabled=true;primary.Tag=null;primary.SetResourceReference(Control.BackgroundProperty,"Accent");}
         var shown=next switch{Page.Working=>Get<FrameworkElement>("ProgressPage"),Page.Done=>Get<FrameworkElement>("ResultPage"),_=>Get<FrameworkElement>("ChoicePage")};
         if(SystemParameters.ClientAreaAnimation)shown.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(180)));
     }

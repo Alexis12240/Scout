@@ -67,6 +67,8 @@ public partial class MainWindow : Window
         InitializeComponent();Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiText.Language);ApplyTypeface();
         ResultItem.OverridePath=null;
         ResultItem.Running=path=>RunningApps.TryMatch(runningApps,ShortcutMetadata.CachedTarget(path),out _);
+        QueryBox.PreviewKeyDown+=(_,_)=>pendingSelectAllRevision=0;
+        QueryBox.PreviewMouseDown+=(_,_)=>pendingSelectAllRevision=0;
         using(var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/scout.ico"))!.Stream)trayIcon=new System.Drawing.Icon(stream);
         tray=new(){Text="Scout · "+PrimaryShortcut,Icon=trayIcon,Visible=true};
         tray.MouseUp+=(_,e)=>{if(e.Button==System.Windows.Forms.MouseButtons.Right)Dispatcher.BeginInvoke(new Action(ShowTrayMenu));};
@@ -98,31 +100,63 @@ public partial class MainWindow : Window
         Loaded+=async(_,_)=>
         {
             var viewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
-            if(!startedHidden)RestoreWindow();_ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);ModeChoice.SelectedIndex=0;UpdateRoots();UpdateLauncherLayout();QueryBox.Focus();
+            if(!startedHidden&&!initialLayoutPrepared)RestoreWindow();
+            _ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);
+            if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
+            UpdateRoots();ApplyLauncherLayout(allowMotion:false);
+            if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
+            else QueryBox.Focus();
             if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
             if(!ManualInitialization)await StartInitializationOnce();
         };
-        Activated+=(_,_)=>QueueBackdropRefresh();
+        Activated+=(_,_)=>
+        {
+            QueueBackdropRefresh();
+            if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision&&ScoutOwnsForeground)
+            {
+                SelectQueryTextForActivation(pendingSelectAllRevision);
+                pendingSelectAllRevision=0;
+            }
+        };
         Deactivated+=(_,_)=>QueueBackdropRefresh();
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
-        IsVisibleChanged+=(_,_)=>{ApplyTimerCadence();if(IsVisible)QueueBackdropRefresh();if(!IsVisible){actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;}};
-        Closing+=(_,e)=>{if(!exiting){e.Cancel=true;SaveBounds();Hide();}};
+        IsVisibleChanged+=(_,_)=>{ApplyTimerCadence();if(IsVisible)QueueBackdropRefresh();if(!IsVisible){pendingSelectAllRevision=0;actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;}};
+        Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
     }
     internal void ActivateExisting()=>ShowScout();
+    void SelectQueryTextForActivation(long revision)
+    {
+        if(revision!=shortcutActivationRevision||revision!=pendingSelectAllRevision||internalPageOpen||webVisible||!IsVisible)return;
+        QueryBox.Focus();
+        Keyboard.Focus(QueryBox);
+        if(QueryBox.Text.Length>0)QueryBox.SelectAll();
+    }
     void ShowScout()
     {
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
-        startupVisibilityRequested=true;ShowActivated=true;Show();WindowState=WindowState.Normal;
+        startupVisibilityRequested=true;ShowActivated=true;
+        if(!internalPageOpen)
+        {
+            if(webVisible)ReturnToLauncher();
+            if(previewOpen)ClosePreview();
+            showSuggestions=false;
+            PrepareInitialLayout();
+        }
+        else new WindowInteropHelper(this).EnsureHandle();
+        MoveToPreferredMonitor();ClampWindow();
+        Show();WindowState=WindowState.Normal;
         // Use the foreground grant before monitor/backdrop/catalogue work can
         // spend it. WPF IsActive may be true while another process is foreground.
-        TryActivateScout();MoveToPreferredMonitor();ClampWindow();QueueBackdropRefresh();
+        bool foreground=TryActivateScout();QueueBackdropRefresh();
         RetryScoutActivation(activation);ScoutMotion.Reveal(Surface);BrandMascot.Greet();_ = RefreshApps();
-        if(internalPageOpen){InternalPageHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));return;}
-        if(webVisible)ReturnToLauncher();if(previewOpen)ClosePreview();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();QueryBox.SelectAll();
+        if(internalPageOpen){pendingSelectAllRevision=0;InternalPageHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));return;}
+        pendingSelectAllRevision=activation;
+        SelectQueryTextForActivation(activation);
+        if(foreground)pendingSelectAllRevision=0;
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueBackdropRefresh(force:true);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -216,8 +250,9 @@ public partial class MainWindow : Window
     void Hide_Click(object sender,RoutedEventArgs e)=>Hide();
     void UpdateRoots()
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get(UiStrings.SearchAllFolders));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
+    void SearchHeader_MouseDown(object sender,MouseButtonEventArgs e){QueryBox.Focus();Keyboard.Focus(QueryBox);e.Handled=true;}
     void Query_Changed(object sender,TextChangedEventArgs e)
-    {if(Placeholder is null||internalPageOpen)return;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
+    {if(Placeholder is null||internalPageOpen)return;pendingSelectAllRevision=0;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
     bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
     void ScheduleSearch(){resultRefresh.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchTiming.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
@@ -278,7 +313,12 @@ public partial class MainWindow : Window
             {
                 var selected=LauncherSelection.Commands(query,selectedMode,plan.SettingsQuery,
                     new(semanticBusy,semanticPaused,indexingBusy,paused,queryBusy,semanticWorker is not null,settings.SemanticMode),settings.UseCounts);
-                hits.AddRange(selected.Select(c=>new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c)));
+                hits.AddRange(selected.Select(c=>
+                {
+                    var item=new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c);
+                    if(item.IsScoutToggle)item.RefreshScoutToggleState(paused,settings.SemanticEnabled,semanticBusy,semanticPaused);
+                    return item;
+                }));
             }
             if(plan.Documents)
             {
@@ -416,13 +456,20 @@ public partial class MainWindow : Window
     }
     void UpdateStatusNow()
     {
-        if(Status is null)return;UpdateProgressChip();
+        if(Status is null)return;UpdateProgressChip();RefreshScoutToggleRows();
         Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Show()+"\n"+NtfsRuntimeSummary();
         var footer=LauncherSurface.Footer(SurfaceState());
         Status.Text=footer.ShowsCount
             ? UiText.Get(footer.Message,indexCount,windowsKey is not null||hotkeys.PrimaryAvailable ? PrimaryShortcut : UiText.Get(UiStrings.FooterShortcutBusy))
             : UiText.Get(footer.Message);
         if(footer.NtfsPending)Status.Text+=" · "+UiText.Get(UiStrings.FooterNtfsPending);
+    }
+    void RefreshScoutToggleRows()
+    {
+        foreach(var item in results.Visible)
+        {
+            if(item.IsScoutToggle)item.RefreshScoutToggleState(paused,settings.SemanticEnabled,semanticBusy,semanticPaused);
+        }
     }
     LauncherSurfaceState SurfaceState()=>new(queryBusy,webVisible,paused,indexReady,indexingBusy,semanticBusy,mediaProcessing,
         StartupFailed:startupError.Length>0,Ntfs:ntfsRuntime.Snapshot.State);
@@ -551,9 +598,82 @@ public partial class MainWindow : Window
     }
     async void Open_Click(object sender,RoutedEventArgs e)=>await ExecuteSelected();
     async void Results_Open(object sender,MouseButtonEventArgs e)=>await ExecuteSelected();
+    async void ToggleSwitch_Click(object sender,RoutedEventArgs e)
+    {
+        e.Handled=true;
+        if(sender is not System.Windows.Controls.Primitives.ToggleButton toggle||toggle.DataContext is not ResultItem item||item.Command is not { } command)return;
+        await ToggleSwitchItemAsync(item,toggle);
+    }
+    async Task ToggleSwitchItemAsync(ResultItem item,System.Windows.Controls.Primitives.ToggleButton toggle)
+    {
+        var command=item.Command!;
+        try
+        {
+            if(item.IsScoutToggle)
+            {
+                switch(command.Id)
+                {
+                    case "scout-pause":
+                        if(!paused){paused=true;indexing?.Cancel();UpdateStatus();}
+                        else{paused=false;UpdateStatus();_=IndexNow();}
+                        break;
+                    case "scout-resume":
+                        if(paused){paused=false;UpdateStatus();_=IndexNow();}
+                        else{paused=true;indexing?.Cancel();UpdateStatus();}
+                        break;
+                    case "scout-semantic-start":
+                        if(!settings.SemanticEnabled)OpenPreferences(PreferenceSection.Semantic);
+                        else if(!semanticBusy){item.SetToggleState(true);_=IndexSemantic();}
+                        else StopSemanticIndexing();
+                        break;
+                    case "scout-semantic-pause":
+                    case "scout-semantic-resume":
+                        if(semanticBusy)ToggleSemanticPause();
+                        break;
+                }
+                RefreshScoutToggleRows();
+                BindingOperations.GetBindingExpression(toggle,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.UpdateTarget();
+                return;
+            }
+            bool? previousState=item.ToggleChecked;
+            if(previousState is bool current)
+            {
+                item.SetToggleState(!current);
+                BindingOperations.GetBindingExpression(toggle,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.UpdateTarget();
+            }
+            string message=await QuickSettings.ToggleAsync(command.Id);
+            string? confirmed=await QuickSettings.StateAsync(command.Id);
+            if(confirmed is not null)item.SetFeedback(confirmed);
+            else if(string.Equals(message,UiText.Get(UiStrings.QuickToggleDenied),StringComparison.Ordinal)||string.Equals(message,UiText.Get(UiStrings.QuickToggleUnavailable),StringComparison.Ordinal))
+            {
+                item.SetToggleState(previousState);
+                item.SetFeedback(message);
+            }
+            else item.SetFeedback(message);
+            Remember(item);
+            BindingOperations.GetBindingExpression(toggle,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.UpdateTarget();
+        }
+        catch(Exception ex)
+        {
+            Notify(ex.Message);
+            BindingOperations.GetBindingExpression(toggle,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.UpdateTarget();
+        }
+    }
     void Actions_Click(object sender,RoutedEventArgs e)=>ShowActions(false);
     void Settings_Click(object sender,RoutedEventArgs e)=>ShowActions(true);
-    internal void RestoreQueryFocus(){if(IsActive&&IsVisible&&!webVisible&&!internalPageOpen)QueryBox.Focus();}
+    internal void RestoreQueryFocus()
+    {
+        if(IsActive&&IsVisible&&!webVisible&&!internalPageOpen)
+        {
+            QueryBox.Focus();
+            Keyboard.Focus(QueryBox);
+            if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision&&QueryBox.Text.Length>0)
+            {
+                QueryBox.SelectAll();
+                pendingSelectAllRevision=0;
+            }
+        }
+    }
     ActionPanel? actionPanel;
     void ShowActions(bool settingsOnly)
     {

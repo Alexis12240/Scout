@@ -25,6 +25,13 @@ public static class QuickToggles
     /// <summary>Rows that show the current on/off state of their setting.</summary>
     public static bool ShowsState(string id)=>id is Wifi or Bluetooth or Hotspot or Theme or EnergySaver;
 
+    /// <summary>Commands represented as clickable boolean switches in launcher results.</summary>
+    public static bool IsToggle(string id)=>id is Wifi or Bluetooth or Hotspot or Theme
+        or "scout-pause" or "scout-resume" or "scout-semantic-start" or "scout-semantic-pause" or "scout-semantic-resume";
+
+    /// <summary>Commands whose non-boolean state indicator is shown as a badge in launcher results.</summary>
+    public static bool IsStateBadge(string id)=>id==EnergySaver||ProjectionArgument(id) is not null;
+
     /// <summary>Commands whose result belongs in their own row; Scout stays open.</summary>
     public static bool ReportsInRow(string id)=>id is Wifi or Bluetooth or Hotspot or Theme
         or ProjectPc or ProjectDuplicate or ProjectExtend or ProjectSecond;

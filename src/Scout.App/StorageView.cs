@@ -42,6 +42,11 @@ internal sealed class StorageView : UserControl
     internal StorageView(Func<CancellationToken,StorageSnapshot>? measure=null)
     {
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
+        SetResourceReference(TextElement.ForegroundProperty,"Ink");
+        summary.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+        diskSummary.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+        note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        categoryHint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         productionMeasurement=measure is null;
         if(productionMeasurement&&sessionCache is null&&StorageSnapshotCache.Read() is {} persisted)sessionCache=(persisted.Profile,persisted.Snapshot,persisted.Measured);
         if(productionMeasurement&&sessionCache is {} cached&&cached.Profile==ScoutSettings.DataDirectory){snapshot=cached.Snapshot;measuredAt=cached.Measured;}
@@ -180,6 +185,11 @@ internal sealed class StorageView : UserControl
     {
         if(snapshot is not {} result)return;
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
+        SetResourceReference(TextElement.ForegroundProperty,"Ink");
+        summary.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+        diskSummary.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+        note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        categoryHint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         card.Background=Brushes.Transparent;
         foreach(var button in new[]{refresh,expandedScan,cleanup})button.SetResourceReference(ForegroundProperty,"Ink");
         cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);
@@ -213,7 +223,7 @@ internal sealed class StorageView : UserControl
                     detail.Children.Add(Label(file.Name+" · "+StorageUsage.FormatBytes(file.Bytes),12,true));
                     detail.Children.Add(Label(UiText.Get(RoleText(file.Role)),11));
                 }
-                block.Children.Add(new Expander{Header=UiText.Get(UiStrings.StorageDetails),Content=detail,Margin=new Thickness(0,8,0,0)});
+                var expander=new Expander{Header=UiText.Get(UiStrings.StorageDetails),Content=detail,Margin=new Thickness(0,8,0,0)};expander.SetResourceReference(ForegroundProperty,"Ink");block.Children.Add(expander);
             }
             rows.Children.Add(block);
         }
@@ -253,8 +263,8 @@ internal sealed class StorageView : UserControl
                 existing.ToolTip=part.Label;AutomationProperties.SetName(existing,part.Label);continue;
             }
             var row=new Grid();row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});row.ColumnDefinitions.Add(new());row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-            row.Children.Add(new TextBlock{Text=CategoryGlyph(part.Key),FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=13,Foreground=StorageMap.Paint(part.Key),Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
-            var caption=new TextBlock{Text=CategoryName(part.Key),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(caption,1);row.Children.Add(caption);
+            var catIcon=UiIcons.CreateIcon(UiIcons.KeyForStorageCategory(part.Key),13,"Ink",1.65);catIcon.Stroke=StorageMap.Paint(part.Key);catIcon.Margin=new Thickness(0,0,7,0);row.Children.Add(catIcon);
+            var caption=new TextBlock{Text=CategoryName(part.Key),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};caption.SetResourceReference(TextBlock.ForegroundProperty,"Ink");Grid.SetColumn(caption,1);row.Children.Add(caption);
             long bytes=categories?.FirstOrDefault(c=>c.Key==part.Key)?.Bytes??part.Bytes;
             var amount=new TextBlock{Text=StorageUsage.FormatBytes(bytes),FontSize=11,Margin=new Thickness(6,0,0,0),VerticalAlignment=VerticalAlignment.Center};amount.SetResourceReference(TextBlock.ForegroundProperty,"Muted");Grid.SetColumn(amount,2);row.Children.Add(amount);
             var button=new Button{Tag=part.Key,Content=row,Template=CategoryButtonTemplate(),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(4,6,4,6),Margin=new Thickness(0,0,6,0),ToolTip=part.Label,Background=Brushes.Transparent};
@@ -274,7 +284,6 @@ internal sealed class StorageView : UserControl
         foreach(var property in new[]{IsMouseOverProperty,IsKeyboardFocusWithinProperty}){var trigger=new Trigger{Property=property,Value=true};trigger.Setters.Add(new Setter(Border.BackgroundProperty,new DynamicResourceExtension("HoverBrush"),"LegendChrome"));template.Triggers.Add(trigger);}
         return template;
     }
-    static string CategoryGlyph(string key)=>key switch{"Programs"=>"\uE71D","Development"=>"\uE943","Images"=>"\uEB9F","Video"=>"\uE714","Documents"=>"\uE8A5","Audio"=>"\uE8D6","Data"=>"\uE968","Archives"=>"\uE8B7","Caches"=>"\uE74C","Trash"=>"\uE74D","Scout"=>"\uE946","Free"=>"\uE8B7",_=>"\uE713"};
     void ShowHighlight(string? key)
     {
         var volume=snapshot?.Volumes.FirstOrDefault(v=>v.Root==(volumes.SelectedItem as string))??snapshot?.Volumes.FirstOrDefault();
@@ -333,7 +342,7 @@ internal sealed class StorageView : UserControl
         var list=new ListBox{ItemsSource=items,MaxHeight=300,Background=System.Windows.Media.Brushes.Transparent,BorderThickness=new Thickness(0),HorizontalContentAlignment=HorizontalAlignment.Stretch};
         list.SetResourceReference(ForegroundProperty,"Ink");
         VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
-        var row=new FrameworkElementFactory(typeof(StackPanel));var name=new FrameworkElementFactory(typeof(TextBlock));name.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Name)));row.AppendChild(name);
+        var row=new FrameworkElementFactory(typeof(StackPanel));var name=new FrameworkElementFactory(typeof(TextBlock));name.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Name)));name.SetResourceReference(TextBlock.ForegroundProperty,"Ink");row.AppendChild(name);
         var detail=new FrameworkElementFactory(typeof(TextBlock));detail.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(nameof(ProgramRow.Detail)));detail.SetValue(TextBlock.FontSizeProperty,11d);detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");detail.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);row.AppendChild(detail);list.ItemTemplate=new DataTemplate{VisualTree=row};
         var body=new StackPanel();body.Children.Add(Label(UiText.Get(UiStrings.StorageRegistryNote),11));body.Children.Add(list);
         var expander=new Expander{Header=UiText.Get(UiStrings.StorageProgramCount,items.Length),Content=body,Margin=new Thickness(0,12,0,4)};expander.SetResourceReference(ForegroundProperty,"Ink");programs.Children.Add(expander);
@@ -342,5 +351,5 @@ internal sealed class StorageView : UserControl
     static UiString BucketText(string key)=>key switch{"Application"=>UiStrings.StorageBucketApplication,"Runtime"=>UiStrings.StorageBucketRuntime,"Indexes"=>UiStrings.StorageBucketIndexes,"Models"=>UiStrings.StorageBucketModels,"Cache"=>UiStrings.StorageBucketCache,"Profile"=>UiStrings.StorageBucketProfile,"SharedModels"=>UiStrings.StorageBucketSharedModels,"External"=>UiStrings.StorageBucketExternal,"Native"=>UiStrings.StorageBucketNative,_=>throw new KeyNotFoundException("Missing UI string: Storage.Bucket."+key)};
     static UiString RoleText(string role)=>role switch{"Wal"=>UiStrings.StorageRoleWal,"Shm"=>UiStrings.StorageRoleShm,"Semantic"=>UiStrings.StorageRoleSemantic,"Index"=>UiStrings.StorageRoleIndex,"Database"=>UiStrings.StorageRoleDatabase,_=>throw new KeyNotFoundException("Missing UI string: Storage.Role."+role)};
     static UiString CategoryText(string key)=>key switch{"Programs"=>UiStrings.StorageCategoryPrograms,"Video"=>UiStrings.StorageCategoryVideo,"Audio"=>UiStrings.StorageCategoryAudio,"Images"=>UiStrings.StorageCategoryImages,"Documents"=>UiStrings.StorageCategoryDocuments,"Development"=>UiStrings.StorageCategoryDevelopment,"Data"=>UiStrings.StorageCategoryData,"Archives"=>UiStrings.StorageCategoryArchives,"Caches"=>UiStrings.StorageCategoryCaches,"Trash"=>UiStrings.StorageCategoryTrash,"Scout"=>UiStrings.StorageCategoryScout,"OtherFiles"=>UiStrings.StorageCategoryOtherFiles,_=>throw new KeyNotFoundException("Missing UI string: Storage.Category."+key)};
-    static UiString LegendText(string key)=>key switch{"Programs"=>UiStrings.StorageLegendPrograms,"Development"=>UiStrings.StorageLegendDevelopment,"Images"=>UiStrings.StorageLegendImages,"Video"=>UiStrings.StorageLegendVideo,"Documents"=>UiStrings.StorageLegendDocuments,"Audio"=>UiStrings.StorageLegendAudio,"Data"=>UiStrings.StorageLegendData,"Archives"=>UiStrings.StorageLegendArchives,"Caches"=>UiStrings.StorageLegendCaches,"Trash"=>UiStrings.StorageLegendTrash,"Scout"=>UiStrings.StorageLegendScout,"OtherFiles"=>UiStrings.StorageLegendOtherFiles,"Other"=>UiStrings.StorageLegendOther,"Free"=>UiStrings.StorageLegendFree,_=>throw new KeyNotFoundException("Missing UI string: Storage.Legend."+key)};    static TextBlock Label(string text,double size,bool strong=false)=>new(){Text=text,FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};
+    static UiString LegendText(string key)=>key switch{"Programs"=>UiStrings.StorageLegendPrograms,"Development"=>UiStrings.StorageLegendDevelopment,"Images"=>UiStrings.StorageLegendImages,"Video"=>UiStrings.StorageLegendVideo,"Documents"=>UiStrings.StorageLegendDocuments,"Audio"=>UiStrings.StorageLegendAudio,"Data"=>UiStrings.StorageLegendData,"Archives"=>UiStrings.StorageLegendArchives,"Caches"=>UiStrings.StorageLegendCaches,"Trash"=>UiStrings.StorageLegendTrash,"Scout"=>UiStrings.StorageLegendScout,"OtherFiles"=>UiStrings.StorageLegendOtherFiles,"Other"=>UiStrings.StorageLegendOther,"Free"=>UiStrings.StorageLegendFree,_=>throw new KeyNotFoundException("Missing UI string: Storage.Legend."+key)};    static TextBlock Label(string text,double size,bool strong=false){var block=new TextBlock{Text=text,FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};block.SetResourceReference(TextBlock.ForegroundProperty,"Ink");return block;}
 }

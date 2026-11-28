@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 namespace Scout;
 public partial class MainWindow
 {
-    long shortcutActivationRevision;
+    long shortcutActivationRevision,pendingSelectAllRevision;
     bool lastActivationReturned,lastActivationForeground;
     bool ScoutOwnsForeground=>IsVisible&&source is not null&&Native.IsWindowVisible(source.Handle)&&Native.GetForegroundWindow()==source.Handle;
     bool TryActivateScout()
@@ -21,8 +21,9 @@ public partial class MainWindow
             foreach(int delay in new[]{40,100})
             {
                 await Task.Delay(delay);
-                if(exiting||revision!=shortcutActivationRevision||!IsVisible||ScoutOwnsForeground)return;
-                TryActivateScout();
+                if(exiting||revision!=shortcutActivationRevision||!IsVisible)return;
+                if(ScoutOwnsForeground){SelectQueryTextForActivation(revision);return;}
+                if(TryActivateScout())SelectQueryTextForActivation(revision);
             }
         }
         catch(InvalidOperationException)when(exiting){}

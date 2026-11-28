@@ -1,18 +1,18 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         x:Name="UninstallerWindow" Title="Scout — Desinstalar" Width="780" Height="500"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="False" Background="{DynamicResource WindowSurface}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
-  <shell:WindowChrome.WindowChrome>
-    <shell:WindowChrome CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="16" UseAeroCaptionButtons="False" />
-  </shell:WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="Accent" Color="#793DF0" />
+    <SolidColorBrush x:Key="AccentHover" Color="#6B32DC" />
+    <SolidColorBrush x:Key="AccentPressed" Color="#5D29C4" />
     <SolidColorBrush x:Key="Mark" Color="#B98AFF" />
     <SolidColorBrush x:Key="Danger" Color="#E0606F" />
+    <SolidColorBrush x:Key="DangerHover" Color="#CD4E5E" />
+    <SolidColorBrush x:Key="DangerPressed" Color="#B83E4D" />
     <Style x:Key="Heading" TargetType="TextBlock">
       <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale" />
       <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
@@ -21,21 +21,79 @@
       <Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="Foreground" Value="White" />
       <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="14" />
       <Setter Property="BorderThickness" Value="0" /><Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}"
                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0" />
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.9" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.74" /></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.38" /></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentHover}" /></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentPressed}" /></Trigger>
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Danger" />
+              <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+            </MultiDataTrigger.Conditions>
+            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource DangerHover}" />
+          </MultiDataTrigger>
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Danger" />
+              <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+            </MultiDataTrigger.Conditions>
+            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource DangerPressed}" />
+          </MultiDataTrigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.38" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="Secondary" BasedOn="{StaticResource Primary}" TargetType="Button">
+    <Style x:Key="Secondary" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" /><Setter Property="Background" Value="{DynamicResource SecondarySurface}" />
+      <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="14" />
       <Setter Property="BorderThickness" Value="1.4" /><Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}" />
+      <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SecondaryHover}" />
+            <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource SecondaryHoverBorder}" />
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SecondaryPressed}" />
+            <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource SecondaryHoverBorder}" />
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.38" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ChromeCloseButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource ChromeBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" />
+      <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" CornerRadius="8" Background="{TemplateBinding Background}">
+          <Path x:Name="Glyph" Data="M5 5 L19 19 M19 5 L5 19" Width="17" Height="17" Stretch="Uniform"
+                Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="Surface" Property="Background" Value="#C42B1C" />
+            <Setter TargetName="Glyph" Property="Stroke" Value="White" />
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter TargetName="Surface" Property="Background" Value="#A22316" />
+            <Setter TargetName="Glyph" Property="Stroke" Value="White" />
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
     </Style>
     <!-- One choice per card: title, one short line; the accent outlines the selection. -->
     <Style x:Key="Choice" TargetType="RadioButton">
@@ -74,9 +132,7 @@
         <TextBlock Text="SCOUT" FontWeight="SemiBold" Foreground="{DynamicResource HeaderBrush}" FontSize="16" VerticalAlignment="Center" Margin="11,0,0,0" />
         <TextBlock x:Name="UninstallerLabel" Text="Desinstalador" FontSize="13.5" Margin="14,0,0,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
       </StackPanel>
-      <Button x:Name="UninstallerClose" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Width="36" Height="36" Margin="0,0,16,0" Background="Transparent" BorderThickness="0" Cursor="Hand">
-        <Path Data="M5 5 L19 19 M19 5 L5 19" Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource ChromeBrush}" StrokeThickness="1.6" />
-      </Button>
+      <Button x:Name="UninstallerClose" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" Style="{StaticResource ChromeCloseButton}" />
       <Border Grid.Row="0" Height="1" Background="{DynamicResource DividerBrush}" VerticalAlignment="Bottom" />
       <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="240" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Viewbox Grid.Column="0" Width="196" Height="196" HorizontalAlignment="Center" VerticalAlignment="Center"><Canvas x:Name="UninstallerRig" Width="256" Height="256">

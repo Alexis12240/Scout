@@ -51,8 +51,9 @@ internal sealed class InstallerController:IDisposable
     {
         window = win;
         options = arguments;
+        WindowAppearance.AttachFrame(window);
         motion = new(Get<ScaleTransform>("EyeBlink"), Get<TranslateTransform>("EyeGaze"), Get<RotateTransform>("BodyRotation"), Get<TranslateTransform>("BodyMove"), blinkOnly: true);
-        pose = new(window, Get<Canvas>("MascotRig"), Get<ScaleTransform>("PoseScale"), Get<RotateTransform>("PoseTilt"), Get<TranslateTransform>("PoseBob"), Get<ScaleTransform>("PoseEyeHeight"), Get<TranslateTransform>("PoseEyes"));
+        pose = new(window, Get<Canvas>("MascotRig"), Get<ScaleTransform>("PoseScale"), Get<RotateTransform>("PoseTilt"), Get<TranslateTransform>("PoseBob"), Get<ScaleTransform>("PoseEyeHeight"), Get<TranslateTransform>("PoseEyes"), Get<ShapePath>("EyeShapes"), Get<ShapePath>("HappyEyeShapes"));
         english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
         Get<TextBox>("InstallPathText").Text = options.Destination;
 
@@ -75,7 +76,6 @@ internal sealed class InstallerController:IDisposable
             textScale = ScoutAccessibility.ReadWindowsTextScale();
             accessibility.Apply(textScale);
             UpdateResponsiveLayout();
-            UpdateScaleStatus();
             themeTimer.Start();
             motion.StartIdle();
             motion.Blink();
@@ -83,7 +83,7 @@ internal sealed class InstallerController:IDisposable
         };
         window.SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
         Get<Grid>("AppSurface").SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
-        window.StateChanged += (_, _) => UpdateResponsiveLayout();
+        window.StateChanged += (_, _) => { UpdateResponsiveLayout(); WindowAppearance.RequestRoundedCorners(window); };
         window.Closing += OnClosing;
 
         // Load existing settings off the UI thread so startup never blocks on disk I/O.
@@ -195,7 +195,6 @@ internal sealed class InstallerController:IDisposable
                 {
                     textScale = currentScale;
                     UpdateResponsiveLayout();
-                    UpdateScaleStatus();
                 }
             }
         }
@@ -257,6 +256,12 @@ internal sealed class InstallerController:IDisposable
         }
         Get<TextBox>("InstallPathText").TextChanged+=(_,_)=>{if(!running)pose.Typing();};
         Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr(UiStrings.SetupChooseFolderTitle),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
+        foreach (string controlName in new[] { "WelcomeContinue", "ConfigInstall", "FinishRestart", "LanguageButton", "ColorViolet", "ColorCyan", "ColorCoral", "ColorAmber", "CreateShortcut", "StartWithWindows", "ChangePathButton" })
+        {
+            var control = Get<FrameworkElement>(controlName);
+            control.MouseEnter += (_, _) => pose.SetControlHover(true);
+            control.MouseLeave += (_, _) => pose.SetControlHover(false);
+        }
     }
     void SetLanguage()
     {
@@ -284,7 +289,6 @@ internal sealed class InstallerController:IDisposable
         Content("PermissionDetails",UiStrings.SetupDetails);Content("PermissionQuit",UiStrings.SetupExit);Content("PermissionRetry",UiStrings.SettingsRetry);Content("PermissionStandard",UiStrings.SetupContinue);
         Text("FinishTitle",UiStrings.SetupFinishTitle);Content("FinishRestart",UiStrings.SetupOpenScout);Content("FinishClose",UiStrings.SetupClose);Content("CanceledRestart",UiStrings.SetupTryAgain);
         Get<TextBlock>("LanguageText").Text=ScoutLocalization.DisplayName(LanguageCode);Get<System.Windows.Shapes.Ellipse>("LanguageDotEs").Visibility=english?Visibility.Collapsed:Visibility.Visible;Get<System.Windows.Shapes.Ellipse>("LanguageDotEn").Visibility=english?Visibility.Visible:Visibility.Collapsed;
-        UpdateScaleStatus();
         if(current==ViewState.Finish)SetFinishDescription();
     }
     async Task InstallAsync()
@@ -418,8 +422,13 @@ internal sealed class InstallerController:IDisposable
     }
     void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr(UiStrings.SetupFinishPreservedLead)+(!keyboardPrepared?"\n"+Tr(UiStrings.SetupFinishKeyboardPending):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
     static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
+    static Color Mix(Color from, Color to, double amount) => Color.FromRgb(
+        (byte)Math.Round(from.R + (to.R - from.R) * amount),
+        (byte)Math.Round(from.G + (to.G - from.G) * amount),
+        (byte)Math.Round(from.B + (to.B - from.B) * amount));
     internal static void AnimateBlink(ScaleTransform target)
     {
+        if(!SystemParameters.ClientAreaAnimation||SystemParameters.HighContrast)return;
         var frames=new DoubleAnimationUsingKeyFrames{Duration=new Duration(TimeSpan.FromMilliseconds(175)),FillBehavior=FillBehavior.Stop};
         frames.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));frames.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));frames.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));target.BeginAnimation(ScaleTransform.ScaleYProperty,frames);
     }
@@ -448,13 +457,14 @@ internal sealed class InstallerController:IDisposable
             gradient.GradientStops[1].Color = (Color)ColorConverter.ConvertFromString(shades[1]);
             gradient.GradientStops[2].Color = (Color)ColorConverter.ConvertFromString(shades[2]);
             Get<ShapePath>("MascotBody").Fill = gradient;
-            window.Resources["Accent"] = BrushOf(shades[3]);
+            Color accentColor = (Color)ColorConverter.ConvertFromString(shades[3]);
+            var accentBrush = new SolidColorBrush(accentColor); accentBrush.Freeze();
+            var hoverBrush = new SolidColorBrush(Mix(accentColor, Colors.Black, 0.11)); hoverBrush.Freeze();
+            var pressedBrush = new SolidColorBrush(Mix(accentColor, Colors.Black, 0.21)); pressedBrush.Freeze();
+            window.Resources["Accent"] = accentBrush;
+            window.Resources["AccentHover"] = hoverBrush;
+            window.Resources["AccentPressed"] = pressedBrush;
             window.Resources["Mark"] = BrushOf(shades[4]);
-        }
-
-        private void UpdateScaleStatus()
-        {
-            window.ToolTip = Tr(UiStrings.SetupWindowsTextScale, Math.Round(textScale*100));
         }
 
         private void UpdateResponsiveLayout()
@@ -537,6 +547,7 @@ internal sealed class InstallerController:IDisposable
         private void Show(ViewState page, bool animate)
         {
             motion.SetSearching(page == ViewState.Progress);
+            pose.SetPointerTracking(page is ViewState.Welcome or ViewState.Config or ViewState.Finish);
             current = page;
             Get<Border>("LanguageFlyout").Visibility = Visibility.Collapsed;
             foreach (string screen in screens) Get<Grid>(screen).Visibility = Visibility.Collapsed;

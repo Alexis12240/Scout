@@ -71,7 +71,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
         section=initialSection;
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · "+UiText.Get(PreferenceSections.Label(section));Width=760;Height=620;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-        var root=new DockPanel{Margin=new Thickness(14,2,14,8)};Content=root;
+        this.UseTheme(Control.ForegroundProperty,"Ink");
+        var root=new DockPanel{Margin=new Thickness(14,2,14,8)};root.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");Content=root;
         var footer=new Grid{Margin=new Thickness(0,14,0,0)};footer.ColumnDefinitions.Add(new());footer.ColumnDefinitions.Add(new(){Width=GridLength.Auto});DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var state=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
         var esc=new TextBlock{Text="Esc",FontSize=11,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center};esc.SetResourceReference(TextBlock.ForegroundProperty,"Muted");state.Children.Add(esc);
@@ -87,7 +88,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             button.Click+=(_,_)=>SelectSection(name);sections.Add(name,button);navigation.Children.Add(button);
         }
         AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid();top.Children.Add(searchLine);searchLine.Children.Add(filter);
-        var searchIcon=new TextBlock{Text="\uE721",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,Margin=new Thickness(12,4,0,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};searchIcon.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(searchIcon);
+        var searchIcon=UiIcons.CreateIcon("SearchIcon",14,"Muted",1.6);searchIcon.HorizontalAlignment=HorizontalAlignment.Left;searchIcon.Margin=new Thickness(12,4,0,12);searchLine.Children.Add(searchIcon);
         // Align with the native text origin: padding + border + TextBoxView's
         // two-DIP editing inset, rather than compensating with duplicate padding.
         var hint=new TextBlock{Name="SettingsFilterHint",Text=UiText.Get(UiStrings.SettingsFilter),Margin=new Thickness(37,4,10,12),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");searchLine.Children.Add(hint);filter.TextChanged+=(_,_)=>hint.Visibility=filter.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
@@ -102,7 +103,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHint,"\uE790",Backdrop,value=>Backdrop=value,backdropFeedback);
         var tintPanel=new Grid{Width=300};tintPanel.ColumnDefinitions.Add(new());tintPanel.ColumnDefinitions.Add(new(){Width=new GridLength(45)});
         var tint=new Slider{Name="BackdropTint",Minimum=30,Maximum=85,Value=Math.Clamp(Tint,30,85),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)};tint.SetResourceReference(StyleProperty,"ModernSlider");tintPanel.Children.Add(tint);
-        var percent=new TextBlock{Text=$"{tint.Value:F0}%",VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(percent,1);tintPanel.Children.Add(percent);
+        var percent=new TextBlock{Text=$"{tint.Value:F0}%",VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right}.UseTheme(TextBlock.ForegroundProperty,"Ink");Grid.SetColumn(percent,1);tintPanel.Children.Add(percent);
         Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHint,"\uE706",tintPanel,"cristal opacidad fondo");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
         tint.ValueChanged+=(_,_)=>{Tint=(int)tint.Value;percent.Text=$"{Tint}%";MarkChanged(true);};
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"\uE768",Animations,value=>Animations=value);
@@ -147,7 +148,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         if(nativeOnly)
         {
             HideEngineRow(backend);
-            Row(PreferenceSection.Semantic,UiStrings.SettingsEngine,UiStrings.SettingsEngineInstalled,"\uE945",new TextBlock{Text="llama.cpp · GGUF Q8",TextWrapping=TextWrapping.Wrap,MaxWidth=235});
+            Row(PreferenceSection.Semantic,UiStrings.SettingsEngine,UiStrings.SettingsEngineInstalled,"\uE945",new TextBlock{Text="llama.cpp · GGUF Q8",TextWrapping=TextWrapping.Wrap,MaxWidth=235}.UseTheme(TextBlock.ForegroundProperty,"Ink"));
         }
         var nativeDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsNativeDevice,UiStrings.SettingsNativeDeviceHintBrief,"\uE7F4",new[]{NativeDevices.Auto,NativeDevices.AutoIntegrated,NativeDevices.Gpu,NativeDevices.Nvidia,NativeDevices.Integrated,NativeDevices.Cpu},NativeDevice,value=>NativeDevice=value,NativeDevices.Label);engineControls.Add(nativeDevice);restoreEngineControls.Add(()=>nativeDevice.SelectedItem=NativeDevice);
         TextBox EnginePath(UiString title,UiString detail,string value,Action<string> assign)
@@ -163,7 +164,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         ShowEnginePaths();var resolvedPaths=Row(PreferenceSection.Semantic,UiStrings.SettingsPaths,UiStrings.SettingsPathsHintBrief,"\uE945",nativePathStatus);
         var advancedContent=new StackPanel();
         foreach(var row in new[]{EngineRow(runtimeInput),EngineRow(modelInput),resolvedPaths}){rows.Children.Remove(row);advancedContent.Children.Add(row);advancedEngineRows.Add(row);}
-        advancedEngine=new Expander{Content=advancedContent,Margin=new Thickness(0,12,0,6),Padding=new Thickness(0,6,0,6)};
+        advancedEngine=new Expander{Content=advancedContent,Margin=new Thickness(0,12,0,6),Padding=new Thickness(0,6,0,6)}.UseTheme(Control.ForegroundProperty,"Ink");
         UiText.Bind(advancedEngine,HeaderedContentControl.HeaderProperty,UiStrings.AdvancedEngineConfiguration);
         entries.Add((PreferenceSection.Semantic,Ranking.Normalize("configuración avanzada advanced engine runtime model rutas paths "+string.Join(" ",entries.Where(e=>advancedEngineRows.Contains(e.Row)).Select(e=>e.Search))),advancedEngine));rows.Children.Add(advancedEngine);
         var referenceDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsFP32,UiStrings.SettingsFP32HintBrief,"\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
@@ -186,7 +187,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         var border=new Border{BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(1,12,1,12),MinHeight=74};border.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
         var grid=new Grid();grid.ColumnDefinitions.Add(new(){Width=new GridLength(36)});grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});border.Child=grid;
-        var glyph=new TextBlock{Text=icon,FontSize=22,VerticalAlignment=VerticalAlignment.Center};if(icon!="Aa")glyph.FontFamily=new FontFamily("Segoe MDL2 Assets");glyph.SetResourceReference(TextBlock.ForegroundProperty,"Ink");grid.Children.Add(glyph);
+        var glyph=UiIcons.CreateIcon(icon,19,"Ink",1.65);glyph.HorizontalAlignment=HorizontalAlignment.Left;grid.Children.Add(glyph);
         var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,18,0)};Grid.SetColumn(text,1);grid.Children.Add(text);
         var label=new TextBlock{FontSize=15,TextWrapping=TextWrapping.Wrap};label.SetResourceReference(TextBlock.ForegroundProperty,"Ink");UiText.Bind(label,TextBlock.TextProperty,title);text.Children.Add(label);var note=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};UiText.Bind(note,TextBlock.TextProperty,detail);note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
         if(extra is not null){extra.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(extra);}
@@ -215,7 +216,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         if(value==PreferenceSection.Storage&&storageContent is null)
         {
-            storageContent=storageFactory?.Invoke()??new TextBlock{Text=UiText.Get(UiStrings.TrayStorage),Margin=new Thickness(0,16,0,0)};
+            storageContent=storageFactory?.Invoke()??new TextBlock{Text=UiText.Get(UiStrings.TrayStorage),Margin=new Thickness(0,16,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
             entries.Add((PreferenceSection.Storage,"almacenamiento storage disco disk scout espacio space",storageContent));rows.Children.Add(storageContent);
         }
         section=value;Title="Scout · "+UiText.Get(PreferenceSections.Label(value));foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"AccentSoft");else entry.Value.Background=Brushes.Transparent;}

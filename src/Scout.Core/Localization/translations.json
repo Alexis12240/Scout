@@ -8955,8 +8955,8 @@
       "key": "Settings.ModelsHint",
       "field": "SettingsModelsHint",
       "scope": "Scout.App",
-      "es-MX": "Descarga modelos mejores para transcribir audio y vídeo; Scout usa siempre el mejor que tengas.",
-      "en-US": "Download better models to transcribe audio and video; Scout always uses the best one you have."
+      "es-MX": "Modelos locales para transcribir audio y video.",
+      "en-US": "Local models for audio and video transcription."
     },
     {
       "key": "Models.Title",
@@ -8969,8 +8969,8 @@
       "key": "Models.Intro",
       "field": "ModelsIntro",
       "scope": "Scout.App",
-      "es-MX": "Scout funciona con lo que tenga instalado. Los modelos opcionales se descargan solo cuando lo pides, desde una dirección fija, y se aceptan únicamente si su huella coincide con la esperada.",
-      "en-US": "Scout works with whatever is installed. Optional models download only when you ask, from a fixed address, and are accepted only if their fingerprint matches."
+      "es-MX": "Descarga modelos opcionales para transcribir audio y video. Solo se descargan cuando lo pides.",
+      "en-US": "Download optional models for audio and video transcription. Downloads only start when you request them."
     },
     {
       "key": "Models.Speech",
@@ -8997,8 +8997,8 @@
       "key": "Models.AutomaticHint",
       "field": "ModelsAutomaticHint",
       "scope": "Scout.App",
-      "es-MX": "Automático usa el mejor modelo instalado que tu equipo ejecuta bien.",
-      "en-US": "Automatic uses the best installed model your computer runs well."
+      "es-MX": "Elige el mejor modelo instalado para tu equipo.",
+      "en-US": "Picks the best installed model for your computer."
     },
     {
       "key": "Models.Bundled",
@@ -9102,8 +9102,8 @@
       "key": "Models.HardwareGpu",
       "field": "ModelsHardwareGpu",
       "scope": "Scout.App",
-      "es-MX": "El más preciso; necesita tarjeta gráfica (sin ella es muy lento y Automático no lo usa).",
-      "en-US": "Most accurate; needs a graphics card (without one it is very slow and Automatic skips it)."
+      "es-MX": "El más preciso; requiere tarjeta gráfica.",
+      "en-US": "Most accurate; requires a graphics card."
     },
     {
       "key": "Group.FileNames",
@@ -9151,15 +9151,15 @@
       "key": "PdfEvidence.Keywords",
       "field": "PdfEvidenceKeywords",
       "scope": "Scout.Core",
-      "es-MX": "Palabras de la consulta; no es una explicación de la similitud semántica",
-      "en-US": "Query terms; not an explanation of semantic similarity"
+      "es-MX": "Palabras de tu búsqueda",
+      "en-US": "Terms from your search"
     },
     {
       "key": "PdfEvidence.NotFound",
       "field": "PdfEvidenceNotFound",
       "scope": "Scout.Core",
-      "es-MX": "No se pudo ubicar el fragmento; no se inventan resaltados",
-      "en-US": "Could not locate the passage; no highlights are invented"
+      "es-MX": "No se encontró el fragmento exacto en la página",
+      "en-US": "Exact passage not found on this page"
     },
     {
       "key": "Media.TimelineSavedDetail",
@@ -9172,8 +9172,8 @@
       "key": "Media.PdfSemanticPagesDetail",
       "field": "MediaPdfSemanticPagesDetail",
       "scope": "Scout.Core",
-      "es-MX": "{0:N0}/{1:N0} páginas visuales y de texto semántico · continuación automática por página",
-      "en-US": "{0:N0}/{1:N0} visual and semantic-text pages · automatic page continuation"
+      "es-MX": "{0:N0}/{1:N0} páginas procesadas",
+      "en-US": "{0:N0}/{1:N0} pages processed"
     },
     {
       "key": "App.DataDirectoryMissingArg",
@@ -9235,7 +9235,7 @@
       "key": "Settings.Apply.WindowNotReady",
       "field": "PreferencesWindowNotReady",
       "scope": "Scout.App",
-      "es-MX": "La ventana todavía no está preparada para aplicar cambios.",
+      "es-MX": "La ventana aún no está lista para aplicar cambios.",
       "en-US": "The window is not ready to apply changes yet."
     },
     {
@@ -9249,8 +9249,8 @@
       "key": "Settings.Apply.Partial",
       "field": "PreferencesApplyPartial",
       "scope": "Scout.App",
-      "es-MX": "Los ajustes se guardaron, pero no pudieron aplicarse por completo. Reinicia Scout. {0}",
-      "en-US": "Settings were saved, but could not be fully applied. Restart Scout. {0}"
+      "es-MX": "Ajustes guardados; reinicia Scout para aplicarlos por completo. {0}",
+      "en-US": "Settings saved; restart Scout to finish applying them. {0}"
     },
     {
       "key": "Settings.Apply.StartupRollbackFailed",
@@ -9396,8 +9396,8 @@
       "key": "Backdrop.AcrylicAccepted",
       "field": "BackdropAcrylicAccepted",
       "scope": "Scout.App",
-      "es-MX": "Acrylic aceptado · DWM tipo {0} · composición NC {1} · tinte {2}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)",
-      "en-US": "Acrylic accepted · DWM type {0} · NC composition {1} · tint {2}% (Windows may limit the effect for accessibility or power saving)"
+      "es-MX": "Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}%",
+      "en-US": "Acrylic active · DWM type {0} · NC composition {1} · tint {2}%"
     },
     {
       "key": "Backdrop.SolidSelected",
@@ -9431,8 +9431,8 @@
       "key": "Backdrop.TransparentWindow",
       "field": "BackdropTransparentWindow",
       "scope": "Scout.App",
-      "es-MX": "Fondo sólido · esta ventana no admite material DWM",
-      "en-US": "Solid background · this window does not support DWM material"
+      "es-MX": "Fondo sólido · esta ventana no admite transparencia",
+      "en-US": "Solid background · this window does not support transparency"
     },
     {
       "key": "Backdrop.SolidDwm",
@@ -9662,8 +9662,8 @@
       "key": "Setup.Installer.ColorHint",
       "field": "SetupColorHint",
       "scope": "Scout.Setup",
-      "es-MX": "Se guardarán el color y el inicio elegidos. Tus demás ajustes se conservan.",
-      "en-US": "Your color and startup choices will be saved. Other settings are preserved."
+      "es-MX": "Tus demás ajustes se conservan.",
+      "en-US": "Your other settings are preserved."
     },
     {
       "key": "Setup.Installer.CreateShortcut",
@@ -9683,22 +9683,22 @@
       "key": "Setup.Installer.StartWithWindowsTooltip",
       "field": "SetupStartWithWindowsTooltip",
       "scope": "Scout.Setup",
-      "es-MX": "Se guardará tu elección; puedes cambiarla después desde Ajustes.",
-      "en-US": "Your choice will be saved; you can change it later in Settings."
+      "es-MX": "Puedes cambiar esta opción después en Ajustes.",
+      "en-US": "You can change this later in Settings."
     },
     {
       "key": "Setup.Installer.IndexTitle",
       "field": "SetupIndexTitle",
       "scope": "Scout.Setup",
-      "es-MX": "Núcleo NTFS integrado",
-      "en-US": "Integrated NTFS component"
+      "es-MX": "Indexación rápida NTFS",
+      "en-US": "Fast NTFS indexing"
     },
     {
       "key": "Setup.Installer.IndexHint",
       "field": "SetupIndexHint",
       "scope": "Scout.Setup",
-      "es-MX": "Windows solicitará autorización. Elegirás tus carpetas desde Scout.",
-      "en-US": "Windows authorization is required. Choose your search folders in Scout."
+      "es-MX": "Windows pedirá permiso; luego eliges tus carpetas en Scout.",
+      "en-US": "Windows will ask for permission; choose your folders in Scout."
     },
     {
       "key": "Setup.Installer.Back",
@@ -9732,8 +9732,8 @@
       "key": "Setup.Installer.PermissionDescription",
       "field": "SetupPermissionDescription",
       "scope": "Scout.Setup",
-      "es-MX": "Los archivos de Scout están verificados. Falta preparar o comprobar su integración con Windows.",
-      "en-US": "Scout files are verified. Windows integration still needs to be prepared or checked."
+      "es-MX": "Scout está instalado, pero falta completar su integración con Windows.",
+      "en-US": "Scout is installed, but Windows integration still needs to be completed."
     },
     {
       "key": "Setup.Installer.PermissionFact1",
@@ -9802,15 +9802,15 @@
       "key": "Setup.Installer.StageVerifying",
       "field": "SetupStageVerifying",
       "scope": "Scout.Setup",
-      "es-MX": "Verificando SHA-256",
-      "en-US": "Verifying SHA-256"
+      "es-MX": "Verificando archivos",
+      "en-US": "Verifying files"
     },
     {
       "key": "Setup.Installer.StageCommitting",
       "field": "SetupStageCommitting",
       "scope": "Scout.Setup",
-      "es-MX": "Activando archivos verificados",
-      "en-US": "Activating verified files"
+      "es-MX": "Finalizando instalación",
+      "en-US": "Finalizing installation"
     },
     {
       "key": "Setup.Installer.StageRollingBack",
@@ -9851,8 +9851,8 @@
       "key": "Setup.Installer.StageCancelling",
       "field": "SetupStageCancelling",
       "scope": "Scout.Setup",
-      "es-MX": "Cancelando · conservando el progreso confirmado",
-      "en-US": "Cancelling · preserving committed progress"
+      "es-MX": "Cancelando instalación…",
+      "en-US": "Cancelling installation…"
     },
     {
       "key": "Setup.Installer.StageWaitingFinish",
@@ -9872,8 +9872,8 @@
       "key": "Setup.Installer.MissingManifest",
       "field": "SetupMissingManifest",
       "scope": "Scout.Setup",
-      "es-MX": "Falta el manifiesto del paquete real. Usa --payload con la carpeta preparada de Scout.",
-      "en-US": "The real payload manifest is missing. Use --payload with a prepared Scout package."
+      "es-MX": "Falta el manifiesto del paquete de instalación.",
+      "en-US": "The installer package manifest is missing."
     },
     {
       "key": "Setup.Installer.UninstallRegPending",
@@ -9886,8 +9886,8 @@
       "key": "Setup.Installer.CleanupBackupPending",
       "field": "SetupCleanupBackupPending",
       "scope": "Scout.Setup",
-      "es-MX": "La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.",
-      "en-US": "The version is verified; removing the previous transaction backup remains pending."
+      "es-MX": "Instalación lista; quedó un respaldo temporal por limpiar.",
+      "en-US": "Installation ready; a temporary backup remains to be removed."
     },
     {
       "key": "Setup.Installer.AdditionalConfigPending",
@@ -9921,8 +9921,8 @@
       "key": "Setup.Installer.CanceledDescription",
       "field": "SetupCanceledDescription",
       "scope": "Scout.Setup",
-      "es-MX": "La operación se detuvo. Se conserva la instalación anterior; los datos personales no se modificaron.",
-      "en-US": "The operation stopped. The previous installation and personal data were preserved."
+      "es-MX": "Instalación detenida. No se realizaron cambios.",
+      "en-US": "Installation stopped. No changes were made."
     },
     {
       "key": "Setup.Installer.InstalledPendingConfigTitle",
@@ -9942,8 +9942,8 @@
       "key": "Setup.Installer.FailedDataPreserved",
       "field": "SetupFailedDataPreserved",
       "scope": "Scout.Setup",
-      "es-MX": "No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar.",
-      "en-US": "Indexes and models were not deleted. Pending transactions are checked before retrying."
+      "es-MX": "Tus índices, modelos y preferencias no se tocaron.",
+      "en-US": "Your indexes, models, and preferences were not touched."
     },
     {
       "key": "Setup.Installer.PreparationWindowTitle",
@@ -9956,8 +9956,8 @@
       "key": "Setup.Installer.PreparationWindowDetail",
       "field": "SetupPreparationWindowDetail",
       "scope": "Scout.Setup",
-      "es-MX": "Scout ya está instalado y sus archivos están verificados. El núcleo NTFS requiere autorización de Windows. No se elevó esta interfaz ni se borraron datos.",
-      "en-US": "Scout files are installed and verified. The NTFS component needs Windows authorization. This interface was not elevated and no user data was deleted."
+      "es-MX": "Scout está instalado. Autoriza el acceso NTFS de Windows para habilitar la indexación rápida.",
+      "en-US": "Scout is installed. Authorize Windows NTFS access to enable fast indexing."
     },
     {
       "key": "Setup.Installer.OpenOfficialWebsite",
@@ -9970,8 +9970,8 @@
       "key": "Setup.Installer.FinishPreservedLead",
       "field": "SetupFinishPreservedLead",
       "scope": "Scout.Setup",
-      "es-MX": "Archivos instalados y verificados. Tus índices y modelos se conservan.\nScout sigue los cambios de tus carpetas sin permisos de administrador.",
-      "en-US": "Files installed and verified. Your indexes and models are preserved.\nScout follows changes in your folders without administrator rights."
+      "es-MX": "Scout está listo. Tus índices y modelos se conservan.",
+      "en-US": "Scout is ready. Your indexes and models are preserved."
     },
     {
       "key": "Setup.Installer.FinishKeyboardPending",
@@ -10131,8 +10131,8 @@
       "key": "Setup.Uninstaller.NothingUnverifiedDeleted",
       "field": "SetupNothingUnverifiedDeleted",
       "scope": "Scout.Setup",
-      "es-MX": "No se borró nada que no se pudiera verificar.",
-      "en-US": "Nothing that could not be verified was deleted."
+      "es-MX": "No se borraron archivos ajenos a Scout.",
+      "en-US": "No files outside Scout were deleted."
     },
     {
       "key": "Setup.Uninstaller.CheckingFiles",
@@ -10166,8 +10166,8 @@
       "key": "Setup.Uninstaller.KeyboardNeedsAuth",
       "field": "SetupKeyboardNeedsAuth",
       "scope": "Scout.Setup",
-      "es-MX": "La integración de teclado queda pendiente (requiere autorización).",
-      "en-US": "Keyboard integration is pending (needs authorization)."
+      "es-MX": "Integración de teclado pendiente de permiso.",
+      "en-US": "Keyboard integration is awaiting permission."
     },
     {
       "key": "Setup.Uninstaller.FilesComplete",
@@ -10229,15 +10229,15 @@
       "key": "Setup.Uninstaller.KeyboardRemovalPending",
       "field": "SetupKeyboardRemovalPending",
       "scope": "Scout.Setup",
-      "es-MX": "Integración de teclado pendiente de retirar: no se autorizó o no pudo completarse la elevación.",
-      "en-US": "Keyboard integration removal pending: elevation was canceled or could not complete."
+      "es-MX": "No se quitó el auxiliar de teclado porque faltó permiso.",
+      "en-US": "Keyboard helper removal was skipped without permission."
     },
     {
       "key": "Setup.Uninstaller.NtfsRemovalPending",
       "field": "SetupNtfsRemovalPending",
       "scope": "Scout.Setup",
-      "es-MX": "Servicio NTFS pendiente de retirar: requiere autorización administrativa para completar su retiro.",
-      "en-US": "NTFS service removal pending: administrative authorization is required to complete removal."
+      "es-MX": "No se quitó el servicio NTFS porque requiere permiso de administrador.",
+      "en-US": "NTFS service removal requires administrator permission."
     },
     {
       "key": "Setup.Uninstaller.RecoveryRetained",
@@ -10250,8 +10250,8 @@
       "key": "Setup.Uninstaller.FatalMessage",
       "field": "SetupUninstallerFatalMessage",
       "scope": "Scout.Setup",
-      "es-MX": "No se completó la desinstalación. Se conservaron los archivos que no se pudieron verificar.\n\n",
-      "en-US": "Uninstall did not complete. Files that could not be verified were preserved.\n\n"
+      "es-MX": "No se completó la desinstalación. Se conservaron los archivos restantes.\n\n",
+      "en-US": "Uninstall did not complete. Remaining files were preserved.\n\n"
     },
     {
       "key": "Setup.Integration.StartupPending",
@@ -10271,15 +10271,15 @@
       "key": "Setup.Integration.ExitScoutFirst",
       "field": "SetupExitScoutFirst",
       "scope": "Scout.Setup",
-      "es-MX": "Cierra Scout desde su bandeja antes de instalar o reparar. No se cerrará automáticamente ni se borrarán sus datos.",
-      "en-US": "Exit Scout from its tray before installing or repairing. Scout will not be closed automatically and its data will not be deleted."
+      "es-MX": "Cierra Scout desde la bandeja del sistema antes de continuar.",
+      "en-US": "Exit Scout from the system tray before continuing."
     },
     {
       "key": "Setup.Integration.ChooseDedicatedFolder",
       "field": "SetupChooseDedicatedFolder",
       "scope": "Scout.Setup",
-      "es-MX": "Elige una carpeta local dedicada a Scout dentro de tu perfil de usuario. La interfaz no solicita privilegios de administrador para copiar la aplicación.",
-      "en-US": "Choose a dedicated local Scout folder within your user profile. The interface does not request administrator privileges to copy the application."
+      "es-MX": "Elige una carpeta local para Scout dentro de tu usuario.",
+      "en-US": "Choose a local folder for Scout inside your user profile."
     },
     {
       "key": "Setup.Integration.SeparateDataFolder",
@@ -10306,8 +10306,8 @@
       "key": "Setup.Integration.MissingNtfsComponent",
       "field": "SetupMissingNtfsComponent",
       "scope": "Scout.Setup",
-      "es-MX": "Falta el componente NTFS en el paquete. Los archivos instalados se conservan; prepara un paquete completo para reparar esta parte.",
-      "en-US": "The package is missing the NTFS component. Installed files are preserved; use a complete package to repair this component."
+      "es-MX": "Falta el componente NTFS en este paquete. Usa un instalador completo para repararlo.",
+      "en-US": "This package is missing the NTFS component. Use a full installer to repair it."
     },
     {
       "key": "Setup.Integration.CannotPrepareNtfs",
@@ -10376,15 +10376,15 @@
       "key": "Setup.Integration.CleanupFontsFailed",
       "field": "SetupCleanupFontsFailed",
       "scope": "Scout.Setup",
-      "es-MX": "No se pudo retirar la carpeta temporal de fuentes. Esto no revierte una instalación confirmada.\n",
-      "en-US": "Could not remove the temporary fonts folder. This does not roll back a committed installation.\n"
+      "es-MX": "No se pudo quitar la carpeta temporal de fuentes.\n",
+      "en-US": "Could not remove the temporary fonts folder.\n"
     },
     {
       "key": "Setup.Integration.KeyboardComponentMissing",
       "field": "SetupKeyboardComponentMissing",
       "scope": "Scout.Setup",
-      "es-MX": "El paquete de Scout no incluye su componente de teclado. Repara con un paquete completo.",
-      "en-US": "The Scout package is missing its keyboard component. Repair with a complete package."
+      "es-MX": "Falta el componente de teclado en este paquete. Repara con un instalador completo.",
+      "en-US": "This package is missing the keyboard component. Repair with a full installer."
     },
     {
       "key": "Setup.Integration.KeyboardPendingCode",
@@ -10446,15 +10446,15 @@
       "key": "KeyBridge.TaskDescription",
       "field": "KeyBridgeTaskDescription",
       "scope": "Scout.KeyBridge",
-      "es-MX": "Scout: captura del atajo con ventanas administrativas. Sólo se inicia a petición de Scout; no ejecuta búsquedas ni comandos.",
-      "en-US": "Scout: shortcut capture with elevated windows. Starts only on Scout's request; does not run searches or commands."
+      "es-MX": "Auxiliar de Scout para detectar el atajo en ventanas de administrador.",
+      "en-US": "Scout helper for detecting the shortcut in elevated windows."
     },
     {
       "key": "KeyBridge.UacRequired",
       "field": "KeyBridgeUacRequired",
       "scope": "Scout.KeyBridge",
-      "es-MX": "Se requiere autorización UAC para preparar el auxiliar del atajo.",
-      "en-US": "UAC authorization is required to prepare the shortcut bridge."
+      "es-MX": "Se requiere permiso de administrador para preparar el auxiliar del atajo.",
+      "en-US": "Administrator permission is required to set up the shortcut helper."
     }
   ]
 }

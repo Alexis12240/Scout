@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Media;
+using Scout.Core;
+
+namespace Scout;
+
+/// <summary>Resolves semantic icon keys, command identifiers, hit kinds, storage categories,
+/// and legacy Segoe MDL2 glyph codes to the active vector icon pack geometry.</summary>
+internal static class UiIcons
+{
+    static readonly Dictionary<string, string> CommandIdKeys = new(StringComparer.Ordinal)
+    {
+        ["lock"] = "LockIcon",
+        ["restart"] = "ReloadIcon",
+        ["shutdown"] = "PowerIcon",
+        ["sleep"] = "MoonIcon",
+        ["hibernate"] = "MoonIcon",
+        ["signout"] = "ExitIcon",
+        ["desktop"] = "CenterIcon",
+        ["close-active"] = "CloseIcon",
+        ["close-all"] = "CloseIcon",
+        ["close-others"] = "CloseIcon",
+        ["window-maximize"] = "MaximizeIcon",
+        ["window-minimize"] = "MinusIcon",
+        ["window-restore"] = "RestoreIcon",
+        ["window-snap-left"] = "PanelLeftIcon",
+        ["window-snap-right"] = "PanelRightIcon",
+        ["mute"] = "VolumeMuteIcon",
+        ["volume-up"] = "VolumeIcon",
+        ["volume-down"] = "VolumeIcon",
+        ["play-pause"] = "PlayIcon",
+        ["media-next"] = "SkipForwardIcon",
+        ["media-prev"] = "SkipBackIcon",
+        ["clipboard-clear"] = "ClipboardIcon",
+        ["recycle-empty"] = "TrashIcon",
+        ["settings"] = "SettingsIcon",
+        ["settings-sound"] = "VolumeIcon",
+        ["settings-display"] = "MonitorIcon",
+        ["settings-wifi"] = "WifiIcon",
+        ["settings-bluetooth"] = "BluetoothIcon",
+        ["settings-power"] = "BatteryIcon",
+        ["settings-apps"] = "AppsIcon",
+        ["taskmgr"] = "ActivityIcon",
+        ["explorer"] = "FolderIcon",
+        ["terminal"] = "TerminalIcon",
+        ["windows-terminal"] = "TerminalIcon",
+        ["screenshot"] = "CenterIcon",
+        ["downloads"] = "DownloadIcon",
+        ["documents"] = "FileIcon",
+        ["desktop-folder"] = "FolderIcon",
+        ["magnifier"] = "SearchIcon",
+        ["on-screen-keyboard"] = "KeyboardIcon",
+        ["narrator"] = "SparklesIcon",
+        ["character-map"] = "TypeIcon",
+        ["windows-calculator"] = "CalculatorIcon",
+        ["notepad"] = "FileTextIcon",
+        ["disk-cleanup"] = "HardDriveIcon",
+        ["device-manager"] = "CpuIcon",
+        ["disk-management"] = "HardDriveIcon",
+        ["event-viewer"] = "ActivityIcon",
+        ["services"] = "SettingsIcon",
+        ["computer-management"] = "MonitorIcon",
+        ["system-information"] = "InfoIcon",
+        ["resource-monitor"] = "ActivityIcon",
+        ["control-panel"] = "SlidersIcon",
+        [QuickToggles.Wifi] = "WifiIcon",
+        [QuickToggles.Bluetooth] = "BluetoothIcon",
+        [QuickToggles.Hotspot] = "HotspotIcon",
+        [QuickToggles.Theme] = "SunMoonIcon",
+        [QuickToggles.ProjectPc] = "MonitorIcon",
+        [QuickToggles.ProjectDuplicate] = "MonitorIcon",
+        [QuickToggles.ProjectExtend] = "MonitorIcon",
+        [QuickToggles.ProjectSecond] = "MonitorIcon",
+        [QuickToggles.Cast] = "CastIcon",
+        ["scout-updates"] = "UpdateIcon",
+        ["scout-about"] = "InfoIcon",
+        ["scout-status"] = "InfoIcon",
+        ["scout-preferences"] = "SettingsIcon",
+        ["scout-appearance"] = "PaintIcon",
+        ["scout-identity"] = "PaintIcon",
+        ["scout-semantic-settings"] = "SparklesIcon",
+        ["scout-favorites"] = "StarIcon",
+        ["scout-ntfs"] = "ShieldIcon",
+        ["scout-storage"] = "HardDriveIcon",
+        ["scout-center"] = "CenterIcon",
+        ["scout-folders"] = "FolderIcon",
+        ["scout-index"] = "ReloadIcon",
+        ["scout-pause"] = "PauseIcon",
+        ["scout-resume"] = "PlayIcon",
+        ["scout-refresh-apps"] = "ReloadIcon",
+        ["scout-semantic-start"] = "SparklesIcon",
+        ["scout-semantic-pause"] = "PauseIcon",
+        ["scout-semantic-resume"] = "PlayIcon",
+        ["scout-semantic-cancel"] = "StopIcon",
+        ["scout-release-model"] = "MemoryIcon",
+        ["scout-mode-maximum"] = "CpuIcon",
+        ["scout-mode-balanced"] = "CpuIcon",
+        ["scout-mode-economy"] = "CpuIcon",
+        ["scout-exit"] = "ExitIcon"
+    };
+
+    static readonly Dictionary<string, string> GlyphKeys = new(StringComparer.Ordinal)
+    {
+        ["Aa"] = "TypeIcon",
+        ["\uE701"] = "WifiIcon",
+        ["\uE702"] = "BluetoothIcon",
+        ["\uE704"] = "HotspotIcon",
+        ["\uE706"] = "BrightnessIcon",
+        ["\uE708"] = "MoonIcon",
+        ["\uE70B"] = "FileTextIcon",
+        ["\uE713"] = "SettingsIcon",
+        ["\uE714"] = "VideoIcon",
+        ["\uE71A"] = "StopIcon",
+        ["\uE71D"] = "AppsIcon",
+        ["\uE71E"] = "SearchIcon",
+        ["\uE720"] = "MicIcon",
+        ["\uE721"] = "SearchIcon",
+        ["\uE72C"] = "ReloadIcon",
+        ["\uE72D"] = "StartupIcon",
+        ["\uE72E"] = "LockIcon",
+        ["\uE734"] = "StarIcon",
+        ["\uE748"] = "ExitIcon",
+        ["\uE74C"] = "LayersIcon",
+        ["\uE74D"] = "TrashIcon",
+        ["\uE74F"] = "VolumeMuteIcon",
+        ["\uE756"] = "TerminalIcon",
+        ["\uE765"] = "KeyboardIcon",
+        ["\uE767"] = "VolumeIcon",
+        ["\uE768"] = "PlayIcon",
+        ["\uE769"] = "PauseIcon",
+        ["\uE770"] = "MonitorIcon",
+        ["\uE772"] = "CpuIcon",
+        ["\uE774"] = "GlobeIcon",
+        ["\uE777"] = "ReloadIcon",
+        ["\uE77F"] = "ClipboardIcon",
+        ["\uE782"] = "CommandIcon",
+        ["\uE790"] = "PaintIcon",
+        ["\uE7E8"] = "PowerIcon",
+        ["\uE7F1"] = "HardDriveIcon",
+        ["\uE7F4"] = "MonitorIcon",
+        ["\uE892"] = "SkipBackIcon",
+        ["\uE893"] = "SkipForwardIcon",
+        ["\uE895"] = "UpdateIcon",
+        ["\uE896"] = "DownloadIcon",
+        ["\uE8A5"] = "FileIcon",
+        ["\uE8A7"] = "CenterIcon",
+        ["\uE8A9"] = "SlidersIcon",
+        ["\uE8AA"] = "PanelRightIcon",
+        ["\uE8B7"] = "FolderIcon",
+        ["\uE8B9"] = "ImageIcon",
+        ["\uE8BB"] = "CloseIcon",
+        ["\uE8C1"] = "LanguageIcon",
+        ["\uE8CB"] = "SlidersIcon",
+        ["\uE8D2"] = "TypeIcon",
+        ["\uE8D4"] = "SparklesIcon",
+        ["\uE8D6"] = "MusicIcon",
+        ["\uE8EF"] = "CalculatorIcon",
+        ["\uE921"] = "MinusIcon",
+        ["\uE922"] = "MaximizeIcon",
+        ["\uE923"] = "RestoreIcon",
+        ["\uE943"] = "CodeIcon",
+        ["\uE945"] = "CpuIcon",
+        ["\uE946"] = "InfoIcon",
+        ["\uE968"] = "DatabaseIcon",
+        ["\uE9D9"] = "ActivityIcon",
+        ["\uEB9F"] = "ImageIcon",
+        ["\uEC15"] = "CastIcon",
+        ["\uEDA2"] = "HardDriveIcon"
+    };
+
+    /// <summary>Resolves a semantic icon key or legacy Segoe MDL2 glyph code to a resource key.</summary>
+    internal static string KeyForGlyph(string? iconKeyOrGlyph, string fallbackKey = "FileIcon")
+    {
+        if (string.IsNullOrWhiteSpace(iconKeyOrGlyph))
+            return fallbackKey;
+        if (iconKeyOrGlyph.EndsWith("Icon", StringComparison.Ordinal))
+            return iconKeyOrGlyph;
+        return GlyphKeys.TryGetValue(iconKeyOrGlyph, out var key) ? key : fallbackKey;
+    }
+
+    /// <summary>Resolves a <see cref="HitKind"/> to its vector icon resource key.</summary>
+    internal static string KeyForHitKind(string? hitKind) => hitKind switch
+    {
+        HitKinds.Folder => "FolderIcon",
+        HitKinds.File => "FileIcon",
+        HitKinds.Web => "GlobeIcon",
+        HitKinds.Semantic => "SparklesIcon",
+        HitKinds.Calculator => "CalculatorIcon",
+        HitKinds.App => "AppsIcon",
+        HitKinds.Command => "TerminalIcon",
+        _ => "FileIcon"
+    };
+
+    /// <summary>Resolves a command identifier (including volume-*, brightness-*, win:*, scout-pref-*) to its icon key.</summary>
+    internal static string KeyForCommandId(string? commandId, string? fallbackGlyph = null)
+    {
+        if (string.IsNullOrWhiteSpace(commandId))
+            return KeyForGlyph(fallbackGlyph, "LauncherIcon");
+        if (CommandIdKeys.TryGetValue(commandId, out var direct))
+            return direct;
+        if (commandId.StartsWith("volume-", StringComparison.Ordinal))
+            return "VolumeIcon";
+        if (commandId.StartsWith("brightness-", StringComparison.Ordinal))
+            return "BrightnessIcon";
+        if (commandId.StartsWith("win:", StringComparison.Ordinal))
+            return KeyForWindowsSetting(commandId[4..]);
+        if (commandId.StartsWith("scout-pref-", StringComparison.Ordinal))
+            return KeyForPreference(commandId);
+        return KeyForGlyph(fallbackGlyph, "LauncherIcon");
+    }
+
+    /// <summary>Resolves a <see cref="CommandSpec"/> to its active icon resource key.</summary>
+    internal static string KeyForCommand(CommandSpec command) =>
+        KeyForCommandId(command.Id, command.Glyph);
+
+    /// <summary>Resolves a search <see cref="Hit"/> and optional <see cref="CommandSpec"/> to its icon resource key.</summary>
+    internal static string KeyForHit(Hit hit, CommandSpec? command = null) =>
+        command is not null ? KeyForCommand(command) : KeyForHitKind(hit.Kind);
+
+    /// <summary>Resolves a storage map category key from <c>StorageView</c> to its icon resource key.</summary>
+    internal static string KeyForStorageCategory(string? category) => category switch
+    {
+        "Programs" => "AppsIcon",
+        "Development" => "CodeIcon",
+        "Images" => "ImageIcon",
+        "Video" => "VideoIcon",
+        "Documents" => "FileIcon",
+        "Audio" => "MusicIcon",
+        "Data" => "DatabaseIcon",
+        "Archives" => "FolderIcon",
+        "Caches" => "LayersIcon",
+        "Trash" => "TrashIcon",
+        "Scout" => "InfoIcon",
+        "Free" => "HardDriveIcon",
+        _ => "SettingsIcon"
+    };
+
+    /// <summary>Looks up a <see cref="Geometry"/> in <see cref="Application.Current"/> resources,
+    /// accepting either a semantic key or a legacy glyph code, with safe fallback.</summary>
+    internal static Geometry Resolve(string? iconKeyOrGlyph, string fallbackKey = "LauncherIcon")
+    {
+        var key = KeyForGlyph(iconKeyOrGlyph, fallbackKey);
+        return FindGeometry(key) ?? FindGeometry(fallbackKey) ?? FindGeometry("LauncherIcon") ?? FindGeometry("FileIcon") ?? Geometry.Empty;
+    }
+
+    /// <summary>Looks up the <see cref="Geometry"/> for a result hit and optional command.</summary>
+    internal static Geometry Resolve(Hit hit, CommandSpec? command = null) =>
+        Resolve(KeyForHit(hit, command), KeyForHitKind(hit.Kind));
+
+    /// <summary>Looks up the <see cref="Geometry"/> for a <see cref="CommandSpec"/>.</summary>
+    internal static Geometry ResolveCommand(CommandSpec command) =>
+        Resolve(KeyForCommand(command), "LauncherIcon");
+
+    /// <summary>Looks up the <see cref="Geometry"/> for a storage category.</summary>
+    internal static Geometry ResolveStorageCategory(string? category) =>
+        Resolve(KeyForStorageCategory(category), "FileIcon");
+
+    /// <summary>Creates a stroke-styled WPF <see cref="System.Windows.Shapes.Path"/> bound to the active icon pack and theme brush.</summary>
+    internal static System.Windows.Shapes.Path CreateIcon(
+        string? iconKeyOrGlyph,
+        double size = 16,
+        string brushKey = "Ink",
+        double strokeThickness = 1.65,
+        string fallbackKey = "LauncherIcon")
+    {
+        var key = KeyForGlyph(iconKeyOrGlyph, fallbackKey);
+        if (FindGeometry(key) is null)
+            key = FindGeometry(fallbackKey) is not null ? fallbackKey : "LauncherIcon";
+        var path = new System.Windows.Shapes.Path
+        {
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = strokeThickness,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        path.SetResourceReference(System.Windows.Shapes.Path.DataProperty, key);
+        path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brushKey);
+        return path;
+    }
+
+    static Geometry? FindGeometry(string key)
+    {
+        if (Application.Current is not { } app)
+            return null;
+        return app.TryFindResource(key) as Geometry;
+    }
+
+    static string KeyForWindowsSetting(string id) => id switch
+    {
+        "visual" or "colors" or "background" or "themes" or "contrast" => "PaintIcon",
+        "taskbar" or "start" or "multitasking" => "AppWindowIcon",
+        "lockscreen" or "signin" or "accounts" or "users" => "LockIcon",
+        "fonts" or "textsize" => "TypeIcon",
+        "display" or "display-resolution" or "display-scale" => "MonitorIcon",
+        "display-brightness" => "BrightnessIcon",
+        "sound" or "sound-output" => "VolumeIcon",
+        "sound-input" or "microphone" => "MicIcon",
+        "power" or "energysaver" => "BatteryIcon",
+        "storage" => "HardDriveIcon",
+        "network" or "network-advanced" or "network-properties" or "wifi" or "wifi-random" or "ethernet" or "airplane" or "vpn" or "proxy" => "WifiIcon",
+        "hotspot" => "HotspotIcon",
+        "bluetooth" => "BluetoothIcon",
+        "apps" or "defaultapps" => "AppsIcon",
+        "startup" => "StartupIcon",
+        "date" or "language" => "LanguageIcon",
+        "camera" => "VideoIcon",
+        "location" => "GlobeIcon",
+        "security" => "ShieldIcon",
+        "update" => "UpdateIcon",
+        "recovery" => "ReloadIcon",
+        "magnifier" => "SearchIcon",
+        "keyboard" => "KeyboardIcon",
+        "clipboard" => "ClipboardIcon",
+        "about" => "InfoIcon",
+        _ => "SettingsIcon"
+    };
+
+    static string KeyForPreference(string id) => id switch
+    {
+        "scout-pref-tema" => "SunMoonIcon",
+        "scout-pref-transparencia" or "scout-pref-color-de-scout" => "PaintIcon",
+        "scout-pref-oscurecimiento" => "BrightnessIcon",
+        "scout-pref-tipografia" => "TypeIcon",
+        "scout-pref-movimiento" => "PlayIcon",
+        "scout-pref-idioma-de-la-interfaz" => "GlobeIcon",
+        "scout-pref-idioma-del-texto-en-imagenes" => "LanguageIcon",
+        "scout-pref-actualizaciones" or "scout-pref-buscar-actualizaciones" => "UpdateIcon",
+        "scout-pref-monitor-de-apertura" or "scout-pref-dispositivo-del-motor-nativo" => "MonitorIcon",
+        "scout-pref-tecla-windows" => "CommandIcon",
+        "scout-pref-atajo-alternativo" => "KeyboardIcon",
+        "scout-pref-inicio-automatico" => "StartupIcon",
+        "scout-pref-nucleo-de-indexacion-ntfs" or "scout-pref-alcance-del-siguiente-plan" or "scout-pref-ejecutable-nativo" or "scout-pref-modelo-nativo" => "FolderIcon",
+        "scout-pref-barra-compacta" => "SearchIcon",
+        "scout-pref-favoritos-automaticos" or "scout-pref-recordar-mis-elecciones-de-busqueda" or "scout-pref-mascota-de-scout" => "StarIcon",
+        "scout-pref-preferencias-de-busqueda-locales" => "CloseIcon",
+        "scout-pref-desplazamiento-suavizado" or "scout-pref-iconos-de-controles" => "SlidersIcon",
+        "scout-pref-busqueda-por-significado" => "SparklesIcon",
+        "scout-pref-leer-texto-de-imagenes" or "scout-pref-ocr-selectivo-de-paginas-pdf" or "scout-pref-contenido-multimedia" => "ImageIcon",
+        "scout-pref-transcribir-audio" => "MicIcon",
+        "scout-pref-motor" or "scout-pref-procesamiento" or "scout-pref-rutas-efectivas-del-motor" => "CpuIcon",
+        _ => "SettingsIcon"
+    };
+}
