@@ -1,10 +1,13 @@
+using System.Buffers.Binary;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using Scout.Core;
 
 /// <summary>Model downloads: only the pinned bytes become a model, an interrupted download
-/// resumes, and Scout always has a model to use with whatever is installed.</summary>
+/// resumes, Scout always has a model to use with whatever is installed, and local GGUF headers
+/// are strictly validated before launch.</summary>
 static class ModelChecks
 {
     sealed class Server(byte[] body, bool ranges = true) : HttpMessageHandler
@@ -91,9 +94,74 @@ static class ModelChecks
             && ModelCatalog.Recommended(ModelCatalog.Speech, gpu: false, bundledOnly)?.Id == "whisper-small-q5_1"
             && ModelCatalog.Recommended(ModelCatalog.Speech, gpu: true, everything) is null,
             "the recommended download matches the hardware and disappears once installed");
-        check(ModelCatalog.All.All(m => m.Bundled ? m.Url is null : m.Url!.StartsWith("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c", StringComparison.Ordinal))
-            && ModelCatalog.All.All(m => m.Sha256.Length == 64 && m.Bytes > 0),
-            "every downloadable model is pinned to a commit, a size and a SHA-256");
+
+        // Speech models remain pinned to whisper.cpp; embedding models are pinned to exact HuggingFace commit hashes.
+        var speechModels = ModelCatalog.All.Where(m => m.Kind == ModelCatalog.Speech).ToArray();
+        var embeddingModels = ModelCatalog.All.Where(m => m.Kind == ModelCatalog.Embedding).ToArray();
+        var pinnedHfCommit = new Regex(@"^https://huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/[^/]+\.gguf$", RegexOptions.CultureInvariant);
+        check(speechModels.Length >= 3
+            && speechModels.All(m => m.Bundled ? m.Url is null : m.Url!.StartsWith("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c", StringComparison.Ordinal)),
+            "every downloadable speech model is pinned to the whisper.cpp commit");
+        check(embeddingModels.Length >= 4
+            && ModelCatalog.BundledEmbedding.Id == ModelCatalog.BundledEmbeddingId
+            && ModelCatalog.BundledEmbedding.Bundled
+            && ModelCatalog.BundledEmbedding.Url is null
+            && ModelCatalog.BundledEmbedding.SupportsMultimodal
+            && embeddingModels.All(m => m.NativeDimension >= SemanticModelContract.Dimension && m.Quantization.Length > 0)
+            && embeddingModels.All(m => m.Bundled ? m.Url is null : pinnedHfCommit.IsMatch(m.Url!)),
+            "every embedding model has valid native dimension, quantization, and pinned HuggingFace commit URL");
+        check(ModelCatalog.All.All(m => m.Sha256.Length == 64 && m.Sha256.All(Uri.IsHexDigit) && m.Bytes > 0)
+            && ModelCatalog.All.Select(m => m.Id).Distinct(StringComparer.Ordinal).Count() == ModelCatalog.All.Count,
+            "every catalog model has a unique id, exact byte length, and 64-hex SHA-256");
+
+        // GGUF header validation: accepts valid v3 embedding headers and rejects bad magic, version, or <256D dimensions.
+        string validGguf = Path.Combine(root, "valid-embed-Q8_0.gguf");
+        WriteSyntheticGguf(validGguf, version: 3, arch: "gemma3", name: "Synthetic Embed", embeddingDim: 768, contextLen: 2048, fileType: 7);
+        var info = GgufInspector.Inspect(validGguf);
+        string computedSha = await GgufInspector.ComputeSha256Async(validGguf);
+        check(info.Version == 3 && info.Architecture == "gemma3" && info.Name == "Synthetic Embed"
+            && info.NativeDimension == 768 && info.ContextLength == 2048 && info.Quantization == "Q8_0"
+            && computedSha.Length == 64 && computedSha == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(validGguf))).ToLowerInvariant(),
+            "GgufInspector reads architecture, dimension, quantization, and exact SHA-256 from valid GGUF v3");
+
+        string badMagic = Path.Combine(root, "not-gguf.gguf");
+        File.WriteAllBytes(badMagic, new byte[64]);
+        bool rejectedBadMagic = false;
+        try { GgufInspector.Inspect(badMagic); } catch (InvalidDataException) { rejectedBadMagic = true; }
+        check(rejectedBadMagic, "GgufInspector rejects files without GGUF magic");
+
+        string smallDim = Path.Combine(root, "small-dim.gguf");
+        WriteSyntheticGguf(smallDim, version: 3, arch: "bert", name: "Too Small", embeddingDim: 128, contextLen: 512, fileType: 7);
+        bool rejectedSmallDim = false;
+        try { GgufInspector.Inspect(smallDim); } catch (InvalidDataException) { rejectedSmallDim = true; }
+        check(rejectedSmallDim, "GgufInspector rejects models with native dimension below 256D");
+
+        string badVersion = Path.Combine(root, "v1.gguf");
+        WriteSyntheticGguf(badVersion, version: 1, arch: "bert", name: "Old", embeddingDim: 768, contextLen: 512, fileType: 7);
+        bool rejectedVersion = false;
+        try { GgufInspector.Inspect(badVersion); } catch (InvalidDataException) { rejectedVersion = true; }
+        check(rejectedVersion, "GgufInspector rejects unsupported GGUF version 1");
+    }
+
+    static void WriteSyntheticGguf(string path, uint version, string arch, string name, uint embeddingDim, uint contextLen, uint fileType)
+    {
+        using var ms = new MemoryStream();
+        void WriteU32(uint v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, v); ms.Write(b); }
+        void WriteU64(ulong v) { Span<byte> b = stackalloc byte[8]; BinaryPrimitives.WriteUInt64LittleEndian(b, v); ms.Write(b); }
+        void WriteStr(string s) { var bytes = Encoding.UTF8.GetBytes(s); WriteU64((ulong)bytes.Length); ms.Write(bytes); }
+
+        ms.Write("GGUF"u8);
+        WriteU32(version);
+        WriteU64(1); // tensor count
+        WriteU64(5); // metadata kv count
+
+        WriteStr("general.architecture"); WriteU32(8); WriteStr(arch);
+        WriteStr("general.name"); WriteU32(8); WriteStr(name);
+        WriteStr("general.file_type"); WriteU32(4); WriteU32(fileType);
+        WriteStr($"{arch}.embedding_length"); WriteU32(4); WriteU32(embeddingDim);
+        WriteStr($"{arch}.context_length"); WriteU32(4); WriteU32(contextLen);
+
+        File.WriteAllBytes(path, ms.ToArray());
     }
 
     sealed class SyncProgress(Action<(long Done, long Total)> report) : IProgress<(long Done, long Total)>

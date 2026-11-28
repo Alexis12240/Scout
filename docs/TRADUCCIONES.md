@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1547 (`es-MX` / `en-US`)  
-- `Scout.App`: 1100 claves
-- `Scout.Core`: 322 claves
+**Total de claves sincronizadas:** 1574 (`es-MX` / `en-US`)  
+- `Scout.App`: 1126 claves
+- `Scout.Core`: 323 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
 
@@ -1602,4 +1602,31 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.CodeLine` | `Scout.App` | `PreviewCodeLine` | Línea {0} | Line {0} |
 | `Preview.MatchedMoments` | `Scout.App` | `PreviewMatchedMoments` | Momentos coincidentes: | Matched moments: |
 | `Preview.EmptyDocument` | `Scout.App` | `PreviewEmptyDocument` | El documento no contiene texto legible. | The document contains no readable text. |
+| `Models.Semantic` | `Scout.App` | `ModelsSemantic` | Búsqueda semántica (modelos GGUF) | Semantic search (GGUF models) |
+| `Models.SemanticIntro` | `Scout.App` | `ModelsSemanticIntro` | Elige el modelo de embeddings para buscar por significado. El modelo incluido es EmbeddingGemma 2 (Q8_0, 256D) y cada modelo conserva su propio índice vectorial. | Choose the embedding model for meaning search. The bundled model is EmbeddingGemma 2 (Q8_0, 256D), and each model keeps its own vector index. |
+| `Models.SemanticInUse` | `Scout.App` | `ModelsSemanticInUse` | Modelo semántico activo: {0} | Active semantic model: {0} |
+| `Models.SemanticProfile` | `Scout.App` | `ModelsSemanticProfile` | Perfil e índice: {0} | Profile and index: {0} |
+| `Models.SemanticProfilePending` | `Scout.App` | `ModelsSemanticProfilePending` | Índice 256D · pendiente de verificación en la próxima pasada | 256D index · pending verification on next pass |
+| `Models.UseBundled` | `Scout.App` | `ModelsUseBundled` | Usar modelo incluido | Use bundled model |
+| `Models.ChooseLocalGguf` | `Scout.App` | `ModelsChooseLocalGguf` | Elegir archivo GGUF local… | Choose local GGUF file… |
+| `Models.LocalGgufFilter` | `Scout.App` | `ModelsLocalGgufFilter` | Modelos GGUF (*.gguf)\|*.gguf | GGUF models (*.gguf)\|*.gguf |
+| `Models.LocalGgufValidating` | `Scout.App` | `ModelsLocalGgufValidating` | Validando cabecera GGUF y huella SHA-256… | Validating GGUF header and SHA-256 fingerprint… |
+| `Models.LocalGgufTitle` | `Scout.App` | `ModelsLocalGgufTitle` | Modelo GGUF local seleccionado | Selected local GGUF model |
+| `Models.LocalGgufDetails` | `Scout.App` | `ModelsLocalGgufDetails` | {0} · arquitectura {1} · {2}D → 256D · {3} · SHA-256 {4} | {0} · {1} architecture · {2}D → 256D · {3} · SHA-256 {4} |
+| `Models.LocalGgufInvalid` | `Scout.App` | `ModelsLocalGgufInvalid` | El archivo GGUF no es válido: {0} | The GGUF file is not valid: {0} |
+| `Models.LocalGgufMissing` | `Scout.App` | `ModelsLocalGgufMissing` | El archivo GGUF configurado ya no existe en disco: {0} | The configured GGUF file no longer exists on disk: {0} |
+| `Models.SemanticSpecMultimodal` | `Scout.App` | `ModelsSemanticSpecMultimodal` | {0}D → 256D · {1} · texto, imagen y audio (proyector multimodal) | {0}D → 256D · {1} · text, image, and audio (multimodal projector) |
+| `Models.SemanticSpecTextOnly` | `Scout.App` | `ModelsSemanticSpecTextOnly` | {0}D → 256D · {1} · solo texto y código (mantiene búsqueda léxica y voz) | {0}D → 256D · {1} · text and code only (keeps lexical search and speech) |
+| `Models.ActiveNow` | `Scout.App` | `ModelsActiveNow` | Activo | Active |
+| `Models.SemanticApplied` | `Scout.App` | `ModelsSemanticApplied` | Modelo semántico actualizado. Se usará en la próxima búsqueda o pasada de indexación. | Semantic model updated. It will be used on the next search or indexing pass. |
+| `Models.SemanticAppliedBusy` | `Scout.App` | `ModelsSemanticAppliedBusy` | Modelo semántico guardado. Se aplicará al terminar la tarea actual. | Semantic model saved. It will apply when the current task finishes. |
+| `Models.ReprocessTitle` | `Scout.App` | `ModelsReprocessTitle` | Reprocesar índice semántico | Reprocess semantic index |
+| `Models.ReprocessHint` | `Scout.App` | `ModelsReprocessHint` | Borra los vectores semánticos aprendidos y la cola semántica para recalcularlos desde cero con el modelo activo. Conserva tus archivos, el catálogo de nombres/contenido, preferencias y modelos descargados. | Deletes learned semantic vectors and the semantic queue to recompute them from scratch with the active model. Keeps your files, name/content catalog, preferences, and downloaded models. |
+| `Models.ReprocessButton` | `Scout.App` | `ModelsReprocessButton` | Reprocesar índice semántico (borrar vectores aprendidos) | Reprocess semantic index (delete learned vectors) |
+| `Models.ReprocessConfirm` | `Scout.App` | `ModelsReprocessConfirm` | ¿Borrar todos los vectores semánticos aprendidos y volver a calcular el índice desde cero?<br><br>No se borrarán tus archivos originales, el catálogo de nombres y texto, tus preferencias ni los modelos descargados. | Delete all learned semantic vectors and rebuild the semantic index from scratch?<br><br>Your original files, name and text catalog, preferences, and downloaded models will not be deleted. |
+| `Models.ReprocessBusy` | `Scout.App` | `ModelsReprocessBusy` | Detén o espera a que termine la búsqueda o indexación semántica activa antes de reprocesar. | Stop or wait for the active semantic search or indexing task to finish before reprocessing. |
+| `Models.ReprocessRunning` | `Scout.App` | `ModelsReprocessRunning` | Limpiando vectores aprendidos y reiniciando la cola semántica… | Clearing learned vectors and resetting the semantic queue… |
+| `Models.ReprocessClearedDisabled` | `Scout.App` | `ModelsReprocessClearedDisabled` | Vectores semánticos borrados. Activa la búsqueda por significado en Preferencias para volver a generarlos. | Semantic vectors cleared. Enable meaning search in Preferences to rebuild them. |
+| `Models.ReprocessFailed` | `Scout.App` | `ModelsReprocessFailed` | No se pudo reiniciar el índice semántico: {0} | Could not reset the semantic index: {0} |
+| `Media.ProjectorIncompatibleModel` | `Scout.Core` | `MediaProjectorIncompatibleModel` | El modelo semántico GGUF activo es de solo texto; el índice visual/audio nativo requiere EmbeddingGemma 2. | The active GGUF semantic model is text-only; native visual/audio indexing requires EmbeddingGemma 2. |
 <!-- END_TRANSLATION_INDEX -->

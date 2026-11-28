@@ -219,10 +219,51 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     internal NativeSemanticEngineAdapter(SemanticEngineOptions options):this(options,token=>CreateRuntime(options,token),o=>new NativeWorkerBackend(o)){}
     internal NativeSemanticEngineAdapter(SemanticEngineOptions options,Func<CancellationToken,Task<LlamaPinnedRuntime>> runtimeFactory,Func<LlamaBackendOptions,IEmbeddingBackend> backendFactory)
     {this.options=options;createRuntime=runtimeFactory;createBackend=backendFactory;}
-    static Task<LlamaPinnedRuntime> CreateRuntime(SemanticEngineOptions options,CancellationToken token)
+    static async Task<LlamaPinnedRuntime> CreateRuntime(SemanticEngineOptions options,CancellationToken token)
     {
         var paths=ResolveRuntimePaths(options,AppContext.BaseDirectory);
-        return LlamaPinnedRuntime.CreateAsync(paths.RuntimePath,paths.ModelPath,token);
+        var modelSpec=await ResolveModelSpecAsync(paths.ModelPath,token).ConfigureAwait(false);
+        return await LlamaPinnedRuntime.CreateAsync(paths.RuntimePath,paths.ModelPath,token,modelSpec).ConfigureAwait(false);
+    }
+    internal static bool IsMultimodalCompatibleModelPath(string modelPath,ModelStore? store=null)
+    {
+        if(string.IsNullOrWhiteSpace(modelPath)||!Path.IsPathFullyQualified(modelPath))return true;
+        string full=Path.GetFullPath(modelPath);
+        store??=new ModelStore(ScoutSettings.ModelsDirectory);
+        if(ModelCatalog.FindByStorePath(ModelCatalog.Embedding,full,store) is {} catalogModel)
+            return catalogModel.SupportsMultimodal;
+        string fileName=Path.GetFileName(full);
+        if(fileName.Equals(ModelCatalog.BundledEmbedding.File,StringComparison.OrdinalIgnoreCase))return true;
+        return ModelCatalog.All.Any(m=>m.Kind==ModelCatalog.Embedding&&m.SupportsMultimodal&&m.File.Equals(fileName,StringComparison.OrdinalIgnoreCase));
+    }
+    static async Task<LlamaModelSpec> ResolveModelSpecAsync(string modelPath,CancellationToken token)
+    {
+        if(!Path.IsPathFullyQualified(modelPath))
+            return new LlamaModelSpec(LlamaBackendOptions.PinnedModelSha256,768,"Q8_0",true);
+        string full=Path.GetFullPath(modelPath);
+        var store=new ModelStore(ScoutSettings.ModelsDirectory);
+        if(ModelCatalog.FindByStorePath(ModelCatalog.Embedding,full,store) is {} catalogModel)
+        {
+            // Strict SHA-256 pinning for downloadable catalog GGUF models.
+            int dim=catalogModel.NativeDimension>=SemanticModelContract.Dimension?catalogModel.NativeDimension:768;
+            string quant=string.IsNullOrWhiteSpace(catalogModel.Quantization)?"Q8_0":catalogModel.Quantization;
+            return new LlamaModelSpec(catalogModel.Sha256,dim,quant,catalogModel.SupportsMultimodal);
+        }
+        if(Path.GetFileName(full).Equals(ModelCatalog.BundledEmbedding.File,StringComparison.OrdinalIgnoreCase))
+        {
+            // Strict SHA-256 pinning for the bundled default EmbeddingGemma 2 Q8_0 model.
+            return new LlamaModelSpec(LlamaBackendOptions.PinnedModelSha256,768,"Q8_0",true);
+        }
+        // User-selected local GGUF: validate GGUF v2/v3 header + embedding dimension and bind its SHA-256.
+        var info=GgufInspector.Inspect(full);
+        string sha256=await GgufInspector.ComputeSha256Async(full,token).ConfigureAwait(false);
+        if(ModelCatalog.FindBySha256(ModelCatalog.Embedding,sha256) is {} matched)
+        {
+            int dim=matched.NativeDimension>=SemanticModelContract.Dimension?matched.NativeDimension:info.NativeDimension;
+            string quant=string.IsNullOrWhiteSpace(matched.Quantization)?info.Quantization:matched.Quantization;
+            return new LlamaModelSpec(matched.Sha256,dim,quant,matched.SupportsMultimodal);
+        }
+        return new LlamaModelSpec(sha256,info.NativeDimension,info.Quantization,false);
     }
     internal static (string RuntimePath,string ModelPath) ResolveRuntimePaths(SemanticEngineOptions options,string appBase)
     {
@@ -295,7 +336,12 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         if(previous is not null)await previous.DisposeAsync().ConfigureAwait(false);
         Progress?.Invoke("Preparando llama.cpp experimental · "+name);DeviceDescription="Nativo experimental · preparando "+name;
         var nativeOptions=runtime!.CreateOptions(target,threads) with { MaxSequences = MaxSequencesForTarget(target) };
-        if(mediaRequested)nativeOptions=nativeOptions with{Projector=new LlamaArtifact(Path.Combine(Path.GetDirectoryName(runtime.ModelPath)!,"mmproj-embeddinggemma-2-Q8_0.gguf"),LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=target,StartupTimeout=ProjectorOperationTimeout,RequestTimeout=ProjectorOperationTimeout};
+        if(mediaRequested)
+        {
+            if(!runtime.SupportsMultimodalProjector)
+                throw new NotSupportedException("El modelo semántico GGUF activo no es compatible con el proyector multimodal EmbeddingGemma 2.");
+            nativeOptions=nativeOptions with{Projector=new LlamaArtifact(runtime.ResolveAssetPath("mmproj-embeddinggemma-2-Q8_0.gguf"),LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=target,StartupTimeout=ProjectorOperationTimeout,RequestTimeout=ProjectorOperationTimeout};
+        }
         var candidate=createBackend(nativeOptions);
         if(candidate.Profile.Id!=profile){await candidate.DisposeAsync().ConfigureAwait(false);throw new InvalidDataException("Perfil nativo distinto al cambiar dispositivo.");}
         try

@@ -1,25 +1,253 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
+using Microsoft.Data.Sqlite;
 using Scout.Core;
 
 namespace Scout;
 
 public partial class MainWindow
 {
+    WeakReference<PreferencesWindow>? activePreferencesDialog;
+
     void UpdatePreferencesEnginePaths(PreferencesWindow dialog)
     {
+        activePreferencesDialog=new WeakReference<PreferencesWindow>(dialog);
         try
         {
             var options=new SemanticEngineOptions(dialog.Backend,dialog.Device,dialog.NativeDevice,dialog.NativeRuntimePath,dialog.NativeModelPath,dialog.SemanticMode);
             var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(options,AppContext.BaseDirectory);
-            dialog.SetResolvedEnginePaths(paths.RuntimePath,paths.ModelPath);
+            string? validationError=null;
+            if(!string.IsNullOrWhiteSpace(dialog.NativeModelPath))
+            {
+                if(!Path.IsPathFullyQualified(dialog.NativeModelPath))
+                    validationError="Selecciona una ruta local absoluta al archivo GGUF.";
+                else if(File.Exists(dialog.NativeModelPath))
+                {
+                    var store=new ModelStore(ScoutSettings.ModelsDirectory);
+                    bool knownCatalog=ModelCatalog.FindByStorePath(ModelCatalog.Embedding,dialog.NativeModelPath,store) is not null
+                        ||Path.GetFileName(dialog.NativeModelPath).Equals(ModelCatalog.BundledEmbedding.File,StringComparison.OrdinalIgnoreCase);
+                    if(!knownCatalog)
+                        _ = GgufInspector.Inspect(dialog.NativeModelPath);
+                }
+            }
+            dialog.SetResolvedEnginePaths(paths.RuntimePath,paths.ModelPath,validationError);
         }
-        catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException)
         {dialog.SetResolvedEnginePaths("","",error.Message);}
     }
+
+    /// <summary>Persists a semantic GGUF model choice from ModelsSettings, keeps an open
+    /// Preferences dialog synchronized, and retires an idle worker cleanly.</summary>
+    internal bool ApplySemanticModelSelection(string modelPath)
+    {
+        string normalized=modelPath.Trim();
+        bool changed=!string.Equals(settings.SemanticNativeModelPath,normalized,StringComparison.Ordinal);
+        bool busy=semanticBusy||queryBusy||checkingSemanticProfile;
+        if(changed)
+        {
+            settings.SemanticNativeModelPath=normalized;
+            settings.Save();
+            if(activePreferencesDialog is not null&&activePreferencesDialog.TryGetTarget(out var dialog))
+            {
+                dialog.RestoreEngineSettings(settings);
+                UpdatePreferencesEnginePaths(dialog);
+            }
+            recentQueryVectors.Clear();
+            ConfigureMediaExtraction();
+            if(!busy)ReleaseWorker();
+            automaticSemanticFailed=false;
+            RequestAutomaticSemantics();
+            UpdateStatus();
+        }
+        return busy;
+    }
+
+    /// <summary>Explicit user-confirmed reset of learned semantic vectors, semantic job state,
+    /// and semantic work-graph nodes, followed by a fresh semantic pass when enabled.
+    /// Never touches original files, the file/content catalog, settings, or downloaded models.</summary>
+    internal async Task<string?> ReprocessSemanticIndexAsync()
+    {
+        if(semanticBusy||queryBusy||checkingSemanticProfile)
+            return UiText.Get(UiStrings.ModelsReprocessBusy);
+        if(!await EnsureIndexReady())
+            return UiText.Get(UiStrings.StatusPreparing);
+
+        automaticWork.Stop();
+        ReleaseWorker();
+        await semanticRelease;
+
+        if(activeNativeMediaPass is not null)
+        {
+            await activeNativeMediaPass.DisposeAsync();
+            activeNativeMediaPass=null;
+        }
+
+        var primary=semanticStore;
+        semanticStore=null;semanticStorePath=null;semanticStoreKey=null;semanticVerifiedProfile=null;
+        var legacies=legacySearchStores.Values.ToArray();
+        legacySearchStores.Clear();
+        recentQueryVectors.Clear();
+
+        string dataDir=ScoutSettings.DataDirectory;
+        string workGraphPath=store.WorkGraphPath;
+        string indexDbPath=store.DatabasePath;
+
+        try
+        {
+            await Task.Run(()=>
+            {
+                if(primary is not null){primary.ClearSearchCache();primary.ClearConnectionPool();}
+                foreach(var legacy in legacies){legacy.ClearSearchCache();legacy.ClearConnectionPool();}
+
+                DeleteSemanticDatabaseFiles(dataDir);
+                ResetSemanticWorkGraph(workGraphPath);
+                ClearTextPlanningState(indexDbPath);
+            });
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            return UiText.Get(UiStrings.ModelsReprocessFailed,ex.Message);
+        }
+
+        semanticDone=semanticTotal=fragmentDone=fragmentTotal=semanticErrors=semanticAlreadySaved=fragmentRestored=semanticDeferred=0;
+        secondsPerFragment=0;measuredBatches=0;
+        mediaStoredFiles=-1;mediaPagesDone=mediaPagesTotal=mediaSecondsDone=mediaSecondsTotal=0;
+        mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;
+        nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
+        nativeMediaReport=UiStrings.NativeMediaNoPass;
+        nativeMediaWarning="";nativeMediaWarningPath="";
+        semanticError="";semanticStatus=UiText.Get(UiStrings.NoSemanticTask);
+        automaticSemanticFailed=false;
+        settings.SemanticAutomaticPaused=false;settings.Save();
+        UpdateStatus();
+
+        if(settings.SemanticEnabled)
+        {
+            await IndexSemantic();
+        }
+        else
+        {
+            Notify(UiText.Get(UiStrings.ModelsReprocessClearedDisabled));
+        }
+        return null;
+    }
+
+    static void ClearSqlitePool(string dbPath)
+    {
+        try
+        {
+            using var conn=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=dbPath}.ToString());
+            SqliteConnection.ClearPool(conn);
+        }
+        catch(SqliteException){}
+    }
+
+    static void DeleteSemanticDatabaseFiles(string dataDirectory)
+    {
+        if(!Directory.Exists(dataDirectory))return;
+        var targets=new List<string>
+        {
+            Path.Combine(dataDirectory,"semantic.sqlite"),
+            Path.Combine(dataDirectory,"semantic-multimodal.sqlite"),
+            Path.Combine(dataDirectory,"semantic-jobs.sqlite")
+        };
+        foreach(string file in Directory.EnumerateFiles(dataDirectory,"semantic-native-*.sqlite"))
+            targets.Add(file);
+
+        foreach(string dbPath in targets.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            ClearSqlitePool(dbPath);
+            foreach(string candidate in new[]{dbPath,dbPath+"-wal",dbPath+"-shm",dbPath+".coordinator"})
+            {
+                if(File.Exists(candidate))File.Delete(candidate);
+            }
+        }
+    }
+
+    static void ResetSemanticWorkGraph(string workGraphPath)
+    {
+        if(!File.Exists(workGraphPath))return;
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=workGraphPath,DefaultTimeout=10}.ToString());
+        db.Open();
+        using(var pragma=db.CreateCommand()){pragma.CommandText="PRAGMA busy_timeout=5000;";pragma.ExecuteNonQuery();}
+        var tables=ReadTableNames(db);
+        if(!tables.Contains("work_node"))return;
+
+        var semanticSources=new List<string>();
+        using(var select=db.CreateCommand())
+        {
+            select.CommandText="SELECT DISTINCT source FROM work_node WHERE stage IN ('embedding','media')";
+            using var rows=select.ExecuteReader();
+            while(rows.Read())semanticSources.Add(rows.GetString(0));
+        }
+        if(semanticSources.Count==0)return;
+
+        bool hasEdge=tables.Contains("work_edge");
+        bool hasOutbox=tables.Contains("work_outbox");
+        bool hasSchedule=tables.Contains("work_schedule");
+        bool hasDispatch=tables.Contains("work_dispatch_order");
+        bool hasSource=tables.Contains("work_source");
+
+        foreach(var batch in semanticSources.Chunk(256))
+        {
+            using var tx=db.BeginTransaction();
+            var placeholders=string.Join(",",Enumerable.Range(0,batch.Length).Select(i=>"$s"+i));
+            void ExecBatch(string sql)
+            {
+                using var cmd=db.CreateCommand();
+                cmd.Transaction=tx;
+                cmd.CommandText=sql;
+                for(int i=0;i<batch.Length;i++)cmd.Parameters.AddWithValue("$s"+i,batch[i]);
+                cmd.ExecuteNonQuery();
+            }
+            if(hasEdge)ExecBatch($"DELETE FROM work_edge WHERE node IN (SELECT id FROM work_node WHERE source IN ({placeholders}))");
+            if(hasOutbox)ExecBatch($"DELETE FROM work_outbox WHERE node IN (SELECT id FROM work_node WHERE source IN ({placeholders}))");
+            if(hasSchedule)ExecBatch($"DELETE FROM work_schedule WHERE node IN (SELECT id FROM work_node WHERE source IN ({placeholders}))");
+            if(hasDispatch)ExecBatch($"DELETE FROM work_dispatch_order WHERE source IN ({placeholders})");
+            ExecBatch($"DELETE FROM work_node WHERE source IN ({placeholders})");
+            if(hasSource)ExecBatch($"DELETE FROM work_source WHERE source IN ({placeholders}) AND NOT EXISTS(SELECT 1 FROM work_node WHERE source=work_source.source)");
+            tx.Commit();
+        }
+    }
+
+    static void ClearTextPlanningState(string indexDbPath)
+    {
+        if(!File.Exists(indexDbPath))return;
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=indexDbPath,DefaultTimeout=10}.ToString());
+        db.Open();
+        using(var pragma=db.CreateCommand()){pragma.CommandText="PRAGMA busy_timeout=5000;";pragma.ExecuteNonQuery();}
+        var tables=ReadTableNames(db);
+        if(!tables.Contains("text_planning_state")&&!tables.Contains("text_planning_known"))return;
+        using var tx=db.BeginTransaction();
+        if(tables.Contains("text_planning_known"))
+        {
+            using var cmd=db.CreateCommand();cmd.Transaction=tx;cmd.CommandText="DELETE FROM text_planning_known";cmd.ExecuteNonQuery();
+        }
+        if(tables.Contains("text_planning_state"))
+        {
+            using var cmd=db.CreateCommand();cmd.Transaction=tx;cmd.CommandText="DELETE FROM text_planning_state";cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    static HashSet<string> ReadTableNames(SqliteConnection db)
+    {
+        var tables=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT name FROM sqlite_master WHERE type='table'";
+        using var rows=cmd.ExecuteReader();
+        while(rows.Read())tables.Add(rows.GetString(0));
+        return tables;
+    }
+
     void ApplyPreferences(PreferencesWindow dialog)
     {
+        activePreferencesDialog=new WeakReference<PreferencesWindow>(dialog);
         bool keyApplied=false,startupApplied=false,persisted=false;
         bool previousStartup=settings.StartWithWindows;
         uint previousModifiers=settings.HotkeyModifiers,previousKey=settings.HotkeyKey;

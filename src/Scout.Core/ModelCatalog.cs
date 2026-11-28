@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Scout.Core;
 
@@ -9,13 +11,32 @@ public enum ModelHardware { Any, Cpu, Gpu }
 /// <summary>A model Scout can use. Bundled models ship with the installer; the others are
 /// downloaded on request from a pinned URL and accepted only with the pinned SHA-256.</summary>
 public sealed record CatalogModel(string Id, string Kind, string Name, string File, string? Url, string Sha256, long Bytes,
-    ModelHardware Hardware, int Quality, bool Bundled, string License);
+    ModelHardware Hardware, int Quality, bool Bundled, string License,
+    int NativeDimension = 0, string Quantization = "", bool SupportsMultimodal = false);
+
+/// <summary>Validated header facts read directly from a local GGUF v2/v3 file without loading weights.</summary>
+public sealed record GgufModelInfo(
+    uint Version,
+    ulong TensorCount,
+    string Architecture,
+    string Name,
+    int NativeDimension,
+    int ContextLength,
+    string Quantization,
+    long Bytes);
 
 public static class ModelCatalog
 {
     public const string Speech = "speech";
+    public const string Embedding = "embedding";
     public const string Automatic = "auto";
+    public const string BundledEmbeddingId = "embeddinggemma-2-q8_0";
+    public const string BundledEmbeddingSha256 = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135";
+
     const string WhisperModels = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/";
+    const string EmbeddingGemma2Models = "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/bfcd298762cc34d0357ece5ebdd31791a3a374d8/";
+    const string EmbeddingGemma300mModels = "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/";
+    const string NomicEmbedModels = "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/";
 
     public static readonly IReadOnlyList<CatalogModel> All =
     [
@@ -25,9 +46,40 @@ public static class ModelCatalog
             "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", 190085487, ModelHardware.Cpu, 2, false, "MIT"),
         new("whisper-large-v3-turbo-q5_0", Speech, "Whisper large v3 turbo", "ggml-large-v3-turbo-q5_0.bin", WhisperModels + "ggml-large-v3-turbo-q5_0.bin",
             "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", 574041195, ModelHardware.Gpu, 3, false, "MIT"),
+
+        new(BundledEmbeddingId, Embedding, "EmbeddingGemma 2 (Q8_0)", "embeddinggemma-2-Q8_0.gguf", null,
+            BundledEmbeddingSha256, 309855456, ModelHardware.Any, 3, true, "Gemma terms",
+            NativeDimension: 768, Quantization: "Q8_0", SupportsMultimodal: true),
+        new("embeddinggemma-2-bf16", Embedding, "EmbeddingGemma 2 (BF16)", "embeddinggemma-2-BF16.gguf", EmbeddingGemma2Models + "embeddinggemma-2-BF16.gguf",
+            "68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216", 557950176, ModelHardware.Gpu, 4, false, "Gemma terms",
+            NativeDimension: 768, Quantization: "BF16", SupportsMultimodal: true),
+        new("embeddinggemma-300m-q8_0", Embedding, "EmbeddingGemma 300M (Q8_0)", "embeddinggemma-300M-Q8_0.gguf", EmbeddingGemma300mModels + "embeddinggemma-300M-Q8_0.gguf",
+            "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63", 333590944, ModelHardware.Any, 2, false, "Gemma terms",
+            NativeDimension: 768, Quantization: "Q8_0", SupportsMultimodal: false),
+        new("nomic-embed-text-v1.5-q8_0", Embedding, "Nomic Embed v1.5 (Q8_0)", "nomic-embed-text-v1.5.Q8_0.gguf", NomicEmbedModels + "nomic-embed-text-v1.5.Q8_0.gguf",
+            "3e24342164b3d94991ba9692fdc0dd08e3fd7362e0aacc396a9a5c54a544c3b7", 146146432, ModelHardware.Cpu, 2, false, "Apache-2.0",
+            NativeDimension: 768, Quantization: "Q8_0", SupportsMultimodal: false),
+        new("nomic-embed-text-v1.5-q4_k_m", Embedding, "Nomic Embed v1.5 (Q4_K_M)", "nomic-embed-text-v1.5.Q4_K_M.gguf", NomicEmbedModels + "nomic-embed-text-v1.5.Q4_K_M.gguf",
+            "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac", 84106624, ModelHardware.Cpu, 1, false, "Apache-2.0",
+            NativeDimension: 768, Quantization: "Q4_K_M", SupportsMultimodal: false),
     ];
 
+    public static CatalogModel BundledEmbedding => All.First(m => m.Id == BundledEmbeddingId);
+
     public static CatalogModel? Find(string id) => All.FirstOrDefault(m => m.Id == id);
+
+    public static CatalogModel? FindBySha256(string kind, string sha256) =>
+        string.IsNullOrWhiteSpace(sha256)
+            ? null
+            : All.FirstOrDefault(m => m.Kind == kind && m.Sha256.Equals(sha256, StringComparison.OrdinalIgnoreCase));
+
+    public static CatalogModel? FindByStorePath(string kind, string path, ModelStore store)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
+        string full = Path.GetFullPath(path);
+        return All.FirstOrDefault(m => m.Kind == kind && !m.Bundled &&
+            string.Equals(Path.GetFullPath(store.PathOf(m)), full, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>The model to use for a kind. A named choice wins when it is available and the
     /// path running it has the hardware for it; otherwise ("auto", or a choice that is missing
@@ -48,6 +100,265 @@ public static class ModelCatalog
     {
         var best = All.Where(m => m.Kind == kind && (gpu || m.Hardware != ModelHardware.Gpu)).OrderByDescending(m => m.Quality).FirstOrDefault();
         return best is null || available(best) ? null : best;
+    }
+}
+
+/// <summary>Bounded pure-managed GGUF v2/v3 header reader. Validates magic, version, and
+/// embedding dimensions before Scout passes a user-selected GGUF to the native worker.</summary>
+public static class GgufInspector
+{
+    const uint GgufMagic = 0x46554747; // "GGUF" little-endian
+    const int MaxMetadataEntries = 4096;
+    const int MaxKeyBytes = 1024;
+    const int MaxReadStringBytes = 1024;
+    const int MaxNativeDimension = 8192;
+
+    public static GgufModelInfo Inspect(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+            throw new ArgumentException("Se requiere una ruta absoluta al archivo GGUF.", nameof(path));
+        string fullPath = Path.GetFullPath(path);
+        var file = new FileInfo(fullPath);
+        if (!file.Exists) throw new FileNotFoundException("No se encontró el archivo GGUF.", fullPath);
+        if (file.Length < 24) throw new InvalidDataException("El archivo es demasiado pequeño para ser un GGUF válido.");
+
+        using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
+        var header = new byte[24];
+        ReadExact(stream, header);
+
+        uint magic = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(0, 4));
+        if (magic != GgufMagic) throw new InvalidDataException("La cabecera del archivo no corresponde al formato GGUF.");
+        uint version = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4, 4));
+        if (version is not (2 or 3)) throw new InvalidDataException($"Versión GGUF no compatible: {version}.");
+        ulong tensorCount = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(8, 8));
+        ulong kvCount = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(16, 8));
+        if (kvCount > 1_000_000) throw new InvalidDataException("Metadatos GGUF fuera de rango.");
+
+        string architecture = "";
+        string name = "";
+        int embeddingLength = 0;
+        int embeddingLengthOut = 0;
+        int contextLength = 0;
+        int? fileType = null;
+
+        ulong limit = Math.Min(kvCount, (ulong)MaxMetadataEntries);
+        for (ulong i = 0; i < limit; i++)
+        {
+            string key = ReadString(stream, MaxKeyBytes);
+            uint valueType = ReadUInt32(stream);
+
+            if (key == "general.architecture" && valueType == 8)
+            {
+                architecture = ReadString(stream, MaxReadStringBytes).Trim();
+            }
+            else if (key == "general.name" && valueType == 8)
+            {
+                name = ReadString(stream, MaxReadStringBytes).Trim();
+            }
+            else if (key == "general.file_type" && IsIntegerType(valueType))
+            {
+                fileType = checked((int)ReadInteger(stream, valueType));
+            }
+            else if (key.EndsWith(".embedding_length_out", StringComparison.Ordinal) && IsIntegerType(valueType))
+            {
+                long value = ReadInteger(stream, valueType);
+                if (value is >= SemanticModelContract.Dimension and <= MaxNativeDimension)
+                    embeddingLengthOut = (int)value;
+            }
+            else if (key.EndsWith(".embedding_length", StringComparison.Ordinal) && IsIntegerType(valueType))
+            {
+                long value = ReadInteger(stream, valueType);
+                if (value is >= 1 and <= MaxNativeDimension)
+                    embeddingLength = (int)value;
+            }
+            else if (key.EndsWith(".context_length", StringComparison.Ordinal) && IsIntegerType(valueType))
+            {
+                long value = ReadInteger(stream, valueType);
+                if (value is >= 1 and <= 1_048_576)
+                    contextLength = (int)value;
+            }
+            else
+            {
+                SkipValue(stream, valueType);
+            }
+
+            // Stop before large tokenizer arrays once core model metadata has been read.
+            if (architecture.Length > 0 && embeddingLength > 0 && contextLength > 0 && fileType.HasValue && name.Length > 0
+                && (key.StartsWith("tokenizer.", StringComparison.Ordinal) || i >= 32))
+                break;
+        }
+
+        int nativeDim = embeddingLengthOut > 0 ? embeddingLengthOut : embeddingLength;
+        if (nativeDim < SemanticModelContract.Dimension || nativeDim > MaxNativeDimension)
+            throw new InvalidDataException(nativeDim > 0
+                ? $"La dimensión nativa ({nativeDim}D) no es compatible con Scout (requiere entre {SemanticModelContract.Dimension}D y {MaxNativeDimension}D)."
+                : "El archivo GGUF no declara dimensión de embedding (*.embedding_length).");
+
+        string quantization = MapQuantization(fileType, Path.GetFileNameWithoutExtension(fullPath));
+        string displayName = name.Length > 0 ? name : Path.GetFileNameWithoutExtension(fullPath);
+        string arch = architecture.Length > 0 ? architecture : "gguf";
+        return new GgufModelInfo(version, tensorCount, arch, displayName, nativeDim, contextLength, quantization, file.Length);
+    }
+
+    public static async Task<string> ComputeSha256Async(string path, CancellationToken token = default)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+            throw new ArgumentException("Se requiere una ruta absoluta al archivo GGUF.", nameof(path));
+        await using var stream = new FileStream(Path.GetFullPath(path), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var hash = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    static bool IsIntegerType(uint valueType) => valueType is 0 or 1 or 2 or 3 or 4 or 5 or 10 or 11;
+
+    static long ReadInteger(Stream stream, uint valueType) => valueType switch
+    {
+        0 => ReadByteChecked(stream),
+        1 => unchecked((sbyte)ReadByteChecked(stream)),
+        2 => ReadUInt16(stream),
+        3 => unchecked((short)ReadUInt16(stream)),
+        4 => ReadUInt32(stream),
+        5 => unchecked((int)ReadUInt32(stream)),
+        10 => checked((long)ReadUInt64(stream)),
+        11 => unchecked((long)ReadUInt64(stream)),
+        _ => throw new InvalidDataException($"Tipo entero GGUF inesperado: {valueType}.")
+    };
+
+    static void SkipValue(Stream stream, uint valueType)
+    {
+        switch (valueType)
+        {
+            case 0: case 1: case 7: SkipBytes(stream, 1); break;
+            case 2: case 3: SkipBytes(stream, 2); break;
+            case 4: case 5: case 6: SkipBytes(stream, 4); break;
+            case 10: case 11: case 12: SkipBytes(stream, 8); break;
+            case 8:
+                ulong strLen = ReadUInt64(stream);
+                SkipBytes(stream, strLen);
+                break;
+            case 9:
+                uint elemType = ReadUInt32(stream);
+                ulong count = ReadUInt64(stream);
+                int scalarSize = ScalarSize(elemType);
+                if (scalarSize > 0)
+                {
+                    SkipBytes(stream, checked(count * (ulong)scalarSize));
+                }
+                else if (elemType == 8)
+                {
+                    if (count > 2_000_000) throw new InvalidDataException("Arreglo de cadenas GGUF fuera de rango.");
+                    for (ulong j = 0; j < count; j++)
+                    {
+                        ulong itemLen = ReadUInt64(stream);
+                        SkipBytes(stream, itemLen);
+                    }
+                }
+                else
+                {
+                    if (count > 65_536) throw new InvalidDataException("Arreglo anidado GGUF fuera de rango.");
+                    for (ulong j = 0; j < count; j++) SkipValue(stream, elemType);
+                }
+                break;
+            default:
+                throw new InvalidDataException($"Tipo de metadato GGUF desconocido: {valueType}.");
+        }
+    }
+
+    static int ScalarSize(uint valueType) => valueType switch
+    {
+        0 or 1 or 7 => 1,
+        2 or 3 => 2,
+        4 or 5 or 6 => 4,
+        10 or 11 or 12 => 8,
+        _ => 0
+    };
+
+    static string ReadString(Stream stream, int maxBytes)
+    {
+        ulong rawLen = ReadUInt64(stream);
+        if (rawLen > (ulong)maxBytes) throw new InvalidDataException("Cadena de metadatos GGUF excede el límite seguro.");
+        int len = (int)rawLen;
+        if (len == 0) return "";
+        var bytes = new byte[len];
+        ReadExact(stream, bytes);
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    static void SkipBytes(Stream stream, ulong count)
+    {
+        if (count == 0) return;
+        if (count > long.MaxValue) throw new InvalidDataException("Desplazamiento GGUF fuera de rango.");
+        long target = checked(stream.Position + (long)count);
+        if (target > stream.Length) throw new EndOfStreamException("El archivo GGUF está truncado.");
+        stream.Position = target;
+    }
+
+    static void ReadExact(Stream stream, Span<byte> buffer)
+    {
+        int offset = 0;
+        while (offset < buffer.Length)
+        {
+            int read = stream.Read(buffer[offset..]);
+            if (read <= 0) throw new EndOfStreamException("El archivo GGUF está truncado.");
+            offset += read;
+        }
+    }
+
+    static byte ReadByteChecked(Stream stream)
+    {
+        int value = stream.ReadByte();
+        if (value < 0) throw new EndOfStreamException("El archivo GGUF está truncado.");
+        return (byte)value;
+    }
+
+    static ushort ReadUInt16(Stream stream)
+    {
+        Span<byte> buf = stackalloc byte[2];
+        ReadExact(stream, buf);
+        return BinaryPrimitives.ReadUInt16LittleEndian(buf);
+    }
+
+    static uint ReadUInt32(Stream stream)
+    {
+        Span<byte> buf = stackalloc byte[4];
+        ReadExact(stream, buf);
+        return BinaryPrimitives.ReadUInt32LittleEndian(buf);
+    }
+
+    static ulong ReadUInt64(Stream stream)
+    {
+        Span<byte> buf = stackalloc byte[8];
+        ReadExact(stream, buf);
+        return BinaryPrimitives.ReadUInt64LittleEndian(buf);
+    }
+
+    static string MapQuantization(int? fileType, string fileName) => fileType switch
+    {
+        0 => "F32",
+        1 => "F16",
+        2 => "Q4_0",
+        3 => "Q4_1",
+        7 => "Q8_0",
+        8 => "Q5_0",
+        9 => "Q5_1",
+        10 => "Q2_K",
+        11 => "Q3_K_S",
+        12 => "Q3_K_M",
+        13 => "Q3_K_L",
+        14 => "Q4_K_S",
+        15 => "Q4_K_M",
+        16 => "Q5_K_S",
+        17 => "Q5_K_M",
+        18 => "Q6_K",
+        32 => "BF16",
+        _ => InferQuantizationFromName(fileName)
+    };
+
+    static string InferQuantizationFromName(string fileName)
+    {
+        foreach (string token in new[] { "BF16", "F16", "F32", "Q8_0", "Q6_K", "Q5_K_M", "Q5_K_S", "Q5_1", "Q5_0", "Q4_K_M", "Q4_K_S", "Q4_1", "Q4_0", "Q3_K_L", "Q3_K_M", "Q3_K_S", "Q2_K" })
+            if (fileName.Contains(token, StringComparison.OrdinalIgnoreCase)) return token;
+        return "GGUF";
     }
 }
 

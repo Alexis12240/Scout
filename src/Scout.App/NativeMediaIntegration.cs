@@ -49,7 +49,7 @@ public partial class MainWindow
     static NativeMediaTools? FindMediaTools(SemanticEngineOptions engine)
     {
         var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(engine,AppContext.BaseDirectory);
-        return NativeMediaTools.Load(paths.ModelPath);
+        return NativeMediaTools.Load(paths.ModelPath,paths.RuntimePath);
     }
     static string CompatibleMediaTextProfile(string profile)
     {
@@ -128,11 +128,17 @@ public partial class MainWindow
         if (!CurrentEngineOptions.Native || !configured.NativeMultimodalEnabled) return new(null, false);
         var engine=CurrentEngineOptions;
         var paths = await Task.Run(()=>NativeSemanticEngineAdapter.ResolveRuntimePaths(engine, AppContext.BaseDirectory),token);
-        string projector = Path.Combine(Path.GetDirectoryName(paths.ModelPath)!, "mmproj-embeddinggemma-2-Q8_0.gguf");
-        if (!await Task.Run(()=>File.Exists(projector),token)) { nativeMediaReport = UiStrings.MediaProjectorMissing; return new(null, true); }
+        if (!NativeSemanticEngineAdapter.IsMultimodalCompatibleModelPath(paths.ModelPath))
+        {
+            nativeMediaReport = UiStrings.MediaProjectorIncompatibleModel;
+            return new(null, false);
+        }
+        string? projector = await Task.Run(()=>LlamaPinnedRuntime.ResolveRuntimeAsset(paths.ModelPath, paths.RuntimePath, "mmproj-embeddinggemma-2-Q8_0.gguf"),token);
+        if (projector is null) { nativeMediaReport = UiStrings.MediaProjectorMissing; return new(null, true); }
         var tools = await Task.Run(()=>FindMediaTools(engine),token);
         if (tools is null) { nativeMediaReport = UiStrings.MediaToolsMissing; return new(null, true); }
-        var options = await Task.Run(()=>SpeechTools.Resolve(configured, paths.ModelPath, tools.Ffmpeg),token);
+        string speechManifestAnchor = await Task.Run(()=>LlamaPinnedRuntime.ResolveRuntimeAsset(paths.ModelPath, paths.RuntimePath, "speech-tools.json") ?? paths.ModelPath, token);
+        var options = await Task.Run(()=>SpeechTools.Resolve(configured, speechManifestAnchor, tools.Ffmpeg),token);
         // Speech runs on the engine's GPU when its runtime carries the Vulkan backend.
         options.AsrDevice = SpeechTools.Device(options, semanticWorker?.ActiveDeviceId);
         options = SpeechTools.ApplyModel(options, settings.SpeechModel, options.AsrDevice.Length > 0, new ModelStore(ScoutSettings.ModelsDirectory));

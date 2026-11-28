@@ -10833,6 +10833,195 @@
       "scope": "Scout.App",
       "es-MX": "El documento no contiene texto legible.",
       "en-US": "The document contains no readable text."
+    },
+    {
+      "key": "Models.Semantic",
+      "field": "ModelsSemantic",
+      "scope": "Scout.App",
+      "es-MX": "Búsqueda semántica (modelos GGUF)",
+      "en-US": "Semantic search (GGUF models)"
+    },
+    {
+      "key": "Models.SemanticIntro",
+      "field": "ModelsSemanticIntro",
+      "scope": "Scout.App",
+      "es-MX": "Elige el modelo de embeddings para buscar por significado. El modelo incluido es EmbeddingGemma 2 (Q8_0, 256D) y cada modelo conserva su propio índice vectorial.",
+      "en-US": "Choose the embedding model for meaning search. The bundled model is EmbeddingGemma 2 (Q8_0, 256D), and each model keeps its own vector index."
+    },
+    {
+      "key": "Models.SemanticInUse",
+      "field": "ModelsSemanticInUse",
+      "scope": "Scout.App",
+      "es-MX": "Modelo semántico activo: {0}",
+      "en-US": "Active semantic model: {0}"
+    },
+    {
+      "key": "Models.SemanticProfile",
+      "field": "ModelsSemanticProfile",
+      "scope": "Scout.App",
+      "es-MX": "Perfil e índice: {0}",
+      "en-US": "Profile and index: {0}"
+    },
+    {
+      "key": "Models.SemanticProfilePending",
+      "field": "ModelsSemanticProfilePending",
+      "scope": "Scout.App",
+      "es-MX": "Índice 256D · pendiente de verificación en la próxima pasada",
+      "en-US": "256D index · pending verification on next pass"
+    },
+    {
+      "key": "Models.UseBundled",
+      "field": "ModelsUseBundled",
+      "scope": "Scout.App",
+      "es-MX": "Usar modelo incluido",
+      "en-US": "Use bundled model"
+    },
+    {
+      "key": "Models.ChooseLocalGguf",
+      "field": "ModelsChooseLocalGguf",
+      "scope": "Scout.App",
+      "es-MX": "Elegir archivo GGUF local…",
+      "en-US": "Choose local GGUF file…"
+    },
+    {
+      "key": "Models.LocalGgufFilter",
+      "field": "ModelsLocalGgufFilter",
+      "scope": "Scout.App",
+      "es-MX": "Modelos GGUF (*.gguf)|*.gguf",
+      "en-US": "GGUF models (*.gguf)|*.gguf"
+    },
+    {
+      "key": "Models.LocalGgufValidating",
+      "field": "ModelsLocalGgufValidating",
+      "scope": "Scout.App",
+      "es-MX": "Validando cabecera GGUF y huella SHA-256…",
+      "en-US": "Validating GGUF header and SHA-256 fingerprint…"
+    },
+    {
+      "key": "Models.LocalGgufTitle",
+      "field": "ModelsLocalGgufTitle",
+      "scope": "Scout.App",
+      "es-MX": "Modelo GGUF local seleccionado",
+      "en-US": "Selected local GGUF model"
+    },
+    {
+      "key": "Models.LocalGgufDetails",
+      "field": "ModelsLocalGgufDetails",
+      "scope": "Scout.App",
+      "es-MX": "{0} · arquitectura {1} · {2}D → 256D · {3} · SHA-256 {4}",
+      "en-US": "{0} · {1} architecture · {2}D → 256D · {3} · SHA-256 {4}"
+    },
+    {
+      "key": "Models.LocalGgufInvalid",
+      "field": "ModelsLocalGgufInvalid",
+      "scope": "Scout.App",
+      "es-MX": "El archivo GGUF no es válido: {0}",
+      "en-US": "The GGUF file is not valid: {0}"
+    },
+    {
+      "key": "Models.LocalGgufMissing",
+      "field": "ModelsLocalGgufMissing",
+      "scope": "Scout.App",
+      "es-MX": "El archivo GGUF configurado ya no existe en disco: {0}",
+      "en-US": "The configured GGUF file no longer exists on disk: {0}"
+    },
+    {
+      "key": "Models.SemanticSpecMultimodal",
+      "field": "ModelsSemanticSpecMultimodal",
+      "scope": "Scout.App",
+      "es-MX": "{0}D → 256D · {1} · texto, imagen y audio (proyector multimodal)",
+      "en-US": "{0}D → 256D · {1} · text, image, and audio (multimodal projector)"
+    },
+    {
+      "key": "Models.SemanticSpecTextOnly",
+      "field": "ModelsSemanticSpecTextOnly",
+      "scope": "Scout.App",
+      "es-MX": "{0}D → 256D · {1} · solo texto y código (mantiene búsqueda léxica y voz)",
+      "en-US": "{0}D → 256D · {1} · text and code only (keeps lexical search and speech)"
+    },
+    {
+      "key": "Models.ActiveNow",
+      "field": "ModelsActiveNow",
+      "scope": "Scout.App",
+      "es-MX": "Activo",
+      "en-US": "Active"
+    },
+    {
+      "key": "Models.SemanticApplied",
+      "field": "ModelsSemanticApplied",
+      "scope": "Scout.App",
+      "es-MX": "Modelo semántico actualizado. Se usará en la próxima búsqueda o pasada de indexación.",
+      "en-US": "Semantic model updated. It will be used on the next search or indexing pass."
+    },
+    {
+      "key": "Models.SemanticAppliedBusy",
+      "field": "ModelsSemanticAppliedBusy",
+      "scope": "Scout.App",
+      "es-MX": "Modelo semántico guardado. Se aplicará al terminar la tarea actual.",
+      "en-US": "Semantic model saved. It will apply when the current task finishes."
+    },
+    {
+      "key": "Models.ReprocessTitle",
+      "field": "ModelsReprocessTitle",
+      "scope": "Scout.App",
+      "es-MX": "Reprocesar índice semántico",
+      "en-US": "Reprocess semantic index"
+    },
+    {
+      "key": "Models.ReprocessHint",
+      "field": "ModelsReprocessHint",
+      "scope": "Scout.App",
+      "es-MX": "Borra los vectores semánticos aprendidos y la cola semántica para recalcularlos desde cero con el modelo activo. Conserva tus archivos, el catálogo de nombres/contenido, preferencias y modelos descargados.",
+      "en-US": "Deletes learned semantic vectors and the semantic queue to recompute them from scratch with the active model. Keeps your files, name/content catalog, preferences, and downloaded models."
+    },
+    {
+      "key": "Models.ReprocessButton",
+      "field": "ModelsReprocessButton",
+      "scope": "Scout.App",
+      "es-MX": "Reprocesar índice semántico (borrar vectores aprendidos)",
+      "en-US": "Reprocess semantic index (delete learned vectors)"
+    },
+    {
+      "key": "Models.ReprocessConfirm",
+      "field": "ModelsReprocessConfirm",
+      "scope": "Scout.App",
+      "es-MX": "¿Borrar todos los vectores semánticos aprendidos y volver a calcular el índice desde cero?\n\nNo se borrarán tus archivos originales, el catálogo de nombres y texto, tus preferencias ni los modelos descargados.",
+      "en-US": "Delete all learned semantic vectors and rebuild the semantic index from scratch?\n\nYour original files, name and text catalog, preferences, and downloaded models will not be deleted."
+    },
+    {
+      "key": "Models.ReprocessBusy",
+      "field": "ModelsReprocessBusy",
+      "scope": "Scout.App",
+      "es-MX": "Detén o espera a que termine la búsqueda o indexación semántica activa antes de reprocesar.",
+      "en-US": "Stop or wait for the active semantic search or indexing task to finish before reprocessing."
+    },
+    {
+      "key": "Models.ReprocessRunning",
+      "field": "ModelsReprocessRunning",
+      "scope": "Scout.App",
+      "es-MX": "Limpiando vectores aprendidos y reiniciando la cola semántica…",
+      "en-US": "Clearing learned vectors and resetting the semantic queue…"
+    },
+    {
+      "key": "Models.ReprocessClearedDisabled",
+      "field": "ModelsReprocessClearedDisabled",
+      "scope": "Scout.App",
+      "es-MX": "Vectores semánticos borrados. Activa la búsqueda por significado en Preferencias para volver a generarlos.",
+      "en-US": "Semantic vectors cleared. Enable meaning search in Preferences to rebuild them."
+    },
+    {
+      "key": "Models.ReprocessFailed",
+      "field": "ModelsReprocessFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo reiniciar el índice semántico: {0}",
+      "en-US": "Could not reset the semantic index: {0}"
+    },
+    {
+      "key": "Media.ProjectorIncompatibleModel",
+      "field": "MediaProjectorIncompatibleModel",
+      "scope": "Scout.Core",
+      "es-MX": "El modelo semántico GGUF activo es de solo texto; el índice visual/audio nativo requiere EmbeddingGemma 2.",
+      "en-US": "The active GGUF semantic model is text-only; native visual/audio indexing requires EmbeddingGemma 2."
     }
   ]
 }

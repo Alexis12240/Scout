@@ -12,6 +12,8 @@ using System.Threading.Tasks;
 namespace Scout;
 
 internal sealed record LlamaDevice(string Id,string Name,string RawLine,bool? Integrated=null);
+internal sealed record LlamaModelSpec(string Sha256,int NativeDimension=768,string Quantization="Q8_0",bool SupportsMultimodal=true);
+
 internal sealed class LlamaPinnedRuntime
 {
     internal const string ArchiveName="llama-b11671-bin-win-vulkan-x64.zip";
@@ -23,8 +25,41 @@ internal sealed class LlamaPinnedRuntime
     bool UseWorkerInventory {get;init;}
     internal string ServerPath=>template.Server.Path;
     internal string ModelPath=>template.Model.Path;
+    internal string ModelSha256=>template.Model.Sha256;
+    internal bool SupportsMultimodalProjector {get;init;}=true;
     internal LlamaPinnedRuntime(LlamaBackendOptions template,Func<ProcessStartInfo,CancellationToken,Task<string>> enumerate){this.template=template;this.enumerate=enumerate;}
-    internal static async Task<LlamaPinnedRuntime> CreateAsync(string runtimePath,string modelPath,CancellationToken token)
+
+    /// <summary>Resolves a runtime asset (media-tools.json, speech-tools.json, mmproj) keeping
+    /// sibling lookup beside <paramref name="modelPath"/> first for isolated tests, then falling
+    /// back to the runtime bundle directory and AppContext.BaseDirectory\runtime.</summary>
+    internal static string? ResolveRuntimeAsset(string? modelPath,string? runtimePath,string fileName)
+    {
+        if(!string.IsNullOrWhiteSpace(modelPath)&&Path.IsPathFullyQualified(modelPath))
+        {
+            string sibling=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(modelPath))!,fileName);
+            if(File.Exists(sibling))return sibling;
+        }
+        if(!string.IsNullOrWhiteSpace(runtimePath)&&Path.IsPathFullyQualified(runtimePath))
+        {
+            string serverPath=Path.GetFullPath(runtimePath);
+            string serverDir=Directory.Exists(serverPath)?serverPath:Path.GetDirectoryName(serverPath)!;
+            string runtimeParent=Path.GetFullPath(Path.Combine(serverDir,".."));
+            string fromRuntime=Path.Combine(runtimeParent,fileName);
+            if(File.Exists(fromRuntime))return fromRuntime;
+        }
+        if(Path.IsPathFullyQualified(AppContext.BaseDirectory))
+        {
+            string installed=Path.Combine(AppContext.BaseDirectory,"runtime",fileName);
+            if(File.Exists(installed))return installed;
+        }
+        return null;
+    }
+
+    internal string ResolveAssetPath(string fileName)=>
+        ResolveRuntimeAsset(ModelPath,ServerPath,fileName)
+        ??Path.Combine(Path.GetDirectoryName(ModelPath)!,fileName);
+
+    internal static async Task<LlamaPinnedRuntime> CreateAsync(string runtimePath,string modelPath,CancellationToken token,LlamaModelSpec? modelSpec=null)
     {
         if(!Path.IsPathFullyQualified(runtimePath)||!Path.IsPathFullyQualified(modelPath))throw new ArgumentException("Selecciona rutas locales absolutas del runtime y GGUF.");
         runtimePath=Path.GetFullPath(runtimePath);modelPath=Path.GetFullPath(modelPath);
@@ -40,13 +75,20 @@ internal sealed class LlamaPinnedRuntime
             using var stream=entry.Open();var hash=await SHA256.HashDataAsync(stream,token).ConfigureAwait(false);dependencies.Add(new LlamaArtifact(Path.Combine(directory,entry.Name),Convert.ToHexString(hash)));
         }
         if(dependencies.Count==0||Directory.EnumerateFiles(directory).Where(p=>p.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)).Any(file=>!dependencies.Any(d=>string.Equals(d.Path,file,StringComparison.OrdinalIgnoreCase))))throw new InvalidDataException("Runtime contiene DLLs fuera del paquete fijado.");
-        var options=new LlamaBackendOptions(new LlamaArtifact(runtimePath,LlamaBackendOptions.PinnedVulkanServerSha256),new LlamaArtifact(modelPath,LlamaBackendOptions.PinnedModelSha256),"none"){RuntimeDependencies=dependencies.ToArray()};
+        var spec=modelSpec??new LlamaModelSpec(LlamaBackendOptions.PinnedModelSha256,768,"Q8_0",true);
+        var options=new LlamaBackendOptions(new LlamaArtifact(runtimePath,LlamaBackendOptions.PinnedVulkanServerSha256),new LlamaArtifact(modelPath,spec.Sha256),"none")
+        {
+            RuntimeDependencies=dependencies.ToArray(),
+            NativeDimension=spec.NativeDimension,
+            Quantization=spec.Quantization
+        };
         // This factory builds the manifest from the verified distribution. The
         // enumerator verifies executable/DLLs before executing them, and StartCore
         // verifies every artifact (including GGUF) immediately before model launch.
         // Hashing the GGUF here too read the whole model twice on a cold start.
-        return new LlamaPinnedRuntime(options,EnumerateProcess){UseWorkerInventory=true};
+        return new LlamaPinnedRuntime(options,EnumerateProcess){UseWorkerInventory=true,SupportsMultimodalProjector=spec.SupportsMultimodal};
     }
+
     internal LlamaBackendOptions CreateOptions(string deviceId,int threads=4)=>template with{Device=deviceId,Threads=Math.Clamp(threads,1,128)};
     internal LlamaEmbeddingBackend CreateBackend(string deviceId,int threads=4)=>new(CreateOptions(deviceId,threads));
     // Discovery does not activate a runtime, enumerate hardware or execute a model.
