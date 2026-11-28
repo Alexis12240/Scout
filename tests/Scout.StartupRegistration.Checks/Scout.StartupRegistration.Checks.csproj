@@ -5,6 +5,9 @@
     <Compile Include="../../src/Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
     <Compile Include="../../src/Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />
     <Compile Include="../../src/Scout.Setup/SetupIntegrationOperations.cs" Link="SetupIntegrationOperations.cs" />
+    <Compile Include="../../src/Scout.Core/UiString.cs" Link="Localization/UiString.cs" />
+    <Compile Include="../../src/Scout.Core/ScoutLocalization.cs" Link="Localization/ScoutLocalization.cs" />
+    <Compile Include="../../src/Scout.Core/UiStrings.cs" Link="Localization/UiStrings.cs" />
     <Compile Include="../../src/Scout.Setup/SetupNotice.cs" Link="SetupNotice.cs" />
   </ItemGroup>
 </Project>

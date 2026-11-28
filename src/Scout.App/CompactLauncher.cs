@@ -43,8 +43,8 @@ public partial class MainWindow
         bool pausedOnly=semanticBusy&&semanticPaused&&!queryBusy&&!indexingBusy;
         IndexHalo.IsActive=active;IndexHalo.IsPaused=pausedOnly;
         IndexHalo.Progress=semanticBusy&&!queryBusy&&!indexingBusy&&fragmentTotal>0?Math.Clamp((double)fragmentDone/fragmentTotal,0,1):-1;
-        string state=queryBusy?"Consultando":indexingBusy?"Actualizando archivos":pausedOnly?"Semántica pausada":semanticBusy?"Procesando semántica":"Scout";
-        string label=state+" · Arrastra para mover. Escribe estado para ver el progreso.";
+        string state=queryBusy?UiText.Get(UiStrings.CompactStatusQuerying):indexingBusy?UiText.Get(UiStrings.CompactStatusUpdatingFiles):pausedOnly?UiText.Get(UiStrings.CompactStatusSemanticPaused):semanticBusy?UiText.Get(UiStrings.CompactStatusSemanticActive):"Scout";
+        string label=UiText.Get(UiStrings.CompactDragHint,state);
         if(!Equals(WindowDragHandle.ToolTip,label))WindowDragHandle.ToolTip=label;
         System.Windows.Automation.AutomationProperties.SetName(WindowDragHandle,label);
     }

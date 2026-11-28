@@ -58,32 +58,17 @@ y 2 × CS8602 en `IntegrationChecks.cs` de `Scout.PdfProcessor.Checks` y
 
 ## Textos de la interfaz
 
-Un solo mecanismo, por claves estables:
+Un solo mecanismo, basado en una única base de datos de traducción:
 
-- Cada texto es un campo de `Scout.Core.UiStrings` en `src/Scout.Core/UiStrings.cs`:
-  `S("Area.Nombre","texto es-MX","texto en-US")`. La clave no se muestra y no cambia;
-  el español y el inglés sólo viven en esa tabla.
-- C#: `UiText.Get(UiStrings.X)` o `UiText.Get(UiStrings.X,args)` (formato compuesto con la
-  cultura del idioma). Para que un control siga el cambio de idioma en vivo:
-  `UiText.Bind(control,propiedad,UiStrings.X)`. XAML: `{DynamicResource Ui.<clave>}`.
-  En `Scout.Core`: `ScoutLocalization.Text/Get(UiStrings.X,idioma)`.
-- Valores que se guardan o se intercambian como texto (tipo de resultado, modo de búsqueda,
-  grupo, categoría de comando, preferencias): constantes de `src/Scout.Core/UiIdentifiers.cs`
-  con su valor histórico en español. Nunca se traducen ni se renombran (están en
-  `settings.json`); el texto visible sale de su `Label`/`Display`.
-- Añadir un texto: una línea nueva en `UiStrings.cs` con ambos idiomas y usar el campo. Un
-  campo que no existe no compila; una clave XAML inexistente la detecta la suite.
-- Añadir un idioma: añadir el parámetro a `S`/`UiString`, la rama en
-  `ScoutLocalization.NormalizeLanguage`, `Text` y `DisplayName`, la opción de Preferencias
-  y el idioma en `languages` de la suite. El compilador señala cada texto sin traducir.
-- Los comandos llevan su título y detalle como `UiStrings` (`Command.<id>.Title|Detail`);
-  `CommandSpec.Title` sigue siendo el texto español del catálogo (título de búsqueda).
-- `tests/Scout.Localization.Checks` fija con `golden.tsv` el texto de cada clave, etiqueta
-  histórica y comando en cada idioma, y comprueba completitud (ningún texto en inglés igual al
-  español salvo la lista de palabras idénticas), marcadores de formato, recursos XAML, que no
-  vuelvan las búsquedas por texto español y que los identificadores guardados se lean igual.
-  Tras un cambio de texto intencionado: `Scout.Localization.Checks --write-golden` y revisar
-  el diff fila a fila; una fila es-MX nunca debe cambiar.
+- Fuente única canónica: [`src/Scout.Core/Localization/translations.json`](../src/Scout.Core/Localization/translations.json) contiene todas las claves (`es-MX` y `en-US` lado a lado) compartidas por `Scout.Core`, `Scout.App`, `Scout.Setup` y `Scout.KeyBridge`. Su guía e inventario completo viven en [TRADUCCIONES.md](TRADUCCIONES.md).
+- `dotnet run --project tools/Scout.Build -c Release -- sync-translations` valida duplicados y marcadores y genera `src/Scout.Core/UiStrings.cs` (`S("Clave","es-MX","en-US")`) además de sincronizar [TRADUCCIONES.md](TRADUCCIONES.md).
+- C#: `UiText.Get(UiStrings.X)` o `UiText.Get(UiStrings.X,args)` (formato compuesto con la cultura del idioma). Para que un control siga el cambio de idioma en vivo: `UiText.Bind(control,propiedad,UiStrings.X)`. XAML: `{DynamicResource Ui.<clave>}`. En `Scout.Core`, `Scout.Setup` y `Scout.KeyBridge`: `ScoutLocalization.Text/Get(UiStrings.X,idioma)`.
+- Valores que se guardan o se intercambian como texto (tipo de resultado, modo de búsqueda, grupo, categoría de comando, preferencias): constantes de `src/Scout.Core/UiIdentifiers.cs` con su valor histórico en español. Nunca se traducen ni se renombran (están en `settings.json`); el texto visible sale de su `Label`/`Display`.
+- Añadir o corregir un texto: editar `src/Scout.Core/Localization/translations.json`, ejecutar `Scout.Build sync-translations`, referenciar `UiStrings.X` y verificar con `Scout.Localization.Checks`.
+- Añadir un idioma: ampliar `languages` en `translations.json`, añadir el parámetro a `S`/`UiString`, la rama en `ScoutLocalization.NormalizeLanguage`, `Text` y `DisplayName`, la opción en Preferencias/`Scout.Setup` y el idioma en `Scout.Localization.Checks`.
+- Los comandos llevan su título y detalle como `UiStrings` (`Command.<id>.Title|Detail`); `CommandSpec.Title` sigue siendo el texto español del catálogo (título de búsqueda).
+- `tests/Scout.Localization.Checks` verifica sincronización exacta `translations.json == UiStrings.cs`, fija con `golden.tsv` el texto de cada clave, etiqueta histórica y comando en cada idioma, y comprueba completitud (ningún texto en inglés igual al español salvo la lista de palabras idénticas), marcadores de formato, recursos XAML, ausencia de tablas paralelas en `Scout.Setup`/`Scout.App` y lectura íntegra de identificadores guardados.
+  Tras un cambio de texto intencionado: `dotnet run --project tests/Scout.Localization.Checks -- --write-golden` y revisar el diff fila a fila; una fila `es-MX` histórica nunca debe cambiar.
 
 ## Ejecutar las pruebas
 

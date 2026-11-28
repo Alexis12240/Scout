@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         if(changeJournal is not null)
         {
             try{await changeJournal.DisposeAsync();}
-            catch(Exception error){changeJournalError="Cierre del diario incompleto; se reconciliará al iniciar: "+error.Message;}
+            catch(Exception error){changeJournalError=StatusText.Of(UiStrings.ChangeJournalIncompleteClose,error.Message);}
             changeJournal=null;
         }
         hotkeys.Release();source?.RemoveHook(Hook);
@@ -195,7 +195,7 @@ public partial class MainWindow : Window
         var dialog=new PreferencesWindow(settings,section,ReadOcrLanguages(),()=>new StorageView()){Owner=this};
         if(settingTitle is not null)dialog.FocusSetting(settingTitle);
         UpdatePreferencesEnginePaths(dialog);
-        dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus);
+        dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());
         Action<bool,string> updateBackdrop=(active,status)=>dialog.SetBackdropStatus(settings.UseBackdrop,active,status);
         BackdropChanged+=updateBackdrop;
         dialog.SetEngineBusy(semanticBusy||queryBusy);

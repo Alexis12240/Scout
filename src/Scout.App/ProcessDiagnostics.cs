@@ -32,7 +32,7 @@ internal static class ProcessDiagnostics
             }
             catch(Exception ex){complete=false;rows.AppendLine("No se pudieron consultar todos los hijos: "+ex.Message);}
         }
-        if(queue.Count>0){complete=false;rows.AppendLine("Árbol limitado a 12 procesos; muestra parcial.");}
+        if(queue.Count>0){complete=false;rows.AppendLine(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ProcessTreeLimitedPartial,Scout.Core.ScoutLocalization.CurrentLanguage));}
         return new(rows.ToString(),any?memory:null,complete);
     }
 }

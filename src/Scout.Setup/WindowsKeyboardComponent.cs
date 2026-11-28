@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Scout.Core;
 using Scout.Shell;
 namespace Scout.Setup;
 internal static class WindowsKeyboardComponent
@@ -12,7 +13,7 @@ internal static class WindowsKeyboardComponent
     {
         destination=WindowsIntegration.ValidateDestination(destination);
         string component=Path.Combine(destination,"keyboard","Scout.KeyBridge.exe");
-        if(!File.Exists(component))throw new SetupIntegrationException("El paquete de Scout no incluye su componente de teclado. Repara con un paquete completo.","The Scout package is missing its keyboard component. Repair with a complete package.");
+        if(!File.Exists(component))throw new SetupIntegrationException(UiStrings.SetupKeyboardComponentMissing);
         return await RunAsync(component,"--install-client",Path.Combine(destination,"Scout.exe")).ConfigureAwait(false);
     }
     internal static async Task<bool> RemoveAsync(string destination)
@@ -52,7 +53,7 @@ internal static class WindowsKeyboardComponent
         {
             // Never terminate an elevated transaction when the setup window closes.
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            if(process.ExitCode!=0)throw new SetupIntegrationException("Integracion de teclado pendiente ("+process.ExitCode+").","Keyboard integration pending ("+process.ExitCode+").");
+            if(process.ExitCode!=0)throw new SetupIntegrationException(UiStrings.SetupKeyboardPendingCode,process.ExitCode);
         }
         return true;
     }

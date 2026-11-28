@@ -10,11 +10,13 @@ namespace Scout;
 internal static class UiText
 {
     internal static event Action? Changed;
+    internal static bool Configured {get;private set;}
     internal static string Language {get;private set;}="es-MX";
     /// <summary>Selects the language and refreshes every <c>Ui.&lt;key&gt;</c> resource, so XAML
     /// <c>{DynamicResource Ui.&lt;key&gt;}</c> and <see cref="Bind"/> follow it live.</summary>
     internal static void Configure(string? language)
     {
+        Configured=true;
         Language=ScoutLocalization.NormalizeLanguage(language);ScoutLocalization.CurrentLanguage=Language;
         if(Application.Current is not {} app)return;
         foreach(var entry in UiStrings.All)app.Resources["Ui."+entry.Key]=ScoutLocalization.Text(entry,Language);

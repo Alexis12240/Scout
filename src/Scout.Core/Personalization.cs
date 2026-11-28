@@ -13,9 +13,9 @@ public static class Personalization
             .DistinctBy(u=>u.Target,StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(u=>Math.Log(1+u.Uses)*2+2*Math.Exp(-Math.Max(0,(now-u.LastUsed).TotalDays)/14)).ThenBy(u=>u.Title).Take(limit).ToArray();
     }
-    public static string Duration(double seconds)
+    public static string Duration(double seconds,string? language=null)
     {
-        if(!double.IsFinite(seconds)||seconds<0)return "Calculando";
+        if(!double.IsFinite(seconds)||seconds<0)return ScoutLocalization.Text(UiStrings.Calculating,language??"es-MX");
         var time=TimeSpan.FromSeconds(Math.Min(seconds,TimeSpan.MaxValue.TotalSeconds-1));
         return time.Days>0?$"{time.Days} d {time.Hours:00} h {time.Minutes:00} min":$"{(int)time.TotalHours:00} h {time.Minutes:00} min {time.Seconds:00} s";
     }

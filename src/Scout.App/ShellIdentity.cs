@@ -101,7 +101,7 @@ public partial class MainWindow
                 }
                 finally{if(link is not null)Marshal.ReleaseComObject(link);if(shell is not null)Marshal.ReleaseComObject(shell);}
             }
-            SHChangeNotify(0x08000000,0,null,IntPtr.Zero);return $"Ventana, bandeja y propiedades de tarea actualizadas; {changed} accesos revisados. Caché anclada: verificar en Windows.";
+            SHChangeNotify(0x08000000,0,null,IntPtr.Zero);return UiText.Get(UiStrings.ShellIdentityRefreshed,changed);
     }
 
 }

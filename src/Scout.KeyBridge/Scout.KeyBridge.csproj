@@ -3,6 +3,9 @@
  <ItemGroup>
   <InternalsVisibleTo Include="Scout.KeyBridge.Checks"/>
   <Compile Include="../Shared/ScoutRegisteredShortcut.cs" Link="ScoutRegisteredShortcut.cs" /><Compile Include="../Shared/ScoutKeyBridgeProtocol.cs" Link="ScoutKeyBridgeProtocol.cs"/>
+  <Compile Include="../Scout.Core/UiString.cs" Link="Localization/UiString.cs"/>
+  <Compile Include="../Scout.Core/ScoutLocalization.cs" Link="Localization/ScoutLocalization.cs"/>
+  <Compile Include="../Scout.Core/UiStrings.cs" Link="Localization/UiStrings.cs"/>
   <Compile Include="../Scout.Core/WindowsModifierRouter.cs" Link="WindowsModifierRouter.cs"/>
   <Compile Include="../Scout.App/WindowsKey.cs" Link="WindowsKey.cs"/>
   <Compile Include="../Scout.App/Native.cs" Link="Native.cs"/>

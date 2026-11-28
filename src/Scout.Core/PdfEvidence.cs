@@ -38,12 +38,12 @@ public static class PdfEvidence
             if(ranges.Count==0)continue;
             var boxes=Merge(ranges.SelectMany(r=>Lines(positions.Skip(r.Start).Take(r.Length).Distinct().Select(i=>letters[i].GlyphRectangle))))
                 .Select(r=>new EvidenceBox(r.Left,(double)page.Height-r.Top,r.Width,r.Height)).ToArray();
-            var result=new PdfEvidencePage(page.Number,(double)page.Width,(double)page.Height,boxes,exact?"Fragmento del resultado localizado en el documento":at>=0?"Inicio del fragmento localizado en el documento":"Palabras de la consulta; no es una explicación de la similitud semántica");
+            var result=new PdfEvidencePage(page.Number,(double)page.Width,(double)page.Height,boxes,ScoutLocalization.Text(exact?UiStrings.PdfEvidenceExact:at>=0?UiStrings.PdfEvidencePrefix:UiStrings.PdfEvidenceKeywords,ScoutLocalization.CurrentLanguage));
             if(exact)return result;
             if(at>=0){prefix=result;prefixPages++;continue;}
             if(score.CompareTo(bestScore)>0){bestScore=score;lexical=result;}
         }
-        return (prefixPages==1?prefix:lexical)??new PdfEvidencePage(targetPage is int known&&known>=1&&known<=pdf.NumberOfPages?known:1,1,1,Array.Empty<EvidenceBox>(),"No se pudo ubicar el fragmento; no se inventan resaltados");
+        return (prefixPages==1?prefix:lexical)??new PdfEvidencePage(targetPage is int known&&known>=1&&known<=pdf.NumberOfPages?known:1,1,1,Array.Empty<EvidenceBox>(),ScoutLocalization.Text(UiStrings.PdfEvidenceNotFound,ScoutLocalization.CurrentLanguage));
     }
 
     /// <summary>Simulated bold and OCR layers draw the same glyph twice at almost the same

@@ -17,7 +17,14 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
     public string Group { get; }
     readonly string subtitle;
     string? feedback;
-    public string Subtitle=>feedback??(Command is null?subtitle:Command.Category==CommandCategories.Scout?"Scout · "+CommandLocalization.Detail(Command,UiText.Language):CommandLocalization.Category(Command,UiText.Language));
+    public string Subtitle=>feedback??(Command is null?CurrentSubtitle():Command.Category==CommandCategories.Scout?"Scout · "+CommandLocalization.Detail(Command,UiText.Language):CommandLocalization.Category(Command,UiText.Language));
+    string CurrentSubtitle()
+    {
+        string raw=Hit.Media is not null
+            ?System.Text.RegularExpressions.Regex.Replace(ResultText.MediaSubtitle(Hit),@"\s+"," ").Trim()
+            :subtitle;
+        return ExecutableFile?UiText.Get(UiStrings.SearchExecutableFile,raw):raw;
+    }
     internal void SetFeedback(string value){feedback=value;PropertyChanged?.Invoke(this,new(nameof(Subtitle)));}
     internal bool SameState(ResultItem other)=>running==other.running&&string.Equals(feedback,other.feedback,StringComparison.Ordinal)&&string.Equals(Subtitle,other.Subtitle,StringComparison.Ordinal);
     public string Glyph { get; }
@@ -71,7 +78,6 @@ internal sealed class ResultItem : System.ComponentModel.INotifyPropertyChanged
         }
         // A result row has two lines. Embedded PDF newlines must not push its title outside the row.
         subtitle=System.Text.RegularExpressions.Regex.Replace(subtitle,@"\s+"," ").Trim();
-        if(ExecutableFile)subtitle=UiText.Get(UiStrings.SearchExecutableFile,subtitle);
         Glyph=command?.Glyph ?? (hit.Kind==HitKinds.Folder ? "\uE8B7" : hit.Kind==HitKinds.File ? "\uE8A5" : hit.Kind==HitKinds.Web ? "\uE774" : "\uE71D");
         if(hit.Kind==HitKinds.App)IsRunning=Running?.Invoke(hit.Path)==true;
         if(command is not null&&QuickToggles.ShowsState(command.Id))LoadState(command.Id);

@@ -15,7 +15,7 @@ Aunque la batería portable y compilaciones pasan en aislamiento, **ninguna suit
 3. **MFT/USN de extremo a extremo:** probar en volumen NTFS real con UAC aceptado y rechazado, ACLs reales, servicio tras reinicio, pérdida de diario/gaps reales, archivos con hard links, reemplazo atómico y renombre de árboles.
 4. **Evaluación de relevancia y dimensiones (`tools/evaluation/benchmark.py`):** construir corpus humano anotado (`qrels` ES/EN, nombres/código/visual/consultas reservadas) y ejecutar comparación controlada `256D` vs `512D/768D` (y FP32 vs Q8_0) antes de plantear cualquier cambio de dimensiones.
 5. **Despliegue y verificación en máquina real de `7f3438a`:** probar sobre la instalación real `UnprivilegedNtfsJournal` sin UAC, Whisper Vulkan + Silero VAD + descarga reanudable de modelos (`ModelCatalog` / `ModelsSettings`) y fotos HEIC/HEIF/WebP (la instalada actual es `0.13.35` previa a estos cambios).
-6. **Unificación de traducciones ES/EN:** eliminar mezclas restantes de idioma en UI, mensajes de error y configuraciones consolidando todo en una sola fuente canónica verificada.
+6. **Validación visual en inglés (`en-US`) en la instalación real:** tras consolidar la arquitectura única (`translations.json` → `UiStrings` + [TRADUCCIONES.md](TRADUCCIONES.md)) y migrar las cadenas mezcladas de `Scout.App`, `Scout.Core`, `Scout.Setup` y `Scout.KeyBridge`, confirmar visualmente en la app instalada todos los recorridos interactivos y errores de runtime.
 
 ---
 

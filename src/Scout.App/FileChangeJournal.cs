@@ -11,8 +11,8 @@ public partial class MainWindow
     ChangeJournal? changeJournal;
     MaintenanceCoordinator? maintenanceCoordinator;
     bool catalogRefreshRequested;
-    string catalogRefreshReason="pendiente";
-    string changeJournalError="";
+    StatusText catalogRefreshReason=UiStrings.PendingValueLower;
+    StatusText changeJournalError="";
     readonly JournalApplyFailurePolicy journalApplyFailures=new();
     ChangeSnapshot? lastChangeSnapshot;
     Task InitializeChangeJournalAsync()=>backendActivities.RunAsync(InitializeChangeJournalCore);
@@ -33,7 +33,7 @@ public partial class MainWindow
         {
             var result=await Catalog.ApplyChangesAsync(settings.Roots.ToArray(),changeJournal,Volatile.Read(ref dirty)!=0,ntfsAccessLifetime.Token);
             lastChangeSnapshot=result.Changes;catalogRefreshRequested=result.Refresh.Reconcile;
-            catalogRefreshReason=(result.Refresh.NativePreferred?"Prioridad MFT/USN · ":"Reconciliación/fallback · ")+result.Refresh.Reason;
+            catalogRefreshReason=StatusText.Of(result.Refresh.NativePreferred?UiStrings.ChangeJournalNativePrefix:UiStrings.ChangeJournalFallbackPrefix,result.Refresh.Reason);
             changeJournalError="";journalApplyFailures.RecordSuccess();
             if(result.Applied==0)return false;
             indexCount=await Task.Run(store.Count);QueueExtractionTurn();RequestAutomaticSemantics();if(!exiting){await RefreshIndexedResults();UpdateStatus();}return true;
@@ -58,9 +58,14 @@ public partial class MainWindow
         lastChangeSnapshot=await changeJournal.SnapshotAsync();
     }
     Task DrainMaintenanceAsync()=>maintenanceCoordinator?.DrainAsync()??Task.CompletedTask;
-    string ChangeJournalReport()=>(catalogCoordinator?.NativeReport??"NTFS pendiente; FileSystemWatcher + Win32 activos")+"\nDescubrimiento: "+(indexReady?store.DiscoveryReport:"pendiente")+"\n"+
-        (mftContinuationError.Length>0?mftContinuationError+"\n":"")+
-        catalogRefreshReason+"\nCola SQLite con generaciones; eventos verificados se confirman por ruta; gaps requieren reconciliación.\n"+
-        (changeJournal is null?"Journal no inicializado":string.IsNullOrEmpty(changeJournalError)?"Journal activo; recibos exactos por ruta y barrido completo para gaps":"Journal pendiente: "+changeJournalError)+
-        (lastChangeSnapshot is null?"":$"\nGeneración {lastChangeSnapshot.Generation}; eventos pendientes {lastChangeSnapshot.Events.Count}; gaps {lastChangeSnapshot.Gaps.Count}: "+string.Join(", ",lastChangeSnapshot.Gaps.Select(g=>g.Reason).Distinct()));
+    string ChangeJournalReport()
+    {
+        string errorText=changeJournalError.Show();
+        return (catalogCoordinator?.NativeReport??UiText.Get(UiStrings.ChangeJournalNtfsPendingFallback))+"\n"+
+            UiText.Get(UiStrings.ChangeJournalDiscoveryLine,indexReady?store.DiscoveryReport:UiText.Get(UiStrings.PendingValueLower))+"\n"+
+            (mftContinuationError.Length>0?mftContinuationError+"\n":"")+
+            catalogRefreshReason.Show()+"\n"+UiText.Get(UiStrings.ChangeJournalQueueDescription)+"\n"+
+            (changeJournal is null?UiText.Get(UiStrings.ChangeJournalUninitialized):string.IsNullOrEmpty(errorText)?UiText.Get(UiStrings.ChangeJournalActiveStatus):UiText.Get(UiStrings.ChangeJournalPendingStatus,errorText))+
+            (lastChangeSnapshot is null?"":"\n"+UiText.Get(UiStrings.ChangeJournalGenerationStatus,lastChangeSnapshot.Generation,lastChangeSnapshot.Events.Count,lastChangeSnapshot.Gaps.Count,string.Join(", ",lastChangeSnapshot.Gaps.Select(g=>g.Reason).Distinct())));
+    }
 }

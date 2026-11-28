@@ -8,6 +8,9 @@
 </PropertyGroup>
 <ItemGroup><ProjectReference Include="../../src/Scout.Setup.Core/Scout.Setup.Core.csproj" /></ItemGroup>
 <ItemGroup><Compile Include="../../src/Scout.Setup/CoalescingInstallationProgress.cs" Link="CoalescingInstallationProgress.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.Core/UiString.cs" Link="Localization/UiString.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.Core/ScoutLocalization.cs" Link="Localization/ScoutLocalization.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../src/Scout.Core/UiStrings.cs" Link="Localization/UiStrings.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../src/Scout.Setup/SetupNotice.cs" Link="SetupNotice.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../../src/Scout.Setup/WindowsUninstaller.cs" Link="WindowsUninstaller.cs" /></ItemGroup>
 </Project>

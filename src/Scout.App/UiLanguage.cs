@@ -15,6 +15,7 @@ public partial class MainWindow
         if(RootFilter.Items.Count>0)RootFilter.Items[0]=UiText.Get(UiStrings.SearchAllFolders);
         foreach(var item in results.Visible)item.RefreshLanguage();
         visibleResultsView?.Refresh();
-        UpdateResultSelection();UpdateStatus();
+        ApplyBackdrop();
+        UpdateResultSelection();UpdateStatus();UpdateProgressChip();
     }
 }

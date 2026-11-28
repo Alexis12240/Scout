@@ -56,7 +56,7 @@ internal static class Installer
     {
         XElement E(string name,params object[] content)=>new(Ns+name,content);
         return new XDocument(E("Task",new XAttribute("version","1.2"),
-            E("RegistrationInfo",E("Source",ScoutKeyBridgeProtocol.Source),E("Description","Scout: captura del atajo con ventanas administrativas. Sólo se inicia a petición de Scout; no ejecuta búsquedas ni comandos.")),
+            E("RegistrationInfo",E("Source",ScoutKeyBridgeProtocol.Source),E("Description",Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.KeyBridgeTaskDescription,Scout.Core.ScoutLocalization.SystemLanguage()))),
             E("Triggers"),E("Principals",E("Principal",new XAttribute("id","ScoutUser"),E("UserId",ScoutKeyBridgeProtocol.Sid),E("LogonType","InteractiveToken"),E("RunLevel","HighestAvailable"))),
             E("Settings",E("MultipleInstancesPolicy","IgnoreNew"),E("DisallowStartIfOnBatteries","false"),E("StopIfGoingOnBatteries","false"),E("AllowStartOnDemand","true"),E("ExecutionTimeLimit","PT0S"),E("Priority","5")),
             E("Actions",new XAttribute("Context","ScoutUser"),E("Exec",E("Command",ScoutKeyBridgeProtocol.Launcher),E("WorkingDirectory",ScoutKeyBridgeProtocol.DirectoryPath))))).ToString();

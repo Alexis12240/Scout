@@ -9,7 +9,7 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
 
 | Entorno / Rama | Versión / Commit | Fecha | Estado |
 |---|---|---|---|
-| **`origin/main`** (y esta rama integrada) | `7f3438a` | 28-nov-2026 | Integra USN sin elevación, Whisper Vulkan + Silero VAD, catálogo/descarga de modelos ASR (`ModelsSettings`), HEIC/HEIF/WebP, docs canónicos y herramientas `Scout.Build` / `Scout.ChecksRunner`. |
+| **`origin/main`** (y esta rama integrada) | `7f3438a` + integración docs/localización | 28-nov-2026 | Integra USN sin elevación, Whisper Vulkan + Silero VAD, catálogo/descarga de modelos ASR (`ModelsSettings`), HEIC/HEIF/WebP, docs canónicos, `Scout.Build`/`Scout.ChecksRunner` y base única ES/EN `translations.json`. |
 | **Instalado actualmente en Windows** (`%LOCALAPPDATA%\Programs\Scout`) | `0.13.35-alpha.20261127+245ae7b` | 27-nov-2026 | En ejecución (`Scout.exe` + `--native-embedding-worker`, `Scout.KeyBridge`, `Scout.Ntfs.Service`). Pendiente de actualizar con los cambios del 28-nov (`7f3438a`). |
 | **Canal público (`Alexis12240/Scout-releases`)** | `v0.13.12-alpha.20261116` (`3772946` / `f262661`) | 16-nov-2026 | Última release Preview publicada con feed firmado RSA-PSS. |
 
@@ -17,9 +17,10 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
 
 ## 2. Qué está integrado en `main` (`0.13.12` → `7f3438a`)
 
-1. **Separación WPF → `Scout.Core` y localización unificada:**
+1. **Separación WPF → `Scout.Core` y localización unificada (`translations.json`):**
    - Extracción de estado y políticas fuera de `MainWindow` hacia `LauncherSurface`, `LauncherQueryPlan`, `LauncherBestMatchRow`, `ResultPublisher`, `ResultRefreshScheduler`, `HotkeyRegistrations`, `BackgroundStart`, `IdleCadence`, `QuickSettings` y `ShortcutRepair`.
-   - Tablas tipadas `UiStrings` / `UiIdentifiers` cubiertas por `Scout.Localization.Checks` (`golden.tsv`).
+   - Base única canónica [`src/Scout.Core/Localization/translations.json`](../src/Scout.Core/Localization/translations.json) (`1493` claves `es-MX`/`en-US`) sincronizada con `UiStrings.cs` y [TRADUCCIONES.md](TRADUCCIONES.md) vía `Scout.Build sync-translations`, compartida entre `Scout.Core`, `Scout.App`, `Scout.Setup` y `Scout.KeyBridge` y verificada por `Scout.Localization.Checks` (`golden.tsv` + reglas anti-duplicación).
+   - Tablas tipadas `UiIdentifiers` cubiertas sin pérdida de compatibilidad en `settings.json` / favoritos / historial (`ResultGroups.Label` completo para `FileNames`, `FilePaths`, `ContentMatches`, `Libraries`).
    - Eliminación de 7 APIs heredadas sin consumidores en `Scout.Core`.
 2. **Experiencia de uso diario, visores e instalador directo:**
    - **Best Match** estilo Spotlight en el lanzador, parser de lenguaje natural para fechas/tipos (`SearchQuery`), comandos de gestión de ventanas (`WindowLayoutMath`), **Quick Toggles de Windows 11** (`QuickToggles`), calculadora acotada y panel de acciones *result-first*.
@@ -43,7 +44,7 @@ Detalle ampliado y seguimiento continuo en [HOJA_DE_RUTA_Y_PROBLEMAS.md](HOJA_DE
 - **Línea base y estabilidad prolongada:** ejecutar el protocolo de medición (2–3 h, consumo CPU/RAM/VRAM en reposo, p50/p95 real de primera etapa).
 - **Despliegue y prueba real de `7f3438a`:** probar en la instalación real `UnprivilegedNtfsJournal` sin UAC, Whisper Vulkan + Silero VAD + `large-v3-turbo` descargable y fotos HEIC/HEIF/WebP.
 - **Evaluación semántica humana (`qrels` ES/EN)** y comparación controlada `256D` vs `512D/768D`.
-- **Revisión y unificación completa de traducciones ES/EN** sin mezclas de idioma.
+- **Revisión y aceptación visual en inglés (`en-US`) en la app instalada:** validar en la instalación real las pantallas de Lanzador, Preferencias, Diagnóstico, Vistas Previas y `Scout.Setup` con el catálogo unificado `translations.json`.
 
 ---
 

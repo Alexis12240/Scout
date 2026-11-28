@@ -29,6 +29,7 @@ internal static class Program
                 "native" => RunNative(repoRoot, rest),
                 "keybridge" => RunKeyBridge(repoRoot, rest),
                 "setup" => RunSetup(repoRoot, rest),
+                "sync-translations" => TranslationSync.Run(repoRoot, rest),
                 "-h" or "--help" or "help" => PrintUsage(),
                 _ => throw new ArgumentException($"Subcomando desconocido: {args[0]}")
             };
@@ -47,6 +48,7 @@ internal static class Program
               Scout.Build native [--cargo <ruta>]
               Scout.Build keybridge --out <dir> [--rustc <ruta>] [--revision <sha>] [--version <ver>] [--artifacts <dir>]
               Scout.Build setup [--out <dir>] [--version <ver>] [--framework-dependent] [--native-library <dll>] [--runtime-bundle <dir>] [--licenses <dir>]
+              Scout.Build sync-translations [--export-from-cs] [--check]
             """);
         return 0;
     }

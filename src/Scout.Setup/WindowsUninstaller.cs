@@ -17,6 +17,7 @@ using System.Threading.Tasks;
 #if !SCOUT_SETUP_PORTABLE_TESTS
 using System.Windows;
 using Microsoft.Win32;
+using Scout.Core;
 using Scout.Setup.Core;
 using Scout.Shell;
 #endif
@@ -385,10 +386,10 @@ internal static class WindowsUninstaller
 
     internal static int Run(string[] args)
     {
-        string language = WindowsIntegration.ExistingLanguage();
-        bool english = language is not null ? language == "en-US" : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
-        string Tr(string es, string en) => english ? en : es;
-        string title = Tr("Scout — Desinstalar", "Scout — Uninstall");
+        string language = WindowsIntegration.ExistingLanguage() ?? ScoutLocalization.SystemLanguage();
+        bool english = language == "en-US";
+        string Tr(UiString text, params object[] formatArgs) => ScoutLocalization.Get(text, language, formatArgs);
+        string title = Tr(UiStrings.SetupUninstallerWindowTitle);
         string outcome = "NotCompleted";
         string? recoveryDirectory = null;
         bool keyboardPending = false;
@@ -474,33 +475,33 @@ internal static class WindowsUninstaller
 
             UninstallerController.Operation Repair = async progress =>
             {
-                progress.Report((Tr("Comprobando archivos", "Checking files"), 0.02));
-                var verification = new Progress<InstallationProgress>(p => progress.Report((Tr("Comprobando archivos", "Checking files"), 0.02 + 0.68 * p.Percent / 90.0)));
+                progress.Report((Tr(UiStrings.SetupCheckingFiles), 0.02));
+                var verification = new Progress<InstallationProgress>(p => progress.Report((Tr(UiStrings.SetupCheckingFiles), 0.02 + 0.68 * p.Percent / 90.0)));
                 IReadOnlyList<string> damaged = await Task.Run(() => new TransactionalInstaller(new WindowsInstallationHost()).VerifyInstalledAsync(destination, verification));
-                progress.Report((Tr("Registrando Scout en Windows", "Registering Scout with Windows"), 0.72));
-                string language = WindowsIntegration.ExistingLanguage() ?? (english ? "en-US" : "es-MX");
+                progress.Report((Tr(UiStrings.SetupRegisteringWindows), 0.72));
+                string configuredLanguage = WindowsIntegration.ExistingLanguage() ?? (english ? "en-US" : "es-MX");
                 var notes = new List<string>();
                 try
                 {
-                    await WindowsIntegration.ConfigureAsync(destination, WindowsIntegration.ExistingColor(), false, WindowsIntegration.ExistingStartup(), NtfsAttempted(), language);
+                    await WindowsIntegration.ConfigureAsync(destination, WindowsIntegration.ExistingColor(), false, WindowsIntegration.ExistingStartup(), NtfsAttempted(), configuredLanguage);
                     await Task.Run(() => Register(destination, installedVersion));
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { notes.Add(Tr("Registro en Windows pendiente: ", "Windows registration pending: ") + error.Message); }
-                progress.Report((Tr("Preparando el teclado", "Preparing the keyboard"), 0.82));
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { notes.Add(Tr(UiStrings.SetupWindowsRegistrationPending) + error.Message); }
+                progress.Report((Tr(UiStrings.SetupPreparingKeyboard), 0.82));
                 bool keyboard = false;
-                try { keyboard = await WindowsKeyboardComponent.PrepareAsync(destination); } catch (Exception error) { notes.Add(Tr("Teclado: ", "Keyboard: ") + error.Message); }
-                if (!keyboard) notes.Add(Tr("La integración de teclado queda pendiente (requiere autorización).", "Keyboard integration is pending (needs authorization)."));
+                try { keyboard = await WindowsKeyboardComponent.PrepareAsync(destination); } catch (Exception error) { notes.Add(Tr(UiStrings.SetupKeyboardPrefix) + error.Message); }
+                if (!keyboard) notes.Add(Tr(UiStrings.SetupKeyboardNeedsAuth));
                 // NTFS needs no repair authorization: Scout reads the journal as a standard user.
-                progress.Report((Tr("Listo", "Done"), 1));
+                progress.Report((Tr(UiStrings.AboutDone), 1));
                 string files = damaged.Count == 0
-                    ? Tr("Los archivos de Scout están completos.", "Scout's files are complete.")
-                    : Tr($"{damaged.Count} archivos están dañados o faltan. Ejecuta el instalador de Scout para restaurarlos.", $"{damaged.Count} files are damaged or missing. Run the Scout installer to restore them.");
+                    ? Tr(UiStrings.SetupFilesComplete)
+                    : Tr(UiStrings.SetupFilesDamaged, damaged.Count);
                 return string.Join("\n\n", new[] { files }.Concat(notes));
             };
 
             Func<bool, UninstallerController.Operation> Uninstall = erase => async progress =>
             {
-                progress.Report((Tr("Cerrando Scout", "Closing Scout"), 0.04));
+                progress.Report((Tr(UiStrings.SetupClosingScout), 0.04));
                 await RequestScoutExitAsync(destination);
                 using var ownership = WindowsIntegration.AcquireApplicationOwnership();
                 // Preserve a resumable Windows entry if removal is interrupted after
@@ -514,7 +515,7 @@ internal static class WindowsUninstaller
                     }
                 }
 
-                progress.Report((Tr("Retirando Scout", "Removing Scout"), 0.2));
+                progress.Report((Tr(UiStrings.SetupRemovingScout), 0.2));
                 // The steps stay on an STA thread for COM shortcut cleanup, off the
                 // panel's dispatcher so it keeps animating.
                 UninstallStepOutcome steps = await RunSta(() => ExecuteUninstallSteps(
@@ -529,30 +530,26 @@ internal static class WindowsUninstaller
                 var message = new StringBuilder();
                 if (erase)
                 {
-                    progress.Report((Tr("Borrando tus datos de Scout", "Erasing your Scout data"), 0.7));
-                    var erasing = new Progress<double>(f => progress.Report((Tr("Borrando tus datos de Scout", "Erasing your Scout data"), 0.7 + 0.28 * f)));
+                    progress.Report((Tr(UiStrings.SetupErasingData), 0.7));
+                    var erasing = new Progress<double>(f => progress.Report((Tr(UiStrings.SetupErasingData), 0.7 + 0.28 * f)));
                     IReadOnlyList<string> left = await Task.Run(() => ScoutDataEraser.Erase(ScoutDataEraser.DefaultDataDirectory, ScoutDataEraser.DefaultDataDirectory, erasing));
                     message.Append(left.Count == 0
-                        ? Tr("Scout se desinstaló y sus datos se borraron.", "Scout was uninstalled and its data was erased.")
-                        : Tr($"Scout se desinstaló. {left.Count} elementos de datos estaban en uso y quedaron en {ScoutDataEraser.DefaultDataDirectory}.", $"Scout was uninstalled. {left.Count} data items were in use and remain in {ScoutDataEraser.DefaultDataDirectory}."));
+                        ? Tr(UiStrings.SetupErasedDone)
+                        : Tr(UiStrings.SetupErasedPartial, left.Count, ScoutDataEraser.DefaultDataDirectory));
                 }
                 else
                 {
-                    message.Append(Tr("Tus índices, modelos y preferencias se conservaron.", "Your indexes, models and preferences were kept."));
+                    message.Append(Tr(UiStrings.SetupDataKept));
                 }
 
                 if (keyboardPending)
                 {
-                    message.Append("\n\n").Append(Tr(
-                        "Integración de teclado pendiente de retirar: no se autorizó o no pudo completarse la elevación.",
-                        "Keyboard integration removal pending: elevation was canceled or could not complete."));
+                    message.Append("\n\n").Append(Tr(UiStrings.SetupKeyboardRemovalPending));
                 }
 
                 if (ntfsPending)
                 {
-                    message.Append("\n\n").Append(Tr(
-                        "Servicio NTFS pendiente de retirar: requiere autorización administrativa para completar su retiro.",
-                        "NTFS service removal pending: administrative authorization is required to complete removal."));
+                    message.Append("\n\n").Append(Tr(UiStrings.SetupNtfsRemovalPending));
                 }
 
                 if (recoveryDirectory is not null)
@@ -561,12 +558,12 @@ internal static class WindowsUninstaller
                     if (!cleanupScheduled)
                     {
                         message.Append("\n\n")
-                            .Append(Tr("Copia temporal de recuperación conservada (limpieza pendiente):\n", "Temporary recovery copy retained (cleanup pending):\n"))
+                            .Append(Tr(UiStrings.SetupRecoveryRetained))
                             .Append(AppContext.BaseDirectory);
                     }
                 }
 
-                progress.Report((Tr("Listo", "Done"), 1));
+                progress.Report((Tr(UiStrings.AboutDone), 1));
                 return message.ToString();
             };
 
@@ -582,7 +579,7 @@ internal static class WindowsUninstaller
         catch (Exception error)
         {
             MessageBox.Show(
-                Tr("No se completó la desinstalación. Se conservaron los archivos que no se pudieron verificar.\n\n", "Uninstall did not complete. Files that could not be verified were preserved.\n\n") + error.Message,
+                Tr(UiStrings.SetupUninstallerFatalMessage) + error.Message,
                 title,
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);

@@ -16,8 +16,11 @@
     <Compile Include="../Shared/ScoutStartupRegistration.cs" Link="ScoutStartupRegistration.cs" />
     <Compile Include="../Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
     <Compile Include="../Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />
-    <!-- The same reaction model as the app mascot: pure state, no WPF or I/O. -->
+    <!-- The same reaction and localization table as the app: pure state, no SQLite or native DLLs. -->
     <Compile Include="../Scout.Core/MascotReaction.cs" Link="MascotReaction.cs" />
+    <Compile Include="../Scout.Core/UiString.cs" Link="Localization/UiString.cs" />
+    <Compile Include="../Scout.Core/ScoutLocalization.cs" Link="Localization/ScoutLocalization.cs" />
+    <Compile Include="../Scout.Core/UiStrings.cs" Link="Localization/UiStrings.cs" />
     <ProjectReference Include="../Scout.Setup.Core/Scout.Setup.Core.csproj" />
     <EmbeddedResource Include="ScoutInstaller.xaml" LogicalName="ScoutInstaller.xaml" />
     <EmbeddedResource Include="ScoutUninstaller.xaml" LogicalName="ScoutUninstaller.xaml" />

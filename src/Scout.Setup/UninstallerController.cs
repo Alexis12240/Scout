@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Scout.Core;
 
 namespace Scout.Setup;
 
@@ -34,17 +35,18 @@ internal sealed class UninstallerController : IDisposable
     {
         this.window=window;this.english=english;this.repair=repair;this.uninstall=uninstall;this.measureData=measureData;
         motion=new(Get<ScaleTransform>("UninstallerBlink"),Get<TranslateTransform>("UninstallerGaze"),Get<RotateTransform>("UninstallerRotation"),Get<TranslateTransform>("UninstallerMove"));
-        window.Title=Tr("Scout — Desinstalar","Scout — Uninstall");
-        Text("UninstallerLabel","Desinstalador","Uninstaller");
-        Text("ChoiceHeadline","¿Qué quieres hacer?","What would you like to do?");
+        window.Title=Tr(UiStrings.SetupUninstallerWindowTitle);
+        Get<Button>("UninstallerClose").ToolTip=Tr(UiStrings.SetupClose);
+        Text("UninstallerLabel",UiStrings.SetupUninstallerLabel);
+        Text("ChoiceHeadline",UiStrings.SetupUninstallerHeadline);
         Get<TextBlock>("ChoiceLocation").Text=destination;Get<TextBlock>("ChoiceLocation").ToolTip=destination;
-        Text("RepairTitle","Reparar Scout","Repair Scout");
-        Text("RepairDetail","Comprueba los archivos y vuelve a registrar Scout en Windows.","Checks the files and registers Scout with Windows again.");
-        Text("UninstallTitle","Desinstalar","Uninstall");
-        Text("UninstallDetail","Quita la app. Tus índices, modelos y preferencias se conservan.","Removes the app. Your indexes, models and preferences are kept.");
-        Text("EraseTitle","Desinstalar y borrar mis datos","Uninstall and erase my data");
-        Text("EraseDetail","También borra índices, modelos y preferencias de Scout. Tus documentos no se tocan.","Also erases Scout's indexes, models and preferences. Your documents are not touched.");
-        Text("EraseConfirmText","Entiendo que esto no se puede deshacer.","I understand this cannot be undone.");
+        Text("RepairTitle",UiStrings.SetupRepairTitle);
+        Text("RepairDetail",UiStrings.SetupRepairDetail);
+        Text("UninstallTitle",UiStrings.SetupUninstallTitle);
+        Text("UninstallDetail",UiStrings.SetupUninstallDetail);
+        Text("EraseTitle",UiStrings.SetupEraseTitle);
+        Text("EraseDetail",UiStrings.SetupEraseDetail);
+        Text("EraseConfirmText",UiStrings.SetupEraseConfirm);
         foreach(string name in new[]{"ChoiceRepair","ChoiceUninstall","ChoiceErase"})Get<RadioButton>(name).Checked+=(_,_)=>{motion.AttendChoice();Refresh();};
         Get<CheckBox>("EraseConfirm").Checked+=(_,_)=>Refresh();Get<CheckBox>("EraseConfirm").Unchecked+=(_,_)=>Refresh();
         Get<Button>("UninstallerClose").Click+=(_,_)=>window.Close();
@@ -55,16 +57,16 @@ internal sealed class UninstallerController : IDisposable
         window.Loaded+=(_,_)=>{motion.StartIdle();motion.Blink();_=MeasureDataAsync();};
         Show(Page.Choose);
     }
-    string Tr(string es,string en)=>english?en:es;
+    string Tr(UiString text,params object[] args)=>ScoutLocalization.Get(text,english?"en-US":"es-MX",args);
     T Get<T>(string name) where T:DependencyObject=>(T)window.FindName(name);
-    void Text(string name,string es,string en)=>Get<TextBlock>(name).Text=Tr(es,en);
+    void Text(string name,UiString text,params object[] args)=>Get<TextBlock>(name).Text=Tr(text,args);
     Choice Selected=>Get<RadioButton>("ChoiceRepair").IsChecked==true?Choice.Repair:Get<RadioButton>("ChoiceErase").IsChecked==true?Choice.Erase:Choice.Uninstall;
 
     async Task MeasureDataAsync()
     {
         long? bytes=await Task.Run(measureData);
         if(bytes is long size&&size>0)
-            Get<TextBlock>("EraseDetail").Text=Tr("También borra índices, modelos y preferencias de Scout ({0}). Tus documentos no se tocan.","Also erases Scout's indexes, models and preferences ({0}). Your documents are not touched.").Replace("{0}",Format(size));
+            Get<TextBlock>("EraseDetail").Text=Tr(UiStrings.SetupEraseDetailWithSize,Format(size));
     }
     internal static string Format(long bytes)=>bytes>=1L<<30?(bytes/(double)(1L<<30)).ToString("F1",CultureInfo.CurrentCulture)+" GB":(bytes/(double)(1L<<20)).ToString("F0",CultureInfo.CurrentCulture)+" MB";
 
@@ -74,7 +76,7 @@ internal sealed class UninstallerController : IDisposable
         bool erase=Selected==Choice.Erase;var confirm=Get<CheckBox>("EraseConfirm");
         confirm.Visibility=erase?Visibility.Visible:Visibility.Collapsed;if(!erase)confirm.IsChecked=false;
         var primary=Get<Button>("PrimaryAction");
-        primary.Content=Selected switch{Choice.Repair=>Tr("Reparar","Repair"),Choice.Erase=>Tr("Desinstalar y borrar","Uninstall and erase"),_=>Tr("Desinstalar","Uninstall")};
+        primary.Content=Selected switch{Choice.Repair=>Tr(UiStrings.SetupRepairButton),Choice.Erase=>Tr(UiStrings.SetupEraseButton),_=>Tr(UiStrings.SetupUninstallTitle)};
         primary.IsEnabled=!erase||confirm.IsChecked==true;
         primary.SetResourceReference(Control.BackgroundProperty,erase?"Danger":"Accent");
     }
@@ -85,10 +87,10 @@ internal sealed class UninstallerController : IDisposable
         Get<FrameworkElement>("ProgressPage").Visibility=next==Page.Working?Visibility.Visible:Visibility.Collapsed;
         Get<FrameworkElement>("ResultPage").Visibility=next==Page.Done?Visibility.Visible:Visibility.Collapsed;
         var secondary=Get<Button>("SecondaryAction");var primary=Get<Button>("PrimaryAction");
-        secondary.Visibility=next==Page.Choose?Visibility.Visible:Visibility.Collapsed;secondary.Content=Tr("Cancelar","Cancel");
+        secondary.Visibility=next==Page.Choose?Visibility.Visible:Visibility.Collapsed;secondary.Content=Tr(UiStrings.Cancel);
         primary.Visibility=next==Page.Working?Visibility.Hidden:Visibility.Visible;
         if(next==Page.Choose)Refresh();
-        if(next==Page.Done){primary.Content=Tr("Cerrar","Close");primary.IsEnabled=true;primary.SetResourceReference(Control.BackgroundProperty,"Accent");}
+        if(next==Page.Done){primary.Content=Tr(UiStrings.SetupClose);primary.IsEnabled=true;primary.SetResourceReference(Control.BackgroundProperty,"Accent");}
         var shown=next switch{Page.Working=>Get<FrameworkElement>("ProgressPage"),Page.Done=>Get<FrameworkElement>("ResultPage"),_=>Get<FrameworkElement>("ChoicePage")};
         if(SystemParameters.ClientAreaAnimation)shown.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(180)));
     }
@@ -97,21 +99,21 @@ internal sealed class UninstallerController : IDisposable
         if(finished||page==Page.Done){window.Close();return;}
         if(running||page!=Page.Choose)return;
         var choice=Selected;running=true;motion.SetSearching(true);
-        Get<TextBlock>("ProgressHeadline").Text=choice==Choice.Repair?Tr("Reparando Scout","Repairing Scout"):Tr("Desinstalando Scout","Uninstalling Scout");
-        Get<TextBlock>("ProgressStage").Text=Tr("Preparando…","Preparing…");SetProgress(0);
+        Get<TextBlock>("ProgressHeadline").Text=choice==Choice.Repair?Tr(UiStrings.SetupRepairingHeadline):Tr(UiStrings.SetupUninstallingHeadline);
+        Get<TextBlock>("ProgressStage").Text=Tr(UiStrings.SetupUninstallerPreparing);SetProgress(0);
         Show(Page.Working);
         var progress=new Progress<(string Stage,double Fraction)>(p=>{Get<TextBlock>("ProgressStage").Text=p.Stage;SetProgress(p.Fraction);motion.InstallProgress((int)(p.Fraction*100));});
         string headline,detail;
         try
         {
             detail=await (choice==Choice.Repair?repair:uninstall(choice==Choice.Erase))(progress);
-            headline=choice==Choice.Repair?Tr("Reparación terminada","Repair finished"):Tr("Scout se desinstaló","Scout was uninstalled");
+            headline=choice==Choice.Repair?Tr(UiStrings.SetupRepairFinished):Tr(UiStrings.SetupUninstalledFinished);
             Outcome="Completed";motion.Found();
         }
         catch(Exception error)
         {
-            headline=choice==Choice.Repair?Tr("No se completó la reparación","Repair did not complete"):Tr("No se completó la desinstalación","Uninstall did not complete");
-            detail=error.Message+"\n\n"+Tr("No se borró nada que no se pudiera verificar.","Nothing that could not be verified was deleted.");
+            headline=choice==Choice.Repair?Tr(UiStrings.SetupRepairFailed):Tr(UiStrings.SetupUninstallFailed);
+            detail=error.Message+"\n\n"+Tr(UiStrings.SetupNothingUnverifiedDeleted);
             Outcome="NotCompleted";motion.PermissionAttention();
         }
         finally{running=false;motion.SetSearching(false);}

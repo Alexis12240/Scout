@@ -71,9 +71,7 @@ public partial class MainWindow
                     }
                 }
             }
-            if (!exiting) Notify(committed
-                ? "Las carpetas se guardaron; falta actualizar su presentación: " + error.Message
-                : "No se guardaron los cambios de carpetas: " + error.Message);
+            if (!exiting) Notify(UiText.Get(committed ? UiStrings.FoldersSavedPresentationPending : UiStrings.FoldersSaveFailed, error.Message));
         }
         finally { backgroundMaintenance.Resume();catalogConfigurationChanging = false; }
         if (committed && !exiting)

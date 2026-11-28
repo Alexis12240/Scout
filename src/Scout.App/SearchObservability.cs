@@ -14,7 +14,7 @@ public partial class MainWindow
     bool savingSearchTelemetry;
     int? retainedRepairCount;
     DateTime lastSearchTelemetrySave = DateTime.MinValue;
-    string telemetryPersistence = "Aún sin guardar muestra";
+    StatusText telemetryPersistence = UiStrings.TelemetryNoSampleSaved;
     async Task<List<T>> MeasureSearch<T>(SearchStage stage, Func<Task<List<T>>> run)
     {
         var timer = Stopwatch.StartNew();
@@ -45,9 +45,9 @@ public partial class MainWindow
             try
             {
                 await Task.Run(() => SearchTelemetry.SaveSnapshot(Path.Combine(ScoutSettings.DataDirectory, "search-metrics-v1.json"), snapshot));
-                telemetryPersistence = "Agregados locales guardados · sin consultas, rutas ni extractos";
+                telemetryPersistence = UiStrings.TelemetryLocalSaved;
             }
-            catch { telemetryPersistence = "No se pudieron guardar los agregados; muestra en memoria disponible"; }
+            catch { telemetryPersistence = UiStrings.TelemetryLocalSaveFailed; }
             finally { savingSearchTelemetry = false; }
         }
     }
@@ -65,6 +65,6 @@ public partial class MainWindow
         // Counters keep the process culture, as before.
         var lines = searchTelemetry.Snapshot().Stages.Select(s =>
             UiText.Get(UiStrings.TelemetryStage,UiText.Get(Label(s.Stage)),Duration(s.P50Milliseconds),Duration(s.P95Milliseconds),s.WindowSamples.ToString(),s.Cancelled.ToString(),s.Failed.ToString(),s.LastCandidates?.ToString() ?? "—"));
-        return UiText.Get(UiStrings.TelemetryHeader) + string.Join("\n", lines) + "\n" + telemetryPersistence + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
+        return UiText.Get(UiStrings.TelemetryHeader) + string.Join("\n", lines) + "\n" + telemetryPersistence.Show() + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
     }
 }

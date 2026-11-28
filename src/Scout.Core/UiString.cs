@@ -1,3 +1,7 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+
 namespace Scout.Core;
 
 /// <summary>One translatable UI string. <see cref="Key"/> is a stable, non-display identifier

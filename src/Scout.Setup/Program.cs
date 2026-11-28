@@ -72,12 +72,17 @@ internal static class Program
         }
         catch(Exception error)
         {
-            MessageBox.Show("No se pudo iniciar Scout Setup.\n\n"+error.Message,"Scout — Instalación",MessageBoxButton.OK,MessageBoxImage.Error);return 1;
+            string lang=Scout.Core.ScoutLocalization.SystemLanguage();
+            MessageBox.Show(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupStartupErrorPrefix,lang)+error.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupInstallerWindowTitle,lang),MessageBoxButton.OK,MessageBoxImage.Error);return 1;
         }
         finally
         {
             try{assets?.Dispose();}
-            catch(Exception error){MessageBox.Show("No se pudo retirar la carpeta temporal de fuentes. Esto no revierte una instalación confirmada.\n"+error.Message,"Scout — Limpieza pendiente",MessageBoxButton.OK,MessageBoxImage.Warning);}
+            catch(Exception error)
+            {
+                string lang=Scout.Core.ScoutLocalization.SystemLanguage();
+                MessageBox.Show(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupFontsFailed,lang)+error.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupPendingTitle,lang),MessageBoxButton.OK,MessageBoxImage.Warning);
+            }
         }
     }
     internal static Window LoadWindow(string name)

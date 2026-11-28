@@ -18,7 +18,7 @@ public partial class MainWindow
     int mediaCurrent,mediaEmpty;
     string nativeMediaWarningPath="";
     double mediaEmbedMilliseconds;
-    string NativeMediaPerformanceReport()=>$"Multimedia acumulada en esta sesión: lectores/OCR {NativeMediaReader.DecoderMilliseconds:F0} ms · inferencia {mediaEmbedMilliseconds:F0} ms. La recuperación se mide por consulta; las muestras de recursos corresponden a fronteras de lote.";
+    string NativeMediaPerformanceReport()=>UiText.Get(UiStrings.NativeMediaSessionPerformance,NativeMediaReader.DecoderMilliseconds,mediaEmbedMilliseconds);
     async void SampleNativeMediaSummary()
     {
         if(nativeMediaSummarySampling||DateTime.UtcNow-nativeMediaSummaryAt<TimeSpan.FromSeconds(3))return;

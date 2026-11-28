@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Scout.Core;
 using Scout.Setup.Core;
 using ShapePath=System.Windows.Shapes.Path;
 
@@ -204,9 +205,10 @@ internal sealed class InstallerController:IDisposable
         }
     }
     T Get<T>(string name)where T:DependencyObject=>window.FindName(name) as T??throw new InvalidOperationException("Falta el control WPF: "+name);
-    string Tr(string es,string en)=>english?en:es;
-    void Text(string name,string es,string en)=>Get<TextBlock>(name).Text=Tr(es,en);
-    void Content(string name,string es,string en)=>Get<Button>(name).Content=Tr(es,en);
+    string LanguageCode=>english?"en-US":"es-MX";
+    string Tr(UiString text,params object[] args)=>ScoutLocalization.Get(text,LanguageCode,args);
+    void Text(string name,UiString text,params object[] args)=>Get<TextBlock>(name).Text=Tr(text,args);
+    void Content(string name,UiString text,params object[] args)=>Get<Button>(name).Content=Tr(text,args);
     void Click(string name,Action action)=>Get<Button>(name).Click+=(_,_)=>action();
     void Wire()
     {
@@ -254,25 +256,35 @@ internal sealed class InstallerController:IDisposable
             };
         }
         Get<TextBox>("InstallPathText").TextChanged+=(_,_)=>{if(!running)pose.Typing();};
-        Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr("Elige una carpeta dedicada a Scout dentro de tu perfil de usuario.","Choose a dedicated Scout folder in your user profile."),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
+        Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr(UiStrings.SetupChooseFolderTitle),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
     }
     void SetLanguage()
     {
-        Get<CheckBox>("StartWithWindows").ToolTip=Tr("Se guardará tu elección; puedes cambiarla después desde Ajustes.","Your choice will be saved; you can change it later in Settings.");
-        Text("InstallerLabel","Instalador","Installer");Text("WelcomeTitle","Bienvenido a\nScout","Welcome to\nScout");
-        Text("WelcomeSubtitle","Tu búsqueda, a un instante de distancia.","Your search, just a moment away.");Text("WelcomeContinueText","Continuar","Continue");Content("WelcomeCancel","Cancelar","Cancel");
-        Text("ConfigTitle","Personaliza Scout","Personalize Scout");Text("ConfigSubtitle","Vamos a dejar todo listo para ti.","Let's get everything ready.");
-        Text("PathCaption","Ubicación por usuario","User installation location");Content("ChangePathButton","Cambiar","Change");Text("ColorCaption","Elige tu color","Choose your color");
-        Text("ColorHint","Se guardarán el color y el inicio elegidos. Tus demás ajustes se conservan.","Your color and startup choices will be saved. Other settings are preserved.");
-        Get<CheckBox>("CreateShortcut").Content=new TextBlock{Text=Tr("Crear acceso directo en el escritorio","Create a desktop shortcut"),TextWrapping=TextWrapping.Wrap};
-        Get<CheckBox>("StartWithWindows").Content=new TextBlock{Text=Tr("Iniciar Scout con Windows","Start Scout with Windows"),TextWrapping=TextWrapping.Wrap};
-        Text("IndexTitle","Núcleo NTFS integrado","Integrated NTFS component");Text("IndexHint","Windows solicitará autorización. Elegirás tus carpetas desde Scout.","Windows authorization is required. Choose your search folders in Scout.");
-        Content("ConfigBack","Atrás","Back");Content("ConfigInstall","Instalar","Install");Text("ProgressTitle","Instalando Scout","Installing Scout");Content("ProgressCancel","Cancelar","Cancel");
-        Text("PermissionTitle","Scout instalado;\nintegración pendiente","Scout installed;\nintegration pending");Text("PermissionDescription","Los archivos de Scout están verificados. Falta preparar o comprobar su integración con Windows.","Scout files are verified. Windows integration still needs to be prepared or checked.");
-        Text("PermissionFact1","• Tu índice y tus preferencias se conservan","• Your index and preferences are preserved");Text("PermissionFact2","• Completa la autorización desde Scout cuando estés listo","• Complete authorization from Scout when ready");
-        Content("PermissionDetails","Ver detalles","Details");Content("PermissionQuit","Salir","Exit");Content("PermissionRetry","Reintentar","Retry");Content("PermissionStandard","Continuar","Continue");
-        Text("FinishTitle","Scout está instalado","Scout is installed");Content("FinishRestart","Abrir Scout","Open Scout");Content("FinishClose","Cerrar","Close");Content("CanceledRestart","Volver a intentar","Try again");
-        Text("LanguageText","Español (México)","English (US)");Get<System.Windows.Shapes.Ellipse>("LanguageDotEs").Visibility=english?Visibility.Collapsed:Visibility.Visible;Get<System.Windows.Shapes.Ellipse>("LanguageDotEn").Visibility=english?Visibility.Visible:Visibility.Collapsed;
+        window.Title=Tr(UiStrings.SetupInstallerWindowTitle);
+        Get<Button>("MinimizeButton").ToolTip=Tr(UiStrings.SetupMinimize);
+        Get<Button>("MaximizeButton").ToolTip=window.WindowState==WindowState.Maximized?Tr(UiStrings.Restore):Tr(UiStrings.Maximize);
+        Get<Button>("CloseButton").ToolTip=Tr(UiStrings.SetupClose);
+        Get<Button>("LanguageButton").ToolTip=Tr(UiStrings.SetupChangeLanguage);
+        Get<RadioButton>("ColorViolet").ToolTip=Tr(UiStrings.SetupColorViolet);
+        Get<RadioButton>("ColorCyan").ToolTip=Tr(UiStrings.SetupColorCyan);
+        Get<RadioButton>("ColorCoral").ToolTip=Tr(UiStrings.SetupColorCoral);
+        Get<RadioButton>("ColorAmber").ToolTip=Tr(UiStrings.SetupColorAmber);
+        Get<CheckBox>("StartWithWindows").ToolTip=Tr(UiStrings.SetupStartWithWindowsTooltip);
+        Text("InstallerLabel",UiStrings.SetupInstallerLabel);Text("WelcomeTitle",UiStrings.SetupWelcomeTitle);
+        Text("WelcomeSubtitle",UiStrings.SetupWelcomeSubtitle);Text("WelcomeContinueText",UiStrings.SetupContinue);Content("WelcomeCancel",UiStrings.Cancel);
+        Text("ConfigTitle",UiStrings.SetupConfigTitle);Text("ConfigSubtitle",UiStrings.SetupConfigSubtitle);
+        Text("PathCaption",UiStrings.SetupPathCaption);Content("ChangePathButton",UiStrings.SetupChangePath);Text("ColorCaption",UiStrings.SetupColorCaption);
+        Text("ColorHint",UiStrings.SetupColorHint);
+        Get<CheckBox>("CreateShortcut").Content=new TextBlock{Text=Tr(UiStrings.SetupCreateShortcut),TextWrapping=TextWrapping.Wrap};
+        Get<CheckBox>("StartWithWindows").Content=new TextBlock{Text=Tr(UiStrings.SetupStartWithWindows),TextWrapping=TextWrapping.Wrap};
+        Text("IndexTitle",UiStrings.SetupIndexTitle);Text("IndexHint",UiStrings.SetupIndexHint);
+        Content("ConfigBack",UiStrings.SetupBack);Content("ConfigInstall",UiStrings.SetupInstall);Text("ProgressTitle",UiStrings.SetupProgressTitle);Content("ProgressCancel",UiStrings.Cancel);
+        Text("PermissionTitle",UiStrings.SetupPermissionTitle);Text("PermissionDescription",UiStrings.SetupPermissionDescription);
+        Text("PermissionFact1",UiStrings.SetupPermissionFact1);Text("PermissionFact2",UiStrings.SetupPermissionFact2);
+        Content("PermissionDetails",UiStrings.SetupDetails);Content("PermissionQuit",UiStrings.SetupExit);Content("PermissionRetry",UiStrings.SettingsRetry);Content("PermissionStandard",UiStrings.SetupContinue);
+        Text("FinishTitle",UiStrings.SetupFinishTitle);Content("FinishRestart",UiStrings.SetupOpenScout);Content("FinishClose",UiStrings.SetupClose);Content("CanceledRestart",UiStrings.SetupTryAgain);
+        Get<TextBlock>("LanguageText").Text=ScoutLocalization.DisplayName(LanguageCode);Get<System.Windows.Shapes.Ellipse>("LanguageDotEs").Visibility=english?Visibility.Collapsed:Visibility.Visible;Get<System.Windows.Shapes.Ellipse>("LanguageDotEn").Visibility=english?Visibility.Visible:Visibility.Collapsed;
+        UpdateScaleStatus();
         if(current==ViewState.Finish)SetFinishDescription();
     }
     async Task InstallAsync()
@@ -289,17 +301,15 @@ internal sealed class InstallerController:IDisposable
             pose.InstallBegin();
             percent = 0;
             UpdateProgressWidth();
-            Text("StageText", "Validando el paquete", "Validating package");
+            Text("StageText", UiStrings.SetupStageValidating);
 
             string manifestPath = options.ManifestPath;
-            bool isEnglish = english;
+            string languageCode = LanguageCode;
             var manifest = await Task.Run(() =>
             {
                 if (!File.Exists(manifestPath))
                 {
-                    throw new FileNotFoundException(isEnglish
-                        ? "The real payload manifest is missing. Use --payload with a prepared Scout package."
-                        : "Falta el manifiesto del paquete real. Usa --payload con la carpeta preparada de Scout.");
+                    throw new FileNotFoundException(ScoutLocalization.Text(UiStrings.SetupMissingManifest, languageCode));
                 }
 
                 return PackageManifest.Load(manifestPath);
@@ -320,17 +330,17 @@ internal sealed class InstallerController:IDisposable
             {
                 await Task.Run(() => WindowsUninstaller.Register(destination, manifest.Version));
             }
-            catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Desinstalación en Windows pendiente: ","Windows uninstall registration pending: "));}
-            if(result.CleanupDeferred)configurationWarnings.Add(new("La versión está verificada; queda pendiente retirar el respaldo de la transacción anterior.","The version is verified; removing the previous transaction backup remains pending."));
-            if(closeRequested||cancellation.IsCancellationRequested){configurationWarnings.Add(new("La configuración adicional sigue pendiente.","Additional configuration remains pending."));Show(ViewState.Permission,true);return;}
+            catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupUninstallRegPending));}
+            if(result.CleanupDeferred)configurationWarnings.Add(new(UiStrings.SetupCleanupBackupPending));
+            if(closeRequested||cancellation.IsCancellationRequested){configurationWarnings.Add(new(UiStrings.SetupAdditionalConfigPending));Show(ViewState.Permission,true);return;}
             Get<Button>("ProgressCancel").IsEnabled=false;
-            Text("StageText","Configurando integración con Windows","Configuring Windows integration");
+            Text("StageText",UiStrings.SetupStageConfiguringWindows);
             var requirements = await Task.Run(() => WindowsIntegration.Requirements(destination));
             configurationWarnings.AddRange(requirements);
             launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
             if(launchAllowed)await PrepareNtfsAsync();
             try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
-            catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,"Integración de Windows pendiente: ","Windows integration pending: "));}
+            catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupWindowsIntegrationPending));}
             percent=100;UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text="100%";pose.InstallFinished();
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
             if(options.Update&&installed&&launchAllowed)LaunchScout();
@@ -338,13 +348,13 @@ internal sealed class InstallerController:IDisposable
         catch(OperationCanceledException)
         {
             pose.InstallCancelled();
-            Text("CancelTitle","Instalación cancelada","Installation canceled");Text("CancelDescription","La operación se detuvo. Se conserva la instalación anterior; los datos personales no se modificaron.","The operation stopped. The previous installation and personal data were preserved.");Show(ViewState.Canceled,true);
+            Text("CancelTitle",UiStrings.SetupCanceledTitle);Text("CancelDescription",UiStrings.SetupCanceledDescription);Show(ViewState.Canceled,true);
         }
         catch(Exception error)
         {
             pose.InstallFailed();
-            Text("CancelTitle",installed?"Scout instalado; configuración pendiente":"No se completó la instalación",installed?"Scout installed; configuration pending":"Installation did not complete");
-            Get<TextBlock>("CancelDescription").Text=SetupNotice.FromException(error).Text(english)+"\n\n"+Tr("No se borraron índices ni modelos. Si una operación anterior quedó pendiente, el motor la revisará al reintentar.","Indexes and models were not deleted. Pending transactions are checked before retrying.");Show(ViewState.Canceled,true);
+            Text("CancelTitle",installed?UiStrings.SetupInstalledPendingConfigTitle:UiStrings.SetupInstallFailedTitle);
+            Get<TextBlock>("CancelDescription").Text=SetupNotice.FromException(error).Text(english)+"\n\n"+Tr(UiStrings.SetupFailedDataPreserved);Show(ViewState.Canceled,true);
         }
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
     }
@@ -356,18 +366,18 @@ internal sealed class InstallerController:IDisposable
         int reported=Math.Min(95,Math.Max(0,(int)(progress.Percent*0.95)));
         percent=progress.Phase is InstallationPhase.RollingBack?reported:Math.Max(percent,reported);UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text=percent+"%";
         string stage=progress.Phase switch{
-            InstallationPhase.Validating=>Tr("Validando el paquete","Validating package"),InstallationPhase.Copying=>Tr("Copiando archivos","Copying files"),
-            InstallationPhase.Verifying=>Tr("Verificando SHA-256","Verifying SHA-256"),InstallationPhase.Committing=>Tr("Activando archivos verificados","Activating verified files"),
-            InstallationPhase.RollingBack=>Tr("Restaurando la instalación anterior","Restoring previous installation"),InstallationPhase.Recovering=>Tr("Recuperando una operación interrumpida","Recovering interrupted operation"),_=>Tr("Archivos verificados","Files verified")};
-        Get<TextBlock>("StageText").Text=stage;Get<TextBlock>("ProgressDescription").Text=$"{progress.CompletedFiles}/{progress.TotalFiles} "+Tr("archivos · ","files · ")+FormatBytes(progress.CompletedBytes)+" / "+FormatBytes(progress.TotalBytes);
+            InstallationPhase.Validating=>Tr(UiStrings.SetupStageValidating),InstallationPhase.Copying=>Tr(UiStrings.SetupStageCopying),
+            InstallationPhase.Verifying=>Tr(UiStrings.SetupStageVerifying),InstallationPhase.Committing=>Tr(UiStrings.SetupStageCommitting),
+            InstallationPhase.RollingBack=>Tr(UiStrings.SetupStageRollingBack),InstallationPhase.Recovering=>Tr(UiStrings.SetupStageRecovering),_=>Tr(UiStrings.SetupStageVerified)};
+        Get<TextBlock>("StageText").Text=stage;Get<TextBlock>("ProgressDescription").Text=Tr(UiStrings.SetupFilesProgress,progress.CompletedFiles,progress.TotalFiles,FormatBytes(progress.CompletedBytes),FormatBytes(progress.TotalBytes));
         motion.InstallProgress(percent);
     }
     static string FormatBytes(long bytes)=>bytes>=1048576?(bytes/1048576d).ToString("F1",CultureInfo.CurrentCulture)+" MiB":(bytes/1024d).ToString("F1",CultureInfo.CurrentCulture)+" KiB";
     async Task PrepareNtfsAsync()
     {
-        Text("StageText","Preparando la integración de Scout","Preparing Scout integration");
+        Text("StageText",UiStrings.SetupStagePreparingIntegration);
         try{keyboardPrepared=await WindowsKeyboardComponent.PrepareAsync(destination);}
-        catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,"Teclado: ","Keyboard: "));}
+        catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix));}
         // Scout reads the NTFS change journal as a standard user, so installing asks for
         // no NTFS authorization. The elevated component (MFT enumeration for the first
         // discovery) is an optional advanced choice made later from Scout.
@@ -379,10 +389,10 @@ internal sealed class InstallerController:IDisposable
         try{Show(ViewState.Progress,true);Get<Button>("ProgressCancel").IsEnabled=false;await PrepareNtfsAsync();Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);}
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
     }
-    void CancelOperation(){if(running){cancellation?.Cancel();Text("StageText","Cancelando · conservando el progreso confirmado","Cancelling · preserving committed progress");}else window.Close();}
+    void CancelOperation(){if(running){cancellation?.Cancel();Text("StageText",UiStrings.SetupStageCancelling);}else window.Close();}
     void OnClosing(object sender,CancelEventArgs args)
     {
-        if(running){args.Cancel=true;closeRequested=true;cancellation?.Cancel();Text("StageText","Esperando que termine la operación en curso","Waiting for the active operation to finish");return;}
+        if(running){args.Cancel=true;closeRequested=true;cancellation?.Cancel();Text("StageText",UiStrings.SetupStageWaitingFinish);return;}
         isClosing=true;themeTimer.Stop();motion.Dispose();pose.Dispose();
     }
     void LaunchScout()
@@ -395,19 +405,18 @@ internal sealed class InstallerController:IDisposable
     }
     void ShowPreparationDetails()
     {
-        var details=new Window{Owner=window,Title=Tr("Scout — Preparación","Scout — Preparation"),Width=640,Height=420,MinWidth=360,MinHeight=280,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=window.FontFamily,Background=(Brush)Application.Current.Resources["WindowSurface"]};
+        var details=new Window{Owner=window,Title=Tr(UiStrings.SetupPreparationWindowTitle),Width=640,Height=420,MinWidth=360,MinHeight=280,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=window.FontFamily,Background=(Brush)Application.Current.Resources["WindowSurface"]};
         var panel=new StackPanel{Margin=new Thickness(24)};
-        panel.Children.Add(new TextBlock{Text=Tr("Scout ya está instalado y sus archivos están verificados. El núcleo NTFS requiere autorización de Windows. No se elevó esta interfaz ni se borraron datos.","Scout files are installed and verified. The NTFS component needs Windows authorization. This interface was not elevated and no user data was deleted."),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],FontSize=15});
+        panel.Children.Add(new TextBlock{Text=Tr(UiStrings.SetupPreparationWindowDetail),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],FontSize=15});
         if(configurationWarnings.Count>0)panel.Children.Add(new TextBlock{Text=ConfigurationWarning,TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],Margin=new Thickness(0,16,0,16)});
         foreach(var item in new[]{(".NET 10 Desktop Runtime","https://dotnet.microsoft.com/download/dotnet/10.0"),("Microsoft Edge WebView2","https://developer.microsoft.com/microsoft-edge/webview2/")})
         {
-            var button=new Button{Content=Tr("Abrir sitio oficial: ","Open official website: ")+item.Item1,Margin=new Thickness(0,8,0,0),Padding=new Thickness(12,8,12,8)};
+            var button=new Button{Content=Tr(UiStrings.SetupOpenOfficialWebsite)+item.Item1,Margin=new Thickness(0,8,0,0),Padding=new Thickness(12,8,12,8)};
             string url=item.Item2;button.Click+=(_,_)=>{try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception error){MessageBox.Show(error.Message,"Scout");}};panel.Children.Add(button);
         }
         details.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};details.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(details);details.ShowDialog();
     }
-    void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr("Archivos instalados y verificados. Tus índices y modelos se conservan.\n","Files installed and verified. Your indexes and models are preserved.\n")+
-Tr("Scout sigue los cambios de tus carpetas sin permisos de administrador.","Scout follows changes in your folders without administrator rights.")+(!keyboardPrepared?Tr("\nIntegración de teclado pendiente.","\nKeyboard integration pending."):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
+    void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr(UiStrings.SetupFinishPreservedLead)+(!keyboardPrepared?"\n"+Tr(UiStrings.SetupFinishKeyboardPending):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
     static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
     internal static void AnimateBlink(ScaleTransform target)
     {
@@ -445,7 +454,7 @@ Tr("Scout sigue los cambios de tus carpetas sin permisos de administrador.","Sco
 
         private void UpdateScaleStatus()
         {
-            window.ToolTip = Tr("Texto de Windows: ", "Windows text size: ") + Math.Round(textScale*100)+"%";
+            window.ToolTip = Tr(UiStrings.SetupWindowsTextScale, Math.Round(textScale*100));
         }
 
         private void UpdateResponsiveLayout()
@@ -462,7 +471,7 @@ Tr("Scout sigue los cambios de tus carpetas sin permisos de administrador.","Sco
                 clip.RadiusY = radius;
             }
             Get<Border>("AppFrame").CornerRadius = new CornerRadius(radius);
-            Get<Button>("MaximizeButton").ToolTip = maximized ? Tr("Restaurar", "Restore") : Tr("Maximizar", "Maximize");
+            Get<Button>("MaximizeButton").ToolTip = maximized ? Tr(UiStrings.Restore) : Tr(UiStrings.Maximize);
 
             bool compact = surface.ActualWidth < 940 || surface.ActualHeight < 565 ||
                 (textScale >= 1.55 && surface.ActualWidth < 1200);

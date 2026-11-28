@@ -13,9 +13,9 @@ internal static class BuildIdentity
             using var stream=File.OpenRead(typeof(BuildIdentity).Assembly.Location);
             return Convert.ToHexString(SHA256.HashData(stream))[..16];
         }
-        catch{return "no disponible";}
+        catch{return Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.UnavailableLowercase,Scout.Core.ScoutLocalization.CurrentLanguage);}
     });
     internal static string Report=>"Scout "+typeof(BuildIdentity).Assembly.GetName().Version?.ToString(3)+" · CORE01 · binario "+fingerprint.Value+
         "\nEjecutable: "+Environment.ProcessPath+"\nPerfil: "+Scout.Core.ScoutSettings.DataDirectory+
-        "\nIdentidad de archivos: "+Scout.Core.FileIdentityBackend.Name+" · lecturas Rust: "+Scout.Core.FileIdentityBackend.RustReads;
+        "\n"+Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BuildFileIdentityLine,Scout.Core.ScoutLocalization.CurrentLanguage,Scout.Core.FileIdentityBackend.Name,Scout.Core.FileIdentityBackend.RustReads);
 }

@@ -85,7 +85,7 @@ internal static class Program
         }
     }
     internal static void RequireAdministrator()
-    {using var identity=WindowsIdentity.GetCurrent();if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))throw new UnauthorizedAccessException("Se requiere autorización UAC para preparar el auxiliar del atajo.");}
+    {using var identity=WindowsIdentity.GetCurrent();if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))throw new UnauthorizedAccessException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.KeyBridgeUacRequired,Scout.Core.ScoutLocalization.SystemLanguage()));}
     static bool ValidateClientHandle(IntPtr window)
         =>window!=IntPtr.Zero&&clientCache.Matches(window,clientExecutable)&&ScoutKeyBridgeProtocol.IsMessageOnlyTarget(window,ScoutKeyBridgeProtocol.TargetName);
     static void RecordTapDelivered()

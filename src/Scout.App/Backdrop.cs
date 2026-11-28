@@ -1,9 +1,10 @@
 using System;
 using System.Windows.Media;
+using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
-    string backdropStatus="No solicitado";
+    StatusText backdropStatus=UiStrings.BackdropNotRequested;
     bool backdropActive;
     event Action<bool,string>? BackdropChanged;
     bool backdropRefreshQueued;
@@ -19,10 +20,11 @@ public partial class MainWindow
     {
         if(source is null||Surface is null)return;
         backdropApplications++;
-        bool enabled=WindowMaterial.Apply(this,settings.UseBackdrop,settings.BackdropTint,out backdropStatus);
+        bool enabled=WindowMaterial.Apply(this,settings.UseBackdrop,settings.BackdropTint,out string reason);
+        backdropStatus=reason;
         backdropActive=enabled;
         Background=Brushes.Transparent;
         Surface.Background=WindowMaterial.Tint(enabled,settings.BackdropTint);
-        BackdropChanged?.Invoke(enabled,backdropStatus);
+        BackdropChanged?.Invoke(enabled,backdropStatus.Show());
     }
 }

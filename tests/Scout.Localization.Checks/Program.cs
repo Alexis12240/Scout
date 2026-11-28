@@ -76,7 +76,35 @@ foreach(var project in new[]{"Scout.App","Scout.Core","Scout.Setup","Scout.Setup
         .Where(path=>legacyEntryPoints.IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();
     Check(offenders.Count==0,"no label lookup or string-key entry point remains in "+project+": "+string.Join(", ",offenders));
 }
+var setupDualStrings=new Regex(@"\bTr\s*\(\s*""|new\s+(?:SetupNotice|SetupIntegrationException)\s*\(\s*""|SetupNotice\.FromException\s*\([^,]+,\s*""");
+var setupOffenders=Directory.GetFiles(Path.Combine(root,"src","Scout.Setup"),"*.cs",SearchOption.AllDirectories)
+    .Where(path=>!path.Contains(Path.DirectorySeparatorChar+"obj"+Path.DirectorySeparatorChar)&&!path.Contains(Path.DirectorySeparatorChar+"bin"+Path.DirectorySeparatorChar)&&Path.GetFileName(path)!="SetupNotice.cs")
+    .Where(path=>setupDualStrings.IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();
+Check(setupOffenders.Count==0,"no parallel bilingual literal calls remain in Scout.Setup: "+string.Join(", ",setupOffenders));
 Check(UiStrings.All.Select(entry=>entry.Key).Distinct(StringComparer.Ordinal).Count()==UiStrings.All.Count,"every UI string key is unique");
+
+string catalogPath=Path.Combine(root,"src","Scout.Core","Localization","translations.json");
+Check(File.Exists(catalogPath),"unified translation database translations.json exists");
+using(var catalogDoc=System.Text.Json.JsonDocument.Parse(File.ReadAllText(catalogPath,Encoding.UTF8)))
+{
+    var entries=catalogDoc.RootElement.GetProperty("entries").EnumerateArray().ToList();
+    Check(entries.Count==UiStrings.All.Count,$"translations.json ({entries.Count}) and UiStrings.All ({UiStrings.All.Count}) have identical entry counts");
+    var jsonKeys=new HashSet<string>(StringComparer.Ordinal);
+    var jsonFields=new HashSet<string>(StringComparer.Ordinal);
+    bool exactSync=entries.Count==UiStrings.All.Count;
+    for(int index=0;exactSync&&index<entries.Count;index++)
+    {
+        var item=entries[index];
+        string key=item.GetProperty("key").GetString()??"";
+        string field=item.GetProperty("field").GetString()??"";
+        string es=item.GetProperty("es-MX").GetString()??"";
+        string en=item.GetProperty("en-US").GetString()??"";
+        if(!jsonKeys.Add(key)||!jsonFields.Add(field))exactSync=false;
+        var compiled=UiStrings.All[index];
+        if(compiled.Key!=key||ScoutLocalization.Text(compiled,"es-MX")!=es||ScoutLocalization.Text(compiled,"en-US")!=en)exactSync=false;
+    }
+    Check(exactSync,"every entry in translations.json matches UiStrings.cs identically (no manual drift)");
+}
 
 // 8. Identifiers that travel as text keep their historical (Spanish) values, so stored data keeps its meaning.
 Check(HitKinds.File=="Archivo"&&HitKinds.Folder=="Carpeta"&&HitKinds.App=="App"&&HitKinds.Command=="Sistema"&&HitKinds.Web=="Web"&&HitKinds.Semantic=="Semántica"&&HitKinds.Calculator=="Calculadora","hit kinds keep the values stored in favorites and usage history");
@@ -118,12 +146,12 @@ try
 finally{try{Directory.Delete(legacyDirectory,true);}catch(IOException){}}
 
 // 9. English is translated: a key may show the Spanish text in English only when the word is the same in both.
-var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Media.Audio","Media.Span","Menu.General","Mode.Apps","Mode.Web","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout",
+var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Media.Audio","Media.Span","Menu.General","Mode.Apps","Mode.Web","Setup.Color.Coral","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout",
     "Command.win:ethernet.Title","Command.win:proxy.Title","Command.win:update.Title","Command.win:vpn.Title","Command.win:wifi.Title","Command.windows-terminal.Title"};
 var untranslated=Current.Keys().Where(key=>Current.Text(key,"es-MX")==Current.Text(key,"en-US")&&!identicalAllowed.Contains(key)).ToList();
 Check(untranslated.Count==0,"every en-US text differs from es-MX except the allowed identical words: "+string.Join(", ",untranslated));
 Check(identicalAllowed.All(key=>Current.Keys().Contains(key)),"the identical-word allow-list names existing keys");
-var unlabeledGroups=new[]{ResultGroups.Calculator,ResultGroups.Favorites,ResultGroups.Pinned,ResultGroups.AutomaticFavorites,ResultGroups.Frequent,ResultGroups.Applications,ResultGroups.Suggestions,ResultGroups.Commands,ResultGroups.AudioVideo,ResultGroups.TextMatches,ResultGroups.Documents,ResultGroups.ByMeaning,ResultGroups.SemanticPrompt}
+var unlabeledGroups=new[]{ResultGroups.Calculator,ResultGroups.Favorites,ResultGroups.Pinned,ResultGroups.AutomaticFavorites,ResultGroups.Frequent,ResultGroups.Applications,ResultGroups.Suggestions,ResultGroups.Commands,ResultGroups.AudioVideo,ResultGroups.TextMatches,ResultGroups.Documents,ResultGroups.FileNames,ResultGroups.FilePaths,ResultGroups.ContentMatches,ResultGroups.Libraries,ResultGroups.ByMeaning,ResultGroups.SemanticPrompt}
     .Where(group=>ResultGroups.Display(group,"en-US")==group).ToList();
 Check(unlabeledGroups.Count==0,"every result group shown in the list has English text: "+string.Join(", ",unlabeledGroups));
 var unlabeledCategories=CommandCatalog.All.Select(command=>command.Category).Distinct().Where(category=>category!=CommandCategories.Scout&&CommandCategories.Label(category.StartsWith(CommandCategories.WindowsSettingsPrefix,StringComparison.Ordinal)?category[CommandCategories.WindowsSettingsPrefix.Length..]:category) is null).ToList();

@@ -25,7 +25,7 @@ public partial class MainWindow
         uint previousModifiers=settings.HotkeyModifiers,previousKey=settings.HotkeyKey;
         try
         {
-            if(source is null){dialog.SetSaveStatus(false,"La ventana todavía no está preparada para aplicar cambios.");return;}
+            if(source is null){dialog.SetSaveStatus(false,UiText.Get(UiStrings.PreferencesWindowNotReady));return;}
             bool mediaRuntimeChanged=settings.SemanticNativeRuntimePath!=dialog.NativeRuntimePath||settings.SemanticNativeModelPath!=dialog.NativeModelPath;
             bool mediaChanged=System.Text.Json.JsonSerializer.Serialize(settings.Media)!=System.Text.Json.JsonSerializer.Serialize(dialog.Media);
             bool nativeChanged=settings.SemanticBackend!=dialog.Backend||settings.SemanticNativeDevice!=dialog.NativeDevice||mediaRuntimeChanged;
@@ -49,7 +49,7 @@ public partial class MainWindow
                 if(!hotkeys.ChangePrimary(previousModifiers,previousKey,dialog.Modifiers,dialog.VirtualKey))
                 {
                     dialog.RestoreHotkey(previousModifiers,previousKey);
-                    dialog.SetSaveStatus(false,"La combinación está ocupada. Se conserva el atajo anterior.");return;
+                    dialog.SetSaveStatus(false,UiText.Get(UiStrings.PreferencesHotkeyBusy));return;
                 }
                 keyApplied=true;
             }
@@ -71,7 +71,7 @@ public partial class MainWindow
             if(appearanceChanged)ApplyAppearance();
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
-            dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus);
+            dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}
             if(scroller is not null){scroller.Stop();scroller.Enabled=dialog.Smooth;}
@@ -82,15 +82,15 @@ public partial class MainWindow
         }
         catch(Exception ex)
         {
-            if(persisted){dialog.SetApplyError("Los ajustes se guardaron, pero no pudieron aplicarse por completo. Reinicia Scout. "+ex.Message);return;}
+            if(persisted){dialog.SetApplyError(UiText.Get(UiStrings.PreferencesApplyPartial,ex.Message));return;}
             string rollbackError="";
             if(startupApplied)
             {
                 try{ApplyStartup();}
-                catch(Exception rollback){rollbackError=" No se pudo restaurar el inicio de Windows: "+rollback.Message;}
+                catch(Exception rollback){rollbackError=UiText.Get(UiStrings.PreferencesStartupRollbackFailed,rollback.Message);}
             }
             if(keyApplied)hotkeys.RestorePrimary(previousModifiers,previousKey);
-            dialog.SetSaveStatus(false,"No se guardaron los cambios: "+ex.Message+rollbackError);
+            dialog.SetSaveStatus(false,UiText.Get(UiStrings.PreferencesSaveFailedWithDetail,ex.Message,rollbackError));
         }
     }
 }

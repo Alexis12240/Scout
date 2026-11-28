@@ -102,9 +102,9 @@ public partial class MainWindow
         catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             // Conversion only improves compaction; Scout works unchanged without it.
-            storageConversionReport+="interrumpida: "+ex.GetType().Name+"\n";
+            storageConversionReport+=UiText.Get(UiStrings.StartupStorageConversionInterrupted,ex.GetType().Name)+"\n";
         }
         finally{indexPhase=UiStrings.SavedIndexAvailable;UpdateStatus();}
     }
-    string StartupReport()=>$"Arranque: evento Loaded {firstLoadedMs:F0} ms (no mide el primer píxel) · apps disponibles {appsReadyMs:F0} ms · apertura/migración SQLite {indexOpenMs:F0} ms\nÍndice listo: {indexReady}\nError de arranque: {startupError}"+(storageConversionReport.Length==0?"":"\nConversión única de almacenamiento:\n"+storageConversionReport.TrimEnd());
+    string StartupReport()=>UiText.Get(UiStrings.StartupReportSummary,firstLoadedMs,appsReadyMs,indexOpenMs,indexReady,startupError)+(storageConversionReport.Length==0?"":"\n"+UiText.Get(UiStrings.StartupStorageConversionHeader)+"\n"+storageConversionReport.TrimEnd());
 }

@@ -71,8 +71,9 @@ public static class ResultGroups
     {
         Web=>UiStrings.ModeWeb,Favorites=>UiStrings.ModeFavorites,Pinned=>UiStrings.GroupPinned,AutomaticFavorites=>UiStrings.SettingsFavorites,
         Frequent=>UiStrings.GroupAutomaticFavorites,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
-        AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,SemanticPrompt=>UiStrings.PressEnterQueryLocal,
-        Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,BestMatch=>UiStrings.GroupBestMatch,
+        AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,
+        FileNames=>UiStrings.GroupFileNames,FilePaths=>UiStrings.GroupFilePaths,ContentMatches=>UiStrings.GroupContentMatches,Libraries=>UiStrings.GroupLibraries,
+        SemanticPrompt=>UiStrings.PressEnterQueryLocal,Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,BestMatch=>UiStrings.GroupBestMatch,
         _=>null
     };
     /// <summary>Group header text. Groups named after a command category show that category.</summary>

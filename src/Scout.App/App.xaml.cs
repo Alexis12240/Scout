@@ -20,10 +20,10 @@ public partial class App : Application
         {
             try
             {
-                if(dataArgument+1>=e.Args.Length)throw new ArgumentException("Falta la carpeta para --data-directory.");
+                if(dataArgument+1>=e.Args.Length)throw new ArgumentException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppDataDirectoryMissingArg,Scout.Core.ScoutLocalization.SystemLanguage()));
                 Scout.Core.ScoutSettings.ConfigureDataDirectory(e.Args[dataArgument+1]);
             }
-            catch(Exception ex){MessageBox.Show(ex.Message,"Carpeta de datos de Scout");Shutdown(2);return;}
+            catch(Exception ex){MessageBox.Show(ex.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppDataDirectoryTitle,Scout.Core.ScoutLocalization.SystemLanguage()));Shutdown(2);return;}
         }
         // After the profile is chosen, so failure records land in that profile.
         InstallFailureHandlers();
@@ -78,7 +78,7 @@ public partial class App : Application
                 if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,new Action(()=>{window.ActivateExisting();_=StartupReceipt.RecordAsync("activated-existing");}));
             },null,Timeout.Infinite,false);
         }
-        catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);MessageBox.Show(ex.Message, "Scout no pudo iniciar"); Shutdown(1); }
+        catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);MessageBox.Show(ex.Message, Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppStartupFailedTitle,UiText.Configured?UiText.Language:Scout.Core.ScoutLocalization.SystemLanguage())); Shutdown(1); }
     }
     protected override void OnExit(ExitEventArgs e) { exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
 }

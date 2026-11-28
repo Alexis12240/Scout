@@ -53,7 +53,8 @@ internal static class WindowMaterial
                 source.CompositionTarget.BackgroundColor=ThemePalette.SurfaceColor;
             }
         }
-        status=enabled?$"Acrylic aceptado · DWM tipo {actual} · composición NC {nc} · tinte {Math.Clamp(tint,30,85)}% (Windows puede limitar el efecto por accesibilidad o ahorro de energía)":!requested?"Fondo sólido seleccionado":!supported?"Requiere Windows 11 22H2":!transparency?"Transparencia desactivada en Windows":ThemePalette.HighContrast?"Alto contraste activo":window.AllowsTransparency?"Fondo sólido · esta ventana no admite material DWM":$"Fondo sólido · DWM tipo {actual} · composición NC {nc} · 0x{result:X8}";
+        string lang=Scout.Core.ScoutLocalization.CurrentLanguage;
+        status=enabled?Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BackdropAcrylicAccepted,lang,actual,nc,Math.Clamp(tint,30,85)):!requested?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropSolidSelected,lang):!supported?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropRequiresWin11,lang):!transparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparencyDisabled,lang):ThemePalette.HighContrast?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropHighContrast,lang):window.AllowsTransparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparentWindow,lang):Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.BackdropSolidDwm,lang,actual,nc,result);
         return enabled;
     }
     internal static Brush Tint(bool enabled,int tint)
