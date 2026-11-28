@@ -164,6 +164,31 @@ static class LifecycleChecks
             var invalidAsr=await MediaLocalAsr.ExtractAsync(wav,invalidAsrOptions,default);
             check(invalidAsr.Coverage==ExtractionCoverage.Skipped&&invalidAsr.Reason=="media_engine_failed","MediaLocalAsr classifies InvalidDataException from mismatched model cleanly");
         }
+        {
+            // A GPU speech decoder that fails is not retried on the GPU: the window is read
+            // again on CPU and later windows of the session go straight to CPU.
+            string gpuDir=Path.Combine(root,"asr-gpu");Directory.CreateDirectory(gpuDir);
+            string fake=Path.Combine(gpuDir,"whisper.cmd"),model=Path.Combine(gpuDir,"model.bin"),calls=Path.Combine(gpuDir,"calls.txt");
+            File.WriteAllText(fake,string.Join("\r\n",
+                "@echo off","set OUT=",":loop","if \"%~1\"==\"\" goto done",">> \"%~dp0calls.txt\" echo %~1",
+                "if \"%~1\"==\"-dev\" exit /b 3","if \"%~1\"==\"-of\" set OUT=%~2","shift","goto loop",":done",
+                ">\"%OUT%.json\" echo {\"transcription\":[{\"offsets\":{\"from\":0,\"to\":1000},\"text\":\" hola\"}]}","exit /b 0"));
+            File.WriteAllBytes(model,new byte[32]);
+            string Hash(string path)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+            var gpuOptions=new MediaOptions{AsrEnabled=true,AllowExternalProcesses=true,AsrDevice="Vulkan1",
+                Whisper=new(){Path=fake,Sha256=Hash(fake),License="test",Build="test"},
+                WhisperModel=new(){Path=model,Sha256=Hash(model),License="test",Build="test"}};
+            var wave=new byte[64];
+            await using(var session=(await WhisperWindowSession.CreateAsync(gpuOptions,default))!)
+            {
+                var first=await session.TranscribeAsync(wave,10,30,default);
+                int afterFirst=File.ReadAllLines(calls).Count(l=>l.Trim()=="-m");
+                var second=await session.TranscribeAsync(wave,40,30,default);
+                var lines=File.ReadAllLines(calls).Select(l=>l.Trim()).ToArray();
+                check(first.Text=="hola\n"&&first.Evidence[0].StartSeconds==10&&second.Text=="hola\n"&&afterFirst==2&&lines.Count(l=>l=="-m")==3&&lines.Count(l=>l=="-dev")==1,
+                    $"a failed GPU speech decoder reads the window again on CPU and the session stays on CPU ({afterFirst}, {string.Join(' ',lines)})");
+            }
+        }
         await HeartbeatChecks.Run(root,check);
     }
 }

@@ -20,6 +20,10 @@ internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, D
         var media=NativeMediaTools.Load(localModel);
         return media is null?options:Resolve(options,localModel,media.Ffmpeg);
     }
+    /// <summary>The engine's Vulkan device when the verified speech runtime includes the
+    /// Vulkan backend; otherwise "" (CPU).</summary>
+    internal static string Device(MediaOptions options, string? engineDevice) =>
+        engineDevice is { } device && device.StartsWith("Vulkan", StringComparison.Ordinal) && options.WhisperDependencies.ContainsKey("ggml-vulkan.dll") ? device : "";
     internal static MediaOptions Resolve(MediaOptions original, string modelPath, MediaArtifact ffmpeg)
     {
         var options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(original))!;

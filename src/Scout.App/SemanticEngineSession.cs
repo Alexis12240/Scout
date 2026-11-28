@@ -52,6 +52,7 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     internal int? ProcessId=>adapter.ProcessId;
     internal long NativeCommitBudgetBytes=>adapter is NativeSemanticEngineAdapter native?native.CommitBudgetBytes:LlamaEmbeddingBackend.NativeMemoryBudget();
     internal bool MultimodalActive=>adapter is NativeSemanticEngineAdapter native&&native.MultimodalActive;
+    internal string? ActiveDeviceId=>adapter is NativeSemanticEngineAdapter native?native.ActiveDeviceId:null;
     internal long MemoryBytes=>adapter.MemoryBytes;
     internal string PythonPath=>adapter.PythonPath;
     internal string DeviceDescription=>adapter.DeviceDescription;
@@ -183,6 +184,9 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     readonly Func<CancellationToken,Task<LlamaPinnedRuntime>> createRuntime;
     readonly Func<LlamaBackendOptions,IEmbeddingBackend> createBackend;
     LlamaPinnedRuntime? runtime;IReadOnlyList<LlamaDevice>? devices;IEmbeddingBackend? backend;string? deviceId,profile;bool startupReported,forceCpuAfterFailure;
+    /// <summary>The device the engine runs on ("Vulkan1", "none"), chosen by the device policy
+    /// (power source, preference, verified fallbacks); speech follows it.</summary>
+    internal string? ActiveDeviceId{get{lock(lifecycle)return deviceId;}}
     readonly HashSet<string> initializedDevices=new(StringComparer.Ordinal),failedDevices=new(StringComparer.Ordinal);
     readonly object lifecycle=new();bool disposed;bool mediaRequested;
     public Action<string>? Progress{private get;set;}

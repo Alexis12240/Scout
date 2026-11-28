@@ -15,6 +15,7 @@ public sealed class WhisperWindowSession : IAsyncDisposable
 
     readonly MediaOptions options;
     readonly List<FileStream> locks = [];
+    volatile bool gpuFailed;
     WhisperWindowSession(MediaOptions options) => this.options = options;
     public string Profile => ProfileFor(options);
     /// <summary>Transcript identity. v2 suppresses non-speech tokens and, with a VAD model,
@@ -22,9 +23,9 @@ public sealed class WhisperWindowSession : IAsyncDisposable
     public static string ProfileFor(MediaOptions options) => "whisper-window-v2|" + options.Whisper.Sha256 + "|" + options.WhisperModel.Sha256 + "|" + options.AsrLanguage
         + "|sns|vad:" + (options.WhisperVad.IsConfigured ? options.WhisperVad.Sha256 : "none");
     /// <summary>Decoder arguments after the input paths: CPU unless a GPU is named.</summary>
-    public static IEnumerable<string> DecoderArguments(MediaOptions options)
+    public static IEnumerable<string> DecoderArguments(MediaOptions options, bool gpu = true)
     {
-        if (options.AsrDevice.StartsWith("Vulkan", StringComparison.Ordinal) && int.TryParse(options.AsrDevice.AsSpan(6), out int device) && device >= 0)
+        if (gpu && options.AsrDevice.StartsWith("Vulkan", StringComparison.Ordinal) && int.TryParse(options.AsrDevice.AsSpan(6), out int device) && device >= 0)
         { yield return "-dev"; yield return device.ToString(System.Globalization.CultureInfo.InvariantCulture); }
         else yield return "-ng";
         yield return "-sns";
@@ -80,44 +81,53 @@ public sealed class WhisperWindowSession : IAsyncDisposable
         {
             string input = Path.Combine(directory, "audio.wav"), prefix = Path.Combine(directory, "transcript");
             await File.WriteAllBytesAsync(input, wave, deadline.Token).ConfigureAwait(false);
-            var info = new ProcessStartInfo(options.Whisper.Path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(options.Whisper.Path)!, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string arg in new[] { "-m", options.WhisperModel.Path, "-f", input, "-l", options.AsrLanguage, "-t", ResourceGovernor.Process.Policy.BatchSize == 1 ? "2" : "4", "-oj", "-of", prefix, "-nth", "0.6" }.Concat(DecoderArguments(options))) info.ArgumentList.Add(arg);
-            Process? process = null;
-            ProcessResourceJob? job = null;
-            Task? stdout = null;
-            Task? stderr = null;
-            try
+            // A GPU decoder that fails (driver reset, missing device) is not retried on
+            // the GPU for this session: the window is read again on CPU.
+            for (bool gpu = !gpuFailed && DecoderArguments(options).First() == "-dev"; ; gpu = false)
             {
-                process = Process.Start(info) ?? throw new IOException("No se pudo iniciar whisper.cpp.");
-                stdout = Drain(process.StandardOutput);
-                stderr = Drain(process.StandardError);
-                job = new ProcessResourceJob(2L * 1024 * 1024 * 1024, ResourceGovernor.Process.Policy.BatchSize == 1 ? 20 : 50);
-                job.Assign(process);
-                await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false); await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-                if (process.ExitCode != 0) throw new IOException("Falló la transcripción local.");
-                string json = prefix + ".json"; if (!File.Exists(json) || new FileInfo(json).Length > 8_000_000) throw new InvalidDataException("Salida ASR inválida.");
-                var text = MediaTranscript.ParseWhisperJson(await File.ReadAllTextAsync(json, deadline.Token).ConfigureAwait(false), duration);
-                return text with { Evidence = text.Evidence.Select(e => e with { StartSeconds = e.StartSeconds + start, EndSeconds = e.EndSeconds + start }).ToArray() };
-            }
-            finally
-            {
-                if (process is not null)
+                try
                 {
-                    if (!process.HasExited)
+                    var info = new ProcessStartInfo(options.Whisper.Path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(options.Whisper.Path)!, RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (string arg in new[] { "-m", options.WhisperModel.Path, "-f", input, "-l", options.AsrLanguage, "-t", ResourceGovernor.Process.Policy.BatchSize == 1 ? "2" : "4", "-oj", "-of", prefix, "-nth", "0.6" }.Concat(DecoderArguments(options, gpu))) info.ArgumentList.Add(arg);
+                    Process? process = null;
+                    ProcessResourceJob? job = null;
+                    Task? stdout = null;
+                    Task? stderr = null;
+                    try
                     {
-                        try { process.Kill(true); }
-                        catch (InvalidOperationException) { }
+                        process = Process.Start(info) ?? throw new IOException("No se pudo iniciar whisper.cpp.");
+                        stdout = Drain(process.StandardOutput);
+                        stderr = Drain(process.StandardError);
+                        job = new ProcessResourceJob(2L * 1024 * 1024 * 1024, ResourceGovernor.Process.Policy.BatchSize == 1 ? 20 : 50);
+                        job.Assign(process);
+                        await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false); await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                        if (process.ExitCode != 0) throw new IOException("Falló la transcripción local.");
+                        string json = prefix + ".json"; if (!File.Exists(json) || new FileInfo(json).Length > 8_000_000) throw new InvalidDataException("Salida ASR inválida.");
+                        var text = MediaTranscript.ParseWhisperJson(await File.ReadAllTextAsync(json, deadline.Token).ConfigureAwait(false), duration);
+                        return text with { Evidence = text.Evidence.Select(e => e with { StartSeconds = e.StartSeconds + start, EndSeconds = e.EndSeconds + start }).ToArray() };
                     }
-                    // Wait for OS handle teardown before deleting the temp directory in %TEMP%.
-                    try { await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
-                    catch (InvalidOperationException) { }
-                    if (stdout is not null && stderr is not null)
+                    finally
                     {
-                        await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                        if (process is not null)
+                        {
+                            if (!process.HasExited)
+                            {
+                                try { process.Kill(true); }
+                                catch (InvalidOperationException) { }
+                            }
+                            // Wait for OS handle teardown before deleting the temp directory in %TEMP%.
+                            try { await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
+                            catch (InvalidOperationException) { }
+                            if (stdout is not null && stderr is not null)
+                            {
+                                await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                            }
+                            process.Dispose();
+                        }
+                        job?.Dispose();
                     }
-                    process.Dispose();
                 }
-                job?.Dispose();
+                catch (IOException) when (gpu && !deadline.IsCancellationRequested) { gpuFailed = true; }
             }
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
