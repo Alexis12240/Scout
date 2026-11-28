@@ -185,13 +185,14 @@ public partial class MainWindow
         mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;mediaProcessing=false;semanticPassFailed=false;
         semanticBusy=true;semanticPaused=false;semanticTotal=0;semanticCancellation=new();var token=semanticCancellation.Token;
         semanticDone=fragmentDone=fragmentTotal=semanticErrors=measuredBatches=semanticAlreadySaved=fragmentRestored=semanticDeferred=0;secondsPerFragment=0;fragmentEncoded=fragmentReused=fragmentGlobalReused=fragmentBatchReused=semanticProgressiveWaiting=semanticLastMicrobatch=0;semanticReadMs=semanticLoadMs=semanticEncodeMs=semanticSaveMs=0;semanticError="";semanticElapsed.Restart();semanticStatus=UiText.Get(UiStrings.PreparingFilePlan);UpdateStatus();
-        Microsoft.Win32.PowerModeChangedEventHandler powerChanged=(_,args)=>
+        // Suspend-resume registration also reports Modern Standby, which never reached
+        // SystemEvents.PowerModeChanged: that time was counted as unobserved.
+        void PowerChanged(bool suspended)
         {
-            if(args.Mode==Microsoft.Win32.PowerModes.Suspend)semanticSuspended=true;
-            else if(args.Mode==Microsoft.Win32.PowerModes.Resume)semanticSuspended=false;
+            semanticSuspended=suspended;
             try{SemanticUi(UpdateSemanticResourceMode);}catch(Exception ex){semanticResourceReport="No se pudo persistir transición de energía: "+ex.Message;}
-        };
-        bool powerSubscribed=false;
+        }
+        SuspendResumeNotification? power=null;
         try
         {
             int pauseRevision=semanticPauseRevision;
@@ -200,7 +201,7 @@ public partial class MainWindow
             bool savedPause=await Task.Run(()=>semanticJobs.Paused,token);
             if(pauseRevision==semanticPauseRevision)semanticPaused=savedPause;
             else await PersistSemanticPause(semanticJobs,semanticPaused);
-            Microsoft.Win32.SystemEvents.PowerModeChanged+=powerChanged;powerSubscribed=true;
+            power=SuspendResumeNotification.Register(PowerChanged);
             await WaitForIndexTurn(token);
             var initialSession=await ReadyWorker(token);var metadata=await initialSession.Info(token);await CheckResourceBudget(token);var profile=metadata.Profile;var vectorStore=await SessionVectorsAsync(initialSession);
             var embeddingCache=await Task.Run(()=>new SemanticEmbeddingCache(initialSession.StorePath!),token);
@@ -328,7 +329,7 @@ public partial class MainWindow
         catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;FailureLog.Record(ex,"semantic-pass");semanticStatus=UiText.Get(UiStrings.SemanticErrorSeeDiagnostics);Notify(ex.Message);}
         finally
         {
-            if(powerSubscribed)Microsoft.Win32.SystemEvents.PowerModeChanged-=powerChanged;
+            power?.Dispose();
             semanticSuspended=false;
             var closedJobs=semanticJobs;semanticJobs=null;
             try

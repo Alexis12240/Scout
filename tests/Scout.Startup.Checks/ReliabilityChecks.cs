@@ -24,6 +24,7 @@ internal static partial class Program
             CheckFailureLogBounded(root);
             CheckFailureLogTolerant(root);
             CheckRecentFailures(root);
+            CheckSuspendResume();
             CheckObservedTask();
             CheckDispatcherPolicy();
             CheckHandlersAfterWorkers();
@@ -42,6 +43,18 @@ internal static partial class Program
     // Handled failures (a failed indexing pass, an engine verification) are recorded too,
     // and "Copiar diagnóstico" lists the latest ones: until now a stopped pass left no
     // trace of its cause anywhere.
+    // Modern Standby freezes desktop processes without WM_POWERBROADCAST; only a
+    // suspend-resume registration is told, so standby stops counting as unobserved.
+    static void CheckSuspendResume()
+    {
+        Check(Scout.SuspendResumeNotification.Transition(4) == true && Scout.SuspendResumeNotification.Transition(7) == false
+            && Scout.SuspendResumeNotification.Transition(18) == false && Scout.SuspendResumeNotification.Transition(10) is null,
+            "suspend, attended and automatic resume map to the session's suspended state; other power events do not");
+        var registration = Scout.SuspendResumeNotification.Register(_ => { });
+        Check(registration is not null, "the process registers for suspend and resume, including Modern Standby");
+        registration!.Dispose(); registration.Dispose(); // a second unregistration must not free twice
+    }
+
     static void CheckRecentFailures(string root)
     {
         string directory = Path.Combine(root, "recent");
