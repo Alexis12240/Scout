@@ -99,6 +99,17 @@ static class SchemaChecks
         check(fixture.Scalar("SELECT (SELECT count(*) FROM catalog_metadata_generation)+(SELECT count(*) FROM catalog_schema)+(SELECT count(*) FROM catalog_move_generation)") == 3,
             "Schema: a fresh database seeds the singleton rows");
         ReopenWritesNothing(fixture, check, "fresh database");
+        // Deleting an orphan content row re-checks that nothing references it; without
+        // an index on content_id that probe read the whole link table once per row.
+        using (var db = new SqliteConnection("Data Source=" + fixture.Database))
+        {
+            db.Open(); using var plan = db.CreateCommand();
+            plan.CommandText = "EXPLAIN QUERY PLAN SELECT 1 FROM catalog_revision_content rc WHERE rc.content_id = 'x'";
+            using var rows = plan.ExecuteReader(); string detail = "";
+            while (rows.Read()) detail += rows.GetString(3) + ";";
+            check(detail.Contains("USING COVERING INDEX catalog_revision_content_by_content", StringComparison.Ordinal),
+                "Schema: references to a content row are found through an index (" + detail + ")");
+        }
         var readOnly = new IndexStore(fixture.Database, readOnly: true);
         check(readOnly.Count() == 0, "Schema: a migrated database opens read-only");
     }

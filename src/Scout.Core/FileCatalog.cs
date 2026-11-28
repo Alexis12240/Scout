@@ -63,6 +63,7 @@ internal static class FileCatalog
             END;
             CREATE TABLE IF NOT EXISTS catalog_content(id TEXT PRIMARY KEY, security_scope TEXT NOT NULL, algorithm TEXT NOT NULL, full_hash TEXT NOT NULL, bytes INTEGER NOT NULL, UNIQUE(security_scope,algorithm,full_hash,bytes));
             CREATE TABLE IF NOT EXISTS catalog_revision_content(revision_id TEXT NOT NULL REFERENCES catalog_revision(id), content_id TEXT NOT NULL REFERENCES catalog_content(id), PRIMARY KEY(revision_id,content_id));
+            CREATE INDEX IF NOT EXISTS catalog_revision_content_by_content ON catalog_revision_content(content_id);
             CREATE TABLE IF NOT EXISTS catalog_extraction(path TEXT PRIMARY KEY COLLATE NOCASE, stamp INTEGER NOT NULL, bytes INTEGER NOT NULL, body_version INTEGER NOT NULL,
                 profile TEXT NOT NULL, coverage TEXT NOT NULL, reason TEXT NOT NULL, units_json TEXT NOT NULL);
             """;
