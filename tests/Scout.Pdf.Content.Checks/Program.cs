@@ -52,6 +52,7 @@ try
     var evidence=PdfEvidence.Locate(file,"un error visible","un error",CancellationToken.None);
     if(evidence.Page!=1||evidence.Boxes.Count==0)throw new Exception("Existing glyph-based evidence cannot locate reconstructed phrase.");
     Console.WriteLine("PASS existing PDF evidence still maps spaced content to actual page/glyph boxes.");
+    PdfHighlightChecks.Run(root,(ok,name)=>{if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);});
     var pageOnly=PdfEvidence.Locate(file,"","edge",CancellationToken.None,2);
     if(pageOnly.Page!=2||pageOnly.Boxes.Count!=0)throw new Exception("Unlocated semantic evidence lost its known page or invented highlights.");
     Console.WriteLine("PASS semantic-only page match preserves its page and has no invented glyph boxes.");
