@@ -164,4 +164,107 @@ public sealed partial class SemanticJobStore
             return retired;
         }
     }
+
+    /// <summary>Boundedly retires pending, retry_wait, or expired running jobs that belong to
+    /// historical profiles outside <paramref name="activeProfiles"/>. Never touches committed
+    /// jobs, live running leases, or any vector database.</summary>
+    public int RetireInactiveProfilePending(IReadOnlyList<string> activeProfiles, int batchLimit = 2000, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(activeProfiles);
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchLimit, 1);
+        token.ThrowIfCancellationRequested();
+        var exact = activeProfiles
+            .Where(static p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (exact.Length == 0)
+        {
+            return 0;
+        }
+
+        string placeholders = string.Join(", ", Enumerable.Range(0, exact.Length).Select(static i => $"$p{i}"));
+        long nowMs = Now;
+        List<string> keys;
+        using var db = Open();
+        using (var find = db.CreateCommand())
+        {
+            find.CommandText = $"""
+                SELECT key
+                FROM semantic_job
+                WHERE profile NOT IN ({placeholders})
+                  AND (state IN ('pending', 'retry_wait') OR (state = 'running' AND until_ms <= $n))
+                LIMIT $limit
+                """;
+            find.Parameters.AddWithValue("$n", nowMs);
+            find.Parameters.AddWithValue("$limit", batchLimit);
+            for (int i = 0; i < exact.Length; i++)
+            {
+                find.Parameters.AddWithValue($"$p{i}", exact[i]);
+            }
+            using var reg = token.Register(find.Cancel);
+            using var rows = find.ExecuteReader();
+            keys = new List<string>();
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                keys.Add(rows.GetString(0));
+            }
+        }
+        if (keys.Count == 0)
+        {
+            return 0;
+        }
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            long applyMs = Now;
+            using var tx = db.BeginTransaction(deferred: false);
+            using var retireJob = db.CreateCommand();
+            retireJob.Transaction = tx;
+            retireJob.CommandText = $"""
+                UPDATE semantic_job
+                SET state = 'superseded',
+                    error = 'superseded_profile',
+                    owner = NULL,
+                    token = NULL,
+                    until_ms = 0,
+                    retry_ms = 0,
+                    updated_ms = $n
+                WHERE key = $k
+                  AND profile NOT IN ({placeholders})
+                  AND (state IN ('pending', 'retry_wait') OR (state = 'running' AND until_ms <= $n))
+                """;
+            var keyParam = retireJob.Parameters.Add("$k", SqliteType.Text);
+            retireJob.Parameters.AddWithValue("$n", applyMs);
+            for (int i = 0; i < exact.Length; i++)
+            {
+                retireJob.Parameters.AddWithValue($"$p{i}", exact[i]);
+            }
+
+            using var retireStage = db.CreateCommand();
+            retireStage.Transaction = tx;
+            retireStage.CommandText = """
+                UPDATE semantic_work_stage
+                SET state = 'superseded', error = 'superseded_profile', updated_ms = $n
+                WHERE job_key = $k AND state NOT IN ('completed', 'skipped')
+                """;
+            var stageKeyParam = retireStage.Parameters.Add("$k", SqliteType.Text);
+            retireStage.Parameters.AddWithValue("$n", applyMs);
+
+            int retired = 0;
+            foreach (string key in keys)
+            {
+                token.ThrowIfCancellationRequested();
+                keyParam.Value = key;
+                if (retireJob.ExecuteNonQuery() == 1)
+                {
+                    retired++;
+                    stageKeyParam.Value = key;
+                    retireStage.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+            return retired;
+        }
+    }
 }

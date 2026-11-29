@@ -389,6 +389,44 @@ try
         now += TimeSpan.FromSeconds(15);
         Check(retireJobs.RetireSupersededPending() == 1 && retireJobs.Claim(liveDocOld) is null && retireJobs.Claim(liveDocNew) is not null,
             "RetireSupersededPending retires an expired running older revision once a newer revision exists");
+
+        // Exact-profile ActivitySummary & RetireInactiveProfilePending exclude retired profiles sharing a common prefix.
+        {
+            var exactNow = new DateTimeOffset(2026, 4, 20, 12, 0, 0, TimeSpan.Zero);
+            using var exactJobs = new SemanticJobStore(Path.Combine(folder, "exact-profiles.sqlite"), () => exactNow, TimeSpan.FromSeconds(10));
+            string activeText = "model-v2|ipc-b11671-v2|chunk=1600-256|title=document-name";
+            string activeMedia = "model-v2|media-v1";
+            string legacySamePrefix1 = "model-v2";
+            string legacySamePrefix2 = "model-v2|ipc-b11671-v1";
+            string activeTextKey = exactJobs.Enqueue(baseDoc with { Path = "C:/retire/exact-active.txt", Stamp = 1 }, activeText);
+            string activeMediaKey = exactJobs.Enqueue(baseDoc with { Path = "C:/retire/exact-media.png", Stamp = 1 }, activeMedia);
+            string legacyKey1 = exactJobs.Enqueue(baseDoc with { Path = "C:/retire/legacy-1.txt", Stamp = 1 }, legacySamePrefix1);
+            string legacyKey2 = exactJobs.Enqueue(baseDoc with { Path = "C:/retire/legacy-2.txt", Stamp = 1 }, legacySamePrefix2);
+            string legacyCommittedKey = exactJobs.Enqueue(baseDoc with { Path = "C:/retire/legacy-done.txt", Stamp = 1 }, legacySamePrefix1);
+            exactJobs.Checkpoint(exactJobs.Claim(legacyCommittedKey)!, 1, () => true, () => { }, commit: true);
+            string legacyRunningKey = exactJobs.Enqueue(baseDoc with { Path = "C:/retire/legacy-running.txt", Stamp = 1 }, legacySamePrefix2);
+            var legacyLiveLease = exactJobs.Claim(legacyRunningKey)!;
+
+            var exactBefore = exactJobs.ActivitySummary(DateTimeOffset.FromUnixTimeMilliseconds(0), new[] { activeText, activeMedia });
+            var prefixBefore = exactJobs.ActivitySummary(DateTimeOffset.FromUnixTimeMilliseconds(0), "model-v2");
+            Check(exactBefore == (2, 0) && prefixBefore == (5, 1),
+                $"ActivitySummary(exact activeProfiles) counts only active text+media ({exactBefore}) and ignores retired same-prefix profiles ({prefixBefore})");
+
+            int retiredInactive = exactJobs.RetireInactiveProfilePending(new[] { activeText, activeMedia }, batchLimit: 50);
+            Check(retiredInactive == 2
+                && exactJobs.Claim(legacyKey1) is null
+                && exactJobs.Claim(legacyKey2) is null
+                && exactJobs.Claim(activeTextKey) is not null
+                && exactJobs.Claim(activeMediaKey) is not null,
+                "RetireInactiveProfilePending retires stale pending rows of retired profiles while preserving active profiles");
+            Check(exactJobs.RetireInactiveProfilePending(new[] { activeText, activeMedia }, batchLimit: 50) == 0,
+                "RetireInactiveProfilePending preserves live running leases and committed historical jobs");
+            exactNow += TimeSpan.FromSeconds(15);
+            Check(exactJobs.RetireInactiveProfilePending(new[] { activeText, activeMedia }, batchLimit: 50) == 1
+                && exactJobs.Claim(legacyRunningKey) is null
+                && exactJobs.RetireInactiveProfilePending(new[] { activeText, activeMedia }, batchLimit: 50) == 0,
+                "RetireInactiveProfilePending retires an expired running job on an inactive profile and becomes idempotent");
+        }
     }
 
     await DiagnosticEventLogChecks.Run(Check);
@@ -453,6 +491,86 @@ try
             Check(pair[0].Length == 1 && pair[1].Length == 1
                 && batches.Length == 2 && batches[0].Length == 1 && batches[1].Length == 1,
                 "EmbeddingCoalescer dispatches an oversized single request alone without deadlocking or merging");
+        }
+
+        // Regression: two concurrent identical documents in SemanticBatchEncoder + EmbeddingCoalescer must NOT deadlock.
+        // Tested with flushDelay = InfiniteTimeSpan to prove PauseProducer breaks the cycle immediately (0 ms).
+        {
+            string dedupCachePath = Path.Combine(folder, "dedup-cache.sqlite");
+            var dedupCache = new SemanticEmbeddingCache(dedupCachePath);
+            int encodeCalls = 0;
+            await using var noTimerCoalescer = new EmbeddingCoalescer(
+                async (texts, _) =>
+                {
+                    Interlocked.Increment(ref encodeCalls);
+                    await Task.Yield();
+                    return texts.Select((_, idx) => Enumerable.Repeat((float)(idx + 1), 4).ToArray()).ToArray();
+                },
+                maxBatchInputs: 16,
+                channelCapacity: 16,
+                flushDelay: Timeout.InfiniteTimeSpan);
+
+            string[] sharedChunks = ["dup-chunk-1", "dup-chunk-2", "dup-chunk-3", "dup-chunk-4"];
+            using (noTimerCoalescer.EnterProducer())
+            using (noTimerCoalescer.EnterProducer())
+            {
+                var doc1 = SemanticBatchEncoder.EncodeAsync(
+                    dedupCache, "dedup-profile", 4, sharedChunks,
+                    (missing, ct) => noTimerCoalescer.SubmitAsync(missing, ct),
+                    CancellationToken.None,
+                    noTimerCoalescer.PauseProducer);
+                var doc2 = SemanticBatchEncoder.EncodeAsync(
+                    dedupCache, "dedup-profile", 4, sharedChunks,
+                    (missing, ct) => noTimerCoalescer.SubmitAsync(missing, ct),
+                    CancellationToken.None,
+                    noTimerCoalescer.PauseProducer);
+                var both = await Task.WhenAll(doc1, doc2).WaitAsync(TimeSpan.FromSeconds(5));
+                Check(encodeCalls == 1
+                    && both[0].Vectors.Length == 4
+                    && both[1].Vectors.Length == 4
+                    && (both[0].DuplicateHits == 4 || both[1].DuplicateHits == 4),
+                    "SemanticBatchEncoder + EmbeddingCoalescer.PauseProducer completes concurrent identical documents without deadlock");
+            }
+
+            // Partial overlap: docA owns [a,b,c], docB owns [d] and joins [b,c].
+            using (noTimerCoalescer.EnterProducer())
+            using (noTimerCoalescer.EnterProducer())
+            {
+                var docA = SemanticBatchEncoder.EncodeAsync(
+                    dedupCache, "dedup-profile-2", 4, ["ov-a", "ov-b", "ov-c"],
+                    (missing, ct) => noTimerCoalescer.SubmitAsync(missing, ct),
+                    CancellationToken.None,
+                    noTimerCoalescer.PauseProducer);
+                var docB = SemanticBatchEncoder.EncodeAsync(
+                    dedupCache, "dedup-profile-2", 4, ["ov-b", "ov-c", "ov-d"],
+                    (missing, ct) => noTimerCoalescer.SubmitAsync(missing, ct),
+                    CancellationToken.None,
+                    noTimerCoalescer.PauseProducer);
+                var overlap = await Task.WhenAll(docA, docB).WaitAsync(TimeSpan.FromSeconds(5));
+                Check(overlap[0].Vectors.Length == 3 && overlap[1].Vectors.Length == 3,
+                    "SemanticBatchEncoder + EmbeddingCoalescer handles partially overlapping concurrent batches cleanly");
+            }
+        }
+
+        // Bounded flushDelay safety net: a queued partial batch flushes even when another active producer is busy elsewhere.
+        {
+            await using var timedCoalescer = new EmbeddingCoalescer(
+                async (texts, _) =>
+                {
+                    await Task.Yield();
+                    return texts.Select(_ => new float[4]).ToArray();
+                },
+                maxBatchInputs: 16,
+                channelCapacity: 16,
+                flushDelay: TimeSpan.FromMilliseconds(20));
+
+            using var busyProducer = timedCoalescer.EnterProducer();
+            using var queuedProducer = timedCoalescer.EnterProducer();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var flushed = await timedCoalescer.SubmitAsync(["solo-delayed-1", "solo-delayed-2"]).WaitAsync(TimeSpan.FromSeconds(3));
+            sw.Stop();
+            Check(flushed.Length == 2 && timedCoalescer.BatchesDispatched == 1,
+                $"EmbeddingCoalescer bounded flushDelay flushed partial batch despite idle peer producer in {sw.ElapsedMilliseconds} ms");
         }
     }
 

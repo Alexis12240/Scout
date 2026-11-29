@@ -31,7 +31,7 @@ public static class SemanticBatchEncoder
     // The existing checkpoint writer still owns persistence. This registry
     // coordinates active requests only; it is neither a cache nor a durable lease.
     public static async Task<SemanticBatchEncoding> EncodeAsync(SemanticEmbeddingCache cache,string profile,int dimension,string[] inputs,
-        Func<string[],CancellationToken,Task<float[][]>> encode,CancellationToken token)
+        Func<string[],CancellationToken,Task<float[][]>> encode,CancellationToken token,Func<IDisposable>? enterExternalWait=null)
     {
         if(inputs is null || inputs.Length is <1 or >MaximumBatchSize)throw new ArgumentException($"El lote debe contener entre uno y {MaximumBatchSize} textos.");
         var snapshot=inputs.ToArray();
@@ -39,6 +39,7 @@ public static class SemanticBatchEncoder
         var output=new float[snapshot.Length][];
         var missing=new Dictionary<string,Flight>(StringComparer.Ordinal);
         var owned=new List<(Key Key,Flight Flight)>();
+        var foreign=new List<Flight>();
         token.ThrowIfCancellationRequested();
         var batch=new Batch();int duplicates=0;
         bool started=false;
@@ -54,7 +55,7 @@ public static class SemanticBatchEncoder
                     var key=new Key(cache.ScopeIdentity,profile,dimension,snapshot[i]);
                     if(!Flights.TryGetValue(key,out var flight))
                     {flight=new(batch);Flights.Add(key,flight);owned.Add((key,flight));}
-                    else duplicates++;
+                    else {duplicates++;foreign.Add(flight);}
                     flight.Batch.Consumers++;missing.Add(snapshot[i],flight);
                 }
             }
@@ -69,7 +70,21 @@ public static class SemanticBatchEncoder
                 batch.Cancellation.Dispose();
                 batch.Completed.TrySetResult();
             }
-            await Task.WhenAll(missing.Values.Select(f=>f.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
+            if(owned.Count==0&&foreign.Count>0)
+            {
+                using var externalWait=enterExternalWait?.Invoke();
+                await Task.WhenAll(foreign.Select(f=>f.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
+            }
+            else if(owned.Count>0&&foreign.Count>0)
+            {
+                await Task.WhenAll(owned.Select(o=>o.Flight.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
+                using var externalWait=enterExternalWait?.Invoke();
+                await Task.WhenAll(foreign.Select(f=>f.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
+            }
+            else if(missing.Count>0)
+            {
+                await Task.WhenAll(missing.Values.Select(f=>f.Completion.Task)).WaitAsync(token).ConfigureAwait(false);
+            }
             token.ThrowIfCancellationRequested();
             for(int i=0;i<snapshot.Length;i++)if(output[i] is null)output[i]=(float[])missing[snapshot[i]].Completion.Task.Result.Clone();
             return new(output,cached.Count,duplicates,owned.Count);

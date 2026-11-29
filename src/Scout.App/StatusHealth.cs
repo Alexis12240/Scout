@@ -23,8 +23,12 @@ public partial class MainWindow
         bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
         var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, gpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, gpu, Available)));
         var since = DateTimeOffset.UtcNow.AddHours(-1);
-        string? activeProfilePrefix = semanticVerifiedProfile is { } verified && semanticStoreKey == CurrentEngineOptions.Key
-            ? CompatibleMediaTextProfile(verified)
+        string? verifiedTextProfile = semanticVerifiedProfile is { } verified && semanticStoreKey == CurrentEngineOptions.Key
+            ? verified
+            : null;
+        var engineOptions = CurrentEngineOptions;
+        var mediaOptionsSnapshot = verifiedTextProfile is not null && engineOptions.Native && settings.Media.NativeMultimodalEnabled
+            ? System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))
             : null;
         bool sweepSuperseded = false;
         if (semanticJobs is not null && DateTime.UtcNow - lastSupersededSweepUtc >= TimeSpan.FromMinutes(3))
@@ -38,7 +42,17 @@ public partial class MainWindow
                 try
                 {
                     if (sweepSuperseded) jobs.RetireSupersededPending(1000);
-                    return jobs.ActivitySummary(since, activeProfilePrefix);
+                    if (verifiedTextProfile is null)
+                    {
+                        return (Pending: 0, Done: 0);
+                    }
+                    var activeProfiles = new System.Collections.Generic.List<string>(2) { verifiedTextProfile };
+                    if (mediaOptionsSnapshot is not null && FindMediaTools(engineOptions) is { } tools)
+                    {
+                        activeProfiles.Add(NativeMediaProfile(verifiedTextProfile, mediaOptionsSnapshot, tools));
+                    }
+                    if (sweepSuperseded) jobs.RetireInactiveProfilePending(activeProfiles, 2000);
+                    return jobs.ActivitySummary(since, activeProfiles);
                 }
                 catch (ObjectDisposedException)
                 {

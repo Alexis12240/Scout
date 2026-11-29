@@ -300,7 +300,7 @@ public partial class MainWindow
                             var values=await session.Embed(missing,"document",cancellation).ConfigureAwait(false);
                             if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                             return values;
-                        },ct).ConfigureAwait(false);
+                        },ct,coalescer is null?null:coalescer.PauseProducer).ConfigureAwait(false);
                         return new(batch,batch.EncodedInputs>0?session.LastLoadMilliseconds:0,batch.EncodedInputs>0?session.LastEncodeMilliseconds:0,session.LastBatchSize,session.LastWasCalibration);
                     },
                     Progress=p=>SemanticUi(()=>

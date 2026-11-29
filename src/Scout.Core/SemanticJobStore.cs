@@ -228,6 +228,57 @@ public sealed partial class SemanticJobStore : IDisposable
         r.Read();
         return (r.GetInt32(0), r.GetInt32(1));
     }
+
+    /// <summary>Deduplicated work still to do and units finished since <paramref name="since"/>,
+    /// scoped strictly to the exact active profiles (e.g. active text and media profiles) so
+    /// retired historical profiles sharing a common prefix never inflate live counts or ETA.</summary>
+    public (int Pending, int Done) ActivitySummary(DateTimeOffset since, IReadOnlyList<string> activeProfiles)
+    {
+        ArgumentNullException.ThrowIfNull(activeProfiles);
+        var exact = activeProfiles
+            .Where(static p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (exact.Length == 0)
+        {
+            return ActivitySummary(since, activeProfilePrefix: null);
+        }
+
+        string placeholders = string.Join(", ", Enumerable.Range(0, exact.Length).Select(static i => $"$p{i}"));
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = $"""
+            SELECT
+                (SELECT count(*)
+                 FROM semantic_job j
+                 WHERE j.profile IN ({placeholders})
+                   AND j.state IN ('pending', 'retry_wait', 'running')
+                   AND NOT EXISTS (
+                     SELECT 1 FROM semantic_job newer
+                     WHERE newer.path COLLATE NOCASE = j.path COLLATE NOCASE
+                       AND newer.profile = j.profile
+                       AND newer.key <> j.key
+                       AND newer.state IN ('pending', 'retry_wait', 'running', 'committed', 'empty')
+                       AND (
+                           newer.created_ms > j.created_ms
+                           OR (newer.created_ms = j.created_ms AND newer.rowid > j.rowid)
+                       )
+                   )),
+                (SELECT count(*)
+                 FROM semantic_job j
+                 WHERE j.profile IN ({placeholders})
+                   AND j.state = 'committed'
+                   AND j.updated_ms >= $since)
+            """;
+        c.Parameters.AddWithValue("$since", since.ToUnixTimeMilliseconds());
+        for (int i = 0; i < exact.Length; i++)
+        {
+            c.Parameters.AddWithValue($"$p{i}", exact[i]);
+        }
+        using var r = c.ExecuteReader();
+        r.Read();
+        return (r.GetInt32(0), r.GetInt32(1));
+    }
     public string PendingIssues(IEnumerable<IndexedDocument>? current=null)
     {
         var revisions=current?.GroupBy(d=>d.Path,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Select(Revision).ToHashSet(),StringComparer.OrdinalIgnoreCase);

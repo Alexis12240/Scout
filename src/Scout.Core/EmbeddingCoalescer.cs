@@ -15,17 +15,20 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
     public const int MaxSupportedBatchInputs = SemanticBatchEncoder.MaximumBatchSize;
     public const int DefaultChannelCapacity = 64;
     public const long DefaultMaxBatchBytes = SemanticResourceBudget.DefaultBatchBytes;
+    public static readonly TimeSpan DefaultFlushDelay = TimeSpan.FromSeconds(2);
 
     enum RequestState { Queued, Dispatched, Completed }
 
     sealed class PendingRequest(
         string[] texts,
         long textBytes,
+        long enqueuedTimestamp,
         TaskCompletionSource<float[][]> completion,
         CancellationToken token)
     {
         internal readonly string[] Texts = texts;
         internal readonly long TextBytes = textBytes;
+        internal readonly long EnqueuedTimestamp = enqueuedTimestamp;
         internal readonly TaskCompletionSource<float[][]> Completion = completion;
         internal readonly CancellationToken Token = token;
         internal LinkedListNode<PendingRequest>? QueueNode;
@@ -39,6 +42,12 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
         public void Dispose() => Interlocked.Exchange(ref owner, null)?.ExitProducer();
     }
 
+    sealed class PausedProducerScope(EmbeddingCoalescer owner) : IDisposable
+    {
+        EmbeddingCoalescer? owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref owner, null)?.ResumeProducer();
+    }
+
     sealed class FillingScope(EmbeddingCoalescer owner) : IDisposable
     {
         EmbeddingCoalescer? owner = owner;
@@ -47,6 +56,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
 
     readonly Func<string[], CancellationToken, Task<float[][]>> encode;
     readonly int channelCapacity;
+    readonly TimeSpan flushDelay;
     readonly object gate = new();
     readonly LinkedList<PendingRequest> queue = [];
     readonly SemaphoreSlim capacityGate;
@@ -61,6 +71,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
     readonly Task consumerLoop;
 
     int activeProducers;
+    int pausedProducers;
     int waitingProducers;
     int fillingCount;
     bool disposing;
@@ -71,7 +82,8 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
         Func<string[], CancellationToken, Task<float[][]>> encode,
         int maxBatchInputs = DefaultMaxBatchInputs,
         int channelCapacity = DefaultChannelCapacity,
-        long maxBatchBytes = DefaultMaxBatchBytes)
+        long maxBatchBytes = DefaultMaxBatchBytes,
+        TimeSpan? flushDelay = null)
     {
         ArgumentNullException.ThrowIfNull(encode);
         if (maxBatchInputs is < 1 or > MaxSupportedBatchInputs)
@@ -82,18 +94,26 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(channelCapacity, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBatchBytes, 1L);
+        var resolvedFlushDelay = flushDelay ?? DefaultFlushDelay;
+        if (resolvedFlushDelay != Timeout.InfiniteTimeSpan && resolvedFlushDelay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(flushDelay), "flushDelay debe ser no negativo o Timeout.InfiniteTimeSpan.");
+        }
 
         this.encode = encode;
         MaxBatchInputs = maxBatchInputs;
         MaxBatchBytes = maxBatchBytes;
         this.channelCapacity = channelCapacity;
+        this.flushDelay = resolvedFlushDelay;
         capacityGate = new SemaphoreSlim(channelCapacity, channelCapacity);
         consumerLoop = Task.Run(ConsumeAsync);
     }
 
     public int MaxBatchInputs { get; }
     public long MaxBatchBytes { get; }
+    public TimeSpan FlushDelay => flushDelay;
     public int ActiveProducers { get { lock (gate) return activeProducers; } }
+    public int PausedProducers { get { lock (gate) return pausedProducers; } }
     public int WaitingProducers { get { lock (gate) return waitingProducers; } }
     public long BatchesDispatched => Interlocked.Read(ref batchesDispatched);
     public long InputsDispatched => Interlocked.Read(ref inputsDispatched);
@@ -108,6 +128,23 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
             activeProducers++;
         }
         return new ProducerScope(this);
+    }
+
+    /// <summary>Temporarily excludes an active producer from the flush quorum while it waits on an
+    /// external operation (such as joining an in-flight deduplicated batch in <see cref="SemanticBatchEncoder"/>),
+    /// preventing circular waits with queued batchmates.</summary>
+    public IDisposable PauseProducer()
+    {
+        lock (gate)
+        {
+            if (disposing)
+            {
+                return new PausedProducerScope(null!);
+            }
+            pausedProducers++;
+            SignalLocked();
+        }
+        return new PausedProducerScope(this);
     }
 
     /// <summary>Temporarily holds partial-batch flushing while the coordinator populates a
@@ -129,6 +166,18 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
             if (activeProducers > 0)
             {
                 activeProducers--;
+            }
+            SignalLocked();
+        }
+    }
+
+    void ResumeProducer()
+    {
+        lock (gate)
+        {
+            if (pausedProducers > 0)
+            {
+                pausedProducers--;
             }
             SignalLocked();
         }
@@ -178,6 +227,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
         var request = new PendingRequest(
             snapshot,
             textBytes,
+            Stopwatch.GetTimestamp(),
             new TaskCompletionSource<float[][]>(TaskCreationOptions.RunContinuationsAsynchronously),
             token);
         bool enqueued = false;
@@ -247,14 +297,22 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
 
     async Task ConsumeAsync()
     {
-        await foreach (var _ in signals.Reader.ReadAllAsync().ConfigureAwait(false))
+        while (true)
         {
+            while (signals.Reader.TryRead(out _))
+            {
+            }
+
+            bool finished = false;
+            TimeSpan? nextFlushWait = null;
+
             while (true)
             {
                 List<PendingRequest>? batch = null;
                 List<PendingRequest>? cancelled = null;
                 int totalTexts = 0;
                 bool completeChannel = false;
+                nextFlushWait = null;
 
                 lock (gate)
                 {
@@ -302,11 +360,26 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                         }
 
                         bool batchFull = prefixTexts >= MaxBatchInputs || prefixBytes >= MaxBatchBytes || prefixNodes < queue.Count;
+                        int effectiveActiveProducers = Math.Max(0, activeProducers - pausedProducers);
                         bool allActiveWaiting = fillingCount == 0
                             && waitingProducers > 0
-                            && (activeProducers == 0 || waitingProducers >= activeProducers);
+                            && (effectiveActiveProducers == 0 || waitingProducers >= effectiveActiveProducers);
 
-                        if (batchFull || allActiveWaiting || disposing)
+                        bool flushDue = false;
+                        if (!batchFull && !allActiveWaiting && !disposing && fillingCount == 0 && flushDelay != Timeout.InfiniteTimeSpan)
+                        {
+                            var elapsed = Stopwatch.GetElapsedTime(queue.First!.Value.EnqueuedTimestamp);
+                            if (elapsed >= flushDelay)
+                            {
+                                flushDue = true;
+                            }
+                            else
+                            {
+                                nextFlushWait = flushDelay - elapsed;
+                            }
+                        }
+
+                        if (batchFull || allActiveWaiting || flushDue || disposing)
                         {
                             batch = new List<PendingRequest>(prefixNodes);
                             for (int i = 0; i < prefixNodes; i++)
@@ -342,6 +415,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                 if (completeChannel)
                 {
                     signals.Writer.TryComplete();
+                    finished = true;
                     break;
                 }
 
@@ -351,6 +425,39 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                 }
 
                 await DispatchBatchAsync(batch, totalTexts).ConfigureAwait(false);
+            }
+
+            if (finished)
+            {
+                break;
+            }
+
+            if (nextFlushWait is { } waitDelay)
+            {
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                delayCts.CancelAfter(waitDelay);
+                try
+                {
+                    if (!await signals.Reader.WaitToReadAsync(delayCts.Token).ConfigureAwait(false))
+                    {
+                        break;
+                    }
+                }
+                catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
+                {
+                    // Flush deadline elapsed; re-evaluate queued requests on next iteration.
+                }
+                catch (OperationCanceledException)
+                {
+                    // Lifetime cancelled during disposal; drain and complete on next iteration.
+                }
+            }
+            else
+            {
+                if (!await signals.Reader.WaitToReadAsync().ConfigureAwait(false))
+                {
+                    break;
+                }
             }
         }
     }
