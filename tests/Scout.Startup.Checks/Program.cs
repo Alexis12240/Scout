@@ -189,7 +189,11 @@ internal static partial class Program
                     phases.Add(new{phase="real-semantic-move",query_found_new_path=true,reindex_document_inputs=0});
                 }
                 if(command.Contains("--live-shutdown"))await RunLiveShutdown(window,store,library,root);
-                else await RunShutdownChecks(window);
+                else
+                {
+                    await RunShellPreviewChecks(store,library,root);
+                    await RunShutdownChecks(window);
+                }
                 Console.WriteLine($"{checks} checks passed; hidden WPF integration fixture={root}");
             }
             catch(Exception ex){Console.Error.WriteLine(ex);code=1;}

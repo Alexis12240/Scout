@@ -57,7 +57,8 @@ public partial class MainWindow
             || ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".m4v", StringComparison.OrdinalIgnoreCase)
-            || PreviewableTextExtensions.Contains(ext);
+            || PreviewableTextExtensions.Contains(ext)
+            || (ShellPreviewHost.IsLegacyBinaryOfficeExtension(ext) && ShellPreviewHost.HasRegisteredHandler(ext));
     }
 
     // No disk access here: this runs on every selection change on the UI thread.
@@ -1186,6 +1187,8 @@ internal static class PreviewThumbnail
         var extension = Path.GetExtension(path).ToLowerInvariant();
         // PDFs and video frames are rendered out of process by MainWindow.LoadThumbnail.
         if (extension == ".pdf") return null;
+        if (ShellThumbnailLoader.IsSupported(path))
+            return await ShellThumbnailLoader.LoadAsync(path, ShellThumbnailLoader.DefaultThumbnailSize, token);
         if (HeifImage.IsHeif(path))
         {
             if (ffmpeg is not { IsConfigured: true }) return null;

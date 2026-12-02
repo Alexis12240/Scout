@@ -85,7 +85,30 @@ public partial class PreviewView : UserControl, IDisposable
     List<SheetRowItem>? activeSheetRows;
     bool officeIsPowerPoint;
 
-    enum PreviewSurface { Text, Office, Pdf, Html, Picture, Video }
+    // Native Windows Shell Office preview state
+    ShellPreviewHost? shellPreview;
+    Hit? activeOfficeHit;
+    IndexStore? activeOfficeStore;
+    string activeOfficeQuery = "";
+    string activeOfficeExt = "";
+    bool shellPreviewAvailable;
+    bool showingShellPreview;
+    bool structuredOfficeLoaded;
+    bool switchingOfficeMode;
+    string? shellMatchPillText;
+    PreviewSurface currentSurface = PreviewSurface.Text;
+    PreviewSurface structuredOfficeSurface = PreviewSurface.Text;
+    string structuredOfficeNote = "";
+
+    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video }
+
+    static bool IsEnglishUi => UiText.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+    static string ToggleToMatchesLabel => IsEnglishUi ? "View matches" : "Ver coincidencias";
+    static string ToggleToVisualLabel => IsEnglishUi ? "Visual view" : "Vista visual";
+    static string ShellPreviewNotePrefix => IsEnglishUi ? "Explorer preview · " : "Vista previa del Explorador · ";
+    static string LegacyBinaryFallbackMessage => IsEnglishUi
+        ? "This legacy Office document could not be rendered natively."
+        : "No se pudo mostrar la vista previa nativa de este documento de Office.";
 
     static readonly HashSet<string> PreviewTextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -196,10 +219,13 @@ public partial class PreviewView : UserControl, IDisposable
 
     void ShowSurface(PreviewSurface surface)
     {
+        currentSurface = surface;
         TextPanel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         if (surface != PreviewSurface.Text) TextMatchBar.Visibility = Visibility.Collapsed;
         OfficePanel.Visibility = surface == PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
+        ShellSurface.Visibility = surface == PreviewSurface.Shell ? Visibility.Visible : Visibility.Collapsed;
+        if (surface != PreviewSurface.Shell) ShellMatchJumpPill.Visibility = Visibility.Collapsed;
         PdfPanel.Visibility = surface == PreviewSurface.Pdf ? Visibility.Visible : Visibility.Collapsed;
         HtmlHost.Visibility = surface == PreviewSurface.Html ? Visibility.Visible : Visibility.Collapsed;
         PictureSurface.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
@@ -238,6 +264,19 @@ public partial class PreviewView : UserControl, IDisposable
 
     internal async Task Load(Hit hit, IndexStore store, string query = "")
     {
+        DisposeShellPreview();
+        activeOfficeHit = null;
+        activeOfficeStore = null;
+        activeOfficeQuery = "";
+        activeOfficeExt = "";
+        shellPreviewAvailable = false;
+        showingShellPreview = false;
+        structuredOfficeLoaded = false;
+        switchingOfficeMode = false;
+        shellMatchPillText = null;
+        OfficeModeToggleButton.Visibility = Visibility.Collapsed;
+        ShellMatchJumpPill.Visibility = Visibility.Collapsed;
+
         Heading.Text = hit.Title;
         Note.Text = hit.Path;
         var ext = Path.GetExtension(hit.Path).ToLowerInvariant();
@@ -291,19 +330,9 @@ public partial class PreviewView : UserControl, IDisposable
                 Note.Text = UiText.Get(UiStrings.PixelsCheckerboardShowsTransparency, decoded.SourceWidth, decoded.SourceHeight) + hit.Path;
                 return;
             }
-            if (ext is ".docx" or ".odt")
+            if (ShellPreviewHost.IsSupportedExtension(ext))
             {
-                await LoadWordDocumentPreviewAsync(hit, store, query);
-                return;
-            }
-            if (ext == ".pptx")
-            {
-                await LoadPowerPointPreviewAsync(hit, store, query);
-                return;
-            }
-            if (ext == ".xlsx")
-            {
-                await LoadExcelPreviewAsync(hit, store, query);
+                await LoadOfficePreviewAsync(hit, store, query, ext);
                 return;
             }
             if (SearchQuery.IsCode(hit.Path) || PreviewTextExtensions.Contains(ext))
@@ -336,6 +365,261 @@ public partial class PreviewView : UserControl, IDisposable
                 SetPlainText(UiText.Get(UiStrings.CouldNotDisplayPreview) + (string.IsNullOrWhiteSpace(ex.Message) ? $"Error {ex.GetType().Name} (0x{ex.HResult:X8})." : ex.Message));
             }
         }
+    }
+
+    bool structuredTextHasMatchBar;
+
+    async Task LoadOfficePreviewAsync(Hit hit, IndexStore store, string query, string ext)
+    {
+        activeOfficeHit = hit;
+        activeOfficeStore = store;
+        activeOfficeQuery = query;
+        activeOfficeExt = ext;
+
+        if (ShellPreviewHost.TryResolveHandlerClsid(hit.Path, out Guid clsid))
+        {
+            IntPtr marshaled = await ShellPreviewHost.TryActivateMarshaledAsync(clsid, cancellation.Token);
+            if (cancellation.IsCancellationRequested)
+            {
+                if (marshaled != IntPtr.Zero)
+                    ShellPreviewHost.ReleaseMarshaledStreamOnBackground(marshaled);
+                return;
+            }
+
+            if (marshaled != IntPtr.Zero)
+            {
+                var host = new ShellPreviewHost();
+                host.EscapeRequested += () => CloseRequested?.Invoke();
+                shellPreview = host;
+                ShellHost.Children.Clear();
+                ShellHost.Children.Add(host);
+                ShowSurface(PreviewSurface.Shell);
+                ShellHost.UpdateLayout();
+
+                if (host.AttachAndPreview(marshaled, hit.Path))
+                {
+                    shellPreviewAvailable = true;
+                    showingShellPreview = true;
+                    Note.Text = ShellPreviewNotePrefix + hit.Path;
+                    await UpdateShellHeaderControlsAsync(hit, store, query, ext);
+                    return;
+                }
+
+                DisposeShellPreview();
+            }
+        }
+
+        await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+    }
+
+    async Task UpdateShellHeaderControlsAsync(Hit hit, IndexStore store, string query, string ext)
+    {
+        bool canShowMatches = !ShellPreviewHost.IsLegacyBinaryOfficeExtension(ext);
+        if (!canShowMatches)
+        {
+            if (!string.IsNullOrWhiteSpace(hit.Preview))
+            {
+                canShowMatches = true;
+            }
+            else
+            {
+                string? indexed = await Task.Run(() =>
+                {
+                    try { return store.DocumentBody(hit.Path); }
+                    catch { return null; }
+                }, cancellation.Token);
+                if (cancellation.IsCancellationRequested) return;
+                canShowMatches = !string.IsNullOrEmpty(indexed);
+            }
+        }
+
+        if (!canShowMatches || !showingShellPreview)
+        {
+            OfficeModeToggleButton.Visibility = Visibility.Collapsed;
+            ShellMatchJumpPill.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        OfficeModeToggleButton.Content = ToggleToMatchesLabel;
+        OfficeModeToggleButton.Visibility = Visibility.Visible;
+
+        shellMatchPillText = BuildShellMatchPillText(hit, query, ext);
+        if (!string.IsNullOrWhiteSpace(shellMatchPillText))
+        {
+            ShellMatchJumpPill.Content = shellMatchPillText;
+            ShellMatchJumpPill.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ShellMatchJumpPill.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    static string? BuildShellMatchPillText(Hit hit, string query, string ext)
+    {
+        if (string.IsNullOrWhiteSpace(query) && string.IsNullOrWhiteSpace(hit.Preview))
+            return null;
+
+        if (ext == ".pptx" && ParseSlideNumberHint(hit.Preview) is int slideNum)
+            return IsEnglishUi ? $"Slide {slideNum} · Jump to match" : $"Diapositiva {slideNum} · Ir a coincidencia";
+
+        if (ext == ".xlsx" && ParseSheetNameHint(hit.Preview) is string sheetName)
+        {
+            string shortSheet = TruncateLabel(sheetName, 24);
+            return IsEnglishUi ? $"Sheet {shortSheet} · Jump to match" : $"Hoja {shortSheet} · Ir a coincidencia";
+        }
+
+        return !string.IsNullOrWhiteSpace(query)
+            ? (IsEnglishUi ? "Jump to matches" : "Ir a coincidencias")
+            : (IsEnglishUi ? "View matched excerpt" : "Ver fragmento");
+    }
+
+    async Task LoadStructuredOfficeFallbackAsync(Hit hit, IndexStore store, string query, string ext)
+    {
+        if (ext is ".docx" or ".odt")
+        {
+            await LoadWordDocumentPreviewAsync(hit, store, query);
+        }
+        else if (ext == ".pptx")
+        {
+            await LoadPowerPointPreviewAsync(hit, store, query);
+        }
+        else if (ext == ".xlsx")
+        {
+            await LoadExcelPreviewAsync(hit, store, query);
+        }
+        else
+        {
+            string? indexed = await Task.Run(() =>
+            {
+                try { return store.DocumentBody(hit.Path); }
+                catch { return null; }
+            }, cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+
+            ShowSurface(PreviewSurface.Text);
+            if (!string.IsNullOrWhiteSpace(indexed))
+            {
+                RenderRichTextDocument(indexed, hit, query);
+            }
+            else if (!string.IsNullOrWhiteSpace(hit.Preview))
+            {
+                SetPlainText(UiText.Get(UiStrings.MatchResultExcerpt) + hit.Preview + "\n\n────────\n" + LegacyBinaryFallbackMessage);
+            }
+            else
+            {
+                SetPlainText(LegacyBinaryFallbackMessage);
+            }
+        }
+
+        if (!cancellation.IsCancellationRequested)
+        {
+            structuredOfficeSurface = currentSurface;
+            structuredOfficeNote = Note.Text;
+            structuredTextHasMatchBar = currentSurface == PreviewSurface.Text && TextMatchBar.Visibility == Visibility.Visible;
+            structuredOfficeLoaded = true;
+        }
+    }
+
+    async void OfficeModeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (!shellPreviewAvailable || switchingOfficeMode || activeOfficeHit is null || activeOfficeStore is null)
+            return;
+
+        if (showingShellPreview)
+            await SwitchToStructuredOfficeViewAsync(jumpToMatch: false);
+        else
+            SwitchToShellOfficeView();
+    }
+
+    async void ShellMatchJump_Click(object sender, RoutedEventArgs e)
+    {
+        if (!shellPreviewAvailable || switchingOfficeMode || activeOfficeHit is null || activeOfficeStore is null)
+            return;
+
+        await SwitchToStructuredOfficeViewAsync(jumpToMatch: true);
+    }
+
+    async Task SwitchToStructuredOfficeViewAsync(bool jumpToMatch)
+    {
+        if (activeOfficeHit is null || activeOfficeStore is null) return;
+        switchingOfficeMode = true;
+        OfficeModeToggleButton.IsEnabled = false;
+        ShellMatchJumpPill.IsEnabled = false;
+        try
+        {
+            if (!structuredOfficeLoaded)
+            {
+                await LoadStructuredOfficeFallbackAsync(activeOfficeHit, activeOfficeStore, activeOfficeQuery, activeOfficeExt);
+                if (cancellation.IsCancellationRequested) return;
+            }
+            else
+            {
+                ShowSurface(structuredOfficeSurface);
+                if (structuredOfficeSurface == PreviewSurface.Text)
+                    TextMatchBar.Visibility = structuredTextHasMatchBar ? Visibility.Visible : Visibility.Collapsed;
+                Note.Text = structuredOfficeNote;
+
+                if (jumpToMatch)
+                {
+                    if (structuredOfficeSurface == PreviewSurface.Text)
+                    {
+                        JumpToTextMatch(0);
+                    }
+                    else if (structuredOfficeSurface == PreviewSurface.Office)
+                    {
+                        if (officeIsPowerPoint && slideMatches.Count > 0)
+                            JumpToSlideIndex(slideMatches[currentSlideMatchIndex].SlideIndex);
+                        else if (!officeIsPowerPoint && excelMatches.Count > 0)
+                        {
+                            var match = excelMatches[currentExcelMatchIndex];
+                            if (activeSheetIndex != match.SheetIndex)
+                                SelectExcelSheet(match.SheetIndex, match.RowIndex);
+                            else if (activeSheetList is not null && activeSheetRows is not null && match.RowIndex < activeSheetRows.Count)
+                            {
+                                var item = activeSheetRows[match.RowIndex];
+                                activeSheetList.ScrollIntoView(item);
+                                activeSheetList.SelectedItem = item;
+                            }
+                        }
+                    }
+                }
+            }
+
+            showingShellPreview = false;
+            OfficeModeToggleButton.Content = ToggleToVisualLabel;
+            ShellMatchJumpPill.Visibility = Visibility.Collapsed;
+        }
+        finally
+        {
+            OfficeModeToggleButton.IsEnabled = true;
+            ShellMatchJumpPill.IsEnabled = true;
+            switchingOfficeMode = false;
+        }
+    }
+
+    void SwitchToShellOfficeView()
+    {
+        if (activeOfficeHit is null || shellPreview is null) return;
+        ShowSurface(PreviewSurface.Shell);
+        shellPreview.RefreshBounds();
+        showingShellPreview = true;
+        OfficeModeToggleButton.Content = ToggleToMatchesLabel;
+        ShellMatchJumpPill.Visibility = !string.IsNullOrWhiteSpace(shellMatchPillText) ? Visibility.Visible : Visibility.Collapsed;
+        Note.Text = ShellPreviewNotePrefix + activeOfficeHit.Path;
+    }
+
+    void DisposeShellPreview()
+    {
+        var host = shellPreview;
+        shellPreview = null;
+        if (host is not null)
+        {
+            try { host.Dispose(); }
+            catch { }
+        }
+        ShellHost.Children.Clear();
+        ShellSurface.Visibility = Visibility.Collapsed;
     }
 
     async Task LoadWordDocumentPreviewAsync(Hit hit, IndexStore store, string query)
@@ -2143,6 +2427,14 @@ public partial class PreviewView : UserControl, IDisposable
         ThemePalette.Changed -= OnThemeChanged;
         DetachPdfInput();
         cancellation.Cancel();
+        DisposeShellPreview();
+        activeOfficeHit = null;
+        activeOfficeStore = null;
+        activeOfficeQuery = "";
+        activeOfficeExt = "";
+        shellPreviewAvailable = false;
+        showingShellPreview = false;
+        structuredOfficeLoaded = false;
         html?.Dispose();
         html = null;
         DisposePdf();
