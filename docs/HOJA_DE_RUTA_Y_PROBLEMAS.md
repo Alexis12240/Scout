@@ -8,19 +8,18 @@ Este documento centraliza qué falta para cerrar la especificación `CORE01` ([S
 
 Aunque la batería portable y compilaciones pasan en aislamiento, **ninguna suite sintética sustituye la verificación física en Windows**. Permanecen pendientes:
 
-1. **Reinicio completo y arranque `--background`:** confirmar tras reinicio real del equipo el primer acceso con tecla Windows y verificar que desaparezca el breve destello de Inicio reportado en arranques previos (`0.13.11`).
-2. **Línea base de rendimiento y estabilidad en reposo (2–3 h):**
-   - Ejecutar el protocolo de medición (documentado en `docs/MEDICION_LINEA_BASE_2026-11-27.md` en el árbol principal) para medir `Names`, `LexicalFirst`, `Lexical`, `Launcher` y `FirstMs` en escenarios S1–S4, así como CPU/RAM/VRAM en reposo tras 10 min oculto (objetivo de experiencia: primera etapa `p95 < 100 ms`).
-   - Confirmar en Diagnóstico el comportamiento en uso real de la compactación cada 2 min (`A5b`), la lectura USN continua tras suspensión (`c2201fe`) y el ritmo real de lotes GPU (`a6fbabe`).
+1. **Reinicio completo y arranque `--background`:** confirmar tras reinicio real del equipo la gracia de 45 s (`BackgroundBootGracePolicy`), el primer acceso con tecla Windows y verificar que desaparezca el breve destello de Inicio reportado en arranques previos (`0.13.11`).
+2. **Línea base de rendimiento, RAM en reposo y estabilidad prolongada (2–3 h):**
+   - Ejecutar el protocolo de medición (documentado en `docs/MEDICION_LINEA_BASE_2026-11-27.md` en el árbol principal) para medir `Names`, `LexicalFirst`, `Lexical`, `Launcher` y `FirstMs` en escenarios S1–S4 (objetivo: primera etapa `p95 < 100 ms` con `NameIndexCache` y Stage 2 con `.sq8.cache`).
+   - Medir RAM real tras el recorte de *working set* a 30 s oculto y tras la destrucción de `WebView2` a los 3 min de inactividad (`SharedWebEnvironment`), el consumo CPU en reposo (`ExtractionIdleBackoffPolicy`) y la compactación real de WAL (`<= 8 MB` en `work-graph.sqlite` e `index.sqlite`).
 3. **MFT/USN de extremo a extremo:** probar en volumen NTFS real con UAC aceptado y rechazado, ACLs reales, servicio tras reinicio, pérdida de diario/gaps reales, archivos con hard links, reemplazo atómico y renombre de árboles.
 4. **Evaluación de relevancia y dimensiones (`tools/evaluation/benchmark.py`):** construir corpus humano anotado (`qrels` ES/EN, nombres/código/visual/consultas reservadas) y ejecutar comparación controlada `256D` vs `512D/768D` (y FP32 vs Q8_0) antes de plantear cualquier cambio de dimensiones.
-5. **Despliegue y verificación en máquina real tras el corte 28-nov (`0.13.40-alpha.20261128` / `ddf8cd9`):** probar sobre la instalación real:
-   - `UnprivilegedNtfsJournal` sin UAC y fallback limpio de `MftDiscovery` (`NotSupportedException`),
-   - Whisper Vulkan en extracción léxica (`SpeechTools.ConfigureLexical` + `SelectVulkanDevice` + Silero VAD) + modelos descargables (`ModelCatalog` / `ModelsSettings` / `StatusHealth`),
-   - modelos GGUF de embeddings seleccionables (`ModelCatalog.Embedding`, GGUF local con `GgufInspector`) y reproceso semántico confirmado (`ConfirmDialog.Ask` → `ReprocessSemanticIndexAsync`),
-   - reparación única por compilación (`RearmRecoverableDeadLetters`), retención `.mp4` silenciosos (`RetainedRepair`) y poda de huérfanos en `MultimodalStore.PruneAbsentPaths`,
-   - `HeifImage` FFmpeg, freeze log (`UiResponsiveness`), diseño único de `Scout.Setup`, visores dedicados Word/PPTX/XLSX/código con `RichDocumentStructure` + `CodeSyntaxHighlighter`, tarjetas mini con píldoras (`Diapositiva N`, `Hoja X`, `Sección`, `Código · línea N`), saltos en audio/video, caché LRU PDF + `SharedWebEnvironment` y limpieza `RetireSupersededPending`/`ActivitySummary` en `semantic-jobs.sqlite` (la instalada en captura previa era `0.13.35`).
-6. **Validación visual en inglés (`en-US`) en la instalación real:** tras consolidar la arquitectura única (`translations.json` → `UiStrings` + [TRADUCCIONES.md](TRADUCCIONES.md)) y migrar las cadenas mezcladas de `Scout.App`, `Scout.Core`, `Scout.Setup` y `Scout.KeyBridge`, confirmar visualmente en la app instalada todos los recorridos interactivos y errores de runtime.
+5. **Despliegue y verificación en máquina real tras el corte 2-dic (`0.13.42-alpha.20261202` / `dd45355`):** probar sobre la instalación real:
+   - vista previa nativa interactiva `IPreviewHandler` (`ShellPreviewHost` + `prevhost.exe`) y miniaturas Shell (`ShellThumbnailLoader`) en `.docx`/`.xlsx`/`.pptx`/`.doc`/`.xls`/`.ppt`, más alternancia `Ver coincidencias` / `Vista visual`,
+   - generación/lectura real de `.sq8.cache` sobre ~574k vectores y `NameIndexCache` en vivo, además de compactación de `work-graph.sqlite` / `index.sqlite` (`<= 8 MB` WAL),
+   - protección `BestMatch` en comandos (`hiber`, `reini`, `apag`, `bloq`) frente a resultados tardíos de archivos, iconos instantáneos de apps sin parpadeo y coherencia de `StatusView` / modos `Ligero`/`Automático`/`Máximo rendimiento` (`ResourceGovernor.SetPerformanceMode`),
+   - `UnprivilegedNtfsJournal` sin UAC, Whisper Vulkan en extracción léxica + modelos descargables/GGUF seleccionables + reproceso semántico confirmado, `HeifImage` FFmpeg, freeze log (`UiResponsiveness`), y flujo restante sin UAC (`Scout.KeyBridge` aún solicita UAC en Setup/Repair/Uninstall).
+6. **Validación visual en inglés (`en-US`) en la instalación real:** tras consolidar `translations.json` (`1593` claves) → `UiStrings` + [TRADUCCIONES.md](TRADUCCIONES.md), confirmar visualmente en la app instalada Lanzador, Preferencias, Diagnóstico, Vistas Previas (`Ver coincidencias`/`Vista visual`) y `Scout.Setup`.
 
 ---
 
