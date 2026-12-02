@@ -4,6 +4,7 @@
 use core::ffi::c_void;
 mod ntfs;
 mod scoring;
+pub use scoring::{scout_score_block_f32, scout_score_block_i8, scout_scoring_simd_level};
 
 #[repr(C)]
 #[derive(Default, Debug, PartialEq)]

@@ -11,8 +11,17 @@ public sealed partial class IndexStore
 
     readonly string connectionString;
     readonly bool readOnly;
+    readonly NameIndexCache nameIndexCache = new();
+    long catalogMetadataRevision;
     CachedPdfTextStore? cachedPdfTextStore;
     CachedTranscriptStore? cachedTranscriptStore;
+    public void ClearMemoryCaches()
+    {
+        nameIndexCache.Clear();
+        Volatile.Write(ref cachedPdfTextStore, null);
+        Volatile.Write(ref cachedTranscriptStore, null);
+    }
+    internal void InvalidateNameIndex() => Interlocked.Increment(ref catalogMetadataRevision);
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string PdfTextPath {get;private set;}="";
@@ -98,7 +107,7 @@ public sealed partial class IndexStore
                 c.CommandText="DELETE FROM files WHERE path=$p; DELETE FROM catalog_extraction WHERE path=$p; DELETE FROM catalog_body_history WHERE path=$p; DELETE FROM catalog_repair_attempt WHERE path=$p; UPDATE catalog_location SET availability='excluded' WHERE path=$p";
                 c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();
             }
-            tx.Commit();return removed;
+            tx.Commit();InvalidateNameIndex();return removed;
         }
         finally{writer.Release();}
     },token);
@@ -177,34 +186,88 @@ public sealed partial class IndexStore
         if(trimmed.Length==0&&filter?.HasFilters==true)return SearchExtension("",root,token,filter,limit);
         if(ExtensionQueryRegex().IsMatch(trimmed))return SearchExtension(trimmed,root,token,filter,limit);
         var query=Queries.ToFts(text);if(query is null)return [];
+        var queryTokens=NameIndexCache.ParseQueryTokens(query);if(queryTokens is null)return [];
         string normalizedQuery=Ranking.Normalize(trimmed);
-        using var db=Open();RegisterStructuredFilter(db,filter);
-        db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,normalizedQuery));
-        var hits=new List<Hit>();var repeated=new List<Hit>();var families=new HashSet<string>(StringComparer.Ordinal);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using(var c=db.CreateCommand())
+        using var db=Open();
+        var snapshot=nameIndexCache.EnsureCurrent(db,DatabasePath,readOnly,Interlocked.Read(ref catalogMetadataRevision),token);
+        var entries=snapshot.Entries;
+        var hits=new List<Hit>();
+        var repeated=new List<Hit>();
+        var families=new HashSet<string>(StringComparer.Ordinal);
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if(limit>0&&entries.Length>0)
         {
-            // Name matches precede path-only matches. Query them separately so a
-            // common parent-directory token does not force scoring the full subtree
-            // before the first eligible name can be returned.
-            c.CommandText="SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
-            c.Parameters.AddWithValue("$q","");c.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-            using var registration=token.Register(c.Cancel);
-            void Read(string expression)
+            var pass1=new List<(NameIndexCache.NameEntry Entry,int Score)>();
+            for(int i=0;i<entries.Length;i++)
             {
-                c.Parameters["$q"].Value=expression;using var rows=c.ExecuteReader();
-                while(hits.Count<limit&&rows.Read())
+                if((i&255)==0)token.ThrowIfCancellationRequested();
+                ref readonly var entry=ref entries[i];
+                if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
+                if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
+                if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
                 {
-                    token.ThrowIfCancellationRequested();string path=rows.GetString(1);
-                    if(!seen.Add(path)||filter?.Matches(path)==false||!CanAccessPath(path,rows.GetString(2)))continue;
-                    var hit=new Hit(rows.GetString(0),path,System.IO.Path.GetFileName(rows.GetString(2)),"",HitKinds.File);
+                    pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                }
+            }
+            pass1.Sort(static (a,b)=>
+            {
+                int cmp=b.Score.CompareTo(a.Score);
+                if(cmp!=0)return cmp;
+                cmp=NameIndexCache.CompareAsciiNoCase(a.Entry.Name,b.Entry.Name);
+                return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
+            });
+            for(int i=0;i<pass1.Count&&hits.Count<limit;i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var entry=pass1[i].Entry;
+                if(!seen.Add(entry.Path)||!CanAccessPath(entry.Path,entry.Root))continue;
+                var hit=new Hit(entry.Name,entry.Path,System.IO.Path.GetFileName(entry.Root),"",HitKinds.File);
+                if(DocumentNameRanking.Exact(hit.Title,normalizedQuery)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
+                else if(repeated.Count<limit)repeated.Add(hit);
+            }
+
+            if(hits.Count<limit)
+            {
+                var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
+                for(int i=0;i<entries.Length;i++)
+                {
+                    if((i&255)==0)token.ThrowIfCancellationRequested();
+                    ref readonly var entry=ref entries[i];
+                    if(seen.Contains(entry.Path))continue;
+                    if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
+                    if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
+                    if(NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName,entry.NormalizedDirectory,queryTokens))
+                    {
+                        pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                    }
+                }
+                pass2.Sort(static (a,b)=>
+                {
+                    int cmp=b.Score.CompareTo(a.Score);
+                    if(cmp!=0)return cmp;
+                    cmp=NameIndexCache.CompareAsciiNoCase(a.Entry.Name,b.Entry.Name);
+                    return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
+                });
+                for(int i=0;i<pass2.Count&&hits.Count<limit;i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var entry=pass2[i].Entry;
+                    if(!seen.Add(entry.Path)||!CanAccessPath(entry.Path,entry.Root))continue;
+                    var hit=new Hit(entry.Name,entry.Path,System.IO.Path.GetFileName(entry.Root),"",HitKinds.File);
                     if(DocumentNameRanking.Exact(hit.Title,normalizedQuery)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
                     else if(repeated.Count<limit)repeated.Add(hit);
                 }
             }
-            Read("name : ("+query+")");
-            if(hits.Count<limit)Read("{name path} : ("+query+")");
+            hits.AddRange(repeated.Take(limit-hits.Count));
         }
-        hits.AddRange(repeated.Take(limit-hits.Count));return MergeFolderNames(db,hits,text,root,token,filter,limit,normalizedQuery,query);
+
+        if(foldersAvailable)
+        {
+            RegisterStructuredFilter(db,filter);
+            db.CreateFunction<string,int>("scout_name_score",title=>DocumentNameRanking.Score(title,normalizedQuery));
+        }
+        return MergeFolderNames(db,hits,text,root,token,filter,limit,normalizedQuery,query);
     }
     PdfPageTextStore? GetReadOnlyPdfTextStore()
     {
@@ -418,14 +481,39 @@ public sealed partial class IndexStore
     List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null,int limit=100)
     {
         token.ThrowIfCancellationRequested();
-        using var db=Open();RegisterAccess(db);RegisterStructuredFilter(db,filter);using var command=db.CreateCommand();
-        // Prefix matching uses the extension index, and only the final extension:
-        // report.pdf.backup must not appear for .pd. Old databases are migrated once.
-        command.CommandText="SELECT name,path,root FROM files WHERE extension LIKE $ext AND ($root IS NULL OR root=$root) AND scout_filter(path,stamp,bytes)=1 ORDER BY CASE WHEN extension=$exact THEN 0 ELSE 1 END,name,path";
-        command.Parameters.AddWithValue("$ext",extension.ToLowerInvariant()+"%");command.Parameters.AddWithValue("$exact",extension.ToLowerInvariant());command.Parameters.AddWithValue("$root",(object?)root??DBNull.Value);
-        using var registration=token.Register(command.Cancel);
-        var hits=new List<Hit>();using var reader=command.ExecuteReader();
-        while(hits.Count<limit&&reader.Read()){token.ThrowIfCancellationRequested();if(filter?.Matches(reader.GetString(1))==false||!CanAccessPath(reader.GetString(1),reader.GetString(2)))continue;hits.Add(new(reader.GetString(0),reader.GetString(1),System.IO.Path.GetFileName(reader.GetString(2)),"",HitKinds.File));}return hits;
+        if(limit<=0)return [];
+        string extLower=extension.ToLowerInvariant();
+        using var db=Open();
+        var snapshot=nameIndexCache.EnsureCurrent(db,DatabasePath,readOnly,Interlocked.Read(ref catalogMetadataRevision),token);
+        var entries=snapshot.Entries;
+        var matches=new List<(int Index,bool Exact)>();
+        for(int i=0;i<entries.Length;i++)
+        {
+            if((i&255)==0)token.ThrowIfCancellationRequested();
+            ref readonly var entry=ref entries[i];
+            if(!entry.Extension.StartsWith(extLower,StringComparison.Ordinal))continue;
+            if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
+            if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
+            matches.Add((i,string.Equals(entry.Extension,extLower,StringComparison.Ordinal)));
+        }
+        matches.Sort((a,b)=>
+        {
+            int cmp=b.Exact.CompareTo(a.Exact);
+            if(cmp!=0)return cmp;
+            ref readonly var ea=ref entries[a.Index];
+            ref readonly var eb=ref entries[b.Index];
+            cmp=StringComparer.Ordinal.Compare(ea.Name,eb.Name);
+            return cmp!=0?cmp:StringComparer.Ordinal.Compare(ea.Path,eb.Path);
+        });
+        var hits=new List<Hit>(Math.Min(limit,matches.Count));
+        for(int i=0;i<matches.Count&&hits.Count<limit;i++)
+        {
+            token.ThrowIfCancellationRequested();
+            ref readonly var entry=ref entries[matches[i].Index];
+            if(!CanAccessPath(entry.Path,entry.Root))continue;
+            hits.Add(new(entry.Name,entry.Path,System.IO.Path.GetFileName(entry.Root),"",HitKinds.File));
+        }
+        return hits;
     }
     public List<IndexedDocument> Documents()
     {
@@ -583,6 +671,7 @@ public sealed partial class IndexStore
                                     CatalogPathRange.Bind(c,path);
                                     c.ExecuteNonQuery();
                                     tx.Commit();
+                                    InvalidateNameIndex();
                                 }
                                 finally{writer.Release();}
                             }
@@ -605,6 +694,7 @@ public sealed partial class IndexStore
             using var tx=db.BeginTransaction();
             var changed=ApplyMetadata(db,tx,observation);
             tx.Commit();
+            if(changed)InvalidateNameIndex();
             return changed;
         }
         finally{writer.Release();}
@@ -752,7 +842,7 @@ public sealed partial class IndexStore
         // A row that fails again on replay counts as a metadata error, which
         // defers pruning exactly like a failed per-file write.
         using var batch=new MetadataBatch(this,token,
-            committed:changed=>updated+=changed,
+            committed:changed=>{updated+=changed;if(changed>0)InvalidateNameIndex();},
             failed:(path,phase,error)=>
             {
                 errors++;
@@ -880,7 +970,7 @@ public sealed partial class IndexStore
                     // An offline root cannot prove deletion, including a volume lost
                     // between enumeration and this page's confirmation.
                     if(!Directory.Exists(root)){rootLost=true;break;}
-                    token.ThrowIfCancellationRequested();tx.Commit();
+                    token.ThrowIfCancellationRequested();tx.Commit();InvalidateNameIndex();
                 }
                 finally{writer.Release();}
                 if(pageCount<100)break;
@@ -903,7 +993,7 @@ public sealed partial class IndexStore
         {
             using var c=db.CreateCommand();c.CommandText="SELECT DISTINCT root FROM files";
             var removed=new List<string>();using(var rows=c.ExecuteReader())while(rows.Read())if(!roots.Contains(rows.GetString(0),StringComparer.OrdinalIgnoreCase))removed.Add(rows.GetString(0));
-            foreach(var root in removed){using var delete=db.CreateCommand();delete.CommandText="DELETE FROM files WHERE root=$r";delete.Parameters.AddWithValue("$r",root);delete.ExecuteNonQuery();}
+            foreach(var root in removed){using var delete=db.CreateCommand();delete.CommandText="DELETE FROM files WHERE root=$r";delete.Parameters.AddWithValue("$r",root);if(delete.ExecuteNonQuery()>0)InvalidateNameIndex();}
             using var folders=db.CreateCommand();folders.CommandText="SELECT DISTINCT root FROM catalog_folders";var staleRoots=new List<string>();using(var rows=folders.ExecuteReader())while(rows.Read())if(!roots.Contains(rows.GetString(0),StringComparer.OrdinalIgnoreCase))staleRoots.Add(rows.GetString(0));
             foreach(var root in staleRoots){using var delete=db.CreateCommand();delete.CommandText="DELETE FROM catalog_folders WHERE root=$r; DELETE FROM catalog_folder_coverage WHERE root=$r";delete.Parameters.AddWithValue("$r",root);delete.ExecuteNonQuery();}
         }

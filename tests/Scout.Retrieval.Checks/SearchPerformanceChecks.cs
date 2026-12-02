@@ -20,6 +20,9 @@ internal static class SearchPerformanceChecks
         CheckSearchNamesAndFoldersParity(directory, check);
         CheckRustSimdScoringAndParallelEquivalence(directory, check);
         CheckResourceGovernorDynamicIdleScaling(check);
+        CheckRustInt8SimdAndManagedParity(check);
+        CheckQuantizedSq8MmapSearchAndRescoreParity(directory, check);
+        CheckNameIndexCacheParitySpeedAndInvalidation(directory, check);
     }
 
     static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
@@ -1054,5 +1057,389 @@ internal static class SearchPerformanceChecks
             && afterInput.ReadBytesPerSecond <= ResourceGovernor.YieldingReadBytesPerSecond
             && afterInput.DelayMilliseconds >= ResourceGovernor.YieldingDelayMilliseconds,
             "ResourceGovernor.NotifyInput drops live Policy immediately on foreground input");
+    }
+
+    static void CheckRustInt8SimdAndManagedParity(Action<bool, string> check)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            check(
+                NativeIdentity.IsInt8ScoringAvailable,
+                $"NativeIdentity Rust int8 SIMD scoring active ({NativeIdentity.ScoringBackendName})");
+        }
+
+        var rng = new Random(20261202);
+        foreach (int dim in new[] { 1, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 255, 256, 257, 768 })
+        {
+            const int count = 37;
+            const int docCount = 12;
+            var query = new sbyte[dim];
+            for (int j = 0; j < dim; j++)
+            {
+                query[j] = j == 0 ? (sbyte)-128 : j == 1 ? (sbyte)127 : (sbyte)rng.Next(-128, 128);
+            }
+            const float queryScale = 0.0125f;
+
+            var vectors = new sbyte[count * dim];
+            var vectorScales = new float[count];
+            var docs = new int[count];
+            var allowed = new byte[docCount];
+            for (int d = 0; d < docCount; d++)
+            {
+                allowed[d] = (byte)(d % 3 == 0 ? 0 : 1);
+            }
+            for (int r = 0; r < count; r++)
+            {
+                for (int j = 0; j < dim; j++)
+                {
+                    vectors[r * dim + j] = (r == 0 && j < 2) ? (sbyte)-128 : (sbyte)rng.Next(-128, 128);
+                }
+                vectorScales[r] = 0.005f + r * 0.001f;
+                docs[r] = r switch { 2 => -1, 5 => docCount, 19 => 500, _ => r % docCount };
+            }
+
+            var managedUnmasked = new float[count];
+            var managedMasked = new float[count];
+            NativeIdentity.ScoreBlockInt8Managed(vectors, vectorScales, query, queryScale, count, dim, managedUnmasked);
+            NativeIdentity.ScoreBlockInt8Managed(vectors, vectorScales, query, queryScale, count, dim, docs, allowed, docCount, managedMasked);
+
+            var nativeUnmasked = new float[count];
+            var nativeMasked = new float[count];
+            bool hasNative = NativeIdentity.IsInt8ScoringAvailable;
+            if (hasNative)
+            {
+                if (!NativeIdentity.TryScoreBlockInt8(vectors, vectorScales, query, queryScale, count, dim, nativeUnmasked)
+                    || !NativeIdentity.TryScoreBlockInt8(vectors, vectorScales, query, queryScale, count, dim, docs, allowed, docCount, nativeMasked))
+                {
+                    throw new Exception($"NativeIdentity.TryScoreBlockInt8 failed at dim={dim}");
+                }
+            }
+
+            for (int r = 0; r < count; r++)
+            {
+                int dot = 0;
+                for (int j = 0; j < dim; j++)
+                {
+                    dot += query[j] * vectors[r * dim + j];
+                }
+                float expected = dot * queryScale * vectorScales[r];
+                if (BitConverter.SingleToInt32Bits(managedUnmasked[r]) != BitConverter.SingleToInt32Bits(expected))
+                {
+                    throw new Exception($"Managed int8 mismatch at dim={dim} row={r}: actual={managedUnmasked[r]} expected={expected}");
+                }
+                if (hasNative && BitConverter.SingleToInt32Bits(nativeUnmasked[r]) != BitConverter.SingleToInt32Bits(expected))
+                {
+                    throw new Exception($"Rust int8 mismatch at dim={dim} row={r}: actual={nativeUnmasked[r]} expected={expected}");
+                }
+
+                int doc = docs[r];
+                bool isAllowed = (uint)doc < (uint)docCount && allowed[doc] != 0;
+                if (isAllowed)
+                {
+                    if (BitConverter.SingleToInt32Bits(managedMasked[r]) != BitConverter.SingleToInt32Bits(expected)
+                        || (hasNative && BitConverter.SingleToInt32Bits(nativeMasked[r]) != BitConverter.SingleToInt32Bits(expected)))
+                    {
+                        throw new Exception($"Masked allowed int8 mismatch at dim={dim} row={r}");
+                    }
+                }
+                else if (!float.IsNegativeInfinity(managedMasked[r]) || (hasNative && !float.IsNegativeInfinity(nativeMasked[r])))
+                {
+                    throw new Exception($"Masked disallowed int8 row did not return -Infinity at dim={dim} row={r}");
+                }
+            }
+        }
+        check(true, "NativeIdentity.TryScoreBlockInt8 & ScoreBlockInt8Managed match scalar int8 oracle bit-for-bit across 17 dimensions and masks");
+
+        var edgeOut = new float[3];
+        NativeIdentity.ScoreBlockInt8Managed(ReadOnlySpan<sbyte>.Empty, ReadOnlySpan<float>.Empty, ReadOnlySpan<sbyte>.Empty, 1f, 3, 0, [0, 1, -1], [1, 0], 2, edgeOut);
+        bool nativeEdgeOk = !NativeIdentity.IsInt8ScoringAvailable
+            || (NativeIdentity.TryScoreBlockInt8(ReadOnlySpan<sbyte>.Empty, ReadOnlySpan<float>.Empty, ReadOnlySpan<sbyte>.Empty, 1f, 0, 256, edgeOut)
+                && NativeIdentity.TryScoreBlockInt8(ReadOnlySpan<sbyte>.Empty, ReadOnlySpan<float>.Empty, ReadOnlySpan<sbyte>.Empty, 1f, 3, 0, [0, 1, -1], [1, 0], 2, edgeOut)
+                && edgeOut[0] == 0f && float.IsNegativeInfinity(edgeOut[1]) && float.IsNegativeInfinity(edgeOut[2]));
+        check(
+            edgeOut[0] == 0f && float.IsNegativeInfinity(edgeOut[1]) && float.IsNegativeInfinity(edgeOut[2]) && nativeEdgeOk,
+            "NativeIdentity int8 handles zero-count and zero-dimension masking cleanly");
+    }
+
+    static void CheckQuantizedSq8MmapSearchAndRescoreParity(string directory, Action<bool, string> check)
+    {
+        string dbPath = Path.Combine(directory, "perf-sq8-mmap.sqlite");
+        const string profile = "sq8-parity";
+        const int dim = 256;
+        const int docCount = 400;
+        const int chunksPerDoc = 25; // 10,000 vectors (>8,192 parallel threshold, ~10.24 MiB f32)
+
+        var rng = new Random(20261203);
+        float[] Make256() => SemanticMath.Normalize(Enumerable.Range(0, dim).Select(_ => (float)(rng.NextDouble() * 2 - 1)).ToArray(), dim);
+        var query = Make256();
+
+        using var exactStore = new SemanticStore(dbPath, searchCacheBytes: 64L * 1024 * 1024);
+        using (var db = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var docCmd = db.CreateCommand();
+            docCmd.Transaction = tx;
+            docCmd.CommandText = "INSERT INTO semantic_documents VALUES($p,$t,$r,$s,$prof)";
+            docCmd.Parameters.Add("$p", SqliteType.Text);
+            docCmd.Parameters.Add("$t", SqliteType.Text);
+            docCmd.Parameters.Add("$r", SqliteType.Text);
+            docCmd.Parameters.Add("$s", SqliteType.Text);
+            docCmd.Parameters.AddWithValue("$prof", profile);
+            docCmd.Prepare();
+
+            using var chunkCmd = db.CreateCommand();
+            chunkCmd.Transaction = tx;
+            chunkCmd.CommandText = "INSERT INTO semantic_chunks VALUES($p,$o,$text,$v)";
+            chunkCmd.Parameters.Add("$p", SqliteType.Text);
+            chunkCmd.Parameters.Add("$o", SqliteType.Integer);
+            chunkCmd.Parameters.Add("$text", SqliteType.Text);
+            chunkCmd.Parameters.Add("$v", SqliteType.Blob);
+            chunkCmd.Prepare();
+
+            var raw = new byte[dim * sizeof(float)];
+            var exactVec = (float[])query.Clone();
+            for (int d = 0; d < docCount; d++)
+            {
+                string title = $"sq8-{d:D4}.txt";
+                string path = Path.Combine(directory, title);
+                docCmd.Parameters["$p"].Value = path;
+                docCmd.Parameters["$t"].Value = title;
+                docCmd.Parameters["$r"].Value = directory;
+                docCmd.Parameters["$s"].Value = "1:10:" + title + ":" + directory;
+                docCmd.ExecuteNonQuery();
+
+                for (int o = 0; o < chunksPerDoc; o++)
+                {
+                    var v = (d is 3 or 199 or 395 && o is 4 or 18) ? exactVec : Make256();
+                    Buffer.BlockCopy(v, 0, raw, 0, raw.Length);
+                    chunkCmd.Parameters["$p"].Value = path;
+                    chunkCmd.Parameters["$o"].Value = o;
+                    chunkCmd.Parameters["$text"].Value = $"sq8-{d:D4}-c{o:D2}";
+                    chunkCmd.Parameters["$v"].Value = raw;
+                    chunkCmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+        }
+
+        // Budget smaller than ~10.24 MiB float32 snapshot forces SQ8 mmap sidecar cache.
+        using var sq8Store = new SemanticStore(dbPath, searchCacheBytes: 128L * 1024);
+        var exactTop25 = exactStore.Search(query, profile, dim, directory, CancellationToken.None, limit: 25);
+        var sq8First = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 25);
+        var sq8Second = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 25);
+        string cacheFile = dbPath + ".sq8.cache";
+
+        check(
+            File.Exists(cacheFile)
+            && sq8Store.SearchCacheState.SnapshotBytes == 0
+            && sq8Store.QuantizedCacheState.QuantizedBuilds == 1
+            && sq8Store.QuantizedCacheState.QuantizedHits >= 1
+            && sq8Store.LastSearchTiming is { SnapshotReused: true, DocumentsScored: docCount }
+            && sq8First.Count == 25
+            && sq8First.SequenceEqual(exactTop25)
+            && sq8Second.SequenceEqual(exactTop25)
+            && sq8First[0].Hit.Preview == "sq8-0003-c04"
+            && sq8First[1].Hit.Preview == "sq8-0199-c04"
+            && sq8First[2].Hit.Preview == "sq8-0395-c04",
+            "SQ8 MemoryMappedFile cache + exact float32 rescore matches exact float32 top-25 bit-for-bit with 0 B heap snapshot");
+
+        // Verify subset eligibility and heavy canAdmit denial replenishment (>256 denied).
+        var deniedSet = new HashSet<string>(
+            Enumerable.Range(0, 300).Select(d => Path.Combine(directory, $"sq8-{d:D4}.txt")),
+            StringComparer.OrdinalIgnoreCase);
+        var sq8Denied = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 20, canAdmit: p => !deniedSet.Contains(p));
+        var exactDenied = exactStore.Search(query, profile, dim, directory, CancellationToken.None, limit: 20, canAdmit: p => !deniedSet.Contains(p));
+        check(
+            sq8Denied.Count == 20
+            && sq8Denied.All(h => !deniedSet.Contains(h.Hit.Path))
+            && sq8Denied.SequenceEqual(exactDenied),
+            "SQ8 mmap search replenishes across multiple candidate batches when >256 top candidates are denied");
+
+        // Verify revision invalidation rebuilds .sq8.cache cleanly.
+        var newDoc = new IndexedDocument(Path.Combine(directory, "sq8-new.txt"), "sq8-new.txt", directory, 99, 100);
+        sq8Store.Put(newDoc, profile, ["sq8-new-exact"], [(float[])query.Clone()], dim);
+        var afterPut = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 10);
+        check(
+            sq8Store.QuantizedCacheState.QuantizedBuilds == 2
+            && afterPut.Any(h => h.Hit.Path == newDoc.Path && h.Hit.Preview == "sq8-new-exact"),
+            "SQ8 mmap cache detects Put revision increment and rebuilds sidecar atomically");
+
+        sq8Store.ClearSearchCache();
+        check(!sq8Store.QuantizedCacheState.HasQuantizedHeader && sq8Store.SearchCacheState.SnapshotBytes == 0,
+            "SemanticStore.ClearSearchCache releases SQ8 header state cleanly");
+
+        // Verify searchCacheBytes == 0 stays strictly streaming with no .sq8.cache created.
+        string streamOnlyPath = Path.Combine(directory, "perf-stream-only.sqlite");
+        using var streamOnly = new SemanticStore(streamOnlyPath, searchCacheBytes: 0);
+        streamOnly.Put(newDoc, profile, ["stream-only"], [(float[])query.Clone()], dim);
+        var streamHits = streamOnly.Search(query, profile, dim, directory, CancellationToken.None, limit: 5);
+        check(
+            streamHits.Count == 1
+            && !File.Exists(streamOnlyPath + ".sq8.cache")
+            && streamOnly.SearchCacheState.SnapshotBytes == 0,
+            "SemanticStore(searchCacheBytes: 0) streams strictly without creating .sq8.cache");
+    }
+
+    static void CheckNameIndexCacheParitySpeedAndInvalidation(string directory, Action<bool, string> check)
+    {
+        string workspace = Path.Combine(directory, "name-index-20k");
+        string root = Path.Combine(workspace, "root");
+        string excludedDir = Path.Combine(root, "excluded_dir");
+        string subDir = Path.Combine(root, "projects", "nebula_archive");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(excludedDir);
+        Directory.CreateDirectory(subDir);
+
+        string dbPath = Path.Combine(workspace, "index.sqlite");
+        var store = new IndexStore(dbPath);
+        store.ConfigureAccess([root], [excludedDir]);
+
+        // Populate 22,000 files (create real files on disk for representative matched/sample rows
+        // so CanAccessPath verifies live handles without throwing thousands of FileNotFoundExceptions).
+        const int totalFiles = 22_000;
+        long baseStamp = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc).Ticks;
+        using (var db = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$b,'',-1,$e)";
+            var pPath = cmd.Parameters.Add("$p", SqliteType.Text);
+            var pName = cmd.Parameters.Add("$n", SqliteType.Text);
+            var pRoot = cmd.Parameters.AddWithValue("$r", root);
+            var pStamp = cmd.Parameters.Add("$s", SqliteType.Integer);
+            var pBytes = cmd.Parameters.Add("$b", SqliteType.Integer);
+            var pExt = cmd.Parameters.Add("$e", SqliteType.Text);
+            cmd.Prepare();
+
+            string[] exts = [".txt", ".pdf", ".cs", ".md", ".log"];
+            int realPdf = 0, realMd = 0, realSub = 0;
+            for (int i = 0; i < totalFiles; i++)
+            {
+                string ext = exts[i % exts.Length];
+                bool inSub = i % 50 == 0;
+                string folder = inSub ? subDir : root;
+                bool isInforme = i % 500 == 0;
+                bool isNebula = !isInforme && i % 700 == 0;
+                string name = isInforme
+                    ? $"informe_técnico_{i:D5}{ext}"
+                    : isNebula
+                        ? $"nebula_protocol_{i:D5}{ext}"
+                        : $"synthetic_document_{i:D5}{ext}";
+                string fullPath = Path.Combine(folder, name);
+                bool materialize = isInforme || isNebula
+                    || (inSub && realSub < 120)
+                    || (ext == ".pdf" && realPdf < 120)
+                    || (ext == ".md" && (100 + (i % 1000)) > 500 && realMd < 120);
+                if (materialize)
+                {
+                    File.WriteAllText(fullPath, "ok");
+                    if (inSub) realSub++;
+                    if (ext == ".pdf") realPdf++;
+                    if (ext == ".md" && (100 + (i % 1000)) > 500) realMd++;
+                }
+
+                pPath.Value = fullPath;
+                pName.Value = name;
+                pStamp.Value = baseStamp + i;
+                pBytes.Value = 100 + (i % 1000);
+                pExt.Value = ext;
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+
+        // Prime NameIndexCache and JIT, then measure warm search latency across query types.
+        _ = store.SearchNames("informe", limit: 25);
+        _ = store.SearchNames("nebula_archive", limit: 25);
+        _ = store.SearchNames(".pdf", limit: 25);
+        var sw = Stopwatch.StartNew();
+        var r1 = store.SearchNames("informe", limit: 25);
+        var r2 = store.SearchNames("tecnico", limit: 25);
+        var r3 = store.SearchNames("nebula_protocol", limit: 25);
+        var r4 = store.SearchNames("nebula_archive", limit: 25);
+        var r5 = store.SearchNames(".pdf", limit: 25);
+        var r6 = store.SearchNames("", filter: SearchQuery.Parse("ext:md size:>500"), limit: 25);
+        sw.Stop();
+        double avgMs = sw.Elapsed.TotalMilliseconds / 6.0;
+
+        check(
+            r1.Count > 0
+            && r2.Count > 0
+            && r3.Count > 0
+            && r4.Count > 0 && r4.All(h => h.Path.StartsWith(subDir, StringComparison.OrdinalIgnoreCase))
+            && r5.Count == 25 && r5.All(h => h.Title.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            && r6.Count == 25 && r6.All(h => h.Title.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            && avgMs < 20.0,
+            $"NameIndexCache searches 22,000 files across name/path/diacritics/ext/filter in {avgMs:F2} ms avg (<20 ms)");
+
+        // Verify parity against direct SQLite FTS5 oracle on the same DB.
+        List<Hit> SqliteFtsOracle(string text, SearchQuery? filter = null, int limit = 25)
+        {
+            var q = Queries.ToFts(text)!;
+            var nq = Ranking.Normalize(text.Trim());
+            using var db = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly");
+            db.Open();
+            IndexStore.RegisterStructuredFilter(db, filter);
+            db.CreateFunction<string, int>("scout_name_score", title => DocumentNameRanking.Score(title, nq));
+            var hits = new List<Hit>();
+            var repeated = new List<Hit>();
+            var families = new HashSet<string>(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using var c = db.CreateCommand();
+            c.CommandText = "SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+            c.Parameters.AddWithValue("$q", "");
+            void Read(string expr)
+            {
+                c.Parameters["$q"].Value = expr;
+                using var rows = c.ExecuteReader();
+                while (hits.Count < limit && rows.Read())
+                {
+                    string path = rows.GetString(1);
+                    if (!seen.Add(path) || filter?.Matches(path) == false || !File.Exists(path)) continue;
+                    var hit = new Hit(rows.GetString(0), path, Path.GetFileName(rows.GetString(2)), "", HitKinds.File);
+                    if (DocumentNameRanking.Exact(hit.Title, nq) || families.Add(DocumentNameRanking.Family(hit.Title))) hits.Add(hit);
+                    else if (repeated.Count < limit) repeated.Add(hit);
+                }
+            }
+            Read("name : (" + q + ")");
+            if (hits.Count < limit) Read("{name path} : (" + q + ")");
+            hits.AddRange(repeated.Take(limit - hits.Count));
+            return hits;
+        }
+
+        var r2Accented = store.SearchNames("técnico", limit: 25);
+        var oracleR1 = SqliteFtsOracle("informe");
+        var oracleR2 = SqliteFtsOracle("tecnico");
+        var oracleR3 = SqliteFtsOracle("nebula_protocol");
+        var oracleR4 = SqliteFtsOracle("nebula_archive");
+        check(
+            r2.SequenceEqual(r2Accented)
+            && r1.SequenceEqual(oracleR1)
+            && r2.SequenceEqual(oracleR2)
+            && r3.SequenceEqual(oracleR3)
+            && r4.SequenceEqual(oracleR4),
+            "NameIndexCache matches SQLite FTS5 oracle bit-for-bit across regular, accented, underscore, and path-only queries");
+
+        // Verify invalidation on real file add / update / delete + ClearMemoryCaches().
+        string liveFile = Path.Combine(root, "live_probe_zeta.txt");
+        File.WriteAllText(liveFile, "probe");
+        store.UpdatePathsAsync([liveFile], [root]).GetAwaiter().GetResult();
+        var afterAdd = store.SearchNames("live_probe_zeta");
+
+        File.Delete(liveFile);
+        store.UpdatePathsAsync([liveFile], [root]).GetAwaiter().GetResult();
+        var afterDelete = store.SearchNames("live_probe_zeta");
+
+        store.ClearMemoryCaches();
+        var afterClear = store.SearchNames("nebula_protocol", limit: 25);
+
+        check(
+            afterAdd.Count == 1 && afterAdd[0].Path == liveFile
+            && afterDelete.Count == 0
+            && afterClear.SequenceEqual(r3),
+            "NameIndexCache invalidates on file update/delete and rebuilds cleanly after ClearMemoryCaches()");
     }
 }

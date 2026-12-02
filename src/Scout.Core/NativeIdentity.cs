@@ -10,11 +10,15 @@ namespace Scout.Core;
 public static class NativeIdentity
 {
     static readonly Lazy<int> simdLevel = new(DetectScoringSimdLevel);
+    static readonly Lazy<bool> int8ScoringAvailable = new(DetectInt8ScoringAvailable);
     static long nativeScoredBlocks;
     static long nativeScoredVectors;
 
     /// <summary>True when scout_score_block_f32 is loaded and verified for dispatch.</summary>
     public static bool IsScoringAvailable => simdLevel.Value >= 0;
+
+    /// <summary>True when scout_score_block_i8 is loaded and verified for dispatch.</summary>
+    public static bool IsInt8ScoringAvailable => int8ScoringAvailable.Value;
 
     /// <summary>Detected Rust SIMD tier (0=scalar, 1=SSE2, 2=AVX2, 3=AVX2+FMA), or -1 when using managed fallback.</summary>
     public static int ScoringSimdLevel => simdLevel.Value;
@@ -57,6 +61,36 @@ public static class NativeIdentity
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return -1;
+        }
+    }
+
+    static bool DetectInt8ScoringAvailable()
+    {
+        if (!IsScoringAvailable)
+        {
+            return false;
+        }
+        try
+        {
+            sbyte probeQuery = 10;
+            sbyte probeVec = 20;
+            float probeVecScale = 0.5f;
+            float probeScore = 0.0f;
+            return ScoreBlockInt8UnmaskedNative(
+                in probeQuery,
+                0.25f,
+                in probeVec,
+                in probeVecScale,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                0,
+                1,
+                1,
+                ref probeScore) == 0 && probeScore == 25.0f;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return false;
         }
     }
 
@@ -208,6 +242,237 @@ public static class NativeIdentity
         }
     }
 
+    /// <summary>
+    /// Scores `count` contiguous quantized `sbyte` vectors of length `dimension` against `query`
+    /// using per-vector scales, skipping any row where `documents[i]` is out of bounds or
+    /// `docAllowed[documents[i]] == 0` (writing <see cref="float.NegativeInfinity"/>).
+    /// </summary>
+    public static bool TryScoreBlockInt8(
+        ReadOnlySpan<sbyte> vectors,
+        ReadOnlySpan<float> vectorScales,
+        ReadOnlySpan<sbyte> query,
+        float queryScale,
+        int count,
+        int dimension,
+        ReadOnlySpan<int> documents,
+        ReadOnlySpan<byte> docAllowed,
+        int docCount,
+        Span<float> outScores)
+    {
+        if (!IsInt8ScoringAvailable || count < 0 || dimension < 0 || docCount < 0)
+        {
+            return false;
+        }
+        if (count == 0)
+        {
+            return true;
+        }
+        if (outScores.Length < count
+            || documents.Length < count
+            || docAllowed.Length < docCount
+            || (dimension > 0 && (vectorScales.Length < count || query.Length < dimension || (long)count * dimension > vectors.Length)))
+        {
+            return false;
+        }
+        if (docCount == 0)
+        {
+            outScores.Slice(0, count).Fill(float.NegativeInfinity);
+            return true;
+        }
+
+        int status = dimension == 0
+            ? ScoreBlockInt8ZeroDimMaskedNative(
+                IntPtr.Zero,
+                queryScale,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                in MemoryMarshal.GetReference(documents),
+                in MemoryMarshal.GetReference(docAllowed),
+                (uint)docCount,
+                (uint)count,
+                0,
+                ref MemoryMarshal.GetReference(outScores))
+            : ScoreBlockInt8MaskedNative(
+                in MemoryMarshal.GetReference(query),
+                queryScale,
+                in MemoryMarshal.GetReference(vectors),
+                in MemoryMarshal.GetReference(vectorScales),
+                in MemoryMarshal.GetReference(documents),
+                in MemoryMarshal.GetReference(docAllowed),
+                (uint)docCount,
+                (uint)count,
+                (uint)dimension,
+                ref MemoryMarshal.GetReference(outScores));
+        if (status != 0)
+        {
+            return false;
+        }
+        Interlocked.Increment(ref nativeScoredBlocks);
+        Interlocked.Add(ref nativeScoredVectors, count);
+        return true;
+    }
+
+    /// <summary>
+    /// Scores `count` contiguous quantized `sbyte` vectors of length `dimension` against `query`
+    /// without document masking. Returns false when native int8 scoring is unavailable.
+    /// </summary>
+    public static bool TryScoreBlockInt8(
+        ReadOnlySpan<sbyte> vectors,
+        ReadOnlySpan<float> vectorScales,
+        ReadOnlySpan<sbyte> query,
+        float queryScale,
+        int count,
+        int dimension,
+        Span<float> outScores)
+    {
+        if (!IsInt8ScoringAvailable || count < 0 || dimension < 0)
+        {
+            return false;
+        }
+        if (count == 0)
+        {
+            return true;
+        }
+        if (outScores.Length < count
+            || (dimension > 0 && (vectorScales.Length < count || query.Length < dimension || (long)count * dimension > vectors.Length)))
+        {
+            return false;
+        }
+
+        int status = dimension == 0
+            ? ScoreBlockInt8ZeroDimUnmaskedNative(
+                IntPtr.Zero,
+                queryScale,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                0,
+                (uint)count,
+                0,
+                ref MemoryMarshal.GetReference(outScores))
+            : ScoreBlockInt8UnmaskedNative(
+                in MemoryMarshal.GetReference(query),
+                queryScale,
+                in MemoryMarshal.GetReference(vectors),
+                in MemoryMarshal.GetReference(vectorScales),
+                IntPtr.Zero,
+                IntPtr.Zero,
+                0,
+                (uint)count,
+                (uint)dimension,
+                ref MemoryMarshal.GetReference(outScores));
+        if (status != 0)
+        {
+            return false;
+        }
+        Interlocked.Increment(ref nativeScoredBlocks);
+        Interlocked.Add(ref nativeScoredVectors, count);
+        return true;
+    }
+
+    /// <summary>
+    /// Managed SIMD fallback matching <see cref="TryScoreBlockInt8(ReadOnlySpan{sbyte}, ReadOnlySpan{float}, ReadOnlySpan{sbyte}, float, int, int, ReadOnlySpan{int}, ReadOnlySpan{byte}, int, Span{float})"/>.
+    /// </summary>
+    public static void ScoreBlockInt8Managed(
+        ReadOnlySpan<sbyte> vectors,
+        ReadOnlySpan<float> vectorScales,
+        ReadOnlySpan<sbyte> query,
+        float queryScale,
+        int count,
+        int dimension,
+        ReadOnlySpan<int> documents,
+        ReadOnlySpan<byte> docAllowed,
+        int docCount,
+        Span<float> outScores)
+    {
+        if (dimension == 0)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                int doc = documents[i];
+                outScores[i] = (uint)doc < (uint)docCount && docAllowed[doc] != 0 ? 0.0f : float.NegativeInfinity;
+            }
+            return;
+        }
+
+        ReadOnlySpan<sbyte> querySlice = query.Slice(0, dimension);
+        bool useSimd = Vector.IsHardwareAccelerated && dimension >= Vector<sbyte>.Count;
+        int offset = 0;
+        for (int i = 0; i < count; i++, offset += dimension)
+        {
+            int doc = documents[i];
+            if ((uint)doc >= (uint)docCount || docAllowed[doc] == 0)
+            {
+                outScores[i] = float.NegativeInfinity;
+                continue;
+            }
+            int dot = DotInt8Span(querySlice, vectors.Slice(offset, dimension), useSimd);
+            outScores[i] = dot * queryScale * vectorScales[i];
+        }
+    }
+
+    /// <summary>
+    /// Managed SIMD fallback matching unmasked <see cref="TryScoreBlockInt8(ReadOnlySpan{sbyte}, ReadOnlySpan{float}, ReadOnlySpan{sbyte}, float, int, int, Span{float})"/>.
+    /// </summary>
+    public static void ScoreBlockInt8Managed(
+        ReadOnlySpan<sbyte> vectors,
+        ReadOnlySpan<float> vectorScales,
+        ReadOnlySpan<sbyte> query,
+        float queryScale,
+        int count,
+        int dimension,
+        Span<float> outScores)
+    {
+        if (dimension == 0)
+        {
+            outScores.Slice(0, count).Clear();
+            return;
+        }
+
+        ReadOnlySpan<sbyte> querySlice = query.Slice(0, dimension);
+        bool useSimd = Vector.IsHardwareAccelerated && dimension >= Vector<sbyte>.Count;
+        int offset = 0;
+        for (int i = 0; i < count; i++, offset += dimension)
+        {
+            int dot = DotInt8Span(querySlice, vectors.Slice(offset, dimension), useSimd);
+            outScores[i] = dot * queryScale * vectorScales[i];
+        }
+    }
+
+    static int DotInt8Span(ReadOnlySpan<sbyte> a, ReadOnlySpan<sbyte> b, bool useSimd)
+    {
+        int i = 0;
+        int sum = 0;
+        if (useSimd)
+        {
+            int vecCount = Vector<sbyte>.Count;
+            var acc0 = Vector<int>.Zero;
+            var acc1 = Vector<int>.Zero;
+            var acc2 = Vector<int>.Zero;
+            var acc3 = Vector<int>.Zero;
+            for (; i <= a.Length - vecCount; i += vecCount)
+            {
+                Vector.Widen(new Vector<sbyte>(a.Slice(i)), out Vector<short> al, out Vector<short> ah);
+                Vector.Widen(new Vector<sbyte>(b.Slice(i)), out Vector<short> bl, out Vector<short> bh);
+                Vector.Widen(al, out Vector<int> al0, out Vector<int> al1);
+                Vector.Widen(bl, out Vector<int> bl0, out Vector<int> bl1);
+                Vector.Widen(ah, out Vector<int> ah0, out Vector<int> ah1);
+                Vector.Widen(bh, out Vector<int> bh0, out Vector<int> bh1);
+                acc0 += al0 * bl0;
+                acc1 += al1 * bl1;
+                acc2 += ah0 * bh0;
+                acc3 += ah1 * bh1;
+            }
+            sum = Vector.Sum((acc0 + acc1) + (acc2 + acc3));
+        }
+        for (; i < a.Length; i++)
+        {
+            sum += a[i] * b[i];
+        }
+        return sum;
+    }
+
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
     [DllImport("scout_identity.dll", EntryPoint = "scout_identity_abi_version", CallingConvention = CallingConvention.Cdecl)]
     static extern uint AbiVersion();
@@ -238,5 +503,61 @@ public static class NativeIdentity
         IntPtr documents,
         IntPtr docAllowed,
         uint docCount,
+        ref float outScores);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_score_block_i8", CallingConvention = CallingConvention.Cdecl)]
+    static extern int ScoreBlockInt8MaskedNative(
+        in sbyte query,
+        float queryScale,
+        in sbyte vectors,
+        in float vectorScales,
+        in int documents,
+        in byte docAllowed,
+        uint docCount,
+        uint rowCount,
+        uint dim,
+        ref float outScores);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_score_block_i8", CallingConvention = CallingConvention.Cdecl)]
+    static extern int ScoreBlockInt8UnmaskedNative(
+        in sbyte query,
+        float queryScale,
+        in sbyte vectors,
+        in float vectorScales,
+        IntPtr documents,
+        IntPtr docAllowed,
+        uint docCount,
+        uint rowCount,
+        uint dim,
+        ref float outScores);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_score_block_i8", CallingConvention = CallingConvention.Cdecl)]
+    static extern int ScoreBlockInt8ZeroDimMaskedNative(
+        IntPtr query,
+        float queryScale,
+        IntPtr vectors,
+        IntPtr vectorScales,
+        in int documents,
+        in byte docAllowed,
+        uint docCount,
+        uint rowCount,
+        uint dim,
+        ref float outScores);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_score_block_i8", CallingConvention = CallingConvention.Cdecl)]
+    static extern int ScoreBlockInt8ZeroDimUnmaskedNative(
+        IntPtr query,
+        float queryScale,
+        IntPtr vectors,
+        IntPtr vectorScales,
+        IntPtr documents,
+        IntPtr docAllowed,
+        uint docCount,
+        uint rowCount,
+        uint dim,
         ref float outScores);
 }

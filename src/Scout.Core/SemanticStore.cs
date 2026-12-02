@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using System.Buffers;
+using System.IO.MemoryMappedFiles;
 using System.Numerics;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -201,19 +202,37 @@ public static class SemanticMath
     public static float DotScalar(float[] a,float[] b)
     {if(a.Length!=b.Length)throw new ArgumentException("Dimensiones incompatibles.");double score=0;for(int i=0;i<a.Length;i++)score+=(double)a[i]*b[i];return (float)score;}
 }
-public sealed partial class SemanticStore
+public sealed partial class SemanticStore : IDisposable
 {
     readonly string database;
     readonly bool readOnly;
     readonly long searchCacheBudget;
     readonly SemaphoreSlim searchGate=new(1);
     SearchSnapshot? searchSnapshot;
-    long snapshotBuilds,snapshotHits;
+    SemanticQuantizedCache.Header? quantizedHeader;
+    long snapshotBuilds,snapshotHits,quantizedBuilds,quantizedHits;
+    int disposed;
     public (long SnapshotBuilds,long SnapshotBytes,long CacheHits) SearchCacheState
         // Diagnostics must not wait behind an entire vector scan. The published
         // snapshot is immutable; counters are telemetry, not a transaction fence.
         =>(Interlocked.Read(ref snapshotBuilds),Volatile.Read(ref searchSnapshot)?.Bytes??0,Interlocked.Read(ref snapshotHits));
-    public void ClearSearchCache(){searchGate.Wait();try{searchSnapshot=null;}finally{searchGate.Release();}}
+    public (long QuantizedBuilds,long QuantizedHits,bool HasQuantizedHeader) QuantizedCacheState
+        =>(Interlocked.Read(ref quantizedBuilds),Interlocked.Read(ref quantizedHits),Volatile.Read(ref quantizedHeader) is not null);
+    public void ClearSearchCache()
+    {
+        if(Volatile.Read(ref disposed)!=0)return;
+        searchGate.Wait();
+        try{searchSnapshot=null;quantizedHeader=null;}
+        finally{searchGate.Release();}
+    }
+    public void Dispose()
+    {
+        if(Interlocked.Exchange(ref disposed,1)!=0)return;
+        searchGate.Wait();
+        try{searchSnapshot=null;quantizedHeader=null;}
+        finally{searchGate.Release();}
+        searchGate.Dispose();
+    }
     public void ClearConnectionPool(){using var db=new SqliteConnection(ConnectionString());SqliteConnection.ClearPool(db);}
     public SemanticSearchTiming? LastSearchTiming {get;private set;}
     public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}
@@ -420,17 +439,20 @@ public sealed partial class SemanticStore
         var file=new FileInfo(path);
         return file.Exists?file.Length+"-"+file.LastWriteTimeUtc.Ticks:"none";
     }
-    SearchSnapshot? GetSearchSnapshot(SqliteConnection db,SqliteTransaction transaction,string profile,int dimension,CancellationToken token)
+    readonly record struct SnapshotProbe(string Identity,long Revision,bool IsPreRevision,long DocumentCount,long VectorCount);
+    SearchSnapshot? GetSearchSnapshot(SqliteConnection db,SqliteTransaction transaction,string profile,int dimension,CancellationToken token,out SnapshotProbe probe)
     {
+        probe=default;
         var timing=Stopwatch.StartNew();LastSnapshotTiming=null;
+        if(searchCacheBudget==0){searchSnapshot=null;return null;}
         using var command=db.CreateCommand();command.Transaction=transaction;using var cancel=token.Register(command.Cancel);
-        string identity;long revision;
+        string identity;long revision;bool isPreRevision=false;
         if(readOnly&&!HasSearchRevision(command))
         {
             // A previous-runtime index from before the revision table: nothing maintains a
             // revision, so the files themselves identify the snapshot and any change to
             // them forces a full rebuild (never a delta against a missing change log).
-            identity="pre-revision:"+FileStamp(database)+":"+FileStamp(database+"-wal");revision=0;
+            identity="pre-revision:"+FileStamp(database)+":"+FileStamp(database+"-wal");revision=0;isPreRevision=true;
         }
         else
         {
@@ -448,7 +470,6 @@ public sealed partial class SemanticStore
         // Release our previous ownership before allocating a replacement. No two
         // searches/builds on this store run concurrently or retain old snapshots.
         searchSnapshot=null;
-        if(searchCacheBudget==0)return null;
         command.CommandText="SELECT count(*),coalesce(sum(512+4*(length(path)+length(root))),0) FROM semantic_documents WHERE profile=$profile";
         command.Parameters.AddWithValue("$profile",profile);
         long documents,metadata;
@@ -464,7 +485,11 @@ public sealed partial class SemanticStore
         // Includes dense payload, both integer arrays, document strings/objects,
         // temporary path dictionary, block arrays and conservative headroom.
         long bytes=checked(count*(dimension*4L+8)+metadata+((count+BlockRows-1)/BlockRows)*256+dimension*4L+4096);
-        if(bytes>searchCacheBudget||count>int.MaxValue||documents>int.MaxValue)return null;
+        if(bytes>searchCacheBudget||count>int.MaxValue||documents>int.MaxValue)
+        {
+            probe=new(identity,revision,isPreRevision,documents,count);
+            return null;
+        }
         var docs=new SnapshotDocument[(int)documents];var index=new Dictionary<string,int>(StringComparer.Ordinal);
         Dictionary<string,int>? aliases=null;
         command.CommandText="SELECT rowid,path,root FROM semantic_documents WHERE profile=$profile";
@@ -529,12 +554,19 @@ public sealed partial class SemanticStore
         {
             using var transaction=db.BeginTransaction(deferred:true);
             var phase=Stopwatch.StartNew();long buildsBefore=snapshotBuilds,refreshesBefore=SearchSnapshotRefreshes;
-            var resident=GetSearchSnapshot(db,transaction,profile,dimension,token);
+            var resident=GetSearchSnapshot(db,transaction,profile,dimension,token,out var probe);
+            SemanticQuantizedCache.Header? quantized=null;
+            bool quantizedReused=false;
+            if(resident is null&&searchCacheBudget>0&&probe.DocumentCount>0&&probe.VectorCount>0&&!probe.IsPreRevision)
+            {
+                quantized=GetOrBuildQuantizedHeader(db,transaction,probe,profile,dimension,token,out quantizedReused);
+            }
             double snapshotMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
             double scoringMs=0,sortingMs=0,accessMs=0,detailsMs=0;
             int accessChecks=0,documentsScored=0;
             var hits=new List<SemanticHit>(limit);
             var admitted=new List<(string Path,float Score,int Ordinal)>(Math.Min(limit,DetailsBatchSize));
+            bool usedQuantized=false;
             if (resident is not null)
             {
                 var docs=resident.Documents;
@@ -792,6 +824,18 @@ public sealed partial class SemanticStore
                     }
                 }
             }
+            else if (quantized is not null
+                && TrySearchQuantized(
+                    db, transaction, quantized, query, dimension, root, eligiblePaths, limit, canAdmit,
+                    order, hits, admitted, phase, token,
+                    out scoringMs, out sortingMs, out accessMs, out detailsMs, out accessChecks, out documentsScored))
+            {
+                usedQuantized = true;
+            }
+            else if (searchCacheBudget > 0 && (probe.DocumentCount == 0 || probe.VectorCount == 0))
+            {
+                // Nothing to score for this profile.
+            }
             else
             {
                 // Score every document before filesystem admission. Checking transient
@@ -937,7 +981,12 @@ public sealed partial class SemanticStore
                     detailsMs += phase.Elapsed.TotalMilliseconds;
                 }
             }
-            token.ThrowIfCancellationRequested();LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,documentsScored,resident is not null&&snapshotBuilds==buildsBefore&&SearchSnapshotRefreshes==refreshesBefore,SearchSnapshotRefreshes!=refreshesBefore);return hits;
+            token.ThrowIfCancellationRequested();
+            bool snapshotReused = usedQuantized
+                ? quantizedReused
+                : resident is not null && snapshotBuilds == buildsBefore && SearchSnapshotRefreshes == refreshesBefore;
+            LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,documentsScored,snapshotReused,SearchSnapshotRefreshes!=refreshesBefore);
+            return hits;
         }
         catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
 
@@ -965,6 +1014,422 @@ public sealed partial class SemanticStore
                 index = smallest;
             }
             items[index] = item;
+        }
+    }
+
+    SemanticQuantizedCache.Header? GetOrBuildQuantizedHeader(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        SnapshotProbe probe,
+        string profile,
+        int dimension,
+        CancellationToken token,
+        out bool reused)
+    {
+        reused = false;
+        string cachePath = SemanticQuantizedCache.GetCachePath(database);
+        if (quantizedHeader is { } existing
+            && existing.Identity == probe.Identity
+            && existing.Revision == probe.Revision
+            && existing.Profile == profile
+            && existing.Dimension == dimension)
+        {
+            var info = new FileInfo(existing.CachePath);
+            if (info.Exists && info.Length == existing.TotalFileBytes)
+            {
+                reused = true;
+                Interlocked.Increment(ref quantizedHits);
+                return existing;
+            }
+            quantizedHeader = null;
+        }
+
+        var opened = SemanticQuantizedCache.TryOpenExisting(cachePath, probe.Identity, probe.Revision, profile, dimension);
+        if (opened is not null)
+        {
+            quantizedHeader = opened;
+            reused = true;
+            Interlocked.Increment(ref quantizedHits);
+            return opened;
+        }
+
+        if (readOnly || probe.DocumentCount > int.MaxValue || probe.VectorCount > int.MaxValue)
+        {
+            return null;
+        }
+
+        var built = SemanticQuantizedCache.TryBuild(
+            db,
+            transaction,
+            cachePath,
+            probe.Identity,
+            probe.Revision,
+            profile,
+            dimension,
+            (int)probe.DocumentCount,
+            probe.VectorCount,
+            token);
+        if (built is not null)
+        {
+            quantizedHeader = built;
+            Interlocked.Increment(ref quantizedBuilds);
+        }
+        return built;
+    }
+
+    bool TrySearchQuantized(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        SemanticQuantizedCache.Header header,
+        float[] query,
+        int dimension,
+        string? root,
+        IReadOnlySet<string>? eligiblePaths,
+        int limit,
+        Func<string, bool>? canAdmit,
+        IComparer<(string Path, float Score, int Ordinal)> order,
+        List<SemanticHit> hits,
+        List<(string Path, float Score, int Ordinal)> admitted,
+        Stopwatch phase,
+        CancellationToken token,
+        out double scoringMs,
+        out double sortingMs,
+        out double accessMs,
+        out double detailsMs,
+        out int accessChecks,
+        out int documentsScored)
+    {
+        scoringMs = 0;
+        sortingMs = 0;
+        accessMs = 0;
+        detailsMs = 0;
+        accessChecks = 0;
+        documentsScored = 0;
+
+        SemanticQuantizedCache.DocumentMeta[] docs;
+        int docCount = header.DocCount;
+        if (docCount == 0 || header.VectorCount == 0)
+        {
+            return true;
+        }
+
+        var docAllowed = ArrayPool<byte>.Shared.Rent(docCount);
+        var mergedHas = ArrayPool<byte>.Shared.Rent(docCount);
+        var mergedScore = ArrayPool<float>.Shared.Rent(docCount);
+        var mergedOrdinal = ArrayPool<int>.Shared.Rent(docCount);
+        var queryI8 = ArrayPool<sbyte>.Shared.Rent(Math.Max(dimension, 1));
+        var heap = ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Rent(docCount);
+        int heapCount = 0;
+        try
+        {
+            try
+            {
+                using var fs = new FileStream(header.CachePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (fs.Length != header.TotalFileBytes)
+                {
+                    quantizedHeader = null;
+                    return false;
+                }
+                using var mmf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+                docs = SemanticQuantizedCache.ReadDocuments(mmf, header, token);
+
+                mergedHas.AsSpan(0, docCount).Clear();
+                for (int d = 0; d < docCount; d++)
+                {
+                    if ((d & ScanCancellationCheckMask) == 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                    }
+                    var doc = docs[d];
+                    bool allowed = (root is null || StringComparer.Ordinal.Equals(root, doc.Root))
+                        && (eligiblePaths is null || eligiblePaths.Contains(doc.Path));
+                    docAllowed[d] = allowed ? (byte)1 : (byte)0;
+                }
+                token.ThrowIfCancellationRequested();
+
+                float queryScale = SemanticQuantizedCache.QuantizeVector(query.AsSpan(0, dimension), queryI8.AsSpan(0, dimension));
+                SemanticQuantizedCache.ScoreAllBlocks(
+                    mmf,
+                    header,
+                    queryI8,
+                    queryScale,
+                    docAllowed,
+                    mergedHas,
+                    mergedScore,
+                    mergedOrdinal,
+                    BlockRows,
+                    ParallelScoringVectorThreshold,
+                    token);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                quantizedHeader = null;
+                return false;
+            }
+
+            for (int d = 0; d < docCount; d++)
+            {
+                if (mergedHas[d] != 0 && float.IsFinite(mergedScore[d]))
+                {
+                    heap[heapCount++] = (d, mergedScore[d], mergedOrdinal[d]);
+                }
+            }
+            scoringMs = phase.Elapsed.TotalMilliseconds;
+            phase.Restart();
+
+            documentsScored = heapCount;
+            for (int i = (heapCount >> 1) - 1; i >= 0; i--)
+            {
+                SiftDownQuantized(heap, heapCount, i, docs);
+            }
+            sortingMs = phase.Elapsed.TotalMilliseconds;
+
+            int candidateBatchSize = Math.Max(limit * 4, 256);
+            var candidatePaths = new List<string>(Math.Min(candidateBatchSize, heapCount));
+            var rescored = new List<(string Path, float Score, int Ordinal)>(Math.Min(candidateBatchSize, heapCount));
+            HashSet<string>? seenPaths = null;
+
+            while (hits.Count < limit && heapCount > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                candidatePaths.Clear();
+                int take = Math.Min(candidateBatchSize, heapCount);
+                for (int i = 0; i < take; i++)
+                {
+                    var top = heap[0];
+                    heapCount--;
+                    if (heapCount > 0)
+                    {
+                        heap[0] = heap[heapCount];
+                        SiftDownQuantized(heap, heapCount, 0, docs);
+                    }
+                    candidatePaths.Add(docs[top.DocIndex].Path);
+                }
+
+                phase.Restart();
+                rescored.Clear();
+                RescoreCandidatesFloat32(db, transaction, candidatePaths, query, dimension, rescored, token);
+                rescored.Sort(order);
+                scoringMs += phase.Elapsed.TotalMilliseconds;
+
+                int rescoredIdx = 0;
+                while (hits.Count < limit && rescoredIdx < rescored.Count)
+                {
+                    token.ThrowIfCancellationRequested();
+                    int needed = limit - hits.Count;
+                    admitted.Clear();
+                    while (admitted.Count < needed && rescoredIdx < rescored.Count)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var match = rescored[rescoredIdx++];
+                        seenPaths ??= new HashSet<string>(Math.Min(limit, documentsScored), StringComparer.OrdinalIgnoreCase);
+                        if (!seenPaths.Add(match.Path))
+                        {
+                            continue;
+                        }
+                        if (canAdmit is not null)
+                        {
+                            phase.Restart();
+                            bool allowed = canAdmit(match.Path);
+                            accessMs += phase.Elapsed.TotalMilliseconds;
+                            accessChecks++;
+                            if (!allowed)
+                            {
+                                continue;
+                            }
+                        }
+                        admitted.Add(match);
+                    }
+
+                    if (admitted.Count == 0)
+                    {
+                        break;
+                    }
+
+                    phase.Restart();
+                    AppendDetailsBatch(db, transaction, admitted, hits, token);
+                    detailsMs += phase.Elapsed.TotalMilliseconds;
+                }
+            }
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(docAllowed);
+            ArrayPool<byte>.Shared.Return(mergedHas);
+            ArrayPool<float>.Shared.Return(mergedScore);
+            ArrayPool<int>.Shared.Return(mergedOrdinal);
+            ArrayPool<sbyte>.Shared.Return(queryI8);
+            ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Return(heap);
+        }
+
+        static int CompareQuantizedHeap((int DocIndex, float Score, int Ordinal) a, (int DocIndex, float Score, int Ordinal) b, SemanticQuantizedCache.DocumentMeta[] docs)
+        {
+            int compare = b.Score.CompareTo(a.Score);
+            if (compare != 0) return compare;
+            compare = StringComparer.OrdinalIgnoreCase.Compare(docs[a.DocIndex].Path, docs[b.DocIndex].Path);
+            if (compare != 0) return compare;
+            compare = StringComparer.Ordinal.Compare(docs[a.DocIndex].Path, docs[b.DocIndex].Path);
+            return compare != 0 ? compare : a.Ordinal.CompareTo(b.Ordinal);
+        }
+
+        static void SiftDownQuantized((int DocIndex, float Score, int Ordinal)[] items, int count, int index, SemanticQuantizedCache.DocumentMeta[] docs)
+        {
+            var item = items[index];
+            int half = count >> 1;
+            while (index < half)
+            {
+                int left = (index << 1) + 1;
+                int right = left + 1;
+                int smallest = left;
+                if (right < count && CompareQuantizedHeap(items[right], items[left], docs) < 0)
+                {
+                    smallest = right;
+                }
+                if (CompareQuantizedHeap(item, items[smallest], docs) <= 0)
+                {
+                    break;
+                }
+                items[index] = items[smallest];
+                index = smallest;
+            }
+            items[index] = item;
+        }
+    }
+
+    static void RescoreCandidatesFloat32(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        List<string> candidatePaths,
+        float[] query,
+        int dimension,
+        List<(string Path, float Score, int Ordinal)> rescored,
+        CancellationToken token)
+    {
+        int expectedBytes = checked(dimension * sizeof(float));
+        for (int offset = 0; offset < candidatePaths.Count; offset += DetailsBatchSize)
+        {
+            token.ThrowIfCancellationRequested();
+            int count = Math.Min(DetailsBatchSize, candidatePaths.Count - offset);
+            using var command = db.CreateCommand();
+            command.Transaction = transaction;
+            using var cancel = token.Register(command.Cancel);
+
+            var values = new StringBuilder(count * 12);
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0) values.Append(',');
+                values.Append('(').Append(i).Append(",$p").Append(i).Append(')');
+                command.Parameters.AddWithValue("$p" + i, candidatePaths[offset + i]);
+            }
+            command.Parameters.AddWithValue("$bytes", expectedBytes);
+
+            command.CommandText =
+                "WITH wanted(idx,path) AS (VALUES " + values + ") "
+                + "SELECT w.idx,c.ordinal,c.vector "
+                + "FROM wanted w "
+                + "JOIN semantic_chunks c ON c.path=w.path COLLATE NOCASE "
+                + "WHERE length(c.vector)=$bytes";
+
+            var hasBest = new bool[count];
+            var bestScores = new float[count];
+            var bestOrdinals = new int[count];
+
+            void RecordScore(int idx, int ordinal, float score)
+            {
+                if (!float.IsFinite(score))
+                {
+                    return;
+                }
+                if (!hasBest[idx] || score > bestScores[idx] || (score == bestScores[idx] && ordinal < bestOrdinals[idx]))
+                {
+                    hasBest[idx] = true;
+                    bestScores[idx] = score;
+                    bestOrdinals[idx] = ordinal;
+                }
+            }
+
+            using var rows = command.ExecuteReader();
+            if (NativeIdentity.IsScoringAvailable && dimension > 0)
+            {
+                int batchCap = Math.Clamp(65536 / dimension, 1, 256);
+                var batchVectors = ArrayPool<float>.Shared.Rent(checked(batchCap * dimension));
+                var batchScores = ArrayPool<float>.Shared.Rent(batchCap);
+                var batchMeta = ArrayPool<(int Idx, int Ordinal)>.Shared.Rent(batchCap);
+                int batchCount = 0;
+
+                void FlushBatch()
+                {
+                    if (batchCount == 0)
+                    {
+                        return;
+                    }
+                    if (NativeIdentity.TryScoreBlock(batchVectors, query, batchCount, dimension, batchScores))
+                    {
+                        for (int i = 0; i < batchCount; i++)
+                        {
+                            RecordScore(batchMeta[i].Idx, batchMeta[i].Ordinal, batchScores[i]);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < batchCount; i++)
+                        {
+                            RecordScore(batchMeta[i].Idx, batchMeta[i].Ordinal, SemanticMath.DotSpan(query, batchVectors.AsSpan(i * dimension, dimension)));
+                        }
+                    }
+                    batchCount = 0;
+                }
+
+                try
+                {
+                    while (rows.Read())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var rawBytes = (byte[])rows.GetValue(2);
+                        if (rawBytes.Length != expectedBytes)
+                        {
+                            continue;
+                        }
+                        Buffer.BlockCopy(rawBytes, 0, batchVectors, checked(batchCount * expectedBytes), expectedBytes);
+                        batchMeta[batchCount++] = (rows.GetInt32(0), rows.GetInt32(1));
+                        if (batchCount == batchCap)
+                        {
+                            FlushBatch();
+                        }
+                    }
+                    FlushBatch();
+                }
+                finally
+                {
+                    ArrayPool<(int Idx, int Ordinal)>.Shared.Return(batchMeta);
+                    ArrayPool<float>.Shared.Return(batchScores);
+                    ArrayPool<float>.Shared.Return(batchVectors);
+                }
+            }
+            else
+            {
+                while (rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    int idx = rows.GetInt32(0);
+                    int ordinal = rows.GetInt32(1);
+                    var rawBytes = (byte[])rows.GetValue(2);
+                    if (rawBytes.Length != expectedBytes)
+                    {
+                        continue;
+                    }
+                    RecordScore(idx, ordinal, SemanticMath.DotSpan(query, MemoryMarshal.Cast<byte, float>(rawBytes.AsSpan())));
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (hasBest[i])
+                {
+                    rescored.Add((candidatePaths[offset + i], bestScores[i], bestOrdinals[i]));
+                }
+            }
         }
     }
 
