@@ -125,7 +125,8 @@ public static class DerivedRetention
             }
             if (existingTables.Contains("work_node"))
             {
-                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, cutoffMs, maxBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
+                int workBatch = maxBatch >= 512 && IsDatabaseOrWalBloated(fullPath) ? 4096 : maxBatch;
+                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, cutoffMs, workBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
             }
             if (existingTables.Contains("catalog_location") && existingTables.Contains("catalog_revision"))
             {
@@ -327,29 +328,139 @@ public static class DerivedRetention
         bool truncated = false;
         if (walBytesCurrent > 0 && (walBytesCurrent >= walThresholdBytes || forceCheckpoint || reclaimedPages > 0))
         {
+            (checkpointed, truncated) = CheckpointWal(db, truncate);
+        }
+        long walBytesAfter = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        return (checkpointed, truncated, walBytesBefore, walBytesAfter, reclaimedPages, reclaimedPages * pageSize, freePagesAfter * pageSize, vacuumYielded);
+    }
+
+    /// <summary>Checkpoints and truncates a database WAL file whenever its size reaches
+    /// <paramref name="walThresholdBytes"/>, falling back to PASSIVE without blocking if busy.</summary>
+    public static DatabaseCompactionResult CheckpointWalIfNeeded(
+        string database,
+        long walThresholdBytes = 8L * 1024 * 1024,
+        CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
+        token.ThrowIfCancellationRequested();
+        string fullPath = Path.GetFullPath(database);
+        if (!File.Exists(fullPath))
+        {
+            return new(0, false, false, 0, 0, 0, 0, 0);
+        }
+        string walPath = fullPath + "-wal";
+        long walBytes = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        long dbBytes = new FileInfo(fullPath).Length;
+        if (walBytes == 0 || walBytes < walThresholdBytes)
+        {
+            return new(0, false, false, walBytes, walBytes, 0, dbBytes, dbBytes);
+        }
+        try
+        {
+            using var db = OpenReadWrite(fullPath, foreignKeys: false);
+            var wal = CompactWalAndPages(
+                db,
+                fullPath,
+                walThresholdBytes,
+                maxVacuumPages: 0,
+                allowFullVacuum: false,
+                forceCheckpoint: false,
+                token,
+                truncate: true);
+            long dbBytesAfter = File.Exists(fullPath) ? new FileInfo(fullPath).Length : 0;
+            return new(
+                0,
+                wal.Checkpointed,
+                wal.Truncated,
+                wal.WalBytesBefore,
+                wal.WalBytesAfter,
+                wal.ReclaimedPages,
+                dbBytes,
+                dbBytesAfter,
+                wal.ReclaimedBytes,
+                wal.FreeBytesAfter,
+                wal.VacuumYielded);
+        }
+        catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
+        {
+            long walBytesAfter = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+            return new(0, false, false, walBytes, walBytesAfter, 0, dbBytes, dbBytes, VacuumYielded: true);
+        }
+    }
+
+    internal static (bool Checkpointed, bool Truncated) CheckpointWal(SqliteConnection db, bool truncate)
+    {
+        bool checkpointed = false;
+        bool truncated = false;
+        if (truncate)
+        {
+            long previousBusyTimeout = ReadPragmaInt64(db, "PRAGMA busy_timeout;");
             try
             {
-                using var checkpointCmd = db.CreateCommand();
-                // TRUNCATE holds the writer lock while it waits for readers, up to the
-                // connection timeout, so every other writer of this database stalls and may
-                // fail with "database is locked". Background passes use PASSIVE instead: it
-                // copies what it can without blocking anyone and never resets the file.
-                checkpointCmd.CommandText = truncate ? "PRAGMA wal_checkpoint(TRUNCATE);" : "PRAGMA wal_checkpoint(PASSIVE);";
-                using var rows = checkpointCmd.ExecuteReader();
+                // TRUNCATE must never stall concurrent writers for DefaultTimeout (10 s) while
+                // waiting on an open snapshot reader: probe immediately with busy_timeout=0 and
+                // fall back to PASSIVE whenever readers or writers are busy.
+                ExecutePragma(db, "PRAGMA busy_timeout=0;");
+                using var truncateCmd = db.CreateCommand();
+                truncateCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var rows = truncateCmd.ExecuteReader();
                 if (rows.Read())
                 {
                     int busy = rows.GetInt32(0);
                     checkpointed = true;
-                    truncated = truncate && busy == 0;
+                    truncated = busy == 0;
                 }
             }
             catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
             {
-                // Concurrent writer contention leaves WAL intact safely.
+                // Concurrent writer/reader contention falls through to PASSIVE below.
+            }
+            finally
+            {
+                try
+                {
+                    ExecutePragma(db, $"PRAGMA busy_timeout={Math.Max(0, previousBusyTimeout)};");
+                }
+                catch
+                {
+                }
+            }
+            if (truncated)
+            {
+                return (true, true);
             }
         }
-        long walBytesAfter = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
-        return (checkpointed, truncated, walBytesBefore, walBytesAfter, reclaimedPages, reclaimedPages * pageSize, freePagesAfter * pageSize, vacuumYielded);
+        try
+        {
+            using var checkpointCmd = db.CreateCommand();
+            checkpointCmd.CommandText = "PRAGMA wal_checkpoint(PASSIVE);";
+            using var rows = checkpointCmd.ExecuteReader();
+            if (rows.Read())
+            {
+                checkpointed = true;
+            }
+        }
+        catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
+        {
+            // Concurrent writer contention leaves WAL intact safely.
+        }
+        return (checkpointed, truncated);
+    }
+
+    static bool IsDatabaseOrWalBloated(string fullPath)
+    {
+        long dbBytes = File.Exists(fullPath) ? new FileInfo(fullPath).Length : 0;
+        string walPath = fullPath + "-wal";
+        long walBytes = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        return dbBytes >= 32L * 1024 * 1024 || walBytes >= 8L * 1024 * 1024;
+    }
+
+    static void ExecutePragma(SqliteConnection db, string pragmaSql)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = pragmaSql;
+        command.ExecuteNonQuery();
     }
 
     static SqliteConnection OpenReadWrite(string database, bool foreignKeys)
@@ -435,6 +546,6 @@ public static class DerivedRetention
     {
         using var command = db.CreateCommand();
         command.CommandText = pragmaSql;
-        return Convert.ToInt64(command.ExecuteScalar());
+        return Convert.ToInt64(command.ExecuteScalar() ?? 0L);
     }
 }

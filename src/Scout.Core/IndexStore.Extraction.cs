@@ -1,6 +1,51 @@
 using Microsoft.Data.Sqlite;
 namespace Scout.Core;
 
+/// <summary>Exponential backoff (60 s -> 5 min) applied when content extraction finds no
+/// actionable files or encounters locked-file I/O errors, preventing CPU spin loops.</summary>
+public sealed class ExtractionIdleBackoffPolicy(TimeProvider? timeProvider = null, TimeSpan? minDelay = null, TimeSpan? maxDelay = null)
+{
+    public static readonly TimeSpan DefaultMinDelay = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan DefaultMaxDelay = TimeSpan.FromMinutes(5);
+    readonly object gate = new();
+    readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+    readonly TimeSpan min = minDelay is { } d && d > TimeSpan.Zero ? d : DefaultMinDelay;
+    readonly TimeSpan max = maxDelay is { } m && m > TimeSpan.Zero ? m : DefaultMaxDelay;
+    int emptyStreak;
+    DateTimeOffset nextAttempt = DateTimeOffset.MinValue;
+
+    public int EmptyStreak { get { lock (gate) return emptyStreak; } }
+    public DateTimeOffset NextAttempt { get { lock (gate) return nextAttempt; } }
+
+    public bool ShouldRun()
+    {
+        lock (gate)
+        {
+            return clock.GetUtcNow() >= nextAttempt;
+        }
+    }
+
+    public void RecordAdvanced()
+    {
+        lock (gate)
+        {
+            emptyStreak = 0;
+            nextAttempt = DateTimeOffset.MinValue;
+        }
+    }
+
+    public void RecordEmptyOrFailure()
+    {
+        lock (gate)
+        {
+            int exponent = Math.Min(emptyStreak, 10);
+            double seconds = Math.Min(max.TotalSeconds, min.TotalSeconds * Math.Pow(2, exponent));
+            emptyStreak = Math.Min(emptyStreak + 1, 32);
+            nextAttempt = clock.GetUtcNow().AddSeconds(seconds);
+        }
+    }
+}
+
 public sealed partial class IndexStore
 {
     public ExtractionRevision? CaptureExtractionRevision(string path, int version, bool repair)
@@ -105,6 +150,111 @@ public sealed partial class IndexStore
             denyReason = "denied_or_unavailable";
             return null;
         }
+        catch (IOException)
+        {
+            if (!File.Exists(path))
+            {
+                denied = false;
+                denyReason = "missing";
+                return null;
+            }
+            RecordIoExtractionBackoff(revision);
+            throw;
+        }
+    }
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Stamp, long Bytes, int Epoch, int Version, int Attempts)> ioExtractionAttempts = new(StringComparer.OrdinalIgnoreCase);
+
+    public static TimeSpan ComputeIoRetryBackoff(int attempts)
+    {
+        int exponent = Math.Clamp(attempts - 1, 0, 10);
+        return TimeSpan.FromMinutes(Math.Min(240.0, 5.0 * Math.Pow(2, exponent)));
+    }
+
+    long RecordIoExtractionBackoff(ExtractionRevision revision)
+    {
+        var d = revision.Document;
+        if (ioExtractionAttempts.Count >= MaxRecordedSkipsPerScan)
+        {
+            ioExtractionAttempts.Clear();
+        }
+        int prior = ioExtractionAttempts.TryGetValue(d.Path, out var existing)
+            && existing.Stamp == d.Stamp
+            && existing.Bytes == d.Bytes
+            && existing.Epoch == d.RevisionEpoch
+            && existing.Version == revision.RequestedVersion
+            ? existing.Attempts
+            : 0;
+        int dbAttempts = ReadWorkGraphExtractAttempts(revision);
+        int attempt = Math.Max(prior + 1, dbAttempts);
+        ioExtractionAttempts[d.Path] = (d.Stamp, d.Bytes, d.RevisionEpoch, revision.RequestedVersion, attempt);
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long retryUntilMs = checked(nowMs + (long)ComputeIoRetryBackoff(attempt).TotalMilliseconds);
+        RecordTerminalSkip(
+            d.Path,
+            "io_locked",
+            "io_exception",
+            d.Stamp,
+            d.Bytes,
+            d.RevisionEpoch,
+            revision.RequestedVersion,
+            writeScanIssue: false,
+            retryUntilMs: retryUntilMs);
+        return retryUntilMs;
+    }
+
+    int ReadWorkGraphExtractAttempts(ExtractionRevision revision)
+    {
+        if (!File.Exists(WorkGraphPath))
+        {
+            return 0;
+        }
+        try
+        {
+            string nodeId = DurableWorkGraph.Source(revision.Document, "extraction.body") + "/extract";
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = WorkGraphPath, Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 1 }.ToString());
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT attempts FROM work_node WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", nodeId);
+            object? result = cmd.ExecuteScalar();
+            return result is null or DBNull ? 0 : Convert.ToInt32(result);
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    public bool HasUnblockedExtractionPriority()
+    {
+        var reader = ContentReader.Capture();
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        using var db = Open();
+        using var checkTable = db.CreateCommand();
+        checkTable.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_priority'";
+        if (checkTable.ExecuteScalar() is null)
+        {
+            return false;
+        }
+        RegisterExpectedVersionFunction(db, reader);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = $"SELECT f.path,f.root,f.stamp,f.bytes,f.content_epoch,{ExpectedVersionSql} FROM extraction_priority p JOIN files f ON f.path=p.path LEFT JOIN catalog_extraction e ON e.path=f.path WHERE {StaleExtractionSql} LIMIT {ExtractionPageSize}";
+        using var rows = cmd.ExecuteReader();
+        while (rows.Read())
+        {
+            string path = rows.GetString(0);
+            string root = rows.GetString(1);
+            long stamp = rows.GetInt64(2);
+            long bytes = rows.GetInt64(3);
+            int epoch = rows.GetInt32(4);
+            int expectedVersion = rows.GetInt32(5);
+            if (!IsBlockedSkipActive(path, stamp, bytes, epoch, expectedVersion, nowMs, out _) && CanAccessPath(path, root))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     internal async Task<ExtractionCommitResult> PublishExtractionAsync(PreparedExtraction prepared, CancellationToken token)

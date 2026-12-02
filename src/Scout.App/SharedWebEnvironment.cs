@@ -54,17 +54,14 @@ internal static class SharedWebEnvironment
         }
     }
 
-    /// <summary>Starts warming a WebView2 environment in the background without blocking startup or throwing.</summary>
-    internal static void Prewarm(string? profileDirectory = null)
+    /// <summary>Drops a cached environment reference after idle WebView2 teardown so no stale
+    /// environment task outlives the disposed browser profile.</summary>
+    internal static void Release(string profileDirectory)
     {
-        try
+        var normalized = Path.GetFullPath(profileDirectory);
+        lock (Gate)
         {
-            string target = profileDirectory ?? Path.Combine(ScoutSettings.DataDirectory, "WebProfile");
-            _ = GetAsync(target).ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-        }
-        catch (Exception)
-        {
-            // Prewarm is best-effort; explicit navigation/preview reports real environment errors.
+            Cache.Remove(normalized);
         }
     }
 }

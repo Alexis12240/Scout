@@ -765,6 +765,237 @@ try
         }
     }
 
+    // 5. Bloated work_outbox / terminal work_node pruning + WAL truncation (<= 8 MB) without blocking readers.
+    {
+        string bloatDir = Path.Combine(folder, "wal-bloat");
+        Directory.CreateDirectory(bloatDir);
+        string bloatGraphPath = Path.Combine(bloatDir, "work-graph.sqlite");
+        var bloatClock = new RegressionClock(DateTimeOffset.UtcNow);
+        var bloatGraph = new DurableWorkGraph(bloatGraphPath, bloatClock);
+        long oldMs = bloatClock.GetUtcNow().AddDays(-10).ToUnixTimeMilliseconds();
+        long recentMs = bloatClock.GetUtcNow().AddHours(-2).ToUnixTimeMilliseconds();
+        string bigReceipt = new('r', 2048);
+
+        // Hold a snapshot reader open while seeding so SQLite cannot auto-truncate the WAL past 8 MB.
+        using (var reader = new SqliteConnection("Data Source=" + bloatGraphPath + ";Mode=ReadOnly;Pooling=False"))
+        {
+            reader.Open();
+            using var readTx = reader.BeginTransaction(deferred: true);
+            using var readCmd = reader.CreateCommand();
+            readCmd.Transaction = readTx;
+            readCmd.CommandText = "SELECT count(*) FROM work_node";
+            readCmd.ExecuteScalar();
+
+            using (var seed = new SqliteConnection("Data Source=" + bloatGraphPath + ";Pooling=False"))
+            {
+                seed.Open();
+                using var tx = seed.BeginTransaction();
+                using var cmd = seed.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO work_node(id,source,stage,state) VALUES($id,$src,'publish',$state);
+                    INSERT INTO work_schedule(node,family,queued_at) VALUES($id,'publish',$ts);
+                    INSERT INTO work_outbox(node,receipt,confirmed) VALUES($id,$receipt,$conf);
+                    """;
+                var pId = cmd.Parameters.Add("$id", SqliteType.Text);
+                var pSrc = cmd.Parameters.Add("$src", SqliteType.Text);
+                var pState = cmd.Parameters.Add("$state", SqliteType.Text);
+                var pTs = cmd.Parameters.Add("$ts", SqliteType.Integer);
+                var pReceipt = cmd.Parameters.Add("$receipt", SqliteType.Text);
+                var pConf = cmd.Parameters.Add("$conf", SqliteType.Integer);
+
+                for (int i = 0; i < 5000; i++)
+                {
+                    pId.Value = $"old-{i:D5}/publish";
+                    pSrc.Value = $"old-{i:D5}";
+                    pState.Value = "completed";
+                    pTs.Value = oldMs;
+                    pReceipt.Value = bigReceipt;
+                    pConf.Value = oldMs;
+                    cmd.ExecuteNonQuery();
+                }
+                for (int i = 0; i < 1000; i++)
+                {
+                    pId.Value = $"rec-{i:D5}/publish";
+                    pSrc.Value = $"rec-{i:D5}";
+                    pState.Value = "completed";
+                    pTs.Value = recentMs;
+                    pReceipt.Value = bigReceipt;
+                    pConf.Value = recentMs;
+                    cmd.ExecuteNonQuery();
+                }
+                pId.Value = "unc-00000/publish";
+                pSrc.Value = "unc-00000";
+                pState.Value = "completed";
+                pTs.Value = oldMs;
+                pReceipt.Value = "pending";
+                pConf.Value = 0L;
+                cmd.ExecuteNonQuery();
+                tx.Commit();
+            }
+
+            long walWhileHeld = new FileInfo(bloatGraphPath + "-wal").Length;
+            Check(walWhileHeld > 8L * 1024 * 1024, $"WAL bloat fixture exceeds 8 MB ({walWhileHeld / (1024.0 * 1024.0):F2} MB)");
+
+            var busyWatch = System.Diagnostics.Stopwatch.StartNew();
+            var busyProbe = DerivedRetention.CheckpointWalIfNeeded(bloatGraphPath, 8L * 1024 * 1024);
+            busyWatch.Stop();
+            Check(!busyProbe.WalTruncated && busyWatch.ElapsedMilliseconds < 2000,
+                $"CheckpointWalIfNeeded falls back to PASSIVE without blocking under active reader ({busyWatch.ElapsedMilliseconds} ms)");
+            readTx.Commit();
+        }
+
+        var bloatResult = bloatGraph.CompactBloatedWorkGraph(
+            nodeMinAge: TimeSpan.FromDays(7),
+            outboxMinAge: TimeSpan.FromHours(1),
+            maxNodes: 8192,
+            maxOutboxRows: 16384,
+            walThresholdBytes: 8L * 1024 * 1024,
+            maxVacuumPages: 16384);
+        long walAfterCompact = File.Exists(bloatGraphPath + "-wal") ? new FileInfo(bloatGraphPath + "-wal").Length : 0;
+        long remainingNodes, remainingConfirmedOutbox, remainingUnconfirmedOutbox;
+        using (var verify = new SqliteConnection("Data Source=" + bloatGraphPath + ";Pooling=False"))
+        {
+            verify.Open();
+            using var cmd = verify.CreateCommand();
+            cmd.CommandText = "SELECT count(*) FROM work_node";
+            remainingNodes = Convert.ToInt64(cmd.ExecuteScalar());
+            cmd.CommandText = "SELECT count(*) FROM work_outbox WHERE confirmed > 0";
+            remainingConfirmedOutbox = Convert.ToInt64(cmd.ExecuteScalar());
+            cmd.CommandText = "SELECT count(*) FROM work_outbox WHERE confirmed = 0";
+            remainingUnconfirmedOutbox = Convert.ToInt64(cmd.ExecuteScalar());
+        }
+        Check(bloatResult.DeletedNodes == 5000
+            && remainingNodes == 1001
+            && remainingConfirmedOutbox == 0
+            && remainingUnconfirmedOutbox == 1
+            && bloatResult.WalTruncated
+            && walAfterCompact <= 8L * 1024 * 1024,
+            $"CompactBloatedWorkGraph prunes old nodes + confirmed work_outbox while preserving recent/unconfirmed rows and truncating WAL <= 8 MB (deletedNodes={bloatResult.DeletedNodes}, outbox={bloatResult.DeletedOutbox}, walAfter={walAfterCompact})");
+
+        // Verify standalone WAL truncation helper on another DB > 8 MB (e.g., semantic-jobs.sqlite).
+        string jobsBloatDb = Path.Combine(bloatDir, "semantic-jobs.sqlite");
+        using (var reader = new SqliteConnection("Data Source=" + jobsBloatDb + ";Mode=ReadOnly;Pooling=False"))
+        {
+            using (var init = new SqliteConnection("Data Source=" + jobsBloatDb + ";Pooling=False"))
+            {
+                init.Open();
+                using var c = init.CreateCommand();
+                c.CommandText = "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS pad(id INTEGER PRIMARY KEY, data TEXT);";
+                c.ExecuteNonQuery();
+            }
+            reader.Open();
+            using var rtx = reader.BeginTransaction(deferred: true);
+            using var rc = reader.CreateCommand();
+            rc.Transaction = rtx;
+            rc.CommandText = "SELECT count(*) FROM pad";
+            rc.ExecuteScalar();
+            using (var w = new SqliteConnection("Data Source=" + jobsBloatDb + ";Pooling=False"))
+            {
+                w.Open();
+                using var wtx = w.BeginTransaction();
+                using var wc = w.CreateCommand();
+                wc.Transaction = wtx;
+                wc.CommandText = "INSERT INTO pad(data) VALUES($d)";
+                var pd = wc.Parameters.Add("$d", SqliteType.Text);
+                pd.Value = new string('p', 4096);
+                for (int i = 0; i < 2500; i++) wc.ExecuteNonQuery();
+                wtx.Commit();
+            }
+            rtx.Commit();
+        }
+        long jobsWalBefore = new FileInfo(jobsBloatDb + "-wal").Length;
+        var jobsWalResult = DerivedRetention.CheckpointWalIfNeeded(jobsBloatDb, 8L * 1024 * 1024);
+        Check(jobsWalBefore > 8L * 1024 * 1024 && jobsWalResult.WalTruncated && jobsWalResult.WalBytesAfter <= 8L * 1024 * 1024,
+            $"CheckpointWalIfNeeded truncates > 8 MB WAL on sidecar DB ({jobsWalBefore} -> {jobsWalResult.WalBytesAfter})");
+    }
+
+    // 6. Empty extraction turn backoff (60 s -> 5 min), IOException exponential retry backoff, and blockedExtractionSkips caching.
+    {
+        var backoffClock = new RegressionClock(DateTimeOffset.UtcNow);
+        var idleBackoff = new ExtractionIdleBackoffPolicy(backoffClock);
+        Check(idleBackoff.ShouldRun(), "ExtractionIdleBackoffPolicy allows initial run");
+        idleBackoff.RecordEmptyOrFailure();
+        backoffClock.Advance(TimeSpan.FromSeconds(59));
+        bool wait60 = !idleBackoff.ShouldRun();
+        backoffClock.Advance(TimeSpan.FromSeconds(1));
+        bool allow60 = idleBackoff.ShouldRun();
+        idleBackoff.RecordEmptyOrFailure();
+        backoffClock.Advance(TimeSpan.FromSeconds(119));
+        bool wait120 = !idleBackoff.ShouldRun();
+        backoffClock.Advance(TimeSpan.FromSeconds(1));
+        bool allow120 = idleBackoff.ShouldRun();
+        idleBackoff.RecordEmptyOrFailure();
+        backoffClock.Advance(TimeSpan.FromSeconds(240));
+        bool allow240 = idleBackoff.ShouldRun();
+        idleBackoff.RecordEmptyOrFailure();
+        backoffClock.Advance(TimeSpan.FromSeconds(299));
+        bool wait300 = !idleBackoff.ShouldRun();
+        backoffClock.Advance(TimeSpan.FromSeconds(1));
+        bool allow300 = idleBackoff.ShouldRun();
+        idleBackoff.RecordEmptyOrFailure();
+        idleBackoff.RecordAdvanced();
+        Check(wait60 && allow60 && wait120 && allow120 && allow240 && wait300 && allow300 && idleBackoff.ShouldRun() && idleBackoff.EmptyStreak == 0,
+            "ExtractionIdleBackoffPolicy scales 60 s -> 120 s -> 240 s -> 300 s (5 min) on empty/failed turns and resets on advance");
+
+        Check(IndexStore.ComputeIoRetryBackoff(1) == TimeSpan.FromMinutes(5)
+            && IndexStore.ComputeIoRetryBackoff(2) == TimeSpan.FromMinutes(10)
+            && IndexStore.ComputeIoRetryBackoff(3) == TimeSpan.FromMinutes(20)
+            && IndexStore.ComputeIoRetryBackoff(4) == TimeSpan.FromMinutes(40)
+            && IndexStore.ComputeIoRetryBackoff(10) == TimeSpan.FromHours(4),
+            "ComputeIoRetryBackoff scales exponentially from 5 min up to 4 hours");
+
+        string ioDir = Path.Combine(folder, "io-lock-skip");
+        string ioLib = Path.Combine(ioDir, "docs");
+        Directory.CreateDirectory(ioLib);
+        string lockedFile = Path.Combine(ioLib, "a-locked.txt");
+        string okFile = Path.Combine(ioLib, "b-readable.txt");
+        File.WriteAllText(lockedFile, "locked payload");
+        File.WriteAllText(okFile, "readable payload content");
+        var ioIndex = new IndexStore(Path.Combine(ioDir, "index.sqlite"));
+        ioIndex.ConfigureAccess([ioLib]);
+        await ioIndex.IndexMetadataAsync([ioLib], null, default);
+
+        using (var lockHandle = new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            bool threwIo = false;
+            try { await ioIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64); }
+            catch (IOException) { threwIo = true; }
+            var stateAfterIo = ioIndex.StateDetails();
+            int pass2 = await ioIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            int pass3 = await ioIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            var finalState = ioIndex.StateDetails();
+            Check(threwIo && stateAfterIo.Blocked >= 1 && pass2 == 1 && pass3 == 0 && finalState.ContentReady == 1 && finalState.Pending == 0 && finalState.Blocked == 1,
+                $"IOException caches locked file in blockedExtractionSkips until retry_at so subsequent turns extract readable files and stop spinning (pass2={pass2}, pass3={pass3}, state={finalState})");
+        }
+    }
+
+    // 7. Deferred Windows boot grace policy (45 s window on --background, cancelled immediately on user interaction).
+    {
+        var bootClock = new RegressionClock(DateTimeOffset.UtcNow);
+        var bootGrace = new BackgroundBootGracePolicy(bootClock);
+        Check(!bootGrace.IsActive, "BackgroundBootGracePolicy is inactive for ordinary interactive startup");
+        bootGrace.Arm();
+        bool activeAtStart = bootGrace.IsActive;
+        bootClock.Advance(TimeSpan.FromSeconds(44));
+        bool activeAt44s = bootGrace.IsActive;
+        bootClock.Advance(TimeSpan.FromSeconds(1));
+        bool inactiveAt45s = !bootGrace.IsActive;
+        bootGrace.Arm();
+        bootClock.Advance(TimeSpan.FromSeconds(5));
+        bool activeBeforeCancel = bootGrace.IsActive;
+        bootGrace.Cancel();
+        Check(activeAtStart && activeAt44s && inactiveAt45s && activeBeforeCancel && !bootGrace.IsActive,
+            "BackgroundBootGracePolicy defers heavy loops for 45 s after background start and cancels immediately on user action");
+    }
+
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}
+
+sealed class RegressionClock(DateTimeOffset start) : TimeProvider
+{
+    DateTimeOffset current = start;
+    public override DateTimeOffset GetUtcNow() => current;
+    public void Advance(TimeSpan delta) => current += delta;
+}

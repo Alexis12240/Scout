@@ -1,12 +1,21 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using Scout.Core;
 
 namespace Scout;
 
 public partial class MainWindow
 {
+    const long WalTruncateThresholdBytes = 8L * 1024 * 1024;
+    const long WorkGraphBloatThresholdBytes = 16L * 1024 * 1024;
+    const int BloatedWorkGraphNodeBurst = 4096;
+    const int BloatedWorkGraphOutboxBurst = 16384;
     readonly MaintenancePollPolicy storageCompactionPoll = new();
     DateTimeOffset nextStorageCompactionAt = DateTimeOffset.MinValue;
 
@@ -56,12 +65,20 @@ public partial class MainWindow
         }
         try
         {
+            bool hasRemainingWork = false;
             var result = await storageCompactionPoll.RunAsync(
-                ct => Catalog.ContinueStorageCompactionAsync(ct),
+                async ct =>
+                {
+                    bool catalogCompacted = await Catalog.ContinueStorageCompactionAsync(ct);
+                    bool extraCompacted = await Task.Run(() => CompactBloatedDatabasesAndCheckpoints(ct, out hasRemainingWork), ct);
+                    return catalogCompacted || extraCompacted;
+                },
                 ntfsAccessLifetime.Token);
             if (result is MaintenancePollResult.Advanced or MaintenancePollResult.Idle)
             {
-                nextStorageCompactionAt = DateTimeOffset.UtcNow + StorageCompactionPolicy.NextDelay(Catalog.LastStorageCompaction);
+                nextStorageCompactionAt = DateTimeOffset.UtcNow + (hasRemainingWork
+                    ? StorageCompactionPolicy.ContinueInterval
+                    : StorageCompactionPolicy.NextDelay(Catalog.LastStorageCompaction));
             }
         }
         catch (CatalogScopeChangedException)
@@ -73,6 +90,122 @@ public partial class MainWindow
         catch (Exception)
         {
             // storageCompactionPoll retains failure count, class, and retry backoff.
+        }
+    }
+
+    bool CompactBloatedDatabasesAndCheckpoints(CancellationToken token, out bool hasRemainingWork)
+    {
+        hasRemainingWork = false;
+        bool anyCompacted = false;
+        string dataDir = Path.GetDirectoryName(store.WorkGraphPath) ?? ScoutSettings.DataDirectory;
+
+        string[] workGraphPaths = new[]
+            {
+                store.WorkGraphPath,
+                Path.Combine(dataDir, "work-graph.sqlite")
+            }
+            .Where(File.Exists)
+            .Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        foreach (string graphPath in workGraphPaths)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsWorkGraphBloated(graphPath))
+            {
+                continue;
+            }
+            var graph = new DurableWorkGraph(graphPath);
+            var burstClock = Stopwatch.StartNew();
+            for (int burst = 0; burst < 4 && burstClock.Elapsed < TimeSpan.FromSeconds(3); burst++)
+            {
+                token.ThrowIfCancellationRequested();
+                var result = graph.CompactBloatedWorkGraph(
+                    nodeMinAge: TimeSpan.FromDays(7),
+                    outboxMinAge: TimeSpan.FromHours(1),
+                    maxNodes: BloatedWorkGraphNodeBurst,
+                    maxOutboxRows: BloatedWorkGraphOutboxBurst,
+                    walThresholdBytes: WalTruncateThresholdBytes,
+                    maxVacuumPages: 16384,
+                    token: token);
+                if (result.DeletedNodes > 0 || result.DeletedOutbox > 0 || result.WalTruncated || result.ReclaimedPages > 0)
+                {
+                    anyCompacted = true;
+                }
+                if (result.DeletedNodes < BloatedWorkGraphNodeBurst && result.DeletedOutbox < BloatedWorkGraphOutboxBurst)
+                {
+                    break;
+                }
+                if (burst == 3 || burstClock.Elapsed >= TimeSpan.FromSeconds(3))
+                {
+                    hasRemainingWork = true;
+                }
+            }
+        }
+
+        string[] walTargets = new[]
+            {
+                store.WorkGraphPath,
+                Path.Combine(dataDir, "work-graph.sqlite"),
+                store.DatabasePath,
+                Path.Combine(dataDir, "semantic-jobs.sqlite"),
+                Path.Combine(dataDir, "semantic-multimodal.sqlite")
+            }
+            .Where(File.Exists)
+            .Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        foreach (string dbPath in walTargets)
+        {
+            token.ThrowIfCancellationRequested();
+            string walPath = dbPath + "-wal";
+            long walBytes = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+            if (walBytes <= WalTruncateThresholdBytes)
+            {
+                continue;
+            }
+            var wal = DerivedRetention.CheckpointWalIfNeeded(dbPath, WalTruncateThresholdBytes, token);
+            if (wal.WalTruncated || wal.WalCheckpointed)
+            {
+                anyCompacted = true;
+            }
+            if (wal.WalBytesAfter > WalTruncateThresholdBytes || wal.VacuumYielded)
+            {
+                hasRemainingWork = true;
+            }
+        }
+
+        return anyCompacted;
+    }
+
+    static bool IsWorkGraphBloated(string graphPath)
+    {
+        long dbBytes = File.Exists(graphPath) ? new FileInfo(graphPath).Length : 0;
+        string walPath = graphPath + "-wal";
+        long walBytes = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+        if (dbBytes >= WorkGraphBloatThresholdBytes || walBytes >= WalTruncateThresholdBytes)
+        {
+            return true;
+        }
+        try
+        {
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = graphPath, Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 1 }.ToString());
+            db.Open();
+            using var exists = db.CreateCommand();
+            exists.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_outbox'";
+            if (exists.ExecuteScalar() is null)
+            {
+                return false;
+            }
+            using var count = db.CreateCommand();
+            count.CommandText = "SELECT count(*) FROM (SELECT 1 FROM work_outbox WHERE confirmed > 0 LIMIT 4097)";
+            return Convert.ToInt64(count.ExecuteScalar()) > 4096;
+        }
+        catch
+        {
+            return false;
         }
     }
 }

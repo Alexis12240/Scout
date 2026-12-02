@@ -25,6 +25,44 @@ public sealed record WorkGraphCompactionResult(
     long WalBytesAfter,
     long ReclaimedPages);
 
+/// <summary>Defers heavy background maintenance during a startup grace window after
+/// hidden Windows boot (--background) and cancels immediately on user interaction.</summary>
+public sealed class BackgroundBootGracePolicy(TimeProvider? timeProvider = null, TimeSpan? graceDuration = null)
+{
+    public static readonly TimeSpan DefaultGraceDuration = TimeSpan.FromSeconds(45);
+    readonly object gate = new();
+    readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+    readonly TimeSpan duration = graceDuration is { } d && d >= TimeSpan.Zero ? d : DefaultGraceDuration;
+    DateTimeOffset graceUntil = DateTimeOffset.MinValue;
+
+    public void Arm()
+    {
+        lock (gate)
+        {
+            graceUntil = clock.GetUtcNow() + duration;
+        }
+    }
+
+    public void Cancel()
+    {
+        lock (gate)
+        {
+            graceUntil = DateTimeOffset.MinValue;
+        }
+    }
+
+    public bool IsActive
+    {
+        get
+        {
+            lock (gate)
+            {
+                return clock.GetUtcNow() < graceUntil;
+            }
+        }
+    }
+}
+
 /// <summary>Persisted priority, aging, cost learning and aggregate reservation admission.
 /// Side-store commits still belong to their owning stores and existing work fences.</summary>
 public sealed partial class DurableWorkGraph
@@ -522,6 +560,57 @@ public sealed partial class DurableWorkGraph
             wal.ReclaimedPages);
     }
 
+    /// <summary>Aggressively prunes bloated confirmed <c>work_outbox</c> receipts (preserving
+    /// unconfirmed <c>confirmed=0</c> rows and <c>work_schedule</c> timestamps for terminal node
+    /// retention), compacts old terminal nodes in larger bounded bursts, and checkpoints/truncates WAL.</summary>
+    public WorkGraphCompactionResult CompactBloatedWorkGraph(
+        TimeSpan? nodeMinAge = null,
+        TimeSpan? outboxMinAge = null,
+        int maxNodes = 4096,
+        int maxOutboxRows = 16384,
+        long walThresholdBytes = PeriodicWalCheckpointBytes,
+        int maxVacuumPages = 16384,
+        CancellationToken token = default)
+    {
+        var nodeAge = nodeMinAge ?? TimeSpan.FromDays(7);
+        var outboxAge = outboxMinAge ?? TimeSpan.FromHours(1);
+        if (nodeAge < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(nodeMinAge));
+        if (outboxAge < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(outboxMinAge));
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxOutboxRows, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(walThresholdBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxVacuumPages);
+        token.ThrowIfCancellationRequested();
+
+        long nowMs = Now;
+        long nodeCutoffMs = checked(nowMs - (long)Math.Ceiling(nodeAge.TotalMilliseconds));
+        long outboxCutoffMs = checked(nowMs - (long)Math.Ceiling(outboxAge.TotalMilliseconds));
+        using var db = Open();
+        int prunedOutbox = PruneConfirmedOutboxCore(db, outboxCutoffMs, maxOutboxRows, token);
+        var counts = CompactTerminalWorkCore(db, nodeCutoffMs, maxNodes, requireTimestamp: nodeAge > TimeSpan.Zero, token);
+        var wal = DerivedRetention.CompactWalAndPages(
+            db,
+            DatabasePath,
+            walThresholdBytes,
+            maxVacuumPages,
+            allowFullVacuum: false,
+            forceCheckpoint: prunedOutbox > 0 || counts.TotalDeleted > 0,
+            token,
+            truncate: true);
+        return new(
+            counts.DeletedNodes,
+            counts.DeletedEdges,
+            counts.DeletedOutbox + prunedOutbox,
+            counts.DeletedSchedules,
+            counts.DeletedSources,
+            counts.DeletedOwners,
+            wal.Checkpointed,
+            wal.Truncated,
+            wal.WalBytesBefore,
+            wal.WalBytesAfter,
+            wal.ReclaimedPages);
+    }
+
     void MaybeRunPeriodicMaintenance()
     {
         if (Interlocked.Increment(ref completionCounter) % PeriodicMaintenanceEveryCompletions != 0)
@@ -530,7 +619,9 @@ public sealed partial class DurableWorkGraph
         }
         string walPath = DatabasePath + "-wal";
         long walBytes = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
-        if (walBytes < PeriodicWalCheckpointBytes)
+        long dbBytes = File.Exists(DatabasePath) ? new FileInfo(DatabasePath).Length : 0;
+        bool bloated = walBytes >= PeriodicWalCheckpointBytes || dbBytes >= 32L * 1024 * 1024;
+        if (!bloated)
         {
             return;
         }
@@ -548,13 +639,14 @@ public sealed partial class DurableWorkGraph
         {
             try
             {
-                CompactTerminalWork(
-                    minAge: TimeSpan.FromDays(7),
-                    maxNodes: 256,
-                    walCheckpointThresholdBytes: PeriodicWalCheckpointBytes,
-                    maxVacuumPages: 128,
-                    token: CancellationToken.None,
-                    truncateWal: false);
+                CompactBloatedWorkGraph(
+                    nodeMinAge: TimeSpan.FromDays(7),
+                    outboxMinAge: TimeSpan.FromHours(1),
+                    maxNodes: 2048,
+                    maxOutboxRows: 4096,
+                    walThresholdBytes: PeriodicWalCheckpointBytes,
+                    maxVacuumPages: 512,
+                    token: CancellationToken.None);
             }
             catch
             {
@@ -668,6 +760,8 @@ public sealed partial class DurableWorkGraph
               {dependencyPredicate}
             """;
 
+        const int DeleteChunkSize = 64;
+
         // Leaves go first; deleting them makes their completed prerequisites leaves.
         while (deletedNodes < maxNodes)
         {
@@ -679,14 +773,16 @@ public sealed partial class DurableWorkGraph
                 break;
             }
             int deleted = 0;
-            using (var tx = db.BeginTransaction(deferred: false))
+            foreach (string[] chunk in batch.Chunk(DeleteChunkSize))
             {
+                token.ThrowIfCancellationRequested();
+                using var tx = db.BeginTransaction(deferred: false);
                 using var recheck = Command(db, tx, $"SELECT count(*) {terminal} AND n.id = $id", cutoff);
                 using var deleteEdges = Command(db, tx, "DELETE FROM work_edge WHERE node = $id", []);
                 using var deleteSchedule = Command(db, tx, "DELETE FROM work_schedule WHERE node = $id", []);
                 using var deleteOutbox = Command(db, tx, "DELETE FROM work_outbox WHERE node = $id AND confirmed > 0 AND confirmed <= $cutoff", cutoff);
                 using var deleteNode = Command(db, tx, "DELETE FROM work_node WHERE id = $id", []);
-                foreach (string id in batch)
+                foreach (string id in chunk)
                 {
                     token.ThrowIfCancellationRequested();
                     recheck.Parameters["$id"].Value = id;
@@ -707,12 +803,13 @@ public sealed partial class DurableWorkGraph
 
         if (hasOutbox)
         {
+            int orphanOutboxLimit = Math.Max(maxNodes, 2048);
             var orphans = Read(db, """
                 SELECT o.node FROM work_outbox o
                 WHERE o.confirmed > 0 AND o.confirmed <= $cutoff
                   AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = o.node)
                 LIMIT $limit
-                """, [.. cutoff, ("$limit", maxNodes)], token);
+                """, [.. cutoff, ("$limit", orphanOutboxLimit)], token);
             deletedOutbox += Delete(db, orphans, """
                 DELETE FROM work_outbox WHERE node = $a AND confirmed > 0 AND confirmed <= $cutoff
                   AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.id = $a)
@@ -778,27 +875,66 @@ public sealed partial class DurableWorkGraph
         return keys;
     }
 
-    /// <summary>Delete found keys in one short write transaction; each statement re-checks
+    /// <summary>Prunes confirmed <c>work_outbox</c> receipts older than <paramref name="confirmedCutoffMs"/>
+    /// for terminal nodes that still retain their <c>work_schedule</c> timestamp for node retention.</summary>
+    internal static int PruneConfirmedOutboxCore(SqliteConnection db, long confirmedCutoffMs, int maxRows, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        token.ThrowIfCancellationRequested();
+        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in Read(db, "SELECT name FROM sqlite_master WHERE type='table'", [], token))
+            tables.Add(row);
+        if (!tables.Contains("work_outbox") || !tables.Contains("work_node") || !tables.Contains("work_schedule"))
+        {
+            return 0;
+        }
+        (string, object)[] cutoff = [("$cutoff", confirmedCutoffMs)];
+        var stale = Read(db, """
+            SELECT o.node FROM work_outbox o
+            JOIN work_node n ON n.id = o.node
+            JOIN work_schedule s ON s.node = o.node
+            WHERE o.confirmed > 0
+              AND o.confirmed <= $cutoff
+              AND n.state IN ('completed', 'obsolete', 'dead_letter')
+            ORDER BY o.confirmed ASC
+            LIMIT $limit
+            """, [.. cutoff, ("$limit", maxRows)], token);
+        return Delete(db, stale, """
+            DELETE FROM work_outbox
+            WHERE node = $a
+              AND confirmed > 0
+              AND confirmed <= $cutoff
+              AND EXISTS(SELECT 1 FROM work_node n WHERE n.id = $a AND n.state IN ('completed', 'obsolete', 'dead_letter'))
+              AND EXISTS(SELECT 1 FROM work_schedule s WHERE s.node = $a)
+            """, cutoff, token);
+    }
+
+    /// <summary>Delete found keys in short chunked write transactions; each statement re-checks
     /// its own condition by key, so a row that changed since the search is kept.</summary>
     static int Delete(SqliteConnection db, List<string> keys, string sql, (string Name, object Value)[] values, CancellationToken token, bool pairs = false)
     {
         if (keys.Count == 0) return 0;
         int deleted = 0;
-        using var tx = db.BeginTransaction(deferred: false);
-        using var command = Command(db, tx, sql, values);
-        foreach (string key in keys)
+        foreach (string[] chunk in keys.Chunk(64))
         {
             token.ThrowIfCancellationRequested();
-            if (pairs)
+            using var tx = db.BeginTransaction(deferred: false);
+            using var command = Command(db, tx, sql, values);
+            foreach (string key in chunk)
             {
-                int split = key.IndexOf('\n');
-                command.Parameters["$a"].Value = key[..split];
-                command.Parameters["$b"].Value = key[(split + 1)..];
+                token.ThrowIfCancellationRequested();
+                if (pairs)
+                {
+                    int split = key.IndexOf('\n');
+                    command.Parameters["$a"].Value = key[..split];
+                    command.Parameters["$b"].Value = key[(split + 1)..];
+                }
+                else command.Parameters["$a"].Value = key;
+                deleted += command.ExecuteNonQuery();
             }
-            else command.Parameters["$a"].Value = key;
-            deleted += command.ExecuteNonQuery();
+            tx.Commit();
         }
-        tx.Commit();
         return deleted;
     }
 

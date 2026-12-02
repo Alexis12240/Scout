@@ -47,13 +47,18 @@ public partial class MainWindow : Window
     CancellationTokenSource? indexing;
     string mode=SearchModes.All;
     long searchRevision;
-    bool exiting,indexingBusy,paused,webVisible,webEnvironmentPrewarmed;
+    bool exiting,indexingBusy,paused,webVisible;
     int dirty,indexCount;
     DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow;
     HwndSource? source;
     WindowTarget previous;
     WebView2? browser;
     Task? browserInitialization;
+    long browserGeneration;
+    static readonly TimeSpan WebIdleTeardownDelay=TimeSpan.FromMinutes(3);
+    static readonly TimeSpan HiddenWorkingSetTrimDelay=TimeSpan.FromSeconds(30);
+    readonly DispatcherTimer webIdleTeardownTimer=new(){Interval=WebIdleTeardownDelay};
+    readonly DispatcherTimer hiddenTrimTimer=new(){Interval=HiddenWorkingSetTrimDelay};
     SmoothScroll? scroller;
     internal bool ManualInitialization {get;set;}
     public MainWindow()
@@ -78,16 +83,21 @@ public partial class MainWindow : Window
         searchTimer.Tick+=async(_,_)=>{searchTimer.Stop();await RefreshResults();};
         toastTimer.Tick+=(_,_)=>{toastTimer.Stop();ToastHost.Visibility=Visibility.Collapsed;UpdateLauncherLayout();};
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
+        webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
+        hiddenTrimTimer.Tick+=(_,_)=>OnHiddenTrimTimerTick();
         updateTimer.Tick+=async(_,_)=>
         {
             _ = RunNtfsRuntimeMaintenance();
-            _ = RunPdfTextMaintenance();
-            _ = RunMftContinuation();
-            _ = RunContentHashMaintenance();
-            _ = RunContentExtractionMaintenance();
-            _ = RunMediaRelocationMaintenance();
-            _ = RunStorageCompactionMaintenance();
-            _ = RunAutomaticSemantics();
+            if(!backgroundBootGrace.IsActive)
+            {
+                _ = RunPdfTextMaintenance();
+                _ = RunMftContinuation();
+                _ = RunContentHashMaintenance();
+                _ = RunContentExtractionMaintenance();
+                _ = RunMediaRelocationMaintenance();
+                _ = RunStorageCompactionMaintenance();
+                _ = RunAutomaticSemantics();
+            }
             if(!paused&&!indexingBusy&&DateTime.UtcNow-changedAt>TimeSpan.FromSeconds(1)&&(changeJournal is null?(Volatile.Read(ref dirty)!=0||DateTime.UtcNow-lastScan>TimeSpan.FromMinutes(5)):catalogRefreshRequested))await IndexNow();
         };
         SourceInitialized+=(_,_)=>
@@ -106,10 +116,9 @@ public partial class MainWindow : Window
             UpdateRoots();ApplyLauncherLayout(allowMotion:false);
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
             else QueryBox.Focus();
-            if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested)Hide();
+            if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
             StartUiStallMonitor();
             if(!ManualInitialization)await StartInitializationOnce();
-            ScheduleWebEnvironmentPrewarm();
         };
         Activated+=(_,_)=>
         {
@@ -122,7 +131,22 @@ public partial class MainWindow : Window
         };
         Deactivated+=(_,_)=>QueueBackdropRefresh();
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
-        IsVisibleChanged+=(_,_)=>{ApplyTimerCadence();if(IsVisible)QueueBackdropRefresh();if(!IsVisible){pendingSelectAllRevision=0;actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;}};
+        IsVisibleChanged+=(_,_)=>
+        {
+            ApplyTimerCadence();
+            if(IsVisible)
+            {
+                hiddenTrimTimer.Stop();
+                QueueBackdropRefresh();
+                if(webVisible)ResumeBrowserAndCancelTeardown();
+            }
+            else
+            {
+                pendingSelectAllRevision=0;actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
+                SuspendBrowserAndScheduleTeardown();
+                if(!exiting&&!ManualInitialization){hiddenTrimTimer.Stop();hiddenTrimTimer.Start();}
+            }
+        };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
     }
     internal void ActivateExisting()=>ShowScout();
@@ -135,6 +159,7 @@ public partial class MainWindow : Window
     }
     void ShowScout()
     {
+        CancelBackgroundBootGrace();
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
         startupVisibilityRequested=true;ShowActivated=true;
@@ -158,7 +183,7 @@ public partial class MainWindow : Window
         if(foreground)pendingSelectAllRevision=0;
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueBackdropRefresh(force:true);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueBackdropRefresh(force:true);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -175,7 +200,7 @@ public partial class MainWindow : Window
         ntfsAccessLifetime.Cancel();
         pdfTextLifetime.Cancel();StopAppDiscovery();StopKeyBridge();StopLocalWindowsKey();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
-        runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();
+        runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();webIdleTeardownTimer.Stop();hiddenTrimTimer.Stop();
         foreach(var watcher in watchers)watcher.Dispose();
         // Retire the owned engine off the dispatcher to interrupt requests, then
         // wait for leases, checkpoint writers and already admitted store work.
@@ -193,7 +218,7 @@ public partial class MainWindow : Window
             changeJournal=null;
         }
         hotkeys.Release();source?.RemoveHook(Hook);
-        trayMenu?.Dismiss();scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();browser?.Dispose();
+        trayMenu?.Dismiss();scroller?.Dispose();shellSmall?.Dispose();shellLarge?.Dispose();tray.Dispose();trayIcon.Dispose();DisposeBrowser();
         // An integration host owns its dispatcher; the ordinary app owns shutdown.
         if(!App.SuppressAutomaticStartup)Application.Current.Shutdown();
     }
@@ -569,6 +594,7 @@ public partial class MainWindow : Window
     }
     async Task ExecuteItem(ResultItem item)
     {
+        CancelBackgroundBootGrace();
         try
         {
             if(TryExecuteQuickCalculation(item))return;
@@ -608,6 +634,7 @@ public partial class MainWindow : Window
     }
     async Task ToggleSwitchItemAsync(ResultItem item,System.Windows.Controls.Primitives.ToggleButton toggle)
     {
+        CancelBackgroundBootGrace();
         var command=item.Command!;
         try
         {
@@ -679,6 +706,7 @@ public partial class MainWindow : Window
     ActionPanel? actionPanel;
     void ShowActions(bool settingsOnly)
     {
+        CancelBackgroundBootGrace();
         if(actionPanel?.IsOpen==true){actionPanel.Close();return;}
         var entries=new List<PanelAction>();
         // A result's own actions come first; Scout-wide actions stay reachable by filtering.
@@ -732,6 +760,7 @@ public partial class MainWindow : Window
         OpenButton.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Visible;Title="Scout";
 
         UpdateLauncherLayout();ClampWindow();QueryBox.Focus();UpdateStatus();
+        SuspendBrowserAndScheduleTeardown();
     }
     Rect CurrentWorkArea()
     {
@@ -747,41 +776,104 @@ public partial class MainWindow : Window
         Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
-    void ScheduleWebEnvironmentPrewarm()
+    void SuspendBrowserAndScheduleTeardown()
     {
-        if(webEnvironmentPrewarmed||exiting||ManualInitialization||App.SuppressAutomaticStartup)return;
-        webEnvironmentPrewarmed=true;
-        Dispatcher.BeginInvoke(new Action(()=>
+        if(exiting||(webVisible&&IsVisible))return;
+        if(browser is null&&browserInitialization is null)return;
+        webIdleTeardownTimer.Stop();
+        webIdleTeardownTimer.Start();
+        if(browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
+    }
+    async Task SuspendBrowserCoreAsync(CoreWebView2 core)
+    {
+        try
         {
-            if(!exiting&&!ManualInitialization&&!App.SuppressAutomaticStartup)SharedWebEnvironment.Prewarm();
-        }),DispatcherPriority.ApplicationIdle);
+            await core.TrySuspendAsync();
+            if(!exiting&&webVisible&&IsVisible)core.Resume();
+        }
+        catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
+    }
+    void ResumeBrowserAndCancelTeardown()
+    {
+        webIdleTeardownTimer.Stop();
+        if(browser?.CoreWebView2 is {} core)
+        {
+            try{core.Resume();}
+            catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
+        }
+    }
+    void TeardownIdleBrowser()
+    {
+        webIdleTeardownTimer.Stop();
+        if(exiting||(webVisible&&IsVisible))return;
+        DisposeBrowser();
+    }
+    void DisposeBrowser()
+    {
+        browserGeneration++;
+        browserInitialization=null;
+        var current=browser;browser=null;
+        BrowserHost.Children.Clear();
+        try{current?.Dispose();}catch{}
+        SharedWebEnvironment.Release(Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
+        PageFavicon.Source=null;Address.Text="";BrowserBackButton.IsEnabled=false;WebStatus.Text="";
+    }
+    void OnHiddenTrimTimerTick()
+    {
+        hiddenTrimTimer.Stop();
+        if(exiting||IsVisible)return;
+        if(indexingBusy||semanticBusy||queryBusy){hiddenTrimTimer.Start();return;}
+        TrimHiddenWorkingSet();
+    }
+    void TrimHiddenWorkingSet()
+    {
+        try{GC.Collect(2,GCCollectionMode.Optimized,blocking:false);}catch{}
+        _ = Task.Run(TrimProcessWorkingSetSafely);
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+    static extern IntPtr GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess,IntPtr dwMinimumWorkingSetSize,IntPtr dwMaximumWorkingSetSize,uint flags);
+    static void TrimProcessWorkingSetSafely()
+    {
+        try{SetProcessWorkingSetSizeEx(GetCurrentProcess(),new IntPtr(-1),new IntPtr(-1),0);}
+        catch{}
     }
     async Task EnsureBrowser()
     {
-        browser=new WebView2{DefaultBackgroundColor=System.Drawing.Color.FromArgb(32,32,34)};BrowserHost.Children.Add(browser);
+        long generation=++browserGeneration;
+        var createdBrowser=new WebView2{DefaultBackgroundColor=System.Drawing.Color.FromArgb(32,32,34)};
+        browser=createdBrowser;BrowserHost.Children.Add(createdBrowser);
         var environment=await SharedWebEnvironment.GetAsync(Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
-        await browser.EnsureCoreWebView2Async(environment);
-        browser.CoreWebView2.Settings.AreHostObjectsAllowed=false;browser.CoreWebView2.Settings.IsWebMessageEnabled=false;
-        browser.CoreWebView2.SourceChanged+=(_,_)=>Address.Text=browser.Source?.ToString()??"";
-        browser.CoreWebView2.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=browser.CanGoBack;
-        browser.CoreWebView2.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+browser.CoreWebView2.DocumentTitle;};
-        browser.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
-        browser.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))browser.CoreWebView2.Navigate(e.Uri);};
-        browser.CoreWebView2.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
-        browser.CoreWebView2.FaviconChanged+=async(_,_)=>
+        if(exiting||generation!=browserGeneration||!ReferenceEquals(browser,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
+        await createdBrowser.EnsureCoreWebView2Async(environment);
+        if(exiting||generation!=browserGeneration||!ReferenceEquals(browser,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
+        var core=createdBrowser.CoreWebView2;
+        core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
+        core.SourceChanged+=(_,_)=>Address.Text=createdBrowser.Source?.ToString()??"";
+        core.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;
+        core.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+core.DocumentTitle;};
+        core.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
+        core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))core.Navigate(e.Uri);};
+        core.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
+        core.FaviconChanged+=async(_,_)=>
         {
-            try{using var stream=await browser.CoreWebView2.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
+            try{using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
         };
-        browser.PreviewKeyDown+=(_,e)=>
+        createdBrowser.PreviewKeyDown+=(_,e)=>
         {if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();}};
+        if(!exiting&&(!webVisible||!IsVisible))SuspendBrowserAndScheduleTeardown();
     }
     async Task Navigate(string url)
     {
         if(!Queries.IsWeb(url))return;if(previewOpen)ClosePreview();
+        CancelBackgroundBootGrace();
         // Navigation preserves the window bounds; only the user changes the size.
-        webVisible=true;UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;UpdateStatus();ClampWindow();
-        try{browserInitialization??=EnsureBrowser();await browserInitialization;if(!exiting)browser!.CoreWebView2.Navigate(url);}
-        catch(Exception ex){browserInitialization=null;browser?.Dispose();BrowserHost.Children.Clear();browser=null;WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
+        webVisible=true;ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;UpdateStatus();ClampWindow();
+        try{browserInitialization??=EnsureBrowser();await browserInitialization;if(!exiting&&browser?.CoreWebView2 is {} core)core.Navigate(url);}
+        catch(OperationCanceledException){}
+        catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
     }
     void Browser_Return(object sender,RoutedEventArgs e)=>ReturnToLauncher();
     void Browser_Back(object sender,RoutedEventArgs e){if(browser?.CanGoBack==true)browser.GoBack();}
