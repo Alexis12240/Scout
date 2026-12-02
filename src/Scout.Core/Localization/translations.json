@@ -1269,15 +1269,15 @@
       "key": "Settings.Balanced",
       "field": "SettingsBalanced",
       "scope": "Scout.App",
-      "es-MX": "Equilibrado",
-      "en-US": "Balanced"
+      "es-MX": "Automático",
+      "en-US": "Automatic"
     },
     {
       "key": "Settings.Economy",
       "field": "SettingsEconomy",
       "scope": "Scout.App",
-      "es-MX": "Economico",
-      "en-US": "Economy"
+      "es-MX": "Ligero",
+      "en-US": "Light"
     },
     {
       "key": "Settings.Performance",
@@ -1822,8 +1822,8 @@
       "key": "Settings.ProcessingHint",
       "field": "SettingsProcessingHint",
       "scope": "Scout.App",
-      "es-MX": "Se aplica a las siguientes tareas. Máximo rendimiento calibra los lotes de FP32; llama.cpp conserva su límite de tokens por entrada.",
-      "en-US": "Applies to subsequent tasks. Maximum performance calibrates FP32 batches; llama.cpp retains its per-input token limit."
+      "es-MX": "Ajusta el uso de CPU, disco, lotes de llama.cpp y retiro en reposo (Ligero, Automático o Máximo rendimiento).",
+      "en-US": "Controls CPU, disk, llama.cpp batching, and idle retirement (Light, Automatic, or Maximum performance)."
     },
     {
       "key": "Settings.ColorHint",
@@ -8080,36 +8080,36 @@
       "key": "Command.scout-mode-maximum.Detail",
       "field": "CommandScoutModeMaximumDetail",
       "scope": "Scout.Core",
-      "es-MX": "Calibrar lotes al cargar el motor CUDA.",
-      "en-US": "Calibrate batches when loading the CUDA engine."
+      "es-MX": "Rampa rápida y máximo rendimiento de lotes e I/O en llama.cpp.",
+      "en-US": "Fast ramp and full batch and I/O throughput in llama.cpp."
     },
     {
       "key": "Command.scout-mode-balanced.Title",
       "field": "CommandScoutModeBalancedTitle",
       "scope": "Scout.Core",
-      "es-MX": "Activar modo Equilibrado",
-      "en-US": "Enable Balanced mode"
+      "es-MX": "Activar modo Automático",
+      "en-US": "Enable Automatic mode"
     },
     {
       "key": "Command.scout-mode-balanced.Detail",
       "field": "CommandScoutModeBalancedDetail",
       "scope": "Scout.Core",
-      "es-MX": "Procesamiento continuo con lotes limitados.",
-      "en-US": "Continuous processing with limited batches."
+      "es-MX": "Cede al instante ante tu actividad y escala al estar en reposo.",
+      "en-US": "Yields immediately to your activity and scales up when idle."
     },
     {
       "key": "Command.scout-mode-economy.Title",
       "field": "CommandScoutModeEconomyTitle",
       "scope": "Scout.Core",
-      "es-MX": "Activar modo Económico",
-      "en-US": "Enable Economy mode"
+      "es-MX": "Activar modo Ligero",
+      "en-US": "Enable Light mode"
     },
     {
       "key": "Command.scout-mode-economy.Detail",
       "field": "CommandScoutModeEconomyDetail",
       "scope": "Scout.Core",
-      "es-MX": "Un fragmento por solicitud y pausas breves.",
-      "en-US": "One fragment per request with short pauses."
+      "es-MX": "Menor uso de disco, CPU y lotes pequeños con retiro rápido del motor.",
+      "en-US": "Lower disk, CPU and batch usage with faster engine retirement."
     },
     {
       "key": "Command.win:visual.Title",
@@ -8822,8 +8822,8 @@
       "key": "Settings.ProcessingHint.Brief",
       "field": "SettingsProcessingHintBrief",
       "scope": "Scout.App",
-      "es-MX": "Recursos que usa la indexación.",
-      "en-US": "Resources used for indexing."
+      "es-MX": "Recursos de CPU, disco y motor en segundo plano.",
+      "en-US": "Background CPU, disk, and engine resources."
     },
     {
       "key": "About.Summary",
@@ -11120,6 +11120,41 @@
       "scope": "Scout.App",
       "es-MX": "Siguiente",
       "en-US": "Next"
+    },
+    {
+      "key": "StatusTile.ScopeDocuments",
+      "field": "StatusTileScopeDocuments",
+      "scope": "Scout.App",
+      "es-MX": "Alcance: Solo documentos ({0:N0} fuera de alcance)",
+      "en-US": "Scope: Documents only ({0:N0} outside scope)"
+    },
+    {
+      "key": "StatusTile.ScopeDocumentsAll",
+      "field": "StatusTileScopeDocumentsAll",
+      "scope": "Scout.App",
+      "es-MX": "Alcance: Solo documentos",
+      "en-US": "Scope: Documents only"
+    },
+    {
+      "key": "StatusTile.ScopeAll",
+      "field": "StatusTileScopeAll",
+      "scope": "Scout.App",
+      "es-MX": "Alcance: Todo el catálogo",
+      "en-US": "Scope: Full catalog"
+    },
+    {
+      "key": "StatusTile.MediaScopeDocuments",
+      "field": "StatusTileMediaScopeDocuments",
+      "scope": "Scout.App",
+      "es-MX": "Alcance: Solo PDF (imágenes y audio omitidos)",
+      "en-US": "Scope: PDFs only (images and audio omitted)"
+    },
+    {
+      "key": "Health.MeaningScopeDocuments",
+      "field": "HealthMeaningScopeDocuments",
+      "scope": "Scout.App",
+      "es-MX": "Alcance: Documentos ({0:N0}/{1:N0})",
+      "en-US": "Scope: Documents ({0:N0}/{1:N0})"
     }
   ]
 }

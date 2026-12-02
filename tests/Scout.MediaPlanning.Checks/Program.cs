@@ -85,12 +85,37 @@ try
     await LegacyReviewChecks.Run(temporary,Check);
     await SupersededRevisionChecks.Run(temporary,Check);
     await AbsentPathChecks.Run(temporary,Check);
+
+    // Videos with < 0.5 s remaining (e.g. 60.0s / 60.1s) settle cleanly to complete.
+    using var nearEnd=await Fixture.Create(temporary,"near-end",1);
+    var timelineProcessor=new MediaTimelineProcessor(nearEnd.Sidecar,nearEnd.Jobs,new TranscriptStore(Path.Combine(nearEnd.Root,"transcripts.sqlite")),nearEnd.Store.IsMediaCurrent,(_, _)=>Task.FromResult<ITimelineSpeechSession?>(null));
+    var timelineOptions=new MediaOptions{AsrEnabled=false};
+    string timelineKey=nearEnd.Jobs.Enqueue(nearEnd.Video,definition.Profile);
+    var timelineLease=nearEnd.Jobs.Claim(timelineKey)!;
+    var nearEndResult=await timelineProcessor.RunAsync(nearEnd.Video,definition.Profile,timelineOptions,timelineLease,new TimelineExecution
+    {
+        Read=(_, _)=>new AsyncPieceEnumerable([new TimelinePiece([1,2,3,4],InferenceMediaKind.Image,"video_frame",0,0)]),
+        State=()=>new(60.0,60.1,"partial","60s"),
+        Encode=(_, _)=>Task.FromResult(new TimelineEncodedVector(definition.Profile,Vector(),1)),
+        Wait=(_, _)=>Task.CompletedTask,
+        CheckBudget=_=>Task.CompletedTask
+    },default);
+    var nearEndProgress=nearEnd.Sidecar.TimelineProgress(nearEnd.Video,definition.Profile,MediaTimelineProcessor.Contract(timelineOptions));
+    Check(nearEndResult.Complete&&Math.Abs(nearEndResult.Completed-60.1)<0.001&&Math.Abs(nearEndProgress.Completed-60.1)<0.001,"timeline processor treats < 0.5 s remaining (60.0/60.1) as complete");
+
     Console.WriteLine($"{checks} media planning checks passed; no model/decoder execution or native filesystem acceptance is implied.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(temporary,true);}
 
 static float[] Vector(){var v=new float[256];v[0]=1;return v;}
 static MediaDocumentState State(IndexedDocument doc,string profile,string coverage)=>new(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,coverage,"fixture",doc.RevisionEpoch);
+sealed class AsyncPieceEnumerable(TimelinePiece[] pieces):IAsyncEnumerable<TimelinePiece>
+{
+    public async IAsyncEnumerator<TimelinePiece> GetAsyncEnumerator(CancellationToken cancellationToken=default)
+    {
+        foreach(var piece in pieces){await Task.Yield();yield return piece;}
+    }
+}
 sealed class InlineProgress<T>(Action<T> report):IProgress<T>{public void Report(T value)=>report(value);}
 sealed class Fixture:IDisposable
 {

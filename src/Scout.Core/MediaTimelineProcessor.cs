@@ -35,6 +35,7 @@ public sealed class TimelineExecution
 public sealed class MediaTimelineProcessor
 {
     public const string Processor="timeline-v2-trim-edges-100ms";
+    const double CompletionToleranceSeconds = 0.5;
     readonly MultimodalStore sidecar;
     readonly SemanticJobStore jobs;
     readonly TranscriptStore transcripts;
@@ -67,10 +68,23 @@ public sealed class MediaTimelineProcessor
             await Task.Run(()=>sidecar.RequestLegacyAsrReview(doc,profile,processor,Current,token),token);
         var progress=await Task.Run(()=>sidecar.TimelineProgress(doc,profile,processor),token);
         Check();
-        if(progress.Duration>0&&progress.Completed>=progress.Duration)
+        if(progress.Duration>0&&(progress.Completed>=progress.Duration||(progress.Completed>0&&progress.Duration-progress.Completed<CompletionToleranceSeconds)))
         {
-            await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(progress.Completed),Current,()=>{},commit:true),token);
-            return new(true,progress.Completed,progress.Duration,0,0);
+            double settled=progress.Duration;
+            if(progress.Completed<progress.Duration)
+            {
+                var proofForSettle=await Task.Run(()=>sidecar.PrepareSourceProof(doc,token),token);
+                Check();
+                var settledDocument=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,"complete",
+                    $"Línea temporal guardada: {settled:F1}/{progress.Duration:F1} s · completado",doc.RevisionEpoch);
+                await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(settled),Current,
+                    ()=>sidecar.PublishTimeline(settledDocument,progress.Completed,settled,progress.Duration,[],Current,processor,proofForSettle),commit:true),token);
+            }
+            else
+            {
+                await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(progress.Completed),Current,()=>{},commit:true),token);
+            }
+            return new(true,settled,progress.Duration,0,0);
         }
         var proof=await Task.Run(()=>sidecar.PrepareSourceProof(doc,token),token);Check();
         double limit=progress.Completed+Math.Min(captured.MaxSeconds,60);
@@ -112,19 +126,23 @@ public sealed class MediaTimelineProcessor
             host.Progress?.Invoke(new(piece.Start,piece.Channel,fresh?1:0,fresh?0:1,milliseconds));
         }
         Check();var state=host.State();
+        bool nearEnd=double.IsFinite(state.Completed)&&double.IsFinite(state.Duration)&&state.Duration>0
+            &&state.Completed<=state.Duration&&state.Duration-state.Completed<CompletionToleranceSeconds;
         if(!double.IsFinite(state.Completed)||!double.IsFinite(state.Duration)||state.Duration<=0||
             state.Completed<=progress.Completed||state.Completed>int.MaxValue||state.Completed>state.Duration||state.Completed>limit+.001||
             progress.Duration>0&&Math.Abs(progress.Duration-state.Duration)>.001||
             state.Coverage is not ("complete" or "partial" or "empty")||
-            state.Coverage=="complete"&&state.Completed<state.Duration)
+            state.Coverage=="complete"&&!nearEnd&&state.Completed<state.Duration)
             throw new InvalidDataException("Cobertura temporal inválida o sin progreso.");
-        bool complete=state.Completed>=state.Duration;
-        var document=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,state.Coverage,
-            $"Línea temporal guardada: {state.Completed:F1}/{state.Duration:F1} s · "+state.Detail,doc.RevisionEpoch);
-        await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(state.Completed),Current,
-            ()=>sidecar.PublishTimeline(document,progress.Completed,state.Completed,state.Duration,units,Current,processor,proof),commit:complete),token);
+        bool complete=nearEnd||state.Completed>=state.Duration;
+        double completed=complete?state.Duration:state.Completed;
+        string coverage=complete?"complete":state.Coverage;
+        var document=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,coverage,
+            $"Línea temporal guardada: {completed:F1}/{state.Duration:F1} s · "+state.Detail,doc.RevisionEpoch);
+        await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(completed),Current,
+            ()=>sidecar.PublishTimeline(document,progress.Completed,completed,state.Duration,units,Current,processor,proof),commit:complete),token);
         if(!complete)jobs.Yield(lease);
-        return new(complete,state.Completed,state.Duration,encoded,reused);
+        return new(complete,completed,state.Duration,encoded,reused);
     }
     static async Task<ITimelineSpeechSession?> CreateSpeech(MediaOptions options,CancellationToken token)
     {

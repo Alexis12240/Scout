@@ -174,6 +174,12 @@ static class BestMatchRowChecks
         var nextPlan=livePublisher.Plan(liveBestMatch.Apply([nextMuteSource],SearchModes.All,muteCommand.Title),new(SearchModes.All,0,muteCommand.Title),order,null);
         livePublisher.Apply(nextPlan);
         check(!ReferenceEquals(livePublisher.Visible[0],visibleMute)&&livePublisher.Visible[0].Subtitle==nextMuteSource.Subtitle,"best match: a new query after clearing gets a clean row without prior in-row feedback");
+
+        var hibernateCommand=CommandCatalog.All.Single(c=>c.Id=="hibernate");
+        var hibernateRow=new StatefulRow(new(hibernateCommand.Title,"cmd:"+hibernateCommand.Id,hibernateCommand.Category,hibernateCommand.Detail,HitKinds.Command),ResultGroups.Commands,hibernateCommand);
+        var hiberFileRow=new StatefulRow(new("hiber.txt","C:/Docs/hiber.txt","Docs","",HitKinds.File),ResultGroups.Documents);
+        var hiberPlan=livePublisher.Plan(liveBestMatch.Apply([hibernateRow,hiberFileRow],SearchModes.All,"hiber"),new(SearchModes.All,0,"hiber"),order,null);
+        check(hiberPlan.Items[0].Hit.Path=="cmd:hibernate","best match: typing 'hiber' keeps Hibernar at index 0 even when hiber.txt exists");
     }
 
     static int Rank(string group)=>group switch{ResultGroups.BestMatch=>-2,ResultGroups.Applications=>3,ResultGroups.Documents=>10,ResultGroups.Web=>90,_=>5};

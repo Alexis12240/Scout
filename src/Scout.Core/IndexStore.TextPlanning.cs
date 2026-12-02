@@ -8,7 +8,7 @@ namespace Scout.Core;
 
 public static class SemanticScopePolicy
 {
-    static readonly HashSet<string> documents = new([".pdf", ".docx", ".odt", ".txt", ".md", ".rst", ".tex"], StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> documents = new([".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".txt", ".md", ".rst", ".tex"], StringComparer.OrdinalIgnoreCase);
     public static bool Contains(string path, bool documentsOnly) => !documentsOnly || documents.Contains(Path.GetExtension(path));
     public static int EstimateChunks(int characters) => characters <= 0 ? 0 : characters <= 3000 ? 1 : 1 + (int)Math.Ceiling((characters - 3000) / 2650.0);
 }

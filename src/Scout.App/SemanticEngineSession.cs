@@ -43,6 +43,7 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     readonly InferenceCoordinator coordinator;
     readonly string dataDirectory;
     internal SemanticEngineOptions Options {get;}
+    internal string NormalizedMode=>SemanticModes.Normalize(Options.Mode);
     internal string? ActiveProfile=>coordinator.Profile?.Id;
     internal InferenceCoordinatorSnapshot Coordination=>coordinator.Snapshot;
     internal string? StorePath=>!Options.Native?Path.Combine(dataDirectory,"semantic.sqlite"):ActiveProfile is null?null:NativeStorePath(dataDirectory,ActiveProfile);
@@ -159,7 +160,7 @@ internal sealed class PytorchSemanticEngineAdapter : ISemanticEngineAdapter
 {
     readonly SemanticWorker worker;
     internal PytorchSemanticEngineAdapter(SemanticEngineOptions options,string directory)
-    {worker=new SemanticWorker(Path.Combine(directory,"semantic-runtime",".venv","Scripts","python.exe")){DevicePolicy=options.Device,Threads=options.Mode==SemanticModes.Economy?2:4,MaximumPerformance=options.Mode==SemanticModes.Maximum};}
+    {string mode=SemanticModes.Normalize(options.Mode);worker=new SemanticWorker(Path.Combine(directory,"semantic-runtime",".venv","Scripts","python.exe")){DevicePolicy=options.Device,Threads=mode==SemanticModes.Economy?2:4,MaximumPerformance=mode==SemanticModes.Maximum};}
     public Action<string>? Progress{set=>worker.Progress=value;}
     public async Task<SemanticEngineInfo> Info(CancellationToken token){var info=await worker.Info(token);return new(info.Profile??"",info.Dimension);}
     public Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)=>worker.Embed(texts,kind,token);
@@ -287,7 +288,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     async Task Ensure(CancellationToken token)
     {
         runtime??=await createRuntime(token).ConfigureAwait(false);
-        int threads=options.Mode==SemanticModes.Economy?EconomyWorkerThreads:DefaultWorkerThreads;
+        int threads=SemanticModes.Normalize(options.Mode)==SemanticModes.Economy?EconomyWorkerThreads:DefaultWorkerThreads;
         // The actual adapter defines its full pinned profile. It excludes device
         // ID, so switching AC/battery preserves this native index's identity.
         if(profile is null){using var template=new BackendProfileProbe(createBackend(runtime.CreateOptions("none",threads)));profile=template.Backend.Profile.Id;}
@@ -324,7 +325,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     }
     int MaxSequencesForTarget(string target)
     {
-        if(options.Mode==SemanticModes.Economy||target=="none")return FallbackMaxSequences;
+        if(SemanticModes.Normalize(options.Mode)==SemanticModes.Economy||target=="none")return FallbackMaxSequences;
         var device=devices?.FirstOrDefault(d=>d.Id==target);
         return device is not null&&Classify(device)==SemanticAdapterKind.Nvidia?NvidiaMaxSequences:FallbackMaxSequences;
     }

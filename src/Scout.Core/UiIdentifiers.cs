@@ -90,7 +90,52 @@ public static class SearchModes
 public static class SemanticModes
 {
     public const string Economy="Economico",Balanced="Equilibrado",Maximum="Máximo rendimiento";
-    public static UiString? Label(string mode)=>mode switch{Economy=>UiStrings.SettingsEconomy,Balanced=>UiStrings.SettingsBalanced,Maximum=>UiStrings.SettingsPerformance,_=>null};
+    public static string Normalize(string? mode)
+    {
+        string trimmed=mode?.Trim()??"";
+        if(trimmed.Length==0)return Balanced;
+        if(trimmed.Equals(Economy,StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Ligero",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Light",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Economy",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Económico",StringComparison.OrdinalIgnoreCase))
+            return Economy;
+        if(trimmed.Equals(Balanced,StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Automático",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Automatico",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Automatic",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Balanced",StringComparison.OrdinalIgnoreCase))
+            return Balanced;
+        if(trimmed.Equals(Maximum,StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Maximo rendimiento",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Maximum performance",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Maximum",StringComparison.OrdinalIgnoreCase))
+            return Maximum;
+        return Balanced;
+    }
+    public static UiString? Label(string? mode)
+    {
+        string trimmed=mode?.Trim()??"";
+        if(trimmed.Length==0)return null;
+        if(trimmed.Equals(Economy,StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Ligero",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Light",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Economy",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Económico",StringComparison.OrdinalIgnoreCase))
+            return UiStrings.SettingsEconomy;
+        if(trimmed.Equals(Balanced,StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Automático",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Automatico",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Automatic",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Balanced",StringComparison.OrdinalIgnoreCase))
+            return UiStrings.SettingsBalanced;
+        if(trimmed.Equals(Maximum,StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Maximo rendimiento",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Maximum performance",StringComparison.OrdinalIgnoreCase)
+            ||trimmed.Equals("Maximum",StringComparison.OrdinalIgnoreCase))
+            return UiStrings.SettingsPerformance;
+        return null;
+    }
 }
 
 /// <summary><see cref="ScoutSettings.SemanticScope"/> values.</summary>

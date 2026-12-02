@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1588 (`es-MX` / `en-US`)  
-- `Scout.App`: 1140 claves
+**Total de claves sincronizadas:** 1593 (`es-MX` / `en-US`)  
+- `Scout.App`: 1145 claves
 - `Scout.Core`: 323 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -235,8 +235,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.Processing` | `Scout.App` | `SettingsProcessing` | Procesamiento | Processing |
 | `Settings.All` | `Scout.App` | `SettingsAll` | Todo | All |
 | `Settings.Documents` | `Scout.App` | `SettingsDocuments` | Documentos | Documents |
-| `Settings.Balanced` | `Scout.App` | `SettingsBalanced` | Equilibrado | Balanced |
-| `Settings.Economy` | `Scout.App` | `SettingsEconomy` | Economico | Economy |
+| `Settings.Balanced` | `Scout.App` | `SettingsBalanced` | Automático | Automatic |
+| `Settings.Economy` | `Scout.App` | `SettingsEconomy` | Ligero | Light |
 | `Settings.Performance` | `Scout.App` | `SettingsPerformance` | Máximo rendimiento | Maximum performance |
 | `Settings.Color` | `Scout.App` | `SettingsColor` | Color de Scout | Scout color |
 | `Settings.Mascot` | `Scout.App` | `SettingsMascot` | Mascota de Scout | Scout mascot |
@@ -314,7 +314,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.PathsHint` | `Scout.App` | `SettingsPathsHint` | Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo. | Detecting files does not confirm that the engine works. It is verified when used. |
 | `Settings.FP32Hint` | `Scout.App` | `SettingsFP32Hint` | Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA. | Only for PyTorch FP32. For llama.cpp use Native engine device. In FP32, Auto uses NVIDIA on AC power and CPU on battery; CUDA forces NVIDIA. |
 | `Settings.ScopeHint` | `Scout.App` | `SettingsScopeHint` | Documentos omite código y datos. Los cambios se guardan para las siguientes tareas. | Documents excludes code and data. Changes are saved for subsequent tasks. |
-| `Settings.ProcessingHint` | `Scout.App` | `SettingsProcessingHint` | Se aplica a las siguientes tareas. Máximo rendimiento calibra los lotes de FP32; llama.cpp conserva su límite de tokens por entrada. | Applies to subsequent tasks. Maximum performance calibrates FP32 batches; llama.cpp retains its per-input token limit. |
+| `Settings.ProcessingHint` | `Scout.App` | `SettingsProcessingHint` | Ajusta el uso de CPU, disco, lotes de llama.cpp y retiro en reposo (Ligero, Automático o Máximo rendimiento). | Controls CPU, disk, llama.cpp batching, and idle retirement (Light, Automatic, or Maximum performance). |
 | `Settings.ColorHint` | `Scout.App` | `SettingsColorHint` | Se aplica a la mascota, las ventanas, la bandeja y los accesos. | Applies to the mascot, windows, tray, and shortcuts. |
 | `Settings.MascotHint` | `Scout.App` | `SettingsMascotHint` | El mismo símbolo en toda la aplicación. | The same symbol throughout the application. |
 | `Search.ExecutableKind` | `Scout.App` | `SearchExecutableKind` | Ejecutable | Executable |
@@ -1208,11 +1208,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.scout-release-model.Title` | `Scout.Core` | `CommandScoutReleaseModelTitle` | Liberar modelo de memoria | Release model from memory |
 | `Command.scout-release-model.Detail` | `Scout.Core` | `CommandScoutReleaseModelDetail` | Descargar el motor cuando no hay tareas ni consultas activas. | Unload the engine when no tasks or queries are active. |
 | `Command.scout-mode-maximum.Title` | `Scout.Core` | `CommandScoutModeMaximumTitle` | Activar Máximo rendimiento | Enable Maximum performance |
-| `Command.scout-mode-maximum.Detail` | `Scout.Core` | `CommandScoutModeMaximumDetail` | Calibrar lotes al cargar el motor CUDA. | Calibrate batches when loading the CUDA engine. |
-| `Command.scout-mode-balanced.Title` | `Scout.Core` | `CommandScoutModeBalancedTitle` | Activar modo Equilibrado | Enable Balanced mode |
-| `Command.scout-mode-balanced.Detail` | `Scout.Core` | `CommandScoutModeBalancedDetail` | Procesamiento continuo con lotes limitados. | Continuous processing with limited batches. |
-| `Command.scout-mode-economy.Title` | `Scout.Core` | `CommandScoutModeEconomyTitle` | Activar modo Económico | Enable Economy mode |
-| `Command.scout-mode-economy.Detail` | `Scout.Core` | `CommandScoutModeEconomyDetail` | Un fragmento por solicitud y pausas breves. | One fragment per request with short pauses. |
+| `Command.scout-mode-maximum.Detail` | `Scout.Core` | `CommandScoutModeMaximumDetail` | Rampa rápida y máximo rendimiento de lotes e I/O en llama.cpp. | Fast ramp and full batch and I/O throughput in llama.cpp. |
+| `Command.scout-mode-balanced.Title` | `Scout.Core` | `CommandScoutModeBalancedTitle` | Activar modo Automático | Enable Automatic mode |
+| `Command.scout-mode-balanced.Detail` | `Scout.Core` | `CommandScoutModeBalancedDetail` | Cede al instante ante tu actividad y escala al estar en reposo. | Yields immediately to your activity and scales up when idle. |
+| `Command.scout-mode-economy.Title` | `Scout.Core` | `CommandScoutModeEconomyTitle` | Activar modo Ligero | Enable Light mode |
+| `Command.scout-mode-economy.Detail` | `Scout.Core` | `CommandScoutModeEconomyDetail` | Menor uso de disco, CPU y lotes pequeños con retiro rápido del motor. | Lower disk, CPU and batch usage with faster engine retirement. |
 | `Command.win:visual.Title` | `Scout.Core` | `CommandWinVisualTitle` | Efectos de transparencia y animaciones | Transparency and animation effects |
 | `Command.win:taskbar.Title` | `Scout.Core` | `CommandWinTaskbarTitle` | Barra de tareas | Taskbar |
 | `Command.win:colors.Title` | `Scout.Core` | `CommandWinColorsTitle` | Colores y modo oscuro | Colors and dark mode |
@@ -1314,7 +1314,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.EngineModelLabel` | `Scout.App` | `SettingsEngineModelLabel` | Modelo | Model |
 | `Settings.FP32Hint.Brief` | `Scout.App` | `SettingsFP32HintBrief` | Sólo PyTorch FP32. CUDA fuerza NVIDIA. | PyTorch FP32 only. CUDA forces NVIDIA. |
 | `Settings.ScopeHint.Brief` | `Scout.App` | `SettingsScopeHintBrief` | Documentos omite código y datos. | Documents skips code and data. |
-| `Settings.ProcessingHint.Brief` | `Scout.App` | `SettingsProcessingHintBrief` | Recursos que usa la indexación. | Resources used for indexing. |
+| `Settings.ProcessingHint.Brief` | `Scout.App` | `SettingsProcessingHintBrief` | Recursos de CPU, disco y motor en segundo plano. | Background CPU, disk, and engine resources. |
 | `About.Summary` | `Scout.App` | `AboutSummary` | Archivos, apps y acciones en un solo buscador para Windows. | Files, apps and actions in one search box for Windows. |
 | `About.Version` | `Scout.App` | `AboutVersion` | Versión {0} · sin firma de editor | Version {0} · not publisher-signed |
 | `Empty.IndexHint.Brief` | `Scout.App` | `EmptyIndexHintBrief` | Puedes buscar en Internet mientras se prepara. | You can search the web while it gets ready. |
@@ -1643,4 +1643,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.SheetEmpty` | `Scout.App` | `PreviewSheetEmpty` | Hoja sin celdas con datos. | Sheet has no data cells. |
 | `Preview.PreviousSlide` | `Scout.App` | `PreviewPreviousSlide` | Anterior | Previous |
 | `Preview.NextSlide` | `Scout.App` | `PreviewNextSlide` | Siguiente | Next |
+| `StatusTile.ScopeDocuments` | `Scout.App` | `StatusTileScopeDocuments` | Alcance: Solo documentos ({0:N0} fuera de alcance) | Scope: Documents only ({0:N0} outside scope) |
+| `StatusTile.ScopeDocumentsAll` | `Scout.App` | `StatusTileScopeDocumentsAll` | Alcance: Solo documentos | Scope: Documents only |
+| `StatusTile.ScopeAll` | `Scout.App` | `StatusTileScopeAll` | Alcance: Todo el catálogo | Scope: Full catalog |
+| `StatusTile.MediaScopeDocuments` | `Scout.App` | `StatusTileMediaScopeDocuments` | Alcance: Solo PDF (imágenes y audio omitidos) | Scope: PDFs only (images and audio omitted) |
+| `Health.MeaningScopeDocuments` | `Scout.App` | `HealthMeaningScopeDocuments` | Alcance: Documentos ({0:N0}/{1:N0}) | Scope: Documents ({0:N0}/{1:N0}) |
 <!-- END_TRANSLATION_INDEX -->

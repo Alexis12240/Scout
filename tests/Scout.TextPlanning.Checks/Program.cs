@@ -17,7 +17,7 @@ try
     var first=store.TextPlanningPage("",true);var second=store.TextPlanningPage(first[^1].Path,true);
     Check(first.Count==128&&second.Count==1,"text candidates are keyset-paged rather than retaining every document body");
     Check(store.TextPlanningPage(first[^1].Path,false).Count==2&&store.TextPlanningPage("",true).All(d=>d.Path!=secret),"documents-only scope and catalog access apply before exposing planning candidates");
-    Check(SemanticScopePolicy.Contains(code,false)&&!SemanticScopePolicy.Contains(code,true)&&SemanticScopePolicy.Contains("example.PDF",true),"shared scope policy preserves all-content and documents-only behavior");
+    Check(SemanticScopePolicy.Contains(code,false)&&!SemanticScopePolicy.Contains(code,true)&&SemanticScopePolicy.Contains("example.PDF",true)&&SemanticScopePolicy.Contains("deck.pptx",true)&&SemanticScopePolicy.Contains("sheet.XLSX",true),"shared scope policy preserves all-content and documents-only behavior including .pptx and .xlsx");
     var vectors=new SemanticStore(Path.Combine(root,"vectors.sqlite"));var cache=new SemanticEmbeddingCache(Path.Combine(root,"vectors.sqlite"));
     using var jobs=new SemanticJobStore(Path.Combine(root,"jobs.sqlite"));var graph=new DurableWorkGraph(store.WorkGraphPath);
     float[] Vector(){var v=new float[256];v[0]=1;return v;}

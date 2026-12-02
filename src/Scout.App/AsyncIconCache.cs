@@ -22,6 +22,23 @@ internal sealed class AsyncIconCache<T> where T:class
     internal void Clear(){lock(gate){entries.Clear();recent.Clear();}}
     internal void Invalidate(string key){lock(gate)if(entries.Remove(key,out var entry))recent.Remove(entry.Node);}
     internal int Count {get{lock(gate)return entries.Count;}}
+    internal bool TryGetCached(string key,out T? value)
+    {
+        lock(gate)
+        {
+            if(entries.TryGetValue(key,out var found)
+                &&found.Completion.Task.IsCompletedSuccessfully
+                &&found.Completion.Task.Result is{} cached)
+            {
+                recent.Remove(found.Node);
+                recent.AddLast(found.Node);
+                value=cached;
+                return true;
+            }
+        }
+        value=null;
+        return false;
+    }
     internal Task<T?> GetAsync(string key,Func<Task<T?>> load)
     {
         Entry entry;

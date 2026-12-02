@@ -41,13 +41,16 @@ public partial class MainWindow
         // Meaning: documents whose saved vectors match the current text.
         panel.SemanticTitle.Text=UiText.Get(UiStrings.StatusTileMeaningTitle);
         var semanticLines=new List<string>();
+        bool documentsOnly=settings.SemanticScope==SemanticScopes.Documents;
+        int? scopedCurrent=documentsOnly&&scopeSemanticTotal is int?scopeSemanticCurrent:semanticCurrent;
+        int? scopedDocuments=documentsOnly&&scopeSemanticTotal is int?scopeSemanticTotal:semanticDocuments;
         if(!settings.SemanticEnabled)
         {
             panel.SemanticRing.Fraction=-1;panel.SemanticRing.IsDimmed=true;
             panel.SemanticHeadline.Text=UiText.Get(UiStrings.StatusTileTurnedOff);
             semanticLines.Add(UiText.Get(UiStrings.StatusTileTurnOnInPreferences));
         }
-        else if(semanticDocuments is not int documents)
+        else if(scopedDocuments is not int documents)
         {
             panel.SemanticRing.Fraction=-1;panel.SemanticRing.IsDimmed=false;
             panel.SemanticHeadline.Text=UiText.Get(checkingSemanticProfile?UiStrings.StatusTileVerifyingEngine:semanticBusy?UiStrings.StatusTileProcessing:UiStrings.StatusTileNotChecked);
@@ -55,7 +58,7 @@ public partial class MainWindow
         }
         else
         {
-            int current=Math.Min(semanticCurrent??0,documents);
+            int current=Math.Min(scopedCurrent??0,documents);
             // A full ring while files are still unread would look finished; grey it.
             panel.SemanticRing.Fraction=documents>0?Ratio(current,documents):-1;
             panel.SemanticRing.IsDimmed=semanticPaused||(!semanticBusy&&current>=documents&&filePending>0);
@@ -64,6 +67,9 @@ public partial class MainWindow
                 current<documents?UiStrings.StatusTilePending:
                 filePending>0?UiStrings.StatusTileWaitingForText:UiStrings.StatusTileUpToDate);
             semanticLines.Add(UiText.Get(UiStrings.StatusTileDocuments,current,documents));
+            semanticLines.Add(documentsOnly
+                ?(scopeExcludedCount is int excluded&&excluded>0?UiText.Get(UiStrings.StatusTileScopeDocuments,excluded):UiText.Get(UiStrings.StatusTileScopeDocumentsAll))
+                :UiText.Get(UiStrings.StatusTileScopeAll));
         }
         // The model can only index text that has been read; say so instead of
         // showing a full ring that looks finished.
@@ -82,7 +88,7 @@ public partial class MainWindow
         else
         {
             double pages=Ratio(mediaPagesDone,mediaPagesTotal),timeline=Ratio(mediaSecondsDone,mediaSecondsTotal);
-            double fraction=pages>=0&&timeline>=0?(pages+timeline)/2:Math.Max(pages,timeline);
+            double fraction=documentsOnly?pages:(pages>=0&&timeline>=0?(pages+timeline)/2:Math.Max(pages,timeline));
             panel.MediaRing.Fraction=fraction;panel.MediaRing.IsDimmed=semanticPaused;
             panel.MediaHeadline.Text=UiText.Get(
                 mediaProcessing?UiStrings.StatusTileProcessing:
@@ -91,13 +97,14 @@ public partial class MainWindow
                 fraction<1?UiStrings.StatusTilePending:UiStrings.StatusTileUpToDate);
             if(mediaStoredFiles>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileFilesSaved,mediaStoredFiles));
             if(pages>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTilePdfPages,StatusRing.Percent(pages)));
-            if(timeline>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileAudioVideo,StatusRing.Percent(timeline)));
+            if(!documentsOnly&&timeline>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileAudioVideo,StatusRing.Percent(timeline)));
+            if(documentsOnly)mediaLines.Add(UiText.Get(UiStrings.StatusTileMediaScopeDocuments));
         }
         panel.MediaRing.IsActive=mediaProcessing&&!semanticPaused;
         panel.MediaDetail.Text=string.Join("\n",mediaLines);
 
         string device=semanticWorker?.DeviceDescription is {Length:>0} description?description:UiText.Get(UiStrings.NoActiveProcess);
-        panel.EngineLine.Text=UiText.Get(UiStrings.StatusTileEngine,device,UiText.Display(settings.SemanticMode,SemanticModes.Label))+
+        panel.EngineLine.Text=UiText.Get(UiStrings.StatusTileEngine,device,UiText.Display(SemanticModes.Normalize(settings.SemanticMode),SemanticModes.Label))+
             (memory is null?"":UiText.Get(UiStrings.StatusTileMemory,memory.Split(" (")[0]));
     }
 }

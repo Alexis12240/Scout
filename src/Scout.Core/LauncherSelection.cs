@@ -204,7 +204,8 @@ public static class LauncherSelection
                 score += 1000;
             }
 
-            var resolved = ScoutActions.Mode(command.Id) == activity.SemanticMode
+            var normalizedMode = string.IsNullOrWhiteSpace(activity.SemanticMode) ? null : SemanticModes.Normalize(activity.SemanticMode);
+            var resolved = ScoutActions.Mode(command.Id) == normalizedMode
                 ? command with { Detail = "Seleccionado · " + command.Detail }
                 : command;
             scored.Add((resolved, score));
@@ -302,6 +303,21 @@ public static class LauncherSelection
                     {
                         rankScore = 2400 + Math.Min(cmdScore - 1000, 99);
                     }
+                    else if (IsWindowsSystemCommand(command) && normalizedQuery.Length >= 4)
+                    {
+                        if (cmdScore >= 1300)
+                        {
+                            rankScore = 2350 + Math.Clamp((cmdScore - 1300) / 2, 0, 49);
+                        }
+                        else if (cmdScore >= 1000 && HasStrongEnglishOrAliasPrefix(command, normalizedQuery, subject, openSubject))
+                        {
+                            rankScore = 2300 + Math.Clamp((cmdScore - 1000) / 2, 0, 49);
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                    }
                     else
                     {
                         continue;
@@ -326,11 +342,27 @@ public static class LauncherSelection
                 bool exactApp = Ranking.Normalize(app.Title) == normalizedQuery;
                 int appUses = uses is not null ? uses.GetValueOrDefault(app.Path) : 0;
                 int appScore = ApplicationSearch.ScorePrepared(app.Title, launchQuery, appUses);
-                if (!exactApp && appScore < 1400)
+                int rankScore;
+                if (exactApp)
+                {
+                    rankScore = 2800;
+                }
+                else if (appScore >= 1400)
+                {
+                    rankScore = 2400 + Math.Min(appScore - 1400, 399);
+                }
+                else if (launchQuery.Length >= 5 && appScore >= 1300)
+                {
+                    rankScore = 2050 + Math.Clamp((appScore - 1300) / 2, 0, 49);
+                }
+                else if (launchQuery.Length >= 5 && appScore >= 1000 && HasStrongAppWordPrefix(app.Title, launchQuery))
+                {
+                    rankScore = 2000 + Math.Clamp((appScore - 1000) / 2, 0, 49);
+                }
+                else
                 {
                     continue;
                 }
-                int rankScore = exactApp ? 2800 : 2400 + Math.Min(appScore - 1400, 399);
                 Consider(app, BestMatchSource.Application, rankScore);
             }
         }
@@ -387,6 +419,98 @@ public static class LauncherSelection
             string.Equals(candidate, q, StringComparison.Ordinal)
             || (subj.Length > 0 && string.Equals(candidate, subj, StringComparison.Ordinal))
             || (openSubj.Length > 0 && string.Equals(candidate, openSubj, StringComparison.Ordinal));
+    }
+
+    static bool IsWindowsSystemCommand(CommandSpec command) =>
+        !command.Id.StartsWith("volume-", StringComparison.Ordinal)
+        && !command.Id.StartsWith("brightness-", StringComparison.Ordinal)
+        && (command.Category is CommandCategories.Power
+                or CommandCategories.Session
+                or CommandCategories.Windows
+                or CommandCategories.Tools
+                or CommandCategories.Utilities
+                or CommandCategories.Audio
+                or CommandCategories.Media
+                or CommandCategories.Screen
+            || QuickToggles.ReportsInRow(command.Id)
+            || command.Id == QuickToggles.Cast);
+
+    static bool HasStrongEnglishOrAliasPrefix(CommandSpec command, string normalizedQuery, string subject, string openSubject)
+    {
+        if (HasExactEnglishOrAlias(command, normalizedQuery, subject, openSubject))
+        {
+            return true;
+        }
+        string englishTitle = Ranking.Normalize(CommandLocalization.Title(command, "en-US"));
+        if (englishTitle.Length > 0 && MatchesPrefixCandidate(englishTitle, normalizedQuery, subject, openSubject))
+        {
+            return true;
+        }
+        if (string.IsNullOrWhiteSpace(command.Aliases))
+        {
+            return false;
+        }
+        string aliases = Ranking.Normalize(command.Aliases);
+        foreach (var token in aliases.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token.Length >= 4 && MatchesPrefixCandidate(token, normalizedQuery, subject, openSubject))
+            {
+                return true;
+            }
+        }
+        return false;
+
+        static bool MatchesPrefixCandidate(string candidate, string q, string subj, string openSubj) =>
+            IsStrongWordPrefix(candidate, q)
+            || (subj.Length >= 4 && IsStrongWordPrefix(candidate, subj))
+            || (openSubj.Length >= 4 && IsStrongWordPrefix(candidate, openSubj));
+    }
+
+    static bool HasStrongAppWordPrefix(string appTitle, string launchQuery)
+    {
+        string normalizedTitle = Ranking.Normalize(appTitle);
+        foreach (var word in normalizedTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (IsStrongWordPrefix(word, launchQuery))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool IsStrongWordPrefix(string word, string prefix) =>
+        prefix.Length >= 4 && word.StartsWith(prefix, StringComparison.Ordinal) && prefix.Length * 2 >= word.Length;
+
+    /// <summary>Returns true when the user query expresses an explicit or clear Windows/Scout system command intent.</summary>
+    public static bool HasSystemCommandIntent(string query, CommandSpec? command = null)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return false;
+        }
+        string trimmed = query.Trim();
+        if (!WindowsSystemCommands.IsSettingsIntent(trimmed) && WindowsSystemCommands.SuggestedIntent(trimmed) is not null)
+        {
+            return true;
+        }
+        if (ScoutActions.Intent(trimmed) is not null)
+        {
+            return true;
+        }
+        if (command is null || !IsWindowsSystemCommand(command))
+        {
+            return false;
+        }
+        string normalizedQuery = Ranking.Normalize(trimmed);
+        if (normalizedQuery.Length < 4)
+        {
+            return false;
+        }
+        var (subject, openSubject) = ActionLanguageCatalog.PrepareSubjects(trimmed);
+        int cmdScore = ScoutActions.Score(command, trimmed, 0, null, subject, openSubject);
+        return cmdScore >= 1300
+            || (cmdScore >= 1000 && HasStrongEnglishOrAliasPrefix(command, normalizedQuery, subject, openSubject));
     }
 
     /// <summary>Normalizes a local or extended-length Windows executable path for consistent matching.</summary>

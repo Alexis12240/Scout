@@ -264,7 +264,7 @@ public partial class MainWindow
             bool keyChanged=dialog.Modifiers!=settings.HotkeyModifiers||dialog.VirtualKey!=settings.HotkeyKey;
             bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
             bool startupChanged=settings.StartWithWindows!=dialog.Startup;
-            bool engineChanged=settings.SemanticMode!=dialog.SemanticMode||settings.SemanticDevice!=dialog.Device||nativeChanged;
+            bool engineChanged=SemanticModes.Normalize(settings.SemanticMode)!=SemanticModes.Normalize(dialog.SemanticMode)||settings.SemanticDevice!=dialog.Device||nativeChanged;
             bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack||settings.ThemeMode!=dialog.SelectedTheme;
             bool languageChanged=ScoutLocalization.NormalizeLanguage(settings.UILanguage)!=dialog.UILanguage;
             bool glassChanged=settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint;
@@ -289,7 +289,7 @@ public partial class MainWindow
                 try{ApplyStartup();startupApplied=true;}
                 finally{settings.StartWithWindows=previousStartup;}
             }
-            dialog.SaveTo(settings);persisted=true;UpdatePreferencesEnginePaths(dialog);
+            dialog.SaveTo(settings);persisted=true;ResourceGovernor.Process.SetPerformanceMode(settings.SemanticMode);UpdatePreferencesEnginePaths(dialog);
             if(mediaChanged||mediaRuntimeChanged)
             {ConfigureMediaExtraction();Interlocked.Exchange(ref dirty,1);changedAt=DateTime.UtcNow;}
             if(forgettingQueryLearning)ForgetQueryPreferencesAsync().Observe("forget-query-preferences");

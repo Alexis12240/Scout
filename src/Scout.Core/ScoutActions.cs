@@ -205,9 +205,9 @@ public static partial class ScoutActions
         new("scout-semantic-resume",UiStrings.CommandScoutSemanticResumeTitle,CommandCategories.Scout,"\uE768",UiStrings.CommandScoutSemanticResumeDetail,"reanudar semantica embeddings scout"),
         new("scout-semantic-cancel",UiStrings.CommandScoutSemanticCancelTitle,CommandCategories.Scout,"\uE71A",UiStrings.CommandScoutSemanticCancelDetail,"cancelar detener tarea semantica embeddings scout"),
         new("scout-release-model",UiStrings.CommandScoutReleaseModelTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutReleaseModelDetail,"liberar descargar modelo memoria ram motor scout"),
-        new("scout-mode-maximum",UiStrings.CommandScoutModeMaximumTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutModeMaximumDetail,"maximo rendimiento rapido scout"),
-        new("scout-mode-balanced",UiStrings.CommandScoutModeBalancedTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutModeBalancedDetail,"equilibrado rendimiento scout"),
-        new("scout-mode-economy",UiStrings.CommandScoutModeEconomyTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutModeEconomyDetail,"economico ahorro rendimiento scout")
+        new("scout-mode-maximum",UiStrings.CommandScoutModeMaximumTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutModeMaximumDetail,"maximo rendimiento rapido turbo scout"),
+        new("scout-mode-balanced",UiStrings.CommandScoutModeBalancedTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutModeBalancedDetail,"automatico equilibrado dinamico normal rendimiento scout"),
+        new("scout-mode-economy",UiStrings.CommandScoutModeEconomyTitle,CommandCategories.Scout,"\uE945",UiStrings.CommandScoutModeEconomyDetail,"ligero economico ahorro bajo consumo rendimiento scout")
     };
     public static string? Mode(string id)=>id switch{"scout-mode-maximum"=>SemanticModes.Maximum,"scout-mode-balanced"=>SemanticModes.Balanced,"scout-mode-economy"=>SemanticModes.Economy,_=>null};
     public static bool Available(string id,bool busy,bool paused,bool localBusy=false,bool localPaused=false,bool queryBusy=false,bool hasModel=true)=>id switch

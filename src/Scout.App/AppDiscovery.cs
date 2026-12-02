@@ -14,6 +14,7 @@ public partial class MainWindow
     readonly DispatcherTimer appTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     bool appsDirty = true;
     bool refreshingApps;
+    bool appIconsPrewarmed;
     readonly HashSet<string> changedApps = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, string> appSignatures = new(StringComparer.OrdinalIgnoreCase);
     readonly System.Threading.SemaphoreSlim metadataGate = new(1);
@@ -23,6 +24,7 @@ public partial class MainWindow
 
     void WatchApps()
     {
+        ResourceGovernor.Process.SetPerformanceMode(settings.SemanticMode);
         foreach (string root in Launcher.AppRoots())
         {
             try
@@ -139,6 +141,11 @@ public partial class MainWindow
             {
                 _ = WarmAppMetadata(refresh);
             }
+            if (!appIconsPrewarmed && found.Count > 0)
+            {
+                appIconsPrewarmed = true;
+                _ = PrewarmAppIconsAsync(found.Select(a => a.Path).ToArray());
+            }
             if (changed)
             {
                 if (!webVisible && preview is null && !semanticResultsVisible && !queryBusy && resultRefresh.ForegroundSearches == 0 && !searchTimer.IsEnabled && (mode is SearchModes.All or SearchModes.Apps or SearchModes.Favorites))
@@ -215,6 +222,57 @@ public partial class MainWindow
         finally
         {
             metadataGate.Release();
+        }
+    }
+
+    async Task PrewarmAppIconsAsync(string[] paths)
+    {
+        const int maxPrewarm = 384;
+        try
+        {
+            await Task.Run(async () =>
+            {
+                using var gate = new System.Threading.SemaphoreSlim(2);
+                var tasks = new List<Task>(Math.Min(paths.Length, maxPrewarm));
+                foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase).Take(maxPrewarm))
+                {
+                    if (exiting)
+                    {
+                        break;
+                    }
+                    if (FileIcons.TryGetCached(path) is not null)
+                    {
+                        continue;
+                    }
+                    await gate.WaitAsync().ConfigureAwait(false);
+                    if (exiting)
+                    {
+                        gate.Release();
+                        break;
+                    }
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (!exiting)
+                            {
+                                await FileIcons.GetAsync(path).ConfigureAwait(false);
+                            }
+                        }
+                        catch
+                        {
+                        }
+                        finally
+                        {
+                            gate.Release();
+                        }
+                    }));
+                }
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch
+        {
         }
     }
 

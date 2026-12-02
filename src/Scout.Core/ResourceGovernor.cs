@@ -11,12 +11,15 @@ public sealed class ResourceGovernor
 {
     public const int IdleInferenceBatchSize = 8;
     public const int SustainedIdleBatchSize = 16;
+    public const int EconomyBatchSize = 4;
     public const int StressedDelayMilliseconds = 150;
     public const int YieldingDelayMilliseconds = 40;
     public const long StressedReadBytesPerSecond = 4 * 1024 * 1024;
     public const long StressedWriteBytesPerSecond = 1024 * 1024;
     public const long YieldingReadBytesPerSecond = 8 * 1024 * 1024;
     public const long YieldingWriteBytesPerSecond = 2 * 1024 * 1024;
+    public const long EconomyReadBytesPerSecond = 32 * 1024 * 1024;
+    public const long EconomyWriteBytesPerSecond = 8 * 1024 * 1024;
     public const long IdleReadBytesPerSecond = 96 * 1024 * 1024;
     public const long IdleWriteBytesPerSecond = 24 * 1024 * 1024;
     public const long SustainedIdleReadBytesPerSecond = 256 * 1024 * 1024;
@@ -33,6 +36,9 @@ public sealed class ResourceGovernor
     public const int MaxIdleParallelism = 4;
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan SustainedIdleRampDuration = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan MaximumIdleRampDuration = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan EconomyIdleWorkerRetirement = TimeSpan.FromSeconds(90);
+    public static readonly TimeSpan DefaultIdleWorkerRetirement = TimeSpan.FromMinutes(5);
     public const uint ActiveInputWindowMilliseconds = 2000;
 
     public static ResourceGovernor Process { get; } = new();
@@ -88,7 +94,26 @@ public sealed class ResourceGovernor
     ulong previousIdle, previousTotal;
     bool computePressure;
     bool lastObservedBattery;
+    string performanceMode = SemanticModes.Balanced;
     public double? CpuLoad { get; private set; }
+    public string PerformanceMode { get { lock (gate) return performanceMode; } }
+    public TimeSpan IdleWorkerRetirement { get { lock (gate) return IdleWorkerRetirementFor(performanceMode); } }
+
+    public static TimeSpan IdleWorkerRetirementFor(string? mode) =>
+        SemanticModes.Normalize(mode) == SemanticModes.Economy ? EconomyIdleWorkerRetirement : DefaultIdleWorkerRetirement;
+
+    public void SetPerformanceMode(string? mode)
+    {
+        string normalized = SemanticModes.Normalize(mode);
+        lock (gate)
+        {
+            if (!string.Equals(performanceMode, normalized, StringComparison.Ordinal))
+            {
+                performanceMode = normalized;
+                lastSample = 0;
+            }
+        }
+    }
 
     public void ObserveComputePressure(bool pressure)
     {
@@ -137,6 +162,17 @@ public sealed class ResourceGovernor
         bool gpuStressed,
         TimeSpan idleDuration,
         double? cpuLoad = null)
+        => Decide(pressure, active, battery, gpuStressed, idleDuration, cpuLoad, SemanticModes.Balanced);
+
+    /// <summary>The two policies for one observation under the active performance mode.</summary>
+    public static (ResourcePolicy Work, ResourcePolicy Inference) Decide(
+        bool pressure,
+        bool active,
+        bool battery,
+        bool gpuStressed,
+        TimeSpan idleDuration,
+        double? cpuLoad,
+        string performanceMode)
     {
         if (pressure)
         {
@@ -147,29 +183,62 @@ public sealed class ResourceGovernor
             return (BatteryYieldingPolicy, BatteryYieldingPolicy);
         }
 
+        string mode = SemanticModes.Normalize(performanceMode);
         double headroom = ComputeCpuHeadroomScale(cpuLoad);
+
+        if (mode == SemanticModes.Economy)
+        {
+            var economyPolicy = ScaleEconomyPolicy(headroom, active ? "Modo Ligero · usuario activo" : "Modo Ligero · recursos reducidos");
+            if (active)
+            {
+                var activeInf = gpuStressed
+                    ? StressedPolicy with { Reason = "GPU ocupada por otro programa" }
+                    : economyPolicy with { Reason = "Modo Ligero · GPU libre" };
+                return (ActiveYieldingPolicy, activeInf);
+            }
+            var inf = gpuStressed
+                ? StressedPolicy with { Reason = "GPU ocupada por otro programa" }
+                : economyPolicy;
+            return (economyPolicy, inf);
+        }
+
+        bool maximum = mode == SemanticModes.Maximum;
         if (active)
         {
             var activeInference = gpuStressed
                 ? StressedPolicy with { Reason = "GPU ocupada por otro programa" }
-                : ScaleIdlePolicy(smoothRamp: 0.0, headroom, "Usuario activo · GPU libre");
+                : ScaleIdlePolicy(maximum ? 1.0 : 0.0, headroom, maximum ? "Máximo rendimiento · GPU libre" : "Usuario activo · GPU libre");
             return (ActiveYieldingPolicy, activeInference);
         }
 
+        TimeSpan rampDuration = maximum ? MaximumIdleRampDuration : SustainedIdleRampDuration;
         double idleBeyondActiveSeconds = Math.Max(0.0, idleDuration.TotalSeconds - ActiveInputWindowMilliseconds / 1000.0);
-        double ramp = SustainedIdleRampDuration.TotalSeconds > 0
-            ? Math.Clamp(idleBeyondActiveSeconds / SustainedIdleRampDuration.TotalSeconds, 0.0, 1.0)
+        double ramp = rampDuration.TotalSeconds > 0
+            ? Math.Clamp(idleBeyondActiveSeconds / rampDuration.TotalSeconds, 0.0, 1.0)
             : 1.0;
         // Smoothstep (3t^2 - 2t^3) ramps gently right after user input stops and climbs
         // smoothly to full throughput during sustained idle.
         double smoothRamp = ramp * ramp * (3.0 - 2.0 * ramp);
 
-        string reason = ramp >= 0.99 ? "Corriente y equipo en reposo" : "Corriente y equipo libre";
+        string reason = maximum
+            ? (ramp >= 0.99 ? "Máximo rendimiento · equipo en reposo" : "Máximo rendimiento · rampa rápida")
+            : (ramp >= 0.99 ? "Corriente y equipo en reposo" : "Corriente y equipo libre");
         var work = ScaleIdlePolicy(smoothRamp, headroom, reason);
         var inference = gpuStressed
             ? StressedPolicy with { Reason = "GPU ocupada por otro programa" }
             : work;
         return (work, inference);
+    }
+
+    static ResourcePolicy ScaleEconomyPolicy(double headroom, string reason)
+    {
+        const long mib = 1024L * 1024;
+        int batchSize = Math.Clamp((int)Math.Round(EconomyBatchSize * headroom, MidpointRounding.AwayFromZero), 1, EconomyBatchSize);
+        long readBps = Math.Clamp((long)Math.Round(EconomyReadBytesPerSecond * headroom), YieldingReadBytesPerSecond, EconomyReadBytesPerSecond);
+        readBps = Math.Max(YieldingReadBytesPerSecond, (readBps / mib) * mib);
+        long writeBps = Math.Clamp((long)Math.Round(EconomyWriteBytesPerSecond * headroom), YieldingWriteBytesPerSecond, EconomyWriteBytesPerSecond);
+        writeBps = Math.Max(YieldingWriteBytesPerSecond, (writeBps / mib) * mib);
+        return new ResourcePolicy(1, batchSize, readBps, writeBps, 0, reason);
     }
 
     static double ComputeCpuHeadroomScale(double? cpuLoad)
@@ -293,7 +362,7 @@ public sealed class ResourceGovernor
         lastObservedBattery = battery;
         bool active = observedIdleMs < ActiveInputWindowMilliseconds;
         TimeSpan idleDuration = TimeSpan.FromMilliseconds(Math.Max(0.0, observedIdleMs));
-        (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed(), idleDuration, CpuLoad);
+        (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed(), idleDuration, CpuLoad, performanceMode);
     }
 
     public async Task WaitAsync(CancellationToken token)

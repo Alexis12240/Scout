@@ -186,8 +186,8 @@ public static partial class UiStrings
     public static readonly UiString SettingsProcessing=S("Settings.Processing","Procesamiento","Processing");
     public static readonly UiString SettingsAll=S("Settings.All","Todo","All");
     public static readonly UiString SettingsDocuments=S("Settings.Documents","Documentos","Documents");
-    public static readonly UiString SettingsBalanced=S("Settings.Balanced","Equilibrado","Balanced");
-    public static readonly UiString SettingsEconomy=S("Settings.Economy","Economico","Economy");
+    public static readonly UiString SettingsBalanced=S("Settings.Balanced","Automático","Automatic");
+    public static readonly UiString SettingsEconomy=S("Settings.Economy","Ligero","Light");
     public static readonly UiString SettingsPerformance=S("Settings.Performance","Máximo rendimiento","Maximum performance");
     public static readonly UiString SettingsColor=S("Settings.Color","Color de Scout","Scout color");
     public static readonly UiString SettingsMascot=S("Settings.Mascot","Mascota de Scout","Scout mascot");
@@ -265,7 +265,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsPathsHint=S("Settings.PathsHint","Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.","Detecting files does not confirm that the engine works. It is verified when used.");
     public static readonly UiString SettingsFP32Hint=S("Settings.FP32Hint","Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.","Only for PyTorch FP32. For llama.cpp use Native engine device. In FP32, Auto uses NVIDIA on AC power and CPU on battery; CUDA forces NVIDIA.");
     public static readonly UiString SettingsScopeHint=S("Settings.ScopeHint","Documentos omite código y datos. Los cambios se guardan para las siguientes tareas.","Documents excludes code and data. Changes are saved for subsequent tasks.");
-    public static readonly UiString SettingsProcessingHint=S("Settings.ProcessingHint","Se aplica a las siguientes tareas. Máximo rendimiento calibra los lotes de FP32; llama.cpp conserva su límite de tokens por entrada.","Applies to subsequent tasks. Maximum performance calibrates FP32 batches; llama.cpp retains its per-input token limit.");
+    public static readonly UiString SettingsProcessingHint=S("Settings.ProcessingHint","Ajusta el uso de CPU, disco, lotes de llama.cpp y retiro en reposo (Ligero, Automático o Máximo rendimiento).","Controls CPU, disk, llama.cpp batching, and idle retirement (Light, Automatic, or Maximum performance).");
     public static readonly UiString SettingsColorHint=S("Settings.ColorHint","Se aplica a la mascota, las ventanas, la bandeja y los accesos.","Applies to the mascot, windows, tray, and shortcuts.");
     public static readonly UiString SettingsMascotHint=S("Settings.MascotHint","El mismo símbolo en toda la aplicación.","The same symbol throughout the application.");
     public static readonly UiString SearchExecutableKind=S("Search.ExecutableKind","Ejecutable","Executable");
@@ -1159,11 +1159,11 @@ public static partial class UiStrings
     public static readonly UiString CommandScoutReleaseModelTitle=S("Command.scout-release-model.Title","Liberar modelo de memoria","Release model from memory");
     public static readonly UiString CommandScoutReleaseModelDetail=S("Command.scout-release-model.Detail","Descargar el motor cuando no hay tareas ni consultas activas.","Unload the engine when no tasks or queries are active.");
     public static readonly UiString CommandScoutModeMaximumTitle=S("Command.scout-mode-maximum.Title","Activar Máximo rendimiento","Enable Maximum performance");
-    public static readonly UiString CommandScoutModeMaximumDetail=S("Command.scout-mode-maximum.Detail","Calibrar lotes al cargar el motor CUDA.","Calibrate batches when loading the CUDA engine.");
-    public static readonly UiString CommandScoutModeBalancedTitle=S("Command.scout-mode-balanced.Title","Activar modo Equilibrado","Enable Balanced mode");
-    public static readonly UiString CommandScoutModeBalancedDetail=S("Command.scout-mode-balanced.Detail","Procesamiento continuo con lotes limitados.","Continuous processing with limited batches.");
-    public static readonly UiString CommandScoutModeEconomyTitle=S("Command.scout-mode-economy.Title","Activar modo Económico","Enable Economy mode");
-    public static readonly UiString CommandScoutModeEconomyDetail=S("Command.scout-mode-economy.Detail","Un fragmento por solicitud y pausas breves.","One fragment per request with short pauses.");
+    public static readonly UiString CommandScoutModeMaximumDetail=S("Command.scout-mode-maximum.Detail","Rampa rápida y máximo rendimiento de lotes e I/O en llama.cpp.","Fast ramp and full batch and I/O throughput in llama.cpp.");
+    public static readonly UiString CommandScoutModeBalancedTitle=S("Command.scout-mode-balanced.Title","Activar modo Automático","Enable Automatic mode");
+    public static readonly UiString CommandScoutModeBalancedDetail=S("Command.scout-mode-balanced.Detail","Cede al instante ante tu actividad y escala al estar en reposo.","Yields immediately to your activity and scales up when idle.");
+    public static readonly UiString CommandScoutModeEconomyTitle=S("Command.scout-mode-economy.Title","Activar modo Ligero","Enable Light mode");
+    public static readonly UiString CommandScoutModeEconomyDetail=S("Command.scout-mode-economy.Detail","Menor uso de disco, CPU y lotes pequeños con retiro rápido del motor.","Lower disk, CPU and batch usage with faster engine retirement.");
     public static readonly UiString CommandWinVisualTitle=S("Command.win:visual.Title","Efectos de transparencia y animaciones","Transparency and animation effects");
     public static readonly UiString CommandWinTaskbarTitle=S("Command.win:taskbar.Title","Barra de tareas","Taskbar");
     public static readonly UiString CommandWinColorsTitle=S("Command.win:colors.Title","Colores y modo oscuro","Colors and dark mode");
@@ -1265,7 +1265,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsEngineModelLabel=S("Settings.EngineModelLabel","Modelo","Model");
     public static readonly UiString SettingsFP32HintBrief=S("Settings.FP32Hint.Brief","Sólo PyTorch FP32. CUDA fuerza NVIDIA.","PyTorch FP32 only. CUDA forces NVIDIA.");
     public static readonly UiString SettingsScopeHintBrief=S("Settings.ScopeHint.Brief","Documentos omite código y datos.","Documents skips code and data.");
-    public static readonly UiString SettingsProcessingHintBrief=S("Settings.ProcessingHint.Brief","Recursos que usa la indexación.","Resources used for indexing.");
+    public static readonly UiString SettingsProcessingHintBrief=S("Settings.ProcessingHint.Brief","Recursos de CPU, disco y motor en segundo plano.","Background CPU, disk, and engine resources.");
     public static readonly UiString AboutSummary=S("About.Summary","Archivos, apps y acciones en un solo buscador para Windows.","Files, apps and actions in one search box for Windows.");
     public static readonly UiString AboutVersion=S("About.Version","Versión {0} · sin firma de editor","Version {0} · not publisher-signed");
     public static readonly UiString EmptyIndexHintBrief=S("Empty.IndexHint.Brief","Puedes buscar en Internet mientras se prepara.","You can search the web while it gets ready.");
@@ -1594,4 +1594,9 @@ public static partial class UiStrings
     public static readonly UiString PreviewSheetEmpty=S("Preview.SheetEmpty","Hoja sin celdas con datos.","Sheet has no data cells.");
     public static readonly UiString PreviewPreviousSlide=S("Preview.PreviousSlide","Anterior","Previous");
     public static readonly UiString PreviewNextSlide=S("Preview.NextSlide","Siguiente","Next");
+    public static readonly UiString StatusTileScopeDocuments=S("StatusTile.ScopeDocuments","Alcance: Solo documentos ({0:N0} fuera de alcance)","Scope: Documents only ({0:N0} outside scope)");
+    public static readonly UiString StatusTileScopeDocumentsAll=S("StatusTile.ScopeDocumentsAll","Alcance: Solo documentos","Scope: Documents only");
+    public static readonly UiString StatusTileScopeAll=S("StatusTile.ScopeAll","Alcance: Todo el catálogo","Scope: Full catalog");
+    public static readonly UiString StatusTileMediaScopeDocuments=S("StatusTile.MediaScopeDocuments","Alcance: Solo PDF (imágenes y audio omitidos)","Scope: PDFs only (images and audio omitted)");
+    public static readonly UiString HealthMeaningScopeDocuments=S("Health.MeaningScopeDocuments","Alcance: Documentos ({0:N0}/{1:N0})","Scope: Documents ({0:N0}/{1:N0})");
 }

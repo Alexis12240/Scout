@@ -15,7 +15,7 @@ namespace Scout;
 internal static class FileIcons
 {
     static readonly AsyncIconCache<ImageSource> cache = new(512);
-    static readonly SemaphoreSlim workers = new(2);
+    static readonly SemaphoreSlim workers = new(4);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct ShellInfo
@@ -66,6 +66,9 @@ internal static class FileIcons
     }
 
     internal static void Invalidate(string path) => cache.Invalidate(Key(path));
+
+    internal static ImageSource? TryGetCached(string path) =>
+        string.IsNullOrWhiteSpace(path) ? null : cache.TryGetCached(Key(path), out var cached) ? cached : null;
 
     internal static Task<ImageSource?> GetAsync(string path)
     {

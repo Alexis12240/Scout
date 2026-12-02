@@ -15,18 +15,44 @@ public partial class MainWindow
 {
     bool EngineOnGpu => semanticWorker?.ActiveDeviceId?.StartsWith("Vulkan", StringComparison.Ordinal) == true;
     DateTime lastSupersededSweepUtc = DateTime.MinValue;
+    bool? lastKnownEngineOnGpu;
+    string? lastVerifiedTextProfile;
+    string? lastKnownEngineIdentityKey;
+    string? lastKnownScopeKey;
+    int? scopeSemanticCurrent, scopeSemanticTotal, scopeExcludedCount;
+
+    static string EngineIdentityKey(SemanticEngineOptions options) =>
+        string.Join("\n", options.Backend, options.Device, options.NativeDevice, options.NativeRuntimePath, options.NativeModelPath);
 
     async Task<HealthFacts> GatherHealthAsync(long files, long filesPending)
     {
         var store = new ModelStore(ScoutSettings.ModelsDirectory);
-        bool gpu = EngineOnGpu;
+        var engineOptions = CurrentEngineOptions;
+        string identityKey = EngineIdentityKey(engineOptions);
+        if (!string.Equals(lastKnownEngineIdentityKey, identityKey, StringComparison.Ordinal))
+        {
+            lastKnownEngineOnGpu = null;
+            lastVerifiedTextProfile = null;
+            scopeSemanticCurrent = scopeSemanticTotal = scopeExcludedCount = null;
+            lastKnownScopeKey = null;
+            lastKnownEngineIdentityKey = identityKey;
+        }
+        if (semanticWorker?.ActiveDeviceId is { Length: > 0 } activeDevice)
+        {
+            lastKnownEngineOnGpu = activeDevice.StartsWith("Vulkan", StringComparison.Ordinal);
+        }
+        bool gpu = EngineOnGpu
+            || (lastKnownEngineOnGpu == true && !engineOptions.NativeDevice.Equals(NativeDevices.Cpu, StringComparison.OrdinalIgnoreCase));
         bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
         var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, gpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, gpu, Available)));
         var since = DateTimeOffset.UtcNow.AddHours(-1);
-        string? verifiedTextProfile = semanticVerifiedProfile is { } verified && semanticStoreKey == CurrentEngineOptions.Key
-            ? verified
-            : null;
-        var engineOptions = CurrentEngineOptions;
+        if (semanticVerifiedProfile is { } verified && (semanticStoreKey == engineOptions.Key || lastVerifiedTextProfile is null))
+        {
+            lastVerifiedTextProfile = verified;
+        }
+        string? verifiedTextProfile = (semanticVerifiedProfile is { } currentVerified && semanticStoreKey == engineOptions.Key
+            ? currentVerified
+            : null) ?? lastVerifiedTextProfile;
         var mediaOptionsSnapshot = verifiedTextProfile is not null && engineOptions.Native && settings.Media.NativeMultimodalEnabled
             ? System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))
             : null;
@@ -36,6 +62,8 @@ public partial class MainWindow
             lastSupersededSweepUtc = DateTime.UtcNow;
             sweepSuperseded = true;
         }
+        var vectorsSnapshot = DiagnosticVectors ?? (semanticStore is not null && string.Equals(lastKnownEngineIdentityKey, identityKey, StringComparison.Ordinal) ? semanticStore : null);
+        string activeScope = settings.SemanticScope;
         var activity = semanticJobs is { } jobs
             ? await Task.Run(() =>
             {
@@ -60,12 +88,30 @@ public partial class MainWindow
                 }
             })
             : (Pending: 0, Done: 0);
+        if (indexReady && verifiedTextProfile is { } scopeProfile && vectorsSnapshot is not null)
+        {
+            var scopeResult = await Task.Run(() =>
+            {
+                var allDocs = this.store.Documents();
+                if (activeScope == SemanticScopes.Documents)
+                {
+                    var inScope = allDocs.Where(d => SemanticScopePolicy.Contains(d.Path, documentsOnly: true)).ToArray();
+                    int currentInScope = vectorsSnapshot.CurrentPaths(inScope, scopeProfile).Count;
+                    return (Current: (int?)currentInScope, Total: (int?)inScope.Length, Excluded: (int?)(allDocs.Count - inScope.Length));
+                }
+                return (Current: (int?)null, Total: (int?)null, Excluded: (int?)0);
+            });
+            scopeSemanticCurrent = scopeResult.Current;
+            scopeSemanticTotal = scopeResult.Total;
+            scopeExcludedCount = scopeResult.Excluded;
+            lastKnownScopeKey = activeScope + "|" + scopeProfile;
+        }
         var failures = await Task.Run(() => FailureLog.Recent(200).Where(e => e.CapturedUtc >= since && e.Origin != "ui-stall")
             .GroupBy(e => e.Origin).Select(g => (g.Key, g.Count())).ToArray());
         string? device = semanticWorker?.DeviceDescription is { Length: > 0 } description && semanticWorker.ActiveDeviceId is not null
             ? description.Replace("llama.cpp · ", "").Replace(" · experimental", "") : null;
         return new(indexReady, files, filesPending,
-            settings.SemanticEnabled, semanticBusy, semanticError.Length > 0 || automaticSemanticFailed, null, null,
+            settings.SemanticEnabled, semanticBusy, semanticError.Length > 0 || automaticSemanticFailed, scopeSemanticCurrent, scopeSemanticTotal,
             activity.Pending, activity.Done, device, gpu,
             settings.Media.AsrEnabled, speech?.Name, gpu, recommended,
             recommended is not null && modelDownloads.TryGetValue(recommended.Id, out var download) ? download.Done : null,
@@ -75,8 +121,10 @@ public partial class MainWindow
     void RenderHealth(StatusView panel, HealthFacts facts, Action refresh)
     {
         var (overall, headline, rows) = ScoutHealth.Evaluate(facts, UiText.Language);
+        bool documentsOnly = settings.SemanticScope == SemanticScopes.Documents;
+        string meaningArea = UiText.Get(UiStrings.HealthMeaning);
         // Rebuilt only when something changed: a button rebuilt every second loses its click.
-        string signature = headline + "|" + string.Join("|", rows.Select(r => r.Level + r.Area + r.Text + r.Action));
+        string signature = headline + "|" + settings.SemanticScope + "|" + scopeSemanticCurrent + "|" + scopeSemanticTotal + "|" + string.Join("|", rows.Select(r => r.Level + r.Area + r.Text + r.Action));
         if (Equals(panel.HealthRows.Tag, signature)) return;
         panel.HealthRows.Tag = signature;
         panel.HealthHeadline.Text = headline;
@@ -90,10 +138,18 @@ public partial class MainWindow
             var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) };
             dot.SetResourceReference(Shape.FillProperty, row.Level switch { HealthLevel.Attention => "WarningBrush", HealthLevel.Working => "FocusBrush", _ => "Muted" });
             line.Children.Add(dot);
+            string rowText = row.Text;
+            if (documentsOnly && string.Equals(row.Area, meaningArea, StringComparison.Ordinal))
+            {
+                string scopeLabel = scopeSemanticCurrent is int c && scopeSemanticTotal is int t
+                    ? UiText.Get(UiStrings.HealthMeaningScopeDocuments, c, t)
+                    : UiText.Get(UiStrings.StatusTileScopeDocumentsAll);
+                rowText = rowText + " · " + scopeLabel;
+            }
             var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
             text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
             text.Inlines.Add(new System.Windows.Documents.Run(row.Area + ": ") { FontWeight = FontWeights.SemiBold });
-            text.Inlines.Add(new System.Windows.Documents.Run(row.Text));
+            text.Inlines.Add(new System.Windows.Documents.Run(rowText));
             Grid.SetColumn(text, 1); line.Children.Add(text);
             if (row.Action == ScoutHealth.DownloadSpeechModel && facts.SpeechRecommended is { } model)
             {

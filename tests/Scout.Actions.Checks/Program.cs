@@ -189,4 +189,38 @@ Check(ResultLocation.Short(HitKinds.File,@"C:\Datos\informe.docx")==@"C:\Datos",
 Check(ResultLocation.Short(HitKinds.Folder,@"D:\Proyectos\Scout\")==@"D:\Proyectos","a folder shows where it lives, not itself");
 Check(ResultLocation.Short(HitKinds.Folder,@"C:\")==""&&ResultLocation.Short(HitKinds.Command,"cmd:lock")=="","a drive root or a command has no location line");
 Check(ResultLocation.Short(HitKinds.Web,"https://www.google.com/search?q=estk")=="www.google.com","a web result shows its host");
+
+Hit[] competingDocs=[
+    new("hiber.txt","C:/Docs/hiber.txt","Docs","",HitKinds.File),
+    new("hibernacion.pdf","C:/Docs/hibernacion.pdf","Docs","",HitKinds.File),
+    new("reiniciar.log","C:/Docs/reiniciar.log","Docs","",HitKinds.File),
+    new("apagar_notas.txt","C:/Docs/apagar_notas.txt","Docs","",HitKinds.File),
+    new("bloquear_guia.docx","C:/Docs/bloquear_guia.docx","Docs","",HitKinds.File),
+    new("suspender.md","C:/Docs/suspender.md","Docs","",HitKinds.File),
+    new("spotif_notes.pdf","C:/Docs/spotif_notes.pdf","Docs","",HitKinds.File)
+];
+foreach(var (prefix,expectedCmd) in new[]{("hiber","cmd:hibernate"),("reini","cmd:restart"),("apag","cmd:shutdown"),("bloq","cmd:lock"),("susp","cmd:sleep"),("shutd","cmd:shutdown"),("reboo","cmd:restart")})
+{
+    var winner=LauncherSelection.BestMatch(prefix,[],[],CommandCatalog.All,competingDocs);
+    Check(winner is{Source:BestMatchSource.Command}&&winner.Hit.Path==expectedCmd,$"system command prefix '{prefix}' outranks competing files -> {expectedCmd}");
+}
+Hit[] installedApps=[new("Spotify","app:spotify","Apps","",HitKinds.App),new("Visual Studio Code","app:vscode","Apps","",HitKinds.App)];
+var appWinner=LauncherSelection.BestMatch("spotif",[],installedApps,CommandCatalog.All,competingDocs);
+Check(appWinner is{Source:BestMatchSource.Application}&&appWinner.Hit.Path=="app:spotify","clear installed app prefix 'spotif' outranks non-exact document match");
+
+foreach(var (modeQuery,modeId) in new[]{("ligero","scout-mode-economy"),("economico","scout-mode-economy"),("automatico","scout-mode-balanced"),("equilibrado","scout-mode-balanced"),("maximo","scout-mode-maximum")})
+{
+    Check(LauncherSelection.Commands(modeQuery,SearchModes.All,false,activity,uses).Any(c=>c.Id==modeId),$"performance mode query '{modeQuery}' discovers '{modeId}'");
+}
+Check(SemanticModes.Normalize("Ligero")==SemanticModes.Economy&&SemanticModes.Normalize("Automático")==SemanticModes.Balanced&&SemanticModes.Normalize("Máximo rendimiento")==SemanticModes.Maximum&&SemanticModes.Normalize("Economico")==SemanticModes.Economy&&SemanticModes.Normalize("Equilibrado")==SemanticModes.Balanced,"SemanticModes.Normalize supports both legacy IDs and new display names");
+Check(SemanticModes.Label("Ligero")==UiStrings.SettingsEconomy&&SemanticModes.Label("Automático")==UiStrings.SettingsBalanced&&SemanticModes.Label(SemanticModes.Maximum)==UiStrings.SettingsPerformance,"SemanticModes.Label resolves new and legacy values");
+
+var (ecoWork,ecoInf)=ResourceGovernor.Decide(false,false,false,false,TimeSpan.FromSeconds(40),0.10,SemanticModes.Economy);
+Check(ecoWork.BackgroundParallelism==1&&ecoWork.BatchSize<=4&&ecoWork.ReadBytesPerSecond<=ResourceGovernor.EconomyReadBytesPerSecond&&ecoWork.WriteBytesPerSecond<=ResourceGovernor.EconomyWriteBytesPerSecond&&ecoInf.BatchSize<=4,"Ligero mode enforces <= 32/8 MiB/s I/O, batch <= 4, parallelism = 1");
+Check(ResourceGovernor.IdleWorkerRetirementFor(SemanticModes.Economy)==TimeSpan.FromSeconds(90)&&ResourceGovernor.IdleWorkerRetirementFor(SemanticModes.Balanced)==TimeSpan.FromMinutes(5),"Ligero mode uses 90 s idle worker retirement");
+var (maxMidWork,_)=ResourceGovernor.Decide(false,false,false,false,TimeSpan.FromSeconds(12),0.10,SemanticModes.Maximum);
+Check(maxMidWork.ReadBytesPerSecond==ResourceGovernor.SustainedIdleReadBytesPerSecond&&maxMidWork.BatchSize==ResourceGovernor.SustainedIdleBatchSize,"Maximum mode reaches full throughput after 10 s idle ramp");
+var gov=new ResourceGovernor();gov.SetPerformanceMode("Ligero");
+Check(gov.PerformanceMode==SemanticModes.Economy&&gov.IdleWorkerRetirement==TimeSpan.FromSeconds(90),"ResourceGovernor.SetPerformanceMode updates mode and retirement cleanly");
+
 Console.WriteLine($"{checks} Windows action contracts passed; no Windows tool was executed.");

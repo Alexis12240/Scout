@@ -14,6 +14,7 @@ public partial class MainWindow
             var previousMode=settings.SemanticMode;
             settings.SemanticMode=selectedMode;
             try{settings.Save();}catch{settings.SemanticMode=previousMode;throw;}
+            ResourceGovernor.Process.SetPerformanceMode(selectedMode);
             ReleaseWorker();Notify(UiText.Get(UiStrings.SelectedWillApplyWhen,UiText.Display(selectedMode,SemanticModes.Label)));return true;
         }
         switch(id)

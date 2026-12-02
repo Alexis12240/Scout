@@ -6,8 +6,21 @@ using Scout.Core;
 
 namespace Scout;
 
+/// <summary>Optional row metadata exposed for selection protection without changing ResultShape callers.</summary>
+internal interface IResultRowMetadata
+{
+    string Title {get;}
+    CommandSpec? Command {get;}
+}
+
 /// <summary>How the publisher reads a result row without knowing its UI type.</summary>
-internal sealed record ResultShape<T>(Func<T,string> Path,Func<T,string> Group,Func<T,string> Kind,Func<T,T,bool> Equivalent);
+internal sealed record ResultShape<T>(
+    Func<T,string> Path,
+    Func<T,string> Group,
+    Func<T,string> Kind,
+    Func<T,T,bool> Equivalent,
+    Func<T,string>? Title=null,
+    Func<T,CommandSpec?>? Command=null);
 
 /// <summary>The query a publication belongs to: mode, root filter position and normalized text.</summary>
 internal readonly record struct ResultQuery(string Mode,int RootIndex,string Text)
@@ -92,6 +105,20 @@ internal sealed class ResultPublisher<T> where T:class
             items.RemoveAll(h=>shape.Kind(h)==HitKinds.Web&&shape.Path(h)==url);
             items.Add(web);
         }
+        if(retained is null
+            &&!queryChanged
+            &&currentSelection is not null
+            &&Visible.Count>0
+            &&shape.Path(Visible[0]).Equals(shape.Path(currentSelection),StringComparison.OrdinalIgnoreCase)
+            &&shape.Kind(currentSelection) is HitKinds.Command or HitKinds.App
+            &&items.Count>0
+            &&shape.Kind(items[0]) is HitKinds.File or HitKinds.Folder
+            &&!shape.Path(items[0]).Equals(shape.Path(currentSelection),StringComparison.OrdinalIgnoreCase)
+            &&items.Any(h=>shape.Path(h).Equals(shape.Path(currentSelection),StringComparison.OrdinalIgnoreCase))
+            &&!ShouldAllowDocumentSteal(query.Text,currentSelection,items[0]))
+        {
+            retained=currentSelection;
+        }
         return new ResultPlan<T>
         {
             Items=items,
@@ -127,6 +154,65 @@ internal sealed class ResultPublisher<T> where T:class
             Changes++;
         }
         return (changed,selection);
+    }
+
+    string RowTitle(T item)=>shape.Title?.Invoke(item)
+        ??(item is IResultRowMetadata meta?meta.Title:System.IO.Path.GetFileName(shape.Path(item)));
+
+    CommandSpec? RowCommand(T item)=>shape.Command?.Invoke(item)
+        ??(item is IResultRowMetadata meta?meta.Command:LookupCommand(shape.Path(item)));
+
+    static CommandSpec? LookupCommand(string path)
+    {
+        if(!path.StartsWith("cmd:",StringComparison.Ordinal))
+        {
+            return null;
+        }
+        string id=path[4..];
+        foreach(var command in CommandCatalog.All)
+        {
+            if(string.Equals(command.Id,id,StringComparison.Ordinal))
+            {
+                return command;
+            }
+        }
+        return null;
+    }
+
+    bool ShouldAllowDocumentSteal(string queryText,T previousTop,T newDocument)
+    {
+        if(string.IsNullOrWhiteSpace(queryText))
+        {
+            return false;
+        }
+        var previousCommand=shape.Kind(previousTop)==HitKinds.Command?RowCommand(previousTop):null;
+        if(LauncherSelection.HasSystemCommandIntent(queryText,previousCommand))
+        {
+            return false;
+        }
+        string docTitle=RowTitle(newDocument);
+        if(!DocumentNameRanking.Exact(docTitle,queryText))
+        {
+            return false;
+        }
+        var docHit=new Hit(docTitle,shape.Path(newDocument),"","",shape.Kind(newDocument));
+        LauncherBestMatch? match;
+        if(shape.Kind(previousTop)==HitKinds.Command)
+        {
+            CommandSpec[] commands=previousCommand is not null?[previousCommand]:[];
+            match=LauncherSelection.BestMatch(queryText,[],[],commands,[docHit]);
+        }
+        else
+        {
+            string appTitle=RowTitle(previousTop);
+            if(string.IsNullOrWhiteSpace(appTitle))
+            {
+                appTitle=System.IO.Path.GetFileNameWithoutExtension(shape.Path(previousTop));
+            }
+            var appHit=new Hit(appTitle,shape.Path(previousTop),"","",HitKinds.App);
+            match=LauncherSelection.BestMatch(queryText,[],[appHit],[],[docHit]);
+        }
+        return match is{Source:BestMatchSource.Document};
     }
 
     internal readonly struct ReconcileScope(ResultPublisher<T> owner):IDisposable

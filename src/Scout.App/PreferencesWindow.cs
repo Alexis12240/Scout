@@ -63,7 +63,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // Snapshot all sections before creating controls. An edit must never
         // overwrite another section with an uninitialized field's default.
         Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
-        Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=settings.SemanticMode;
+        Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=SemanticModes.Normalize(settings.SemanticMode);
         MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;SelectedTheme=settings.ThemeMode;UILanguage=ScoutLocalization.NormalizeLanguage(settings.UILanguage);UpdateMode=settings.UpdateCheckMode;
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
@@ -169,8 +169,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
         entries.Add((PreferenceSection.Semantic,Ranking.Normalize("configuración avanzada advanced engine runtime model rutas paths "+string.Join(" ",entries.Where(e=>advancedEngineRows.Contains(e.Row)).Select(e=>e.Search))),advancedEngine));rows.Children.Add(advancedEngine);
         var referenceDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsFP32,UiStrings.SettingsFP32HintBrief,"\uE7F4",new[]{"Auto","CPU","CUDA"},Device,value=>Device=value);referenceDeviceChoice=referenceDevice;engineControls.Add(referenceDevice);restoreEngineControls.Add(()=>referenceDevice.SelectedItem=Device);
         var scopeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsScope,UiStrings.SettingsScopeHintBrief,"\uE8B7",new[]{SemanticScopes.All,SemanticScopes.Documents},Scope,value=>Scope=value,SemanticScopes.Label);engineControls.Add(scopeChoice);restoreEngineControls.Add(()=>scopeChoice.SelectedItem=Scope);
-        var modeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsProcessing,UiStrings.SettingsProcessingHintBrief,"\uE945",new[]{SemanticModes.Economy,SemanticModes.Balanced,SemanticModes.Maximum},SemanticMode,value=>SemanticMode=value,SemanticModes.Label);engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
-        if(nativeOnly){HideEngineRow(referenceDevice);HideEngineRow(modeChoice);}
+        var modeChoice=Choice(PreferenceSection.Semantic,UiStrings.SettingsProcessing,UiStrings.SettingsProcessingHintBrief,"\uE945",new[]{SemanticModes.Economy,SemanticModes.Balanced,SemanticModes.Maximum},SemanticMode,value=>SemanticMode=value,SemanticModes.Label,"ligero economico ahorro automatico equilibrado maximo rendimiento light automatic maximum");engineControls.Add(modeChoice);restoreEngineControls.Add(()=>modeChoice.SelectedItem=SemanticMode);
+        if(nativeOnly){HideEngineRow(referenceDevice);}
         Choice(PreferenceSection.Identity,UiStrings.SettingsColor,UiStrings.SettingsColorHint,"\uE790",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},BrandColor,value=>BrandColor=value);
         var mascot=new Image{Source=BrandArt.Vector(BrandColor),Width=56,Height=56,HorizontalAlignment=HorizontalAlignment.Right};Row(PreferenceSection.Identity,UiStrings.SettingsMascot,UiStrings.SettingsMascotHint,"\uE734",mascot);
         updateMascot=()=>mascot.Source=BrandArt.Vector(BrandColor);
@@ -202,13 +202,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
         if(group==PreferenceSection.Semantic&&title!=UiStrings.SettingsMeaning)restoreMediaControls.Add(()=>check.IsChecked=
         title==UiStrings.SettingsOcr?Media.OcrEnabled:title==UiStrings.SettingsPdfOcr?Media.PdfSelectiveOcrEnabled:title==UiStrings.SettingsMedia?Media.NativeMultimodalEnabled:title==UiStrings.SettingsAudio?Media.AsrEnabled:check.IsChecked);
     }
-    ComboBox Choice(PreferenceSection group,UiString title,UiString detail,string icon,string[] options,string value,Action<string> assign,Func<string,UiString?>? label=null)
+    ComboBox Choice(PreferenceSection group,UiString title,UiString detail,string icon,string[] options,string value,Action<string> assign,Func<string,UiString?>? label=null,string aliases="")
     {
         var choice=new ComboBox{MinWidth=190,MaxWidth=235,VerticalContentAlignment=VerticalAlignment.Center};
         choice.ItemTemplate=ChoiceLabelTemplate(label);choiceLabels[choice]=label;
         foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
         choices.Add(choice);
-        Row(group,title,detail,icon,choice);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
+        Row(group,title,detail,icon,choice,aliases);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
         if(title==UiStrings.SettingsImageLanguage)restoreMediaControls.Add(()=>choice.SelectedItem=Media.OcrLanguage);
         return choice;
     }
@@ -358,7 +358,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal void RestoreEngineSettings(ScoutSettings settings)
     {
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
-        Device=settings.SemanticDevice;SemanticMode=settings.SemanticMode;Scope=settings.SemanticScope;
+        Device=settings.SemanticDevice;SemanticMode=SemanticModes.Normalize(settings.SemanticMode);Scope=settings.SemanticScope;
         restoringEngine=true;try{foreach(var restore in restoreEngineControls)restore();}finally{restoringEngine=false;}
     }
     internal void Flush(){saveTimer.Stop();if(!pending)return;pending=false;Changed?.Invoke();}

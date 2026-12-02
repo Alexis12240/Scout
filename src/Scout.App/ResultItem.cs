@@ -8,12 +8,14 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
-internal sealed partial class ResultItem : System.ComponentModel.INotifyPropertyChanged
+internal sealed partial class ResultItem : System.ComponentModel.INotifyPropertyChanged, IResultRowMetadata
 {
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
 
     public Hit Hit { get; }
+    string IResultRowMetadata.Title=>Hit.Title;
+    CommandSpec? IResultRowMetadata.Command=>Command;
     public string Title=>Command is null||Hit.Title!=Command.Title&&Hit.Title!=CommandLocalization.Title(Command,"en-US")?Hit.Title:CommandLocalization.Title(Command,UiText.Language);
     bool ExecutableFile=>Hit.Kind==HitKinds.File&&System.IO.Path.GetExtension(Hit.Path).ToLowerInvariant() is ".exe" or ".msi" or ".msix";
     public string Kind=>ExecutableFile?UiText.Get(UiStrings.SearchExecutableKind):(Command?.Id.StartsWith("win:")==true ? UiText.Get(UiStrings.KindSettings) : UiText.Display(Hit.Kind,HitKinds.Label));
@@ -117,10 +119,10 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     {
         get
         {
-            if(iconWanted&&!iconRequested)
+            if(icon is null&&iconWanted&&!iconRequested)
             {
                 iconRequested=true;
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(new Action(LoadIcon),System.Windows.Threading.DispatcherPriority.Background);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(new Action(LoadIcon),System.Windows.Threading.DispatcherPriority.Loaded);
             }
             return icon;
         }
@@ -161,5 +163,10 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
         if(hit.Kind==HitKinds.App)IsRunning=Running?.Invoke(hit.Path)==true;
         if(command is not null&&QuickToggles.ShowsState(command.Id))LoadState(command.Id);
         iconWanted=hit.Kind==HitKinds.App || hit.Kind==HitKinds.File || hit.Kind==HitKinds.Folder;
+        if(iconWanted&&OverridePath?.Invoke(hit.Path) is null&&FileIcons.TryGetCached(hit.Path) is{} cached)
+        {
+            icon=cached;
+            iconRequested=true;
+        }
     }
 }

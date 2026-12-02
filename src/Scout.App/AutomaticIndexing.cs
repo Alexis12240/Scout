@@ -44,6 +44,7 @@ public partial class MainWindow
     {
         if(exiting||catalogConfigurationChanging||ManualInitialization||!indexReady||!settings.SemanticEnabled||paused||settings.SemanticAutomaticPaused||
             automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||ForegroundRecentlyActive||checkingSemanticProfile||automaticWork.State==AutomaticWorkState.WaitingRetry)return;
+        ResourceGovernor.Process.SetPerformanceMode(settings.SemanticMode);
         try
         {
             if(!CurrentEngineOptions.Native&&!SemanticEngineSession.ReferenceAvailable)
@@ -57,7 +58,13 @@ public partial class MainWindow
             else
             {
                 automaticWork.PassSucceeded();
-                if(!settings.SemanticAutomaticPaused)automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiStrings.AutomaticIndexingProgressSaved:automaticSemanticRequested?UiStrings.AutomaticIndexingNextBatch:UiStrings.AutomaticIndexingIdleWaiting;
+                if(!settings.SemanticAutomaticPaused)
+                {
+                    bool allDone=semanticTotal>=0&&semanticDone>=semanticTotal&&mediaProcessed>=mediaPlanned&&semanticErrors==0&&semanticDeferred==0;
+                    automaticSemanticState=automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow
+                        ?UiStrings.AutomaticIndexingProgressSaved
+                        :automaticSemanticRequested&&!allDone?UiStrings.AutomaticIndexingNextBatch:UiStrings.AutomaticIndexingIdleWaiting;
+                }
             }
         }
         catch(Exception ex){semanticError=ex.Message;FailureLog.Record(ex,"automatic-indexing");AutomaticPassFailed();}
@@ -71,7 +78,21 @@ public partial class MainWindow
         if(automaticWork.PassFailed())automaticSemanticState=UiStrings.AutomaticIndexingRetryAfterError;
         else{automaticSemanticFailed=true;automaticSemanticState=UiStrings.AutomaticIndexingStoppedError;}
     }
-    string AutomaticSummary()=>!settings.SemanticEnabled?UiText.Get(UiStrings.AutomaticIndexingDisabledPreferences):settings.SemanticAutomaticPaused?UiText.Get(UiStrings.AutomaticIndexingStoppedYou):UiText.Get(automaticSemanticState);
+    string AutomaticSummary()
+    {
+        string scopeNote=settings.SemanticScope==SemanticScopes.Documents
+            ?UiText.Get(UiStrings.StatusTileScopeDocumentsAll)
+            :UiText.Get(UiStrings.StatusTileScopeAll);
+        if(!settings.SemanticEnabled)return UiText.Get(UiStrings.AutomaticIndexingDisabledPreferences);
+        if(settings.SemanticAutomaticPaused)return UiText.Get(UiStrings.AutomaticIndexingStoppedYou)+" · "+scopeNote;
+        var state=automaticSemanticState;
+        if(state==UiStrings.AutomaticIndexingNextBatch&&!semanticBusy&&!mediaProcessing&&(!automaticSemanticRequested
+            ||(settings.SemanticScope==SemanticScopes.Documents&&scopeSemanticTotal is int total&&scopeSemanticCurrent is int current&&current>=total)))
+        {
+            state=UiStrings.AutomaticIndexingIdleWaiting;
+        }
+        return UiText.Get(state)+" · "+scopeNote;
+    }
     static string Percentage(int done,int total)=>total<=0?UiText.Get(UiStrings.NoFilesBatch):$"{Math.Clamp(100.0*done/total,0,done<total?99.9:100):F1}% · {done:N0}/{total:N0}";
     static string CoveragePercent(double done,double total)=>total<=0?UiText.Get(UiStrings.TotalStillUnknown):$"{Math.Clamp(100*done/total,0,done<total?99.9:100):F1}%";
     string SemanticPercentages()=>(semanticTotal>mediaPlanned?UiText.Get(UiStrings.TextPrefix)+Percentage(Math.Max(0,semanticDone-mediaProcessed),semanticTotal-mediaPlanned)+UiText.Get(UiStrings.FilesCheckedBatch):UiText.Get(UiStrings.TextNoFilesCurrent))+

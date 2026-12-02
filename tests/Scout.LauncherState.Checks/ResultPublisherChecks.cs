@@ -7,7 +7,7 @@ static class ResultPublisherChecks
 
     static readonly Dictionary<string,int> Ranks=new()
     {
-        [ResultGroups.Calculator]=-2,[ResultGroups.Pinned]=1,[ResultGroups.Applications]=3,
+        [ResultGroups.Calculator]=-2,[ResultGroups.BestMatch]=-1,[ResultGroups.Pinned]=1,[ResultGroups.Applications]=3,
         [ResultGroups.Documents]=10,[ResultGroups.Web]=90,
     };
     static readonly IComparer<string> GroupOrder=Comparer<string>.Create((a,b)=>
@@ -80,5 +80,28 @@ static class ResultPublisherChecks
         var visible=publisher.Visible;
         publisher.Apply(publisher.Plan([doc],All("ed"),GroupOrder,null));
         check(ReferenceEquals(visible,publisher.Visible)&&publisher.Visible.Count==2&&publisher.Visible[0]==doc&&publisher.Visible[1].Kind==HitKinds.Web,"results: the visible collection is reconciled in place, never replaced");
+
+        var cmdPublisher=new ResultPublisher<Row>(
+            new(r=>r.Path,r=>r.Group,r=>r.Kind,(a,b)=>a==b,r=>r.Title),
+            query=>new Row(Url(query),ResultGroups.Web,HitKinds.Web,"web:"+query));
+        var cmdRow=new Row("cmd:hibernate",ResultGroups.Commands,HitKinds.Command,"Hibernar");
+        var lateHiberDoc=new Row("C:\\Docs\\hiber.txt",ResultGroups.BestMatch,HitKinds.File,"hiber.txt");
+        var (_,stage1Sel)=cmdPublisher.Apply(cmdPublisher.Plan([cmdRow],All("hiber"),GroupOrder,null));
+        check(stage1Sel==cmdRow,"results: command is selected at index 0 in stage 1");
+        var hiberPlan=cmdPublisher.Plan([cmdRow,lateHiberDoc],All("hiber"),GroupOrder,stage1Sel);
+        var (_,stage2Sel)=cmdPublisher.Apply(hiberPlan);
+        check(stage2Sel==cmdRow,"results: late exact-stem file does not steal selection from command with system intent");
+
+        var appRow=new Row("C:\\Apps\\VisualStudioCode.lnk",ResultGroups.Applications,HitKinds.App,"Visual Studio Code");
+        var latePartialDoc=new Row("C:\\Docs\\visual_notes.pdf",ResultGroups.BestMatch,HitKinds.File,"visual_notes.pdf");
+        var (_,appStage1)=cmdPublisher.Apply(cmdPublisher.Plan([appRow],All("visual"),GroupOrder,null));
+        var (_,appStage2)=cmdPublisher.Apply(cmdPublisher.Plan([appRow,latePartialDoc],All("visual"),GroupOrder,appStage1));
+        check(appStage2==appRow,"results: late non-exact document does not steal selection from app at index 0");
+
+        var weakAppRow=new Row("C:\\Apps\\Presto.lnk",ResultGroups.Applications,HitKinds.App,"Presto");
+        var exactPresupuestoDoc=new Row("C:\\Docs\\Presupuesto.xlsx",ResultGroups.BestMatch,HitKinds.File,"Presupuesto.xlsx");
+        var (_,weakAppStage1)=cmdPublisher.Apply(cmdPublisher.Plan([weakAppRow],All("presupuesto"),GroupOrder,null));
+        var (_,exactDocStage2)=cmdPublisher.Apply(cmdPublisher.Plan([weakAppRow,exactPresupuestoDoc],All("presupuesto"),GroupOrder,weakAppStage1));
+        check(exactDocStage2==exactPresupuestoDoc,"results: exact filename match with strictly higher BestMatch score and no system intent can take selection");
     }
 }
