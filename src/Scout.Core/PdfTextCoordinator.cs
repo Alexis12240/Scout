@@ -96,6 +96,113 @@ public sealed class PdfTextCoordinator : IAsyncDisposable
 
     public Task<PdfTextBatchResult> ContinueAsync(CancellationToken token = default) => Submit(null, 20, token);
 
+    /// <summary>Advances an initial text-only burst (up to <paramref name="pagesPerBurst"/> pages
+    /// per PDF) directly into <c>pdf-text.sqlite</c> without waiting for visual rendering or OCR.</summary>
+    public async Task<IReadOnlyList<PdfTextBatchResult>> ExtractInitialTextBurstAsync(
+        int maxDocuments = 16,
+        int pagesPerBurst = InitialPageBurst,
+        CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxDocuments, 1);
+        int burst = Math.Clamp(pagesPerBurst, 1, 100);
+        var results = new List<PdfTextBatchResult>(Math.Min(maxDocuments, 32));
+        int published = 0;
+        int maxAttempts = Math.Max(maxDocuments * 8, 64);
+
+        for (int attempt = 0; attempt < maxAttempts && published < maxDocuments; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            PdfTextBatchResult step;
+            try
+            {
+                step = await Submit(null, burst, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or InvalidDataException or TimeoutException)
+            {
+                continue;
+            }
+
+            if (step.State == "published")
+            {
+                results.Add(step);
+                published++;
+                continue;
+            }
+
+            if (step.State == "current")
+            {
+                results.Add(step);
+                continue;
+            }
+
+            if (!step.MoreCandidates)
+            {
+                break;
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>Extracts up to <paramref name="pagesPerBurst"/> initial digital text pages
+    /// for each eligible PDF in <paramref name="documents"/> ahead of visual/OCR processing.</summary>
+    public async Task<IReadOnlyList<PdfTextBatchResult>> ExtractInitialTextBurstAsync(
+        IReadOnlyList<IndexedDocument> documents,
+        int pagesPerBurst = InitialPageBurst,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        if (documents.Count == 0)
+        {
+            return Array.Empty<PdfTextBatchResult>();
+        }
+
+        int burst = Math.Clamp(pagesPerBurst, 1, 100);
+        var states = ReadCandidateStates(documents);
+        long nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        var results = new List<PdfTextBatchResult>(documents.Count);
+
+        foreach (var doc in documents)
+        {
+            token.ThrowIfCancellationRequested();
+            if (doc.Bytes <= 0 || doc.Bytes > 2L * 1024 * 1024 * 1024)
+            {
+                continue;
+            }
+
+            int effectiveDone = 0;
+            if (states.TryGetValue(doc.Path, out var state)
+                && state.Stamp == doc.Stamp
+                && state.Bytes == doc.Bytes
+                && state.Epoch == doc.RevisionEpoch)
+            {
+                if ((state.Total > 0 && state.Done >= state.Total) || state.Done >= burst || state.Retry > nowMs)
+                {
+                    continue;
+                }
+                effectiveDone = state.Done;
+            }
+
+            if (!store.IsMediaCurrent(doc))
+            {
+                continue;
+            }
+
+            int remaining = Math.Clamp(burst - effectiveDone, 1, 100);
+            try
+            {
+                var step = await Submit(doc, remaining, token).ConfigureAwait(false);
+                results.Add(step);
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or InvalidDataException or TimeoutException)
+            {
+                // RunAsync already persisted the durable retry backoff in pdf-text.sqlite.
+            }
+        }
+
+        return results;
+    }
+
     Task<PdfTextBatchResult> Submit(IndexedDocument? doc, int count, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

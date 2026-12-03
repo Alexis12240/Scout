@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +14,8 @@ namespace Scout;
 // Runs only in a disposable child; Windows codecs never decode media in the UI process.
 internal static class MediaVisualWorker
 {
+    internal delegate bool PdfiumPageRenderer(string path, int pageIndex, int maxPixels, int? previewWidth, out int totalPages, out int width, out int height, out byte[] bgraPixels);
+    internal static PdfiumPageRenderer? PdfiumRenderer { get; set; }
     internal sealed record Request(string Path, long Bytes, long Stamp, int Page, int MaxPixels, int? PreviewWidth = null);
     internal sealed record Reply(int Total, int Width, int Height, bool Normalized = false);
 
@@ -157,81 +160,92 @@ internal static class MediaVisualWorker
             return (5, null, null, "El archivo fuente cambió antes de decodificar.");
         }
 
-        var file = await StorageFile.GetFileFromPathAsync(request.Path);
-        int total;
-        SoftwareBitmap bitmap;
+        int total = 0;
+        SoftwareBitmap? bitmap = null;
         bool normalizedPage = false;
 
         if (Path.GetExtension(request.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
         {
-            using var stream = await file.OpenAsync(FileAccessMode.Read);
-            using var compatible = new InMemoryRandomAccessStream();
-            PdfDocument pdf;
-            try
+            if (PdfiumRenderer is { } pdfium
+                && pdfium(request.Path, request.Page, request.MaxPixels, request.PreviewWidth, out int pdfTotal, out int pdfWidth, out int pdfHeight, out byte[] bgraPixels))
             {
-                pdf = await PdfDocument.LoadFromStreamAsync(stream);
-                total = checked((int)pdf.PageCount);
+                total = pdfTotal;
+                bitmap = SoftwareBitmap.CreateCopyFromBuffer(bgraPixels.AsBuffer(), BitmapPixelFormat.Bgra8, pdfWidth, pdfHeight, BitmapAlphaMode.Ignore);
             }
-            catch (System.Runtime.InteropServices.COMException ex) when ((uint)ex.HResult == 0x80048040)
+
+            if (bitmap is null)
             {
-                // Windows rejects some readable AES-256 PDFs. Rebuild only the requested
-                // page in a disposable stream using the existing PDF parser. Password-
-                // protected documents still require their password; originals stay intact.
-                using var source = UglyToad.PdfPig.PdfDocument.Open(request.Path);
-                total = source.NumberOfPages;
+                var file = await StorageFile.GetFileFromPathAsync(request.Path);
+                using var stream = await file.OpenAsync(FileAccessMode.Read);
+                using var compatible = new InMemoryRandomAccessStream();
+                PdfDocument pdf;
+                try
+                {
+                    pdf = await PdfDocument.LoadFromStreamAsync(stream);
+                    total = checked((int)pdf.PageCount);
+                }
+                catch (System.Runtime.InteropServices.COMException ex) when ((uint)ex.HResult == 0x80048040)
+                {
+                    // Windows rejects some readable AES-256 PDFs. Rebuild only the requested
+                    // page in a disposable stream using the existing PDF parser. Password-
+                    // protected documents still require their password; originals stay intact.
+                    using var source = UglyToad.PdfPig.PdfDocument.Open(request.Path);
+                    total = source.NumberOfPages;
+                    if (request.Page >= total)
+                    {
+                        return (4, null, null, "Página PDF fuera de rango.");
+                    }
+
+                    var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+                    builder.AddPage(source, request.Page + 1);
+                    byte[] bytes = builder.Build();
+                    if (bytes.Length > 16 * 1024 * 1024)
+                    {
+                        throw new InvalidDataException("Página PDF compatible excesiva.");
+                    }
+
+                    using (var writer = new DataWriter(compatible.GetOutputStreamAt(0)))
+                    {
+                        writer.WriteBytes(bytes);
+                        await writer.StoreAsync();
+                        writer.DetachStream();
+                    }
+
+                    compatible.Seek(0);
+                    pdf = await PdfDocument.LoadFromStreamAsync(compatible);
+                    normalizedPage = true;
+                }
+
                 if (request.Page >= total)
                 {
                     return (4, null, null, "Página PDF fuera de rango.");
                 }
 
-                var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
-                builder.AddPage(source, request.Page + 1);
-                byte[] bytes = builder.Build();
-                if (bytes.Length > 16 * 1024 * 1024)
+                using var page = pdf.GetPage(normalizedPage ? 0u : (uint)request.Page);
+                using var rendered = new InMemoryRandomAccessStream();
+                double scale = Math.Min(
+                    request.PreviewWidth is int width ? width / Math.Max(1, page.Size.Width) : 1280 / Math.Max(page.Size.Width, page.Size.Height),
+                    Math.Sqrt(request.MaxPixels / (page.Size.Width * page.Size.Height)));
+                if (!double.IsFinite(scale) || scale <= 0)
                 {
-                    throw new InvalidDataException("Página PDF compatible excesiva.");
+                    return (4, null, null, "Escala de render inválida.");
                 }
 
-                using (var writer = new DataWriter(compatible.GetOutputStreamAt(0)))
-                {
-                    writer.WriteBytes(bytes);
-                    await writer.StoreAsync();
-                    writer.DetachStream();
-                }
-
-                compatible.Seek(0);
-                pdf = await PdfDocument.LoadFromStreamAsync(compatible);
-                normalizedPage = true;
+                await page.RenderToStreamAsync(
+                    rendered,
+                    new PdfPageRenderOptions
+                    {
+                        DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
+                        DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale)
+                    });
+                rendered.Seek(0);
+                var decoder = await BitmapDecoder.CreateAsync(rendered);
+                bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
             }
-
-            if (request.Page >= total)
-            {
-                return (4, null, null, "Página PDF fuera de rango.");
-            }
-
-            using var page = pdf.GetPage(normalizedPage ? 0u : (uint)request.Page);
-            using var rendered = new InMemoryRandomAccessStream();
-            double scale = Math.Min(
-                request.PreviewWidth is int width ? width / Math.Max(1, page.Size.Width) : 1280 / Math.Max(page.Size.Width, page.Size.Height),
-                Math.Sqrt(request.MaxPixels / (page.Size.Width * page.Size.Height)));
-            if (!double.IsFinite(scale) || scale <= 0)
-            {
-                return (4, null, null, "Escala de render inválida.");
-            }
-
-            await page.RenderToStreamAsync(
-                rendered,
-                new PdfPageRenderOptions
-                {
-                    DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
-                    DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale)
-                });
-            rendered.Seek(0);
-            var decoder = await BitmapDecoder.CreateAsync(rendered);
-            bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
         }
         else
         {
+            var file = await StorageFile.GetFileFromPathAsync(request.Path);
             using var stream = await file.OpenAsync(FileAccessMode.Read);
             var decoder = await BitmapDecoder.CreateAsync(stream);
             total = checked((int)decoder.FrameCount);

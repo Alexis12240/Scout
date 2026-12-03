@@ -29,7 +29,7 @@ public partial class MainWindow
     // Retained as write-only compatibility shims for MainWindow.xaml.cs; the 24-entry LRU cache lives in PreviewThumbnails.cs.
     string? thumbnailPath { set { } }
     BitmapSource? thumbnailCache { set { } }
-    readonly DispatcherTimer previewSelectionTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    readonly DispatcherTimer previewSelectionTimer = new() { Interval = TimeSpan.FromMilliseconds(140) };
     bool previewTimerReady;
     string? selectionCardSignature;
 

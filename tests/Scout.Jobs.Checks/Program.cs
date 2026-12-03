@@ -758,6 +758,36 @@ try
             Check(reopenPass1 == 0 && reopenPass2 == 0 && eventsAfterIdleTurn == eventsBeforeIdleTurn
                 && Volatile.Read(ref readCalls) == callsAfterFirst,
                 "reopened ContinueExtractionAsync caches Deferred retry backoff and stops spinning diagnostic events");
+
+            // Initial extraction (!repair) where OCR worker crashes must leave body_stamp pending (recoverable RetryBackoff),
+            // never stamp empty body as finished, and allow healthy siblings in the same turn to succeed.
+            string crashImg = Path.Combine(mediaLib, "crash.png");
+            string healthyImg = Path.Combine(mediaLib, "healthy.png");
+            File.WriteAllBytes(crashImg, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+            File.WriteAllBytes(healthyImg, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+            ContentReader.ConfigureMedia((filePath, _) => Path.GetFileName(filePath) switch
+            {
+                "crash.png" => new ContentExtraction("", "windows-ocr-isolated-v1", 2002, ExtractionCoverage.Skipped, "ocr_worker_unavailable_or_invalid", []),
+                "healthy.png" => new ContentExtraction("recovered healthy ocr text", "windows-ocr-v2:en-US", 2002, ExtractionCoverage.Complete, "", []),
+                _ => new ContentExtraction("", "whisper-local-v1:test", 2002, ExtractionCoverage.Skipped, "no_audio_stream", [])
+            }, _ => 2002);
+            await reopenedMediaIndex.IndexMetadataAsync([mediaLib], null, default);
+            int crashTurn = await reopenedMediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            long crashBodyStamp = -1;
+            string healthyBody = "";
+            using (var db = new SqliteConnection("Data Source=" + silentDb + ";Mode=ReadOnly;Pooling=False"))
+            {
+                db.Open();
+                using (var q1 = db.CreateCommand()) { q1.CommandText = "SELECT coalesce(body_stamp, -1) FROM files WHERE name='crash.png'"; crashBodyStamp = Convert.ToInt64(q1.ExecuteScalar()); }
+                using (var q2 = db.CreateCommand()) { q2.CommandText = "SELECT body FROM files WHERE name='healthy.png'"; healthyBody = q2.ExecuteScalar() as string ?? ""; }
+            }
+            int crashSpinTurn = await reopenedMediaIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
+            Check(crashTurn >= 1
+                && crashBodyStamp < 0
+                && healthyBody == "recovered healthy ocr text"
+                && crashSpinTurn == 0
+                && reopenedMediaIndex.PendingExtractionDetails().Any(i => i.Path == crashImg && i.Classification == "RetryBackoff"),
+                $"OCR worker crash on initial extraction leaves entry recoverable in RetryBackoff without stalling healthy files (crashBodyStamp={crashBodyStamp})");
         }
         finally
         {

@@ -121,9 +121,41 @@ internal static partial class Program
         {
             Check(!host.AttachAndPreview(IntPtr.Zero, Path.Combine(library, "missing.docx")),
                 "ShellPreviewHost.AttachAndPreview rejects zero marshaled stream safely");
+            Check(!await host.ActivateAndPreviewAsync(Guid.Empty, Path.Combine(library, "missing.docx"), CancellationToken.None),
+                "ShellPreviewHost.ActivateAndPreviewAsync rejects Guid.Empty and missing files safely");
             host.UnloadAndReleaseHandler();
             host.Dispose();
             host.Dispose();
+        }
+
+        // Verify slow/hung COM activation aborts within bounded timeout without blocking the UI thread
+        {
+            string probeDocx = Path.Combine(library, "timeout-probe.docx");
+            File.WriteAllText(probeDocx, "probe");
+            var prevHook = Scout.ShellPreviewHost.ActivationOverrideForTests;
+            try
+            {
+                Scout.ShellPreviewHost.ActivationOverrideForTests = async (_, ct, _) =>
+                {
+                    await Task.Delay(3000, ct);
+                    return IntPtr.Zero;
+                };
+                using var tempHost = new Scout.ShellPreviewHost();
+                var tempWindow = new Window { Content = tempHost, Width = 400, Height = 300, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+                tempWindow.Show();
+                tempHost.UpdateLayout();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool ok = await tempHost.ActivateAndPreviewAsync(wordClsid, probeDocx, CancellationToken.None, TimeSpan.FromMilliseconds(120));
+                sw.Stop();
+                tempWindow.Close();
+                Check(!ok && sw.ElapsedMilliseconds < 1500,
+                    $"ShellPreviewHost.ActivateAndPreviewAsync returns false on timeout without blocking UI ({sw.ElapsedMilliseconds} ms)");
+            }
+            finally
+            {
+                Scout.ShellPreviewHost.ActivationOverrideForTests = prevHook;
+                try { File.Delete(probeDocx); } catch { }
+            }
         }
 
         // 4. ShellThumbnailLoader gating & safe fallback

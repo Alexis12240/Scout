@@ -59,4 +59,5 @@ var recovered=SemanticDevicePolicy.Evaluate(stopped.State,Request(),devices,time
 Check(recovered.SwitchNow&&recovered.State.Applied?.Available==true,"A newly validated backend recovers at a safe boundary without automatic residence delay");
 var unchanged=SemanticDevicePolicy.Evaluate(switched.State,Request(battery:true),devices,time.AddSeconds(34),true);
 Check(!unchanged.SwitchNow&&unchanged.State.LastAppliedAt==switched.State.LastAppliedAt,"Repeated observations do not reset or recreate an unchanged worker");
+Phase2Checks.Run(Check);
 Console.WriteLine($"{checks} device policy checks passed.");

@@ -34,6 +34,11 @@ static class WorkerPipeChecks
                 string payload = $"pid={Environment.ProcessId}:{command[5..]}";
                 reply = MediaWorkerFraming.EncodeReplyEnvelope(0, Encoding.UTF8.GetBytes(payload), "PNG"u8.ToArray());
             }
+            else if (command == "crash-access-violation")
+            {
+                Environment.Exit(unchecked((int)0xC0000005));
+                return 1;
+            }
             else if (command.StartsWith("crash-once:", StringComparison.Ordinal))
             {
                 string marker = command["crash-once:".Length..];
@@ -68,7 +73,7 @@ static class WorkerPipeChecks
         }
     }
 
-    static PersistentMediaWorkerClient CreateSyntheticClient(string root, TimeSpan timeout, TimeSpan? idleTimeout = null)
+    static PersistentMediaWorkerClient CreateSyntheticClient(string root, TimeSpan timeout, TimeSpan? idleTimeout = null, TimeSpan? crashCooldown = null)
     {
         string processPath = Environment.ProcessPath ?? throw new InvalidOperationException("ProcessPath missing");
         string[] args = Path.GetFileNameWithoutExtension(processPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
@@ -81,7 +86,8 @@ static class WorkerPipeChecks
             512L * 1024 * 1024,
             50,
             timeout,
-            idleTimeout);
+            idleTimeout,
+            crashCooldown);
     }
 
     static async Task<bool> WaitForProcessExitAsync(int pid, int maxWaitMs = 5000)
@@ -248,6 +254,57 @@ static class WorkerPipeChecks
             bool drained = await WaitForProcessExitAsync(secondPid) && !client.IsRunning;
             check(retired && secondPid != idlePid && drained,
                 "idle timeout and explicit DrainAsync retire persistent workers cleanly");
+        }
+
+        // 7. Native crash recovery (0xC0000005): no tight double-retry, clean cooldown, immediate service recovery.
+        await using (var client = CreateSyntheticClient(pipeRoot, TimeSpan.FromSeconds(10), crashCooldown: TimeSpan.FromMilliseconds(250)))
+        {
+            bool singleCrashFailed = false;
+            try
+            {
+                await client.RequestAsync("crash-access-violation"u8.ToArray(), CancellationToken.None);
+            }
+            catch (IOException)
+            {
+                singleCrashFailed = true;
+            }
+            // Native fatal exit (0xC0000005) must not double-retry the exact same poison request.
+            bool noDoubleRetryOnFatalCrash = singleCrashFailed && client.SpawnCount == 1 && client.RespawnCount == 0 && client.ConsecutiveCrashFailures == 1 && !client.CrashCooldownActive;
+
+            var healthyNext = MediaWorkerFraming.DecodeReplyEnvelope(
+                await client.RequestAsync("echo:after-single-native-crash"u8.ToArray(), CancellationToken.None));
+            bool recoveredForNextInput = Encoding.UTF8.GetString(healthyNext.Primary).Contains(":after-single-native-crash", StringComparison.Ordinal)
+                && client.ConsecutiveCrashFailures == 0;
+
+            // Two consecutive crashes trip bounded cooldown so subsequent calls don't spin respawning workers.
+            for (int c = 0; c < 2; c++)
+            {
+                try { await client.RequestAsync("crash-access-violation"u8.ToArray(), CancellationToken.None); }
+                catch (IOException) { }
+            }
+            int spawnsAtCooldown = client.SpawnCount;
+            bool cooldownActive = client.CrashCooldownActive;
+            bool blockedDuringCooldown = false;
+            try
+            {
+                await client.RequestAsync("echo:during-cooldown"u8.ToArray(), CancellationToken.None);
+            }
+            catch (IOException)
+            {
+                blockedDuringCooldown = true;
+            }
+            bool noSpawnDuringCooldown = blockedDuringCooldown && client.SpawnCount == spawnsAtCooldown;
+
+            await Task.Delay(320);
+            var afterCooldown = MediaWorkerFraming.DecodeReplyEnvelope(
+                await client.RequestAsync("echo:after-cooldown"u8.ToArray(), CancellationToken.None));
+            check(noDoubleRetryOnFatalCrash
+                && recoveredForNextInput
+                && cooldownActive
+                && noSpawnDuringCooldown
+                && !client.CrashCooldownActive
+                && Encoding.UTF8.GetString(afterCooldown.Primary).Contains(":after-cooldown", StringComparison.Ordinal),
+                "native worker crash releases request without double-retry, enforces bounded cooldown on repeat crashes, and recovers cleanly");
         }
     }
 }

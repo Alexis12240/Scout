@@ -10,7 +10,7 @@ namespace Scout.Core;
 public enum SemanticDocumentState { Deferred, Changed, Partial, Committed }
 public sealed record SemanticDocumentResult(SemanticDocumentState State, int Completed, int Total);
 public sealed record SemanticDocumentEncoding(SemanticBatchEncoding Batch, double LoadMs = 0, double EncodeMs = 0, int Microbatch = 0, bool Calibration = false);
-public sealed record SemanticDocumentOptions(bool Continuing = false, bool Automatic = false, bool Economic = false, int InitialBudget = 30, bool BoundedQuantum = false);
+public sealed record SemanticDocumentOptions(bool Continuing = false, bool Automatic = false, bool Economic = false, int InitialBudget = 30, bool BoundedQuantum = false, SemanticEpochCommitter? EpochCommitter = null);
 public sealed record SemanticDocumentProgress(string Phase, int Completed, int Total, int Advanced, int Reused, int Encoded, int CacheHits, int DuplicateHits,
     double LoadMs, double EncodeMs, double SaveMs, int Microbatch, double BatchSeconds, bool Calibration);
 
@@ -49,12 +49,24 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
     public string PreparePlan(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget, DurableWorkGraph? graph = null)
         => PreparePlanDetails(doc, body, options, budget, graph).Group;
 
+    internal string ComputeSourceGroup(IndexedDocument doc, string? body) =>
+        DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body ?? ""))));
+
     internal PreparedTextPlan PreparePlanDetails(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget, DurableWorkGraph? graph = null)
     {
         graph ??= workGraph;
         var plan = BuildPlan(graph, doc, body, options, budget);
         if (!vectors.Current(doc, profile)) graph.InvalidateMaterialization(plan.Encoded);
         return plan;
+    }
+
+    internal PreparedTextPlan BuildUnregisteredBulkPlan(IndexedDocument doc, string? body, SemanticResourceBudget budget, IReadOnlyList<string> precomputedChunks)
+    {
+        string group = ComputeSourceGroup(doc, body);
+        long bodyBytes = body is null ? 0 : SemanticResourceBudget.TextBytes(body);
+        long vectorBytes = checked((1 + bodyBytes / 2688) * dimension * sizeof(float));
+        long payloadBytes = checked(bodyBytes * 2 + vectorBytes + budget.BatchBytes);
+        return new(group, group + "/embedding", group + "/publish", payloadBytes, Array.Empty<(string, string, int, WorkCostEstimate)>(), workGraph, precomputedChunks);
     }
 
     PreparedTextPlan BuildPlan(DurableWorkGraph graph, IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget)
@@ -121,6 +133,14 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                 graph.Complete(receipt, "reconciled-vector-receipt", Current);
             int count = (preparedPlan?.PrecomputedChunks ?? Chunks(doc, body ?? "")).Count;
             return new(SemanticDocumentState.Committed, count, count);
+        }
+        if (options.EpochCommitter is { } epochCommitter && !options.Continuing && !string.IsNullOrWhiteSpace(body))
+        {
+            var bulkChunks = preparedPlan?.PrecomputedChunks ?? Chunks(doc, body);
+            if (bulkChunks.Count is > 0 and <= SemanticEpochCommitter.BulkMaxChunksPerDocument)
+            {
+                return await ProcessBulkEpochAsync(doc, body, bulkChunks, plan.Group, options, host, epochCommitter, token).ConfigureAwait(false);
+            }
         }
         WorkLease? active = null;
         bool immediateRetry = false;
@@ -199,6 +219,71 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                 catch (SemanticSourceChangedException) { }
         }
     }
+    async Task<SemanticDocumentResult> ProcessBulkEpochAsync(
+        IndexedDocument doc,
+        string body,
+        IReadOnlyList<string> chunks,
+        string sourceGroup,
+        SemanticDocumentOptions options,
+        SemanticDocumentHost host,
+        SemanticEpochCommitter committer,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var proof = await source.EnsureContentAsync(doc, "local-user", token).ConfigureAwait(false);
+        if (proof.State == "revision_changed") return new(SemanticDocumentState.Changed, 0, 0);
+        if (proof.State is "access_denied" or "unavailable") return new(SemanticDocumentState.Deferred, 0, 0);
+        SemanticResourceBudget.ValidateBody(body);
+
+        string inputTitle = profile.Contains("|ipc-b11671-v1", StringComparison.Ordinal) ? "document" : doc.Title;
+        var texts = new string[chunks.Count];
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            texts[i] = "title: " + inputTitle + " | text: " + chunks[i];
+        }
+
+        await host.Wait(token, static () => { }).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (host.ShouldYield()) return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+        await host.CheckBudget(token).ConfigureAwait(false);
+        if (!await Task.Run(() => source.IsCurrent(doc), token).ConfigureAwait(false))
+            return new(SemanticDocumentState.Changed, 0, chunks.Count);
+
+        host.ObserveBody?.Invoke(body);
+        host.ObserveBatch(texts);
+        host.Progress?.Invoke(new("prepared", 0, chunks.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false));
+        host.Progress?.Invoke(new("encoding", 0, chunks.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false));
+
+        var watch = Stopwatch.StartNew();
+        SemanticDocumentEncoding result;
+        try
+        {
+            result = await host.Encode(texts, token).ConfigureAwait(false);
+        }
+        catch (BackendResourceBudgetException)
+        {
+            host.Progress?.Invoke(new("deferred", 0, chunks.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false));
+            return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+        }
+        watch.Stop();
+
+        if (result.Batch.Vectors.Length != chunks.Count)
+            throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
+        if (!await Task.Run(() => source.IsCurrent(doc), token).ConfigureAwait(false))
+            return new(SemanticDocumentState.Changed, 0, chunks.Count);
+
+        bool writeCache = result.Batch.EncodedInputs > 0 || result.Batch.DuplicateHits > 0;
+        var cacheInputs = writeCache ? texts : Array.Empty<string>();
+        var cacheVectors = writeCache ? result.Batch.Vectors : Array.Empty<float[]>();
+
+        committer.Enqueue(new(doc, profile, sourceGroup, chunks, result.Batch.Vectors, dimension, inputTitle, cacheInputs, cacheVectors));
+        int reused = result.Batch.CacheHits + result.Batch.DuplicateHits;
+        host.Progress?.Invoke(new("committed", chunks.Count, chunks.Count, chunks.Count, reused, result.Batch.EncodedInputs,
+            result.Batch.CacheHits, result.Batch.DuplicateHits, result.LoadMs, result.EncodeMs, 0, result.Microbatch, watch.Elapsed.TotalSeconds, result.Calibration));
+        if (options.Economic) await Task.Delay(100, token).ConfigureAwait(false);
+        return new(SemanticDocumentState.Committed, chunks.Count, chunks.Count);
+    }
+
     public static WorkRecoveryResult ReconcilePublished(IndexStore source, SemanticStore vectors, string profile, CancellationToken token,SemanticJobStore? jobs=null)
     {
         var graph = source.WorkGraph;

@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,16 +19,39 @@ internal sealed class LlamaPinnedRuntime
 {
     internal const string ArchiveName="llama-b11671-bin-win-vulkan-x64.zip";
     internal const string ArchiveSha256="53758a131e48b51b284a41cec997a89446286b90340dd30f33f7e2532d1b7195";
+    internal const string CudaDirectoryName="llama-b11671-cuda";
+    internal const string CudaManifestName="cuda-manifest.json";
+    internal const string CudaBackendDll="ggml-cuda.dll";
+    const int MaxCudaManifestBytes=65536;
     readonly LlamaBackendOptions template;
     readonly Func<ProcessStartInfo,CancellationToken,Task<string>> enumerate;
     readonly SemaphoreSlim enumerationGate=new(1);
     IReadOnlyList<LlamaDevice>? cachedDevices;
     bool UseWorkerInventory {get;init;}
+    internal bool HasVerifiedCudaRuntime {get;init;}
     internal string ServerPath=>template.Server.Path;
     internal string ModelPath=>template.Model.Path;
     internal string ModelSha256=>template.Model.Sha256;
     internal bool SupportsMultimodalProjector {get;init;}=true;
     internal LlamaPinnedRuntime(LlamaBackendOptions template,Func<ProcessStartInfo,CancellationToken,Task<string>> enumerate){this.template=template;this.enumerate=enumerate;}
+
+    sealed record CudaRuntimeManifest(int SchemaVersion,string? ServerFile,string? ServerSha256,IReadOnlyDictionary<string,string>? Files);
+
+    internal static bool IsCudaDevice(LlamaDevice device)=>
+        device.Id.StartsWith("CUDA",StringComparison.OrdinalIgnoreCase);
+
+    internal static LlamaDevice? SelectNvidiaDevice(IReadOnlyList<LlamaDevice> devices,bool hasVerifiedCudaRuntime)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        if(hasVerifiedCudaRuntime)
+        {
+            var cuda=devices.FirstOrDefault(d=>IsCudaDevice(d)&&(d.Integrated!=true||d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)))
+                ??devices.FirstOrDefault(IsCudaDevice);
+            if(cuda is not null)return cuda;
+        }
+        return devices.FirstOrDefault(d=>!IsCudaDevice(d)&&(d.Integrated==false||d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)))
+            ??devices.FirstOrDefault(d=>d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Resolves a runtime asset (media-tools.json, speech-tools.json, mmproj) keeping
     /// sibling lookup beside <paramref name="modelPath"/> first for isolated tests, then falling
@@ -59,12 +83,19 @@ internal sealed class LlamaPinnedRuntime
         ResolveRuntimeAsset(ModelPath,ServerPath,fileName)
         ??Path.Combine(Path.GetDirectoryName(ModelPath)!,fileName);
 
-    internal static async Task<LlamaPinnedRuntime> CreateAsync(string runtimePath,string modelPath,CancellationToken token,LlamaModelSpec? modelSpec=null)
+    internal static async Task<LlamaPinnedRuntime> CreateAsync(string runtimePath,string modelPath,CancellationToken token,LlamaModelSpec? modelSpec=null,string? additionalCudaDirectory=null)
     {
         if(!Path.IsPathFullyQualified(runtimePath)||!Path.IsPathFullyQualified(modelPath))throw new ArgumentException("Selecciona rutas locales absolutas del runtime y GGUF.");
         runtimePath=Path.GetFullPath(runtimePath);modelPath=Path.GetFullPath(modelPath);
         if(Directory.Exists(runtimePath))runtimePath=Path.Combine(runtimePath,"llama-server.exe");
         string directory=Path.GetDirectoryName(runtimePath)!;
+        var spec=modelSpec??new LlamaModelSpec(LlamaBackendOptions.PinnedModelSha256,768,"Q8_0",true);
+        if(string.Equals(Path.GetFileName(directory),CudaDirectoryName,StringComparison.OrdinalIgnoreCase))
+        {
+            var directCuda=await TryLoadVerifiedCudaOptionsAsync(directory,modelPath,spec,token).ConfigureAwait(false)
+                ??throw new InvalidDataException("Manifiesto CUDA ausente o incompleto.");
+            return new LlamaPinnedRuntime(directCuda,EnumerateProcess){UseWorkerInventory=true,SupportsMultimodalProjector=spec.SupportsMultimodal,HasVerifiedCudaRuntime=true};
+        }
         string archivePath=Path.GetFullPath(Path.Combine(directory,"..",ArchiveName));
         await LlamaEmbeddingBackend.VerifyArtifact(new LlamaArtifact(archivePath,ArchiveSha256),token).ConfigureAwait(false);
         var dependencies=new List<LlamaArtifact>();
@@ -75,18 +106,112 @@ internal sealed class LlamaPinnedRuntime
             using var stream=entry.Open();var hash=await SHA256.HashDataAsync(stream,token).ConfigureAwait(false);dependencies.Add(new LlamaArtifact(Path.Combine(directory,entry.Name),Convert.ToHexString(hash)));
         }
         if(dependencies.Count==0||Directory.EnumerateFiles(directory).Where(p=>p.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)).Any(file=>!dependencies.Any(d=>string.Equals(d.Path,file,StringComparison.OrdinalIgnoreCase))))throw new InvalidDataException("Runtime contiene DLLs fuera del paquete fijado.");
-        var spec=modelSpec??new LlamaModelSpec(LlamaBackendOptions.PinnedModelSha256,768,"Q8_0",true);
         var options=new LlamaBackendOptions(new LlamaArtifact(runtimePath,LlamaBackendOptions.PinnedVulkanServerSha256),new LlamaArtifact(modelPath,spec.Sha256),"none")
         {
             RuntimeDependencies=dependencies.ToArray(),
             NativeDimension=spec.NativeDimension,
             Quantization=spec.Quantization
         };
+        string cudaDirectory=Path.GetFullPath(Path.Combine(directory,"..",CudaDirectoryName));
+        var cudaOptions=await TryLoadVerifiedCudaOptionsAsync(cudaDirectory,modelPath,spec,token).ConfigureAwait(false);
+        if(cudaOptions is null&&!string.IsNullOrWhiteSpace(additionalCudaDirectory)&&Path.IsPathFullyQualified(additionalCudaDirectory))
+        {
+            cudaOptions=await TryLoadVerifiedCudaOptionsAsync(Path.GetFullPath(additionalCudaDirectory),modelPath,spec,token).ConfigureAwait(false);
+        }
         // This factory builds the manifest from the verified distribution. The
         // enumerator verifies executable/DLLs before executing them, and StartCore
         // verifies every artifact (including GGUF) immediately before model launch.
         // Hashing the GGUF here too read the whole model twice on a cold start.
-        return new LlamaPinnedRuntime(options,EnumerateProcess){UseWorkerInventory=true,SupportsMultimodalProjector=spec.SupportsMultimodal};
+        return new LlamaPinnedRuntime(cudaOptions??options,EnumerateProcess){UseWorkerInventory=true,SupportsMultimodalProjector=spec.SupportsMultimodal,HasVerifiedCudaRuntime=cudaOptions is not null};
+    }
+
+    internal static async Task<LlamaBackendOptions?> TryLoadVerifiedCudaOptionsAsync(string cudaDirectory,string modelPath,LlamaModelSpec spec,CancellationToken token)
+    {
+        if(!Directory.Exists(cudaDirectory))return null;
+        string manifestPath=Path.Combine(cudaDirectory,CudaManifestName);
+        if(!File.Exists(manifestPath))return null;
+        RejectReparsePoint(cudaDirectory);
+        RejectReparsePoint(manifestPath);
+
+        byte[] manifestBytes=await ReadBoundedFileAsync(manifestPath,MaxCudaManifestBytes,token).ConfigureAwait(false);
+        CudaRuntimeManifest manifest;
+        try
+        {
+            manifest=JsonSerializer.Deserialize<CudaRuntimeManifest>(manifestBytes,new JsonSerializerOptions{MaxDepth=16})
+                ??throw new InvalidDataException("Manifiesto CUDA vacío.");
+        }
+        catch(JsonException ex)
+        {
+            throw new InvalidDataException("Manifiesto CUDA inválido.",ex);
+        }
+
+        if(manifest.SchemaVersion!=1||!IsSafeSingleFileName(manifest.ServerFile)||!IsHexSha256(manifest.ServerSha256)||manifest.Files is null||manifest.Files.Count==0)
+            throw new InvalidDataException("Contrato de manifiesto CUDA inválido.");
+
+        var verifiedNames=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dependencies=new List<LlamaArtifact>(manifest.Files.Count);
+        bool hasCudaBackend=false;
+        foreach(var (name,sha) in manifest.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            if(!IsSafeSingleFileName(name)||!name.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)||!IsHexSha256(sha)||!verifiedNames.Add(name))
+                throw new InvalidDataException("Dependencia CUDA inválida en manifiesto.");
+            if(name.Equals(CudaBackendDll,StringComparison.OrdinalIgnoreCase))hasCudaBackend=true;
+            string fullPath=Path.Combine(cudaDirectory,name);
+            RejectReparsePoint(fullPath);
+            var artifact=new LlamaArtifact(fullPath,sha);
+            await LlamaEmbeddingBackend.VerifyArtifact(artifact,token).ConfigureAwait(false);
+            dependencies.Add(artifact);
+        }
+        if(!hasCudaBackend)throw new InvalidDataException("El manifiesto CUDA no declara ggml-cuda.dll.");
+
+        string serverPath=Path.Combine(cudaDirectory,manifest.ServerFile!);
+        RejectReparsePoint(serverPath);
+        var serverArtifact=new LlamaArtifact(serverPath,manifest.ServerSha256!);
+        await LlamaEmbeddingBackend.VerifyArtifact(serverArtifact,token).ConfigureAwait(false);
+
+        foreach(string file in Directory.EnumerateFiles(cudaDirectory))
+        {
+            string fileName=Path.GetFileName(file);
+            if(fileName.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)&&!verifiedNames.Contains(fileName))
+                throw new InvalidDataException("El runtime CUDA contiene DLLs fuera del manifiesto fijado.");
+            if(fileName.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&!fileName.Equals(manifest.ServerFile,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("El runtime CUDA contiene ejecutables fuera del manifiesto fijado.");
+        }
+
+        return new LlamaBackendOptions(serverArtifact,new LlamaArtifact(modelPath,spec.Sha256),"none")
+        {
+            RuntimeDependencies=dependencies.ToArray(),
+            NativeDimension=spec.NativeDimension,
+            Quantization=spec.Quantization
+        };
+    }
+
+    static bool IsSafeSingleFileName(string? name)=>
+        !string.IsNullOrWhiteSpace(name)&&name is not ("." or "..")&&!name.Contains('/')&&!name.Contains('\\')&&!name.Contains(':')&&!name.Any(c=>c<' ');
+
+    static bool IsHexSha256(string? value)=>
+        value is {Length:64}&&value.All(Uri.IsHexDigit);
+
+    static void RejectReparsePoint(string path)
+    {
+        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+            throw new InvalidDataException("El runtime CUDA no puede atravesar enlaces simbólicos.");
+    }
+
+    static async Task<byte[]> ReadBoundedFileAsync(string path,int maxBytes,CancellationToken token)
+    {
+        await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,4096,FileOptions.Asynchronous|FileOptions.SequentialScan);
+        if(stream.Length>maxBytes)throw new InvalidDataException("Manifiesto CUDA demasiado grande.");
+        var buffer=new byte[stream.Length];
+        int offset=0;
+        while(offset<buffer.Length)
+        {
+            int read=await stream.ReadAsync(buffer.AsMemory(offset),token).ConfigureAwait(false);
+            if(read<=0)break;
+            offset+=read;
+        }
+        return offset==buffer.Length?buffer:buffer[..offset];
     }
 
     internal LlamaBackendOptions CreateOptions(string deviceId,int threads=4)=>template with{Device=deviceId,Threads=Math.Clamp(threads,1,128)};

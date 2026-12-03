@@ -56,9 +56,9 @@ public partial class MainWindow : Window
     Task? browserInitialization;
     long browserGeneration;
     static readonly TimeSpan WebIdleTeardownDelay=TimeSpan.FromMinutes(3);
-    static readonly TimeSpan HiddenWorkingSetTrimDelay=TimeSpan.FromSeconds(30);
     readonly DispatcherTimer webIdleTeardownTimer=new(){Interval=WebIdleTeardownDelay};
-    readonly DispatcherTimer hiddenTrimTimer=new(){Interval=HiddenWorkingSetTrimDelay};
+    volatile bool windowVisible,statusDirtyWhileHidden;
+    int backgroundStatusQueued;
     SmoothScroll? scroller;
     internal bool ManualInitialization {get;set;}
     public MainWindow()
@@ -84,9 +84,9 @@ public partial class MainWindow : Window
         toastTimer.Tick+=(_,_)=>{toastTimer.Stop();ToastHost.Visibility=Visibility.Collapsed;UpdateLauncherLayout();};
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
-        hiddenTrimTimer.Tick+=(_,_)=>OnHiddenTrimTimerTick();
         updateTimer.Tick+=async(_,_)=>
         {
+            if(ForegroundRecentlyActive)return;
             _ = RunNtfsRuntimeMaintenance();
             if(!backgroundBootGrace.IsActive)
             {
@@ -133,18 +133,18 @@ public partial class MainWindow : Window
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
         IsVisibleChanged+=(_,_)=>
         {
+            windowVisible=IsVisible;
             ApplyTimerCadence();
             if(IsVisible)
             {
-                hiddenTrimTimer.Stop();
                 QueueBackdropRefresh();
+                if(statusDirtyWhileHidden)UpdateStatusNow();
                 if(webVisible)ResumeBrowserAndCancelTeardown();
             }
             else
             {
                 pendingSelectAllRevision=0;actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
                 SuspendBrowserAndScheduleTeardown();
-                if(!exiting&&!ManualInitialization){hiddenTrimTimer.Stop();hiddenTrimTimer.Start();}
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
@@ -172,11 +172,16 @@ public partial class MainWindow : Window
         }
         else new WindowInteropHelper(this).EnsureHandle();
         MoveToPreferredMonitor();ClampWindow();
+        // Configure DWM backdrop and Surface tint before mapping the HWND so a
+        // slow initial frame never flashes an opaque un-tinted surface, and keep
+        // the root surface opaque rather than fading it from 0 over DWM glass.
+        ApplyBackdrop();
         Show();WindowState=WindowState.Normal;
         // Use the foreground grant before monitor/backdrop/catalogue work can
         // spend it. WPF IsActive may be true while another process is foreground.
-        bool foreground=TryActivateScout();QueueBackdropRefresh();
-        RetryScoutActivation(activation);ScoutMotion.Reveal(Surface);BrandMascot.Greet();_ = RefreshApps();
+        bool foreground=TryActivateScout();
+        RetryScoutActivation(activation);BrandMascot.Greet();_ = RefreshApps();
+        if(statusDirtyWhileHidden)UpdateStatusNow();
         if(internalPageOpen){pendingSelectAllRevision=0;InternalPageHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));return;}
         pendingSelectAllRevision=activation;
         SelectQueryTextForActivation(activation);
@@ -200,7 +205,7 @@ public partial class MainWindow : Window
         ntfsAccessLifetime.Cancel();
         pdfTextLifetime.Cancel();StopAppDiscovery();StopKeyBridge();StopLocalWindowsKey();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
-        runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();webIdleTeardownTimer.Stop();hiddenTrimTimer.Stop();
+        runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();webIdleTeardownTimer.Stop();
         foreach(var watcher in watchers)watcher.Dispose();
         // Retire the owned engine off the dispatcher to interrupt requests, then
         // wait for leases, checkpoint writers and already admitted store work.
@@ -457,13 +462,18 @@ public partial class MainWindow : Window
         ModeChoice.SelectedIndex=5;
     }
     void Result_Changed(object sender,SelectionChangedEventArgs e){if(results.NoteSelectionChanged()){if(Results.SelectedItem is not null)BrandMascot.Selection();UpdateResultSelection();}}
+    string? lastOpenButtonLabel;
     void UpdateResultSelection()
     {
         if(OpenButton is null)return;
         var item=Results.SelectedItem as ResultItem;
         var label=UiText.Get(item is null?UiStrings.ActionOpen:PrimaryLabel(item));
-        var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-        footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")});OpenButton.Content=footer;
+        if(!string.Equals(lastOpenButtonLabel,label,StringComparison.Ordinal))
+        {
+            lastOpenButtonLabel=label;
+            var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
+            footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")});OpenButton.Content=footer;
+        }
         OpenButton.IsEnabled=item is not null;UpdateStatus();RefreshSelectionPreview();
     }
     // Progress callbacks (one per fragment, page or scan batch) call UpdateStatus far
@@ -472,10 +482,22 @@ public partial class MainWindow : Window
     // same 250 ms coalesce into one trailing update.
     static readonly TimeSpan StatusInterval=TimeSpan.FromMilliseconds(250);
     DispatcherTimer? statusTimer;long statusShownAt;
+    void QueueBackgroundStatusUpdate()
+    {
+        if(exiting)return;
+        if(!windowVisible){statusDirtyWhileHidden=true;return;}
+        if(Interlocked.CompareExchange(ref backgroundStatusQueued,1,0)!=0)return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>
+        {
+            Volatile.Write(ref backgroundStatusQueued,0);
+            if(!exiting)UpdateStatus();
+        }));
+    }
     void UpdateStatus()
     {
         if(Status is null)return;
-        if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(UpdateStatus));return;}
+        if(!Dispatcher.CheckAccess()){QueueBackgroundStatusUpdate();return;}
+        if(!IsVisible){statusDirtyWhileHidden=true;return;}
         long now=Environment.TickCount64;
         if(now-statusShownAt>=(long)StatusInterval.TotalMilliseconds&&statusTimer?.IsEnabled!=true){statusShownAt=now;UpdateStatusNow();return;}
         if(statusTimer is null){statusTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=StatusInterval};statusTimer.Tick+=(_,_)=>{statusTimer.Stop();statusShownAt=Environment.TickCount64;if(!exiting)UpdateStatusNow();};}
@@ -483,7 +505,10 @@ public partial class MainWindow : Window
     }
     void UpdateStatusNow()
     {
-        if(Status is null)return;UpdateProgressChip();RefreshScoutToggleRows();
+        if(Status is null)return;
+        if(!IsVisible){statusDirtyWhileHidden=true;return;}
+        statusDirtyWhileHidden=false;
+        UpdateProgressChip();RefreshScoutToggleRows();
         Status.ToolTip=UiText.Get(UiStrings.FooterDiagnosticsHint)+"\n"+indexPhase.Show()+"\n"+NtfsRuntimeSummary();
         var footer=LauncherSurface.Footer(SurfaceState());
         Status.Text=footer.ShowsCount
@@ -531,7 +556,7 @@ public partial class MainWindow : Window
                 if(p.Current==IndexPhases.NamesAvailable||(p.Updated>0&&DateTime.UtcNow-lastPublish>TimeSpan.FromSeconds(1)))
                 {lastPublish=DateTime.UtcNow;_ = RefreshIndexedResults();}
             }),token);
-            lastScan=DateTime.UtcNow;indexCount=store.Count();if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?UiText.Get(UiStrings.NameCatalogUpDateIssues,scanOmitted):UiStrings.NameCatalogUpDate;fileProgressPercent=100;
+            lastScan=DateTime.UtcNow;indexCount=await Task.Run(store.Count);if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?UiText.Get(UiStrings.NameCatalogUpDateIssues,scanOmitted):UiStrings.NameCatalogUpDate;fileProgressPercent=100;
         }
         catch(OperationCanceledException){lastScan=DateTime.UtcNow;indexPhase=UiStrings.RefreshPausedSavedIndex;Notify(UiText.Get(UiStrings.RefreshPausedYourSaved));}
         catch(Exception ex){indexPhase=UiStrings.CouldNotCheckIndex;Notify(UiText.Get(UiStrings.CouldNotRefresh)+ex.Message);}
@@ -549,7 +574,7 @@ public partial class MainWindow : Window
             await Catalog.UpdatePathsAsync(paths,settings.Roots.ToArray());if(exiting)return;
             // Without the NTFS journal there are no receipts: queue the watcher's files directly.
             await Task.Run(()=>store.QueueExtractionPriority(paths.Where(File.Exists).ToArray()));QueueExtractionTurn();
-            indexCount=store.Count();RequestAutomaticSemantics();await RefreshIndexedResults();UpdateStatus();
+            indexCount=await Task.Run(store.Count);RequestAutomaticSemantics();await RefreshIndexedResults();UpdateStatus();
         }
         catch(Exception ex){if(!exiting){Interlocked.Exchange(ref dirty,1);indexPhase=StatusText.WithSuffix(UiStrings.PendingChangeCheck,ex.Message);}}
         finally{applyingFileChanges=false;}
@@ -817,28 +842,6 @@ public partial class MainWindow : Window
         try{current?.Dispose();}catch{}
         SharedWebEnvironment.Release(Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
         PageFavicon.Source=null;Address.Text="";BrowserBackButton.IsEnabled=false;WebStatus.Text="";
-    }
-    void OnHiddenTrimTimerTick()
-    {
-        hiddenTrimTimer.Stop();
-        if(exiting||IsVisible)return;
-        if(indexingBusy||semanticBusy||queryBusy){hiddenTrimTimer.Start();return;}
-        TrimHiddenWorkingSet();
-    }
-    void TrimHiddenWorkingSet()
-    {
-        try{GC.Collect(2,GCCollectionMode.Optimized,blocking:false);}catch{}
-        _ = Task.Run(TrimProcessWorkingSetSafely);
-    }
-    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
-    static extern IntPtr GetCurrentProcess();
-    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess,IntPtr dwMinimumWorkingSetSize,IntPtr dwMaximumWorkingSetSize,uint flags);
-    static void TrimProcessWorkingSetSafely()
-    {
-        try{SetProcessWorkingSetSizeEx(GetCurrentProcess(),new IntPtr(-1),new IntPtr(-1),0);}
-        catch{}
     }
     async Task EnsureBrowser()
     {

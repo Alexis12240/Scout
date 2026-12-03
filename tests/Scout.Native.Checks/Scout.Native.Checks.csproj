@@ -3,6 +3,14 @@
   <ItemGroup>
     <Compile Include="../../src/Scout.Core/FileIdentity.cs" Link="FileIdentity.cs"/>
     <Compile Include="../../src/Scout.Core/NativeFileIdentity.cs" Link="NativeFileIdentity.cs"/>
+    <Compile Include="../../src/Scout.Core/SemanticProcessBudget.cs" Link="SemanticProcessBudget.cs"/>
+    <Compile Include="../../src/Scout.Core/ProcessResourceJob.cs" Link="ProcessResourceJob.cs"/>
+    <Compile Include="../../src/Scout.App/EmbeddingBackend.cs" Link="EmbeddingBackend.cs"/>
+    <Compile Include="../../src/Scout.App/LlamaEmbeddingBackend.cs" Link="LlamaEmbeddingBackend.cs"/>
+    <Compile Include="../../src/Scout.App/LlamaMediaEmbedding.cs" Link="LlamaMediaEmbedding.cs"/>
+    <Compile Include="../../src/Scout.App/LlamaPinnedRuntime.cs" Link="LlamaPinnedRuntime.cs"/>
+    <Compile Include="../../src/Scout.App/NativeWorkerBackend.cs" Link="NativeWorkerBackend.cs"/>
+    <Compile Include="../../src/Scout.App/NativeLlamaApi.cs" Link="NativeLlamaApi.cs"/>
     <Content Include="../../native/scout_identity/target/release/scout_identity.dll" Link="scout_identity.dll" CopyToOutputDirectory="PreserveNewest" Condition="'$(ScoutNativeEnabled)' != 'false'"/>
   </ItemGroup>
   <ItemGroup><Compile Include="..\Shared\CheckScratch.cs" Link="CheckScratch.cs" /></ItemGroup>

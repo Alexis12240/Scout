@@ -29,10 +29,9 @@ public partial class MainWindow
             local.OcrEnabled = true;
             string nonce = Guid.NewGuid().ToString("N");
             var requestPayload = new MediaOcrWorker.Request(1, nonce, png, f.Length, f.LastWriteTimeUtc.Ticks, local);
-            SemanticUi(() =>
+            RecordSemanticProgressAndStatus(() =>
             {
                 semanticStatus = UiText.Get(UiStrings.SelectiveOCRPage, doc.Title, page);
-                UpdateStatus();
             });
 
             MediaOcrWorker.Response result;

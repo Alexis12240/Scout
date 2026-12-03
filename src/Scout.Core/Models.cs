@@ -17,6 +17,9 @@ public sealed class ScoutSettings
     public string SpeechModel { get; set; } = ModelCatalog.Automatic;
     /// <summary>Where downloaded models live.</summary>
     public static string ModelsDirectory => Path.Combine(DataDirectory, "models");
+    /// <summary>Where auto-provisioned native runtimes (CUDA, PDFium) live.</summary>
+    public static string RuntimesDirectory => Path.Combine(DataDirectory, "runtimes");
+    public bool AutoProvisionCuda { get; set; } = true;
     public Dictionary<string,PdfViewPosition> PdfPositions { get; set; } = new();
     public List<Favorite> Favorites { get; set; } = [];
     public bool UseWindowsKey { get; set; }

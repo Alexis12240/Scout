@@ -34,19 +34,24 @@ public partial class MainWindow
     // reserved when it created the context. The GPU limit and pressure follow it.
     long? resourceGpuBaseline;
     int? resourceGpuBaselinePid;
+    bool resourceGpuSampleConfirmed;
+    long lastObservedBatchCount;
     string resourceProtectionReport = "Presupuestos de proceso: sin muestra";
 
     async Task CheckResourceBudget(CancellationToken token)
     {
-        long gpuDefault = CurrentEngineOptions.Native && semanticWorker?.MultimodalActive != true
+        var engineOptions = CurrentEngineOptions;
+        var activeWorker = semanticWorker;
+        string semanticMode = settings.SemanticMode;
+        long gpuDefault = engineOptions.Native && activeWorker?.MultimodalActive != true
             ? TextNativeGpuDefaultBytes
             : MultimodalGpuDefaultBytes;
-        long modelDefault = CurrentEngineOptions.Native
+        long modelDefault = engineOptions.Native
             ? NativeModelWorkingSetDefaultBytes
             : LegacyModelWorkingSetDefaultBytes;
         var budget = SemanticProcessBudget.FromEnvironment(gpuDefault, modelDefault);
-        var pid = semanticWorker?.ProcessId;
-        await resourceProtectionGate.WaitAsync(token);
+        var pid = activeWorker?.ProcessId;
+        await resourceProtectionGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             SemanticProcessBudget Calibrated(SemanticProcessBudget configured) =>
@@ -56,7 +61,7 @@ public partial class MainWindow
             budget = Calibrated(budget);
             if (pid != resourceSamplePid || DateTime.UtcNow - resourceSampleAt > ResourceSampleInterval)
             {
-                bool native = CurrentEngineOptions.Native;
+                bool native = engineOptions.Native;
                 var observed = await resourceSampler.SampleAsync(() =>
                 {
                     using var host = Process.GetCurrentProcess();
@@ -131,16 +136,19 @@ public partial class MainWindow
                 // sampler owns the slow read; interactive queries must not wait
                 // for its three-second system deadline. Hard job limits and the
                 // cheap RAM counters below remain enforced on every boundary.
-                }, ResourceWmiReadTimeout, token);
+                }, ResourceWmiReadTimeout, token).ConfigureAwait(false);
                 bool sameProcess = observed.Available && observed.Value.Pid == pid;
                 if (sameProcess)
                 {
                     resourceModelBytes = observed.Value.Working;
                     resourceGpuDedicated = observed.Value.Dedicated;
                     resourceGpuShared = observed.Value.Shared;
+                    resourceGpuSampleConfirmed = observed.Value.Error is null
+                        && resourceGpuDedicated is not null
+                        && resourceGpuShared is not null;
                     resourceSamplePid = pid;
                     resourceSampleAt = DateTime.UtcNow;
-                    if (resourceGpuBaselinePid != pid && resourceGpuDedicated is long baseDedicated && resourceGpuShared is long baseShared)
+                    if (resourceGpuBaselinePid != pid && resourceGpuSampleConfirmed && resourceGpuDedicated is long baseDedicated && resourceGpuShared is long baseShared)
                     {
                         resourceGpuBaseline = baseDedicated + baseShared;
                         resourceGpuBaselinePid = pid;
@@ -148,13 +156,13 @@ public partial class MainWindow
                 }
                 else
                 {
-                    // Keep the last observation only for the same process. A
-                    // pending WMI read is retried at later boundaries, with at
-                    // most one underlying worker and no fabricated fresh sample.
+                    // Never carry stale GPU readings across a WMI timeout/unavailability or
+                    // abort on missing GPU counters; only confirmed RAM/VRAM limits stop work.
+                    resourceGpuSampleConfirmed = false;
+                    resourceGpuDedicated = resourceGpuShared = null;
                     if (resourceSamplePid != pid)
                     {
                         resourceModelBytes = null;
-                        resourceGpuDedicated = resourceGpuShared = null;
                         resourceSamplePid = pid;
                     }
                     if (resourceGpuBaselinePid != pid)
@@ -168,46 +176,83 @@ public partial class MainWindow
                 string? sampleError = sameProcess
                     ? observed.Value.Error
                     : observed.Error ?? "La muestra corresponde al proceso anterior; pendiente de actualizar.";
-                long commitLimitMiB = (CurrentEngineOptions.Native
-                    ? (semanticWorker?.NativeCommitBudgetBytes ?? LlamaEmbeddingBackend.NativeMemoryBudget())
+                long commitLimitMiB = (engineOptions.Native
+                    ? (activeWorker?.NativeCommitBudgetBytes ?? LlamaEmbeddingBackend.NativeMemoryBudget())
                     : LegacyModelWorkingSetDefaultBytes) / 1048576;
-                int cpuLimitPercent = settings.SemanticMode == SemanticModes.Economy ? 20 : 50;
+                int cpuLimitPercent = ResourceGovernor.Process.RecommendedWorkerCpuPercent;
                 resourceProtectionReport = $"Job del motor: commit <= {commitLimitMiB} MiB; CPU <= {cpuLimitPercent}% del equipo. RAM working set del arbol del motor supervisada <= {budget.ModelWorkingSetBytes / 1048576} MiB; RAM privada supervisada <= {budget.HostPrivateBytes / 1048576} MiB; GPU dedicada+compartida del motor <= {budget.EffectiveGpuBytes / 1048576} MiB{(budget.GpuBaselineBytes is long load ? $" (huella al cargar {load / 1048576} MiB + margen)" : "")}. GPU: {(sampleError is null ? resourceGpuDedicated is null ? "sin contador disponible" : "muestra disponible" : sampleError)}. Revision en fronteras de lote; GPU no es un limite duro del asignador.";
             }
-            // Refresh cheap process counters at every safe boundary. GPU WMI
+            // Refresh cheap process counters off the WPF dispatcher thread. GPU WMI
             // counters above are sampled at most once per five seconds.
-            using (var host = Process.GetCurrentProcess())
+            var (hostBytes, refreshedModelBytes) = await Task.Run(() =>
             {
-                resourceHostBytes = host.PrivateMemorySize64;
-            }
-            if (CurrentEngineOptions.Native && pid is int nativePid)
-            {
-                try
+                using var host = Process.GetCurrentProcess();
+                long currentHost = host.PrivateMemorySize64;
+                long? currentModel = resourceModelBytes;
+                if (engineOptions.Native && pid is int nativePid)
                 {
-                    using var model = Process.GetProcessById(nativePid);
-                    resourceModelBytes = model.WorkingSet64;
+                    try
+                    {
+                        using var model = Process.GetProcessById(nativePid);
+                        currentModel = model.WorkingSet64;
+                    }
+                    catch (ArgumentException) { currentModel = null; }
+                    catch (InvalidOperationException) { currentModel = null; }
                 }
-                catch (ArgumentException) { resourceModelBytes = null; }
-                catch (InvalidOperationException) { resourceModelBytes = null; }
+                return (currentHost, currentModel);
+            }, token).ConfigureAwait(false);
+            resourceHostBytes = hostBytes;
+            resourceModelBytes = refreshedModelBytes;
+
+            if (activeWorker is not null)
+            {
+                long batchCount = activeWorker.CompletedBatchCount;
+                if (batchCount > lastObservedBatchCount && activeWorker.LastBatchSize > 0 && activeWorker.LastEncodeMilliseconds > 0)
+                {
+                    lastObservedBatchCount = batchCount;
+                    long observedMemory = resourceGpuSampleConfirmed && resourceGpuDedicated is long d && resourceGpuShared is long s
+                        ? d + s
+                        : (resourceModelBytes ?? activeWorker.MemoryBytes);
+                    long observedLimit = resourceGpuSampleConfirmed
+                        ? budget.EffectiveGpuBytes
+                        : budget.ModelWorkingSetBytes;
+                    activeWorker.ObserveBatchPerformance(
+                        activeWorker.LastBatchSize,
+                        activeWorker.LastEncodeMilliseconds,
+                        observedMemory,
+                        observedLimit);
+                }
             }
+
+            bool gpuPressure = resourceGpuSampleConfirmed
+                && budget.GpuPressure((resourceGpuDedicated ?? 0) + (resourceGpuShared ?? 0));
             ResourceGovernor.Process.ObserveComputePressure(
                 resourceHostBytes > budget.HostPrivateBytes * ResourcePressureRatio ||
-                budget.GpuPressure((resourceGpuDedicated ?? 0) + (resourceGpuShared ?? 0)) ||
+                gpuPressure ||
                 resourceModelBytes > budget.ModelWorkingSetBytes * ResourcePressureRatio);
-            if (budget.Violation(resourceHostBytes, resourceGpuDedicated, resourceGpuShared, resourceModelBytes) is string reason)
+            long? checkedGpuDedicated = resourceGpuSampleConfirmed ? resourceGpuDedicated : null;
+            long? checkedGpuShared = resourceGpuSampleConfirmed ? resourceGpuShared : null;
+            if (budget.Violation(resourceHostBytes, checkedGpuDedicated, checkedGpuShared, resourceModelBytes) is string reason)
             {
-                if (semanticStore is not null)
+                if (semanticStore is { } storeSnapshot)
                 {
-                    await Task.Run(semanticStore.ClearSearchCache, token);
+                    await Task.Run(storeSnapshot.ClearSearchCache, token).ConfigureAwait(false);
                 }
-                ReleaseWorker();
-                await semanticRelease;
+                Task retireTask = Dispatcher.CheckAccess()
+                    ? RunRetireOnCaller()
+                    : Dispatcher.InvokeAsync(RunRetireOnCaller).Task.Unwrap();
+                await retireTask.ConfigureAwait(false);
                 throw new SemanticResourceBudgetException(reason + ". Tarea detenida en frontera segura; se conserva el avance confirmado.");
             }
         }
         finally
         {
             resourceProtectionGate.Release();
+        }
+        Task RunRetireOnCaller()
+        {
+            ReleaseWorker();
+            return semanticRelease;
         }
     }
 }

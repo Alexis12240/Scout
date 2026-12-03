@@ -63,7 +63,7 @@ public partial class MainWindow
     void ShowModelsSettings()
     {
         var store = new ModelStore(ScoutSettings.ModelsDirectory);
-        bool gpu = semanticWorker?.ActiveDeviceId?.StartsWith("Vulkan", StringComparison.Ordinal) == true;
+        bool gpu = semanticWorker?.ActiveDeviceId is { Length: > 0 } dev && dev != "none";
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsTitle), FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsIntro), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 16) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
@@ -350,6 +350,78 @@ public partial class MainWindow
             }
         };
         panel.Children.Add(reprocessCard);
+
+        // --- NVIDIA CUDA Automatic Acceleration Card ---
+        var cudaCard = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 12) };
+        cudaCard.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        var cudaBody = new StackPanel();
+        cudaCard.Child = cudaBody;
+        cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaTitle), FontSize = 14, FontWeight = FontWeights.SemiBold });
+        cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaDetail), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 3, 0, 8) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
+        var cudaAutoCheck = new CheckBox { Content = UiText.Get(UiStrings.ModelsCudaAutoToggle), IsChecked = settings.AutoProvisionCuda, Margin = new Thickness(0, 0, 0, 8) };
+        var cudaStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        var cudaInstallBtn = new Button { MinWidth = 150, HorizontalAlignment = HorizontalAlignment.Left };
+        cudaInstallBtn.SetResourceReference(StyleProperty, "SecondaryButton");
+        cudaBody.Children.Add(cudaAutoCheck);
+        cudaBody.Children.Add(cudaStatus);
+        cudaBody.Children.Add(cudaInstallBtn);
+
+        bool cudaManualStarting = false;
+        cudaAutoCheck.Checked += (_, _) =>
+        {
+            settings.AutoProvisionCuda = true;
+            settings.Save();
+            if (semanticWorker?.HasNvidiaHardware == true && semanticWorker?.HasVerifiedCudaRuntime != true)
+                EnsureAutomaticCudaProvisioning();
+            Refresh();
+        };
+        cudaAutoCheck.Unchecked += (_, _) => { settings.AutoProvisionCuda = false; settings.Save(); Refresh(); };
+        cudaInstallBtn.Click += async (_, _) =>
+        {
+            if (cudaManualStarting) return;
+            cudaManualStarting = true;
+            Refresh();
+            var progress = new Progress<RuntimeProvisionSnapshot>(_ => Dispatcher.BeginInvoke(new Action(Refresh)));
+            try
+            {
+                await RuntimeProvisioning.EnsureCudaAsync(modelClient.Value, progress, CancellationToken.None);
+                Environment.SetEnvironmentVariable("SCOUT_PDFIUM_DIR", RuntimeProvisioning.PdfiumDirectory);
+                cudaPendingWorkerSwap = true;
+                if (!semanticBusy && !queryBusy && semanticWorker is { HasVerifiedCudaRuntime: false })
+                {
+                    cudaPendingWorkerSwap = false;
+                    textPlanLiveCache.Invalidate();
+                    ReleaseWorker();
+                    await semanticRelease;
+                    UpdateStatus();
+                }
+            }
+            catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                _ = FailureLog.Record(error, "cuda-provision-manual");
+            }
+            finally
+            {
+                cudaManualStarting = false;
+                Refresh();
+            }
+        };
+        refreshers.Add(() =>
+        {
+            var snap = RuntimeProvisioning.CudaStatus;
+            bool cudaInstalled = snap.State == RuntimeProvisionState.Ready;
+            bool activeCuda = semanticWorker?.HasVerifiedCudaRuntime == true && semanticWorker?.ActiveDeviceId?.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase) == true;
+            cudaAutoCheck.IsChecked = settings.AutoProvisionCuda;
+            cudaStatus.Text = activeCuda ? UiText.Get(UiStrings.ModelsCudaReadyActive, semanticWorker?.ActiveDeviceId ?? "CUDA0")
+                : cudaInstalled ? UiText.Get(UiStrings.ModelsCudaReady)
+                : snap.State == RuntimeProvisionState.Downloading ? UiText.Get(UiStrings.ModelsCudaDownloading, Size(snap.BytesDone), Size(snap.BytesTotal))
+                : snap.State == RuntimeProvisionState.Installing || cudaManualStarting ? UiText.Get(UiStrings.ModelsCudaInstalling)
+                : snap.State == RuntimeProvisionState.Failed && !string.IsNullOrWhiteSpace(snap.ErrorMessage) ? UiText.Get(UiStrings.ModelsCudaFailed, snap.ErrorMessage)
+                : UiText.Get(UiStrings.ModelsCudaPending);
+            cudaInstallBtn.Visibility = cudaInstalled || snap.IsActive || cudaManualStarting ? Visibility.Collapsed : Visibility.Visible;
+            cudaInstallBtn.Content = UiText.Get(snap.State == RuntimeProvisionState.Failed ? UiStrings.ModelsCudaRetry : UiStrings.ModelsCudaInstallNow);
+        });
+        panel.Children.Add(cudaCard);
 
         // --- Section 2: Speech Transcription Models (Whisper) ---
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsSpeech), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 6) });

@@ -266,6 +266,54 @@ public sealed partial class DurableWorkGraph
         Changes.Touch(lease.Id);
         MaybeRunPeriodicMaintenance();
     }
+
+    /// <summary>Marks every stage of each source in <paramref name="sources"/> as completed
+    /// in a single transaction, used by epoch batch commits for small documents.</summary>
+    internal void CompleteSourceBatch(IReadOnlyList<(string Source, string Receipt)> sources, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        if (sources.Count == 0) return;
+        token.ThrowIfCancellationRequested();
+        long now = Now;
+        using var db = Open();
+        using var tx = db.BeginTransaction(deferred: false);
+
+        using var outbox = db.CreateCommand();
+        outbox.Transaction = tx;
+        outbox.CommandText = """
+            INSERT INTO work_outbox(node,receipt,confirmed)
+            SELECT id,$receipt,$now FROM work_node WHERE source=$source
+            ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed
+            """;
+        outbox.Parameters.Add("$source", SqliteType.Text);
+        outbox.Parameters.Add("$receipt", SqliteType.Text);
+        outbox.Parameters.Add("$now", SqliteType.Integer);
+        outbox.Parameters["$now"].Value = now;
+        outbox.Prepare();
+
+        using var complete = db.CreateCommand();
+        complete.Transaction = tx;
+        complete.CommandText = "UPDATE work_node SET state='completed',owner=NULL,lease_until=0 WHERE source=$source AND state!='completed'";
+        complete.Parameters.Add("$source", SqliteType.Text);
+        complete.Prepare();
+
+        foreach (var (source, receipt) in sources)
+        {
+            token.ThrowIfCancellationRequested();
+            outbox.Parameters["$source"].Value = source;
+            outbox.Parameters["$receipt"].Value = receipt;
+            outbox.ExecuteNonQuery();
+            complete.Parameters["$source"].Value = source;
+            complete.ExecuteNonQuery();
+        }
+        tx.Commit();
+        foreach (var (source, _) in sources) Changes.Touch(source);
+        if (Interlocked.Add(ref completionCounter, sources.Count) >= PeriodicMaintenanceEveryCompletions)
+        {
+            Interlocked.Exchange(ref completionCounter, 0);
+            MaybeRunPeriodicMaintenance();
+        }
+    }
     public void Yield(WorkLease lease, string reason, TimeSpan? retryAfter = null)
     {
         var delay = retryAfter ?? TimeSpan.FromSeconds(5);

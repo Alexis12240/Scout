@@ -10,6 +10,7 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
+import tarfile
 import tempfile
 import zipfile
 
@@ -92,6 +93,13 @@ def prepare(inputs, destination, media=False, speech=False, *, lock=None):
         if not source.is_file() or digest(source) != assets[key]["Sha256"].lower():
             raise ValueError(f"Missing or incompatible pinned input: {assets[key]['File']}")
         sources[key] = source
+    if media and "pdfium" in assets:
+        pdfium_input = relative_path(Path(inputs), assets["pdfium"]["File"])
+        if pdfium_input.is_file():
+            if digest(pdfium_input) != assets["pdfium"]["Sha256"].lower():
+                raise ValueError(f"Missing or incompatible pinned input: {assets['pdfium']['File']}")
+            required.append("pdfium")
+            sources["pdfium"] = pdfium_input
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".scout-runtime-", dir=destination.parent))
     try:
@@ -136,6 +144,19 @@ def prepare(inputs, destination, media=False, speech=False, *, lock=None):
                 Ffmpeg=artifact(ffmpeg, "ffmpeg"), Ffprobe=artifact(ffprobe, "ffprobe"),
                 Pdf=dict(Rasterizer=artifact(rasterizer, "poppler"), Info=artifact(info, "poppler"),
                          Libraries={p.name: digest(p) for p in sorted(rasterizer.parent.glob("*.dll"))})))
+        if "pdfium" in sources:
+            pdfium_tgz = copy("pdfium", "archives")
+            with tarfile.open(pdfium_tgz, "r:gz") as pkg:
+                pdfium_member = next(
+                    (m for m in pkg.getmembers()
+                     if m.isfile() and PurePosixPath(m.name.replace("\\", "/")).name.lower() == "pdfium.dll"),
+                    None,
+                )
+                if pdfium_member is None:
+                    raise ValueError("Missing pdfium.dll in pdfium archive")
+                with pkg.extractfile(pdfium_member) as src, (stage / "pdfium.dll").open("xb") as dst:
+                    shutil.copyfileobj(src, dst)
+            write_json(stage / "pdfium-manifest.json", dict(SchemaVersion=1, Sha256=digest(stage / "pdfium.dll")))
         if speech:
             archive = copy("whisper", "archives")
             extract(archive, stage / "speech")

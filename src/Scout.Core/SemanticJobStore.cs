@@ -153,6 +153,85 @@ public sealed partial class SemanticJobStore : IDisposable
     public void Retry(SemanticJobLease lease,string? error=null,TimeSpan? delay=null)
     {lock(gate){using var db=Open();FinishCore(db,lease,"retry_wait",error,Now+(long)(delay??TimeSpan.Zero).TotalMilliseconds);}}
     public void Yield(SemanticJobLease lease){lock(gate){using var db=Open();FinishCore(db,lease,"pending",null,0);}}
+
+    /// <summary>Marks a batch of documents as committed inside one SQLite transaction,
+    /// avoiding per-document Enqueue/Claim/Checkpoint roundtrips during bulk catch-up.</summary>
+    public void MarkCommittedBatch(IReadOnlyList<(IndexedDocument Document, string Profile, int CompletedChunks)> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0) return;
+        lock (gate)
+        {
+            long now = Now;
+            using var db = Open();
+            using var tx = db.BeginTransaction(deferred: false);
+
+            using var upsertJob = db.CreateCommand();
+            upsertJob.Transaction = tx;
+            upsertJob.CommandText = """
+                INSERT INTO semantic_job(key,path,profile,revision,state,checkpoint,attempts,created_ms,updated_ms)
+                VALUES($k,$p,$f,$r,'committed',$c,1,$n,$n)
+                ON CONFLICT(key) DO UPDATE SET
+                  state='committed',
+                  checkpoint=MAX(checkpoint,excluded.checkpoint),
+                  owner=NULL,
+                  token=NULL,
+                  until_ms=0,
+                  retry_ms=0,
+                  error=NULL,
+                  updated_ms=excluded.updated_ms;
+                """;
+            upsertJob.Parameters.Add("$k", SqliteType.Text);
+            upsertJob.Parameters.Add("$p", SqliteType.Text);
+            upsertJob.Parameters.Add("$f", SqliteType.Text);
+            upsertJob.Parameters.Add("$r", SqliteType.Text);
+            upsertJob.Parameters.Add("$c", SqliteType.Integer);
+            upsertJob.Parameters.Add("$n", SqliteType.Integer);
+            upsertJob.Parameters["$n"].Value = now;
+            upsertJob.Prepare();
+
+            using var upsertContract = db.CreateCommand();
+            upsertContract.Transaction = tx;
+            upsertContract.CommandText = "INSERT OR IGNORE INTO semantic_work_contract VALUES($k,1,$parent,$stage,$json)";
+            upsertContract.Parameters.Add("$k", SqliteType.Text);
+            upsertContract.Parameters.Add("$parent", SqliteType.Text);
+            upsertContract.Parameters.Add("$stage", SqliteType.Text);
+            upsertContract.Parameters.Add("$json", SqliteType.Text);
+            upsertContract.Prepare();
+
+            using var completeStages = db.CreateCommand();
+            completeStages.Transaction = tx;
+            completeStages.CommandText = "UPDATE semantic_work_stage SET state='completed',error=NULL,updated_ms=$n WHERE job_key=$k AND state<>'completed'";
+            completeStages.Parameters.Add("$k", SqliteType.Text);
+            completeStages.Parameters.Add("$n", SqliteType.Integer);
+            completeStages.Parameters["$n"].Value = now;
+            completeStages.Prepare();
+
+            foreach (var (doc, profile, completedChunks) in items)
+            {
+                string revision = Revision(doc);
+                string key = JobKey(doc, profile, revision);
+                var contract = SemanticWorkContract.For(doc, profile);
+
+                upsertJob.Parameters["$k"].Value = key;
+                upsertJob.Parameters["$p"].Value = doc.Path;
+                upsertJob.Parameters["$f"].Value = profile;
+                upsertJob.Parameters["$r"].Value = revision;
+                upsertJob.Parameters["$c"].Value = Math.Max(0, completedChunks);
+                upsertJob.ExecuteNonQuery();
+
+                upsertContract.Parameters["$k"].Value = key;
+                upsertContract.Parameters["$parent"].Value = contract.Parent;
+                upsertContract.Parameters["$stage"].Value = contract.Stage;
+                upsertContract.Parameters["$json"].Value = JsonSerializer.Serialize(contract);
+                upsertContract.ExecuteNonQuery();
+
+                completeStages.Parameters["$k"].Value = key;
+                completeStages.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
     public string Cursor(string profile){lock(gate){using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path FROM semantic_cursor WHERE profile=$p";c.Parameters.AddWithValue("$p",profile);return c.ExecuteScalar() as string??"";}}
     public void Cursor(string profile,string path){lock(gate){using var db=Open();Exec(db,"INSERT INTO semantic_cursor VALUES($p,$path) ON CONFLICT(profile) DO UPDATE SET path=excluded.path",("$p",profile),("$path",path));}}
     public bool ExcludeEmpty(IndexedDocument document,string profile,Func<bool> current)

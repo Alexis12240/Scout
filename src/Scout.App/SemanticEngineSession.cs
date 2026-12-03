@@ -53,6 +53,8 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     internal int? ProcessId=>adapter.ProcessId;
     internal long NativeCommitBudgetBytes=>adapter is NativeSemanticEngineAdapter native?native.CommitBudgetBytes:LlamaEmbeddingBackend.NativeMemoryBudget();
     internal bool MultimodalActive=>adapter is NativeSemanticEngineAdapter native&&native.MultimodalActive;
+    internal bool HasVerifiedCudaRuntime=>adapter is NativeSemanticEngineAdapter native&&native.HasVerifiedCudaRuntime;
+    internal bool HasNvidiaHardware=>adapter is NativeSemanticEngineAdapter native&&native.HasNvidiaHardware;
     internal string? ActiveDeviceId=>adapter is NativeSemanticEngineAdapter native?native.ActiveDeviceId:null;
     internal long MemoryBytes=>adapter.MemoryBytes;
     internal string PythonPath=>adapter.PythonPath;
@@ -64,6 +66,10 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     internal double LastEncodeMilliseconds=>adapter.LastEncodeMilliseconds;
     internal int LastBatchSize=>adapter.LastBatchSize;
     internal bool LastWasCalibration=>adapter.LastWasCalibration;
+    internal int RecommendedMaxSequences=>adapter is NativeSemanticEngineAdapter native?native.RecommendedMaxSequences:1;
+    internal long CompletedBatchCount=>adapter is NativeSemanticEngineAdapter native?native.CompletedBatchCount:0;
+    internal int ObserveBatchPerformance(int sequences,double elapsedMs,long memoryBytes,long memoryLimitBytes)=>
+        adapter is NativeSemanticEngineAdapter native?native.ObserveBatchPerformance(sequences,elapsedMs,memoryBytes,memoryLimitBytes):1;
     internal static bool ReferenceAvailable
     {
         get
@@ -75,9 +81,13 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
 #endif
         }
     }
-    static ISemanticEngineAdapter CreateAdapter(SemanticEngineOptions options,string directory)
+    static ISemanticEngineAdapter CreateAdapter(SemanticEngineOptions options,string directory,Action? onNvidiaWithoutCuda=null)
     {
-        if(options.Native)return new NativeSemanticEngineAdapter(options);
+        if(options.Native)
+        {
+            string cudaUserDir=Path.Combine(Path.GetFullPath(directory),"runtimes",LlamaPinnedRuntime.CudaDirectoryName);
+            return new NativeSemanticEngineAdapter(options,cudaUserDir,onNvidiaWithoutCuda:onNvidiaWithoutCuda);
+        }
         if(!options.Backend.Equals("Pytorch",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Motor semántico desconocido.");
 #if SCOUT_NATIVE_ONLY
         throw new NotSupportedException("El perfil PyTorch anterior se conserva, pero esta edición utiliza llama.cpp. Elige el motor nativo en Preferencias o usa una compilación de referencia para continuar el índice FP32. No se han cambiado tus preferencias ni tus vectores.");
@@ -86,7 +96,7 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
 #endif
     }
     internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory):this(options,dataDirectory,(CoordinatorHealthSupervisor?)null){}
-    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory,CoordinatorHealthSupervisor? health):this(options,dataDirectory,CreateAdapter(options,dataDirectory),health:health){}
+    internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory,CoordinatorHealthSupervisor? health,Action? onNvidiaWithoutCuda=null):this(options,dataDirectory,CreateAdapter(options,dataDirectory,onNvidiaWithoutCuda),health:health){}
     internal SemanticEngineSession(SemanticEngineOptions options,string dataDirectory,ISemanticEngineAdapter adapter,BackendOrchestrator? supervisor=null,int capacity=32,CoordinatorHealthSupervisor? health=null)
     {
         if(!options.Native&&!options.Backend.Equals("Pytorch",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Motor semántico desconocido.");
@@ -183,14 +193,31 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
 {
     const int EconomyWorkerThreads=2;
     const int DefaultWorkerThreads=4;
-    const int NvidiaMaxSequences=16;
+    const int DefaultNvidiaInitialSequences=16;
+    const int MaxNvidiaSequences=AimdBatchTuner.DefaultMaxSequences;
     const int FallbackMaxSequences=8;
     static readonly TimeSpan ProjectorOperationTimeout=TimeSpan.FromMinutes(3);
 
     readonly SemanticEngineOptions options;readonly SemanticPowerGate power=new();
     readonly Func<CancellationToken,Task<LlamaPinnedRuntime>> createRuntime;
     readonly Func<LlamaBackendOptions,IEmbeddingBackend> createBackend;
-    LlamaPinnedRuntime? runtime;IReadOnlyList<LlamaDevice>? devices;IEmbeddingBackend? backend;string? deviceId,profile;bool startupReported,forceCpuAfterFailure;
+    readonly AimdBatchTuner batchTuner;
+    readonly Action? onNvidiaWithoutCuda;
+    LlamaPinnedRuntime? runtime;IReadOnlyList<LlamaDevice>? devices;IEmbeddingBackend? backend;string? deviceId,profile;bool startupReported,forceCpuAfterFailure,hasNvidiaHardware;
+    long completedBatchCount;
+    internal int NvidiaMaxSequences {get;}
+    internal bool HasVerifiedCudaRuntime=>runtime?.HasVerifiedCudaRuntime==true;
+    internal bool HasNvidiaHardware{get{lock(lifecycle)return hasNvidiaHardware;}}
+    internal int RecommendedMaxSequences { get { lock(lifecycle) return IsLowConcurrencyTarget(deviceId)?FallbackMaxSequences:batchTuner.CurrentMaxSequences; } }
+    internal long CompletedBatchCount=>Interlocked.Read(ref completedBatchCount);
+    internal int ObserveBatchPerformance(int sequences,double elapsedMs,long memoryBytes,long memoryLimitBytes)
+    {
+        lock(lifecycle)
+        {
+            if(IsLowConcurrencyTarget(deviceId))return FallbackMaxSequences;
+            return batchTuner.ObserveBatch(sequences,elapsedMs,memoryBytes,memoryLimitBytes);
+        }
+    }
     /// <summary>The device the engine runs on ("Vulkan1", "none"), chosen by the device policy
     /// (power source, preference, verified fallbacks); speech follows it.</summary>
     internal string? ActiveDeviceId{get{lock(lifecycle)return deviceId;}}
@@ -217,14 +244,19 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     public double LastLoadMilliseconds{get;private set;}
     public double LastEncodeMilliseconds{get;private set;}
     public int LastBatchSize{get;private set;}
-    internal NativeSemanticEngineAdapter(SemanticEngineOptions options):this(options,token=>CreateRuntime(options,token),o=>new NativeWorkerBackend(o)){}
-    internal NativeSemanticEngineAdapter(SemanticEngineOptions options,Func<CancellationToken,Task<LlamaPinnedRuntime>> runtimeFactory,Func<LlamaBackendOptions,IEmbeddingBackend> backendFactory)
-    {this.options=options;createRuntime=runtimeFactory;createBackend=backendFactory;}
-    static async Task<LlamaPinnedRuntime> CreateRuntime(SemanticEngineOptions options,CancellationToken token)
+    internal NativeSemanticEngineAdapter(SemanticEngineOptions options,string? additionalCudaDirectory=null,int nvidiaMaxSequences=DefaultNvidiaInitialSequences,Action? onNvidiaWithoutCuda=null)
+        :this(options,token=>CreateRuntime(options,additionalCudaDirectory,token),o=>new NativeWorkerBackend(o,cpuPercentProvider:()=>ResourceGovernor.Process.RecommendedWorkerCpuPercent),nvidiaMaxSequences,onNvidiaWithoutCuda){}
+    internal NativeSemanticEngineAdapter(SemanticEngineOptions options,Func<CancellationToken,Task<LlamaPinnedRuntime>> runtimeFactory,Func<LlamaBackendOptions,IEmbeddingBackend> backendFactory,int nvidiaMaxSequences=DefaultNvidiaInitialSequences,Action? onNvidiaWithoutCuda=null)
+    {
+        this.options=options;createRuntime=runtimeFactory;createBackend=backendFactory;this.onNvidiaWithoutCuda=onNvidiaWithoutCuda;
+        NvidiaMaxSequences=Math.Clamp(nvidiaMaxSequences,FallbackMaxSequences,MaxNvidiaSequences);
+        batchTuner=new AimdBatchTuner(FallbackMaxSequences,NvidiaMaxSequences,MaxNvidiaSequences);
+    }
+    static async Task<LlamaPinnedRuntime> CreateRuntime(SemanticEngineOptions options,string? additionalCudaDirectory,CancellationToken token)
     {
         var paths=ResolveRuntimePaths(options,AppContext.BaseDirectory);
         var modelSpec=await ResolveModelSpecAsync(paths.ModelPath,token).ConfigureAwait(false);
-        return await LlamaPinnedRuntime.CreateAsync(paths.RuntimePath,paths.ModelPath,token,modelSpec).ConfigureAwait(false);
+        return await LlamaPinnedRuntime.CreateAsync(paths.RuntimePath,paths.ModelPath,token,modelSpec,additionalCudaDirectory).ConfigureAwait(false);
     }
     internal static bool IsMultimodalCompatibleModelPath(string modelPath,ModelStore? store=null)
     {
@@ -301,12 +333,19 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         }
         var available=(devices??Array.Empty<LlamaDevice>()).Where(d=>!failedDevices.Contains(d.Id)).ToArray();
         LlamaDevice? Find(SemanticAdapterKind kind)=>available.FirstOrDefault(d=>Classify(d)==kind);
+        bool detectedNvidia=(devices??Array.Empty<LlamaDevice>()).Any(d=>Classify(d)==SemanticAdapterKind.Nvidia);
+        if(detectedNvidia)lock(lifecycle)hasNvidiaHardware=true;
+        if(detectedNvidia&&!runtime.HasVerifiedCudaRuntime&&preference is SemanticDevicePreference.Auto or SemanticDevicePreference.Nvidia)
+        {
+            onNvidiaWithoutCuda?.Invoke();
+        }
+        LlamaDevice? FindNvidia()=>LlamaPinnedRuntime.SelectNvidiaDevice(available,runtime.HasVerifiedCudaRuntime) is {} preferred&&Classify(preferred)==SemanticAdapterKind.Nvidia?preferred:Find(SemanticAdapterKind.Nvidia);
         // Enumeration proposes a candidate, never a validated capability. Only
         // successful initialization below admits it to the policy's proven set.
         var candidate=forceCpuAfterFailure||preference==SemanticDevicePreference.Cpu||conservativeBattery?null:preference switch
         {
-            SemanticDevicePreference.Auto=>onBattery?Find(SemanticAdapterKind.Integrated):Find(SemanticAdapterKind.Nvidia)??(integratedAuto?Find(SemanticAdapterKind.Integrated):null),
-            SemanticDevicePreference.Nvidia=>Find(SemanticAdapterKind.Nvidia),
+            SemanticDevicePreference.Auto=>onBattery?Find(SemanticAdapterKind.Integrated):FindNvidia()??(integratedAuto?Find(SemanticAdapterKind.Integrated):null),
+            SemanticDevicePreference.Nvidia=>FindNvidia(),
             SemanticDevicePreference.Integrated=>Find(SemanticAdapterKind.Integrated),
             _=>null
         };
@@ -323,11 +362,17 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         var selection=SemanticDevicePolicy.Select(new(forceCpuAfterFailure||conservativeBattery?"CPU":options.NativeDevice,onBattery,profile),capabilities);
         PowerDescription=(forceCpuAfterFailure?"Auto · fallo de GPU: CPU como alternativa estable para esta sesión. ":conservativeBattery?"Auto en batería: CPU por política conservadora, sin solicitar inventario de GPU. La integrada requiere elegir Auto con integrada o Integrada; no se ha demostrado ahorro energético. ":selection.Reason)+" Calidad nativa experimental; no equivale a FP32.";
     }
+    bool IsLowConcurrencyTarget(string? target)
+    {
+        if(SemanticModes.Normalize(options.Mode)==SemanticModes.Economy||target is null or "none")return true;
+        var device=devices?.FirstOrDefault(d=>d.Id==target);
+        return device is null||Classify(device)!=SemanticAdapterKind.Nvidia;
+    }
     int MaxSequencesForTarget(string target)
     {
         if(SemanticModes.Normalize(options.Mode)==SemanticModes.Economy||target=="none")return FallbackMaxSequences;
         var device=devices?.FirstOrDefault(d=>d.Id==target);
-        return device is not null&&Classify(device)==SemanticAdapterKind.Nvidia?NvidiaMaxSequences:FallbackMaxSequences;
+        return device is not null&&Classify(device)==SemanticAdapterKind.Nvidia?MaxNvidiaSequences:FallbackMaxSequences;
     }
     async Task EnsureDevice(string target,string name,int threads,CancellationToken token)
     {
@@ -407,6 +452,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
             await Ensure(token).ConfigureAwait(false);var result=await RequestWithFallback(texts,kind,token).ConfigureAwait(false);
             LastLoadMilliseconds=startupReported?0:result.Metrics.Startup.TotalMilliseconds;startupReported=true;LastEncodeMilliseconds=result.Metrics.Request.TotalMilliseconds;
             LastBatchSize=backend is NativeWorkerBackend worker?Math.Max(1,worker.LastBatchSize):1;
+            Interlocked.Increment(ref completedBatchCount);
             Telemetry=$"llama.cpp experimental · {result.Metrics.Inputs} textos (lote {LastBatchSize}) · {result.Metrics.Request.TotalMilliseconds:F0} ms · dimensión nativa {result.Metrics.NativeDimension}, índice {SemanticModelContract.Dimension}";
             return result.Vectors;
         }

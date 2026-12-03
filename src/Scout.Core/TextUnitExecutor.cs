@@ -17,16 +17,21 @@ public sealed class TextUnitExecutor(IndexStore store,SemanticDocumentProcessor 
             if(!store.IsCurrent(doc))return new(new(WorkUnitState.Changed),null,readMs);
             var read=Stopwatch.StartNew();string? body=await Task.Run(()=>store.DocumentBodySnapshot(doc),token);readMs=read.Elapsed.TotalMilliseconds;
             if(body is not null)host.ObserveBody?.Invoke(body);
-            var preparedTask=Task.Run(()=>processor.PreparePlanDetails(doc,body,options,host.Budget,graph),token);
             var chunkTask=!string.IsNullOrWhiteSpace(body)?Task.Run(()=>processor.PrepareChunks(doc,body),token):null;
-            var prepared=await preparedTask.ConfigureAwait(false);
-            if(prepared.Group!=selected.Work.Source)
-            {
-                if(chunkTask is not null)_=chunkTask.ContinueWith(static t=>_=t.Exception,TaskContinuationOptions.OnlyOnFaulted);
-                return new(new(WorkUnitState.Replaced,prepared.Group),null,readMs);
-            }
             IReadOnlyList<string>? precomputedChunks=chunkTask is not null?await chunkTask.ConfigureAwait(false):null;
-            var result=await processor.ProcessAsync(doc,body,options with{Continuing=continuing},host,prepared with{PrecomputedChunks=precomputedChunks},token);
+            SemanticDocumentProcessor.PreparedTextPlan prepared;
+            if(options.EpochCommitter is not null && !continuing && precomputedChunks is {Count: > 0 and <= SemanticEpochCommitter.BulkMaxChunksPerDocument} && processor.ComputeSourceGroup(doc,body)==selected.Work.Source)
+            {
+                prepared=processor.BuildUnregisteredBulkPlan(doc,body,host.Budget,precomputedChunks);
+            }
+            else
+            {
+                prepared=await Task.Run(()=>processor.PreparePlanDetails(doc,body,options,host.Budget,graph),token).ConfigureAwait(false);
+                if(prepared.Group!=selected.Work.Source)
+                    return new(new(WorkUnitState.Replaced,prepared.Group),null,readMs);
+                prepared=prepared with{PrecomputedChunks=precomputedChunks};
+            }
+            var result=await processor.ProcessAsync(doc,body,options with{Continuing=continuing},host,prepared,token);
             return new(new(result.State switch
             {
                 SemanticDocumentState.Committed=>WorkUnitState.Committed,SemanticDocumentState.Partial=>WorkUnitState.Partial,

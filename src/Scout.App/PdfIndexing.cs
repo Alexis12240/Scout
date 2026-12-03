@@ -17,15 +17,24 @@ public partial class MainWindow
     PdfTextCoordinator PdfText{get{lock(pdfTextGate)return pdfTextCoordinator??=new(store,new PdfTextProcessReader(),mediaDatabase:NativeMediaStorePath);}}
     int pdfEncoded,pdfReused;
     StatusText pdfTextStatus=UiStrings.PDFPageTextPending;
+    DateTime pdfCoverageUpdatedAt=DateTime.MinValue;
     async Task UpdatePdfTextCoverage()
     {
-        var state=await Task.Run(()=>PdfText.Coverage());
-        SemanticUi(()=>pdfTextStatus=UiText.Get(UiStrings.PDFPageTextRecorded,CoveragePercent(state.Pages,state.Total),state.Pages,state.Total,state.Pending)+(state.Unknown>0?UiText.Get(UiStrings.TotalsStillUnknown,state.Unknown):"")+UiText.Get(UiStrings.TotalsPDFsOpenedSo));
+        if(DateTime.UtcNow-pdfCoverageUpdatedAt<TimeSpan.FromSeconds(2))return;
+        pdfCoverageUpdatedAt=DateTime.UtcNow;
+        var state=await Task.Run(()=>PdfText.Coverage()).ConfigureAwait(false);
+        RecordSemanticProgress(()=>pdfTextStatus=UiText.Get(UiStrings.PDFPageTextRecorded,CoveragePercent(state.Pages,state.Total),state.Pages,state.Total,state.Pending)+(state.Unknown>0?UiText.Get(UiStrings.TotalsStillUnknown,state.Unknown):"")+UiText.Get(UiStrings.TotalsPDFsOpenedSo));
     }
     async Task<PdfTextProgress> ExtractPdfTextBatch(IndexedDocument doc,int count,CancellationToken token)
     {
-        SemanticUi(()=>pdfTextStatus=UiText.Get(UiStrings.PDFText,doc.Title));
-        var progress=await Task.Run(()=>PdfText.ExtractAsync(doc,count,token),token);await UpdatePdfTextCoverage();return progress;
+        RecordSemanticProgress(()=>pdfTextStatus=UiText.Get(UiStrings.PDFText,doc.Title));
+        var progress=await Task.Run(()=>PdfText.ExtractAsync(doc,count,token),token).ConfigureAwait(false);await UpdatePdfTextCoverage().ConfigureAwait(false);return progress;
+    }
+    internal async Task<int> ExtractInitialPdfTextBurstAsync(int maxDocuments,CancellationToken token)
+    {
+        var results=await Task.Run(()=>PdfText.ExtractInitialTextBurstAsync(maxDocuments,PdfTextCoordinator.InitialPageBurst,token),token).ConfigureAwait(false);
+        await UpdatePdfTextCoverage().ConfigureAwait(false);
+        return results.Count(r=>r.State=="published");
     }
     Task RunPdfTextMaintenance()=>backendActivities.RunAsync(RunPdfTextMaintenanceCore);
     async Task RunPdfTextMaintenanceCore()
@@ -58,7 +67,7 @@ public partial class MainWindow
         var result=await processor.RunAsync(doc,textProfile,profile,options,lease,new PdfMediaExecution
         {
             Read=Read,EnsureText=(count,ct)=>ExtractPdfTextBatch(doc,count,ct),
-            Wait=WaitForMediaTurn,CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),GraphCheckpoint=graphCheckpoint,
+            Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=graphCheckpoint,
             Ocr=(page,image,captured,ct)=>RunPdfPageOcr(doc,page,image,captured,ct,ocrWorker),
             EncodeVisual=async(page,ct)=>
             {
@@ -90,16 +99,15 @@ public partial class MainWindow
                 }
                 return new(session.ActiveProfile??"",all,System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             },
-            Progress=activity=>SemanticUi(()=>
+            Progress=activity=>RecordSemanticProgressAndStatus(()=>
             {
                 pdfEncoded+=activity.Encoded;pdfReused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
                 if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;
                 string stage=activity.Stage switch{"visual"=>UiText.Get(UiStrings.ImageLowercase),"ocr"=>UiText.Get(UiStrings.SelectiveOCR),"pdf_text"=>UiText.Get(UiStrings.TextLowercase),"pdf_ocr"=>UiText.Get(UiStrings.RecognizedText),_=>UiText.Get(UiStrings.PageLowercase)};
                 semanticStatus=activity.Stage=="published"?UiText.Get(UiStrings.PDFPagesSaved,doc.Title,Percentage(activity.Page,activity.Total)):UiText.Get(UiStrings.PDFPage,doc.Title,activity.Page,activity.Total,stage);
-                UpdateStatus();
             })
-        },token);
-        if(!result.Complete&&result.Completed==result.Total)SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.PDFPagesAvailableOCR,doc.Title);UpdateStatus();});
+        },token).ConfigureAwait(false);
+        if(!result.Complete&&result.Completed==result.Total)RecordSemanticProgressAndStatus(()=>{semanticStatus=UiText.Get(UiStrings.PDFPagesAvailableOCR,doc.Title);});
         return result.Complete;
     }
 }

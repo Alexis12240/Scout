@@ -29,11 +29,8 @@ la DLL exista antes. Con `-p:ScoutNativeEnabled=false` esa DLL debe existir de
 una compilación anterior o `Scout.Native.Checks` (y `tools/Scout.Maintenance`)
 fallan al copiarla.
 
-Resultado de referencia (SDK 10.0.402, compilación completa `--no-incremental`):
-0 errores y 5 avisos, todos en suites de prueba y previos a estos archivos:
-3 × CS0649 en `PreferencesWindow.cs` compilado dentro de `Scout.Preferences.Checks`
-y 2 × CS8602 en `IntegrationChecks.cs` de `Scout.PdfProcessor.Checks` y
-`Scout.Timeline.Checks`. Los proyectos de producto compilan con 0 avisos.
+Resultado de referencia (compilación completa actual `Scout.slnx -c Release --no-restore`):
+`0` errores y `86` avisos en compilación completa (`74 × NU1900` por auditoría NuGet sin acceso a `api.nuget.org` en entornos offline, `6 × CS4014` en llamadas `async` sin await explícito en `Scout.App`, `5 × CS0649` en `PreferencesWindow.cs`/`HtmlPreview.cs` al compilarse aislados en `Scout.Preferences.Checks`/`Scout.Html.Checks`, y `1 × CS8602` en `Scout.Timeline.Checks`). En builds incrementales sin cambios C# solo aparecen los `74 × NU1900`.
 
 ### Ajustes comunes
 

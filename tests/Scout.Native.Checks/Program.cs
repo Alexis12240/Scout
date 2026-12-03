@@ -41,6 +41,7 @@ Native.Output output=default;
 Check(Native.Read(IntPtr.Zero,out output,48)==1&&output==default,"ABI rejects null handle and clears output");
 Check(Native.Read(new IntPtr(-1),out output,48)==1,"ABI rejects invalid handle");
 Check(Native.Read(IntPtr.Zero,out output,1)==1,"ABI rejects wrong output size");
+await LlamaRuntimeChecks.RunAsync(Check,root);
 Console.WriteLine($"{count} checks passed; backend={FileIdentityBackend.Name}; Rust reads={FileIdentityBackend.RustReads}; fixture={root}");
 static class Native
 {

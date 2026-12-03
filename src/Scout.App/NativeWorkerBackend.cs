@@ -28,7 +28,7 @@ internal sealed record NativeWorkerResponse(int Version, float[][]? Vectors = nu
 /// computation drains at its native boundary before another request uses the context.</summary>
 internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
 {
-    internal const int MaxBatchSize = 32;
+    internal const int MaxBatchSize = 64;
     internal const int MaximumTextCharacters = 16000;
     const long DeviceInventoryMemoryBudgetBytes = 512L * 1024 * 1024;
     const int DeviceInventoryCpuPercent = 20;
@@ -44,19 +44,23 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     readonly LlamaBackendOptions options;
     // Starts the worker process; a seam for checks that need a worker which never answers.
     readonly Func<ProcessStartInfo, Process?> start;
+    readonly Func<int>? cpuPercentProvider;
     readonly SemaphoreSlim gate = new(1);
     readonly CancellationTokenSource lifetime = new();
     Process? process; ProcessResourceJob? job; Task? diagnostics;
     TimeSpan startup; bool disposed;
     internal int LastBatchSize { get; private set; }
+    internal int LastSyncedCpuPercent { get; private set; }
+    internal int? CurrentJobCpuPercent => job?.CurrentCpuPercent;
     public EmbeddingProfile Profile { get; }
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
     public long CommitBudgetBytes => LlamaEmbeddingBackend.NativeMemoryBudget(HasProjector && options.Device != "none");
     public bool HasProjector => options.Projector is not null;
-    internal NativeWorkerBackend(LlamaBackendOptions options, Func<ProcessStartInfo, Process?>? start = null)
+    internal NativeWorkerBackend(LlamaBackendOptions options, Func<ProcessStartInfo, Process?>? start = null, Func<int>? cpuPercentProvider = null)
     {
         this.options = options;
         this.start = start ?? Process.Start;
+        this.cpuPercentProvider = cpuPercentProvider;
         // A new, versioned runtime contract preserves legacy databases without mixing spaces.
         var legacy = new LlamaEmbeddingBackend(options); Profile = legacy.Profile with { Id = legacy.Profile.Id + IpcProfileSuffix, InputPolicy = legacy.Profile.InputPolicy + IpcProfileSuffix };
         legacy.DisposeAsync().GetAwaiter().GetResult();
@@ -105,7 +109,9 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         process = start(info) ?? throw new IOException("No se pudo iniciar el worker nativo.");
         try
         {
-            job = new ProcessResourceJob(CommitBudgetBytes, options.Threads <= EconomyThreadThreshold ? EconomyWorkerCpuPercent : NormalWorkerCpuPercent); job.Assign(process);
+            int initialCpu = ResolveTargetCpuPercent();
+            job = new ProcessResourceJob(CommitBudgetBytes, initialCpu); job.Assign(process);
+            LastSyncedCpuPercent = initialCpu;
             diagnostics = Drain(process.StandardError);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token); deadline.CancelAfter(options.StartupTimeout);
             await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options), deadline.Token).ConfigureAwait(false);
@@ -132,6 +138,26 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         string profile = (suffix < 0 ? Profile.Id : Profile.Id[..suffix]) + "|media-v1|mmproj:" + options.Projector!.Sha256.ToLowerInvariant() + "|image-tokens=70-280|marker-only|first256-l2";
         return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteMediaRequestAsync(stream, bytes, ct), profile, 1, token);
     }
+    int ResolveTargetCpuPercent()
+    {
+        int defaultPercent = options.Threads <= EconomyThreadThreshold ? EconomyWorkerCpuPercent : NormalWorkerCpuPercent;
+        int target = cpuPercentProvider?.Invoke() ?? defaultPercent;
+        if (options.Threads <= EconomyThreadThreshold)
+        {
+            target = Math.Min(target, EconomyWorkerCpuPercent);
+        }
+        return Math.Clamp(target, 1, 100);
+    }
+    void SyncJobCpuPercent()
+    {
+        if (job is null) return;
+        int target = ResolveTargetCpuPercent();
+        if (target != job.CurrentCpuPercent)
+        {
+            job.SetCpuPercent(target);
+        }
+        LastSyncedCpuPercent = target;
+    }
     async Task<EmbeddingBatch> RequestBinary(Func<Stream, CancellationToken, Task> writeRequest, string profile, int count, CancellationToken token)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
@@ -139,6 +165,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         try
         {
             await Ensure(token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+            SyncJobCpuPercent();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token); deadline.CancelAfter(options.RequestTimeout);
             var watch = Stopwatch.StartNew();
             // Once written, caller cancellation cannot abandon a frame and corrupt the next reply.

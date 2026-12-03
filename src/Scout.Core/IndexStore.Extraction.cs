@@ -300,6 +300,10 @@ public sealed partial class IndexStore
                 return new(ExtractionCommitState.RevisionChanged);
             }
             c.Parameters.AddWithValue("$v", content.BodyVersion);
+            if (IsTransientWorkerFailure(content))
+            {
+                return new(ExtractionCommitState.RepairFailed, content.Reason);
+            }
             if (revision.Repair && string.IsNullOrWhiteSpace(content.Text))
             {
                 if (!IsValidEmptyRepair(content))
@@ -339,6 +343,15 @@ public sealed partial class IndexStore
             writer.Release();
         }
     }
+
+    static bool IsTransientWorkerFailure(ContentExtraction content) =>
+        string.IsNullOrWhiteSpace(content.Text)
+        && content.Coverage == ExtractionCoverage.Skipped
+        && content.Reason is "ocr_worker_unavailable_or_invalid"
+            or "ocr_worker_failed"
+            or "ocr_worker_invalid_response"
+            or "ocr_worker_protocol_size"
+            or "media_timeout";
 
     static bool IsValidEmptyRepair(ContentExtraction content) => content.Coverage switch
     {

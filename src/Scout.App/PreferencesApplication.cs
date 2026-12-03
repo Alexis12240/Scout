@@ -89,6 +89,8 @@ public partial class MainWindow
 
         var primary=semanticStore;
         semanticStore=null;semanticStorePath=null;semanticStoreKey=null;semanticVerifiedProfile=null;
+        textPlanLiveCache.Invalidate();
+        mediaPlanLiveCache.Invalidate();
         var legacies=legacySearchStores.Values.ToArray();
         legacySearchStores.Clear();
         recentQueryVectors.Clear();

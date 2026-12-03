@@ -1424,6 +1424,9 @@ internal static class SearchPerformanceChecks
             "NameIndexCache matches SQLite FTS5 oracle bit-for-bit across regular, accented, underscore, and path-only queries");
 
         // Verify invalidation on real file add / update / delete + ClearMemoryCaches().
+        long buildsBeforeDelta = store.NameIndexFullRebuildCount;
+        long patchesBeforeDelta = store.NameIndexIncrementalPatchCount;
+
         string liveFile = Path.Combine(root, "live_probe_zeta.txt");
         File.WriteAllText(liveFile, "probe");
         store.UpdatePathsAsync([liveFile], [root]).GetAwaiter().GetResult();
@@ -1433,13 +1436,19 @@ internal static class SearchPerformanceChecks
         store.UpdatePathsAsync([liveFile], [root]).GetAwaiter().GetResult();
         var afterDelete = store.SearchNames("live_probe_zeta");
 
+        bool incrementalUsed =
+            store.NameIndexFullRebuildCount == buildsBeforeDelta
+            && store.NameIndexIncrementalPatchCount >= patchesBeforeDelta + 2;
+
         store.ClearMemoryCaches();
         var afterClear = store.SearchNames("nebula_protocol", limit: 25);
 
         check(
             afterAdd.Count == 1 && afterAdd[0].Path == liveFile
             && afterDelete.Count == 0
+            && incrementalUsed
+            && store.NameIndexFullRebuildCount == buildsBeforeDelta + 1
             && afterClear.SequenceEqual(r3),
-            "NameIndexCache invalidates on file update/delete and rebuilds cleanly after ClearMemoryCaches()");
+            "NameIndexCache incrementally patches file add/delete without full rebuild and rebuilds cleanly after ClearMemoryCaches()");
     }
 }

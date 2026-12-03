@@ -40,6 +40,11 @@ public sealed class ResourceGovernor
     public static readonly TimeSpan EconomyIdleWorkerRetirement = TimeSpan.FromSeconds(90);
     public static readonly TimeSpan DefaultIdleWorkerRetirement = TimeSpan.FromMinutes(5);
     public const uint ActiveInputWindowMilliseconds = 2000;
+    public const int EconomyWorkerCpuPercent = 20;
+    public const int PressureWorkerCpuPercent = 35;
+    public const int NormalWorkerCpuPercent = 50;
+    public const int BalancedIdleBoostCpuPercent = 85;
+    public const int MaximumIdleBoostCpuPercent = 90;
 
     public static ResourceGovernor Process { get; } = new();
     readonly object gate = new();
@@ -95,6 +100,7 @@ public sealed class ResourceGovernor
     bool computePressure;
     bool lastObservedBattery;
     string performanceMode = SemanticModes.Balanced;
+    int workerCpuPercent = NormalWorkerCpuPercent;
     public double? CpuLoad { get; private set; }
     public string PerformanceMode { get { lock (gate) return performanceMode; } }
     public TimeSpan IdleWorkerRetirement { get { lock (gate) return IdleWorkerRetirementFor(performanceMode); } }
@@ -111,8 +117,72 @@ public sealed class ResourceGovernor
             {
                 performanceMode = normalized;
                 lastSample = 0;
+                if (normalized == SemanticModes.Economy)
+                {
+                    workerCpuPercent = EconomyWorkerCpuPercent;
+                }
+                else if (workerCpuPercent < NormalWorkerCpuPercent && !computePressure)
+                {
+                    workerCpuPercent = NormalWorkerCpuPercent;
+                }
             }
         }
+    }
+
+    public int RecommendedWorkerCpuPercent
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (policyProvider is not null)
+                {
+                    var provided = policyProvider();
+                    bool pressure = computePressure || provided.DelayMilliseconds >= StressedDelayMilliseconds;
+                    bool active = provided.DelayMilliseconds == YieldingDelayMilliseconds
+                        || (lastInput != 0 && Stopwatch.GetElapsedTime(lastInput, Stopwatch.GetTimestamp()).TotalMilliseconds < ActiveInputWindowMilliseconds);
+                    return DecideWorkerCpuPercent(
+                        pressure,
+                        active,
+                        lastObservedBattery,
+                        active ? TimeSpan.Zero : SustainedIdleRampDuration,
+                        performanceMode);
+                }
+                Sample();
+                return workerCpuPercent;
+            }
+        }
+    }
+
+    public static int DecideWorkerCpuPercent(
+        bool pressure,
+        bool active,
+        bool battery,
+        TimeSpan idleDuration,
+        string performanceMode)
+    {
+        string mode = SemanticModes.Normalize(performanceMode);
+        if (mode == SemanticModes.Economy)
+        {
+            return EconomyWorkerCpuPercent;
+        }
+        if (pressure)
+        {
+            return PressureWorkerCpuPercent;
+        }
+        if (battery || active)
+        {
+            return NormalWorkerCpuPercent;
+        }
+        if (mode == SemanticModes.Maximum)
+        {
+            return idleDuration >= MaximumIdleRampDuration
+                ? MaximumIdleBoostCpuPercent
+                : NormalWorkerCpuPercent;
+        }
+        return idleDuration >= SustainedIdleRampDuration
+            ? BalancedIdleBoostCpuPercent
+            : NormalWorkerCpuPercent;
     }
 
     public void ObserveComputePressure(bool pressure)
@@ -295,6 +365,16 @@ public sealed class ResourceGovernor
             {
                 policy = ActiveYieldingPolicy;
             }
+            int activeCap = DecideWorkerCpuPercent(
+                computePressure,
+                active: true,
+                lastObservedBattery,
+                TimeSpan.Zero,
+                performanceMode);
+            if (workerCpuPercent > activeCap)
+            {
+                workerCpuPercent = activeCap;
+            }
             // Drop any pre-input idle burst credit so I/O pacing yields immediately.
             if (readAt < now)
             {
@@ -363,6 +443,7 @@ public sealed class ResourceGovernor
         bool active = observedIdleMs < ActiveInputWindowMilliseconds;
         TimeSpan idleDuration = TimeSpan.FromMilliseconds(Math.Max(0.0, observedIdleMs));
         (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed(), idleDuration, CpuLoad, performanceMode);
+        workerCpuPercent = DecideWorkerCpuPercent(pressure, active, battery, idleDuration, performanceMode);
     }
 
     public async Task WaitAsync(CancellationToken token)

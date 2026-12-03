@@ -25,6 +25,7 @@ public partial class MainWindow
     }
     void ConfigureMediaExtraction()
     {
+        EnsurePdfiumRuntimeProvisioning();
         // A frozen options snapshot prevents settings changes mid-extraction.
         var options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(settings.Media)) ?? new();
         lexicalMediaDiagnostic="";
@@ -47,8 +48,13 @@ public partial class MainWindow
         }
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
         {options.TimelineManagedAsr=false;lexicalMediaDiagnostic=StatusText.Of(UiStrings.MediaAsrEnginesUnavailable,error.Message);}
+        var previousReader = mediaContentReader;
         mediaContentReader = new MediaOcrWorker(options);
         ContentReader.ConfigureMedia(mediaContentReader.ReadDetailed,mediaContentReader.Version);
+        if (previousReader is not null)
+        {
+            _ = Task.Run(async () => { try { await previousReader.DisposeAsync().ConfigureAwait(false); } catch { } });
+        }
         if(activeDevice is null
             && lexicalVulkanDevices is null
             && !lexicalVulkanProbeScheduled
@@ -71,6 +77,13 @@ public partial class MainWindow
     {
         var devices=await Task.Run(()=>ProbeSpeechVulkanDevicesAsync(engine,AppContext.BaseDirectory,CancellationToken.None)).ConfigureAwait(false);
         if(exiting)return;
+        if(devices.Any(d=>d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)))
+        {
+            _ = Dispatcher.BeginInvoke(new Action(()=>
+            {
+                if(!exiting)EnsureAutomaticCudaProvisioning();
+            }));
+        }
         _ = Dispatcher.BeginInvoke(new Action(()=>
         {
             if(exiting)return;

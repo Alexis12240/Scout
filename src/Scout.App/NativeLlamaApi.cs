@@ -183,7 +183,7 @@ internal sealed class NativeLlamaApi : IDisposable
         }
         IntPtr vocab = llama_model_get_vocab(model);
         var buffer = new int[maxBatchTokens];
-        var tokenized = new int[texts.Count][];
+        var tokenized = new (int Index, int[] Tokens)[texts.Count];
         for (int i = 0; i < texts.Count; i++)
         {
             string text = texts[i] ?? throw new ArgumentException("Texto nulo en el lote.", nameof(texts));
@@ -195,19 +195,28 @@ internal sealed class NativeLlamaApi : IDisposable
             }
             var tokens = new int[count];
             Array.Copy(buffer, tokens, count);
-            tokenized[i] = tokens;
+            tokenized[i] = (i, tokens);
         }
+        // Length-bucketed packing: group sequences of similar token count into the same
+        // GPU sub-batch to minimize attention padding and pack more short chunks per call.
+        Array.Sort(tokenized, static (a, b) => a.Tokens.Length.CompareTo(b.Tokens.Length));
         int maxSequences = Math.Max(1, options.MaxSequences);
         var output = new float[texts.Count][];
+        var sortedTokens = new int[tokenized.Length][];
+        var sortedOutput = new float[tokenized.Length][];
+        for (int i = 0; i < tokenized.Length; i++)
+        {
+            sortedTokens[i] = tokenized[i].Tokens;
+        }
         maxSubBatchSize = 0;
         int offset = 0;
-        while (offset < tokenized.Length)
+        while (offset < sortedTokens.Length)
         {
             int subCount = 0;
             int subTokens = 0;
-            while (offset + subCount < tokenized.Length && subCount < maxSequences)
+            while (offset + subCount < sortedTokens.Length && subCount < maxSequences)
             {
-                int nextTokens = tokenized[offset + subCount].Length;
+                int nextTokens = sortedTokens[offset + subCount].Length;
                 if (subCount > 0 && subTokens + nextTokens > tokenBudget)
                 {
                     break;
@@ -216,8 +225,12 @@ internal sealed class NativeLlamaApi : IDisposable
                 subCount++;
             }
             maxSubBatchSize = Math.Max(maxSubBatchSize, subCount);
-            ProcessSubBatch(tokenized, offset, subCount, output);
+            ProcessSubBatch(sortedTokens, offset, subCount, sortedOutput);
             offset += subCount;
+        }
+        for (int i = 0; i < tokenized.Length; i++)
+        {
+            output[tokenized[i].Index] = sortedOutput[i];
         }
         return output;
     }

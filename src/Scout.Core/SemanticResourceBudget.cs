@@ -13,6 +13,8 @@ public sealed class SemanticResourceBudget
     // worker), so a free machine sends 16 chunks per request; the byte budget still
     // splits large inputs without truncation.
     public const int MaxBatchInputs = 16;
+    public const int MaxCoalescedBatchInputs = 64;
+    public const long MaxCoalescedBatchBytes = 256 * 1024;
     public const int MaxCheckpointWriters = 1;
     const int VectorDimension = SemanticModelContract.Dimension;
 

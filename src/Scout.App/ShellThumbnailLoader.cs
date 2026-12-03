@@ -17,51 +17,60 @@ namespace Scout;
 internal static class ShellThumbnailLoader
 {
     internal const int DefaultThumbnailSize = 256;
+    static readonly TimeSpan DefaultLoadTimeout = TimeSpan.FromMilliseconds(2500);
+    static readonly SemaphoreSlim Workers = new(2, 2);
     static readonly Guid IidShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
 
     internal static bool IsSupported(string? pathOrExtension) =>
         ShellPreviewHost.IsSupportedExtension(pathOrExtension);
 
-    internal static Task<BitmapSource?> LoadAsync(
+    internal static async Task<BitmapSource?> LoadAsync(
         string path,
         int pixelSize = DefaultThumbnailSize,
         CancellationToken token = default)
     {
-        if (token.IsCancellationRequested)
-            return Task.FromCanceled<BitmapSource?>(token);
+        token.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(path)
             || !IsSupported(path)
             || !File.Exists(path))
         {
-            return Task.FromResult<BitmapSource?>(null);
+            return null;
         }
 
         int boundedSize = Math.Clamp(pixelSize, 32, 512);
-        var tcs = new TaskCompletionSource<BitmapSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationTokenRegistration cancelRegistration = default;
-        if (token.CanBeCanceled)
+        using var timeoutCts = new CancellationTokenSource(DefaultLoadTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, timeoutCts.Token);
+        var linkedToken = linkedCts.Token;
+
+        try
         {
-            cancelRegistration = token.Register(() => tcs.TrySetCanceled(token));
+            await Workers.WaitAsync(linkedToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
 
+        var tcs = new TaskCompletionSource<BitmapSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = new Thread(() =>
         {
             try
             {
-                if (token.IsCancellationRequested)
+                if (linkedToken.IsCancellationRequested)
                 {
-                    tcs.TrySetCanceled(token);
+                    tcs.TrySetResult(null);
                     return;
                 }
-                BitmapSource? bitmap = LoadOnStaThread(path, boundedSize, token);
-                if (token.IsCancellationRequested)
-                    tcs.TrySetCanceled(token);
-                else
-                    tcs.TrySetResult(bitmap);
+                BitmapSource? bitmap = LoadOnStaThread(path, boundedSize, linkedToken);
+                tcs.TrySetResult(bitmap);
             }
             catch (OperationCanceledException)
             {
-                tcs.TrySetCanceled(token);
+                tcs.TrySetResult(null);
             }
             catch
             {
@@ -69,7 +78,7 @@ internal static class ShellThumbnailLoader
             }
             finally
             {
-                cancelRegistration.Dispose();
+                Workers.Release();
             }
         })
         {
@@ -79,7 +88,18 @@ internal static class ShellThumbnailLoader
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
 
-        return tcs.Task;
+        try
+        {
+            return await tcs.Task.WaitAsync(linkedToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     internal static BitmapSource? LoadOnStaThread(string path, int boundedSize, CancellationToken token)

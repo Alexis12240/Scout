@@ -103,6 +103,23 @@ public static class ModelCatalog
     }
 }
 
+/// <summary>Optional SHA-256 manifest contract for native runtime extensions such as CUDA or PDFium.</summary>
+public sealed record RuntimeManifestContract(
+    int SchemaVersion,
+    string? ServerFile,
+    string? ServerSha256,
+    IReadOnlyDictionary<string, string> Files);
+
+/// <summary>Well-known optional runtime package folder and manifest names.</summary>
+public static class RuntimePackageNames
+{
+    public const string CudaDirectory = "llama-b11671-cuda";
+    public const string CudaManifestFile = "cuda-manifest.json";
+    public const string CudaBackendDll = "ggml-cuda.dll";
+    public const string PdfiumDll = "pdfium.dll";
+    public const string PdfiumManifestFile = "pdfium-manifest.json";
+}
+
 /// <summary>Bounded pure-managed GGUF v2/v3 header reader. Validates magic, version, and
 /// embedding dimensions before Scout passes a user-selected GGUF to the native worker.</summary>
 public static class GgufInspector

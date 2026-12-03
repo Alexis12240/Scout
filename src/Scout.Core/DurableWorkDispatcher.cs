@@ -1,6 +1,7 @@
 namespace Scout.Core;
 
 public enum WorkDispatchRoute { Text = 0, Media = 1, Extraction = 2, Catalog = 3, Maintenance = 4, Metadata = 5 }
+public enum DispatchLanePolicy { BalancedFairness = 0, TextFirst = 1 }
 public sealed record WorkDispatch(ScheduledWork Work, WorkDispatchRoute Route);
 
 /// <summary>
@@ -97,30 +98,54 @@ public sealed class DurableWorkDispatcher
 
     /// <summary>Advisory selection. Concurrent dispatchers may observe the same unit;
     /// only the subsequent fenced claim grants permission to execute it.</summary>
-    public WorkDispatch? Next(WorkBudget budget, CancellationToken token = default)=>NextCore(budget,token,false);
-    public WorkDispatch? NextForDispatch(WorkBudget budget,CancellationToken token=default)=>NextCore(budget,token,true);
-    WorkDispatch? NextCore(WorkBudget budget,CancellationToken token,bool ordering)
+    public WorkDispatch? Next(WorkBudget budget, CancellationToken token = default)=>NextCore(budget,token,false,DispatchLanePolicy.BalancedFairness);
+    public WorkDispatch? NextForDispatch(WorkBudget budget,CancellationToken token=default)=>NextCore(budget,token,true,DispatchLanePolicy.BalancedFairness);
+    public WorkDispatch? NextForDispatch(WorkBudget budget,DispatchLanePolicy lanePolicy,CancellationToken token=default)=>NextCore(budget,token,true,lanePolicy);
+    WorkDispatch? NextCore(WorkBudget budget,CancellationToken token,bool ordering,DispatchLanePolicy lanePolicy)
     {
         lock (gate)
         {
             string available = AvailableJson();
             if (available == "[]") return null;
-            if (!ordering) return Exact(budget, token, false, available);
+            if (!ordering) return Exact(budget, token, false, available, lanePolicy);
             DurableWorkGraph.Validate(budget);
             token.ThrowIfCancellationRequested();
             var current = CurrentWindow(available, token);
             long now = graph.NowMilliseconds;
-            if (!TryBest(current, _ => true, budget, now, out var work)) return Exact(budget, token, true, available);
+            if (lanePolicy == DispatchLanePolicy.TextFirst)
+            {
+                if (!TryBest(current, key => key.Route == WorkDispatchRoute.Text, budget, now, out var textWork))
+                    return Exact(budget, token, true, available, lanePolicy);
+                if (!TryBest(current, key => key.Route != WorkDispatchRoute.Text, budget, now, out var otherWork))
+                    return Exact(budget, token, true, available, lanePolicy);
+                if (textWork is not null)
+                {
+                    // Tier-0 recent media (< 24h) or strictly higher priority preempts bulk text;
+                    // otherwise drain the text lane first without stalling every 2 docs on PDF/OCR.
+                    if (otherWork is not null && (otherWork.Priority > textWork.Priority || IsRecentTier0(otherWork, now)))
+                        return new(otherWork, routes[otherWork.Source]);
+                    return new(textWork, routes[textWork.Source]);
+                }
+                return otherWork is null ? null : new(otherWork, routes[otherWork.Source]);
+            }
+            if (!TryBest(current, _ => true, budget, now, out var work)) return Exact(budget, token, true, available, lanePolicy);
             if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
             {
                 // Same rule as the exact path: see Exact.
                 int priority = work.Priority;
                 if (!TryBest(current, key => key.Route != lane.Route && key.Priority >= priority, budget, now, out var alternative))
-                    return Exact(budget, token, true, available);
+                    return Exact(budget, token, true, available, lanePolicy);
                 work = alternative ?? work;
             }
             return work is null ? null : new(work, routes[work.Source]);
         }
+    }
+
+    static bool IsRecentTier0(ScheduledWork work, long nowUnixMilliseconds)
+    {
+        if (work.Binding?.Document is not { Stamp: > 0 } doc) return false;
+        long utcNowTicks = DateTimeOffset.FromUnixTimeMilliseconds(nowUnixMilliseconds).UtcTicks;
+        return utcNowTicks - doc.Stamp <= TimeSpan.TicksPerDay && doc.Stamp <= utcNowTicks + TimeSpan.TicksPerHour;
     }
 
     bool AvailableSource(string source, bool hasBinding) => hasBinding && routes.ContainsKey(source) && !deferred.Contains(source);
@@ -128,13 +153,24 @@ public sealed class DurableWorkDispatcher
     /// <summary>One ordered query per selection, without the window. Used for the
     /// non-ordering snapshot and when the window cannot answer exactly (all of a
     /// group's cached units exceed the current budget).</summary>
-    WorkDispatch? Exact(WorkBudget budget, CancellationToken token, bool ordering, string available)
+    WorkDispatch? Exact(WorkBudget budget, CancellationToken token, bool ordering, string available, DispatchLanePolicy lanePolicy)
     {
         IReadOnlyList<ScheduledWork> Read(Func<string, int, bool, bool> prefilter) => ordering
             ? graph.DispatchCandidates(budget, prefilter, null, 1, token, available)
             : graph.ReadyWork(budget, prefilter, null, 1, token, available);
+        if (lanePolicy == DispatchLanePolicy.TextFirst)
+        {
+            var textWork = Read((source, _, hasBinding) => AvailableSource(source, hasBinding) && routes[source] == WorkDispatchRoute.Text).FirstOrDefault();
+            if (textWork is not null)
+            {
+                var otherWork = Read((source, _, hasBinding) => AvailableSource(source, hasBinding) && routes[source] != WorkDispatchRoute.Text).FirstOrDefault();
+                if (otherWork is not null && (otherWork.Priority > textWork.Priority || IsRecentTier0(otherWork, graph.NowMilliseconds)))
+                    return new(otherWork, routes[otherWork.Source]);
+                return new(textWork, routes[textWork.Source]);
+            }
+        }
         var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
-        if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
+        if (lanePolicy == DispatchLanePolicy.BalancedFairness && work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
         {
             // At most two attempted units from one route when another route has
             // work of at least the same explicit priority. This deliberately

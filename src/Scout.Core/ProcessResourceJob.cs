@@ -9,6 +9,8 @@ namespace Scout.Core;
 public sealed class ProcessResourceJob : IDisposable
 {
     readonly SafeFileHandle job;
+    readonly object gate=new();
+    int currentCpuPercent;
     public ProcessResourceJob(long committedBytes,int cpuPercent)
     {
         if(committedBytes<64L*1024*1024||cpuPercent is <1 or >100)throw new ArgumentOutOfRangeException(nameof(committedBytes));
@@ -18,10 +20,20 @@ public sealed class ProcessResourceJob : IDisposable
             var limits=new JobLimits();limits.Basic.LimitFlags=0x2000|0x100|0x200;
             limits.ProcessMemoryLimit=(UIntPtr)(ulong)committedBytes;limits.JobMemoryLimit=(UIntPtr)(ulong)committedBytes;
             if(!SetMemory(job,9,ref limits,(uint)Marshal.SizeOf<JobLimits>()))throw new Win32Exception(Marshal.GetLastWin32Error());
-            var cpu=new CpuLimits{Flags=1|4,Rate=(uint)(cpuPercent*100)};
-            if(!SetCpu(job,15,ref cpu,(uint)Marshal.SizeOf<CpuLimits>()))throw new Win32Exception(Marshal.GetLastWin32Error());
+            SetCpuPercent(cpuPercent);
         }
         catch{job.Dispose();throw;}
+    }
+    public int CurrentCpuPercent{get{lock(gate)return currentCpuPercent;}}
+    public void SetCpuPercent(int cpuPercent)
+    {
+        if(cpuPercent is <1 or >100)throw new ArgumentOutOfRangeException(nameof(cpuPercent));
+        lock(gate)
+        {
+            var cpu=new CpuLimits{Flags=1|4,Rate=(uint)(cpuPercent*100)};
+            if(!SetCpu(job,15,ref cpu,(uint)Marshal.SizeOf<CpuLimits>()))throw new Win32Exception(Marshal.GetLastWin32Error());
+            currentCpuPercent=cpuPercent;
+        }
     }
     public uint CpuRate
     {get{if(!QueryCpu(job,15,out var cpu,(uint)Marshal.SizeOf<CpuLimits>(),IntPtr.Zero))throw new Win32Exception(Marshal.GetLastWin32Error());return cpu.Rate;}}

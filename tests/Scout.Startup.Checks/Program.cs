@@ -227,6 +227,19 @@ internal static partial class Program
         Set(window,"modelSessions",owner);
     }
     static void Set(object target,string name,object value)=>target.GetType().GetField(name,Fields)!.SetValue(target,value);
-    static object? Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,Fields)!.Invoke(target,args);
+    static object? Call(object target,string name,params object?[] args)
+    {
+        var method=target.GetType().GetMethod(name,Fields)!;
+        var parameters=method.GetParameters();
+        if(args.Length<parameters.Length)
+        {
+            var padded=new object?[parameters.Length];
+            Array.Copy(args,padded,args.Length);
+            for(int i=args.Length;i<parameters.Length;i++)
+                padded[i]=parameters[i].HasDefaultValue?parameters[i].DefaultValue:Type.Missing;
+            args=padded;
+        }
+        return method.Invoke(target,args);
+    }
     static List<Hit> Hits(object target)=>((IEnumerable)((Scout.ResultPublisher<Scout.ResultItem>)Get(target,"results")!).Visible).Cast<object>().Select(x=>(Hit)x.GetType().GetProperty("Hit")!.GetValue(x)!).ToList();
 }

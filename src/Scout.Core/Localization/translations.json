@@ -11155,6 +11155,83 @@
       "scope": "Scout.App",
       "es-MX": "Alcance: Documentos ({0:N0}/{1:N0})",
       "en-US": "Scope: Documents ({0:N0}/{1:N0})"
+    },
+    {
+      "key": "Models.CudaTitle",
+      "field": "ModelsCudaTitle",
+      "scope": "Scout.App",
+      "es-MX": "Aceleración NVIDIA CUDA",
+      "en-US": "NVIDIA CUDA Acceleration"
+    },
+    {
+      "key": "Models.CudaDetail",
+      "field": "ModelsCudaDetail",
+      "scope": "Scout.App",
+      "es-MX": "Si tu equipo tiene tarjeta gráfica NVIDIA, Scout descarga y activa automáticamente el motor CUDA verificado (~627 MB) en segundo plano sin interrumpir las búsquedas.",
+      "en-US": "If your PC has an NVIDIA graphics card, Scout automatically downloads and enables the verified CUDA runtime (~627 MB) in the background without interrupting search."
+    },
+    {
+      "key": "Models.CudaAutoToggle",
+      "field": "ModelsCudaAutoToggle",
+      "scope": "Scout.App",
+      "es-MX": "Instalar automáticamente soporte CUDA al detectar GPU NVIDIA",
+      "en-US": "Automatically install CUDA support when an NVIDIA GPU is detected"
+    },
+    {
+      "key": "Models.CudaDownloading",
+      "field": "ModelsCudaDownloading",
+      "scope": "Scout.App",
+      "es-MX": "Descargando soporte NVIDIA CUDA: {0} de {1}",
+      "en-US": "Downloading NVIDIA CUDA support: {0} of {1}"
+    },
+    {
+      "key": "Models.CudaInstalling",
+      "field": "ModelsCudaInstalling",
+      "scope": "Scout.App",
+      "es-MX": "Verificando e instalando soporte NVIDIA CUDA…",
+      "en-US": "Verifying and installing NVIDIA CUDA support…"
+    },
+    {
+      "key": "Models.CudaReady",
+      "field": "ModelsCudaReady",
+      "scope": "Scout.App",
+      "es-MX": "Soporte NVIDIA CUDA instalado y listo.",
+      "en-US": "NVIDIA CUDA support is installed and ready."
+    },
+    {
+      "key": "Models.CudaReadyActive",
+      "field": "ModelsCudaReadyActive",
+      "scope": "Scout.App",
+      "es-MX": "Activo con NVIDIA CUDA ({0}).",
+      "en-US": "Active on NVIDIA CUDA ({0})."
+    },
+    {
+      "key": "Models.CudaPending",
+      "field": "ModelsCudaPending",
+      "scope": "Scout.App",
+      "es-MX": "Se descargará en automático al detectar una GPU NVIDIA compatible (o cuando quieras desde aquí).",
+      "en-US": "Will download automatically when a compatible NVIDIA GPU is detected (or whenever you start it here)."
+    },
+    {
+      "key": "Models.CudaFailed",
+      "field": "ModelsCudaFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo preparar CUDA: {0}",
+      "en-US": "Could not prepare CUDA: {0}"
+    },
+    {
+      "key": "Models.CudaInstallNow",
+      "field": "ModelsCudaInstallNow",
+      "scope": "Scout.App",
+      "es-MX": "Instalar CUDA ahora",
+      "en-US": "Install CUDA now"
+    },
+    {
+      "key": "Models.CudaRetry",
+      "field": "ModelsCudaRetry",
+      "scope": "Scout.App",
+      "es-MX": "Reintentar instalación CUDA",
+      "en-US": "Retry CUDA install"
     }
   ]
 }

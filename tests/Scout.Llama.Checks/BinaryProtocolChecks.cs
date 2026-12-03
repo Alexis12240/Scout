@@ -30,8 +30,8 @@ internal static partial class Program
             Check(workerBackend.Profile.Id == cpuWorker.Profile.Id,
                 "MaxSequences y dispositivo no fragmentan la identidad del perfil nativo");
             await Expect<ArgumentException>(
-                () => workerBackend.EmbedAsync(Enumerable.Repeat("texto", 33).ToArray(), EmbeddingInputKind.Document, CancellationToken.None),
-                "NativeWorkerBackend rechaza lotes mayores a 32 textos");
+                () => workerBackend.EmbedAsync(Enumerable.Repeat("texto", 65).ToArray(), EmbeddingInputKind.Document, CancellationToken.None),
+                "NativeWorkerBackend rechaza lotes mayores a 64 textos");
         }
 
         // A native worker that never answers must surface as an exceeded deadline, never as

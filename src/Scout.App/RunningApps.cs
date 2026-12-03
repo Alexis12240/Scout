@@ -8,11 +8,58 @@ namespace Scout;
 
 internal static class RunningApps
 {
+    const uint ProcessQueryLimitedInformation = 0x1000;
+
     [DllImport("user32.dll")]
     static extern bool ShowWindowAsync(IntPtr window, int command);
 
     [DllImport("user32.dll")]
     static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, char[] exeName, ref uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool CloseHandle(IntPtr handle);
+
+    static string? TryReadExecutablePath(uint processId)
+    {
+        if (processId == 0)
+        {
+            return null;
+        }
+        IntPtr handle = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+        try
+        {
+            var buffer = System.Buffers.ArrayPool<char>.Shared.Rent(1024);
+            try
+            {
+                uint size = (uint)buffer.Length;
+                if (!QueryFullProcessImageNameW(handle, 0, buffer, ref size) || size == 0)
+                {
+                    return null;
+                }
+                return new string(buffer, 0, (int)size);
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<char>.Shared.Return(buffer);
+            }
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
 
     /// <summary>Captures a normalized executable-to-window map for active top-level applications.</summary>
     internal static Dictionary<string, WindowTarget> Snapshot()
@@ -20,18 +67,15 @@ internal static class RunningApps
         var result = new Dictionary<string, WindowTarget>(StringComparer.OrdinalIgnoreCase);
         foreach (var window in Native.AppWindows())
         {
-            try
+            string? rawPath = TryReadExecutablePath(window.ProcessId);
+            if (string.IsNullOrWhiteSpace(rawPath))
             {
-                using var process = Process.GetProcessById((int)window.ProcessId);
-                string? path = LauncherSelection.NormalizeExecutablePath(process.MainModule?.FileName);
-                if (!string.IsNullOrWhiteSpace(path))
-                {
-                    result.TryAdd(path, window);
-                }
+                continue;
             }
-            catch
+            string? path = LauncherSelection.NormalizeExecutablePath(rawPath);
+            if (!string.IsNullOrWhiteSpace(path))
             {
-                // Elevated, protected or already exited processes cannot be inspected; skip that window.
+                result.TryAdd(path, window);
             }
         }
         return result;

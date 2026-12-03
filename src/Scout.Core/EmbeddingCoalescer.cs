@@ -12,7 +12,7 @@ namespace Scout.Core;
 public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
 {
     public const int DefaultMaxBatchInputs = SemanticResourceBudget.MaxBatchInputs;
-    public const int MaxSupportedBatchInputs = SemanticBatchEncoder.MaximumBatchSize;
+    public const int MaxSupportedBatchInputs = SemanticResourceBudget.MaxCoalescedBatchInputs;
     public const int DefaultChannelCapacity = 64;
     public const long DefaultMaxBatchBytes = SemanticResourceBudget.DefaultBatchBytes;
     public static readonly TimeSpan DefaultFlushDelay = TimeSpan.FromSeconds(2);
@@ -55,6 +55,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
     }
 
     readonly Func<string[], CancellationToken, Task<float[][]>> encode;
+    readonly Func<int>? maxBatchInputsProvider;
     readonly int channelCapacity;
     readonly TimeSpan flushDelay;
     readonly object gate = new();
@@ -83,7 +84,8 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
         int maxBatchInputs = DefaultMaxBatchInputs,
         int channelCapacity = DefaultChannelCapacity,
         long maxBatchBytes = DefaultMaxBatchBytes,
-        TimeSpan? flushDelay = null)
+        TimeSpan? flushDelay = null,
+        Func<int>? maxBatchInputsProvider = null)
     {
         ArgumentNullException.ThrowIfNull(encode);
         if (maxBatchInputs is < 1 or > MaxSupportedBatchInputs)
@@ -101,6 +103,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
         }
 
         this.encode = encode;
+        this.maxBatchInputsProvider = maxBatchInputsProvider;
         MaxBatchInputs = maxBatchInputs;
         MaxBatchBytes = maxBatchBytes;
         this.channelCapacity = channelCapacity;
@@ -345,21 +348,42 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                     }
                     else
                     {
-                        int prefixNodes = 0;
-                        int prefixTexts = 0;
-                        long prefixBytes = 0;
-                        foreach (var item in queue)
+                        var headNode = queue.First!;
+                        var headItem = headNode.Value;
+                        int effectiveMaxInputs = maxBatchInputsProvider is null
+                            ? MaxBatchInputs
+                            : Math.Clamp(maxBatchInputsProvider(), 1, MaxBatchInputs);
+                        int selectedTexts = headItem.Texts.Length;
+                        long selectedBytes = headItem.TextBytes;
+                        var selectedNodes = new List<LinkedListNode<PendingRequest>> { headNode };
+
+                        if (queue.Count > 1)
                         {
-                            if (prefixNodes > 0 && (prefixTexts + item.Texts.Length > MaxBatchInputs || item.TextBytes > MaxBatchBytes - prefixBytes))
+                            // Length-bucketing anchored on the oldest queued item: pack requests
+                            // of similar average chunk length together without starving the queue head.
+                            long targetAvg = Math.Max(1L, headItem.TextBytes / Math.Max(1, headItem.Texts.Length));
+                            var candidates = new List<(LinkedListNode<PendingRequest> Node, long Distance)>(queue.Count - 1);
+                            for (var node = headNode.Next; node is not null; node = node.Next)
                             {
-                                break;
+                                var item = node.Value;
+                                long avg = Math.Max(1L, item.TextBytes / Math.Max(1, item.Texts.Length));
+                                candidates.Add((node, Math.Abs(avg - targetAvg)));
                             }
-                            prefixTexts += item.Texts.Length;
-                            prefixBytes += item.TextBytes;
-                            prefixNodes++;
+                            candidates.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+                            foreach (var (node, _) in candidates)
+                            {
+                                var item = node.Value;
+                                if (selectedTexts + item.Texts.Length > effectiveMaxInputs || item.TextBytes > MaxBatchBytes - selectedBytes)
+                                {
+                                    continue;
+                                }
+                                selectedTexts += item.Texts.Length;
+                                selectedBytes += item.TextBytes;
+                                selectedNodes.Add(node);
+                            }
                         }
 
-                        bool batchFull = prefixTexts >= MaxBatchInputs || prefixBytes >= MaxBatchBytes || prefixNodes < queue.Count;
+                        bool batchFull = selectedTexts >= effectiveMaxInputs || selectedBytes >= MaxBatchBytes || selectedNodes.Count < queue.Count;
                         int effectiveActiveProducers = Math.Max(0, activeProducers - pausedProducers);
                         bool allActiveWaiting = fillingCount == 0
                             && waitingProducers > 0
@@ -368,7 +392,7 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
                         bool flushDue = false;
                         if (!batchFull && !allActiveWaiting && !disposing && fillingCount == 0 && flushDelay != Timeout.InfiniteTimeSpan)
                         {
-                            var elapsed = Stopwatch.GetElapsedTime(queue.First!.Value.EnqueuedTimestamp);
+                            var elapsed = Stopwatch.GetElapsedTime(headItem.EnqueuedTimestamp);
                             if (elapsed >= flushDelay)
                             {
                                 flushDue = true;
@@ -381,16 +405,16 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
 
                         if (batchFull || allActiveWaiting || flushDue || disposing)
                         {
-                            batch = new List<PendingRequest>(prefixNodes);
-                            for (int i = 0; i < prefixNodes; i++)
+                            batch = new List<PendingRequest>(selectedNodes.Count);
+                            foreach (var node in selectedNodes)
                             {
-                                var head = queue.First!.Value;
-                                queue.RemoveFirst();
-                                head.QueueNode = null;
-                                head.State = RequestState.Dispatched;
-                                batch.Add(head);
+                                var item = node.Value;
+                                queue.Remove(node);
+                                item.QueueNode = null;
+                                item.State = RequestState.Dispatched;
+                                batch.Add(item);
                             }
-                            totalTexts = prefixTexts;
+                            totalTexts = selectedTexts;
                         }
                     }
                 }

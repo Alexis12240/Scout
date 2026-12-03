@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Scout.Core;
 
 // A single query's catalog view. This is never an ACL cache: every candidate
@@ -13,6 +15,23 @@ public sealed class SemanticEligibilitySnapshot
     {
         this.entries=entries.ToDictionary(e=>e.Document.Path,StringComparer.OrdinalIgnoreCase);
         Documents=this.entries.Values.Select(e=>e.Document).ToArray();this.policy=policy;this.excluded=excluded;
+    }
+    internal SemanticEligibilitySnapshot(Dictionary<string,Entry> entries,IndexedDocument[] documents,ContentAccessPolicy policy,Func<string,string,bool> excluded)
+    {
+        this.entries=entries;
+        Documents=documents;
+        this.policy=policy;
+        this.excluded=excluded;
+    }
+    public bool TryGetDocument(string path,[NotNullWhen(true)] out IndexedDocument? document)
+    {
+        if(entries.TryGetValue(path,out var entry))
+        {
+            document=entry.Document;
+            return true;
+        }
+        document=null;
+        return false;
     }
     // Call before a candidate is admitted to the bounded result set; the caller
     // revalidates final hits with IndexStore.IsCurrent to detect catalog writes
@@ -36,27 +55,108 @@ public sealed class SemanticEligibilitySnapshot
 
 public sealed partial class IndexStore
 {
+    sealed record CachedSemanticEligibilityCatalog(
+        string Identity,
+        long Revision,
+        long LocalMutation,
+        string[]? AccessRootsRef,
+        string[] Roots,
+        Dictionary<string,SemanticEligibilitySnapshot.Entry> Entries,
+        IndexedDocument[] Documents);
+
+    readonly object semanticEligibilityGate = new();
+    CachedSemanticEligibilityCatalog? cachedSemanticEligibility;
+
     public SemanticEligibilitySnapshot CreateSemanticEligibility(CancellationToken token=default)
     {
-        using var db=Open();using var c=db.CreateCommand();
-        c.CommandText="""
-            SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.body_chars,f.body_version,f.content_epoch,
-                   i.native_id,i.created,v.native_serial
-            FROM files f
-            LEFT JOIN catalog_location l ON l.path=f.path
-            LEFT JOIN catalog_instance i ON i.id=l.file_id
-            LEFT JOIN catalog_volume v ON v.id=i.volume_id
-            WHERE f.body_has_text=1 AND f.body_stamp=f.stamp
-            """;
-        using var cancel=token.Register(c.Cancel);var entries=new List<SemanticEligibilitySnapshot.Entry>();
-        using var r=c.ExecuteReader();
-        while(r.Read())
+        using var db=Open();
+        var (identity,revision)=NameIndexCache.ReadGeneration(db,DatabasePath,readOnly,token);
+        long localMutation=Interlocked.Read(ref catalogMetadataRevision);
+        var currentAccess=accessInputs;
+        bool trackable=NameIndexCache.IsRevisionTrackedHit(identity);
+
+        if(trackable)
+        {
+            var cached=Volatile.Read(ref cachedSemanticEligibility);
+            if(cached is not null
+                && cached.Revision==revision
+                && cached.LocalMutation==localMutation
+                && ReferenceEquals(cached.AccessRootsRef,currentAccess.Roots)
+                && string.Equals(cached.Identity,identity,StringComparison.Ordinal))
+            {
+                return new SemanticEligibilitySnapshot(
+                    cached.Entries,
+                    cached.Documents,
+                    new ContentAccessPolicy(cached.Roots,currentAccess.Exclusions),
+                    Excluded);
+            }
+        }
+
+        lock(semanticEligibilityGate)
         {
             token.ThrowIfCancellationRequested();
-            var document=new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7));
-            entries.Add(new(document,r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?0:r.GetInt64(9),r.IsDBNull(10)?null:r.GetString(10)));
+            (identity,revision)=NameIndexCache.ReadGeneration(db,DatabasePath,readOnly,token);
+            localMutation=Interlocked.Read(ref catalogMetadataRevision);
+            currentAccess=accessInputs;
+            trackable=NameIndexCache.IsRevisionTrackedHit(identity);
+
+            if(trackable)
+            {
+                var cached=cachedSemanticEligibility;
+                if(cached is not null
+                    && cached.Revision==revision
+                    && cached.LocalMutation==localMutation
+                    && ReferenceEquals(cached.AccessRootsRef,currentAccess.Roots)
+                    && string.Equals(cached.Identity,identity,StringComparison.Ordinal))
+                {
+                    return new SemanticEligibilitySnapshot(
+                        cached.Entries,
+                        cached.Documents,
+                        new ContentAccessPolicy(cached.Roots,currentAccess.Exclusions),
+                        Excluded);
+                }
+            }
+
+            using var c=db.CreateCommand();
+            c.CommandText="""
+                SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.body_chars,f.body_version,f.content_epoch,
+                       i.native_id,i.created,v.native_serial
+                FROM files f
+                LEFT JOIN catalog_location l ON l.path=f.path
+                LEFT JOIN catalog_instance i ON i.id=l.file_id
+                LEFT JOIN catalog_volume v ON v.id=i.volume_id
+                WHERE f.body_has_text=1 AND f.body_stamp=f.stamp
+                """;
+            using var cancel=token.Register(c.Cancel);
+            var entriesDict=new Dictionary<string,SemanticEligibilitySnapshot.Entry>(StringComparer.OrdinalIgnoreCase);
+            var docsList=new List<IndexedDocument>();
+            HashSet<string>? discoveredRoots=currentAccess.Roots is null?new HashSet<string>(StringComparer.OrdinalIgnoreCase):null;
+            using var r=c.ExecuteReader();
+            while(r.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                var document=new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7));
+                var entry=new SemanticEligibilitySnapshot.Entry(document,r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?0:r.GetInt64(9),r.IsDBNull(10)?null:r.GetString(10));
+                if(entriesDict.TryAdd(document.Path,entry))
+                {
+                    docsList.Add(document);
+                }
+                else
+                {
+                    // Match legacy ToDictionary behavior (duplicate paths are unique by schema, but keep parity if encountered).
+                    entriesDict[document.Path]=entry;
+                }
+                discoveredRoots?.Add(document.Root);
+            }
+            var docsArray=docsList.ToArray();
+            var roots=currentAccess.Roots??discoveredRoots!.ToArray();
+            if(trackable)
+            {
+                Volatile.Write(
+                    ref cachedSemanticEligibility,
+                    new CachedSemanticEligibilityCatalog(identity,revision,localMutation,currentAccess.Roots,roots,entriesDict,docsArray));
+            }
+            return new SemanticEligibilitySnapshot(entriesDict,docsArray,new ContentAccessPolicy(roots,currentAccess.Exclusions),Excluded);
         }
-        var roots=accessRoots??entries.Select(e=>e.Document.Root).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        return new(entries,new ContentAccessPolicy(roots,ExcludedFolders),Excluded);
     }
 }

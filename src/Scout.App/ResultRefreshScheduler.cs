@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Scout;
@@ -20,32 +21,32 @@ internal sealed class ResultRefreshScheduler
     long lastInput;
     bool pending,running;
 
-    internal int ForegroundSearches=>foregroundSearches;
+    internal int ForegroundSearches=>Volatile.Read(ref foregroundSearches);
     internal bool Pending=>pending;
     internal bool Running=>running;
 
     /// <summary>Records a keystroke or filter change at a <see cref="Stopwatch"/> timestamp.</summary>
     internal void NoteInput(long timestamp)
     {
-        lastInput=timestamp;
+        Volatile.Write(ref lastInput,timestamp);
     }
 
     /// <summary>Whether the user is searching now: a foreground search, a pending debounce or recent input.</summary>
     internal bool RecentlyActive(bool searchScheduled)
     {
-        return foregroundSearches>0||searchScheduled||lastInput>0&&Stopwatch.GetElapsedTime(lastInput)<RecentInput;
+        long input=Volatile.Read(ref lastInput);
+        return ForegroundSearches>0||searchScheduled||input>0&&Stopwatch.GetElapsedTime(input)<RecentInput;
     }
 
     internal void BeginForeground()
     {
-        foregroundSearches++;
+        Interlocked.Increment(ref foregroundSearches);
     }
 
     /// <summary>Ends a foreground search; true when it was the last one and a background refresh waited for it.</summary>
     internal bool EndForeground()
     {
-        foregroundSearches--;
-        return foregroundSearches==0&&pending;
+        return Interlocked.Decrement(ref foregroundSearches)==0&&pending;
     }
 
     /// <summary>

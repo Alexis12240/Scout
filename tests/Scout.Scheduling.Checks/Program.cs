@@ -95,6 +95,7 @@ await CrossDomainChecks.Run(Check);
 await CrossDomainContentionChecks.Run(Check);
 await DerivedAdmissionChecks.Run(Check);
 await EmbeddingCoalescerChecks.Run(Check);
+await StreamingAccelerationChecks.Run(Check);
 CompactionChecks.Run(Check);
 CompactionLockChecks.Run(Check);
 Console.WriteLine($"{passed} checks passed");

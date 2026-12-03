@@ -1599,4 +1599,15 @@ public static partial class UiStrings
     public static readonly UiString StatusTileScopeAll=S("StatusTile.ScopeAll","Alcance: Todo el catálogo","Scope: Full catalog");
     public static readonly UiString StatusTileMediaScopeDocuments=S("StatusTile.MediaScopeDocuments","Alcance: Solo PDF (imágenes y audio omitidos)","Scope: PDFs only (images and audio omitted)");
     public static readonly UiString HealthMeaningScopeDocuments=S("Health.MeaningScopeDocuments","Alcance: Documentos ({0:N0}/{1:N0})","Scope: Documents ({0:N0}/{1:N0})");
+    public static readonly UiString ModelsCudaTitle=S("Models.CudaTitle","Aceleración NVIDIA CUDA","NVIDIA CUDA Acceleration");
+    public static readonly UiString ModelsCudaDetail=S("Models.CudaDetail","Si tu equipo tiene tarjeta gráfica NVIDIA, Scout descarga y activa automáticamente el motor CUDA verificado (~627 MB) en segundo plano sin interrumpir las búsquedas.","If your PC has an NVIDIA graphics card, Scout automatically downloads and enables the verified CUDA runtime (~627 MB) in the background without interrupting search.");
+    public static readonly UiString ModelsCudaAutoToggle=S("Models.CudaAutoToggle","Instalar automáticamente soporte CUDA al detectar GPU NVIDIA","Automatically install CUDA support when an NVIDIA GPU is detected");
+    public static readonly UiString ModelsCudaDownloading=S("Models.CudaDownloading","Descargando soporte NVIDIA CUDA: {0} de {1}","Downloading NVIDIA CUDA support: {0} of {1}");
+    public static readonly UiString ModelsCudaInstalling=S("Models.CudaInstalling","Verificando e instalando soporte NVIDIA CUDA…","Verifying and installing NVIDIA CUDA support…");
+    public static readonly UiString ModelsCudaReady=S("Models.CudaReady","Soporte NVIDIA CUDA instalado y listo.","NVIDIA CUDA support is installed and ready.");
+    public static readonly UiString ModelsCudaReadyActive=S("Models.CudaReadyActive","Activo con NVIDIA CUDA ({0}).","Active on NVIDIA CUDA ({0}).");
+    public static readonly UiString ModelsCudaPending=S("Models.CudaPending","Se descargará en automático al detectar una GPU NVIDIA compatible (o cuando quieras desde aquí).","Will download automatically when a compatible NVIDIA GPU is detected (or whenever you start it here).");
+    public static readonly UiString ModelsCudaFailed=S("Models.CudaFailed","No se pudo preparar CUDA: {0}","Could not prepare CUDA: {0}");
+    public static readonly UiString ModelsCudaInstallNow=S("Models.CudaInstallNow","Instalar CUDA ahora","Install CUDA now");
+    public static readonly UiString ModelsCudaRetry=S("Models.CudaRetry","Reintentar instalación CUDA","Retry CUDA install");
 }

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1593 (`es-MX` / `en-US`)  
-- `Scout.App`: 1145 claves
+**Total de claves sincronizadas:** 1604 (`es-MX` / `en-US`)  
+- `Scout.App`: 1156 claves
 - `Scout.Core`: 323 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -1648,4 +1648,15 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `StatusTile.ScopeAll` | `Scout.App` | `StatusTileScopeAll` | Alcance: Todo el catálogo | Scope: Full catalog |
 | `StatusTile.MediaScopeDocuments` | `Scout.App` | `StatusTileMediaScopeDocuments` | Alcance: Solo PDF (imágenes y audio omitidos) | Scope: PDFs only (images and audio omitted) |
 | `Health.MeaningScopeDocuments` | `Scout.App` | `HealthMeaningScopeDocuments` | Alcance: Documentos ({0:N0}/{1:N0}) | Scope: Documents ({0:N0}/{1:N0}) |
+| `Models.CudaTitle` | `Scout.App` | `ModelsCudaTitle` | Aceleración NVIDIA CUDA | NVIDIA CUDA Acceleration |
+| `Models.CudaDetail` | `Scout.App` | `ModelsCudaDetail` | Si tu equipo tiene tarjeta gráfica NVIDIA, Scout descarga y activa automáticamente el motor CUDA verificado (~627 MB) en segundo plano sin interrumpir las búsquedas. | If your PC has an NVIDIA graphics card, Scout automatically downloads and enables the verified CUDA runtime (~627 MB) in the background without interrupting search. |
+| `Models.CudaAutoToggle` | `Scout.App` | `ModelsCudaAutoToggle` | Instalar automáticamente soporte CUDA al detectar GPU NVIDIA | Automatically install CUDA support when an NVIDIA GPU is detected |
+| `Models.CudaDownloading` | `Scout.App` | `ModelsCudaDownloading` | Descargando soporte NVIDIA CUDA: {0} de {1} | Downloading NVIDIA CUDA support: {0} of {1} |
+| `Models.CudaInstalling` | `Scout.App` | `ModelsCudaInstalling` | Verificando e instalando soporte NVIDIA CUDA… | Verifying and installing NVIDIA CUDA support… |
+| `Models.CudaReady` | `Scout.App` | `ModelsCudaReady` | Soporte NVIDIA CUDA instalado y listo. | NVIDIA CUDA support is installed and ready. |
+| `Models.CudaReadyActive` | `Scout.App` | `ModelsCudaReadyActive` | Activo con NVIDIA CUDA ({0}). | Active on NVIDIA CUDA ({0}). |
+| `Models.CudaPending` | `Scout.App` | `ModelsCudaPending` | Se descargará en automático al detectar una GPU NVIDIA compatible (o cuando quieras desde aquí). | Will download automatically when a compatible NVIDIA GPU is detected (or whenever you start it here). |
+| `Models.CudaFailed` | `Scout.App` | `ModelsCudaFailed` | No se pudo preparar CUDA: {0} | Could not prepare CUDA: {0} |
+| `Models.CudaInstallNow` | `Scout.App` | `ModelsCudaInstallNow` | Instalar CUDA ahora | Install CUDA now |
+| `Models.CudaRetry` | `Scout.App` | `ModelsCudaRetry` | Reintentar instalación CUDA | Retry CUDA install |
 <!-- END_TRANSLATION_INDEX -->

@@ -8,6 +8,134 @@ public sealed record TextPlanningResult(int Documents, int Current, int Pending,
     public SemanticReconciliationReport? Reconciliation { get; init; }
 }
 
+public sealed class TextPlanLiveCache
+{
+    readonly object gate = new();
+    string planKey = "";
+    string metaIdentity = "";
+    long metaRevision = -1;
+    string moveIdentity = "";
+    long moveRevision = -1;
+    string accessIdentity = "";
+    string vectorsState = "";
+    int documents, current, unavailable, fragments, restored;
+    readonly Dictionary<string, string> pendingRoutes = new(StringComparer.OrdinalIgnoreCase);
+
+    internal bool TryMatch(string planKey, string metaIdentity, string moveIdentity, string accessIdentity,
+        out long metaRevision, out long moveRevision, out string vectorsState, out bool hasUnavailable)
+    {
+        lock (gate)
+        {
+            if (this.planKey == planKey
+                && this.metaIdentity == metaIdentity
+                && this.moveIdentity == moveIdentity
+                && this.accessIdentity == accessIdentity
+                && this.metaRevision >= 0)
+            {
+                metaRevision = this.metaRevision;
+                moveRevision = this.moveRevision;
+                vectorsState = this.vectorsState;
+                hasUnavailable = this.unavailable > 0;
+                return true;
+            }
+            metaRevision = -1;
+            moveRevision = -1;
+            vectorsState = "";
+            hasUnavailable = false;
+            return false;
+        }
+    }
+
+    internal TextPlanningResult SnapshotAndRegister(DurableWorkDispatcher dispatcher, WorkRecoveryResult recovery,
+        SemanticRelocationReport relocation, SemanticReconciliationReport? reconciliation, CancellationToken token)
+    {
+        string[] routes;
+        int docs, cur, pending, unavail, frags, rest;
+        lock (gate)
+        {
+            routes = pendingRoutes.Values.ToArray();
+            docs = documents;
+            cur = current;
+            pending = pendingRoutes.Count;
+            unavail = unavailable;
+            frags = fragments;
+            rest = restored;
+        }
+        dispatcher.RegisterBatch(routes, WorkDispatchRoute.Text, token);
+        return new(docs, cur, pending, unavail, frags, rest, recovery, relocation) { Reconciliation = reconciliation };
+    }
+
+    internal void Populate(string planKey, string metaIdentity, long metaRevision, string moveIdentity, long moveRevision,
+        string accessIdentity, string vectorsState, int documents, int current, int unavailable, int fragments, int restored,
+        IEnumerable<(string Path, string Route)> pendingEntries)
+    {
+        lock (gate)
+        {
+            this.planKey = planKey;
+            this.metaIdentity = metaIdentity;
+            this.metaRevision = metaRevision;
+            this.moveIdentity = moveIdentity;
+            this.moveRevision = moveRevision;
+            this.accessIdentity = accessIdentity;
+            this.vectorsState = vectorsState;
+            this.documents = documents;
+            this.current = current;
+            this.unavailable = unavailable;
+            this.fragments = fragments;
+            this.restored = restored;
+            pendingRoutes.Clear();
+            foreach (var (path, route) in pendingEntries)
+            {
+                if (!string.IsNullOrEmpty(route))
+                    pendingRoutes[path] = route;
+            }
+        }
+    }
+
+    internal void ApplyDelta(long metaRevision, long moveRevision, string vectorsState, IReadOnlyList<string> removedPaths,
+        IReadOnlyList<TextPlanningKnownEntry> upserts, int documents, int current, int unavailable)
+    {
+        lock (gate)
+        {
+            this.metaRevision = metaRevision;
+            this.moveRevision = moveRevision;
+            this.vectorsState = vectorsState;
+            this.documents = documents;
+            this.current = current;
+            this.unavailable = unavailable;
+            foreach (string path in removedPaths) pendingRoutes.Remove(path);
+            foreach (var entry in upserts)
+            {
+                if (entry.State == TextPlanningItemState.Pending && !string.IsNullOrEmpty(entry.Route))
+                    pendingRoutes[entry.Path] = entry.Route;
+                else
+                    pendingRoutes.Remove(entry.Path);
+            }
+        }
+    }
+
+    public void MarkCommitted(string path)
+    {
+        lock (gate)
+        {
+            if (pendingRoutes.Remove(path))
+            {
+                current++;
+            }
+        }
+    }
+
+    public void Invalidate()
+    {
+        lock (gate)
+        {
+            planKey = "";
+            metaRevision = -1;
+            pendingRoutes.Clear();
+        }
+    }
+}
+
 /// <summary>Owns text recovery, reconciliation, eligibility, queue preparation and
 /// atomic route publication. Bodies are read one at a time; metadata pages are <=128.
 /// Automatic passes reuse persisted generation checkpoints and metadata change logs
@@ -20,7 +148,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         TextPlanDefinition definition,
         DurableWorkDispatcher dispatcher,
         CancellationToken token = default,
-        IProgress<TextPlanningProgress>? progress = null)
+        IProgress<TextPlanningProgress>? progress = null,
+        TextPlanLiveCache? liveCache = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(definition.Options);
@@ -66,6 +195,30 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 && rearmed == 0
                 && (checkpoint.VectorsState == vecKey || vecState.Documents >= checkpoint.CurrentCount);
 
+            // Fast path 0 (in-memory O(1)/O(delta) live cache): avoid scanning 19k+ pending
+            // entries every 4-minute automatic pass when catalog generation is unchanged or small delta.
+            if (canReuseBase
+                && checkpoint!.SweepComplete
+                && liveCache is not null
+                && liveCache.TryMatch(planKey, metaGen.Identity, moveGen.Identity, accessId, out long cachedMetaRev, out long cachedMoveRev, out _, out bool hasUnavailable))
+            {
+                if (cachedMetaRev == metaGen.Revision && cachedMoveRev == moveGen.Revision && !hasUnavailable)
+                {
+                    return liveCache.SnapshotAndRegister(dispatcher, recovery, relocation, reconciliation, token);
+                }
+                if (cachedMetaRev != metaGen.Revision && !hasUnavailable && relocation.MovedDocuments == 0 && relocation.ReusedChunks == 0)
+                {
+                    var liveDelta = store.MetadataChanges(metaGen.Identity, cachedMetaRev, metaGen.Revision);
+                    if (liveDelta is not null)
+                    {
+                        return await ApplyLiveDeltaAsync(
+                            planKey, definition, dispatcher, processor, liveCache, liveDelta,
+                            checkpoint, metaGen, moveGen, accessId, vecKey,
+                            recovery, relocation, reconciliation, token, progress).ConfigureAwait(false);
+                    }
+                }
+            }
+
             // Fast path 1: catalog, moves, access and vectors unchanged after a completed sweep.
             if (canReuseBase
                 && checkpoint!.SweepComplete
@@ -77,6 +230,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 if (checkpoint.PendingCount == 0 && checkpoint.UnavailableCount == 0)
                 {
                     dispatcher.RegisterBatch(Array.Empty<string>(), WorkDispatchRoute.Text, token);
+                    liveCache?.Populate(planKey, metaGen.Identity, metaGen.Revision, moveGen.Identity, moveGen.Revision, accessId, vecKey,
+                        checkpoint.Documents, checkpoint.CurrentCount, 0, 0, 0, Array.Empty<(string, string)>());
                     return new(checkpoint.Documents, checkpoint.CurrentCount, 0, 0, 0, 0, recovery, relocation)
                     {
                         Reconciliation = reconciliation
@@ -85,7 +240,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 return await PrepareDeltaOrPendingAsync(
                     planKey, definition, dispatcher, processor, Array.Empty<string>(),
                     checkpoint, metaGen, moveGen, accessId, vecKey,
-                    recovery, relocation, reconciliation, token, progress).ConfigureAwait(false);
+                    recovery, relocation, reconciliation, token, progress, liveCache).ConfigureAwait(false);
             }
 
             // Fast path 2: small catalog delta after a completed sweep (<= 512 changed paths).
@@ -99,7 +254,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                     return await PrepareDeltaOrPendingAsync(
                         planKey, definition, dispatcher, processor, changed,
                         checkpoint, metaGen, moveGen, accessId, vecKey,
-                        recovery, relocation, reconciliation, token, progress).ConfigureAwait(false);
+                        recovery, relocation, reconciliation, token, progress, liveCache).ConfigureAwait(false);
                 }
             }
 
@@ -119,7 +274,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 planKey, definition, dispatcher, processor,
                 resume ? checkpoint! : null, resumedChanges,
                 metaGen, moveGen, accessId, vecKey,
-                recovery, relocation, reconciliation, token, progress).ConfigureAwait(false);
+                recovery, relocation, reconciliation, token, progress, liveCache).ConfigureAwait(false);
         }
         finally
         {
@@ -142,6 +297,88 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         catch (Microsoft.Data.Sqlite.SqliteException error) when (DurableWorkGraph.IsTransientBusy(error)) { }
     }
 
+    async Task<TextPlanningResult> ApplyLiveDeltaAsync(
+        string planKey,
+        TextPlanDefinition definition,
+        DurableWorkDispatcher dispatcher,
+        SemanticDocumentProcessor processor,
+        TextPlanLiveCache liveCache,
+        IReadOnlyList<string> changedPaths,
+        TextPlanningCheckpoint checkpoint,
+        (string Identity, long Revision) metaGen,
+        (string Identity, long Revision) moveGen,
+        string accessId,
+        string vecKey,
+        WorkRecoveryResult recovery,
+        SemanticRelocationReport relocation,
+        SemanticReconciliationReport reconciliation,
+        CancellationToken token,
+        IProgress<TextPlanningProgress>? progress)
+    {
+        var deltaRoutes = new List<string>();
+        var upserts = new List<TextPlanningKnownEntry>();
+        var deletes = new List<string>();
+        string source = "text-delta/" + Guid.NewGuid().ToString("N");
+        var ordered = changedPaths.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p, AsciiNoCaseComparer.Instance).ToArray();
+        var latestState = checkpoint with
+        {
+            MetaIdentity = metaGen.Identity,
+            MetaRevision = metaGen.Revision,
+            MoveIdentity = moveGen.Identity,
+            MoveRevision = moveGen.Revision,
+            AccessIdentity = accessId,
+            VectorsState = vecKey,
+            CursorPath = "",
+            SweepComplete = true
+        };
+        var interimState = checkpoint with { CursorPath = "", SweepComplete = true };
+
+        for (int offset = 0; offset < ordered.Length; offset += 128)
+        {
+            token.ThrowIfCancellationRequested();
+            int take = Math.Min(128, ordered.Length - offset);
+            var slice = new string[take];
+            Array.Copy(ordered, offset, slice, 0, take);
+
+            IReadOnlyList<IndexedDocument> docs;
+            using (var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Catalog, source, "text.plan", token, BackendWorkKind.Discovery).ConfigureAwait(false))
+            {
+                docs = await Task.Run(() => store.TextPlanningMetadataForPaths(slice, definition.DocumentsOnly, token), token).ConfigureAwait(false);
+            }
+
+            var pageUpserts = new List<TextPlanningKnownEntry>(docs.Count);
+            var presentPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (docs.Count > 0)
+            {
+                using (var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Catalog, source, "text.sources", token, BackendWorkKind.Discovery).ConfigureAwait(false))
+                {
+                    await Task.Run(() => EvaluatePage(docs, definition, processor, deltaRoutes, pageUpserts, token), token).ConfigureAwait(false);
+                }
+                foreach (var doc in docs) presentPaths.Add(doc.Path);
+            }
+
+            var pageDeletes = new List<string>();
+            foreach (string path in slice)
+            {
+                if (!presentPaths.Contains(path)) pageDeletes.Add(path);
+            }
+            upserts.AddRange(pageUpserts);
+            deletes.AddRange(pageDeletes);
+
+            bool isLast = offset + take >= ordered.Length;
+            latestState = store.SaveTextPlanningPage(planKey, pageUpserts, pageDeletes, isLast ? latestState : interimState, recomputeCounts: true, token);
+            progress?.Report(new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount));
+        }
+
+        if (ordered.Length == 0)
+        {
+            latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: true, token);
+        }
+
+        liveCache.ApplyDelta(metaGen.Revision, moveGen.Revision, vecKey, deletes, upserts, latestState.Documents, latestState.CurrentCount, latestState.UnavailableCount);
+        return liveCache.SnapshotAndRegister(dispatcher, recovery, relocation, reconciliation, token);
+    }
+
     async Task<TextPlanningResult> PrepareDeltaOrPendingAsync(
         string planKey,
         TextPlanDefinition definition,
@@ -157,9 +394,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         SemanticRelocationReport relocation,
         SemanticReconciliationReport reconciliation,
         CancellationToken token,
-        IProgress<TextPlanningProgress>? progress)
+        IProgress<TextPlanningProgress>? progress,
+        TextPlanLiveCache? liveCache = null)
     {
         var routes = new List<string>();
+        var liveEntries = new List<(string Path, string Route)>();
         int fragments = 0;
         int restored = 0;
         string source = "text-planning/" + Guid.NewGuid().ToString("N");
@@ -262,6 +501,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                         if (open.Contains(entry.Route))
                         {
                             routes.Add(entry.Route);
+                            liveEntries.Add((entry.Path, entry.Route));
                             fragments += entry.Fragments;
                             reused.Add(doc);
                             continue;
@@ -284,6 +524,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         {
             latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: true, token);
             dispatcher.RegisterBatch(routes, WorkDispatchRoute.Text, token);
+            liveCache?.Populate(planKey, metaGen.Identity, metaGen.Revision, moveGen.Identity, moveGen.Revision, accessId, vecKey,
+                latestState.Documents, latestState.CurrentCount, latestState.UnavailableCount, fragments, restored, liveEntries);
             return new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount, fragments, restored, recovery, relocation)
             {
                 Reconciliation = reconciliation
@@ -313,6 +555,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                     await Task.Run(() =>
                     {
                         var stats = EvaluatePage(docs, definition, processor, routes, pageUpserts, token);
+                        foreach (var up in pageUpserts)
+                        {
+                            if (up.State == TextPlanningItemState.Pending && !string.IsNullOrEmpty(up.Route))
+                                liveEntries.Add((up.Path, up.Route));
+                        }
                         fragments += stats.Fragments;
                         restored += stats.Restored;
                     }, token).ConfigureAwait(false);
@@ -340,6 +587,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
 
         token.ThrowIfCancellationRequested();
         dispatcher.RegisterBatch(routes, WorkDispatchRoute.Text, token);
+        liveCache?.Populate(planKey, metaGen.Identity, metaGen.Revision, moveGen.Identity, moveGen.Revision, accessId, vecKey,
+            latestState.Documents, latestState.CurrentCount, latestState.UnavailableCount, fragments, restored, liveEntries);
         return new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount, fragments, restored, recovery, relocation)
         {
             Reconciliation = reconciliation
@@ -361,9 +610,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         SemanticRelocationReport relocation,
         SemanticReconciliationReport reconciliation,
         CancellationToken token,
-        IProgress<TextPlanningProgress>? progress)
+        IProgress<TextPlanningProgress>? progress,
+        TextPlanLiveCache? liveCache = null)
     {
         var routes = new List<string>();
+        var liveEntries = new List<(string Path, string Route)>();
         int documents = 0;
         int current = 0;
         int pending = 0;
@@ -505,6 +756,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 await Task.Run(() =>
                 {
                     var stats = EvaluatePage(page, definition, processor, routes, pageUpserts, token);
+                    foreach (var up in pageUpserts)
+                    {
+                        if (up.State == TextPlanningItemState.Pending && !string.IsNullOrEmpty(up.Route))
+                            liveEntries.Add((up.Path, up.Route));
+                    }
                     documents += stats.Documents;
                     current += stats.Current;
                     pending += stats.Pending;
@@ -545,6 +801,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), finalState, recomputeCounts: false, token);
         }
         dispatcher.RegisterBatch(routes, WorkDispatchRoute.Text, token);
+        if (metaGen.Revision >= 0)
+        {
+            liveCache?.Populate(planKey, metaGen.Identity, metaGen.Revision, moveGen.Identity, moveGen.Revision, accessId, vecKey,
+                documents, current, unavailable, fragments, restored, liveEntries);
+        }
         return new(documents, current, pending, unavailable, fragments, restored, recovery, relocation)
         {
             Reconciliation = reconciliation

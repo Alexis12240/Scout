@@ -40,6 +40,110 @@ public sealed class MediaPlanDefinition
 public sealed record MediaPlanProgress(int Documents,int Current,int Empty,int Scheduled,int Unavailable);
 public sealed record MediaPlanningResult(MediaPlanDefinition Definition,int Documents,int Current,int Empty,int Scheduled,int Unavailable);
 
+public sealed class MediaPlanLiveCache
+{
+    readonly object gate = new();
+    string cacheKey = "";
+    string metaIdentity = "";
+    long metaRevision = -1;
+    string moveIdentity = "";
+    long moveRevision = -1;
+    string accessIdentity = "";
+    int documents, current, empty, unavailable;
+    readonly Dictionary<string, string> plannedRoutes = new(StringComparer.OrdinalIgnoreCase);
+
+    internal bool TryMatch(string cacheKey, string metaIdentity, string moveIdentity,
+        string accessIdentity, out long cachedMetaRevision, out long cachedMoveRevision)
+    {
+        lock (gate)
+        {
+            if (this.cacheKey == cacheKey
+                && this.metaIdentity == metaIdentity
+                && this.moveIdentity == moveIdentity
+                && this.accessIdentity == accessIdentity
+                && this.metaRevision >= 0)
+            {
+                cachedMetaRevision = this.metaRevision;
+                cachedMoveRevision = this.moveRevision;
+                return true;
+            }
+            cachedMetaRevision = -1;
+            cachedMoveRevision = -1;
+            return false;
+        }
+    }
+
+    internal MediaPlanningResult SnapshotAndRegister(MediaPlanDefinition definition, DurableWorkDispatcher dispatcher, CancellationToken token)
+    {
+        string[] routes;
+        int docs, cur, emp, unavail;
+        lock (gate)
+        {
+            routes = plannedRoutes.Values.ToArray();
+            docs = documents;
+            cur = current;
+            emp = empty;
+            unavail = unavailable;
+        }
+        dispatcher.RegisterBatch(routes, WorkDispatchRoute.Media, token);
+        return new(definition, docs, cur, emp, routes.Length, unavail);
+    }
+
+    internal void AdvanceRevisions(long metaRevision, long moveRevision)
+    {
+        lock (gate)
+        {
+            this.metaRevision = metaRevision;
+            this.moveRevision = moveRevision;
+        }
+    }
+
+    internal void Populate(string cacheKey, string metaIdentity, long metaRevision, string moveIdentity, long moveRevision,
+        string accessIdentity, int documents, int current, int empty, int unavailable, IEnumerable<(string Path, string Route)> entries)
+    {
+        lock (gate)
+        {
+            this.cacheKey = cacheKey;
+            this.metaIdentity = metaIdentity;
+            this.metaRevision = metaRevision;
+            this.moveIdentity = moveIdentity;
+            this.moveRevision = moveRevision;
+            this.accessIdentity = accessIdentity;
+            this.documents = documents;
+            this.current = current;
+            this.empty = empty;
+            this.unavailable = unavailable;
+            plannedRoutes.Clear();
+            foreach (var (path, route) in entries)
+            {
+                if (!string.IsNullOrEmpty(route))
+                    plannedRoutes[path] = route;
+            }
+        }
+    }
+
+    public void MarkCommitted(string path)
+    {
+        lock (gate)
+        {
+            if (plannedRoutes.Remove(path))
+            {
+                current++;
+            }
+        }
+    }
+
+    public void Invalidate()
+    {
+        lock (gate)
+        {
+            cacheKey = "";
+            metaRevision = -1;
+            plannedRoutes.Clear();
+        }
+    }
+}
+
 /// <summary>Owns media eligibility, empty-file exclusion, receipt reconciliation,
 /// durable graph preparation and atomic routing publication. Pages hold metadata
 /// only; the runtime/model resolver and presentation stay in their adapters.</summary>
@@ -75,7 +179,7 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
         }, token).ConfigureAwait(false);
     }
     public async Task<MediaPlanningResult> PrepareAsync(MediaPlanDefinition definition,DurableWorkDispatcher dispatcher,
-        CancellationToken token=default,IProgress<MediaPlanProgress>? progress=null)
+        CancellationToken token=default,IProgress<MediaPlanProgress>? progress=null,MediaPlanLiveCache? liveCache=null)
     {
         token.ThrowIfCancellationRequested();
         if(Interlocked.CompareExchange(ref active,1,0)!=0)throw new InvalidOperationException("Ya hay una preparación multimedia en curso.");
@@ -88,13 +192,34 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                 jobs.RearmImageDimensionRetries(definition.Profile);
             },token).ConfigureAwait(false);
             var options=definition.CopyOptions();
+            string cacheKey=$"{definition.Profile}|{(definition.DocumentsOnly?1:0)}|{definition.PdfContract}|{definition.TimelineContract}";
+            var metaGen=store.MetadataGeneration();
+            var moveGen=store.MoveGeneration();
+            string accessId=store.MoveAccessIdentity;
+            if(liveCache is not null&&metaGen.Revision>=0&&liveCache.TryMatch(cacheKey,metaGen.Identity,moveGen.Identity,accessId,out long cachedMetaRev,out long cachedMoveRev))
+            {
+                if(cachedMetaRev==metaGen.Revision&&cachedMoveRev==moveGen.Revision)
+                {
+                    return liveCache.SnapshotAndRegister(definition,dispatcher,token);
+                }
+                if(cachedMetaRev!=metaGen.Revision)
+                {
+                    var delta=store.MetadataChanges(metaGen.Identity,cachedMetaRev,metaGen.Revision);
+                    if(delta is not null&&!delta.Any(static p=>MediaFormats.IsImage(p)||MediaFormats.IsAudioVideo(p)||Path.GetExtension(p.AsSpan()).Equals(".pdf",StringComparison.OrdinalIgnoreCase)))
+                    {
+                        // Only non-media files changed: reuse media routes in O(1) without rescanning.
+                        liveCache.AdvanceRevisions(metaGen.Revision,moveGen.Revision);
+                        return liveCache.SnapshotAndRegister(definition,dispatcher,token);
+                    }
+                }
+            }
             bool selectiveOcrEnabled=options.PdfSelectiveOcrEnabled;
             bool speechEnabled=MediaTimelineProcessor.SpeechContract(options) is not null;
             string pdfTextPath=store.PdfTextPath;
             string transcriptsPath=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
             PdfPageTextStore? pdfPages=null;
             TranscriptStore? transcriptWindows=null;
-            int documents=0,current=0,empty=0,unavailable=0;string after="";var planned=new List<string>();
+            int documents=0,current=0,empty=0,unavailable=0;string after="";var planned=new List<string>();var liveEntries=new List<(string Path,string Route)>();
             while(true)
             {
                 token.ThrowIfCancellationRequested();
@@ -171,7 +296,9 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                                 }
                                 else
                                 {
-                                    planned.Add(DerivedWorkSession.Prepare(store,doc,definition.WorkProfile(doc),definition.Priority,graph));
+                                    string route=DerivedWorkSession.Prepare(store,doc,definition.WorkProfile(doc),definition.Priority,graph);
+                                    planned.Add(route);
+                                    liveEntries.Add((doc.Path,route));
                                 }
                             }
                             // Each eligible document was just verified current: plans of its
@@ -184,6 +311,8 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
             }
             await RetireAbsentPathsAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();dispatcher.RegisterBatch(planned,WorkDispatchRoute.Media,token);
+            if(metaGen.Revision>=0)
+                liveCache?.Populate(cacheKey,metaGen.Identity,metaGen.Revision,moveGen.Identity,moveGen.Revision,accessId,documents,current,empty,unavailable,liveEntries);
             return new(definition,documents,current,empty,planned.Count,unavailable);
         }
         finally{Volatile.Write(ref active,0);}

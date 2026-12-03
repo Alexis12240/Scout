@@ -15,13 +15,66 @@ public partial class MainWindow
     InferenceSessionOwner<SemanticEngineOptions,SemanticEngineSession>? modelSessions;
     InferenceSessionOwner<SemanticEngineOptions,SemanticEngineSession> ModelSessions=>modelSessions??=new(CreateModelSession,options=>options.Key,health:coordinatorHealth);
     SemanticEngineSession? semanticWorker=>modelSessions?.Current;
+    RuntimeProvisioner? runtimeProvisioner;
+    volatile bool cudaPendingWorkerSwap;
+    RuntimeProvisioner RuntimeProvisioning
+    {
+        get
+        {
+            if(runtimeProvisioner is null)
+            {
+                runtimeProvisioner=new RuntimeProvisioner(ScoutSettings.RuntimesDirectory);
+                Environment.SetEnvironmentVariable("SCOUT_PDFIUM_DIR",runtimeProvisioner.PdfiumDirectory);
+            }
+            return runtimeProvisioner;
+        }
+    }
+    void EnsurePdfiumRuntimeProvisioning()
+    {
+        if(exiting||ManualInitialization||App.SuppressAutomaticStartup)return;
+        var provisioner=RuntimeProvisioning;
+        if(File.Exists(PdfiumNative.DefaultDllPath)||provisioner.IsPdfiumInstalled())return;
+        provisioner.TryStartPdfiumBackground(modelClient.Value,onCompleted:installed=>
+        {
+            if(installed)
+            {
+                Environment.SetEnvironmentVariable("SCOUT_PDFIUM_DIR",provisioner.PdfiumDirectory);
+                PdfiumNative.ResetProbe();
+            }
+        },onError:ex=>_=FailureLog.Record(ex,"pdfium-provision"));
+    }
+    void EnsureAutomaticCudaProvisioning()
+    {
+        if(exiting||ManualInitialization||App.SuppressAutomaticStartup||!settings.AutoProvisionCuda)return;
+        var provisioner=RuntimeProvisioning;
+        if(provisioner.IsCudaInstalled())return;
+        provisioner.TryStartCudaBackground(modelClient.Value,onCompleted:installed=>
+        {
+            if(!installed)return;
+            Dispatcher.BeginInvoke(new Action(async()=>
+            {
+                if(exiting||!settings.AutoProvisionCuda)return;
+                cudaPendingWorkerSwap=true;
+                if(!semanticBusy&&!queryBusy&&semanticWorker is {HasVerifiedCudaRuntime:false})
+                {
+                    cudaPendingWorkerSwap=false;
+                    textPlanLiveCache.Invalidate();
+                    ReleaseWorker();
+                    await semanticRelease;
+                    UpdateStatus();
+                }
+            }));
+        },onError:ex=>_=FailureLog.Record(ex,"cuda-provision"));
+    }
     SemanticEngineSession CreateModelSession(SemanticEngineOptions options)
     {
-        var session=new SemanticEngineSession(options,ScoutSettings.DataDirectory,health:coordinatorHealth);
+        EnsurePdfiumRuntimeProvisioning();
+        var session=new SemanticEngineSession(options,ScoutSettings.DataDirectory,health:coordinatorHealth,onNvidiaWithoutCuda:()=>Dispatcher.BeginInvoke(new Action(EnsureAutomaticCudaProvisioning)));
         session.Progress=phase=>Dispatcher.BeginInvoke(new Action(()=>{if(exiting||!ReferenceEquals(semanticWorker,session))return;semanticStatus=phase;lastSemanticActivity=DateTime.UtcNow;UpdateStatus();}));
         return session;
     }
     readonly SemanticEngineContext engineContext=new();
+    readonly TextPlanLiveCache textPlanLiveCache=new();
     string? semanticStorePath,semanticStoreKey;
     string? semanticVerifiedProfile;
     CancellationTokenSource? semanticCancellation,queryCancellation;
@@ -34,7 +87,7 @@ public partial class MainWindow
     long semanticSnapshotBytes,semanticSnapshotBuilds,semanticSnapshotHits,semanticSnapshotRefreshes;
     string QueryRetrievalReport()=>$"Última consulta por significado: preparación {semanticQueryLoadMs:F0} ms · embedding {semanticQueryEncodeMs:F0} ms · recuperación y filtros {semanticQueryScanMs:F0} ms\nCaché de recuperación: {semanticSnapshotBytes/1048576.0:F1} MiB estimados · {semanticSnapshotBuilds} cargas · {semanticSnapshotRefreshes} actualizaciones parciales · {semanticSnapshotHits} reutilizaciones · lotes ampliables de 100 documentos\nEtapas de la última consulta (ms, sin consultas ni rutas): "+string.Join(" · ",semanticQueryStages.Select(s=>$"{s.Key}: {s.Value:F0}"));
     static readonly TimeSpan JobReportRefreshInterval=TimeSpan.FromMilliseconds(1500);
-    bool semanticBusy,queryBusy,semanticPaused,semanticPassFailed;
+    volatile bool semanticBusy,queryBusy,semanticPaused,semanticPassFailed;
     SemanticJobStore? semanticJobs;
     SemanticResourceSession? semanticResources;
     string semanticResourceReport="Sin sesión de recursos";
@@ -66,8 +119,8 @@ public partial class MainWindow
     }
     async Task FinishSemanticPassModel()
     {
-        if(!queryBusy&&(exiting||semanticPassFailed||settings.SemanticAutomaticPaused))
-        {ReleaseWorker();await semanticRelease;}
+        if(!queryBusy&&(exiting||semanticPassFailed||settings.SemanticAutomaticPaused||cudaPendingWorkerSwap))
+        {cudaPendingWorkerSwap=false;textPlanLiveCache.Invalidate();ReleaseWorker();await semanticRelease;}
     }
     async Task<SemanticEngineSession> ReadyWorker(CancellationToken token)
     {await semanticRelease.WaitAsync(token);token.ThrowIfCancellationRequested();if(exiting)throw new OperationCanceledException("Scout está cerrándose.");return await ModelSessions.GetAsync(CurrentEngineOptions,token);}
@@ -141,9 +194,9 @@ public partial class MainWindow
     void UpdateSemanticResourceMode()=>semanticResources?.Transition(CaptureIndexActivity().Mode);
     async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false,bool inference=false)
     {
-        var resources=SemanticUi(()=>semanticResources);
-        if(await Task.Run(()=>IndexActivityGate.WaitAsync(()=>SemanticUi(CaptureIndexActivity),token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode),inference),token))
-            SemanticUi(()=>semanticLastUse=DateTime.UtcNow);
+        var resources=semanticResources;
+        if(await Task.Run(()=>IndexActivityGate.WaitAsync(CaptureIndexActivity,token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode),inference),token).ConfigureAwait(false))
+            RecordSemanticProgress(()=>semanticLastUse=DateTime.UtcNow);
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
     readonly Dictionary<string,Task<SemanticStore>> legacySearchStoreOpening=new(StringComparer.Ordinal);
@@ -180,7 +233,8 @@ public partial class MainWindow
         using var engineScope=engineContext.Begin(SemanticEngineOperation.Index,ConfiguredEngineOptions);
         string passScope=settings.SemanticScope;bool passAutomatic=automaticSemanticRunning,passEconomic=settings.SemanticMode==SemanticModes.Economy;
         var passMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
-        settings.SemanticAutomaticPaused=false;settings.Save();automaticSemanticFailed=false;
+        if(settings.SemanticAutomaticPaused){settings.SemanticAutomaticPaused=false;settings.Save();}
+        automaticSemanticFailed=false;
         // Resuming by hand clears the failures that stopped automatic indexing.
         if(!passAutomatic)automaticWork.ClearFailures();
         mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;mediaProcessing=false;semanticPassFailed=false;
@@ -191,7 +245,7 @@ public partial class MainWindow
         void PowerChanged(bool suspended)
         {
             semanticSuspended=suspended;
-            try{SemanticUi(UpdateSemanticResourceMode);}catch(Exception ex){semanticResourceReport="No se pudo persistir transición de energía: "+ex.Message;}
+            try{UpdateSemanticResourceMode();}catch(Exception ex){RecordSemanticProgress(()=>semanticResourceReport="No se pudo persistir transición de energía: "+ex.Message);}
         }
         SuspendResumeNotification? power=null;
         try
@@ -209,9 +263,12 @@ public partial class MainWindow
             var graph = await OpenSemanticGraphAsync(store.WorkGraphPath,token);
             var dispatcher = new DurableWorkDispatcher(graph);
             var processor = await Task.Run(()=>new SemanticDocumentProcessor(store, vectorStore, semanticJobs, embeddingCache, profile, SemanticModelContract.Dimension),token);
-            var options = new SemanticDocumentOptions(Automatic: passAutomatic,Economic: passEconomic,BoundedQuantum: true);
+            await using var epochCommitter = !passEconomic
+                ? new SemanticEpochCommitter(store, vectorStore, semanticJobs, embeddingCache, graph)
+                : null;
+            var options = new SemanticDocumentOptions(Automatic: passAutomatic,Economic: passEconomic,BoundedQuantum: true,EpochCommitter: epochCommitter);
             var preparation=await new TextWorkPlanner(store,vectorStore,semanticJobs,embeddingCache,graph).PrepareAsync(
-                new(profile,metadata.Dimension,passScope==SemanticScopes.Documents,options,semanticResources.Budget),dispatcher,token);
+                new(profile,metadata.Dimension,passScope==SemanticScopes.Documents,options,semanticResources.Budget),dispatcher,token,liveCache:textPlanLiveCache);
             if(!preparation.Recovery.SweepComplete||preparation.Reconciliation?.DeferredPages>0)RequestAutomaticSemantics();ReportRelocation(preparation.Relocation);
             semanticTotal=preparation.Documents;semanticDone=preparation.Current+preparation.Unavailable;semanticDeferred=preparation.Unavailable;
             semanticAlreadySaved=preparation.Current;fragmentTotal=preparation.Fragments;fragmentRestored=preparation.Restored;
@@ -242,7 +299,7 @@ public partial class MainWindow
                     var values=await session.Embed(combined,"document",batchToken).ConfigureAwait(false);
                     if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                     return values;
-                },maxBatchInputs:SemanticResourceBudget.MaxBatchInputs)
+                },maxBatchInputs:SemanticResourceBudget.MaxCoalescedBatchInputs,maxBatchBytes:SemanticResourceBudget.MaxCoalescedBatchBytes,maxBatchInputsProvider:()=>Math.Clamp(semanticWorker?.RecommendedMaxSequences??initialSession.RecommendedMaxSequences,8,SemanticResourceBudget.MaxCoalescedBatchInputs))
                 :null;
             long lastJobReportStamp=Stopwatch.GetTimestamp();
             int jobReportInFlight=0;
@@ -254,7 +311,7 @@ public partial class MainWindow
                 {
                     string report=await Task.Run(semanticJobs.Report,reportToken).ConfigureAwait(false);
                     Interlocked.Exchange(ref lastJobReportStamp,Stopwatch.GetTimestamp());
-                    SemanticUi(()=>semanticJobReport=report);
+                    RecordSemanticProgress(()=>semanticJobReport=report);
                 }
                 finally{Volatile.Write(ref jobReportInFlight,0);}
             }
@@ -266,17 +323,16 @@ public partial class MainWindow
                 if (selected.Route == WorkDispatchRoute.Media)
                 {
                     if (mediaPass is null) return new(WorkUnitState.Deferred);
-                    SemanticUi(()=>mediaProcessing=true);
+                    mediaProcessing=true;
                     MediaUnitState mediaState;
-                    try { mediaState = await IndexNativeMediaUnit(mediaPass, doc, token); }
-                    finally { SemanticUi(()=>mediaProcessing=false); }
+                    try { mediaState = await IndexNativeMediaUnit(mediaPass, doc, token).ConfigureAwait(false); }
+                    finally { mediaProcessing=false; }
                     if (mediaState == MediaUnitState.Partial)return new(WorkUnitState.Partial);
                     await MaybeRefreshJobReportAsync(token).ConfigureAwait(false);
-                    SemanticUi(()=>
+                    RecordSemanticProgressAndStatus(()=>
                     {
                         if (mediaState is MediaUnitState.Changed or MediaUnitState.Deferred)semanticDeferred++;
                         semanticDone++; mediaProcessed++;
-                        UpdateStatus();
                     });
                     return new(mediaState switch
                     {
@@ -288,7 +344,7 @@ public partial class MainWindow
                 double lastLoadMs=0,lastEncodeMs=0,lastSaveMs=0;
                 var host=new SemanticDocumentHost
                 {
-                    Wait=(ct,check)=>WaitForIndexTurn(ct,check,yieldOnPause:true,inference:true),ShouldYield=()=>SemanticUi(()=>semanticPaused||semanticSuspended),CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),Budget=semanticResources.Budget,
+                    Wait=(ct,check)=>WaitForIndexTurn(ct,check,yieldOnPause:true,inference:true),ShouldYield=()=>semanticPaused||semanticSuspended,CheckBudget=CheckResourceBudget,Budget=semanticResources.Budget,
                     ObserveBody=semanticResources.ObserveBody,ObserveBatch=semanticResources.ObserveBatch,
                     Encode=async(texts,ct)=>
                     {
@@ -303,7 +359,7 @@ public partial class MainWindow
                         },ct,coalescer is null?null:coalescer.PauseProducer).ConfigureAwait(false);
                         return new(batch,batch.EncodedInputs>0?session.LastLoadMilliseconds:0,batch.EncodedInputs>0?session.LastEncodeMilliseconds:0,session.LastBatchSize,session.LastWasCalibration);
                     },
-                    Progress=p=>SemanticUi(()=>
+                    Progress=p=>RecordSemanticProgressAndStatus(()=>
                     {
                         if(p.Phase=="prepared"&&!continuing)fragmentTotal+=p.Total-ChunkCount(doc.Characters);
                         fragmentDone+=p.Advanced-lastAdvanced;lastAdvanced=p.Advanced;
@@ -322,53 +378,61 @@ public partial class MainWindow
                             lastEncodedForRate=p.Encoded;
                         }
                         semanticStatus=p.Phase=="publishing"?UiText.Get(UiStrings.Saving)+doc.Title:UiText.Get(UiStrings.ProcessingFragment,doc.Title,Math.Min(p.Completed+1,p.Total),p.Total);
-                        lastSemanticActivity=semanticLastUse=DateTime.UtcNow;UpdateStatus();
+                        lastSemanticActivity=semanticLastUse=DateTime.UtcNow;
                     })
                 };
                 var execution=await ExecuteTextUnitAsync(new TextUnitExecutor(store,processor,graph),selected,continuing,options,host,unitToken).ConfigureAwait(false);
                 if(execution.Outcome.State==WorkUnitState.Replaced)
                 {
-                    SemanticUi(()=>semanticReadMs+=execution.ReadMilliseconds);
+                    RecordSemanticProgress(()=>semanticReadMs+=execution.ReadMilliseconds);
                     return execution.Outcome;
                 }
                 if(execution.Failure is {} error)
                 {
-                    SemanticUi(()=>
+                    RecordSemanticProgressAndStatus(()=>
                     {
                         semanticReadMs+=execution.ReadMilliseconds;
                         semanticErrors++;semanticDone++;semanticError=error.Message;FailureLog.Record(error,"semantic-unit");
-                        semanticStatus=UiText.Get(UiStrings.FilePendingDueError)+doc.Title;UpdateStatus();
+                        semanticStatus=UiText.Get(UiStrings.FilePendingDueError)+doc.Title;
                     });
                     return execution.Outcome;
                 }
                 if(execution.Result is {State:SemanticDocumentState.Partial} partial)
                 {
-                    SemanticUi(()=>
+                    RecordSemanticProgressAndStatus(()=>
                     {
                         semanticReadMs+=execution.ReadMilliseconds;
-                        semanticStatus=UiText.Get(UiStrings.ProgressSavedFirstFragments,doc.Title,partial.Completed);UpdateStatus();
+                        semanticStatus=UiText.Get(UiStrings.ProgressSavedFirstFragments,doc.Title,partial.Completed);
                     });
                     return execution.Outcome;
                 }
                 await MaybeRefreshJobReportAsync(unitToken).ConfigureAwait(false);
-                SemanticUi(()=>
+                if(execution.Outcome.State==WorkUnitState.Committed)
+                {
+                    textPlanLiveCache.MarkCommitted(doc.Path);
+                }
+                RecordSemanticProgressAndStatus(()=>
                 {
                     semanticReadMs+=execution.ReadMilliseconds;
                     if(execution.Outcome.State is WorkUnitState.Changed or WorkUnitState.Deferred)
                     {semanticStatus=UiText.Get(UiStrings.FileChangedDeferredWithout)+doc.Title;semanticDeferred++;}
-                    semanticDone++;UpdateStatus();
+                    semanticDone++;
                 });
                 return execution.Outcome;
             }
             var passCoordinator=new WorkPassCoordinator(graph,dispatcher,automaticWork);
-            var passResult=await passCoordinator.RunAsync(passAutomatic?WorkPassOptions.Automatic:WorkPassOptions.Manual,new WorkPassHost
+            var passOptions=passAutomatic
+                ? new WorkPassOptions(4096, TimeSpan.FromMinutes(15), DispatchLanePolicy.TextFirst)
+                : WorkPassOptions.Manual with { LanePolicy = DispatchLanePolicy.TextFirst };
+            var passResult=await passCoordinator.RunAsync(passOptions,new WorkPassHost
             {
                 Wait=ct=>WaitForIndexTurn(ct),
                 CanExecute=()=>CaptureIndexActivity().CanExecute,
                 Execute=ExecuteUnit,
-                Progress=p=>SemanticUi(()=>semanticProgressiveWaiting=p.TextContinuing),
+                Progress=p=>RecordSemanticProgress(()=>semanticProgressiveWaiting=p.TextContinuing),
                 Coalescer=coalescer
             },token);
+            if(epochCommitter is not null)await epochCommitter.FlushAsync(token).ConfigureAwait(false);
             semanticJobReport=await Task.Run(semanticJobs.Report,token);
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();
@@ -478,7 +542,10 @@ public partial class MainWindow
             var eligibility=await eligibilityTask;Stage("eligibility");
             var relocationGraph=await OpenSemanticGraphAsync(store.WorkGraphPath,token);
             ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));Stage("relocation");
-            var live=eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
+            bool needsFilter=queryPlan.HasFilters||queryScope==SemanticScopes.Documents;
+            IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter
+                ? eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToArray()
+                : eligibility.Documents;
             bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
             string mediaKey=profile+"\nmedia-similarity-v1\n"+query;
             float[]? cachedMediaVector=null;
@@ -488,7 +555,7 @@ public partial class MainWindow
             // across independent stores while keeping legacySearchStores strictly on WPF.
             primarySearchTask=Task.Run(()=>
             {
-                var current=vectorStore.CurrentPaths(live.Values,profile);
+                var current=vectorStore.CurrentPaths(liveDocs,profile);
                 return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit);
             },token);
             ObserveFault(primarySearchTask);
@@ -504,7 +571,7 @@ public partial class MainWindow
                 var legacy=await LegacySearchStoreAsync(legacyPath,token);
                 legacySearchTask=Task.Run(()=>
                 {
-                    var legacyCurrent=legacy.CurrentPaths(live.Values,legacyProfile);
+                    var legacyCurrent=legacy.CurrentPaths(liveDocs,legacyProfile);
                     return legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit);
                 },token);
                 ObserveFault(legacySearchTask);
@@ -526,7 +593,7 @@ public partial class MainWindow
             {
                 semanticQueryStages["snapshot_count"]=snapshotTiming.VectorCountMs;semanticQueryStages["snapshot_read"]=snapshotTiming.VectorsMs;
             }
-            hits=await Task.Run(()=>hits.Where(h=>live.TryGetValue(h.Hit.Path,out var doc)&&store.IsCurrent(doc)).ToList(),token);
+            hits=await Task.Run(()=>hits.Where(h=>eligibility.TryGetDocument(h.Hit.Path,out var doc)&&doc is not null&&(!needsFilter||(queryPlan.Matches(doc)&&InSemanticScope(doc.Path,queryScope)))&&store.IsCurrent(doc)).ToList(),token);
             Stage("text_revalidation");
             token.ThrowIfCancellationRequested();textReady?.Invoke(hits);
             // Cross-modal similarity uses unprefixed text, as in the model's

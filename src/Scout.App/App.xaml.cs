@@ -27,6 +27,7 @@ public partial class App : Application
         }
         // After the profile is chosen, so failure records land in that profile.
         InstallFailureHandlers();
+        PersistentMediaWorkerClient.OnUnexpectedWorkerExit = (code, origin) => FailureLog.Record(new System.IO.IOException($"worker-exit-0x{(uint)(code ?? 0):X8}"), origin);
         EventManager.RegisterClassHandler(typeof(Window),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is Window window)DialogTheme.Apply(window);}));
         Scout.MainWindow.SetCurrentProcessExplicitAppUserModelID(Scout.MainWindow.AppIdentity);
         base.OnStartup(e);

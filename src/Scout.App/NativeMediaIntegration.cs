@@ -59,6 +59,7 @@ public partial class MainWindow
     static string NativeMediaProfile(string textProfile,MediaOptions options,NativeMediaTools tools)=>
         CompatibleMediaTextProfile(textProfile)+"|media-v1|mmproj:"+LlamaBackendOptions.PinnedProjectorSha256+"|image-tokens=70-280|marker-only|first256-l2|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe);
     NativeMediaPass? activeNativeMediaPass;
+    readonly MediaPlanLiveCache mediaPlanLiveCache = new();
     bool mediaShutdownHooked;
     sealed class NativeMediaPass(MediaPlanningResult plan,NativeMediaTools tools,MultimodalStore sidecar,DurableWorkGraph graph) : IDisposable, IAsyncDisposable
     {
@@ -146,7 +147,7 @@ public partial class MainWindow
         var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
         var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope==SemanticScopes.Documents);
         var planner=new MediaWorkPlanner(store,semanticJobs!,sidecar,graph,NativeMediaStorePath);
-        var plan=await planner.PrepareAsync(definition,dispatcher,token);
+        var plan=await planner.PrepareAsync(definition,dispatcher,token,liveCache:mediaPlanLiveCache);
         mediaEmpty=plan.Empty;mediaCurrent=plan.Current;mediaPlanned=plan.Documents;mediaProcessed=plan.Current;
         semanticTotal+=plan.Documents+plan.Unavailable;semanticDone+=plan.Current+plan.Unavailable;semanticDeferred+=plan.Unavailable;
         pdfEncoded=pdfReused=0;
@@ -171,7 +172,7 @@ public partial class MainWindow
         var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
             Wait=ct=>WaitForMediaTurn(ct),
-            Preparing=()=>SemanticUi(()=>{semanticStatus=UiText.Get(UiStrings.PreparingMedia)+doc.Title;UpdateStatus();}),
+            Preparing=()=>RecordSemanticProgressAndStatus(()=>{semanticStatus=UiText.Get(UiStrings.PreparingMedia)+doc.Title;}),
             Run=async(kind,lease,check,ct)=>kind switch
             {
                 MediaQuantumKind.Pdf=>await IndexPdfMedia(pass,doc,lease,ct,check),
@@ -179,7 +180,7 @@ public partial class MainWindow
                 _=>await IndexImageMedia(pass,doc,lease,check,ct)
             }
         },token),token);
-        if(result.PublishedNow){pass.Saved++;mediaCurrent++;}
+        if(result.PublishedNow){pass.Saved++;mediaCurrent++;mediaPlanLiveCache.MarkCommitted(doc.Path);}
         if(result.State==MediaUnitState.Committed&&nativeMediaWarningPath==doc.Path){nativeMediaWarning="";nativeMediaWarningPath="";}
         if(result.State==MediaUnitState.Failed)
         {
@@ -197,17 +198,17 @@ public partial class MainWindow
         var processor=new ImageMediaProcessor(pass.Sidecar,semanticJobs!,store.IsMediaCurrent);
         await processor.RunAsync(doc,pass.Profile,lease,new ImageExecution
         {
-            Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=ct=>SemanticUiAsync(()=>CheckResourceBudget(ct)),GraphCheckpoint=checkpoint,
+            Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=checkpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await SemanticUiAsync(()=>ReadyWorker(ct));var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct);
+                var session=await SemanticUiAsync(()=>ReadyWorker(ct)).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de imagen incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
-            Progress=activity=>SemanticUi(()=>
+            Progress=activity=>RecordSemanticProgressAndStatus(()=>
             {
                 pass.Encoded+=activity.Encoded;pass.Reused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
-                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);UpdateStatus();
+                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);
             })
         },token);return true;
     }

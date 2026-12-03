@@ -121,6 +121,7 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
     readonly TimeSpan? idleTimeout;
     readonly SemaphoreSlim gate = new(1, 1);
     readonly CancellationTokenSource lifetime = new();
+    readonly TimeSpan crashCooldown;
 
     Process? process;
     ProcessResourceJob? job;
@@ -128,6 +129,8 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
     System.Threading.Timer? idleTimer;
     long activeGeneration;
     long lastCompletedTick;
+    int consecutiveCrashFailures;
+    long crashCooldownUntilTick;
     bool disposed;
 
     internal PersistentMediaWorkerClient(
@@ -137,7 +140,8 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
         long memoryLimitBytes,
         int cpuPercent,
         TimeSpan requestTimeout,
-        TimeSpan? idleTimeout = null)
+        TimeSpan? idleTimeout = null,
+        TimeSpan? crashCooldown = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentNullException.ThrowIfNull(arguments);
@@ -158,10 +162,20 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
         this.cpuPercent = cpuPercent;
         this.requestTimeout = requestTimeout;
         this.idleTimeout = idleTimeout;
+        this.crashCooldown = crashCooldown ?? TimeSpan.FromSeconds(15);
     }
 
     internal int SpawnCount { get; private set; }
     internal int RespawnCount { get; private set; }
+    internal int ConsecutiveCrashFailures => Volatile.Read(ref consecutiveCrashFailures);
+    internal bool CrashCooldownActive
+    {
+        get
+        {
+            long until = Volatile.Read(ref crashCooldownUntilTick);
+            return until != 0 && Environment.TickCount64 < until;
+        }
+    }
     internal int? ProcessId => process is { HasExited: false } active ? active.Id : null;
     internal bool IsRunning => process is { HasExited: false };
 
@@ -176,6 +190,12 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
         {
             token.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(disposed || lifetime.IsCancellationRequested, this);
+
+            if (CrashCooldownActive)
+            {
+                throw new IOException("El worker multimedia está en pausa de recuperación tras fallos repetidos.");
+            }
+
             DisarmIdleTimer();
             long generation = ++activeGeneration;
 
@@ -207,6 +227,8 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
                         throw new EndOfStreamException("El worker multimedia cerró stdout inesperadamente.");
                     }
 
+                    Volatile.Write(ref consecutiveCrashFailures, 0);
+                    Volatile.Write(ref crashCooldownUntilTick, 0);
                     ArmIdleTimer(generation);
                     return reply;
                 }
@@ -227,14 +249,22 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
                 }
                 catch (Exception ex) when (ex is EndOfStreamException or IOException or InvalidDataException)
                 {
+                    int? exitedCode = TryReadExitCode(active);
                     await StopAndDrainAsync().ConfigureAwait(false);
-                    if (attempt == 0 && !token.IsCancellationRequested && !lifetime.IsCancellationRequested && !disposed)
+
+                    bool nativeFatalCrash = IsNativeFatalExitCode(exitedCode);
+                    if (attempt == 0 && !nativeFatalCrash && !token.IsCancellationRequested && !lifetime.IsCancellationRequested && !disposed)
                     {
                         RespawnCount++;
                         continue;
                     }
 
-                    throw new IOException("El worker multimedia falló tras reintentar la sesión.", ex);
+                    RecordCrashFailure(exitedCode);
+                    throw new IOException(
+                        exitedCode is int code
+                            ? $"El worker multimedia falló inesperadamente (0x{(uint)code:X8})."
+                            : "El worker multimedia falló tras reintentar la sesión.",
+                        ex);
                 }
             }
 
@@ -243,6 +273,43 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
         finally
         {
             gate.Release();
+        }
+    }
+
+    internal static Action<int?, string>? OnUnexpectedWorkerExit { get; set; }
+
+    static int? TryReadExitCode(Process target)
+    {
+        try
+        {
+            return target.HasExited ? target.ExitCode : null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    static bool IsNativeFatalExitCode(int? exitCode) => exitCode is int code && unchecked((uint)code) switch
+    {
+        0xC0000005u => true, // STATUS_ACCESS_VIOLATION
+        0xC0000409u => true, // STATUS_STACK_BUFFER_OVERRUN
+        0xC00000FDu => true, // STATUS_STACK_OVERFLOW
+        0xC000001Du => true, // STATUS_ILLEGAL_INSTRUCTION
+        _ => false
+    };
+
+    void RecordCrashFailure(int? exitCode)
+    {
+        int failures = Interlocked.Increment(ref consecutiveCrashFailures);
+        if (exitCode is int code && code != 0)
+        {
+            try { OnUnexpectedWorkerExit?.Invoke(code, "media-worker-crash"); } catch { }
+        }
+        if (failures >= 2 && crashCooldown > TimeSpan.Zero)
+        {
+            long until = Environment.TickCount64 + Math.Max(1L, (long)crashCooldown.TotalMilliseconds);
+            Volatile.Write(ref crashCooldownUntilTick, until);
         }
     }
 

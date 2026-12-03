@@ -208,8 +208,11 @@ public sealed partial class SemanticStore : IDisposable
     readonly bool readOnly;
     readonly long searchCacheBudget;
     readonly SemaphoreSlim searchGate=new(1);
+    readonly object pathSignatureGate=new();
+    CachedPathSignatures? pathSignatureCache;
     SearchSnapshot? searchSnapshot;
     SemanticQuantizedCache.Header? quantizedHeader;
+    sealed record CachedPathSignatures(string Identity,long Revision,string Profile,Dictionary<string,string> Signatures);
     long snapshotBuilds,snapshotHits,quantizedBuilds,quantizedHits;
     int disposed;
     public (long SnapshotBuilds,long SnapshotBytes,long CacheHits) SearchCacheState
@@ -221,6 +224,7 @@ public sealed partial class SemanticStore : IDisposable
     public void ClearSearchCache()
     {
         if(Volatile.Read(ref disposed)!=0)return;
+        lock(pathSignatureGate)pathSignatureCache=null;
         searchGate.Wait();
         try{searchSnapshot=null;quantizedHeader=null;}
         finally{searchGate.Release();}
@@ -228,6 +232,7 @@ public sealed partial class SemanticStore : IDisposable
     public void Dispose()
     {
         if(Interlocked.Exchange(ref disposed,1)!=0)return;
+        lock(pathSignatureGate)pathSignatureCache=null;
         searchGate.Wait();
         try{searchSnapshot=null;quantizedHeader=null;}
         finally{searchGate.Release();}
@@ -283,7 +288,8 @@ public sealed partial class SemanticStore : IDisposable
         try
         {
             db.Open();
-            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();SqlitePlannerStatistics.RefreshDue(db);}
+            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();}
+            SqlitePlannerStatistics.RefreshDue(db);
             return db;
         }
         catch{db.Dispose();throw;}
@@ -292,9 +298,40 @@ public sealed partial class SemanticStore : IDisposable
     {using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT signature FROM semantic_documents WHERE path=$p AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$profile",profile);return c.ExecuteScalar() as string==Signature(doc);}
     public HashSet<string> CurrentPaths(IEnumerable<IndexedDocument> documents,string profile)
     {
+        using var db=Open();
+        using var c=db.CreateCommand();
+        if(!readOnly||HasSearchRevision(c))
+        {
+            c.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
+            string identity="";long revision=-1;
+            using(var rev=c.ExecuteReader()){if(rev.Read()){identity=rev.GetString(0);revision=rev.GetInt64(1);}}
+            if(revision>=0)
+            {
+                CachedPathSignatures? cached;
+                lock(pathSignatureGate)cached=pathSignatureCache;
+                if(cached is null||cached.Identity!=identity||cached.Revision!=revision||!string.Equals(cached.Profile,profile,StringComparison.Ordinal))
+                {
+                    var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                    c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile";
+                    c.Parameters.AddWithValue("$profile",profile);
+                    using var rows=c.ExecuteReader();
+                    while(rows.Read())map[rows.GetString(0)]=rows.GetString(1);
+                    cached=new(identity,revision,profile,map);
+                    lock(pathSignatureGate)pathSignatureCache=cached;
+                }
+                var fastResult=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var doc in documents)
+                {
+                    if(cached.Signatures.TryGetValue(doc.Path,out var stored)&&stored==Signature(doc))
+                        fastResult.Add(doc.Path);
+                }
+                return fastResult;
+            }
+        }
+
         var live=documents.ToDictionary(d=>d.Path,Signature,StringComparer.OrdinalIgnoreCase);var result=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths))";c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(live.Keys));c.Parameters.AddWithValue("$profile",profile);using var rows=c.ExecuteReader();
-        while(rows.Read())if(live.TryGetValue(rows.GetString(0),out var signature)&&signature==rows.GetString(1))result.Add(rows.GetString(0));return result;
+        c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths))";c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(live.Keys));c.Parameters.AddWithValue("$profile",profile);using var legacyRows=c.ExecuteReader();
+        while(legacyRows.Read())if(live.TryGetValue(legacyRows.GetString(0),out var signature)&&signature==legacyRows.GetString(1))result.Add(legacyRows.GetString(0));return result;
     }
     public int PendingCount(IEnumerable<IndexedDocument> documents,string profile,int dimension)
     {
@@ -308,8 +345,107 @@ public sealed partial class SemanticStore : IDisposable
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT (SELECT count(*) FROM semantic_documents),(SELECT count(*) FROM semantic_chunks),(SELECT count(*) FROM semantic_pending)";using var r=c.ExecuteReader();r.Read();return(r.GetInt32(0),r.GetInt64(1),r.GetInt64(2));
     }
     static string Signature(IndexedDocument doc)=>$"{doc.Stamp}:{doc.Bytes}:{doc.Title}:{doc.Root}"+(doc.ContentVersion==0?"":$":extract:{doc.ContentVersion}")+(doc.RevisionEpoch==0?"":$":epoch:{doc.RevisionEpoch}");
+    public sealed record SemanticBatchPublishItem(IndexedDocument Doc, string Profile, IReadOnlyList<string> Chunks, IReadOnlyList<float[]> Vectors, int Dimension, string? InputTitle = null);
+
     public void Put(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension,string? inputTitle=null)
         =>DerivedPersistenceHealth.Run(Health,ScoutComponent.PersistenceVectorPublication,()=>PutCore(doc,profile,chunks,vectors,dimension,inputTitle));
+
+    /// <summary>Publishes a batch of documents and their chunks inside a single SQLite write
+    /// transaction so bulk indexing pays one WAL commit per epoch instead of one per document.</summary>
+    public void PutBatch(IReadOnlyList<SemanticBatchPublishItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0) return;
+        DerivedPersistenceHealth.Run(Health, ScoutComponent.PersistenceVectorPublication, () => PutBatchCore(items));
+    }
+
+    void PutBatchCore(IReadOnlyList<SemanticBatchPublishItem> items)
+    {
+        var prepared = new List<(IndexedDocument Doc, string Profile, string InputTitle, string Signature, IReadOnlyList<string> Chunks, byte[][] Vectors)>(items.Count);
+        foreach (var item in items)
+        {
+            if (item.Chunks.Count != item.Vectors.Count) throw new ArgumentException("Cantidad de vectores incorrecta.");
+            var encodedVectors = new byte[item.Chunks.Count][];
+            for (int i = 0; i < item.Chunks.Count; i++)
+            {
+                var normalized = SemanticMath.Normalize(item.Vectors[i], item.Dimension);
+                var bytes = new byte[item.Dimension * sizeof(float)];
+                Buffer.BlockCopy(normalized, 0, bytes, 0, bytes.Length);
+                encodedVectors[i] = bytes;
+            }
+            prepared.Add((item.Doc, item.Profile, item.InputTitle ?? item.Doc.Title, Signature(item.Doc), item.Chunks, encodedVectors));
+        }
+
+        using var db = Open();
+        using var tx = db.BeginTransaction(deferred: false);
+        using var deleteDoc = db.CreateCommand();
+        deleteDoc.Transaction = tx;
+        deleteDoc.CommandText = "DELETE FROM semantic_documents WHERE path=$p";
+        deleteDoc.Parameters.Add("$p", SqliteType.Text);
+        deleteDoc.Prepare();
+
+        using var insertDoc = db.CreateCommand();
+        insertDoc.Transaction = tx;
+        insertDoc.CommandText = "INSERT INTO semantic_documents VALUES($p,$t,$r,$s,$profile)";
+        insertDoc.Parameters.Add("$p", SqliteType.Text);
+        insertDoc.Parameters.Add("$t", SqliteType.Text);
+        insertDoc.Parameters.Add("$r", SqliteType.Text);
+        insertDoc.Parameters.Add("$s", SqliteType.Text);
+        insertDoc.Parameters.Add("$profile", SqliteType.Text);
+        insertDoc.Prepare();
+
+        using var insertInput = db.CreateCommand();
+        insertInput.Transaction = tx;
+        insertInput.CommandText = "INSERT INTO semantic_document_input VALUES($p,$title)";
+        insertInput.Parameters.Add("$p", SqliteType.Text);
+        insertInput.Parameters.Add("$title", SqliteType.Text);
+        insertInput.Prepare();
+
+        using var insertChunk = db.CreateCommand();
+        insertChunk.Transaction = tx;
+        insertChunk.CommandText = "INSERT INTO semantic_chunks VALUES($p,$i,$text,$v)";
+        insertChunk.Parameters.Add("$p", SqliteType.Text);
+        insertChunk.Parameters.Add("$i", SqliteType.Integer);
+        insertChunk.Parameters.Add("$text", SqliteType.Text);
+        insertChunk.Parameters.Add("$v", SqliteType.Blob);
+        insertChunk.Prepare();
+
+        using var deletePending = db.CreateCommand();
+        deletePending.Transaction = tx;
+        deletePending.CommandText = "DELETE FROM semantic_pending WHERE path=$p";
+        deletePending.Parameters.Add("$p", SqliteType.Text);
+        deletePending.Prepare();
+
+        foreach (var item in prepared)
+        {
+            deleteDoc.Parameters["$p"].Value = item.Doc.Path;
+            deleteDoc.ExecuteNonQuery();
+
+            insertDoc.Parameters["$p"].Value = item.Doc.Path;
+            insertDoc.Parameters["$t"].Value = item.Doc.Title;
+            insertDoc.Parameters["$r"].Value = item.Doc.Root;
+            insertDoc.Parameters["$s"].Value = item.Signature;
+            insertDoc.Parameters["$profile"].Value = item.Profile;
+            insertDoc.ExecuteNonQuery();
+
+            insertInput.Parameters["$p"].Value = item.Doc.Path;
+            insertInput.Parameters["$title"].Value = item.InputTitle;
+            insertInput.ExecuteNonQuery();
+
+            insertChunk.Parameters["$p"].Value = item.Doc.Path;
+            for (int i = 0; i < item.Chunks.Count; i++)
+            {
+                insertChunk.Parameters["$i"].Value = i;
+                insertChunk.Parameters["$text"].Value = item.Chunks[i];
+                insertChunk.Parameters["$v"].Value = item.Vectors[i];
+                insertChunk.ExecuteNonQuery();
+            }
+
+            deletePending.Parameters["$p"].Value = item.Doc.Path;
+            deletePending.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
     void PutCore(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension,string? inputTitle)
     {
         inputTitle??=doc.Title;
@@ -1131,7 +1267,7 @@ public sealed partial class SemanticStore : IDisposable
                     return false;
                 }
                 using var mmf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
-                docs = SemanticQuantizedCache.ReadDocuments(mmf, header, token);
+                docs = header.GetOrReadDocuments(mmf, token);
 
                 mergedHas.AsSpan(0, docCount).Clear();
                 for (int d = 0; d < docCount; d++)

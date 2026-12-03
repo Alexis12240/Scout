@@ -1231,6 +1231,28 @@ K	Models.Cancel	es-MX	Cancelar
 K	Models.Cancel	en-US	Cancel
 K	Models.ChooseLocalGguf	es-MX	Elegir archivo GGUF local…
 K	Models.ChooseLocalGguf	en-US	Choose local GGUF file…
+K	Models.CudaAutoToggle	es-MX	Instalar automáticamente soporte CUDA al detectar GPU NVIDIA
+K	Models.CudaAutoToggle	en-US	Automatically install CUDA support when an NVIDIA GPU is detected
+K	Models.CudaDetail	es-MX	Si tu equipo tiene tarjeta gráfica NVIDIA, Scout descarga y activa automáticamente el motor CUDA verificado (~627 MB) en segundo plano sin interrumpir las búsquedas.
+K	Models.CudaDetail	en-US	If your PC has an NVIDIA graphics card, Scout automatically downloads and enables the verified CUDA runtime (~627 MB) in the background without interrupting search.
+K	Models.CudaDownloading	es-MX	Descargando soporte NVIDIA CUDA: {0} de {1}
+K	Models.CudaDownloading	en-US	Downloading NVIDIA CUDA support: {0} of {1}
+K	Models.CudaFailed	es-MX	No se pudo preparar CUDA: {0}
+K	Models.CudaFailed	en-US	Could not prepare CUDA: {0}
+K	Models.CudaInstallNow	es-MX	Instalar CUDA ahora
+K	Models.CudaInstallNow	en-US	Install CUDA now
+K	Models.CudaInstalling	es-MX	Verificando e instalando soporte NVIDIA CUDA…
+K	Models.CudaInstalling	en-US	Verifying and installing NVIDIA CUDA support…
+K	Models.CudaPending	es-MX	Se descargará en automático al detectar una GPU NVIDIA compatible (o cuando quieras desde aquí).
+K	Models.CudaPending	en-US	Will download automatically when a compatible NVIDIA GPU is detected (or whenever you start it here).
+K	Models.CudaReady	es-MX	Soporte NVIDIA CUDA instalado y listo.
+K	Models.CudaReady	en-US	NVIDIA CUDA support is installed and ready.
+K	Models.CudaReadyActive	es-MX	Activo con NVIDIA CUDA ({0}).
+K	Models.CudaReadyActive	en-US	Active on NVIDIA CUDA ({0}).
+K	Models.CudaRetry	es-MX	Reintentar instalación CUDA
+K	Models.CudaRetry	en-US	Retry CUDA install
+K	Models.CudaTitle	es-MX	Aceleración NVIDIA CUDA
+K	Models.CudaTitle	en-US	NVIDIA CUDA Acceleration
 K	Models.Download	es-MX	Descargar
 K	Models.Download	en-US	Download
 K	Models.Downloading	es-MX	Descargando… {0} de {1}

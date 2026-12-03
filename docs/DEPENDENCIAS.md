@@ -35,6 +35,11 @@ La edición normal (`SCOUT_NATIVE_ONLY=true`) no incluye Python ni PyTorch. Los 
 | `whisper` | `whisper-b5454-vulkan-x64.zip` (`e9cafd1c…`) | `whisper.cpp b5454` Vulkan x64 (reproducible vía `tools/Build-WhisperVulkan.ps1`) | MIT |
 | `speech_model` | `ggml-base.bin` (147 951 465 B) | `ggerganov/whisper.cpp` (`0b364b56…`) | MIT |
 | `speech_vad` | `ggml-silero-v6.2.0.bin` (885 098 B) | `ggml-org/whisper-vad` Silero v6.2.0 | MIT |
+| `pdfium` (opcional en `inputs`) | `pdfium-win-x64.tgz` (4 052 362 B, `7af887b8…`) | `bblanchon/pdfium-binaries` `chromium/8193` | BSD-3-Clause / Apache-2.0 |
+
+Runtimes opcionales aprovisionados automáticamente bajo demanda por `RuntimeProvisioner` (SHA-256 fijado, reanudación HTTP `.partial` hacia `%LOCALAPPDATA%\Scout\runtimes` sin UAC):
+- **NVIDIA CUDA (`llama.cpp b11671`, cuando se detecta GPU NVIDIA y `AutoProvisionCuda=true`):** `llama-b11671-bin-win-cuda-12.4-x64.zip` (`266 594 165 B`, `8a8d32e2…`, MIT) + `cudart-llama-bin-win-cuda-12.4-x64.zip` (`391 443 627 B`, `8c79a9b2…`).
+- **PDFium (`pdfium.dll` si no se incluyó en el paquete base):** `pdfium-win-x64.tgz` (`4 052 362 B`, `7af887b8…`).
 
 Modelos ASR adicionales descargables bajo petición del usuario en `ModelCatalog` (**Ajustes → Semántica → Modelos**, verificados por SHA-256):
 - `whisper-small-q5_1` (`ggml-small-q5_1.bin`, 190 085 487 B, CPU, MIT).

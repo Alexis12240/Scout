@@ -27,7 +27,22 @@ internal sealed class SemanticQuantizedCache
         long DocIndicesOffset,
         long OrdinalsOffset,
         long ScalesOffset,
-        long TotalFileBytes);
+        long TotalFileBytes)
+    {
+        internal DocumentMeta[]? CachedDocuments;
+
+        internal DocumentMeta[] GetOrReadDocuments(MemoryMappedFile mmf, CancellationToken token)
+        {
+            var cached = Volatile.Read(ref CachedDocuments);
+            if (cached is not null)
+            {
+                return cached;
+            }
+            var loaded = ReadDocuments(mmf, this, token);
+            Volatile.Write(ref CachedDocuments, loaded);
+            return loaded;
+        }
+    }
 
     internal sealed record DocumentMeta(string Path, string Root);
 
@@ -378,7 +393,10 @@ internal sealed class SemanticQuantizedCache
                     docIndicesOffset,
                     ordinalsOffset,
                     scalesOffset,
-                    totalBytes);
+                    totalBytes)
+                {
+                    CachedDocuments = docCount == docs.Length ? docs : docs[..docCount]
+                };
 
                 fs.Dispose();
                 File.Move(tempPath, cachePath, overwrite: true);

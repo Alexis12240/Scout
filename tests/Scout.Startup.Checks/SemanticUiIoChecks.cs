@@ -55,7 +55,7 @@ internal static partial class Program
         }
         double checkpointGap;
         var graph=await Scout.MainWindow.OpenSemanticGraphAsync(graphPath,CancellationToken.None);
-        ((DispatcherTimer)Get(window,"searchTimer")!).Stop();Set(window,"searchInputTimestamp",Stopwatch.GetTimestamp()-Stopwatch.Frequency*2);
+        ((DispatcherTimer)Get(window,"searchTimer")!).Stop();Set(Get(window,"searchTiming")!,"pendingInput",Stopwatch.GetTimestamp()-Stopwatch.Frequency*2);
         using(var pulse=new UiPulse())
         {
             var held=await HoldSqliteWriter(graphPath,1000);
@@ -111,6 +111,37 @@ internal static partial class Program
             await coverage.WaitAsync(TimeSpan.FromSeconds(10));
         }
         await pdfHeld.Writer;
+
+        // Verify background progress coalescing + hidden-window status skip + clean ShowScout transition.
+        window.Hide();
+        await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Background);
+        Set(window,"statusDirtyWhileHidden",false);
+        int priorDone=(int)Get(window,"semanticDone")!;
+        using(var pulse=new UiPulse())
+        {
+            await Task.Run(()=>
+            {
+                for(int i=0;i<500;i++)
+                    Call(window,"RecordSemanticProgressAndStatus",new Action(()=>Set(window,"semanticDone",priorDone+i+1)));
+            });
+            await Task.Delay(80);
+            Check((int)Get(window,"semanticDone")! ==priorDone+500,"coalesced background progress keeps counter accurate without blocking UI");
+            Check((bool)Get(window,"statusDirtyWhileHidden")!,"hidden window defers footer formatting instead of flooding dispatcher");
+            Check(pulse.MaxGap<500,"500 rapid background progress notifications preserve WPF heartbeat");
+        }
+        Set(window,"semanticDone",priorDone);
+        await Task.Run(async()=>
+        {
+            var budgetTask=(Task)Call(window,"CheckResourceBudget",CancellationToken.None)!;
+            await budgetTask.ConfigureAwait(false);
+        });
+        Check(true,"CheckResourceBudget runs cleanly off the WPF dispatcher thread");
+        Call(window,"ShowScout");
+        var surface=(System.Windows.Controls.Border)Get(window,"Surface")!;
+        Check(window.IsVisible&&surface.Opacity==1.0&&!(bool)Get(window,"statusDirtyWhileHidden")!,"ShowScout flushes deferred status cleanly without fading root surface");
+        window.Hide();
+        await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Background);
+
         phases.Add(new{phase="ui-sqlite-heartbeat",baseline_max_gap_ms=oldGap,graph_max_gap_ms=newGap,graph_ticks=ticks,checkpoint_max_gap_ms=checkpointGap,session_max_gap_ms=sessionGap,session_ticks=sessionTicks,pause_max_gap_ms=pauseGap,writer_hold_ms=1000});
     }
     sealed class NeverPdfReader:IPdfTextBatchReader

@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace Scout;
@@ -52,9 +53,8 @@ internal sealed class ShellPreviewHost : HwndHost
 
     internal event Action? EscapeRequested;
 
-    readonly List<ReadOnlyFileIStream> openStreams = new();
     IntPtr hostHwnd;
-    IPreviewHandler? activeHandler;
+    PreviewComSession? activeSession;
     bool previewStarted;
     bool disposed;
 
@@ -176,9 +176,6 @@ internal sealed class ShellPreviewHost : HwndHost
         CancellationToken token,
         TimeSpan? timeout = null)
     {
-        if (ActivationOverrideForTests is { } testOverride)
-            return await testOverride(clsid, token, timeout).ConfigureAwait(false);
-
         if (clsid == Guid.Empty || token.IsCancellationRequested)
             return IntPtr.Zero;
 
@@ -186,6 +183,18 @@ internal sealed class ShellPreviewHost : HwndHost
         using var timeoutCts = new CancellationTokenSource(effectiveTimeout);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, timeoutCts.Token);
         var linkedToken = linkedCts.Token;
+
+        if (ActivationOverrideForTests is { } testOverride)
+        {
+            try
+            {
+                return await testOverride(clsid, linkedToken, timeout).WaitAsync(linkedToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return IntPtr.Zero;
+            }
+        }
 
         Task<IntPtr> activationTask = Task.Run(() =>
         {
@@ -277,104 +286,137 @@ internal sealed class ShellPreviewHost : HwndHost
     }
 
     /// <summary>
-    /// Unmarshals the activated <c>IPreviewHandler</c> onto the WPF UI STA thread, initializes
-    /// it via <c>IInitializeWithFile</c> (or read-only <c>IInitializeWithStream</c> fallback),
-    /// and binds it to the child <c>HWND</c>.
+    /// Synchronous fast-fail shim kept for null/invalid-handle validation. Callers should
+    /// use <see cref="ActivateAndPreviewAsync"/> or <see cref="AttachAndPreviewAsync"/> so
+    /// out-of-process COM calls never block the WPF UI thread.
     /// </summary>
     internal bool AttachAndPreview(IntPtr marshaledStream, string filePath)
     {
         if (marshaledStream == IntPtr.Zero) return false;
-        if (disposed || hostHwnd == IntPtr.Zero || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        ReleaseMarshaledStreamOnBackground(marshaledStream);
+        return false;
+    }
+
+    internal async Task<bool> ActivateAndPreviewAsync(
+        Guid clsid,
+        string filePath,
+        CancellationToken token,
+        TimeSpan? timeout = null)
+    {
+        if (disposed || hostHwnd == IntPtr.Zero || clsid == Guid.Empty || token.IsCancellationRequested
+            || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
-            ReleaseMarshaledStreamCore(marshaledStream);
             return false;
         }
 
+        if (ActivationOverrideForTests is not null)
+        {
+            IntPtr marshaled = await TryActivateMarshaledAsync(clsid, token, timeout);
+            if (marshaled == IntPtr.Zero || token.IsCancellationRequested || disposed)
+            {
+                if (marshaled != IntPtr.Zero)
+                    ReleaseMarshaledStreamOnBackground(marshaled);
+                return false;
+            }
+            return await AttachAndPreviewAsync(marshaled, filePath, token, timeout);
+        }
+
+        return await StartPreviewSessionAsync(clsid, IntPtr.Zero, filePath, token, timeout);
+    }
+
+    internal Task<bool> AttachAndPreviewAsync(
+        IntPtr marshaledStream,
+        string filePath,
+        CancellationToken token,
+        TimeSpan? timeout = null)
+    {
+        if (marshaledStream == IntPtr.Zero)
+            return Task.FromResult(false);
+
+        if (disposed || hostHwnd == IntPtr.Zero || token.IsCancellationRequested
+            || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            ReleaseMarshaledStreamOnBackground(marshaledStream);
+            return Task.FromResult(false);
+        }
+
+        return StartPreviewSessionAsync(Guid.Empty, marshaledStream, filePath, token, timeout);
+    }
+
+    async Task<bool> StartPreviewSessionAsync(
+        Guid clsid,
+        IntPtr marshaledStream,
+        string filePath,
+        CancellationToken token,
+        TimeSpan? timeout)
+    {
         UnloadAndReleaseHandler();
 
-        IPreviewHandler? handler = null;
+        IntPtr targetHwnd = hostHwnd;
+        RECT initialRect = GetHostClientRect();
+        var session = new PreviewComSession(targetHwnd, initialRect, clsid, marshaledStream, filePath);
+        activeSession = session;
+        session.Start();
+
+        TimeSpan effectiveTimeout = timeout ?? DefaultActivationTimeout;
+        using var timeoutCts = new CancellationTokenSource(effectiveTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, timeoutCts.Token);
+
         try
         {
-            Guid iid = IidPreviewHandler;
-            int hr = CoGetInterfaceAndReleaseStream(marshaledStream, ref iid, out IntPtr pPreview);
-            marshaledStream = IntPtr.Zero;
-            if (hr < 0 || pPreview == IntPtr.Zero)
-                return false;
-
-            try
+            bool ok = await session.ReadyTask.WaitAsync(linkedCts.Token);
+            if (!ok || disposed || token.IsCancellationRequested || !ReferenceEquals(activeSession, session))
             {
-                handler = (IPreviewHandler)Marshal.GetTypedObjectForIUnknown(pPreview, typeof(IPreviewHandler));
-            }
-            finally
-            {
-                Marshal.Release(pPreview);
-            }
-
-            if (!TryInitializeHandler(handler, filePath))
-            {
-                ReleaseComHandler(handler);
-                DisposeStreams();
+                if (ReferenceEquals(activeSession, session))
+                {
+                    activeSession = null;
+                    previewStarted = false;
+                }
+                session.RequestShutdown();
                 return false;
             }
 
-            RECT rect = GetHostClientRect();
-            if (handler.SetWindow(hostHwnd, ref rect) < 0)
-            {
-                ReleaseComHandler(handler);
-                DisposeStreams();
-                return false;
-            }
-
-            if (handler.DoPreview() < 0)
-            {
-                try { handler.Unload(); } catch { }
-                ReleaseComHandler(handler);
-                DisposeStreams();
-                return false;
-            }
-
-            activeHandler = handler;
             previewStarted = true;
-            handler = null;
-
             RECT currentRect = GetHostClientRect();
             if (currentRect.Right > currentRect.Left && currentRect.Bottom > currentRect.Top)
-            {
-                try { activeHandler.SetRect(ref currentRect); }
-                catch (COMException) { }
-                catch (InvalidComObjectException) { }
-            }
+                session.PostSetRect(currentRect);
             return true;
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(activeSession, session))
+            {
+                activeSession = null;
+                previewStarted = false;
+            }
+            session.RequestShutdown();
+            return false;
         }
         catch
         {
-            if (marshaledStream != IntPtr.Zero)
-                ReleaseMarshaledStreamCore(marshaledStream);
-            if (handler is not null)
+            if (ReferenceEquals(activeSession, session))
             {
-                try { handler.Unload(); } catch { }
-                ReleaseComHandler(handler);
+                activeSession = null;
+                previewStarted = false;
             }
-            DisposeStreams();
+            session.RequestShutdown();
             return false;
         }
     }
 
     internal void RefreshBounds()
     {
-        if (disposed || !previewStarted || activeHandler is null || hostHwnd == IntPtr.Zero)
+        if (disposed || !previewStarted || activeSession is null || hostHwnd == IntPtr.Zero)
             return;
 
         RECT rect = GetHostClientRect();
         if (rect.Right <= rect.Left || rect.Bottom <= rect.Top)
             return;
 
-        try { activeHandler.SetRect(ref rect); }
-        catch (COMException) { }
-        catch (InvalidComObjectException) { }
+        activeSession.PostSetRect(rect);
     }
 
-    bool TryInitializeHandler(IPreviewHandler handler, string filePath)
+    static bool TryInitializeHandler(IPreviewHandler handler, string filePath, List<ReadOnlyFileIStream> openStreams)
     {
         if (handler is IInitializeWithFile initFile)
         {
@@ -389,10 +431,9 @@ internal sealed class ShellPreviewHost : HwndHost
 
         if (handler is IInitializeWithStream initStream)
         {
-            ReadOnlyFileIStream? stream = null;
             try
             {
-                stream = ReadOnlyFileIStream.Open(filePath, openStreams);
+                var stream = ReadOnlyFileIStream.Open(filePath, openStreams);
                 if (initStream.Initialize(stream, StgmRead) >= 0)
                     return true;
             }
@@ -400,7 +441,7 @@ internal sealed class ShellPreviewHost : HwndHost
             {
                 // Clean up stream on failure below.
             }
-            DisposeStreams();
+            DisposeStreams(openStreams);
         }
 
         return false;
@@ -467,19 +508,10 @@ internal sealed class ShellPreviewHost : HwndHost
 
     internal void UnloadAndReleaseHandler()
     {
-        IPreviewHandler? handler = activeHandler;
-        activeHandler = null;
+        var session = activeSession;
+        activeSession = null;
         previewStarted = false;
-
-        if (handler is not null)
-        {
-            try { handler.Unload(); }
-            catch (COMException) { }
-            catch (InvalidComObjectException) { }
-            ReleaseComHandler(handler);
-        }
-
-        DisposeStreams();
+        session?.RequestShutdown();
     }
 
     static void ReleaseComHandler(object handler)
@@ -492,7 +524,7 @@ internal sealed class ShellPreviewHost : HwndHost
         catch { }
     }
 
-    void DisposeStreams()
+    static void DisposeStreams(List<ReadOnlyFileIStream> openStreams)
     {
         if (openStreams.Count == 0) return;
         foreach (var s in openStreams)
@@ -500,6 +532,296 @@ internal sealed class ShellPreviewHost : HwndHost
             try { s.Dispose(); } catch { }
         }
         openStreams.Clear();
+    }
+
+    /// <summary>
+    /// Owns the out-of-process COM <c>IPreviewHandler</c> and <c>IStream</c> on a dedicated
+    /// background STA thread with a live Win32/Dispatcher message pump, keeping the WPF UI
+    /// thread completely free from synchronous COM RPC stalls during load, resize, and unload.
+    /// </summary>
+    sealed class PreviewComSession
+    {
+        readonly IntPtr hostHwnd;
+        readonly RECT initialRect;
+        readonly Guid clsid;
+        readonly string filePath;
+        readonly List<ReadOnlyFileIStream> openStreams = new();
+        readonly TaskCompletionSource<bool> readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        readonly object gate = new();
+
+        IntPtr pendingMarshaledStream;
+        Dispatcher? staDispatcher;
+        IPreviewHandler? handler;
+        RECT pendingRect;
+        bool hasPendingRect;
+        bool rectUpdateQueued;
+        bool shutdownRequested;
+        bool cleanedUp;
+
+        internal Task<bool> ReadyTask => readyTcs.Task;
+
+        internal PreviewComSession(IntPtr hostHwnd, RECT initialRect, Guid clsid, IntPtr marshaledStream, string filePath)
+        {
+            this.hostHwnd = hostHwnd;
+            this.initialRect = initialRect;
+            this.clsid = clsid;
+            pendingMarshaledStream = marshaledStream;
+            this.filePath = filePath;
+        }
+
+        internal void Start()
+        {
+            var thread = new Thread(RunSta)
+            {
+                IsBackground = true,
+                Name = "Scout.ShellPreviewCom"
+            };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+        }
+
+        internal void PostSetRect(RECT rect)
+        {
+            Dispatcher? dispatcher;
+            lock (gate)
+            {
+                if (shutdownRequested || cleanedUp) return;
+                pendingRect = rect;
+                hasPendingRect = true;
+                if (rectUpdateQueued) return;
+                dispatcher = staDispatcher;
+                if (dispatcher is null) return;
+                rectUpdateQueued = true;
+            }
+
+            try
+            {
+                dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ApplyPendingRect));
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        internal void RequestShutdown()
+        {
+            Dispatcher? dispatcher;
+            IntPtr unconsumedStream;
+            lock (gate)
+            {
+                if (shutdownRequested) return;
+                shutdownRequested = true;
+                dispatcher = staDispatcher;
+                unconsumedStream = pendingMarshaledStream;
+                pendingMarshaledStream = IntPtr.Zero;
+            }
+
+            readyTcs.TrySetResult(false);
+            if (unconsumedStream != IntPtr.Zero)
+                ReleaseMarshaledStreamOnBackground(unconsumedStream);
+
+            if (dispatcher is not null && !dispatcher.HasShutdownStarted)
+            {
+                try
+                {
+                    dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() =>
+                    {
+                        CleanupOnSta();
+                        dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                    }));
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+        }
+
+        void RunSta()
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            lock (gate)
+            {
+                staDispatcher = dispatcher;
+                if (shutdownRequested)
+                {
+                    CleanupOnSta();
+                    return;
+                }
+            }
+
+            dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => ActivateAndPreviewOnSta(dispatcher)));
+            Dispatcher.Run();
+            CleanupOnSta();
+        }
+
+        void ActivateAndPreviewOnSta(Dispatcher dispatcher)
+        {
+            IntPtr streamPtr;
+            lock (gate)
+            {
+                if (shutdownRequested)
+                {
+                    readyTcs.TrySetResult(false);
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                    return;
+                }
+                streamPtr = pendingMarshaledStream;
+                pendingMarshaledStream = IntPtr.Zero;
+            }
+
+            IPreviewHandler? created = null;
+            try
+            {
+                Guid iid = IidPreviewHandler;
+                IntPtr pPreview = IntPtr.Zero;
+                if (streamPtr != IntPtr.Zero)
+                {
+                    int hr = CoGetInterfaceAndReleaseStream(streamPtr, ref iid, out pPreview);
+                    streamPtr = IntPtr.Zero;
+                    if (hr < 0 || pPreview == IntPtr.Zero)
+                    {
+                        FailAndShutdown(dispatcher);
+                        return;
+                    }
+                }
+                else
+                {
+                    Guid targetClsid = clsid;
+                    int hr = CoCreateInstance(ref targetClsid, IntPtr.Zero, ClsctxLocalServer, ref iid, out pPreview);
+                    if (hr < 0 || pPreview == IntPtr.Zero)
+                    {
+                        FailAndShutdown(dispatcher);
+                        return;
+                    }
+                }
+
+                try
+                {
+                    created = (IPreviewHandler)Marshal.GetTypedObjectForIUnknown(pPreview, typeof(IPreviewHandler));
+                }
+                finally
+                {
+                    Marshal.Release(pPreview);
+                }
+
+                if (IsShutdownRequested() || !TryInitializeHandler(created, filePath, openStreams))
+                {
+                    ReleaseComHandler(created);
+                    DisposeStreams(openStreams);
+                    FailAndShutdown(dispatcher);
+                    return;
+                }
+
+                RECT rect = initialRect;
+                if (IsShutdownRequested() || created.SetWindow(hostHwnd, ref rect) < 0)
+                {
+                    ReleaseComHandler(created);
+                    DisposeStreams(openStreams);
+                    FailAndShutdown(dispatcher);
+                    return;
+                }
+
+                if (IsShutdownRequested() || created.DoPreview() < 0)
+                {
+                    try { created.Unload(); } catch { }
+                    ReleaseComHandler(created);
+                    DisposeStreams(openStreams);
+                    FailAndShutdown(dispatcher);
+                    return;
+                }
+
+                bool aborted;
+                lock (gate)
+                {
+                    aborted = shutdownRequested;
+                    if (!aborted)
+                        handler = created;
+                }
+
+                if (aborted)
+                {
+                    try { created.Unload(); } catch { }
+                    ReleaseComHandler(created);
+                    DisposeStreams(openStreams);
+                    FailAndShutdown(dispatcher);
+                    return;
+                }
+
+                readyTcs.TrySetResult(true);
+                ApplyPendingRect();
+            }
+            catch
+            {
+                if (streamPtr != IntPtr.Zero)
+                    ReleaseMarshaledStreamCore(streamPtr);
+                if (created is not null)
+                {
+                    try { created.Unload(); } catch { }
+                    ReleaseComHandler(created);
+                }
+                DisposeStreams(openStreams);
+                FailAndShutdown(dispatcher);
+            }
+        }
+
+        bool IsShutdownRequested()
+        {
+            lock (gate) return shutdownRequested;
+        }
+
+        void FailAndShutdown(Dispatcher dispatcher)
+        {
+            readyTcs.TrySetResult(false);
+            CleanupOnSta();
+            if (!dispatcher.HasShutdownStarted)
+                dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+        }
+
+        void ApplyPendingRect()
+        {
+            RECT rect;
+            IPreviewHandler? current;
+            lock (gate)
+            {
+                rectUpdateQueued = false;
+                if (shutdownRequested || !hasPendingRect || handler is null)
+                    return;
+                rect = pendingRect;
+                hasPendingRect = false;
+                current = handler;
+            }
+
+            try { current.SetRect(ref rect); }
+            catch (COMException) { }
+            catch (InvalidComObjectException) { }
+        }
+
+        void CleanupOnSta()
+        {
+            IPreviewHandler? current;
+            IntPtr leftoverStream;
+            lock (gate)
+            {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                current = handler;
+                handler = null;
+                leftoverStream = pendingMarshaledStream;
+                pendingMarshaledStream = IntPtr.Zero;
+            }
+
+            if (leftoverStream != IntPtr.Zero)
+                ReleaseMarshaledStreamCore(leftoverStream);
+
+            if (current is not null)
+            {
+                try { current.Unload(); }
+                catch (COMException) { }
+                catch (InvalidComObjectException) { }
+                ReleaseComHandler(current);
+            }
+            DisposeStreams(openStreams);
+        }
     }
 
     (int Width, int Height) GetInitialPixelSize()

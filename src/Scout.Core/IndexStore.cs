@@ -20,8 +20,11 @@ public sealed partial class IndexStore
         nameIndexCache.Clear();
         Volatile.Write(ref cachedPdfTextStore, null);
         Volatile.Write(ref cachedTranscriptStore, null);
+        Volatile.Write(ref cachedSemanticEligibility, null);
     }
     internal void InvalidateNameIndex() => Interlocked.Increment(ref catalogMetadataRevision);
+    internal long NameIndexFullRebuildCount => nameIndexCache.FullRebuildCount;
+    internal long NameIndexIncrementalPatchCount => nameIndexCache.IncrementalPatchCount;
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string PdfTextPath {get;private set;}="";
@@ -217,15 +220,38 @@ public sealed partial class IndexStore
                 cmp=NameIndexCache.CompareAsciiNoCase(a.Entry.Name,b.Entry.Name);
                 return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
             });
-            for(int i=0;i<pass1.Count&&hits.Count<limit;i++)
+            static void AdmitRanked(
+                List<(NameIndexCache.NameEntry Entry, int Score)> ranked,
+                string normalizedQuery,
+                int limit,
+                HashSet<string> seen,
+                HashSet<string> families,
+                List<Hit> hits,
+                List<Hit> repeated,
+                Func<string, string, bool> canAccess,
+                CancellationToken token)
             {
-                token.ThrowIfCancellationRequested();
-                var entry=pass1[i].Entry;
-                if(!seen.Add(entry.Path)||!CanAccessPath(entry.Path,entry.Root))continue;
-                var hit=new Hit(entry.Name,entry.Path,System.IO.Path.GetFileName(entry.Root),"",HitKinds.File);
-                if(DocumentNameRanking.Exact(hit.Title,normalizedQuery)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
-                else if(repeated.Count<limit)repeated.Add(hit);
+                for (int i = 0; i < ranked.Count && hits.Count < limit; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var entry = ranked[i].Entry;
+                    bool isExact = DocumentNameRanking.Exact(entry.Name, normalizedQuery);
+                    string family = DocumentNameRanking.Family(entry.Name);
+                    if (!isExact && hits.Count + repeated.Count >= limit && families.Contains(family))
+                    {
+                        continue;
+                    }
+                    if (!seen.Add(entry.Path) || !canAccess(entry.Path, entry.Root))
+                    {
+                        continue;
+                    }
+                    var hit = new Hit(entry.Name, entry.Path, System.IO.Path.GetFileName(entry.Root), "", HitKinds.File);
+                    if (isExact || families.Add(family)) hits.Add(hit);
+                    else if (repeated.Count < limit) repeated.Add(hit);
+                }
             }
+
+            AdmitRanked(pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
 
             if(hits.Count<limit)
             {
@@ -249,15 +275,7 @@ public sealed partial class IndexStore
                     cmp=NameIndexCache.CompareAsciiNoCase(a.Entry.Name,b.Entry.Name);
                     return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
                 });
-                for(int i=0;i<pass2.Count&&hits.Count<limit;i++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var entry=pass2[i].Entry;
-                    if(!seen.Add(entry.Path)||!CanAccessPath(entry.Path,entry.Root))continue;
-                    var hit=new Hit(entry.Name,entry.Path,System.IO.Path.GetFileName(entry.Root),"",HitKinds.File);
-                    if(DocumentNameRanking.Exact(hit.Title,normalizedQuery)||families.Add(DocumentNameRanking.Family(hit.Title)))hits.Add(hit);
-                    else if(repeated.Count<limit)repeated.Add(hit);
-                }
+                AdmitRanked(pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
             }
             hits.AddRange(repeated.Take(limit-hits.Count));
         }
@@ -861,9 +879,9 @@ public sealed partial class IndexStore
         }
         // The read-only observation runs on the batch connection so it can share
         // an open batch transaction; only rows that must change are written.
-        void BatchFile(string path,string root,FileInfo info)
+        void BatchFile(string path,string root,long lastWriteUtcTicks,long length)
         {
-            var observation=ObserveMetadata(batch.Connection,batch.Transaction,path,root,info.LastWriteTimeUtc.Ticks,info.Length);
+            var observation=ObserveMetadata(batch.Connection,batch.Transaction,path,root,lastWriteUtcTicks,length);
             if(observation is not null)batch.Add(observation);
         }
         void BatchFolder(string path,string root)
@@ -897,7 +915,7 @@ public sealed partial class IndexStore
                         var info=new FileInfo(path);
                         if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
                         if((info.Attributes&FileAttributes.Directory)!=0)BatchFolder(path,root);
-                        else BatchFile(path,root,info);
+                        else BatchFile(path,root,info.LastWriteTimeUtc.Ticks,info.Length);
                     }
                     catch(Exception error) when(error is IOException or UnauthorizedAccessException){/* Win32 sweep retries; a seed cannot prove absence. */}
                 }
@@ -912,19 +930,19 @@ public sealed partial class IndexStore
                 // publish names without pretending they need extraction work.
                 try{BatchFolder(directory,root);}
                 catch(Exception ex)when(ex is not OperationCanceledException){errors++;metadataErrors++;ScanIssue(directory,"metadatos de carpeta",ex.Message);}
-                var entries=EnumerateCatalogEntries(directory,token,ex=>{failed.Add(directory);errors++;metadataErrors++;ScanIssue(directory,"enumeración",ex.Message);});
-                foreach(var path in entries)
+                var entries=EnumerateCatalogEntriesBatch(directory,token,ex=>{failed.Add(directory);errors++;metadataErrors++;ScanIssue(directory,"enumeración",ex.Message);});
+                foreach(var entry in entries)
                 {
                     RotateDiscovery();token.ThrowIfCancellationRequested();
                     try
                     {
-                        if(Excluded(path,root)){Interlocked.Increment(ref scanExcluded);continue;}var info=new FileInfo(path);var attributes=File.GetAttributes(path);
-                        if((attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0){Interlocked.Increment(ref scanExcluded);continue;}
-                        if((attributes&FileAttributes.Directory)!=0){directories.Push(path);continue;}
-                        seen.Add(path);scanned++;
-                        BatchFile(path,root,info);
+                        if(Excluded(entry.Path,root)){Interlocked.Increment(ref scanExcluded);continue;}
+                        if((entry.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0){Interlocked.Increment(ref scanExcluded);continue;}
+                        if((entry.Attributes&FileAttributes.Directory)!=0){directories.Push(entry.Path);continue;}
+                        seen.Add(entry.Path);scanned++;
+                        BatchFile(entry.Path,root,entry.LastWriteTimeUtcTicks,entry.Bytes);
                     }
-                    catch(Exception ex) when(ex is not OperationCanceledException){seen.Add(path);errors++;metadataErrors++;ScanIssue(path,"metadatos",ex.Message);}
+                    catch(Exception ex) when(ex is not OperationCanceledException){seen.Add(entry.Path);errors++;metadataErrors++;ScanIssue(entry.Path,"metadatos",ex.Message);}
                     if(scanned%100==0)
                     {
                         batch.Flush();

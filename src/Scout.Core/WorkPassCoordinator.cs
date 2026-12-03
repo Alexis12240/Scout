@@ -5,7 +5,7 @@ namespace Scout.Core;
 public enum WorkUnitState { Committed, Partial, Deferred, Changed, Failed, Replaced }
 public sealed record WorkUnitOutcome(WorkUnitState State, string? Replacement = null, TimeSpan? RetryAfter = null);
 public enum WorkPassStop { Drained, Blocked, UnitLimit, TimeLimit }
-public sealed record WorkPassOptions(int MaxSelections, TimeSpan TimeLimit)
+public sealed record WorkPassOptions(int MaxSelections, TimeSpan TimeLimit, DispatchLanePolicy LanePolicy = DispatchLanePolicy.BalancedFairness)
 {
     public const int AutomaticMaxSelections = 512;
     public static readonly TimeSpan AutomaticTimeLimit = TimeSpan.FromMinutes(4);
@@ -113,7 +113,7 @@ public sealed class WorkPassCoordinator
         WorkPassStop? Limit() => selections >= options.MaxSelections ? WorkPassStop.UnitLimit :
             selections > 0 && options.TimeLimit != Timeout.InfiniteTimeSpan && clock.GetElapsedTime(started) >= options.TimeLimit ? WorkPassStop.TimeLimit : null;
 
-        Task<WorkDispatch?> Next() => Task.Run(() => dispatcher.NextForDispatch(budget(), token), token);
+        Task<WorkDispatch?> Next() => Task.Run(() => dispatcher.NextForDispatch(budget(), options.LanePolicy, token), token);
 
         async Task<WorkPassResult> Limited(WorkPassStop stop)
         {

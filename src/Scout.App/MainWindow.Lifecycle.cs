@@ -1,0 +1,185 @@
+﻿using Scout.Core;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Threading;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using System;
+
+namespace Scout;
+
+public partial class MainWindow
+{
+    readonly BackendActivityScope backendActivities=new();
+}
+
+internal sealed class SemanticQuantumYieldException:Scout.Core.MediaQuantumYieldException {}
+public partial class MainWindow
+{
+    async Task WaitForMediaTurn(CancellationToken token,Action? check=null)
+    {
+        await WaitForIndexTurn(token,check,yieldOnPause:true);
+        token.ThrowIfCancellationRequested();
+        if(semanticPaused||semanticSuspended)throw new SemanticQuantumYieldException();
+    }
+}
+
+public partial class MainWindow
+{
+    readonly object semanticProgressGate=new();
+    void RecordSemanticProgress(Action update)
+    {
+        lock(semanticProgressGate)update();
+    }
+    void RecordSemanticProgressAndStatus(Action update)
+    {
+        lock(semanticProgressGate)update();
+        QueueBackgroundStatusUpdate();
+    }
+    // These adapters marshal only UI ownership. Physical execution stays awaited
+    // on a worker, including its synchronous prefix and every durable checkpoint.
+    void SemanticUi(Action action){if(Dispatcher.CheckAccess())action();else Dispatcher.Invoke(action);}
+    T SemanticUi<T>(Func<T> read)=>Dispatcher.CheckAccess()?read():Dispatcher.Invoke(read);
+    Task SemanticUiAsync(Func<Task> action)=>Dispatcher.CheckAccess()?action():Dispatcher.InvokeAsync(action).Task.Unwrap();
+    Task<T> SemanticUiAsync<T>(Func<Task<T>> action)=>Dispatcher.CheckAccess()?action():Dispatcher.InvokeAsync(action).Task.Unwrap();
+    internal static Task<DurableWorkGraph> OpenSemanticGraphAsync(string path,CancellationToken token)=>Task.Run(()=>new DurableWorkGraph(path),token);
+    internal static Task<TextUnitOutcome> ExecuteTextUnitAsync(TextUnitExecutor executor,WorkDispatch selected,bool continuing,SemanticDocumentOptions options,SemanticDocumentHost host,CancellationToken token)
+        =>Task.Run(()=>executor.RunAsync(selected,continuing,options,host,token),token);
+}
+
+/// <param name="ShowsScout">The action reports progress in Scout's window, so the tray opens it first.</param>
+internal readonly record struct SemanticControl(UiString Label,string Icon,Action Run,bool ShowsScout=false);
+
+public partial class MainWindow
+{
+    /// <summary>
+    /// Semantic indexing controls for the current state. The action panel and the tray
+    /// menu both list exactly these, so neither offers to cancel work that is not running
+    /// or to start work that already is.
+    /// </summary>
+    IEnumerable<SemanticControl> SemanticControls()
+    {
+        if(!settings.SemanticEnabled)yield break;
+        if(!semanticBusy)yield return new(UiStrings.TraySemanticIndex,"BrainIcon",async()=>await IndexSemantic(),ShowsScout:true);
+        else
+        {
+            yield return new(semanticPaused?UiStrings.MenuResumeSemantic:UiStrings.MenuPauseSemantic,semanticPaused?"PlayIcon":"PauseIcon",ToggleSemanticPause);
+            yield return new(UiStrings.TrayCancelSemantic,"StopIcon",StopSemanticIndexing);
+        }
+        if(!semanticBusy&&!queryBusy&&semanticWorker is not null)
+            yield return new(UiStrings.TrayReleaseModel,"MemoryIcon",()=>{ReleaseWorker();Notify(UiText.Get(UiStrings.ModelReleased));});
+    }
+}
+
+/// <summary>Timer cadence while Scout is hidden. The launcher spends most of its
+/// life hidden; polling the change journal every 300 ms, kicking seven
+/// maintenance checks every second and sampling running apps every 2 s there
+/// kept the process awake for nothing. Hidden, change detection stays on (a few
+/// seconds of latency; the NTFS pump itself polls at most every 5 s), maintenance
+/// still advances, and model retirement still runs. Visible, the original
+/// cadence returns at once.</summary>
+public partial class MainWindow
+{
+    static readonly TimeSpan VisibleFileChanges=TimeSpan.FromMilliseconds(300),HiddenFileChanges=TimeSpan.FromSeconds(2);
+    static readonly TimeSpan VisibleUpdates=TimeSpan.FromSeconds(1),HiddenUpdates=TimeSpan.FromSeconds(5);
+    static readonly TimeSpan VisibleRunning=TimeSpan.FromSeconds(2),HiddenRunning=TimeSpan.FromSeconds(15);
+    static readonly TimeSpan VisibleAppRefresh=TimeSpan.FromSeconds(2),HiddenAppRefresh=TimeSpan.FromSeconds(20);
+    void ApplyTimerCadence()
+    {
+        if(exiting)return;
+        bool visible=IsVisible;
+        Retime(fileChangesTimer,visible?VisibleFileChanges:HiddenFileChanges);
+        Retime(updateTimer,visible?VisibleUpdates:HiddenUpdates);
+        Retime(runningTimer,visible?VisibleRunning:HiddenRunning);
+        Retime(appTimer,visible?VisibleAppRefresh:HiddenAppRefresh);
+    }
+    // Changing Interval restarts a running timer; only touch it when it differs.
+    static void Retime(DispatcherTimer timer,TimeSpan interval){if(timer.Interval!=interval)timer.Interval=interval;}
+}
+
+/// <summary>Measures window freezes. A background thread posts a no-op to the window's
+/// message loop every half second and waits for it; a beat that runs more than 1.5 s late is
+/// a freeze the user saw. Freezes appear on the status page and are recorded (class only)
+/// in the failure log, so a report of "the window froze" can be checked afterwards.</summary>
+public partial class MainWindow
+{
+    readonly UiStallMonitor uiStalls = new();
+    int uiStallMonitorStarted;
+
+    void StartUiStallMonitor()
+    {
+        if (Interlocked.Exchange(ref uiStallMonitorStarted, 1) != 0) return;
+        var dispatcher = Dispatcher;
+        var thread = new Thread(() =>
+        {
+            using var ran = new ManualResetEventSlim();
+            while (!dispatcher.HasShutdownStarted)
+            {
+                ran.Reset();
+                var posted = DateTime.Now;
+                DateTime ranAt = default;
+                try { dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => { ranAt = DateTime.Now; ran.Set(); })); }
+                catch (InvalidOperationException) { return; }
+                // Wait for this beat before the next, so one long freeze counts once.
+                while (!ran.Wait(1000)) if (dispatcher.HasShutdownStarted) return;
+                if (uiStalls.Observe(posted, ranAt) is { } stall)
+                    FailureLog.Record(new TimeoutException("ui-stall"), "ui-stall");
+                Thread.Sleep(500);
+            }
+        }) { IsBackground = true, Name = "Scout UI responsiveness", Priority = ThreadPriority.BelowNormal };
+        thread.Start();
+    }
+}
+
+public partial class MainWindow
+{
+    int watcherUiQueued;
+    long watcherChangeTicks;
+    void QueueWatcherChange(string root,string? path,bool contentChanged=false)
+    {
+        // Preserve every durable event. Only the UI debounce notification is
+        // coalesced; extraction/copy storms must not flood the input dispatcher.
+        if(path is not null)QueueJournalChange(root,path,contentChanged);else QueueJournalGap(root,"watcher-overflow");
+        if(path is not null&&changeJournal is null)changedPaths[path]=0;
+        Interlocked.Exchange(ref watcherChangeTicks,DateTime.UtcNow.Ticks);
+        if(Interlocked.CompareExchange(ref watcherUiQueued,1,0)!=0)return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>
+        {
+            Interlocked.Exchange(ref watcherUiQueued,0);
+            if(exiting)return;
+            changedAt=new DateTime(Interlocked.Read(ref watcherChangeTicks),DateTimeKind.Utc);
+            if(changeJournal is null)Interlocked.Exchange(ref dirty,1);
+        }));
+    }
+}
+
+/// <summary>Start at sign-in without a frame on screen. "--background" used to
+/// Show() the window and hide it again in Loaded, which painted a visible flash
+/// at sign-in. The window handle is all the hidden launcher needs (hotkeys, tray,
+/// keyboard hooks, the activation event): create it, initialize the backend once,
+/// defer heavy maintenance for the startup grace window, and let the first real
+/// ShowScout() run Loaded for the visual tree.</summary>
+public partial class MainWindow
+{
+    readonly BackgroundBootGracePolicy backgroundBootGrace=new();
+    bool initializationStarted,startedHidden;
+    void ArmBackgroundBootGrace()=>backgroundBootGrace.Arm();
+    void CancelBackgroundBootGrace()=>backgroundBootGrace.Cancel();
+    Task StartInitializationOnce()
+    {
+        if(initializationStarted)return Task.CompletedTask;
+        initializationStarted=true;
+        return InitializeAfterFirstFrame();
+    }
+    internal Task StartHidden()
+    {
+        // SourceInitialized registers hotkeys and the window hook on this handle.
+        new WindowInteropHelper(this).EnsureHandle();
+        // Saved bounds apply now, while hidden. Loaded runs only after the first
+        // ShowScout() has already moved the window to the preferred monitor, so
+        // restoring there would send it back to the saved one.
+        startedHidden=true;ArmBackgroundBootGrace();RestoreWindow();
+        ModeChoice.SelectedIndex=0;UpdateRoots();
+        return ManualInitialization?Task.CompletedTask:StartInitializationOnce();
+    }
+}

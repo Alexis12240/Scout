@@ -32,6 +32,8 @@ internal sealed record LlamaBackendOptions(LlamaArtifact Server,LlamaArtifact Mo
     public int BatchTokens {get;init;}=4096;
     public int MaxSequences {get;init;}=16;
     public int Threads {get;init;}=4;
+    internal const int MaxSupportedSequences=64;
+    internal const int MaxRecommendedBatchTokens=16384;
     public TimeSpan StartupTimeout {get;init;}=TimeSpan.FromSeconds(90);
     public TimeSpan RequestTimeout {get;init;}=TimeSpan.FromSeconds(90);
     public string Quantization {get;init;}="Q8_0";

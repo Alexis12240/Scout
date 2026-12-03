@@ -106,6 +106,7 @@ try
         Check(owner.Coverage().Pages==0,"rejected native response retains no false page count "+checks);
     }
     await PagingAndOrdering.Run(temporary,Check);
+    await BurstChecks.Run(temporary,Check);
     Console.WriteLine($"{checks} PDF text coordinator checks passed; native process execution remains a Windows acceptance requirement.");
 }
 finally
