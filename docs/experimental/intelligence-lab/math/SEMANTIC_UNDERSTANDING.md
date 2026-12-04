@@ -2,8 +2,10 @@
 
 Status: design and research, not a benchmark or production implementation. Scope: local files, vague-recollection retrieval, visual/temporal search, static code understanding, and measured low-level optimization. No new runtime dependencies.
 
-## 1. Separate perception, intent, retrieval and explanation
-A fast nearest-neighbor index cannot repair an unsuitable representation. Index content once, preserve evidence and provenance, parse explicit constraints separately from uncertain hints, retrieve candidates, and optionally verify/explain only the top results. Do not invoke a generator for every search or keystroke. A search query and an explanation question are distinct intents. Return partial progressive results and cancel obsolete requests. Do not claim unindexed content is searchable by meaning; distinguish pending indexing.
+## 1. Separate perception, intent and retrieval
+
+**Scope decision (2026-12-03): Scout is retrieval-first. The user wants to find the correct file by its content or behavior, not a generated explanation. Generative answers, conversational LLMs and RAG are not requirements for this research line. Return files, locations, preview and matching evidence directly.**
+A fast nearest-neighbor index cannot repair an unsuitable representation. Index content once, preserve evidence and provenance, parse explicit constraints separately from uncertain hints, retrieve candidates, and optionally verify only the top results using non-generative scoring. Do not invoke a generator during normal search. Return partial progressive results and cancel obsolete requests. Do not claim unindexed content is searchable by meaning; distinguish pending indexing.
 
 Use a query representation with intent, modality, hard constraints, soft clues (including date uncertainty), entities, context and evidence requirements. Avoid making inferred guesses hard filters. Preserve negations, spatial/temporal relations and ambiguous senses (laguna vs mar; código vs documento). Test Spanish-Mexican and English queries and mixed technical language.
 
@@ -15,7 +17,7 @@ Example 10min at 30fps = 18,000 frames; sampling every 5s yields 120 embeddings 
 References: https://arxiv.org/abs/2502.14786 ; https://doi.org/10.1007/s10791-023-09425-2 ; https://doi.org/10.1007/s44336-026-00043-2
 
 ## 3. Code understanding without executing user code
-Extract syntax tree (Tree-sitter incremental parsing candidate), symbols/functions/imports, call relationships via language-aware name resolution, control-flow and def-use data-flow where supported. Syntax alone does not establish resolved calls or behavior; use language server/compiler analysis when available, mark unresolved dynamic dispatch/macros/dependencies. Chunk by symbols not arbitrary character lengths. Index identifiers, comments, code embeddings, and short factual summaries with file/line/revision provenance. Prefer deterministic extraction; generate summaries lazily for ambiguous or selected files; invalidate by content hash and dependency changes. Candidate static embedding Blink-code-16M (16M table, 64MB FP32, INT8 variant; author reports CoIR 46.82 vs 40.67 potion-code-16M-v2; not a Scout benchmark or proof of comprehension). Compare with code-specialized contextual embeddings and hybrid lexical/structural search. For “what does my code do?”, retrieve relevant functions/dependencies and use optional local generation grounded in source lines; state what is inferred/unknown, no execution by default. Static analysis cannot guarantee runtime behavior for arbitrary programs.
+Extract syntax tree (Tree-sitter incremental parsing candidate), symbols/functions/imports, call relationships via language-aware name resolution, control-flow and def-use data-flow where supported. Syntax alone does not establish resolved calls or behavior; use language server/compiler analysis when available, mark unresolved dynamic dispatch/macros/dependencies. Chunk by symbols not arbitrary character lengths. Index identifiers, comments, code embeddings, and deterministic semantic features with file/line/revision provenance. Prefer deterministic extraction; invalidate by content hash and dependency changes. Candidate static embedding Blink-code-16M (16M table, 64MB FP32, INT8 variant; author reports CoIR 46.82 vs 40.67 potion-code-16M-v2; not a Scout benchmark or proof of comprehension). Compare with code-specialized contextual embeddings and hybrid lexical/structural search. For a description of code behavior, retrieve matching files and relevant functions/dependencies, optionally show exact source matches; no generated explanation or execution required. Static analysis cannot guarantee runtime behavior for arbitrary programs.
 
 References: https://tree-sitter.github.io/tree-sitter/ ; https://arxiv.org/abs/2009.08366 ; https://huggingface.co/minishlab/blink-code-16M ; https://huggingface.co/minishlab/blink-code-16M-int8
 
@@ -33,8 +35,10 @@ References: https://doc.rust-lang.org/std/arch/ ; https://doc.rust-lang.org/refe
 
 ## 6. Proposed experiments
 M08 visual retrieval: fixed sampling vs scene-aware adaptive sampling; SigLIP 2 and other existing providers; text-to-frame and text-to-video; measure index cost/recall.
-M09 code: lexical vs static embedding vs syntax/dataflow hybrid, explanation grounded in source; evaluate Arduino/C++/Rust/C#/Python/MATLAB/LaTeX where parsers exist and ES-MX.
+M09 code: lexical vs static embedding vs syntax/dataflow hybrid, file and symbol retrieval grounded in source; evaluate Arduino/C++/Rust/C#/Python/MATLAB/LaTeX where parsers exist and ES-MX.
 M10 vague memory: realistic old documents with partial cues, remove/perturb clues, compare calibrated fusion vs hard filtering and graph expansion.
 M11 native: scalar optimized vs compiler autovectorization vs intrinsics vs assembly; Windows x64 representative hardware, ARM64 optional. Separate kernel microbench from E2E. No runtime assembly adoption unless measurable benefit and correctness.
-M12 intent and verification: explicit filters/negation, temporal/spatial relationships, confidence calibration; separate retrieval accuracy from factual explanation quality, evidence/citations and abstention. 
+M12 intent and verification: explicit filters/negation, temporal/spatial relationships, confidence calibration; evaluate retrieval accuracy, evidence provenance, false matches and abstention. 
 All experiments pending. No claims of actual model or Windows performance. Prioritize indexing and representations alongside retrieval, then micro-optimize hotspots.
+
+See [RETRIEVAL_FIRST.md](RETRIEVAL_FIRST.md) for further algorithms and scope decisions; it supersedes any earlier requirement for generated explanations.
