@@ -45,7 +45,16 @@ internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, D
         var options = ResolveLexical(original, appBase, modelPath);
         if (engineDevice is not null)
         {
-            options.AsrDevice = Device(options, engineDevice);
+            if (engineDevice.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase))
+            {
+                options.AsrDevice = discoveredDevices is not null
+                    ? SelectVulkanDevice(options, discoveredDevices, nativeDevicePreference, onBattery)
+                    : Device(options, options.AsrDevice);
+            }
+            else
+            {
+                options.AsrDevice = Device(options, engineDevice);
+            }
         }
         else if (discoveredDevices is not null)
         {

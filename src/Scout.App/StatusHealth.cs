@@ -13,7 +13,12 @@ namespace Scout;
 /// responsiveness), with a one-click download where a better speech model fits this computer.</summary>
 public partial class MainWindow
 {
-    bool EngineOnGpu => semanticWorker?.ActiveDeviceId?.StartsWith("Vulkan", StringComparison.Ordinal) == true;
+    static bool IsGpuDeviceId(string? deviceId) =>
+        !string.IsNullOrWhiteSpace(deviceId)
+        && (deviceId.StartsWith("Vulkan", StringComparison.OrdinalIgnoreCase)
+            || deviceId.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase));
+
+    bool EngineOnGpu => IsGpuDeviceId(semanticWorker?.ActiveDeviceId);
     DateTime lastSupersededSweepUtc = DateTime.MinValue;
     bool? lastKnownEngineOnGpu;
     string? lastVerifiedTextProfile;
@@ -39,7 +44,7 @@ public partial class MainWindow
         }
         if (semanticWorker?.ActiveDeviceId is { Length: > 0 } activeDevice)
         {
-            lastKnownEngineOnGpu = activeDevice.StartsWith("Vulkan", StringComparison.Ordinal);
+            lastKnownEngineOnGpu = IsGpuDeviceId(activeDevice);
         }
         bool gpu = EngineOnGpu
             || (lastKnownEngineOnGpu == true && !engineOptions.NativeDevice.Equals(NativeDevices.Cpu, StringComparison.OrdinalIgnoreCase));

@@ -62,15 +62,22 @@ internal sealed partial class LlamaEmbeddingBackend : INativeEmbeddingBackend
     Task? disposal;
     public EmbeddingProfile Profile {get;}
     public int? ProcessId=>process?.Id;
-    internal static long NativeMemoryBudget(bool multimodalGpu=false)
+    internal static long NativeMemoryBudget(bool multimodalGpu=false,bool cudaBackend=false)
     {
         var value=Environment.GetEnvironmentVariable("SCOUT_NATIVE_JOB_BYTES");
-        if(string.IsNullOrWhiteSpace(value))return (multimodalGpu?3L:2L)*1024*1024*1024;
+        if(string.IsNullOrWhiteSpace(value))
+        {
+            if(cudaBackend)return (multimodalGpu?5L:4L)*1024*1024*1024;
+            return (multimodalGpu?3L:2L)*1024*1024*1024;
+        }
         if(!long.TryParse(value,out var bytes)||bytes<64L*1024*1024||bytes>8L*1024*1024*1024)throw new InvalidDataException("SCOUT_NATIVE_JOB_BYTES: 64 MiB a 8 GiB.");
         return bytes;
     }
-    public long CommitBudgetBytes=>NativeMemoryBudget(options.Projector is not null&&options.Device!="none");
-    internal LlamaEmbeddingBackend(LlamaBackendOptions options):this(options,info=>new OwnedLlamaProcess(info,memoryBytes:NativeMemoryBudget(options.Projector is not null&&options.Device!="none"),cpuPercent:options.Threads<=2?20:50),()=>new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false}){}
+    internal static bool HasCudaBackend(LlamaBackendOptions options)=>
+        options.RuntimeDependencies.Any(d=>Path.GetFileName(d.Path).Equals(LlamaPinnedRuntime.CudaBackendDll,StringComparison.OrdinalIgnoreCase))
+        ||options.Device.StartsWith("CUDA",StringComparison.OrdinalIgnoreCase);
+    public long CommitBudgetBytes=>NativeMemoryBudget(options.Projector is not null&&options.Device!="none",HasCudaBackend(options));
+    internal LlamaEmbeddingBackend(LlamaBackendOptions options):this(options,info=>new OwnedLlamaProcess(info,memoryBytes:NativeMemoryBudget(options.Projector is not null&&options.Device!="none",HasCudaBackend(options)),cpuPercent:options.Threads<=2?20:50),()=>new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false}){}
     internal LlamaEmbeddingBackend(LlamaBackendOptions options,Func<ProcessStartInfo,ILlamaServerProcess> launch,Func<HttpMessageHandler> handlerFactory)
     {
         ValidateOptions(options);this.options=options with{RuntimeDependencies=options.RuntimeDependencies.ToArray()};this.launch=launch;this.handlerFactory=handlerFactory;

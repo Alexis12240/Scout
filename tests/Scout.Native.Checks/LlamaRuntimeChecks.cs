@@ -123,9 +123,11 @@ static class LlamaRuntimeChecks
         catch (InvalidDataException) { rejectedTampered = true; }
         check(rejectedTampered, "TryLoadVerifiedCudaOptionsAsync rejects tampered ggml-cuda.dll SHA-256");
 
-        // Validate 64-sequence binary protocol and rejection of > 64 texts.
+        // Validate CUDA memory budget allocation & 64-sequence binary protocol and rejection of > 64 texts.
         var backendOptions = verified! with { Device = "CUDA0", MaxSequences = 64, BatchTokens = 8192 };
+        check(LlamaEmbeddingBackend.HasCudaBackend(backendOptions), "LlamaEmbeddingBackend.HasCudaBackend detects CUDA runtime dependencies");
         await using var workerBackend = new NativeWorkerBackend(backendOptions);
+        check(workerBackend.CommitBudgetBytes == 4L * 1024 * 1024 * 1024, "NativeWorkerBackend allocates 4 GiB commit budget for text CUDA runtime");
         bool rejected65 = false;
         try { await workerBackend.EmbedAsync(Enumerable.Repeat("texto", 65).ToArray(), EmbeddingInputKind.Document, CancellationToken.None); }
         catch (ArgumentException) { rejected65 = true; }

@@ -31,11 +31,14 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     internal const int MaxBatchSize = 64;
     internal const int MaximumTextCharacters = 16000;
     const long DeviceInventoryMemoryBudgetBytes = 512L * 1024 * 1024;
+    const long CudaDeviceInventoryMemoryBudgetBytes = 2L * 1024 * 1024 * 1024;
     const int DeviceInventoryCpuPercent = 20;
+    const int CudaDeviceInventoryCpuPercent = 80;
     const int EconomyWorkerCpuPercent = 20;
     const int NormalWorkerCpuPercent = 50;
     const int EconomyThreadThreshold = 2;
     static readonly TimeSpan DefaultDeviceInventoryTimeout = TimeSpan.FromSeconds(20);
+    static readonly TimeSpan CudaDeviceInventoryTimeout = TimeSpan.FromSeconds(60);
     // The base policy keeps its historical "chunk=3000-350" text so the previous
     // runtime's store keeps its identity and stays searchable. The suffix states the
     // representation v2 actually embeds: 1600/256 boundary-aware chunks (CodeEvidence
@@ -54,7 +57,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     internal int? CurrentJobCpuPercent => job?.CurrentCpuPercent;
     public EmbeddingProfile Profile { get; }
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
-    public long CommitBudgetBytes => LlamaEmbeddingBackend.NativeMemoryBudget(HasProjector && options.Device != "none");
+    public long CommitBudgetBytes => LlamaEmbeddingBackend.NativeMemoryBudget(HasProjector && options.Device != "none", LlamaEmbeddingBackend.HasCudaBackend(options));
     public bool HasProjector => options.Projector is not null;
     internal NativeWorkerBackend(LlamaBackendOptions options, Func<ProcessStartInfo, Process?>? start = null, Func<int>? cpuPercentProvider = null)
     {
@@ -72,13 +75,16 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token,
         Func<ProcessStartInfo, Process?>? start = null, TimeSpan? timeoutAfter = null)
     {
-        var limit = timeoutAfter ?? DefaultDeviceInventoryTimeout;
+        bool isCuda = LlamaEmbeddingBackend.HasCudaBackend(options);
+        var limit = timeoutAfter ?? (isCuda ? CudaDeviceInventoryTimeout : DefaultDeviceInventoryTimeout);
+        long memoryBudget = isCuda ? CudaDeviceInventoryMemoryBudgetBytes : DeviceInventoryMemoryBudgetBytes;
+        int cpuPercent = isCuda ? CudaDeviceInventoryCpuPercent : DeviceInventoryCpuPercent;
         // Owned Scout worker: Scout.exe in worker mode, job-limited and killed in
         // finally; it never outlives this call, so its directory cannot block updates.
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Scout.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         info.ArgumentList.Add("--native-embedding-worker");
         using var process = (start ?? Process.Start)(info) ?? throw new IOException("No se pudo iniciar el inventario nativo.");
-        using var job = new ProcessResourceJob(DeviceInventoryMemoryBudgetBytes, DeviceInventoryCpuPercent); job.Assign(process); var drain = Drain(process.StandardError);
+        using var job = new ProcessResourceJob(memoryBudget, cpuPercent); job.Assign(process); var drain = Drain(process.StandardError);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(limit);
         try
         {
