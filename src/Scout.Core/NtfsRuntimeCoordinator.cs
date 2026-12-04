@@ -5,7 +5,7 @@ public enum NtfsRootKind { Ntfs, Compatible, Unavailable }
 public enum NtfsRuntimeState { NotChecked, Checking, NoRoots, Compatible, AuthorizationRequired, Preparing, ComponentMissing, Ready, Degraded, Faulted }
 public sealed record NtfsRuntimeRoot(string Root,NtfsRootKind Kind);
 public sealed record NtfsRuntimeInspection(IReadOnlyList<NtfsRuntimeRoot> Roots,NtfsServiceState Service,bool PayloadAvailable);
-public sealed record NtfsRuntimeSnapshot(NtfsRuntimeState State,int NativeRoots,int CompatibleRoots,int VerifiedRoots,bool AuthorizationDeclined=false,string? FailureClass=null);
+public sealed record NtfsRuntimeSnapshot(NtfsRuntimeState State,int NativeRoots,int CompatibleRoots,int VerifiedRoots,bool AuthorizationDeclined=false,string? FailureClass=null,NtfsServiceState Service=NtfsServiceState.Missing);
 public interface INtfsRuntimeHost
 {
     Task<NtfsRuntimeInspection> InspectAsync(IReadOnlyList<string> roots,CancellationToken token);
@@ -40,23 +40,24 @@ public sealed class NtfsRuntimeCoordinator(INtfsRuntimeHost host)
             var selected=inspection.Roots.Where(r=>r.Kind==NtfsRootKind.Ntfs).Select(r=>r.Root).ToArray();
             int compatible=inspection.Roots.Count(r=>r.Kind==NtfsRootKind.Compatible);
             bool inaccessible=inspection.Roots.Any(r=>r.Kind==NtfsRootKind.Unavailable);
-            NtfsRuntimeSnapshot Result(NtfsRuntimeState state,int verified=0,bool declined=false)=>new(state,selected.Length,compatible,verified,declined);
+            NtfsRuntimeSnapshot Result(NtfsRuntimeState state,int verified=0,bool declined=false)=>new(state,selected.Length,compatible,verified,declined,Service:inspection.Service);
             if(captured.Length==0)return Set(Result(NtfsRuntimeState.NoRoots));
             if(selected.Length==0)return Set(Result(inaccessible?NtfsRuntimeState.Degraded:NtfsRuntimeState.Compatible));
             bool running=inspection.Service==NtfsServiceState.Running;
             if(inspection.Service==NtfsServiceState.Stopped)running=await host.StartAsync(token).ConfigureAwait(false);
             // The journal is readable without the component (standard-user source), so
             // roots are verified whether or not it runs: elevation is never a precondition.
+            // Explicit authorize=true from Preferences/NTFS still lets the user opt into the elevated MFT service.
             int verified=await Verify(selected,token).ConfigureAwait(false);
-            if(verified==selected.Length)return Set(Result(inaccessible?NtfsRuntimeState.Degraded:NtfsRuntimeState.Ready,verified));
+            if(verified==selected.Length&&(!authorize||inspection.Service==NtfsServiceState.Running))return Set(Result(inaccessible?NtfsRuntimeState.Degraded:NtfsRuntimeState.Ready,verified));
             if(!authorize)return Set(Result(running||inspection.Service==NtfsServiceState.Unavailable?NtfsRuntimeState.Degraded:NtfsRuntimeState.AuthorizationRequired,verified));
-            if(!inspection.PayloadAvailable)return Set(Result(NtfsRuntimeState.ComponentMissing,verified));
+            if(!inspection.PayloadAvailable)return Set(Result(verified==selected.Length&&!inaccessible?NtfsRuntimeState.Ready:NtfsRuntimeState.ComponentMissing,verified));
             Set(Result(NtfsRuntimeState.Preparing,verified));
             bool accepted=await host.ProvisionAsync(token).ConfigureAwait(false);token.ThrowIfCancellationRequested();
-            if(!accepted)return Set(Result(NtfsRuntimeState.AuthorizationRequired,verified,true));
+            if(!accepted)return Set(Result(verified==selected.Length&&!inaccessible?NtfsRuntimeState.Ready:NtfsRuntimeState.AuthorizationRequired,verified,true));
             // Exit code or SCM 'running' alone is never evidence of USN access.
             inspection=await host.InspectAsync(captured,token).ConfigureAwait(false);
-            verified=inspection.Service==NtfsServiceState.Running?await Verify(selected,token).ConfigureAwait(false):0;
+            verified=inspection.Service==NtfsServiceState.Running?await Verify(selected,token).ConfigureAwait(false):verified;
             token.ThrowIfCancellationRequested();
             return Set(Result(verified==selected.Length&&!inaccessible?NtfsRuntimeState.Ready:NtfsRuntimeState.Degraded,verified));
         }

@@ -31,8 +31,9 @@ public partial class MainWindow
             var status=ntfsRuntime.Snapshot;
             state.Text=NtfsRuntimeSummary()+UiText.Get(UiStrings.VerifiedNTFSRootsCompatible,status.VerifiedRoots,status.NativeRoots,status.CompatibleRoots);
             if(status.AuthorizationDeclined)state.Text+=UiText.Get(UiStrings.WindowsDidNotAuthorize);
-            prepare.IsEnabled=!authorizingNtfs&&status.State is not (NtfsRuntimeState.Ready or NtfsRuntimeState.NoRoots or NtfsRuntimeState.Compatible);
-            prepare.Content=status.State==NtfsRuntimeState.Ready?UiText.Get(UiStrings.CoreConnected):status.State is NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted?UiText.Get(UiStrings.RepairScoutComponent):UiText.Get(UiStrings.CompleteScoutSetup);
+            bool elevatedReady=status.State==NtfsRuntimeState.Ready&&status.Service==NtfsServiceState.Running;
+            prepare.IsEnabled=!authorizingNtfs&&!elevatedReady&&status.State is not (NtfsRuntimeState.NoRoots or NtfsRuntimeState.Compatible);
+            prepare.Content=elevatedReady?UiText.Get(UiStrings.CoreConnected):status.State is NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted?UiText.Get(UiStrings.RepairScoutComponent):UiText.Get(UiStrings.CompleteScoutSetup);
             check.IsEnabled=!authorizingNtfs;
         }
         prepare.Click+=async(_,_)=>{prepare.IsEnabled=false;state.Text=UiText.Get(UiStrings.PreparingNTFSCoreWaiting);await AuthorizeNtfs();Refresh();};

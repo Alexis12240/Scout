@@ -36,7 +36,7 @@ static class StorageCompactionChecks
             await scan.WaitAsync(TimeSpan.FromSeconds(10));
         }
 
-        // 3. Real IndexStore + work-graph.sqlite + semantic-jobs.sqlite compaction in temp directory.
+        // 3. Real IndexStore + store.WorkGraphPath + semantic-jobs.sqlite compaction in temp directory.
         string temporary = Path.Combine(Path.GetTempPath(), "scout-storage-compaction-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporary);
         try
@@ -51,7 +51,7 @@ static class StorageCompactionChecks
             await store.IndexMetadataAsync([root], null, default);
             while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256) > 0) { }
 
-            string workGraphPath = Path.Combine(temporary, "work-graph.sqlite");
+            string workGraphPath = store.WorkGraphPath;
             var oldTime = new OffsetClock(DateTimeOffset.UtcNow - TimeSpan.FromDays(10));
             var graph = new DurableWorkGraph(workGraphPath, oldTime);
             var budget = new WorkBudget(10, 100000, 100000, 100000, 100000);

@@ -101,8 +101,7 @@ public partial class MainWindow
 
         string[] workGraphPaths = new[]
             {
-                store.WorkGraphPath,
-                Path.Combine(dataDir, "work-graph.sqlite")
+                store.WorkGraphPath
             }
             .Where(File.Exists)
             .Select(Path.GetFullPath)
@@ -147,7 +146,6 @@ public partial class MainWindow
         string[] walTargets = new[]
             {
                 store.WorkGraphPath,
-                Path.Combine(dataDir, "work-graph.sqlite"),
                 store.DatabasePath,
                 Path.Combine(dataDir, "semantic-jobs.sqlite"),
                 Path.Combine(dataDir, "semantic-multimodal.sqlite")

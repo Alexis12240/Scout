@@ -553,10 +553,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
             [
                 store.WorkGraphPath,
                 store.PdfTextPath,
-                Path.Combine(sidecarDirectory, "work-graph.sqlite"),
                 Path.Combine(sidecarDirectory, "semantic-jobs.sqlite"),
-                Path.Combine(sidecarDirectory, "pdf-text.sqlite"),
-                Path.Combine(sidecarDirectory, "multimodal.sqlite"),
                 Path.Combine(sidecarDirectory, "semantic-multimodal.sqlite"),
                 Path.Combine(sidecarDirectory, "transcripts.sqlite"),
                 // Stores with no prunable tables: the pass only returns their freed pages.

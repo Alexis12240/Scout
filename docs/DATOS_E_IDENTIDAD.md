@@ -12,10 +12,10 @@ Todas las bases nuevas nacen con `PRAGMA journal_mode=WAL;` y `auto_vacuum=INCRE
 |---|---|---|
 | `index.sqlite` | `IndexStore` / `FileCatalog` | `files` + `search` (FTS5 `unicode61 remove_diacritics 2`), `catalog_volume`, `catalog_instance`, `catalog_location`, `catalog_revision`, `catalog_content`, `catalog_revision_content` (con índice por `content_id`), `catalog_source_revision`, `catalog_integrity_history`, `catalog_body_history`, `catalog_folders`, `catalog_extraction`. |
 | `changes.sqlite` | `ChangeJournal` | `change_clock`, `change_events`, `change_content_events`, `change_gaps`, `change_integrity_gaps`, `change_cursor`, `change_identity`, `ntfs_cursor`, `change_dispatch_cursor`. |
-| `work-graph.sqlite` | `DurableWorkGraph` | `work_node`, `work_edge`, `work_outbox`, `work_owner`, `work_source`, `work_retirement_cursor`. |
-| `work-graph.sqlite.mft.sqlite` | `ScopedMftDiscovery` | Semillas MFT por `(root, file)` y estado de continuación entre raíces. |
+| `index.sqlite.work-graph.sqlite` | `DurableWorkGraph` | `work_node`, `work_edge`, `work_outbox`, `work_owner`, `work_source`, `work_retirement_cursor`. |
+| `index.sqlite.work-graph.sqlite.mft.sqlite` | `ScopedMftDiscovery` | Semillas MFT por `(root, file)` y estado de continuación entre raíces. |
 | `content-hashes.sqlite` | `ResumableFileHashStore` | `file_hash_checkpoint` (SHA-256 reanudable por quanta de 16 MiB) y `file_hash_publication` (recibo CAS). |
-| `pdf-text.sqlite` | `PdfPageTextStore` | `pdf_sources`, `pdf_text_continuation`, `pdf_pages` + `pdf_fts` (FTS5 por página), `pdf_page_ocr`, `pdf_legacy_ocr_archive`. |
+| `index.sqlite.pdf-pages.sqlite` | `PdfPageTextStore` | `pdf_sources`, `pdf_text_continuation`, `pdf_pages` + `pdf_fts` (FTS5 por página), `pdf_page_ocr`, `pdf_legacy_ocr_archive`. |
 | `semantic-multimodal.sqlite` | `MultimodalStore` | `media_documents`, `media_units` (vectores `256D`), `media_cache`, `pdf_progress`, `media_timeline`, `pdf_ocr_pending`, `derived_revision`, `derived_source_proof`. |
 | `transcripts.sqlite` | `TranscriptStore` | `transcript_window` + `transcript_fts` (FTS5), `validated_origin`, `transcript_legacy_archive`, `derived_source_proof`. |
 | `semantic-native-<sha256>.sqlite` | `SemanticStore` | Vectores `256D` del perfil nativo activo, documentos, pendientes, `SemanticEmbeddingCache` (límite lógico 64 MiB, LRU por `rowid`) y snapshot en memoria. |

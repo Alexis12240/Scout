@@ -299,7 +299,7 @@ public partial class MainWindow
                     var values=await session.Embed(combined,"document",batchToken).ConfigureAwait(false);
                     if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                     return values;
-                },maxBatchInputs:SemanticResourceBudget.MaxCoalescedBatchInputs,maxBatchBytes:SemanticResourceBudget.MaxCoalescedBatchBytes,maxBatchInputsProvider:()=>Math.Clamp(semanticWorker?.RecommendedMaxSequences??initialSession.RecommendedMaxSequences,8,SemanticResourceBudget.MaxCoalescedBatchInputs))
+                },maxBatchInputs:SemanticResourceBudget.MaxCoalescedBatchInputs,maxBatchBytes:SemanticResourceBudget.MaxCoalescedBatchBytes,flushDelay:TimeSpan.FromMilliseconds(25),maxBatchInputsProvider:()=>Math.Clamp(semanticWorker?.RecommendedMaxSequences??initialSession.RecommendedMaxSequences,8,SemanticResourceBudget.MaxCoalescedBatchInputs))
                 :null;
             long lastJobReportStamp=Stopwatch.GetTimestamp();
             int jobReportInFlight=0;

@@ -56,6 +56,7 @@ internal static class PdfiumNative
     internal static void RegisterMediaVisualRenderer()
     {
         MediaVisualWorker.PdfiumRenderer = TryRenderPage;
+        MediaContentReader.PdfiumRenderer = TryRenderPage;
     }
 
     internal static string DefaultDllPath => Path.Combine(AppContext.BaseDirectory, "runtime", "pdfium.dll");

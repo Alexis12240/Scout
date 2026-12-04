@@ -182,7 +182,7 @@ static class StreamingAccelerationChecks
             string staleFile = Path.Combine(corpus, "stale.txt");
             File.WriteAllText(staleFile, "Contenido antes de cambiar en disco.");
             string largeFile = Path.Combine(corpus, "large.txt");
-            File.WriteAllText(largeFile, string.Join("\n\n", Enumerable.Range(0, 25).Select(k => $"Sección {k}: " + new string('a', 1500))));
+            File.WriteAllText(largeFile, string.Join("\n\n", Enumerable.Range(0, 90).Select(k => $"Sección {k}: " + new string('a', 1500))));
 
             var index = new IndexStore(Path.Combine(folder, "index.sqlite"));
             index.ConfigureAccess([corpus], Array.Empty<string>());

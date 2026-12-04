@@ -9,7 +9,7 @@ public sealed class SemanticEpochCommitter : IAsyncDisposable
 {
     public const int DefaultMaxDocs = 64;
     public const int DefaultMaxChunks = 512;
-    public const int BulkMaxChunksPerDocument = 8;
+    public const int BulkMaxChunksPerDocument = 64;
     public static readonly TimeSpan DefaultFlushDelay = TimeSpan.FromSeconds(2);
 
     public sealed record EpochEntry(

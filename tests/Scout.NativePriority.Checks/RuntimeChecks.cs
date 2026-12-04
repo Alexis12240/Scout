@@ -28,8 +28,12 @@ static class RuntimeChecks
         // root is ready without any Windows authorization prompt.
         {
             var standard=new Host{StandardJournal=true};var standardRuntime=new NtfsRuntimeCoordinator(standard);
-            check((await standardRuntime.EnsureAsync(["native","compat-share"])) is{State:NtfsRuntimeState.Ready,VerifiedRoots:1,CompatibleRoots:1}
+            var readyStandard=await standardRuntime.EnsureAsync(["native","compat-share"]);
+            check(readyStandard is{State:NtfsRuntimeState.Ready,VerifiedRoots:1,CompatibleRoots:1,Service:NtfsServiceState.Missing}
                 &&standard.Provisions==0&&standard.Starts==0,"a root readable through the standard-user journal is ready without installing or starting the elevated component");
+            var optedIn=await standardRuntime.EnsureAsync(["native","compat-share"],authorize:true);
+            check(optedIn is{State:NtfsRuntimeState.Ready,Service:NtfsServiceState.Running}&&standard.Provisions==1,
+                "explicit authorize=true still allows standard-user opt-in to install Scout.Ntfs.Service");
         }
         var host=new Host();var runtime=new NtfsRuntimeCoordinator(host);
         check((await runtime.EnsureAsync([])).State==NtfsRuntimeState.NoRoots&&host.Provisions==0,"empty Scout scope never installs an unnecessary NTFS component");

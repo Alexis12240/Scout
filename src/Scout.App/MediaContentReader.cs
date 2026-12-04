@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +19,9 @@ namespace Scout;
 /// <summary>Local Windows OCR and explicitly configured ASR; no engine or language downloads.</summary>
 public sealed class MediaContentReader
 {
+    internal delegate bool PdfiumPageRenderer(string path, int pageIndex, int maxPixels, int? previewWidth, out int totalPages, out int width, out int height, out byte[] bgraPixels);
+    internal static PdfiumPageRenderer? PdfiumRenderer { get; set; }
+
     static readonly object EngineSync = new();
     static readonly Dictionary<string, OcrEngine> Engines = new(StringComparer.OrdinalIgnoreCase);
     static readonly SemaphoreSlim OcrGate = new(1);
@@ -111,27 +115,53 @@ public sealed class MediaContentReader
             int total = 1, processed = 0; bool truncated = false;
             if (pdf)
             {
-                using var stream = await file.OpenAsync(FileAccessMode.Read).AsTask(ct);
-                var document = await PdfDocument.LoadFromStreamAsync(stream).AsTask(ct);
-                total = checked((int)document.PageCount);
-                for (uint i = 0; i < Math.Min(document.PageCount, (uint)options.MaxPages); i++)
+                string fullPath = Path.GetFullPath(path);
+                if (PdfiumRenderer is { } pdfium
+                    && pdfium(fullPath, 0, options.MaxPixels, null, out int pdfTotal, out int pdfW, out int pdfH, out byte[] pdfPixels)
+                    && (uint)pdfW <= OcrEngine.MaxImageDimension
+                    && (uint)pdfH <= OcrEngine.MaxImageDimension)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    using var page = document.GetPage(i);
-                    using var rendered = new InMemoryRandomAccessStream();
-                    double scale = Math.Min(2, Math.Min(OcrEngine.MaxImageDimension / page.Size.Width, OcrEngine.MaxImageDimension / page.Size.Height));
-                    double pixelScale = Math.Sqrt(options.MaxPixels / (page.Size.Width * page.Size.Height));
-                    scale = Math.Min(scale, pixelScale);
-                    if (!double.IsFinite(scale) || scale <= 0) return Empty(path, "pdf_invalid_page_size");
-                    await page.RenderToStreamAsync(rendered, new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
-                        DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale) }).AsTask(ct);
-                    rendered.Seek(0);
-                    var decoder = await BitmapDecoder.CreateAsync(rendered).AsTask(ct);
-                    using var bitmap = await DecodeAsync(decoder, ct);
-                    int start = output.Length;
-                    truncated |= await AppendOcrAsync(engines, languages, bitmap, (int)i + 1, output, evidence, ct);
-                    units.Add(new("ocr_page", start, output.Length - start, (int)i + 1)); processed++;
-                    if (truncated || output.Length >= ContentReader.MaxTextChars) { truncated = true; break; }
+                    total = pdfTotal;
+                    int pagesToRead = Math.Min(pdfTotal, options.MaxPages);
+                    for (int i = 0; i < pagesToRead; i++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (i > 0 && (!pdfium(fullPath, i, options.MaxPixels, null, out _, out pdfW, out pdfH, out pdfPixels)
+                            || (uint)pdfW > OcrEngine.MaxImageDimension || (uint)pdfH > OcrEngine.MaxImageDimension))
+                        {
+                            break;
+                        }
+                        using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(pdfPixels.AsBuffer(), BitmapPixelFormat.Bgra8, pdfW, pdfH, BitmapAlphaMode.Premultiplied);
+                        int start = output.Length;
+                        truncated |= await AppendOcrAsync(engines, languages, bitmap, i + 1, output, evidence, ct);
+                        units.Add(new("ocr_page", start, output.Length - start, i + 1)); processed++;
+                        if (truncated || output.Length >= ContentReader.MaxTextChars) { truncated = true; break; }
+                    }
+                }
+                else
+                {
+                    using var stream = await file.OpenAsync(FileAccessMode.Read).AsTask(ct);
+                    var document = await PdfDocument.LoadFromStreamAsync(stream).AsTask(ct);
+                    total = checked((int)document.PageCount);
+                    for (uint i = 0; i < Math.Min(document.PageCount, (uint)options.MaxPages); i++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        using var page = document.GetPage(i);
+                        using var rendered = new InMemoryRandomAccessStream();
+                        double scale = Math.Min(2, Math.Min(OcrEngine.MaxImageDimension / page.Size.Width, OcrEngine.MaxImageDimension / page.Size.Height));
+                        double pixelScale = Math.Sqrt(options.MaxPixels / (page.Size.Width * page.Size.Height));
+                        scale = Math.Min(scale, pixelScale);
+                        if (!double.IsFinite(scale) || scale <= 0) return Empty(path, "pdf_invalid_page_size");
+                        await page.RenderToStreamAsync(rendered, new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
+                            DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale) }).AsTask(ct);
+                        rendered.Seek(0);
+                        var decoder = await BitmapDecoder.CreateAsync(rendered).AsTask(ct);
+                        using var bitmap = await DecodeAsync(decoder, ct);
+                        int start = output.Length;
+                        truncated |= await AppendOcrAsync(engines, languages, bitmap, (int)i + 1, output, evidence, ct);
+                        units.Add(new("ocr_page", start, output.Length - start, (int)i + 1)); processed++;
+                        if (truncated || output.Length >= ContentReader.MaxTextChars) { truncated = true; break; }
+                    }
                 }
             }
             else
