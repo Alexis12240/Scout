@@ -30,7 +30,7 @@ public sealed record InferenceCoordinatorSnapshot(int Active, int Waiting, long 
 public sealed class InferenceCoordinator : IDisposable, IAsyncDisposable
 {
     public const int MaximumTextCharacters = 16000;
-    public const int MaximumTextBatchSize = 32;
+    public const int MaximumTextBatchSize = 64;
     public const int MaximumMediaBytes = 16 * 1024 * 1024;
     readonly object gate = new();
     readonly IInferenceRuntime runtime;

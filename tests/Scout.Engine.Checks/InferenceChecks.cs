@@ -126,6 +126,16 @@ internal static partial class Program
             }
             Check(true, "concurrent idle closure cannot dispose its cancellation source before cancellation is sent");
         }
+        using (var supervisor = InferenceSupervisor())
+        {
+            var runtime = new CoordinatedRuntime();
+            await using var coordinator = new InferenceCoordinator(runtime, 256, supervisor);
+            var batch64 = await coordinator.TextAsync(Enumerable.Range(0, 64).Select(i => $"chunk-{i}").ToArray(), InferenceTextKind.Document);
+            Check(batch64.Length == 64 && InferenceCoordinator.MaximumTextBatchSize == 64,
+                "InferenceCoordinator admits up to 64 coalesced texts cleanly for AIMD mega-batches");
+            await Fails<ArgumentException>(() => coordinator.TextAsync(Enumerable.Repeat("x", 65).ToArray(), InferenceTextKind.Document),
+                "InferenceCoordinator rejects text batches larger than 64");
+        }
     }
 
     sealed class CoordinatedAdapter : ISemanticEngineAdapter
