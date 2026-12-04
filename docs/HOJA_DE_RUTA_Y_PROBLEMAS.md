@@ -35,8 +35,7 @@ Aunque la batería portable y compilaciones pasan en aislamiento, **ninguna suit
 | **Dictado por voz y panel de procesos** | [INVESTIGACION_VOZ_PROCESOS_2026-11-15.md](INVESTIGACION_VOZ_PROCESOS_2026-11-15.md) | Comparar `whisper.cpp` stream (`tiny`/`base`/`small`) con captura acotada fuera de WPF y diseñar vista virtualizada de procesos de solo lectura antes de implementar. |
 | **Aplicaciones y experiencia Raycast/Spotlight adicional** | [bitacora/METAS_PROXIMAS_VERSIONES_2026-11-17.md](bitacora/METAS_PROXIMAS_VERSIONES_2026-11-17.md) | Investigar caso concreto de rutas/accesos de programas huérfanos o apps de Microsoft Store sin `.lnk`; evaluar historial de portapapeles, fragmentos de texto y scripts/extensiones. |
 | **Limpieza de datos históricos (`B1`–`B5` y `C1`)** | [INVENTARIO_RESTOS_2026-11-22.md](INVENTARIO_RESTOS_2026-11-22.md) | Decidir elemento por elemento qué datos antiguos conservar o retirar (`semantic-native-8bf3ee…`, `semantic.sqlite` + `semantic-runtime` Python 3.45 GB, caché WebView2, builds en `C:\ScoutBuilds`). Nunca borrar sin confirmación. |
-
-| **Optimización integral del producto (laboratorio experimental)** | [PRODUCT_SYSTEMS_ENGINEERING.md](experimental/intelligence-lab/PRODUCT_SYSTEMS_ENGINEERING.md) | Investigación G00–G09: perfiles hardware, scheduler, energía, memoria, UI, distribución, fiabilidad y validación de mercado; ampliar mecanismos existentes, no implementar sin baseline ni modificar índices. Sin cambios productivos. |
+| **Scout Intelligence Lab (rama experimental)** | [experimental/intelligence-lab/README.md](experimental/intelligence-lab/README.md) | Investigación de búsqueda semántica, rendimiento, integridad y producto: 20 experimentos (`E01`–`E20`), ninguno ejecutado en Windows ni integrado. |
 
 ---
 
