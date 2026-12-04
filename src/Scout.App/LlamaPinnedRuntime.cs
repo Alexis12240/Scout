@@ -83,7 +83,7 @@ internal sealed class LlamaPinnedRuntime
         ResolveRuntimeAsset(ModelPath,ServerPath,fileName)
         ??Path.Combine(Path.GetDirectoryName(ModelPath)!,fileName);
 
-    internal static async Task<LlamaPinnedRuntime> CreateAsync(string runtimePath,string modelPath,CancellationToken token,LlamaModelSpec? modelSpec=null,string? additionalCudaDirectory=null)
+    internal static async Task<LlamaPinnedRuntime> CreateAsync(string runtimePath,string modelPath,CancellationToken token,LlamaModelSpec? modelSpec=null,string? additionalCudaDirectory=null,bool includeCuda=true)
     {
         if(!Path.IsPathFullyQualified(runtimePath)||!Path.IsPathFullyQualified(modelPath))throw new ArgumentException("Selecciona rutas locales absolutas del runtime y GGUF.");
         runtimePath=Path.GetFullPath(runtimePath);modelPath=Path.GetFullPath(modelPath);
@@ -112,11 +112,15 @@ internal sealed class LlamaPinnedRuntime
             NativeDimension=spec.NativeDimension,
             Quantization=spec.Quantization
         };
-        string cudaDirectory=Path.GetFullPath(Path.Combine(directory,"..",CudaDirectoryName));
-        var cudaOptions=await TryLoadVerifiedCudaOptionsAsync(cudaDirectory,modelPath,spec,token).ConfigureAwait(false);
-        if(cudaOptions is null&&!string.IsNullOrWhiteSpace(additionalCudaDirectory)&&Path.IsPathFullyQualified(additionalCudaDirectory))
+        LlamaBackendOptions? cudaOptions=null;
+        if(includeCuda)
         {
-            cudaOptions=await TryLoadVerifiedCudaOptionsAsync(Path.GetFullPath(additionalCudaDirectory),modelPath,spec,token).ConfigureAwait(false);
+            string cudaDirectory=Path.GetFullPath(Path.Combine(directory,"..",CudaDirectoryName));
+            cudaOptions=await TryLoadVerifiedCudaOptionsAsync(cudaDirectory,modelPath,spec,token).ConfigureAwait(false);
+            if(cudaOptions is null&&!string.IsNullOrWhiteSpace(additionalCudaDirectory)&&Path.IsPathFullyQualified(additionalCudaDirectory))
+            {
+                cudaOptions=await TryLoadVerifiedCudaOptionsAsync(Path.GetFullPath(additionalCudaDirectory),modelPath,spec,token).ConfigureAwait(false);
+            }
         }
         // This factory builds the manifest from the verified distribution. The
         // enumerator verifies executable/DLLs before executing them, and StartCore

@@ -29,6 +29,32 @@ public partial class MainWindow
     static string EngineIdentityKey(SemanticEngineOptions options) =>
         string.Join("\n", options.Backend, options.Device, options.NativeDevice, options.NativeRuntimePath, options.NativeModelPath);
 
+    bool HasSpeechGpuCapability(SemanticEngineOptions engineOptions)
+    {
+        if (engineOptions.NativeDevice.Equals(NativeDevices.Cpu, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        bool integratedAuto = engineOptions.NativeDevice.Equals(NativeDevices.AutoIntegrated, StringComparison.OrdinalIgnoreCase);
+        bool onBattery = SemanticPower.OnBattery() == true;
+        bool batteryConservative = SemanticDevicePolicy.ParsePreference(engineOptions.NativeDevice) == SemanticDevicePreference.Auto && !integratedAuto && onBattery;
+        if (batteryConservative)
+        {
+            return false;
+        }
+        var knownVulkan = lexicalVulkanDevices
+            ?? semanticWorker?.EnumeratedDevices?.Select(d => new SpeechVulkanDevice(d.Id, d.Name, d.Integrated)).ToArray();
+        if (knownVulkan is not null)
+        {
+            return EngineOnGpu
+                || SpeechTools.SelectVulkanDevice(settings.Media, knownVulkan, engineOptions.NativeDevice, onBattery).Length > 0;
+        }
+        return EngineOnGpu
+            || lastKnownEngineOnGpu == true
+            || RuntimeProvisioning.IsCudaInstalled()
+            || NativeGpuProbe.HasHardwareGpu();
+    }
+
     async Task<HealthFacts> GatherHealthAsync(long files, long filesPending)
     {
         var store = new ModelStore(ScoutSettings.ModelsDirectory);
@@ -48,8 +74,9 @@ public partial class MainWindow
         }
         bool gpu = EngineOnGpu
             || (lastKnownEngineOnGpu == true && !engineOptions.NativeDevice.Equals(NativeDevices.Cpu, StringComparison.OrdinalIgnoreCase));
+        bool speechGpu = HasSpeechGpuCapability(engineOptions);
         bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
-        var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, gpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, gpu, Available)));
+        var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, speechGpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, speechGpu, Available)));
         var since = DateTimeOffset.UtcNow.AddHours(-1);
         if (semanticVerifiedProfile is { } verified && (semanticStoreKey == engineOptions.Key || lastVerifiedTextProfile is null))
         {
@@ -118,7 +145,7 @@ public partial class MainWindow
         return new(indexReady, files, filesPending,
             settings.SemanticEnabled, semanticBusy, semanticError.Length > 0 || automaticSemanticFailed, scopeSemanticCurrent, scopeSemanticTotal,
             activity.Pending, activity.Done, device, gpu,
-            settings.Media.AsrEnabled, speech?.Name, gpu, recommended,
+            settings.Media.AsrEnabled, speech?.Name, speechGpu, recommended,
             recommended is not null && modelDownloads.TryGetValue(recommended.Id, out var download) ? download.Done : null,
             failures, uiStalls.Since(DateTime.Now.AddHours(-1)));
     }

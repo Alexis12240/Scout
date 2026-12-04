@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,6 +14,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
 {
     internal Action? CaptureStarted,CaptureEnded,Changed;
     internal Action? OpenNtfs,OpenModels,ForgetQueryPreferences,OpenUpdates;
+    internal Func<bool>? IsKeyBridgeInstalled,CanPrepareKeyBridge;
+    internal Func<Task<bool>>? ToggleKeyBridge;
     internal Action<PreferenceSection>? SectionChanged;
     internal uint Modifiers,VirtualKey;
     internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor,SelectedTheme,UILanguage,UpdateMode;
@@ -109,6 +112,23 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"\uE768",Animations,value=>Animations=value);
         Choice(PreferenceSection.General,UiStrings.SettingsMonitor,UiStrings.SettingsMonitorHint,"\uE7F4",new[]{MonitorModes.Cursor,MonitorModes.Primary,MonitorModes.Previous},MonitorMode,value=>MonitorMode=value,MonitorModes.Label);
         Toggle(PreferenceSection.General,UiStrings.SettingsWindowsKey,UiStrings.SettingsWindowsKeyHint,"\uE782",UseWindowsKey,value=>UseWindowsKey=value);
+        var keyBridgeButton=new Button{MinWidth=130};
+        void RefreshKeyBridgeButton()
+        {
+            bool installed=IsKeyBridgeInstalled?.Invoke()==true;
+            bool available=installed||CanPrepareKeyBridge?.Invoke()==true;
+            keyBridgeButton.IsEnabled=available&&ToggleKeyBridge is not null;
+            keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:available?UiStrings.SettingsKeyBridgePrepare:UiStrings.SettingsKeyBridgeUnavailable);
+        }
+        RefreshKeyBridgeButton();
+        keyBridgeButton.Click+=async(_, _)=>
+        {
+            if(ToggleKeyBridge is null)return;
+            keyBridgeButton.IsEnabled=false;
+            try{await ToggleKeyBridge();}
+            finally{RefreshKeyBridgeButton();}
+        };
+        Row(PreferenceSection.General,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac");
         var shortcut=new TextBox{Name="HotkeyCapture",Text=Hotkeys.Describe(Modifiers,VirtualKey,UiText.Language),IsReadOnly=true,MinWidth=190,VerticalContentAlignment=VerticalAlignment.Center};
         shortcutEditor=shortcut;
         Row(PreferenceSection.General,UiStrings.SettingsShortcut,UiStrings.SettingsShortcutHint,"\uE765",shortcut,"teclado acceso rapido");

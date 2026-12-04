@@ -9,6 +9,26 @@ using Scout.Shell;
 namespace Scout.Setup;
 internal static class WindowsKeyboardComponent
 {
+    internal static bool IsInstalledFor(string destination)
+    {
+        try
+        {
+            string owner = Path.Combine(ScoutKeyBridgeProtocol.DirectoryPath, "owner.json");
+            if (!File.Exists(owner) || !File.Exists(ScoutKeyBridgeProtocol.Executable))
+            {
+                return false;
+            }
+
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(owner));
+            string expected = Path.Combine(WindowsIntegration.ValidateDestination(destination), "Scout.exe");
+            return document.RootElement.TryGetProperty("Client", out var client)
+                && string.Equals(client.GetString(), expected, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SetupIntegrationException)
+        {
+            return false;
+        }
+    }
     internal static async Task<bool> PrepareAsync(string destination)
     {
         destination=WindowsIntegration.ValidateDestination(destination);

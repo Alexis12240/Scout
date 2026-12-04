@@ -36,6 +36,7 @@ internal static class UiChecks
         bool profileRejected=false;
         try{WindowsKeyboardComponent.PrepareAsync(Path.GetDirectoryName(WindowsIntegration.SettingsPath)!).GetAwaiter().GetResult();}catch(SetupIntegrationException){profileRejected=true;}
         Check(profileRejected,"keyboard integration refuses to prepare from the personal data directory");
+        Check(!WindowsKeyboardComponent.IsInstalledFor(missing),"WindowsKeyboardComponent.IsInstalledFor returns false cleanly when Scout.KeyBridge is not opted in");
         foreach(string language in new[]{"Es","En"})
         foreach(double scale in new[]{1.0,1.25,1.5})
         {

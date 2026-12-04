@@ -55,6 +55,7 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     internal bool MultimodalActive=>adapter is NativeSemanticEngineAdapter native&&native.MultimodalActive;
     internal bool HasVerifiedCudaRuntime=>adapter is NativeSemanticEngineAdapter native&&native.HasVerifiedCudaRuntime;
     internal bool HasNvidiaHardware=>adapter is NativeSemanticEngineAdapter native&&native.HasNvidiaHardware;
+    internal IReadOnlyList<LlamaDevice>? EnumeratedDevices=>adapter is NativeSemanticEngineAdapter native?native.EnumeratedDevices:null;
     internal string? ActiveDeviceId=>adapter is NativeSemanticEngineAdapter native?native.ActiveDeviceId:null;
     internal long MemoryBytes=>adapter.MemoryBytes;
     internal string PythonPath=>adapter.PythonPath;
@@ -208,6 +209,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     internal int NvidiaMaxSequences {get;}
     internal bool HasVerifiedCudaRuntime=>runtime?.HasVerifiedCudaRuntime==true;
     internal bool HasNvidiaHardware{get{lock(lifecycle)return hasNvidiaHardware;}}
+    internal IReadOnlyList<LlamaDevice>? EnumeratedDevices{get{lock(lifecycle)return devices;}}
     internal int RecommendedMaxSequences { get { lock(lifecycle) return IsLowConcurrencyTarget(deviceId)?FallbackMaxSequences:batchTuner.CurrentMaxSequences; } }
     internal long CompletedBatchCount=>Interlocked.Read(ref completedBatchCount);
     internal int ObserveBatchPerformance(int sequences,double elapsedMs,long memoryBytes,long memoryLimitBytes)
@@ -329,7 +331,8 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         bool conservativeBattery=preference==SemanticDevicePreference.Auto&&!integratedAuto&&onBattery;
         if(preference!=SemanticDevicePreference.Cpu&&!forceCpuAfterFailure&&!conservativeBattery)
         {
-            devices??=await runtime.EnumerateDevicesAsync(token).ConfigureAwait(false);
+            var probed=await runtime.EnumerateDevicesAsync(token).ConfigureAwait(false);
+            lock(lifecycle)devices??=probed;
         }
         var available=(devices??Array.Empty<LlamaDevice>()).Where(d=>!failedDevices.Contains(d.Id)).ToArray();
         LlamaDevice? Find(SemanticAdapterKind kind)=>available.FirstOrDefault(d=>Classify(d)==kind);

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1604 (`es-MX` / `en-US`)  
-- `Scout.App`: 1156 claves
+**Total de claves sincronizadas:** 1609 (`es-MX` / `en-US`)  
+- `Scout.App`: 1161 claves
 - `Scout.Core`: 323 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -276,6 +276,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
 | `Settings.WindowsKey` | `Scout.App` | `SettingsWindowsKey` | Tecla Windows | Windows key |
 | `Settings.WindowsKeyHint` | `Scout.App` | `SettingsWindowsKeyHint` | Usar Windows sola para mostrar Scout. | Press the Windows key alone to show Scout. |
+| `Settings.KeyBridge` | `Scout.App` | `SettingsKeyBridge` | Auxiliar de tecla Windows (UAC) | Windows key helper (UAC) |
+| `Settings.KeyBridgeHint` | `Scout.App` | `SettingsKeyBridgeHint` | Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas. | Optional: captures the standalone Windows key even over elevated windows. |
+| `Settings.KeyBridgePrepare` | `Scout.App` | `SettingsKeyBridgePrepare` | Preparar | Set up |
+| `Settings.KeyBridgeRemove` | `Scout.App` | `SettingsKeyBridgeRemove` | Quitar | Remove |
+| `Settings.KeyBridgeUnavailable` | `Scout.App` | `SettingsKeyBridgeUnavailable` | No incluido aquí | Not bundled here |
 | `Settings.Shortcut` | `Scout.App` | `SettingsShortcut` | Atajo alternativo | Alternate shortcut |
 | `Settings.ShortcutHint` | `Scout.App` | `SettingsShortcutHint` | Pulsa modificadores y una tecla para cambiarlo. | Press modifiers and a key to change it. |
 | `Settings.Startup` | `Scout.App` | `SettingsStartup` | Inicio automático | Start with Windows |

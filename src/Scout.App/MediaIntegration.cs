@@ -26,10 +26,18 @@ public partial class MainWindow
     void ConfigureMediaExtraction()
     {
         EnsurePdfiumRuntimeProvisioning();
+        if(!exiting&&!ManualInitialization&&!App.SuppressAutomaticStartup&&settings.AutoProvisionCuda&&NativeGpuProbe.HasNvidiaGpu()&&!RuntimeProvisioning.IsCudaInstalled())
+        {
+            EnsureAutomaticCudaProvisioning();
+        }
         // A frozen options snapshot prevents settings changes mid-extraction.
         var options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(settings.Media)) ?? new();
         lexicalMediaDiagnostic="";
         string? activeDevice=semanticWorker?.ActiveDeviceId;
+        if(lexicalVulkanDevices is null&&semanticWorker?.EnumeratedDevices is {Count:>0} workerDevices)
+        {
+            lexicalVulkanDevices=workerDevices.Select(d=>new SpeechVulkanDevice(d.Id,d.Name,d.Integrated)).ToArray();
+        }
         bool onBattery=SemanticPower.OnBattery()==true;
         // Enable Vulkan GPU speech (and GPU models such as Whisper large v3 turbo) when available,
         // falling back cleanly to CPU when no Vulkan device or backend is present.
@@ -55,8 +63,7 @@ public partial class MainWindow
         {
             _ = Task.Run(async () => { try { await previousReader.DisposeAsync().ConfigureAwait(false); } catch { } });
         }
-        if(activeDevice is null
-            && lexicalVulkanDevices is null
+        if(lexicalVulkanDevices is null
             && !lexicalVulkanProbeScheduled
             && options.AsrEnabled
             && options.WhisperDependencies.ContainsKey("ggml-vulkan.dll")
@@ -66,16 +73,13 @@ public partial class MainWindow
             && !exiting)
         {
             lexicalVulkanProbeScheduled=true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>
-            {
-                if(exiting||ManualInitialization||App.SuppressAutomaticStartup||semanticWorker?.ActiveDeviceId is not null||lexicalVulkanDevices is not null)return;
-                _ = ProbeLexicalVulkanDevicesAsync(CurrentEngineOptions);
-            }));
+            var engineSnapshot=CurrentEngineOptions;
+            _ = Task.Run(()=>ProbeLexicalVulkanDevicesAsync(engineSnapshot));
         }
     }
     async Task ProbeLexicalVulkanDevicesAsync(SemanticEngineOptions engine)
     {
-        var devices=await Task.Run(()=>ProbeSpeechVulkanDevicesAsync(engine,AppContext.BaseDirectory,CancellationToken.None)).ConfigureAwait(false);
+        var devices=await ProbeSpeechVulkanDevicesAsync(engine,AppContext.BaseDirectory,CancellationToken.None).ConfigureAwait(false);
         if(exiting)return;
         if(devices.Any(d=>d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)))
         {
@@ -89,6 +93,7 @@ public partial class MainWindow
             if(exiting)return;
             lexicalVulkanDevices=devices;
             if(devices.Count>0)ConfigureMediaExtraction();
+            UpdateStatus();
         }));
     }
     static async Task<IReadOnlyList<SpeechVulkanDevice>> ProbeSpeechVulkanDevicesAsync(SemanticEngineOptions engine,string appBase,CancellationToken token)
@@ -106,7 +111,7 @@ public partial class MainWindow
             {
                 return cached;
             }
-            var runtime=await LlamaPinnedRuntime.CreateAsync(paths.RuntimePath,paths.ModelPath,token).ConfigureAwait(false);
+            var runtime=await LlamaPinnedRuntime.CreateAsync(paths.RuntimePath,paths.ModelPath,token,includeCuda:false).ConfigureAwait(false);
             var devices=(await runtime.EnumerateDevicesAsync(token).ConfigureAwait(false))
                 .Select(d=>new SpeechVulkanDevice(d.Id,d.Name,d.Integrated))
                 .ToArray();

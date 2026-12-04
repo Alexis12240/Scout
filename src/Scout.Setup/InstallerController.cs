@@ -380,8 +380,17 @@ internal sealed class InstallerController:IDisposable
     async Task PrepareNtfsAsync()
     {
         Text("StageText",UiStrings.SetupStagePreparingIntegration);
-        try{keyboardPrepared=await WindowsKeyboardComponent.PrepareAsync(destination);}
-        catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix));}
+        if(WindowsKeyboardComponent.IsInstalledFor(destination))
+        {
+            try{keyboardPrepared=await WindowsKeyboardComponent.PrepareAsync(destination);}
+            catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix));}
+        }
+        else
+        {
+            // Scout.KeyBridge is opt-in from Preferences, so standard installation
+            // and updates stay free of UAC prompts by default.
+            keyboardPrepared=true;
+        }
         // Scout reads the NTFS change journal as a standard user, so installing asks for
         // no NTFS authorization. The elevated component (MFT enumeration for the first
         // discovery) is an optional advanced choice made later from Scout.

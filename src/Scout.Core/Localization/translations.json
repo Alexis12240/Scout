@@ -1553,6 +1553,41 @@
       "en-US": "Press the Windows key alone to show Scout."
     },
     {
+      "key": "Settings.KeyBridge",
+      "field": "SettingsKeyBridge",
+      "scope": "Scout.App",
+      "es-MX": "Auxiliar de tecla Windows (UAC)",
+      "en-US": "Windows key helper (UAC)"
+    },
+    {
+      "key": "Settings.KeyBridgeHint",
+      "field": "SettingsKeyBridgeHint",
+      "scope": "Scout.App",
+      "es-MX": "Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.",
+      "en-US": "Optional: captures the standalone Windows key even over elevated windows."
+    },
+    {
+      "key": "Settings.KeyBridgePrepare",
+      "field": "SettingsKeyBridgePrepare",
+      "scope": "Scout.App",
+      "es-MX": "Preparar",
+      "en-US": "Set up"
+    },
+    {
+      "key": "Settings.KeyBridgeRemove",
+      "field": "SettingsKeyBridgeRemove",
+      "scope": "Scout.App",
+      "es-MX": "Quitar",
+      "en-US": "Remove"
+    },
+    {
+      "key": "Settings.KeyBridgeUnavailable",
+      "field": "SettingsKeyBridgeUnavailable",
+      "scope": "Scout.App",
+      "es-MX": "No incluido aquí",
+      "en-US": "Not bundled here"
+    },
+    {
       "key": "Settings.Shortcut",
       "field": "SettingsShortcut",
       "scope": "Scout.App",

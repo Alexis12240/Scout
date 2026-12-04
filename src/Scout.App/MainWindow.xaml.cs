@@ -270,6 +270,9 @@ public partial class MainWindow : Window
         dialog.Changed=()=>ApplyPreferences(dialog);
         dialog.OpenNtfs=ShowNtfsSettings;dialog.OpenModels=ShowModelsSettings;
         dialog.OpenUpdates=ShowReleaseUpdates;
+        dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
+        dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
+        dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
         dialog.ForgetQueryPreferences=()=>ForgetQueryPreferencesAsync().Observe("forget-query-preferences");
         dialog.SectionChanged=section=>{if(internalPageOpen)PageTitle.Text=UiText.Get(PreferenceSections.Label(section));};
         ShowInternalWindow(dialog,_=>

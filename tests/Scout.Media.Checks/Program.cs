@@ -128,6 +128,10 @@ try
         Check(fromActiveEngine.AsrDevice == "Vulkan1" && fromActiveEngine.WhisperModel.Sha256 == turbo.Sha256,
             "Literal speech extraction follows active semantic engine Vulkan GPU device");
 
+        var fromActiveCudaEngine = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: "CUDA0", speechStore, discoveredDevices: dualGpu, nativeDevicePreference: NativeDevices.Auto, onBattery: false);
+        Check(fromActiveCudaEngine.AsrDevice == "Vulkan1" && fromActiveCudaEngine.WhisperModel.Sha256 == turbo.Sha256,
+            "Literal speech extraction pairs CUDA semantic engine with enumerated Vulkan GPU and Whisper large v3 turbo");
+
         var batteryFallback = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: null, speechStore, discoveredDevices: dualGpu, nativeDevicePreference: NativeDevices.Auto, onBattery: true);
         Check(batteryFallback.AsrDevice == "" && batteryFallback.WhisperModel.Sha256 == bundledBase.Sha256,
             "Literal speech extraction respects conservative battery policy and falls back to CPU model");

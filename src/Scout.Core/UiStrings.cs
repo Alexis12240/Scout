@@ -227,6 +227,11 @@ public static partial class UiStrings
     public static readonly UiString SettingsMonitorHint=S("Settings.MonitorHint","Dónde aparece Scout al abrirlo.","Where Scout appears when opened.");
     public static readonly UiString SettingsWindowsKey=S("Settings.WindowsKey","Tecla Windows","Windows key");
     public static readonly UiString SettingsWindowsKeyHint=S("Settings.WindowsKeyHint","Usar Windows sola para mostrar Scout.","Press the Windows key alone to show Scout.");
+    public static readonly UiString SettingsKeyBridge=S("Settings.KeyBridge","Auxiliar de tecla Windows (UAC)","Windows key helper (UAC)");
+    public static readonly UiString SettingsKeyBridgeHint=S("Settings.KeyBridgeHint","Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.","Optional: captures the standalone Windows key even over elevated windows.");
+    public static readonly UiString SettingsKeyBridgePrepare=S("Settings.KeyBridgePrepare","Preparar","Set up");
+    public static readonly UiString SettingsKeyBridgeRemove=S("Settings.KeyBridgeRemove","Quitar","Remove");
+    public static readonly UiString SettingsKeyBridgeUnavailable=S("Settings.KeyBridgeUnavailable","No incluido aquí","Not bundled here");
     public static readonly UiString SettingsShortcut=S("Settings.Shortcut","Atajo alternativo","Alternate shortcut");
     public static readonly UiString SettingsShortcutHint=S("Settings.ShortcutHint","Pulsa modificadores y una tecla para cambiarlo.","Press modifiers and a key to change it.");
     public static readonly UiString SettingsStartup=S("Settings.Startup","Inicio automático","Start with Windows");

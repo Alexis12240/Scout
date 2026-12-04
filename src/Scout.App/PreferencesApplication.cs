@@ -41,6 +41,68 @@ public partial class MainWindow
         {dialog.SetResolvedEnginePaths("","",error.Message);}
     }
 
+    static bool IsKeyBridgeInstalledForCurrentApp()
+    {
+        try
+        {
+            if(ScoutSettings.UsesCustomDataDirectory||!File.Exists(Scout.Shell.ScoutKeyBridgeProtocol.Executable))return false;
+            string owner=Path.Combine(Scout.Shell.ScoutKeyBridgeProtocol.DirectoryPath,"owner.json");
+            if(!File.Exists(owner))return false;
+            using var document=System.Text.Json.JsonDocument.Parse(File.ReadAllText(owner));
+            string expected=Path.Combine(Path.GetFullPath(AppContext.BaseDirectory),"Scout.exe");
+            return document.RootElement.TryGetProperty("Client",out var client)
+                &&string.Equals(client.GetString(),expected,StringComparison.OrdinalIgnoreCase);
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    static bool CanPrepareKeyBridgeFromCurrentApp()=>
+        !ScoutSettings.UsesCustomDataDirectory
+        &&File.Exists(Path.Combine(AppContext.BaseDirectory,"keyboard","Scout.KeyBridge.exe"))
+        &&File.Exists(Path.Combine(AppContext.BaseDirectory,"Scout.exe"));
+
+    async Task<bool> ToggleKeyBridgeOptInAsync()
+    {
+        bool remove=IsKeyBridgeInstalledForCurrentApp();
+        string executable=remove
+            ?Scout.Shell.ScoutKeyBridgeProtocol.Executable
+            :Path.Combine(AppContext.BaseDirectory,"keyboard","Scout.KeyBridge.exe");
+        if(!File.Exists(executable))return false;
+        var start=new System.Diagnostics.ProcessStartInfo(executable)
+        {
+            UseShellExecute=true,
+            Verb="runas",
+            WorkingDirectory=Path.GetDirectoryName(executable)
+        };
+        if(remove)start.ArgumentList.Add("--remove");
+        else
+        {
+            start.ArgumentList.Add("--install-client");
+            start.ArgumentList.Add(Path.Combine(Path.GetFullPath(AppContext.BaseDirectory),"Scout.exe"));
+        }
+        System.Diagnostics.Process? process;
+        try
+        {
+            process=await Task.Run(()=>System.Diagnostics.Process.Start(start));
+            if(process is null)return false;
+        }
+        catch(System.ComponentModel.Win32Exception error) when(error.NativeErrorCode==1223)
+        {
+            return false;
+        }
+        using(process)
+        {
+            await process.WaitForExitAsync();
+            if(process.ExitCode!=0)return false;
+        }
+        if(!hotkeyCapture&&!exiting)ApplyWindowsKey();
+        UpdateStatus();
+        return true;
+    }
+
     /// <summary>Persists a semantic GGUF model choice from ModelsSettings, keeps an open
     /// Preferences dialog synchronized, and retires an idle worker cleanly.</summary>
     internal bool ApplySemanticModelSelection(string modelPath)

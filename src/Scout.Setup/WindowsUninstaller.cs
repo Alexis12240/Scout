@@ -487,10 +487,14 @@ internal static class WindowsUninstaller
                     await Task.Run(() => Register(destination, installedVersion));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { notes.Add(Tr(UiStrings.SetupWindowsRegistrationPending) + error.Message); }
-                progress.Report((Tr(UiStrings.SetupPreparingKeyboard), 0.82));
-                bool keyboard = false;
-                try { keyboard = await WindowsKeyboardComponent.PrepareAsync(destination); } catch (Exception error) { notes.Add(Tr(UiStrings.SetupKeyboardPrefix) + error.Message); }
-                if (!keyboard) notes.Add(Tr(UiStrings.SetupKeyboardNeedsAuth));
+                bool keyboard = true;
+                if (WindowsKeyboardComponent.IsInstalledFor(destination))
+                {
+                    progress.Report((Tr(UiStrings.SetupPreparingKeyboard), 0.82));
+                    keyboard = false;
+                    try { keyboard = await WindowsKeyboardComponent.PrepareAsync(destination); } catch (Exception error) { notes.Add(Tr(UiStrings.SetupKeyboardPrefix) + error.Message); }
+                    if (!keyboard) notes.Add(Tr(UiStrings.SetupKeyboardNeedsAuth));
+                }
                 // NTFS needs no repair authorization: Scout reads the journal as a standard user.
                 progress.Report((Tr(UiStrings.AboutDone), 1));
                 string files = damaged.Count == 0

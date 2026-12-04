@@ -63,7 +63,7 @@ public partial class MainWindow
     void ShowModelsSettings()
     {
         var store = new ModelStore(ScoutSettings.ModelsDirectory);
-        bool gpu = semanticWorker?.ActiveDeviceId is { Length: > 0 } dev && dev != "none";
+        bool gpu = HasSpeechGpuCapability(CurrentEngineOptions);
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsTitle), FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsIntro), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 16) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
@@ -371,7 +371,7 @@ public partial class MainWindow
         {
             settings.AutoProvisionCuda = true;
             settings.Save();
-            if (semanticWorker?.HasNvidiaHardware == true && semanticWorker?.HasVerifiedCudaRuntime != true)
+            if ((semanticWorker?.HasNvidiaHardware == true || NativeGpuProbe.HasNvidiaGpu()) && semanticWorker?.HasVerifiedCudaRuntime != true)
                 EnsureAutomaticCudaProvisioning();
             Refresh();
         };
