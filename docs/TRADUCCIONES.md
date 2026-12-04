@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1609 (`es-MX` / `en-US`)  
+**Total de claves sincronizadas:** 1610 (`es-MX` / `en-US`)  
 - `Scout.App`: 1161 claves
-- `Scout.Core`: 323 claves
+- `Scout.Core`: 324 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
 
@@ -1572,6 +1572,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Health.EngineIdle` | `Scout.Core` | `HealthEngineIdle` | En reposo; se inicia cuando hay trabajo. | Idle; it starts when there is work. |
 | `Health.EngineGpu` | `Scout.Core` | `HealthEngineGpu` | Funcionando en la tarjeta gráfica ({0}). | Running on the graphics card ({0}). |
 | `Health.EngineCpu` | `Scout.Core` | `HealthEngineCpu` | Funcionando en el procesador ({0}). | Running on the processor ({0}). |
+| `Health.EngineBatterySuffix` | `Scout.Core` | `HealthEngineBatterySuffix` | en batería | on battery |
 | `Health.Speech` | `Scout.Core` | `HealthSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
 | `Health.SpeechGpu` | `Scout.Core` | `HealthSpeechGpu` | {0}, en la tarjeta gráfica. | {0}, on the graphics card. |
 | `Health.SpeechCpu` | `Scout.Core` | `HealthSpeechCpu` | {0}, en el procesador. | {0}, on the processor. |

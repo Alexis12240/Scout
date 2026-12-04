@@ -1523,6 +1523,7 @@ public static partial class UiStrings
     public static readonly UiString HealthEngineIdle=S("Health.EngineIdle","En reposo; se inicia cuando hay trabajo.","Idle; it starts when there is work.");
     public static readonly UiString HealthEngineGpu=S("Health.EngineGpu","Funcionando en la tarjeta gráfica ({0}).","Running on the graphics card ({0}).");
     public static readonly UiString HealthEngineCpu=S("Health.EngineCpu","Funcionando en el procesador ({0}).","Running on the processor ({0}).");
+    public static readonly UiString HealthEngineBatterySuffix=S("Health.EngineBatterySuffix","en batería","on battery");
     public static readonly UiString HealthSpeech=S("Health.Speech","Transcripción de audio y vídeo","Audio and video transcription");
     public static readonly UiString HealthSpeechGpu=S("Health.SpeechGpu","{0}, en la tarjeta gráfica.","{0}, on the graphics card.");
     public static readonly UiString HealthSpeechCpu=S("Health.SpeechCpu","{0}, en el procesador.","{0}, on the processor.");

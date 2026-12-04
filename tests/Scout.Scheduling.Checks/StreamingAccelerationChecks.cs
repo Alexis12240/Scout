@@ -10,6 +10,7 @@ static class StreamingAccelerationChecks
         await LivePlanCacheDeltaReuse(check).ConfigureAwait(false);
         await LengthBucketedMegaBatching(check).ConfigureAwait(false);
         await EpochBatchCommitterEndToEnd(check).ConfigureAwait(false);
+        await BulkEpochRespectsPayloadBudget(check).ConfigureAwait(false);
     }
 
     static Task TextFirstLaneOrdering(Action<bool, string> check)
@@ -207,12 +208,13 @@ static class StreamingAccelerationChecks
             var budget = new WorkBudget(12, 128L * 1024 * 1024, long.MaxValue, long.MaxValue, long.MaxValue);
             var coordinator = new WorkPassCoordinator(graph, dispatcher, wake, budget: () => budget, textConcurrency: () => 4);
 
+            var resourceBudget = new SemanticResourceBudget();
             var host = new SemanticDocumentHost
             {
                 Wait = (_, _) => Task.CompletedTask,
                 CheckBudget = _ => Task.CompletedTask,
-                Budget = new SemanticResourceBudget(),
-                ObserveBatch = _ => { },
+                Budget = resourceBudget,
+                ObserveBatch = inputs => resourceBudget.ValidateBatch(inputs, 256, out _, out _),
                 Encode = async (texts, _) =>
                 {
                     var enc = await SemanticBatchEncoder.EncodeAsync(cache, profile, 256, texts,
@@ -251,10 +253,85 @@ static class StreamingAccelerationChecks
             check(!vectors.Current(staleDoc, profile),
                 "EpochBatchCommitter verifies source.IsCurrent before commit and skips stale documents");
             check(vectors.PendingVerified(largeDoc, profile, 256, processor.PrepareChunks(largeDoc, index.DocumentBodySnapshot(largeDoc)!), largeDoc.Title).Count > 0 || vectors.Current(largeDoc, profile),
-                "large documents (>8 chunks) preserve granular checkpointing path");
+                "large documents (>64 chunks) preserve granular checkpointing path");
             check(jobSummary.Done >= 18,
                 $"SemanticJobStore.MarkCommittedBatch recorded {jobSummary.Done} committed jobs");
             check(passResult.Selections > 0, "WorkPassCoordinator completed pass cleanly");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
+    static async Task BulkEpochRespectsPayloadBudget(Action<bool, string> check)
+    {
+        string folder = CheckScratch.New("bulk-epoch-budget-");
+        string corpus = Path.Combine(folder, "corpus");
+        Directory.CreateDirectory(corpus);
+        try
+        {
+            // Issue #11: a 32-chunk document (> MaxBatchInputs=16 and > DefaultBatchBytes=64 KiB,
+            // <= BulkMaxChunksPerDocument=64) must sub-batch under ValidateBatch without throwing
+            // and still commit atomically in one EpochCommitter transaction.
+            string mediumFile = Path.Combine(corpus, "medium-32.txt");
+            File.WriteAllText(mediumFile, string.Join("\n\n", Enumerable.Range(0, 32).Select(k => $"Sección {k}: " + new string('b', 1500))));
+
+            var index = new IndexStore(Path.Combine(folder, "index.sqlite"));
+            index.ConfigureAccess([corpus], Array.Empty<string>());
+            await index.IndexMetadataAsync([corpus], null, default).ConfigureAwait(false);
+            while (await index.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64).ConfigureAwait(false) > 0) { }
+
+            string profile = "epoch-budget-profile";
+            using var vectors = new SemanticStore(Path.Combine(folder, "vectors.sqlite"));
+            using var jobs = new SemanticJobStore(Path.Combine(folder, "jobs.sqlite"));
+            var cache = new SemanticEmbeddingCache(Path.Combine(folder, "vectors.sqlite"));
+            var graph = index.WorkGraph;
+            var dispatcher = new DurableWorkDispatcher(graph);
+            var resourceBudget = new SemanticResourceBudget();
+            var planner = new TextWorkPlanner(index, vectors, jobs, cache, graph);
+            await using var committer = new SemanticEpochCommitter(index, vectors, jobs, cache, graph, maxDocs: 8, maxChunks: 64);
+
+            var options = new SemanticDocumentOptions(Automatic: true, BoundedQuantum: false, EpochCommitter: committer);
+            await planner.PrepareAsync(new TextPlanDefinition(profile, 256, false, options, resourceBudget), dispatcher).ConfigureAwait(false);
+
+            var processor = new SemanticDocumentProcessor(index, vectors, jobs, cache, profile, 256);
+            var mediumDoc = index.Documents().Single(d => d.Path.Equals(mediumFile, StringComparison.OrdinalIgnoreCase));
+            var chunks = processor.PrepareChunks(mediumDoc, index.DocumentBodySnapshot(mediumDoc)!);
+            int maxObservedBatch = 0;
+            int observedCalls = 0;
+            var host = new SemanticDocumentHost
+            {
+                Wait = (_, _) => Task.CompletedTask,
+                CheckBudget = _ => Task.CompletedTask,
+                Budget = resourceBudget,
+                ObserveBatch = inputs =>
+                {
+                    observedCalls++;
+                    maxObservedBatch = Math.Max(maxObservedBatch, inputs.Length);
+                    resourceBudget.ValidateBatch(inputs, 256, out _, out _);
+                },
+                Encode = async (texts, _) =>
+                {
+                    var enc = await SemanticBatchEncoder.EncodeAsync(cache, profile, 256, texts,
+                        (missing, _) => Task.FromResult(missing.Select(DummyVector).ToArray()), CancellationToken.None).ConfigureAwait(false);
+                    return new(enc);
+                }
+            };
+
+            var body = index.DocumentBodySnapshot(mediumDoc)!;
+            var result = await processor.ProcessAsync(mediumDoc, body, options, host, CancellationToken.None).ConfigureAwait(false);
+            await committer.FlushAsync().ConfigureAwait(false);
+
+            check(chunks.Count > SemanticResourceBudget.MaxBatchInputs && chunks.Count <= SemanticEpochCommitter.BulkMaxChunksPerDocument,
+                $"32-section fixture enters bulk epoch range ({chunks.Count} chunks)");
+            check(result.State == SemanticDocumentState.Committed
+                && result.Completed == chunks.Count
+                && vectors.Current(mediumDoc, profile)
+                && observedCalls >= 2
+                && maxObservedBatch <= SemanticResourceBudget.MaxBatchInputs,
+                $"ProcessBulkEpochAsync slices {chunks.Count} chunks into {observedCalls} ValidateBatch-safe batches (max {maxObservedBatch}) and commits atomically");
         }
         finally
         {

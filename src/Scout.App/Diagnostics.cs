@@ -240,7 +240,7 @@ public partial class MainWindow
         void Refresh()
         {
             retryMaintenance.IsEnabled=backgroundMaintenance.Snapshot.Faulted>0&&!catalogConfigurationChanging&&!exiting;
-            Sample();if(health is not null)RenderHealth(panel,health,HealthChanged);if(panel.TechnicalDetails.IsExpanded){var report=Report();
+            Sample();if(health is not null)RenderHealth(panel,health,HealthChanged);else if(string.IsNullOrEmpty(panel.HealthHeadline.Text))panel.HealthHeadline.Text=UiText.Get(UiStrings.StatusPreparing);if(panel.TechnicalDetails.IsExpanded){var report=Report();
             if(detail.Text!=report){var selection=detail.SelectionStart;var length=detail.SelectionLength;var scroll=detail.VerticalOffset;detail.Text=report;detail.Select(Math.Min(selection,detail.Text.Length),Math.Min(length,Math.Max(0,detail.Text.Length-selection)));detail.ScrollToVerticalOffset(scroll);}}
             var activities=new System.Collections.Generic.List<string>();
             if(indexingBusy)activities.Add(UiText.Get(UiStrings.CheckingFilesContent));else if(applyingFileChanges)activities.Add(UiText.Get(UiStrings.ApplyingFileChanges));

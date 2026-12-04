@@ -25,34 +25,44 @@ public partial class MainWindow
     string? lastKnownEngineIdentityKey;
     string? lastKnownScopeKey;
     int? scopeSemanticCurrent, scopeSemanticTotal, scopeExcludedCount;
+    readonly SemanticPowerGate statusPowerGate = new();
 
     static string EngineIdentityKey(SemanticEngineOptions options) =>
         string.Join("\n", options.Backend, options.Device, options.NativeDevice, options.NativeRuntimePath, options.NativeModelPath);
 
-    bool HasSpeechGpuCapability(SemanticEngineOptions engineOptions)
+    bool HasSpeechGpuCapability(SemanticEngineOptions engineOptions) =>
+        HasSpeechGpuCapability(engineOptions, out _, out _);
+
+    bool HasSpeechGpuCapability(SemanticEngineOptions engineOptions, out bool hardwareGpuPresent, out bool batteryConservative)
     {
         if (engineOptions.NativeDevice.Equals(NativeDevices.Cpu, StringComparison.OrdinalIgnoreCase))
         {
+            hardwareGpuPresent = false;
+            batteryConservative = false;
             return false;
         }
         bool integratedAuto = engineOptions.NativeDevice.Equals(NativeDevices.AutoIntegrated, StringComparison.OrdinalIgnoreCase);
-        bool onBattery = SemanticPower.OnBattery() == true;
-        bool batteryConservative = SemanticDevicePolicy.ParsePreference(engineOptions.NativeDevice) == SemanticDevicePreference.Auto && !integratedAuto && onBattery;
-        if (batteryConservative)
-        {
-            return false;
-        }
+        bool onBattery = statusPowerGate.Resolve(SemanticPower.OnBattery(), DateTimeOffset.UtcNow);
+        batteryConservative = SemanticDevicePolicy.ParsePreference(engineOptions.NativeDevice) == SemanticDevicePreference.Auto && !integratedAuto && onBattery;
         var knownVulkan = lexicalVulkanDevices
             ?? semanticWorker?.EnumeratedDevices?.Select(d => new SpeechVulkanDevice(d.Id, d.Name, d.Integrated)).ToArray();
         if (knownVulkan is not null)
         {
+            bool acVulkanGpu = EngineOnGpu
+                || SpeechTools.SelectVulkanDevice(settings.Media, knownVulkan, engineOptions.NativeDevice, onBattery: false).Length > 0;
+            hardwareGpuPresent = acVulkanGpu || RuntimeProvisioning.IsCudaInstalled() || NativeGpuProbe.HasHardwareGpu();
+            if (batteryConservative)
+            {
+                return false;
+            }
             return EngineOnGpu
                 || SpeechTools.SelectVulkanDevice(settings.Media, knownVulkan, engineOptions.NativeDevice, onBattery).Length > 0;
         }
-        return EngineOnGpu
+        hardwareGpuPresent = EngineOnGpu
             || lastKnownEngineOnGpu == true
             || RuntimeProvisioning.IsCudaInstalled()
             || NativeGpuProbe.HasHardwareGpu();
+        return !batteryConservative && hardwareGpuPresent;
     }
 
     async Task<HealthFacts> GatherHealthAsync(long files, long filesPending)
@@ -74,9 +84,10 @@ public partial class MainWindow
         }
         bool gpu = EngineOnGpu
             || (lastKnownEngineOnGpu == true && !engineOptions.NativeDevice.Equals(NativeDevices.Cpu, StringComparison.OrdinalIgnoreCase));
-        bool speechGpu = HasSpeechGpuCapability(engineOptions);
+        bool speechGpu = HasSpeechGpuCapability(engineOptions, out bool hardwareGpuPresent, out bool batteryConservative);
+        bool speechRecommendGpu = speechGpu || (batteryConservative && hardwareGpuPresent);
         bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
-        var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, speechGpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, speechGpu, Available)));
+        var (speech, recommended) = await Task.Run(() => (ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, speechGpu, Available), ModelCatalog.Recommended(ModelCatalog.Speech, speechRecommendGpu, Available)));
         var since = DateTimeOffset.UtcNow.AddHours(-1);
         if (semanticVerifiedProfile is { } verified && (semanticStoreKey == engineOptions.Key || lastVerifiedTextProfile is null))
         {
@@ -142,6 +153,10 @@ public partial class MainWindow
             .GroupBy(e => e.Origin).Select(g => (g.Key, g.Count())).ToArray());
         string? device = semanticWorker?.DeviceDescription is { Length: > 0 } description && semanticWorker.ActiveDeviceId is not null
             ? description.Replace("llama.cpp · ", "").Replace(" · experimental", "") : null;
+        if (!gpu && device is not null && semanticWorker?.ActiveDeviceId == "none" && batteryConservative)
+        {
+            device += " · " + UiText.Get(UiStrings.HealthEngineBatterySuffix);
+        }
         return new(indexReady, files, filesPending,
             settings.SemanticEnabled, semanticBusy, semanticError.Length > 0 || automaticSemanticFailed, scopeSemanticCurrent, scopeSemanticTotal,
             activity.Pending, activity.Done, device, gpu,

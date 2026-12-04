@@ -10625,6 +10625,13 @@
       "en-US": "Running on the processor ({0})."
     },
     {
+      "key": "Health.EngineBatterySuffix",
+      "field": "HealthEngineBatterySuffix",
+      "scope": "Scout.Core",
+      "es-MX": "en batería",
+      "en-US": "on battery"
+    },
+    {
       "key": "Health.Speech",
       "field": "HealthSpeech",
       "scope": "Scout.Core",

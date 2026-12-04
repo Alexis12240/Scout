@@ -250,36 +250,74 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
             return new(SemanticDocumentState.Changed, 0, chunks.Count);
 
         host.ObserveBody?.Invoke(body);
-        host.ObserveBatch(texts);
         host.Progress?.Invoke(new("prepared", 0, chunks.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false));
         host.Progress?.Invoke(new("encoding", 0, chunks.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false));
 
         var watch = Stopwatch.StartNew();
-        SemanticDocumentEncoding result;
-        try
+        var allVectors = new float[chunks.Count][];
+        int encodedInputs = 0;
+        int cacheHits = 0;
+        int duplicateHits = 0;
+        double loadMs = 0;
+        double encodeMs = 0;
+        int microbatch = 0;
+        bool calibration = false;
+
+        int offset = 0;
+        while (offset < chunks.Count)
         {
-            result = await host.Encode(texts, token).ConfigureAwait(false);
-        }
-        catch (BackendResourceBudgetException)
-        {
-            host.Progress?.Invoke(new("deferred", 0, chunks.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false));
-            return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+            if (offset > 0)
+            {
+                await host.Wait(token, static () => { }).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (host.ShouldYield()) return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+                await host.CheckBudget(token).ConfigureAwait(false);
+                if (!await Task.Run(() => source.IsCurrent(doc), token).ConfigureAwait(false))
+                    return new(SemanticDocumentState.Changed, 0, chunks.Count);
+            }
+
+            int take = host.Budget.BatchCount(inputTitle, chunks, offset, SemanticResourceBudget.MaxBatchInputs);
+            string[] sliceTexts = offset == 0 && take == chunks.Count ? texts : texts[offset..(offset + take)];
+            host.ObserveBatch(sliceTexts);
+
+            SemanticDocumentEncoding sliceResult;
+            try
+            {
+                sliceResult = await host.Encode(sliceTexts, token).ConfigureAwait(false);
+            }
+            catch (BackendResourceBudgetException)
+            {
+                host.Progress?.Invoke(new("deferred", offset, chunks.Count, offset, cacheHits + duplicateHits, encodedInputs,
+                    cacheHits, duplicateHits, loadMs, encodeMs, 0, microbatch, watch.Elapsed.TotalSeconds, calibration));
+                return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+            }
+
+            if (sliceResult.Batch.Vectors.Length != take)
+                throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
+
+            Array.Copy(sliceResult.Batch.Vectors, 0, allVectors, offset, take);
+            encodedInputs += sliceResult.Batch.EncodedInputs;
+            cacheHits += sliceResult.Batch.CacheHits;
+            duplicateHits += sliceResult.Batch.DuplicateHits;
+            loadMs += sliceResult.LoadMs;
+            encodeMs += sliceResult.EncodeMs;
+            if (sliceResult.Microbatch > 0) microbatch = sliceResult.Microbatch;
+            calibration |= sliceResult.Calibration;
+            offset += take;
         }
         watch.Stop();
 
-        if (result.Batch.Vectors.Length != chunks.Count)
-            throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
         if (!await Task.Run(() => source.IsCurrent(doc), token).ConfigureAwait(false))
             return new(SemanticDocumentState.Changed, 0, chunks.Count);
 
-        bool writeCache = result.Batch.EncodedInputs > 0 || result.Batch.DuplicateHits > 0;
+        bool writeCache = encodedInputs > 0 || duplicateHits > 0;
         var cacheInputs = writeCache ? texts : Array.Empty<string>();
-        var cacheVectors = writeCache ? result.Batch.Vectors : Array.Empty<float[]>();
+        var cacheVectors = writeCache ? allVectors : Array.Empty<float[]>();
 
-        committer.Enqueue(new(doc, profile, sourceGroup, chunks, result.Batch.Vectors, dimension, inputTitle, cacheInputs, cacheVectors));
-        int reused = result.Batch.CacheHits + result.Batch.DuplicateHits;
-        host.Progress?.Invoke(new("committed", chunks.Count, chunks.Count, chunks.Count, reused, result.Batch.EncodedInputs,
-            result.Batch.CacheHits, result.Batch.DuplicateHits, result.LoadMs, result.EncodeMs, 0, result.Microbatch, watch.Elapsed.TotalSeconds, result.Calibration));
+        committer.Enqueue(new(doc, profile, sourceGroup, chunks, allVectors, dimension, inputTitle, cacheInputs, cacheVectors));
+        int reused = cacheHits + duplicateHits;
+        host.Progress?.Invoke(new("committed", chunks.Count, chunks.Count, chunks.Count, reused, encodedInputs,
+            cacheHits, duplicateHits, loadMs, encodeMs, 0, microbatch, watch.Elapsed.TotalSeconds, calibration));
         if (options.Economic) await Task.Delay(100, token).ConfigureAwait(false);
         return new(SemanticDocumentState.Committed, chunks.Count, chunks.Count);
     }

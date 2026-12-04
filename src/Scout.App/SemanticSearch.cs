@@ -414,6 +414,7 @@ public partial class MainWindow
                 RecordSemanticProgressAndStatus(()=>
                 {
                     semanticReadMs+=execution.ReadMilliseconds;
+                    if(execution.Outcome.State==WorkUnitState.Committed)semanticError="";
                     if(execution.Outcome.State is WorkUnitState.Changed or WorkUnitState.Deferred)
                     {semanticStatus=UiText.Get(UiStrings.FileChangedDeferredWithout)+doc.Title;semanticDeferred++;}
                     semanticDone++;

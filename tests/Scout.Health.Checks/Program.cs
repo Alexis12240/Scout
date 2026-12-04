@@ -36,6 +36,9 @@ try
     await using var background=new BackgroundMaintenanceSupervisor();
     var combined=health.Capture(background.Snapshot);
     Check(combined.Faulted==health.Snapshot.Faulted&&combined.Maintenance.Domains.Count==6&&combined.Maintenance.Domains.Any(d=>d.Kind==BackgroundMaintenanceKind.NtfsRuntime)&&combined.Maintenance.Domains.Any(d=>d.Kind==BackgroundMaintenanceKind.MediaRelocation),"joint supervisor snapshot includes independent media relocation and coordinator health without polling storage");
+    var (_,_,batterySpeechRows)=ScoutHealth.Evaluate(new HealthFacts(true,100,0,true,false,false,100,100,0,0,"CPU · en batería",false,true,"Whisper base",false,null,null,Array.Empty<(string,int)>(),Array.Empty<UiStall>()),"es-MX");
+    var batterySpeechRow=batterySpeechRows.Single(r=>r.Area=="Transcripción de audio y vídeo");
+    Check(batterySpeechRow.Level==HealthLevel.Ok&&batterySpeechRow.Action is null,"conservative battery speech without pending recommendation stays informative and never prompts downloading Whisper small");
     Console.WriteLine($"{checks} health checks passed; inference and search sources are synthetic, persistence/FTS are real temporary SQLite.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(directory,true);}

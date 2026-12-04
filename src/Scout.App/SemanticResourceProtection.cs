@@ -26,6 +26,7 @@ public partial class MainWindow
     readonly SemaphoreSlim resourceProtectionGate = new(1);
     readonly BoundedResourceSampler<(int? Pid, long Host, long? Dedicated, long? Shared, long? Working, string? Error)> resourceSampler = new();
     DateTime resourceSampleAt = DateTime.MinValue;
+    DateTime lastMemoryTrimAt = DateTime.MinValue;
     int? resourceSamplePid;
     long resourceHostBytes;
     long? resourceModelBytes;
@@ -224,6 +225,13 @@ public partial class MainWindow
                 }
             }
 
+            if (resourceHostBytes > budget.HostPrivateBytes * ResourcePressureRatio
+                && DateTime.UtcNow - lastMemoryTrimAt >= TimeSpan.FromSeconds(15))
+            {
+                lastMemoryTrimAt = DateTime.UtcNow;
+                resourceHostBytes = await TrimLauncherMemoryCachesAsync(aggressive: false, token).ConfigureAwait(false);
+            }
+
             bool gpuPressure = resourceGpuSampleConfirmed
                 && budget.GpuPressure((resourceGpuDedicated ?? 0) + (resourceGpuShared ?? 0));
             ResourceGovernor.Process.ObserveComputePressure(
@@ -232,7 +240,15 @@ public partial class MainWindow
                 resourceModelBytes > budget.ModelWorkingSetBytes * ResourcePressureRatio);
             long? checkedGpuDedicated = resourceGpuSampleConfirmed ? resourceGpuDedicated : null;
             long? checkedGpuShared = resourceGpuSampleConfirmed ? resourceGpuShared : null;
-            if (budget.Violation(resourceHostBytes, checkedGpuDedicated, checkedGpuShared, resourceModelBytes) is string reason)
+            string? reason = budget.Violation(resourceHostBytes, checkedGpuDedicated, checkedGpuShared, resourceModelBytes);
+            if (reason is not null && resourceHostBytes > budget.HostPrivateBytes)
+            {
+                // Release resident vector/plan caches and compact Gen2 before declaring a host RAM stop.
+                lastMemoryTrimAt = DateTime.UtcNow;
+                resourceHostBytes = await TrimLauncherMemoryCachesAsync(aggressive: true, token).ConfigureAwait(false);
+                reason = budget.Violation(resourceHostBytes, checkedGpuDedicated, checkedGpuShared, resourceModelBytes);
+            }
+            if (reason is not null)
             {
                 if (semanticStore is { } storeSnapshot)
                 {
@@ -254,5 +270,52 @@ public partial class MainWindow
             ReleaseWorker();
             return semanticRelease;
         }
+    }
+
+    async Task<long> TrimLauncherMemoryCachesAsync(bool aggressive, CancellationToken token)
+    {
+        SemanticStore[] storesToTrim = Array.Empty<SemanticStore>();
+        void CollectAndClearUiRefs()
+        {
+            if (queryBusy || resultRefresh.ForegroundSearches > 0 || backgroundSearchReads > 0)
+            {
+                storesToTrim = semanticStore is { } active && !queryBusy ? [active] : Array.Empty<SemanticStore>();
+                return;
+            }
+            storesToTrim = legacySearchStores.Values
+                .Concat(semanticStore is null ? Array.Empty<SemanticStore>() : [semanticStore])
+                .Distinct()
+                .ToArray();
+            legacySearchStores.Clear();
+            recentQueryVectors.Clear();
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            CollectAndClearUiRefs();
+        }
+        else
+        {
+            await Dispatcher.InvokeAsync(CollectAndClearUiRefs).Task.ConfigureAwait(false);
+        }
+        textPlanLiveCache.Invalidate();
+        mediaPlanLiveCache.Invalidate();
+
+        return await Task.Run(() =>
+        {
+            foreach (var storeSnapshot in storesToTrim)
+            {
+                storeSnapshot.ClearSearchCache();
+                storeSnapshot.ClearConnectionPool();
+            }
+            if (aggressive)
+            {
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            }
+            using var self = Process.GetCurrentProcess();
+            return self.PrivateMemorySize64;
+        }, token).ConfigureAwait(false);
     }
 }
