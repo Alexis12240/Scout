@@ -347,6 +347,11 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
 
     IReadOnlyList<string> Chunks(IndexedDocument doc, string body) => SelectChunks(doc.Path, profile, body);
 
+    const int LargeDocumentChunkThreshold = 64;
+    const int LargeDocumentCheckpointStride = 128;
+
+    sealed record PendingCheckpointSegment(int Start, string[] Texts, float[][] Vectors, string[]? Chunks, bool WriteCache);
+
     async Task<SemanticDocumentResult> ProcessCoreAsync(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticDocumentHost host, IReadOnlyList<string>? precomputedChunks, CancellationToken token)
     {
         if (options.InitialBudget < 1) throw new ArgumentOutOfRangeException(nameof(options));
@@ -378,12 +383,121 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         int invalid = 0; bool changed = false;
         (int Offset, string[] Texts)? prefetchedBatch = null;
         Task<(int Offset, string[] Texts)?>? prefetchTask = null;
+        bool batchLargeCheckpoints = chunks.Count > LargeDocumentChunkThreshold;
+        var pendingSegments = batchLargeCheckpoints ? new List<PendingCheckpointSegment>() : null;
+        int pendingSegmentChunks = 0;
         void Notify(string phase) => host.Progress?.Invoke(new(phase, offset, chunks.Count, advanced, reused, encoded, cacheHits, duplicates, loadMs, encodeMs, Volatile.Read(ref saveMs), microbatch, batchSeconds, calibration));
         Notify("prepared");
         try
         {
             await SemanticBatchPipeline.RunAsync(async checkpoints =>
             {
+                async Task FlushBufferedCheckpointsAsync(bool skipPendingVectors, CancellationToken flushToken)
+                {
+                    if (pendingSegments is null || pendingSegments.Count == 0) return;
+                    var segments = pendingSegments.ToArray();
+                    pendingSegments.Clear();
+                    pendingSegmentChunks = 0;
+
+                    int cacheInputCount = 0;
+                    bool hasPendingVectors = false;
+                    foreach (var seg in segments)
+                    {
+                        if (seg.WriteCache) cacheInputCount += seg.Texts.Length;
+                        if (!skipPendingVectors && seg.Chunks is not null) hasPendingVectors = true;
+                    }
+                    if (cacheInputCount == 0 && !hasPendingVectors) return;
+
+                    string[]? combinedCacheTexts = null;
+                    float[][]? combinedCacheVectors = null;
+                    if (cacheInputCount > 0)
+                    {
+                        combinedCacheTexts = new string[cacheInputCount];
+                        combinedCacheVectors = new float[cacheInputCount][];
+                        int pos = 0;
+                        foreach (var seg in segments)
+                        {
+                            if (!seg.WriteCache) continue;
+                            Array.Copy(seg.Texts, 0, combinedCacheTexts, pos, seg.Texts.Length);
+                            Array.Copy(seg.Vectors, 0, combinedCacheVectors, pos, seg.Vectors.Length);
+                            pos += seg.Texts.Length;
+                        }
+                    }
+
+                    List<(int Start, float[][] Vectors, string[] Chunks)>? mergedPending = null;
+                    int maxEnd = 0;
+                    if (hasPendingVectors)
+                    {
+                        mergedPending = new List<(int, float[][], string[])>();
+                        int idx = 0;
+                        while (idx < segments.Length)
+                        {
+                            var first = segments[idx];
+                            if (first.Chunks is null) { idx++; continue; }
+                            int runStart = first.Start;
+                            int runLen = first.Vectors.Length;
+                            int endIdx = idx + 1;
+                            while (endIdx < segments.Length
+                                && segments[endIdx].Chunks is not null
+                                && segments[endIdx].Start == runStart + runLen)
+                            {
+                                runLen += segments[endIdx].Vectors.Length;
+                                endIdx++;
+                            }
+                            if (endIdx == idx + 1)
+                            {
+                                mergedPending.Add((runStart, first.Vectors, first.Chunks));
+                            }
+                            else
+                            {
+                                var runVectors = new float[runLen][];
+                                var runChunks = new string[runLen];
+                                int pos = 0;
+                                for (int k = idx; k < endIdx; k++)
+                                {
+                                    Array.Copy(segments[k].Vectors, 0, runVectors, pos, segments[k].Vectors.Length);
+                                    Array.Copy(segments[k].Chunks!, 0, runChunks, pos, segments[k].Chunks!.Length);
+                                    pos += segments[k].Vectors.Length;
+                                }
+                                mergedPending.Add((runStart, runVectors, runChunks));
+                            }
+                            maxEnd = Math.Max(maxEnd, runStart + runLen);
+                            idx = endIdx;
+                        }
+                    }
+
+                    await checkpoints.QueueSaveAsync(saveToken =>
+                    {
+                        saveToken.ThrowIfCancellationRequested(); job.Check();
+                        if (Volatile.Read(ref invalid) != 0) return Task.CompletedTask;
+                        var watch = Stopwatch.StartNew();
+                        if (combinedCacheTexts is not null && combinedCacheVectors is not null)
+                        {
+                            if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
+                            cache.Put(profile, dimension, combinedCacheTexts, combinedCacheVectors, saveToken);
+                            saveToken.ThrowIfCancellationRequested();
+                        }
+                        if (mergedPending is { Count: > 0 })
+                        {
+                            bool CheckCurrent()
+                            {
+                                if (Volatile.Read(ref invalid) != 0) return false;
+                                if (source.IsCurrent(doc)) return true;
+                                Volatile.Write(ref invalid, 1);
+                                return false;
+                            }
+                            jobs.Checkpoint(lease, maxEnd, CheckCurrent, () =>
+                            {
+                                foreach (var run in mergedPending)
+                                    vectors.SavePending(doc, profile, run.Start, run.Vectors, dimension, run.Chunks, inputTitle);
+                            });
+                        }
+                        saveMs += watch.Elapsed.TotalMilliseconds; return Task.CompletedTask;
+                    }, flushToken);
+                }
+
+                try
+                {
                 while (offset < chunks.Count && (options.BoundedQuantum ? saved.ContainsKey(offset) || quantumWork < options.InitialBudget : offset < budget))
                 {
                     await host.Wait(token, () => { checkpoints.ThrowIfFailed(); job.Check(); });
@@ -471,30 +585,42 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                     if (writeCache || !singleBatchComplete)
                     {
                         var chunkSnapshot = !singleBatchComplete ? chunks.Skip(start).Take(take).ToArray() : null;
-                        await checkpoints.QueueSaveAsync(saveToken =>
+                        if (pendingSegments is not null)
                         {
-                            saveToken.ThrowIfCancellationRequested(); job.Check();
-                            if (Volatile.Read(ref invalid) != 0) return Task.CompletedTask;
-                            var watch = Stopwatch.StartNew();
-                            if (writeCache)
+                            pendingSegments.Add(new(start, texts, batchSnapshot, chunkSnapshot, writeCache));
+                            pendingSegmentChunks += batchSnapshot.Length;
+                            if (pendingSegmentChunks >= LargeDocumentCheckpointStride)
                             {
-                                if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
-                                cache.Put(profile, dimension, texts, batchSnapshot, saveToken);
-                                saveToken.ThrowIfCancellationRequested();
+                                await FlushBufferedCheckpointsAsync(skipPendingVectors: false, token);
                             }
-                            if (chunkSnapshot is not null)
+                        }
+                        else
+                        {
+                            await checkpoints.QueueSaveAsync(saveToken =>
                             {
-                                bool CheckCurrent()
+                                saveToken.ThrowIfCancellationRequested(); job.Check();
+                                if (Volatile.Read(ref invalid) != 0) return Task.CompletedTask;
+                                var watch = Stopwatch.StartNew();
+                                if (writeCache)
                                 {
-                                    if (Volatile.Read(ref invalid) != 0) return false;
-                                    if (source.IsCurrent(doc)) return true;
-                                    Volatile.Write(ref invalid, 1);
-                                    return false;
+                                    if (!source.IsCurrent(doc)) { Volatile.Write(ref invalid, 1); return Task.CompletedTask; }
+                                    cache.Put(profile, dimension, texts, batchSnapshot, saveToken);
+                                    saveToken.ThrowIfCancellationRequested();
                                 }
-                                jobs.Checkpoint(lease, start + batchSnapshot.Length, CheckCurrent, () => vectors.SavePending(doc, profile, start, batchSnapshot, dimension, chunkSnapshot, inputTitle));
-                            }
-                            saveMs += watch.Elapsed.TotalMilliseconds; return Task.CompletedTask;
-                        }, token);
+                                if (chunkSnapshot is not null)
+                                {
+                                    bool CheckCurrent()
+                                    {
+                                        if (Volatile.Read(ref invalid) != 0) return false;
+                                        if (source.IsCurrent(doc)) return true;
+                                        Volatile.Write(ref invalid, 1);
+                                        return false;
+                                    }
+                                    jobs.Checkpoint(lease, start + batchSnapshot.Length, CheckCurrent, () => vectors.SavePending(doc, profile, start, batchSnapshot, dimension, chunkSnapshot, inputTitle));
+                                }
+                                saveMs += watch.Elapsed.TotalMilliseconds; return Task.CompletedTask;
+                            }, token);
+                        }
                     }
                     for (int i = 0; i < take; i++) reusable.TryAdd(chunks[offset + i], batchSnapshot[i]);
                     output.AddRange(batchSnapshot); offset += take; advanced += take; quantumWork += take; Notify(reuse ? "reused" : "encoded");
@@ -505,7 +631,22 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
                     _ = prefetchTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                     prefetchTask = null;
                 }
+                if (pendingSegments is { Count: > 0 } && !changed && Volatile.Read(ref invalid) == 0)
+                {
+                    bool allEncoded = offset == chunks.Count;
+                    await FlushBufferedCheckpointsAsync(skipPendingVectors: allEncoded, token);
+                }
                 await checkpoints.FlushAsync();
+                }
+                catch (BackendResourceBudgetException)
+                {
+                    if (pendingSegments is { Count: > 0 } && Volatile.Read(ref invalid) == 0)
+                    {
+                        await FlushBufferedCheckpointsAsync(skipPendingVectors: false, token);
+                    }
+                    await checkpoints.FlushAsync();
+                    throw;
+                }
             });
             token.ThrowIfCancellationRequested(); job.Check();
             if (changed || Volatile.Read(ref invalid) != 0 || !await Task.Run(() => source.IsCurrent(doc), token))

@@ -394,6 +394,21 @@ try
             &&cache.Writes==cacheWritesBefore&&cacheClockAfter==cacheClockBefore,
             "TextUnitExecutor reuses prepared plan and ProcessCoreAsync skips cache.Put when EncodedInputs is zero");
     }
+    string large180Body=string.Join(" ",Enumerable.Range(0,22000).Select(i=>$"largo-{i:D5}"));
+    var large180=await Document("large-180.txt",large180Body);
+    large180Body=source.DocumentBodySnapshot(large180)!;
+    var large180Chunks=SemanticMath.Chunks(large180Body);
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        inputs.Clear();
+        var part=await Processor(jobs).ProcessAsync(large180,large180Body,new(BoundedQuantum:true,InitialBudget:70),Host(),default);
+        Check(large180Chunks.Count>140&&part is {State:SemanticDocumentState.Partial,Completed:70}
+            &&vectors.PendingVerified(large180,profile,256,large180Chunks,large180.Title).Count==70,
+            $"large document (>64 chunks) flushes buffered partial checkpoints cleanly ({part.Completed}/{large180Chunks.Count})");
+        var done=await Processor(jobs).ProcessAsync(large180,large180Body,new(Continuing:true),Host(),default);
+        Check(done.State==SemanticDocumentState.Committed&&vectors.Current(large180,profile)&&vectors.PendingCount([large180],profile,256)==0,
+            "large document (>64 chunks) resumes from buffered checkpoint and commits cleanly");
+    }
     static bool Release(WorkLease lease,DurableWorkGraph graph){graph.Yield(lease,"fixture",TimeSpan.Zero);return true;}
     Console.WriteLine($"{checks} document pipeline checks passed");
 }

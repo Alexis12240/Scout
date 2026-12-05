@@ -7,6 +7,7 @@ static class StreamingAccelerationChecks
     internal static async Task Run(Action<bool, string> check)
     {
         await TextFirstLaneOrdering(check).ConfigureAwait(false);
+        await TextFirstWindowAvoidsExactOnUnaffordableMedia(check).ConfigureAwait(false);
         await LivePlanCacheDeltaReuse(check).ConfigureAwait(false);
         await LengthBucketedMegaBatching(check).ConfigureAwait(false);
         await EpochBatchCommitterEndToEnd(check).ConfigureAwait(false);
@@ -59,6 +60,68 @@ static class StreamingAccelerationChecks
             var first = dispatcher.NextForDispatch(budget, DispatchLanePolicy.TextFirst);
             check(first?.Work.Source == "recent-media",
                 "Tier-0 recent media (<24h) preempts bulk text under TextFirst policy");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+        return Task.CompletedTask;
+    }
+
+    static Task TextFirstWindowAvoidsExactOnUnaffordableMedia(Action<bool, string> check)
+    {
+        string folder = CheckScratch.New("text-first-window-");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var clock = new FixtureTime();
+            var graph = new DurableWorkGraph(Path.Combine(folder, "graph.sqlite"), clock);
+            var dispatcher = new DurableWorkDispatcher(graph);
+            var budget = new WorkBudget(8, 1_000, long.MaxValue, long.MaxValue, long.MaxValue);
+            long oldTicks = clock.GetUtcNow().AddDays(-10).UtcTicks;
+            long recentTicks = clock.GetUtcNow().AddHours(-1).UtcTicks;
+
+            var textSources = new List<string>(600);
+            var mediaSources = new List<string>(600);
+            for (int i = 0; i < 600; i++)
+            {
+                string ts = $"text-{i:D4}";
+                graph.Bind(ts, new(Path.Combine(folder, ts + ".txt"), ts, folder, oldTicks, 128), "profile");
+                graph.Schedule(graph.Enqueue(ts, "embedding"), new("Text", 0, new(MemoryBytes: 1)));
+                textSources.Add(ts);
+
+                string ms = $"media-{i:D4}";
+                graph.Bind(ms, new(Path.Combine(folder, ms + ".pdf"), ms, folder, oldTicks, 128), "profile");
+                graph.Schedule(graph.Enqueue(ms, "media"), new("Media", 0, new(MemoryBytes: 50_000)));
+                mediaSources.Add(ms);
+            }
+            dispatcher.RegisterBatch(textSources, WorkDispatchRoute.Text);
+            dispatcher.RegisterBatch(mediaSources, WorkDispatchRoute.Media);
+
+            long scopedBefore = graph.ScopedCandidateQueries;
+            long buildsBefore = dispatcher.WindowBuilds;
+            int served = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                var next = dispatcher.NextForDispatch(budget, DispatchLanePolicy.TextFirst);
+                if (next is null || next.Route != WorkDispatchRoute.Text) break;
+                served++;
+                dispatcher.Defer(next.Work.Source);
+            }
+            long scopedDelta = graph.ScopedCandidateQueries - scopedBefore;
+            long buildsDelta = dispatcher.WindowBuilds - buildsBefore;
+            check(served == 200 && buildsDelta == 1 && scopedDelta <= 2,
+                $"TextFirst window serves 200 text units with 600 unaffordable media units using {buildsDelta} build and {scopedDelta} scoped queries");
+
+            // Registering a new affordable Tier-0 media unit invalidates the cached unaffordable-other proof.
+            string urgent = "media-urgent";
+            graph.Bind(urgent, new(Path.Combine(folder, urgent + ".pdf"), urgent, folder, recentTicks, 128), "profile");
+            graph.Schedule(graph.Enqueue(urgent, "media"), new("Media", 0, new(MemoryBytes: 1)));
+            dispatcher.Register(urgent, WorkDispatchRoute.Media);
+            var preempt = dispatcher.NextForDispatch(budget, DispatchLanePolicy.TextFirst);
+            check(preempt?.Work.Source == urgent,
+                "newly registered affordable Tier-0 media unit still preempts bulk text");
         }
         finally
         {

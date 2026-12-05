@@ -157,7 +157,8 @@ public sealed partial class DurableWorkGraph
         => ReadyWork(budget, null, eligible, limit, token);
 
     internal IReadOnlyList<ScheduledWork> ReadyWork(WorkBudget budget, Func<string, int, bool, bool>? prefilter,
-        Func<ScheduledWork, bool>? eligible, int limit = 100, CancellationToken token = default, string? sourcesJson = null)
+        Func<ScheduledWork, bool>? eligible, int limit = 100, CancellationToken token = default, string? sourcesJson = null,
+        bool requireBinding = false, int? minPriority = null, int? sqlLimit = null)
     {
         Validate(budget);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
@@ -166,7 +167,8 @@ public sealed partial class DurableWorkGraph
             return [];
         using var db = Open();
         var active = ActiveReservation(db, token);
-        return Candidates(db, token, budgetFilter: budget, activeReservation: active, prefilter: prefilter, onlySourcesJson: sourcesJson)
+        return Candidates(db, token, budgetFilter: budget, activeReservation: active, prefilter: prefilter, onlySourcesJson: sourcesJson,
+                requireBinding: requireBinding, minPriority: minPriority, sqlLimit: sqlLimit)
             .Where(work => eligible is null || eligible(work))
             .Take(limit)
             .ToArray();
@@ -179,7 +181,8 @@ public sealed partial class DurableWorkGraph
         => DispatchCandidates(budget, null, eligible, limit, token);
 
     internal IReadOnlyList<ScheduledWork> DispatchCandidates(WorkBudget budget, Func<string, int, bool, bool>? prefilter,
-        Func<ScheduledWork, bool>? eligible = null, int limit = 100, CancellationToken token = default, string? sourcesJson = null)
+        Func<ScheduledWork, bool>? eligible = null, int limit = 100, CancellationToken token = default, string? sourcesJson = null,
+        bool requireBinding = false, int? minPriority = null, int? sqlLimit = null)
     {
         Validate(budget);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
@@ -188,7 +191,8 @@ public sealed partial class DurableWorkGraph
             return [];
         using var db = Open();
         var empty = (Count: 0, Cost: new WorkCostEstimate());
-        return Candidates(db, token, budgetFilter: budget, activeReservation: empty, prefilter: prefilter, onlySourcesJson: sourcesJson)
+        return Candidates(db, token, budgetFilter: budget, activeReservation: empty, prefilter: prefilter, onlySourcesJson: sourcesJson,
+                requireBinding: requireBinding, minPriority: minPriority, sqlLimit: sqlLimit)
             .Where(work => eligible is null || eligible(work))
             .Take(limit)
             .ToArray();
@@ -339,8 +343,9 @@ public sealed partial class DurableWorkGraph
 
     IEnumerable<ScheduledWork> Candidates(SqliteConnection db, CancellationToken token, string? id = null,
         WorkBudget? budgetFilter = null, (int Count, WorkCostEstimate Cost)? activeReservation = null,
-        Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null)
-        => CandidateRows(db, token, id, budgetFilter, activeReservation, prefilter, onlySource, onlySourcesJson).Select(row => row.Work);
+        Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null,
+        bool requireBinding = false, int? minPriority = null, int? sqlLimit = null)
+        => CandidateRows(db, token, id, budgetFilter, activeReservation, prefilter, onlySource, onlySourcesJson, requireBinding, minPriority, sqlLimit).Select(row => row.Work);
 
     /// <summary>Ordered candidates of a whole pass scope with their dispatch turn, without
     /// budget filtering (the window applies the current budget when it serves a unit).</summary>
@@ -369,10 +374,12 @@ public sealed partial class DurableWorkGraph
     long? Wake(SqliteConnection db, string scope, string value)
     {
         using var command = db.CreateCommand();
+        // 'ready' nodes always have retry_at=0; scanning only 'retry' and 'running' avoids
+        // reading tens of thousands of ready rows through work_source_state.
         command.CommandText = $"""
-            SELECT MIN(CASE WHEN state IN ('ready','retry') AND retry_at>$now THEN retry_at
+            SELECT MIN(CASE WHEN state='retry' AND retry_at>$now THEN retry_at
                             WHEN state='running' AND lease_until>=$now THEN lease_until+1 END)
-            FROM work_node WHERE {scope} AND state IN ('ready','retry','running') AND attempts<$maxAttempts
+            FROM work_node WHERE {scope} AND state IN ('retry','running') AND attempts<$maxAttempts
             """;
         command.Parameters.AddWithValue("$scope", value);
         command.Parameters.AddWithValue("$now", Now);
@@ -397,8 +404,22 @@ public sealed partial class DurableWorkGraph
 
     IEnumerable<WindowCandidate> CandidateRows(SqliteConnection db, CancellationToken token, string? id = null,
         WorkBudget? budgetFilter = null, (int Count, WorkCostEstimate Cost)? activeReservation = null,
-        Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null)
+        Func<string, int, bool, bool>? prefilter = null, string? onlySource = null, string? onlySourcesJson = null,
+        bool requireBinding = false, int? minPriority = null, int? sqlLimit = null)
     {
+        double maxMs = double.MaxValue;
+        long maxMem = long.MaxValue, maxVram = long.MaxValue, maxRead = long.MaxValue, maxWrite = long.MaxValue;
+        bool hasBudgetFilter = budgetFilter is not null && activeReservation is not null;
+        if (hasBudgetFilter)
+        {
+            if (activeReservation!.Value.Count >= budgetFilter!.MaxConcurrent) yield break;
+            maxMs = budgetFilter.EstimatedMilliseconds - activeReservation.Value.Cost.Milliseconds;
+            maxMem = budgetFilter.MemoryBytes - activeReservation.Value.Cost.MemoryBytes;
+            maxVram = budgetFilter.VramBytes - activeReservation.Value.Cost.VramBytes;
+            maxRead = budgetFilter.ReadBytes - activeReservation.Value.Cost.ReadBytes;
+            maxWrite = budgetFilter.WriteBytes - activeReservation.Value.Cost.WriteBytes;
+            if (maxMs < 0 || maxMem < 0 || maxVram < 0 || maxRead < 0 || maxWrite < 0) yield break;
+        }
         using var command = db.CreateCommand();
         // The node/source restriction is spelled as a plain equality, never "$x IS NULL OR",
         // so SQLite seeks the primary key or work_source_state instead of evaluating and
@@ -410,24 +431,42 @@ public sealed partial class DurableWorkGraph
         // SQLite seeks the primary key or work_source_state for each of them by itself.
         string scope = id is not null ? "n.id=$id" : onlySource is not null ? "n.source=$source"
             : onlySourcesJson is not null ? "n.source IN (SELECT value FROM json_each($sources))" : "1";
+        string sourceJoin = requireBinding ? "JOIN work_source b ON b.source=n.source" : "LEFT JOIN work_source b ON b.source=n.source";
+        string bindingClause = requireBinding ? "AND b.path IS NOT NULL" : "";
+        string priorityClause = minPriority.HasValue ? "AND s.priority>=$minPriority" : "";
+        var budgetClauses = new System.Text.StringBuilder();
+        if (hasBudgetFilter)
+        {
+            if (maxMem < long.MaxValue) { budgetClauses.Append(" AND MAX(s.memory_bytes,COALESCE(c.memory_bytes,0))<=$maxMem"); command.Parameters.AddWithValue("$maxMem", maxMem); }
+            if (maxVram < long.MaxValue) { budgetClauses.Append(" AND MAX(s.vram_bytes,COALESCE(c.vram_bytes,0))<=$maxVram"); command.Parameters.AddWithValue("$maxVram", maxVram); }
+            if (maxRead < long.MaxValue) { budgetClauses.Append(" AND MAX(s.read_bytes,COALESCE(c.read_bytes,0))<=$maxRead"); command.Parameters.AddWithValue("$maxRead", maxRead); }
+            if (maxWrite < long.MaxValue) { budgetClauses.Append(" AND MAX(s.write_bytes,COALESCE(c.write_bytes,0))<=$maxWrite"); command.Parameters.AddWithValue("$maxWrite", maxWrite); }
+            if (double.IsFinite(maxMs) && maxMs < 1e300) { budgetClauses.Append(" AND COALESCE(c.milliseconds,s.estimated_ms)<=$maxMs"); command.Parameters.AddWithValue("$maxMs", maxMs); }
+        }
+        string limitClause = sqlLimit.HasValue ? " LIMIT $sqlLimit" : "";
         command.CommandText = $"""
             SELECT n.id,n.source,n.stage,s.family,s.priority,s.queued_at,
               COALESCE(c.milliseconds,s.estimated_ms),MAX(s.memory_bytes,COALESCE(c.memory_bytes,0)),
               MAX(s.vram_bytes,COALESCE(c.vram_bytes,0)),MAX(s.read_bytes,COALESCE(c.read_bytes,0)),MAX(s.write_bytes,COALESCE(c.write_bytes,0)),
               b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document,COALESCE(o.turn,0)
             FROM work_node n JOIN work_schedule s ON s.node=n.id
-            LEFT JOIN work_cost_sample c ON c.family=s.family LEFT JOIN work_source b ON b.source=n.source
+            LEFT JOIN work_cost_sample c ON c.family=s.family {sourceJoin}
             LEFT JOIN work_dispatch_order o ON o.source=n.source
             WHERE {scope}
+              {bindingClause}
+              {priorityClause}
+              {budgetClauses}
               AND n.attempts < $maxAttempts
               AND ((n.state IN ('ready','retry') AND n.retry_at<=$now) OR (n.state='running' AND n.lease_until<$now))
               AND NOT EXISTS(SELECT 1 FROM work_edge e LEFT JOIN work_node d ON d.id=e.dependency
                 WHERE e.node=n.id AND (d.state IS NULL OR d.state!='completed'))
-            ORDER BY s.priority + MAX(0,($now-s.queued_at)/$aging) DESC,COALESCE(o.turn,0),s.queued_at,n.id;
+            ORDER BY s.priority + MAX(0,($now-s.queued_at)/$aging) DESC,COALESCE(o.turn,0),s.queued_at,n.id{limitClause};
             """;
         if (id is not null) command.Parameters.AddWithValue("$id", id);
         else if (onlySource is not null) command.Parameters.AddWithValue("$source", onlySource);
         else if (onlySourcesJson is not null) command.Parameters.AddWithValue("$sources", onlySourcesJson);
+        if (minPriority.HasValue) command.Parameters.AddWithValue("$minPriority", minPriority.Value);
+        if (sqlLimit.HasValue) command.Parameters.AddWithValue("$sqlLimit", sqlLimit.Value);
         command.Parameters.AddWithValue("$now", Now);
         command.Parameters.AddWithValue("$aging", AgingMilliseconds);
         command.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);
@@ -440,8 +479,9 @@ public sealed partial class DurableWorkGraph
         while (rows.Read())
         {
             token.ThrowIfCancellationRequested();
-            var estimate = new WorkCostEstimate(rows.GetDouble(6), rows.GetInt64(7), rows.GetInt64(8), rows.GetInt64(9), rows.GetInt64(10));
-            if (budgetFilter is not null && activeReservation is not null && !Fits(budgetFilter, activeReservation.Value, estimate))
+            double estMs = rows.GetDouble(6);
+            long estMem = rows.GetInt64(7), estVram = rows.GetInt64(8), estRead = rows.GetInt64(9), estWrite = rows.GetInt64(10);
+            if (hasBudgetFilter && (estMs > maxMs || estMem > maxMem || estVram > maxVram || estRead > maxRead || estWrite > maxWrite))
                 continue;
             string source = rows.GetString(1);
             int priority = rows.GetInt32(4);
@@ -449,6 +489,7 @@ public sealed partial class DurableWorkGraph
             // Filter out deferred/other-route candidates before paying JSON deserialization for IndexedDocument.
             if (prefilter is not null && !prefilter(source, priority, hasBinding))
                 continue;
+            var estimate = new WorkCostEstimate(estMs, estMem, estVram, estRead, estWrite);
             WorkBinding? binding = null;
             if (hasBinding)
             {

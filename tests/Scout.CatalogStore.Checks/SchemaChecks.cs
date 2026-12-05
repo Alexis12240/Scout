@@ -105,10 +105,22 @@ static class SchemaChecks
         {
             db.Open(); using var plan = db.CreateCommand();
             plan.CommandText = "EXPLAIN QUERY PLAN SELECT 1 FROM catalog_revision_content rc WHERE rc.content_id = 'x'";
-            using var rows = plan.ExecuteReader(); string detail = "";
-            while (rows.Read()) detail += rows.GetString(3) + ";";
-            check(detail.Contains("USING COVERING INDEX catalog_revision_content_by_content", StringComparison.Ordinal),
-                "Schema: references to a content row are found through an index (" + detail + ")");
+            using (var rows = plan.ExecuteReader())
+            {
+                string detail = "";
+                while (rows.Read()) detail += rows.GetString(3) + ";";
+                check(detail.Contains("USING COVERING INDEX catalog_revision_content_by_content", StringComparison.Ordinal),
+                    "Schema: references to a content row are found through an index (" + detail + ")");
+            }
+
+            plan.CommandText = "EXPLAIN QUERY PLAN SELECT path, root, stamp, bytes, content_epoch, body_stamp, body_version, body_has_text FROM files";
+            using (var stateRows = plan.ExecuteReader())
+            {
+                string stateDetail = "";
+                while (stateRows.Read()) stateDetail += stateRows.GetString(3) + ";";
+                check(stateDetail.Contains("USING COVERING INDEX files_extraction_state", StringComparison.Ordinal),
+                    "Schema: StateDetails extraction scan uses covering index files_extraction_state (" + stateDetail + ")");
+            }
         }
         var readOnly = new IndexStore(fixture.Database, readOnly: true);
         check(readOnly.Count() == 0, "Schema: a migrated database opens read-only");
