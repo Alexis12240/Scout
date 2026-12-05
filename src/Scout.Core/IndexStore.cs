@@ -38,9 +38,10 @@ public sealed partial class IndexStore
     {
         string directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(DatabasePath))!;
         string media = System.IO.Path.Combine(directory, ScoutStoragePaths.MediaFileName);
-        if (ScoutStoragePaths.IsConsolidatedCatalogPath(DatabasePath) || File.Exists(media))
+        string legacy = System.IO.Path.Combine(directory, ScoutStoragePaths.LegacyTranscriptsFileName);
+        if (ScoutStoragePaths.IsConsolidatedCatalogPath(DatabasePath) || (File.Exists(media) && !File.Exists(legacy)))
             return media;
-        return System.IO.Path.Combine(directory, ScoutStoragePaths.LegacyTranscriptsFileName);
+        return legacy;
     }
     internal const long MaxIssueReportBytes = 256 * 1024;
     public string IssueReportPath {get;private set;}="";

@@ -28,7 +28,7 @@ public sealed partial class PdfPageTextStore
     }
     public PdfPageOcr? ReadOcr(IndexedDocument doc,int page,string contract)
     {
-        using var db=Open();if(!DerivedRevision.Matches(db,doc))return null;using var c=db.CreateCommand();c.CommandText="SELECT text,evidence,coverage,reason FROM pdf_page_ocr WHERE path=$p AND page=$page AND stamp=$s AND bytes=$b AND contract=$c";
+        using var db=Open();if(!HasTables(db,"pdf_page_ocr","derived_revision")||!DerivedRevision.Matches(db,doc))return null;using var c=db.CreateCommand();c.CommandText="SELECT text,evidence,coverage,reason FROM pdf_page_ocr WHERE path=$p AND page=$page AND stamp=$s AND bytes=$b AND contract=$c";
         Bind(c,doc);c.Parameters.AddWithValue("$page",page);c.Parameters.AddWithValue("$c",contract);using var r=c.ExecuteReader();
         if(!r.Read())return null;
         return new(r.GetString(0),JsonSerializer.Deserialize<MediaEvidence[]>(r.GetString(1))??[],contract)
@@ -59,7 +59,7 @@ public sealed partial class PdfPageTextStore
         CancellationToken token)
     {
         int budget = limit - hits.Count;
-        if (budget <= 0)
+        if (budget <= 0 || !HasTables(db, "pdf_ocr_fts", "pdf_page_ocr", "pdf_sources", "derived_revision"))
         {
             return;
         }

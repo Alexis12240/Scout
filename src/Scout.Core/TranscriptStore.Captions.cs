@@ -15,6 +15,7 @@ public sealed partial class TranscriptStore
     {
         if (!double.IsFinite(start) || !double.IsFinite(end) || end < start) return null;
         using var db = Open();
+        if (!HasTranscriptSchema(db)) return null;
         using var c = db.CreateCommand();
         c.CommandText = """
             SELECT text,evidence FROM transcript_window

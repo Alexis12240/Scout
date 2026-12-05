@@ -366,6 +366,20 @@ static class DomainMigrationChecks
                       && Scalar(partialCatalog, "SELECT count(*) FROM work_node WHERE id='src-legacy/embedding' AND state='completed'") == 1
                       && Scalar(partialMedia, "SELECT count(*) FROM media_documents") == 2,
                     "legacy work_node without updated_ms + unreceipted partial catalog/media consolidate without errors or data loss");
+
+                // Check 8: SearchContent + AttachMediaCaptions must never fail with SqliteException when media.sqlite was created only by MultimodalStore (no transcript_fts / pdf_fts).
+                var recoveredCatalog = new IndexStore(partialCatalog, readOnly: true);
+                recoveredCatalog.ConfigureAccess([ldCorpus]);
+                var lexicalHits = recoveredCatalog.SearchContent("legacy schema work_node", limit: 10);
+                var roTranscripts = new TranscriptStore(partialMedia, readOnly: true);
+                var roPdf = new PdfPageTextStore(partialMedia, readOnly: true);
+                check(lexicalHits.Count == 1
+                      && roTranscripts.Search("autocad", _ => null, default).Count == 0
+                      && roTranscripts.CaptionAt(ldDoc, 0, 5) is null
+                      && roPdf.Search("autocad", null, _ => true, default).Count == 0
+                      && roPdf.Read(ldDoc, 0, 1).Pages.Count == 0
+                      && roPdf.ReadOcr(ldDoc, 1, "ocr") is null,
+                    "SearchContent and read-only media readers tolerate partial media.sqlite missing transcript_fts/pdf_fts");
             }
             finally
             {

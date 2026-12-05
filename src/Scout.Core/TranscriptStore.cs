@@ -72,10 +72,16 @@ public sealed partial class TranscriptStore
         InitializeLegacy(db);
     }
     SqliteConnection Open() { var db = new SqliteConnection(connection); db.Open(); SqlitePlannerStatistics.RefreshDue(db); return db; }
+    static bool HasTranscriptSchema(SqliteConnection db)
+    {
+        using var check = db.CreateCommand();
+        check.CommandText = "SELECT count(*) FROM sqlite_master WHERE name IN ('transcript_window','transcript_fts')";
+        return Convert.ToInt32(check.ExecuteScalar()) == 2;
+    }
     internal static string Signature(IndexedDocument doc) => $"{doc.Stamp}:{doc.Bytes}:{doc.RevisionEpoch}";
     public bool Contains(IndexedDocument doc, string profile, double start)
     {
-        using var db = Open(); using var c = db.CreateCommand(); c.CommandText = "SELECT count(*) FROM transcript_window WHERE path=$p AND signature=$s AND profile=$profile AND start=$start AND validated_origin=1";
+        using var db = Open(); if (!HasTranscriptSchema(db)) return false; using var c = db.CreateCommand(); c.CommandText = "SELECT count(*) FROM transcript_window WHERE path=$p AND signature=$s AND profile=$profile AND start=$start AND validated_origin=1";
         Bind(c, doc, profile); c.Parameters.AddWithValue("$start", start); return Convert.ToInt32(c.ExecuteScalar()) != 0;
     }
     static void Bind(SqliteCommand command, IndexedDocument doc, string profile)
@@ -114,6 +120,10 @@ public sealed partial class TranscriptStore
         }
 
         using var db = Open();
+        if (!HasTranscriptSchema(db))
+        {
+            return [];
+        }
         using var c = db.CreateCommand();
         c.CommandText = """
             SELECT w.path,w.signature,w.text,w.evidence FROM transcript_fts

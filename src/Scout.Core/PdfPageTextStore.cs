@@ -100,14 +100,27 @@ public sealed partial class PdfPageTextStore
         c.CommandText="INSERT INTO pdf_sources VALUES($p,$t,$r,$s,$b,0,0,$e,$retry) ON CONFLICT(path) DO UPDATE SET total=CASE WHEN stamp=$s AND bytes=$b THEN total ELSE 0 END,completed=CASE WHEN stamp=$s AND bytes=$b THEN completed ELSE 0 END,stamp=$s,bytes=$b,error=$e,retry_ms=$retry";
         Bind(c,doc);c.Parameters.AddWithValue("$t",doc.Title);c.Parameters.AddWithValue("$r",doc.Root);c.Parameters.AddWithValue("$e",reason);c.Parameters.AddWithValue("$retry",DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeMilliseconds());c.ExecuteNonQuery();DerivedRevision.Mark(db,tx,doc.Path,doc.RevisionEpoch);tx.Commit();
     }
+    static bool HasTables(SqliteConnection db, params string[] names)
+    {
+        using var check = db.CreateCommand();
+        var placeholders = new string[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            placeholders[i] = "$t" + i;
+            check.Parameters.AddWithValue(placeholders[i], names[i]);
+        }
+        check.CommandText = $"SELECT count(*) FROM sqlite_master WHERE name IN ({string.Join(",", placeholders)})";
+        return Convert.ToInt32(check.ExecuteScalar()) == names.Length;
+    }
+
     public (long Pages,long Total,long Pending,long Unknown) State()
     {
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT coalesce(sum(completed),0),coalesce(sum(total),0),coalesce(sum(total=0 OR completed<total),0),coalesce(sum(total=0),0) FROM pdf_sources";
+        using var db=Open();if(!HasTables(db,"pdf_sources"))return(0,0,0,0);using var c=db.CreateCommand();c.CommandText="SELECT coalesce(sum(completed),0),coalesce(sum(total),0),coalesce(sum(total=0 OR completed<total),0),coalesce(sum(total=0),0) FROM pdf_sources";
         using var r=c.ExecuteReader();r.Read();return(r.GetInt64(0),r.GetInt64(1),r.GetInt64(2),r.GetInt64(3));
     }
     public PdfTextBatch Read(IndexedDocument doc,int first,int count)
     {
-        using var db=Open();if(!DerivedRevision.Matches(db,doc))return new(0,[]);using var c=db.CreateCommand();c.CommandText="SELECT p.page,p.body,s.total,p.needs_ocr FROM pdf_pages p JOIN pdf_sources s ON s.path=p.path WHERE p.path=$p AND s.stamp=$s AND s.bytes=$b AND p.page>=$first AND p.page<$end ORDER BY p.page";
+        using var db=Open();if(!HasTables(db,"pdf_pages","pdf_sources","derived_revision")||!DerivedRevision.Matches(db,doc))return new(0,[]);using var c=db.CreateCommand();c.CommandText="SELECT p.page,p.body,s.total,p.needs_ocr FROM pdf_pages p JOIN pdf_sources s ON s.path=p.path WHERE p.path=$p AND s.stamp=$s AND s.bytes=$b AND p.page>=$first AND p.page<$end ORDER BY p.page";
         Bind(c,doc);c.Parameters.AddWithValue("$first",first);c.Parameters.AddWithValue("$end",first+count);var pages=new List<PdfTextPage>();int total=0;
         using var r=c.ExecuteReader();while(r.Read()){pages.Add(new(r.GetInt32(0),r.GetString(1),r.GetInt32(3)!=0));total=r.GetInt32(2);}return new(total,pages);
     }
@@ -127,95 +140,98 @@ public sealed partial class PdfPageTextStore
         }
 
         using var db = Open();
-        using var c = db.CreateCommand();
-        c.CommandText = """
-            SELECT p.id, s.path, s.title, s.root, s.stamp, s.bytes, p.page, coalesce(d.epoch, 0)
-            FROM pdf_fts
-            JOIN pdf_pages p ON p.id = pdf_fts.rowid
-            JOIN pdf_sources s ON s.path = p.path
-            LEFT JOIN derived_revision d ON d.path = s.path
-            WHERE pdf_fts MATCH $q AND ($r IS NULL OR s.root = $r)
-            ORDER BY bm25(pdf_fts), s.path, p.page
-            """;
-        c.Parameters.Add("$q", SqliteType.Text);
-        c.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
-
-        using var snippet = db.CreateCommand();
-        snippet.CommandText = "SELECT snippet(pdf_fts, 0, '[', ']', ' … ', 40) FROM pdf_fts WHERE rowid = $id AND pdf_fts MATCH $q";
-        snippet.Parameters.Add("$id", SqliteType.Integer);
-        snippet.Parameters.Add("$q", SqliteType.Text);
-
-        using var cancel = token.Register(c.Cancel);
-        using var cancelSnippet = token.Register(snippet.Cancel);
         var hits = new List<Hit>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rejected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void Read(string expression, bool phrase)
+        if (HasTables(db, "pdf_fts", "pdf_pages", "pdf_sources", "derived_revision"))
         {
-            int budget = limit - hits.Count;
-            if (budget <= 0)
-            {
-                return;
-            }
+            using var c = db.CreateCommand();
+            c.CommandText = """
+                SELECT p.id, s.path, s.title, s.root, s.stamp, s.bytes, p.page, coalesce(d.epoch, 0)
+                FROM pdf_fts
+                JOIN pdf_pages p ON p.id = pdf_fts.rowid
+                JOIN pdf_sources s ON s.path = p.path
+                LEFT JOIN derived_revision d ON d.path = s.path
+                WHERE pdf_fts MATCH $q AND ($r IS NULL OR s.root = $r)
+                ORDER BY bm25(pdf_fts), s.path, p.page
+                """;
+            c.Parameters.Add("$q", SqliteType.Text);
+            c.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
 
-            c.Parameters["$q"].Value = expression;
-            var selected = new List<(long PageId, string Title, string Path, string Root, int Page)>();
-            using (var rows = c.ExecuteReader())
+            using var snippet = db.CreateCommand();
+            snippet.CommandText = "SELECT snippet(pdf_fts, 0, '[', ']', ' … ', 40) FROM pdf_fts WHERE rowid = $id AND pdf_fts MATCH $q";
+            snippet.Parameters.Add("$id", SqliteType.Integer);
+            snippet.Parameters.Add("$q", SqliteType.Text);
+
+            using var cancel = token.Register(c.Cancel);
+            using var cancelSnippet = token.Register(snippet.Cancel);
+
+            void Read(string expression, bool phrase)
             {
-                while (selected.Count < budget && rows.Read())
+                int budget = limit - hits.Count;
+                if (budget <= 0)
+                {
+                    return;
+                }
+
+                c.Parameters["$q"].Value = expression;
+                var selected = new List<(long PageId, string Title, string Path, string Root, int Page)>();
+                using (var rows = c.ExecuteReader())
+                {
+                    while (selected.Count < budget && rows.Read())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        string path = rows.GetString(1);
+                        if (seen.Contains(path) || rejected.Contains(path))
+                        {
+                            continue;
+                        }
+
+                        var doc = new IndexedDocument(
+                            path,
+                            rows.GetString(2),
+                            rows.GetString(3),
+                            rows.GetInt64(4),
+                            rows.GetInt64(5),
+                            RevisionEpoch: rows.GetInt32(7));
+                        if (!current(doc))
+                        {
+                            rejected.Add(path);
+                            continue;
+                        }
+
+                        seen.Add(path);
+                        selected.Add((rows.GetInt64(0), doc.Title, path, doc.Root, rows.GetInt32(6)));
+                    }
+                }
+
+                if (selected.Count == 0)
+                {
+                    return;
+                }
+
+                snippet.Parameters["$q"].Value = expression;
+                foreach (var row in selected)
                 {
                     token.ThrowIfCancellationRequested();
-                    string path = rows.GetString(1);
-                    if (seen.Contains(path) || rejected.Contains(path))
+                    snippet.Parameters["$id"].Value = row.PageId;
+                    string preview = snippet.ExecuteScalar() as string ?? "";
+                    hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
-                        continue;
-                    }
-
-                    var doc = new IndexedDocument(
-                        path,
-                        rows.GetString(2),
-                        rows.GetString(3),
-                        rows.GetInt64(4),
-                        rows.GetInt64(5),
-                        RevisionEpoch: rows.GetInt32(7));
-                    if (!current(doc))
-                    {
-                        rejected.Add(path);
-                        continue;
-                    }
-
-                    seen.Add(path);
-                    selected.Add((rows.GetInt64(0), doc.Title, path, doc.Root, rows.GetInt32(6)));
+                        PhraseMatch = phrase,
+                        Media = new("pdf_text", 0, 0, row.Page)
+                    });
                 }
             }
 
-            if (selected.Count == 0)
+            if (ContentCandidateFusion.PhraseQuery(query) is { } exact)
             {
-                return;
+                Read(exact, true);
             }
-
-            snippet.Parameters["$q"].Value = expression;
-            foreach (var row in selected)
+            if (hits.Count < limit)
             {
-                token.ThrowIfCancellationRequested();
-                snippet.Parameters["$id"].Value = row.PageId;
-                string preview = snippet.ExecuteScalar() as string ?? "";
-                hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
-                {
-                    PhraseMatch = phrase,
-                    Media = new("pdf_text", 0, 0, row.Page)
-                });
+                Read(fts, false);
             }
-        }
-
-        if (ContentCandidateFusion.PhraseQuery(query) is { } exact)
-        {
-            Read(exact, true);
-        }
-        if (hits.Count < limit)
-        {
-            Read(fts, false);
         }
         if (hits.Count < limit)
         {

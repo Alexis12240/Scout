@@ -63,14 +63,13 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
   - `StorageDomainMigration.ReadColumns`: SQLite ignora el prefijo `{schema}.` en `SELECT name FROM {schema}.pragma_table_info('{table}')` y consultaba columnas de `main` en lugar de `src_db`, provocando `SQLite Error 1: 'no such column: updated_ms'` al fusionar `index.sqlite.work-graph.sqlite` previos a `0.13.48`. Corregido a `SELECT name FROM pragma_table_info('{table}', '{schema}')`, conservando además las filas más recientes con `INSERT OR IGNORE` en `MergeWorkGraphFromSource`.
   - Recuperación ante migración parcial previa: si existe `catalog.sqlite`, `media.sqlite` o `preferences.sqlite` sin fila válida en `storage_domain_migration` junto a fuentes legadas, `StorageDomainMigration` fusiona tanto los datos legados como el progreso reciente del archivo parcial (archivables como `.pre-migration.bak`) e inicializa los esquemas de catálogo antes de mezclar.
   - Guardas `IndexStore.IsReadOnly`: `ContinueExtractionAsync`, `QueueExtractionPriority`, `HasPriorityExtraction`, `ContentExtractionMaintenance` e `IndexNowCore` omiten escrituras cuando el índice quedó abierto temporalmente en `Mode=ReadOnly` antes de completar la migración.
-  - Prueba regresiva añadida en `DomainMigrationChecks` (Check 7): verifica el esquema legado de `work_node`/`work_source` sin `updated_ms`, `IsReadOnly`, y fusión combinada sin pérdida entre legados y `catalog.sqlite`/`media.sqlite` parciales sin recibo (`Catalog checks passed: 115`).
-- **Compilación (`dotnet build Scout.slnx -c Release --no-restore`):** `0` errores y `84` avisos tras el último cambio.
-- **Batería portable verificada tras `0.13.49`:**
-  - `Scout.ChecksRunner --no-build --configuration Release`: `62/63` suites OK en una corrida bajo carga viva en segundo plano (`Catalog=115`, `CatalogStore=81`, `Documents=62`, `Extraction=75`, `Maintenance=124`, `Scheduling=297`, `Setup=181`, etc.); `Scout.Relocation.Checks` falló 1 vez por carrera de fixture en línea `14` (`43` PASS) y en re-ejecución inmediata pasó **`80/80` (`exit 0`)**.
-  - `Scout.Migration.Checks --no-build -- --fixture`: **4/4 PASS**.
-  - `tests/test_runtime_bundle.py`: **9/9 OK**.
-  - `Scout.Llama.Checks --no-build -- --budget`: **14/14 PASS**.
-  - Pruebas WPF de escritorio (`--include-desktop`, `Scout.Startup.Checks`) y validación prolongada en vivo sobre `%LOCALAPPDATA%\Scout` en `0.13.48` pendientes.
+  - Guardas de esquema en `TranscriptStore` (`Search`, `Contains`, `CaptionAt`), `PdfPageTextStore` (`State`, `Read`, `Search`, `ReadOcr`, `SearchOcr`) y `IndexStore.ResolveTranscriptPath()` para que, si `media.sqlite` fue creada solo por `MultimodalStore` y aún no contiene `transcript_fts` ni `pdf_fts`/`pdf_ocr_fts`, las búsquedas léxicas y adjunto de subtítulos devuelvan vacío sin lanzar `SqliteException ('no such table: transcript_fts')` ni abortar el resto de `SearchContent`.
+  - Pruebas regresivas añadidas en `DomainMigrationChecks` (Checks 7 y 8): cubren esquema legado sin `updated_ms`, `IsReadOnly`, fusión parcial sin recibo y búsqueda/lectura sobre `media.sqlite` parcial (`Catalog=116`).
+- **Compilación (`dotnet build Scout.slnx -c Release --no-restore`):** `0` errores y `95` avisos tras el último cambio.
+- **Suites verificadas tras la corrección final (`0.13.49`):**
+  - Impacto directo tras el último cambio: `Scout.Catalog.Checks` (**116/116**), `Scout.PdfProcessor.Checks` (**102/102**), `Scout.Timeline.Checks` (**71/71**), `Scout.SearchCoordinator.Checks` (**87/87**), `Scout.Retrieval.Checks` (**116/116**), `Scout.Relocation.Checks` (**80/80**), `Scout.Migration.Checks --fixture` (**4/4**).
+  - Corrida portable amplia previa al parche de `TranscriptStore`/`PdfPageTextStore`: `Scout.ChecksRunner` `62/63` bajo carga viva (único fallo transitorio en `Relocation` línea `14`, luego `80/80`), `Scout.Llama.Checks --budget` `14/14` y `tests/test_runtime_bundle.py` `9/9`.
+  - Pruebas WPF de escritorio (`--include-desktop`, `Scout.Startup.Checks`) y validación prolongada en vivo sobre `%LOCALAPPDATA%\Scout` en `0.13.49` pendientes.
 
 ---
 
