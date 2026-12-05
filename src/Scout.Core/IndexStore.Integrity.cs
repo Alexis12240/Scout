@@ -51,7 +51,7 @@ public sealed partial class IndexStore
         foreach(string root in roots)
         {
             using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Catalog,source,"catalog.mft",token,BackendWorkKind.Discovery).ConfigureAwait(false);
-            var result=await Task.Run(()=>{var files=MftDiscovery.Seed(root,token,out var report,WorkGraphPath+".mft.sqlite");return(Files:files,Report:report);},token).ConfigureAwait(false);
+            var result=await Task.Run(()=>{var files=MftDiscovery.Seed(root,token,out var report,MftCachePath);return(Files:files,Report:report);},token).ConfigureAwait(false);
             candidates.AddRange(result.Files);reports.Add(result.Report);
         }
         // Scoped MFT already enumerates descendants. Publish its file/folder

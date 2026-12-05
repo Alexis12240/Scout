@@ -53,8 +53,13 @@ public sealed partial class TranscriptStore
         using var db = Open();
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using var c = db.CreateCommand();
+        c.CommandText = "PRAGMA journal_mode;";
+        if (!string.Equals(c.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+        {
+            c.CommandText = "PRAGMA journal_mode=WAL;";
+            c.ExecuteNonQuery();
+        }
         c.CommandText = """
-            PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS transcript_window(id INTEGER PRIMARY KEY,path TEXT NOT NULL COLLATE NOCASE,
               signature TEXT NOT NULL,profile TEXT NOT NULL,start REAL NOT NULL,end REAL NOT NULL,text TEXT NOT NULL,evidence TEXT NOT NULL,
               UNIQUE(path,signature,profile,start));

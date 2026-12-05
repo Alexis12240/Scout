@@ -18,19 +18,24 @@ public sealed class ImageExecution
 
 /// <summary>One bounded image quantum. Exact payload/profile cache, source proof,
 /// job fencing and publication belong here; the caller owns the existing turn.</summary>
-public sealed class ImageMediaProcessor(MultimodalStore sidecar,SemanticJobStore jobs,Func<IndexedDocument,bool> current)
+public sealed class ImageMediaProcessor(MultimodalStore sidecar,SemanticJobStore? jobs,Func<IndexedDocument,bool> current)
 {
-    public async Task RunAsync(IndexedDocument doc,string profile,SemanticJobLease lease,ImageExecution host,CancellationToken token)
+    public async Task RunAsync(IndexedDocument doc,string profile,SemanticJobLease? lease,ImageExecution host,CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profile);
         if(!MediaFormats.IsImage(doc.Path))throw new InvalidDataException("La fuente no pertenece al lector de imágenes.");
         bool Current()=>!token.IsCancellationRequested&&current(doc);
         void Check(){token.ThrowIfCancellationRequested();if(!current(doc))throw new SemanticSourceChangedException("La imagen cambió durante el trabajo.");}
+        void SaveCheckpoint(int completed,Action save,bool commit=false)
+        {
+            if(jobs is not null&&lease is not null)jobs.Checkpoint(lease,completed,Current,save,commit);
+            else{if(!Current())throw new SemanticSourceChangedException("La revisión del documento cambió durante el trabajo.");save();if(!Current())throw new SemanticSourceChangedException("La revisión cambió al publicar; el buscador la excluirá por firma.");host.GraphCheckpoint?.Invoke();}
+        }
         Check();var proof=await Task.Run(()=>sidecar.PrepareSourceProof(doc,token),token);Check();
         var units=new List<MediaVectorUnit>(1);
         await foreach(var piece in host.Read(token).WithCancellation(token))
         {
-            await host.Wait(token,()=>{jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();
+            await host.Wait(token,()=>{if(jobs is not null&&lease is not null)jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();
             if(units.Count!=0||piece.Bytes is null||piece.Bytes.Length is <1 or >16*1024*1024||piece.Channel!="image_visual")
                 throw new InvalidDataException("Unidad de imagen fuera de su contrato acotado.");
             string key=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(piece.Bytes)),token);
@@ -44,7 +49,7 @@ public sealed class ImageMediaProcessor(MultimodalStore sidecar,SemanticJobStore
                 milliseconds=result.Milliseconds;
             }
             Check();var saved=vector!;
-            await Task.Run(()=>jobs.Checkpoint(lease,1,Current,()=>sidecar.Cache(key,profile,saved)),token);
+            await Task.Run(()=>SaveCheckpoint(1,()=>sidecar.Cache(key,profile,saved)),token);
             units.Add(new(key,"image_visual",null,null,null,saved));host.Progress?.Invoke(new(fresh?1:0,fresh?0:1,milliseconds));
         }
         Check();var state=host.State();
@@ -52,6 +57,6 @@ public sealed class ImageMediaProcessor(MultimodalStore sidecar,SemanticJobStore
             units.Count==0&&(state.Coverage!="empty"||doc.Bytes!=0)||units.Count>0&&state.Coverage=="empty")
             throw new InvalidDataException("El lector de imágenes no confirmó cobertura válida.");
         var document=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,state.Coverage,state.Detail,doc.RevisionEpoch);
-        await Task.Run(()=>jobs.Checkpoint(lease,units.Count,Current,()=>sidecar.Publish(document,units,Current,proof),commit:true),token);
+        await Task.Run(()=>SaveCheckpoint(units.Count,()=>sidecar.Publish(document,units,Current,proof),commit:true),token);
     }
 }

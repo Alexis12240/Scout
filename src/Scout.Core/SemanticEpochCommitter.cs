@@ -26,7 +26,7 @@ public sealed class SemanticEpochCommitter : IAsyncDisposable
 
     readonly IndexStore sourceStore;
     readonly SemanticStore vectorStore;
-    readonly SemanticJobStore jobStore;
+    readonly SemanticJobStore? jobStore;
     readonly SemanticEmbeddingCache embeddingCache;
     readonly DurableWorkGraph workGraph;
     readonly int maxDocs;
@@ -48,7 +48,19 @@ public sealed class SemanticEpochCommitter : IAsyncDisposable
     public SemanticEpochCommitter(
         IndexStore sourceStore,
         SemanticStore vectorStore,
-        SemanticJobStore jobStore,
+        SemanticEmbeddingCache embeddingCache,
+        DurableWorkGraph workGraph,
+        int maxDocs = DefaultMaxDocs,
+        int maxChunks = DefaultMaxChunks,
+        TimeSpan? flushDelay = null)
+        : this(sourceStore, vectorStore, null, embeddingCache, workGraph, maxDocs, maxChunks, flushDelay)
+    {
+    }
+
+    public SemanticEpochCommitter(
+        IndexStore sourceStore,
+        SemanticStore vectorStore,
+        SemanticJobStore? jobStore,
         SemanticEmbeddingCache embeddingCache,
         DurableWorkGraph workGraph,
         int maxDocs = DefaultMaxDocs,
@@ -57,7 +69,6 @@ public sealed class SemanticEpochCommitter : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(sourceStore);
         ArgumentNullException.ThrowIfNull(vectorStore);
-        ArgumentNullException.ThrowIfNull(jobStore);
         ArgumentNullException.ThrowIfNull(embeddingCache);
         ArgumentNullException.ThrowIfNull(workGraph);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxDocs, 1);
@@ -197,18 +208,18 @@ public sealed class SemanticEpochCommitter : IAsyncDisposable
         }
 
         var vectorItems = new SemanticStore.SemanticBatchPublishItem[currentEntries.Count];
-        var jobItems = new (IndexedDocument Document, string Profile, int CompletedChunks)[currentEntries.Count];
-        var graphItems = new (string Source, string Receipt)[currentEntries.Count];
+        var jobItems = jobStore is not null ? new (IndexedDocument Document, string Profile, int CompletedChunks)[currentEntries.Count] : null;
+        var graphItems = new (string Source, string Receipt, int CompletedChunks)[currentEntries.Count];
         for (int i = 0; i < currentEntries.Count; i++)
         {
             var e = currentEntries[i];
             vectorItems[i] = new(e.Document, e.Profile, e.Chunks, e.Vectors, e.Dimension, e.InputTitle);
-            jobItems[i] = (e.Document, e.Profile, e.Chunks.Count);
-            graphItems[i] = (e.Source, "epoch-vectors-committed");
+            if (jobItems is not null) jobItems[i] = (e.Document, e.Profile, e.Chunks.Count);
+            graphItems[i] = (e.Source, "epoch-vectors-committed", e.Chunks.Count);
         }
 
         vectorStore.PutBatch(vectorItems);
-        jobStore.MarkCommittedBatch(jobItems);
+        jobStore?.MarkCommittedBatch(jobItems!);
         workGraph.CompleteSourceBatch(graphItems, token);
 
         foreach (var entry in currentEntries)

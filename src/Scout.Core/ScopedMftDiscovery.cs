@@ -16,8 +16,13 @@ internal static class ScopedMftDiscovery
         db.Open();
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         // Scratch MFT enumeration cache: resumable via discovery_cursor, so NORMAL durability suffices.
+        using (var mode = db.CreateCommand())
+        {
+            mode.CommandText = "PRAGMA journal_mode;";
+            if (!string.Equals(mode.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+                Execute(db, "PRAGMA journal_mode=WAL;");
+        }
         Execute(db, """
-            PRAGMA journal_mode=WAL;
             PRAGMA synchronous=NORMAL;
             CREATE TABLE IF NOT EXISTS discovery_cursor(root TEXT PRIMARY KEY,volume TEXT,journal TEXT,root_id TEXT,next TEXT,complete INTEGER);
             CREATE TABLE IF NOT EXISTS discovery_record(root TEXT,file TEXT,parent TEXT,name TEXT,attrs INTEGER,PRIMARY KEY(root,file));

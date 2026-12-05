@@ -38,8 +38,11 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         using(var db=Open())
         {
             DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
-            using var c=db.CreateCommand();c.CommandText="""
-                PRAGMA journal_mode=WAL;
+            using var c=db.CreateCommand();
+            c.CommandText="PRAGMA journal_mode;";
+            if(!string.Equals(c.ExecuteScalar() as string,"wal",StringComparison.OrdinalIgnoreCase))
+            {c.CommandText="PRAGMA journal_mode=WAL;";c.ExecuteNonQuery();}
+            c.CommandText="""
                 CREATE TABLE IF NOT EXISTS change_clock(id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);
                 INSERT OR IGNORE INTO change_clock VALUES(1,0);
                 CREATE TABLE IF NOT EXISTS change_events(root TEXT COLLATE NOCASE,path TEXT COLLATE NOCASE,generation INTEGER NOT NULL,PRIMARY KEY(root,path));

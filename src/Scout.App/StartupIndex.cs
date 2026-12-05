@@ -20,7 +20,10 @@ public partial class MainWindow
         {
             indexPhase=UiStrings.OpeningSavedIndexApplications;UpdateStatus();
             var opened=await Task.Run(()=>{
-                var result=new IndexStore(Path.Combine(ScoutSettings.DataDirectory,"index.sqlite"),false,coordinatorHealth);
+                string catalogPath=ScoutStoragePaths.Catalog(ScoutSettings.DataDirectory);
+                string legacyIndexPath=Path.Combine(ScoutSettings.DataDirectory,ScoutStoragePaths.LegacyIndexFileName);
+                bool readOnlyLegacy=!File.Exists(catalogPath)&&StorageDomainMigration.NeedsCatalogMigration(ScoutSettings.DataDirectory)&&File.Exists(legacyIndexPath);
+                var result=new IndexStore(readOnlyLegacy?legacyIndexPath:catalogPath,readOnlyLegacy,coordinatorHealth);
                 result.ConfigureAccess(settings.Roots,settings.ExcludedFolders);return (Store:result,Count:result.Count());
             });
             if(exiting)return;
@@ -54,6 +57,7 @@ public partial class MainWindow
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {
+            await MigrateStorageDomainsAtStartupAsync();if(exiting)return;
             await ConvertLegacyStorageAsync();if(exiting)return;
             await PrepareNtfsRuntimeAtStartup();if(exiting)return;
             bool journalSessionInitialized=false;
@@ -72,6 +76,43 @@ public partial class MainWindow
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
+    async Task MigrateStorageDomainsAtStartupAsync()
+    {
+        string data=ScoutSettings.DataDirectory;
+        string catalogPath=ScoutStoragePaths.Catalog(data);
+        try
+        {
+            var report=await Task.Run(()=>StorageDomainMigration.MigrateDirectory(data,token:ntfsAccessLifetime.Token));
+            if(exiting)return;
+            if(!store.DatabasePath.Equals(catalogPath,StringComparison.OrdinalIgnoreCase)&&File.Exists(catalogPath))
+            {
+                var previous=store;
+                var opened=await Task.Run(()=>
+                {
+                    var next=new IndexStore(catalogPath,false,coordinatorHealth);
+                    next.ConfigureAccess(settings.Roots,settings.ExcludedFolders);
+                    return (Store:next,Count:next.Count());
+                });
+                if(exiting)return;
+                store=opened.Store;indexCount=opened.Count;
+                previous.ClearMemoryCaches();
+                ClearSqlitePool(previous.DatabasePath);
+            }
+            if(report.Changed)
+            {
+                storageConversionReport="Dominios consolidados: "+string.Join(", ",report.Domains.Select(d=>Path.GetFileName(d.TargetPath)+"="+d.Outcome));
+            }
+            else if(report.Domains.Any(d=>d.Outcome==DomainMigrationOutcome.SkippedDiskSpace))
+            {
+                storageConversionReport="Migración de dominios aplazada por espacio libre en disco.";
+            }
+        }
+        catch(Exception ex) when(ex is not OperationCanceledException)
+        {
+            storageConversionReport="Migración de dominios aplazada: "+ex.Message;
+            FailureLog.Record(ex,"storage-domain-migration");
+        }
+    }
     string storageConversionReport="";
     /// <summary>One-time conversion of databases created before Scout set incremental
     /// auto-vacuum (see <see cref="SqliteStorageConversion"/>). Runs after the saved index is
@@ -82,11 +123,20 @@ public partial class MainWindow
     {
         string data=ScoutSettings.DataDirectory;
         string[] owned=
-        [
-            store.DatabasePath,store.WorkGraphPath,store.WorkGraphPath+".mft.sqlite",store.PdfTextPath,
-            Path.Combine(data,"changes.sqlite"),Path.Combine(data,"semantic-jobs.sqlite"),Path.Combine(data,"semantic-multimodal.sqlite"),
-            Path.Combine(data,"transcripts.sqlite"),Path.Combine(data,"content-hashes.sqlite"),Path.Combine(data,"query-preferences.sqlite")
-        ];
+        new[]
+        {
+            store.DatabasePath,store.PdfTextPath,ScoutStoragePaths.Preferences(data),
+            Path.Combine(data,ScoutStoragePaths.LegacyIndexFileName),
+            Path.Combine(data,ScoutStoragePaths.LegacyIndexFileName+ScoutStoragePaths.LegacyWorkGraphSuffix),
+            Path.Combine(data,ScoutStoragePaths.LegacyIndexFileName+ScoutStoragePaths.LegacyWorkGraphSuffix+ScoutStoragePaths.LegacyMftSuffix),
+            Path.Combine(data,ScoutStoragePaths.LegacyChangesFileName),Path.Combine(data,ScoutStoragePaths.LegacySemanticJobsFileName),
+            Path.Combine(data,ScoutStoragePaths.LegacySemanticMultimodalFileName),Path.Combine(data,ScoutStoragePaths.LegacyTranscriptsFileName),
+            Path.Combine(data,ScoutStoragePaths.LegacyContentHashesFileName),Path.Combine(data,ScoutStoragePaths.LegacyQueryPreferencesFileName)
+        }
+        .Where(File.Exists)
+        .Select(Path.GetFullPath)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
         try
         {
             var pending=await Task.Run(()=>owned.Where(SqliteStorageConversion.Pending).ToArray());

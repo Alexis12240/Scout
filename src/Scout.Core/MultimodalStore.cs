@@ -18,8 +18,11 @@ public sealed partial class MultimodalStore
         Health=health??new();
         connection=new SqliteConnectionStringBuilder{DataSource=System.IO.Path.GetFullPath(path),Pooling=true,DefaultTimeout=10}.ToString();
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
-        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();c.CommandText="""
-          PRAGMA journal_mode=WAL;
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();
+        c.CommandText="PRAGMA journal_mode;";
+        if(!string.Equals(c.ExecuteScalar() as string,"wal",StringComparison.OrdinalIgnoreCase))
+        {c.CommandText="PRAGMA journal_mode=WAL;";c.ExecuteNonQuery();}
+        c.CommandText="""
           CREATE TABLE IF NOT EXISTS media_documents(path TEXT COLLATE NOCASE PRIMARY KEY,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,profile TEXT,coverage TEXT,detail TEXT);
           CREATE TABLE IF NOT EXISTS media_units(path TEXT COLLATE NOCASE,ordinal INTEGER,payload TEXT NOT NULL,vector BLOB NOT NULL,PRIMARY KEY(path,ordinal));
           CREATE TABLE IF NOT EXISTS pdf_progress(path TEXT COLLATE NOCASE PRIMARY KEY,stamp INTEGER,bytes INTEGER,profile TEXT,total INTEGER,completed INTEGER);

@@ -136,6 +136,37 @@ public sealed partial class IndexStore
         return result;
     }
 
+    internal int CountTextEligibleDocuments(bool documentsOnly, CancellationToken token = default, string? maxPathInclusive = null)
+    {
+        token.ThrowIfCancellationRequested();
+        using var db = Open();
+        using var c = db.CreateCommand();
+        if (maxPathInclusive is null)
+        {
+            c.CommandText = "SELECT path, root FROM files WHERE body_has_text=1";
+        }
+        else
+        {
+            c.CommandText = "SELECT path, root FROM files WHERE body_has_text=1 AND path COLLATE NOCASE<=$maxPath COLLATE NOCASE";
+            c.Parameters.AddWithValue("$maxPath", maxPathInclusive);
+        }
+        using var cancel = token.Register(c.Cancel);
+        using var rows = c.ExecuteReader();
+        int count = 0;
+        var roots = accessRoots;
+        while (rows.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            string path = rows.GetString(0);
+            string root = rows.GetString(1);
+            if (!SemanticScopePolicy.Contains(path, documentsOnly)) continue;
+            if (Excluded(path, root)) continue;
+            if (roots is not null && !roots.Any(r => Inside(path, r))) continue;
+            count++;
+        }
+        return count;
+    }
+
     internal TextPlanningCheckpoint? ReadTextPlanningState(string planKey, CancellationToken token = default)
     {
         if (readOnly)
@@ -289,6 +320,48 @@ public sealed partial class IndexStore
         }
     }
 
+    internal void InvalidateOtherTextPlanningStates(string activeProfile, CancellationToken token = default)
+    {
+        if (readOnly || string.IsNullOrWhiteSpace(activeProfile))
+        {
+            return;
+        }
+        token.ThrowIfCancellationRequested();
+        writer.Wait(token);
+        try
+        {
+            using var db = Open();
+            using var check = db.CreateCommand();
+            check.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='text_planning_state'";
+            if (check.ExecuteScalar() is null)
+            {
+                return;
+            }
+            using var tx = db.BeginTransaction();
+            using (var delKnown = db.CreateCommand())
+            {
+                delKnown.Transaction = tx;
+                delKnown.CommandText = "DELETE FROM text_planning_known WHERE substr(plan_key, 1, length($p) + 1) <> $prefix";
+                delKnown.Parameters.AddWithValue("$p", activeProfile);
+                delKnown.Parameters.AddWithValue("$prefix", activeProfile + "|");
+                delKnown.ExecuteNonQuery();
+            }
+            using (var delState = db.CreateCommand())
+            {
+                delState.Transaction = tx;
+                delState.CommandText = "DELETE FROM text_planning_state WHERE substr(plan_key, 1, length($p) + 1) <> $prefix";
+                delState.Parameters.AddWithValue("$p", activeProfile);
+                delState.Parameters.AddWithValue("$prefix", activeProfile + "|");
+                delState.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        finally
+        {
+            writer.Release();
+        }
+    }
+
     internal TextPlanningCheckpoint SaveTextPlanningPage(
         string planKey,
         IReadOnlyList<TextPlanningKnownEntry> upserts,
@@ -344,47 +417,47 @@ public sealed partial class IndexStore
                 var routeParam = ins.Parameters.Add("$route", SqliteType.Text);
                 var fragParam = ins.Parameters.Add("$fragments", SqliteType.Integer);
                 ins.Prepare();
+
+                using var clearNonUnavailable = db.CreateCommand();
+                clearNonUnavailable.Transaction = tx;
+                clearNonUnavailable.CommandText = "DELETE FROM text_planning_known WHERE plan_key=$key AND path=$path";
+                clearNonUnavailable.Parameters.AddWithValue("$key", planKey);
+                var clearPathParam = clearNonUnavailable.Parameters.Add("$path", SqliteType.Text);
+                clearNonUnavailable.Prepare();
+
                 foreach (var entry in upserts)
                 {
-                    pathParam.Value = entry.Path;
-                    stateParam.Value = (int)entry.State;
-                    routeParam.Value = entry.Route;
-                    fragParam.Value = entry.Fragments;
-                    ins.ExecuteNonQuery();
+                    if (entry.State == TextPlanningItemState.Unavailable)
+                    {
+                        pathParam.Value = entry.Path;
+                        stateParam.Value = (int)entry.State;
+                        routeParam.Value = entry.Route;
+                        fragParam.Value = entry.Fragments;
+                        ins.ExecuteNonQuery();
+                    }
+                    else
+                    {
+                        // Current is implicit and Pending lives in DurableWorkGraph: never duplicate 20k rows in text_planning_known.
+                        clearPathParam.Value = entry.Path;
+                        clearNonUnavailable.ExecuteNonQuery();
+                    }
                 }
             }
             if (recomputeCounts)
             {
-                int currentCount = 0;
-                int pendingCount = 0;
                 int unavailableCount = 0;
                 using var count = db.CreateCommand();
                 count.Transaction = tx;
-                count.CommandText = "SELECT state,count(*) FROM text_planning_known WHERE plan_key=$key GROUP BY state";
+                count.CommandText = "SELECT count(*) FROM text_planning_known WHERE plan_key=$key AND state=$state";
                 count.Parameters.AddWithValue("$key", planKey);
-                using (var rows = count.ExecuteReader())
-                {
-                    while (rows.Read())
-                    {
-                        int itemState = rows.GetInt32(0);
-                        int itemCount = rows.GetInt32(1);
-                        if (itemState == (int)TextPlanningItemState.Current)
-                        {
-                            currentCount = itemCount;
-                        }
-                        else if (itemState == (int)TextPlanningItemState.Pending)
-                        {
-                            pendingCount = itemCount;
-                        }
-                        else if (itemState == (int)TextPlanningItemState.Unavailable)
-                        {
-                            unavailableCount = itemCount;
-                        }
-                    }
-                }
+                count.Parameters.AddWithValue("$state", (int)TextPlanningItemState.Unavailable);
+                unavailableCount = Convert.ToInt32(count.ExecuteScalar());
+                int pendingCount = Math.Max(0, state.PendingCount);
+                int docs = Math.Max(pendingCount + unavailableCount, state.Documents);
+                int currentCount = Math.Max(0, docs - pendingCount - unavailableCount);
                 state = state with
                 {
-                    Documents = currentCount + pendingCount + unavailableCount,
+                    Documents = docs,
                     CurrentCount = currentCount,
                     PendingCount = pendingCount,
                     UnavailableCount = unavailableCount

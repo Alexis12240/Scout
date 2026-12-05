@@ -10,7 +10,7 @@ namespace Scout;
 public partial class MainWindow
 {
     StatusText nativeMediaReport=UiStrings.NativeMediaNoPass,nativeMediaWarning="";
-    string NativeMediaStorePath=>Path.Combine(ScoutSettings.DataDirectory,"semantic-multimodal.sqlite");
+    string NativeMediaStorePath=>ScoutStoragePaths.Media(ScoutSettings.DataDirectory);
     DateTime nativeMediaSummaryAt=DateTime.MinValue;
     StatusText nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
     bool nativeMediaSummarySampling;
@@ -146,7 +146,7 @@ public partial class MainWindow
         string profile = NativeMediaProfile(textProfile, options, tools);
         var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
         var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope==SemanticScopes.Documents);
-        var planner=new MediaWorkPlanner(store,semanticJobs!,sidecar,graph,NativeMediaStorePath);
+        var planner=new MediaWorkPlanner(store,jobs:null,sidecar,graph,NativeMediaStorePath);
         var plan=await planner.PrepareAsync(definition,dispatcher,token,liveCache:mediaPlanLiveCache);
         mediaEmpty=plan.Empty;mediaCurrent=plan.Current;mediaPlanned=plan.Documents;mediaProcessed=plan.Current;
         semanticTotal+=plan.Documents+plan.Unavailable;semanticDone+=plan.Current+plan.Unavailable;semanticDeferred+=plan.Unavailable;
@@ -168,7 +168,7 @@ public partial class MainWindow
     // timeline, or one image. Each quantum returns to the global selector.
     async Task<MediaUnitState> IndexNativeMediaUnit(NativeMediaPass pass,IndexedDocument doc,CancellationToken token)
     {
-        var executor=new MediaUnitExecutor(store,semanticJobs!,pass.Sidecar,pass.Graph);
+        var executor=new MediaUnitExecutor(store,jobs:null,pass.Sidecar,pass.Graph);
         var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
             Wait=ct=>WaitForMediaTurn(ct),
@@ -189,13 +189,13 @@ public partial class MainWindow
         }
         UpdateNativeMediaPass(pass);return result.State;
     }
-    async Task<bool> IndexImageMedia(NativeMediaPass pass,IndexedDocument doc,SemanticJobLease lease,Action checkpoint,CancellationToken token)
+    async Task<bool> IndexImageMedia(NativeMediaPass pass,IndexedDocument doc,SemanticJobLease? lease,Action checkpoint,CancellationToken token)
     {
         var options=pass.Options;var tools=pass.Tools;
         var reader=new NativeMediaReader(options,Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf,pass.GetVisualWorker());
         async IAsyncEnumerable<ImagePiece> Read([System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken ct)
         {await foreach(var piece in reader.Read(doc,ct))yield return new(piece.Bytes,piece.Channel);}
-        var processor=new ImageMediaProcessor(pass.Sidecar,semanticJobs!,store.IsMediaCurrent);
+        var processor=new ImageMediaProcessor(pass.Sidecar,jobs:null,store.IsMediaCurrent);
         await processor.RunAsync(doc,pass.Profile,lease,new ImageExecution
         {
             Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=checkpoint,

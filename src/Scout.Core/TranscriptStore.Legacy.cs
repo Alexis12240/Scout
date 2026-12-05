@@ -4,7 +4,10 @@ public sealed partial class TranscriptStore
 {
     internal static void InitializeLegacy(SqliteConnection db)
     {
-        using var c=db.CreateCommand();c.CommandText="PRAGMA table_info(transcript_window)";bool exists=false;using(var rows=c.ExecuteReader())while(rows.Read())exists|=rows.GetString(1)=="validated_origin";
+        using var c=db.CreateCommand();
+        c.CommandText="SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcript_window'";
+        if(c.ExecuteScalar() is null)return;
+        c.CommandText="PRAGMA table_info(transcript_window)";bool exists=false;using(var rows=c.ExecuteReader())while(rows.Read())exists|=rows.GetString(1)=="validated_origin";
         if(!exists){c.CommandText="ALTER TABLE transcript_window ADD COLUMN validated_origin INTEGER NOT NULL DEFAULT 0";c.ExecuteNonQuery();}
         c.CommandText="""
             CREATE TABLE IF NOT EXISTS transcript_legacy_archive(window_id INTEGER,path TEXT,signature TEXT,profile TEXT,start REAL,end REAL,text TEXT,evidence TEXT,

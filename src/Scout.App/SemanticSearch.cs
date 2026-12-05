@@ -88,7 +88,7 @@ public partial class MainWindow
     string QueryRetrievalReport()=>$"Última consulta por significado: preparación {semanticQueryLoadMs:F0} ms · embedding {semanticQueryEncodeMs:F0} ms · recuperación y filtros {semanticQueryScanMs:F0} ms\nCaché de recuperación: {semanticSnapshotBytes/1048576.0:F1} MiB estimados · {semanticSnapshotBuilds} cargas · {semanticSnapshotRefreshes} actualizaciones parciales · {semanticSnapshotHits} reutilizaciones · lotes ampliables de 100 documentos\nEtapas de la última consulta (ms, sin consultas ni rutas): "+string.Join(" · ",semanticQueryStages.Select(s=>$"{s.Key}: {s.Value:F0}"));
     static readonly TimeSpan JobReportRefreshInterval=TimeSpan.FromMilliseconds(1500);
     volatile bool semanticBusy,queryBusy,semanticPaused,semanticPassFailed;
-    SemanticJobStore? semanticJobs;
+    DurableWorkGraph? semanticGraph;
     SemanticResourceSession? semanticResources;
     string semanticResourceReport="Sin sesión de recursos";
     string semanticJobReport="Sin cola abierta";
@@ -177,17 +177,17 @@ public partial class MainWindow
     }
     bool SemanticEnabled(){if(settings.SemanticEnabled)return true;Notify(UiText.Get(UiStrings.EnableSemanticSearchPreferences));return false;}
     static int ChunkCount(int characters)=>SemanticScopePolicy.EstimateChunks(characters);
-    Task PersistSemanticPause(SemanticJobStore jobs,bool paused)
+    Task PersistSemanticPause(DurableWorkGraph graph,bool paused)
     {
         var previous=semanticPausePersistence;
         // The previous write only orders this one; its fault belongs to its own awaiter.
-        return semanticPausePersistence=backendActivities.RunAsync(()=>Task.Run(async()=>{try{await previous.ConfigureAwait(false);}catch{}jobs.Paused=paused;}));
+        return semanticPausePersistence=backendActivities.RunAsync(()=>Task.Run(async()=>{try{await previous.ConfigureAwait(false);}catch{}graph.Paused=paused;}));
     }
     async void ToggleSemanticPause()
     {
-        semanticPauseRevision++;semanticPaused=!semanticPaused;var paused=semanticPaused;var jobs=semanticJobs;
+        semanticPauseRevision++;semanticPaused=!semanticPaused;var paused=semanticPaused;var graph=semanticGraph??(indexReady?store.WorkGraph:null);
         UpdateSemanticResourceMode();semanticLastUse=DateTime.UtcNow;UpdateStatus();
-        if(jobs is not null)try{await PersistSemanticPause(jobs,paused);}
+        if(graph is not null)try{await PersistSemanticPause(graph,paused);}
         catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotSavePause)+ex.Message;}
     }
     IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled,searchTiming.SinceInput(Stopwatch.GetTimestamp()));
@@ -251,28 +251,28 @@ public partial class MainWindow
         try
         {
             int pauseRevision=semanticPauseRevision;
-            semanticJobs=await Task.Run(()=>new SemanticJobStore(Path.Combine(ScoutSettings.DataDirectory,"semantic-jobs.sqlite")),token);
-            semanticResources=await Task.Run(()=>new SemanticResourceSession(semanticJobs),token);
-            bool savedPause=await Task.Run(()=>semanticJobs.Paused,token);
+            var graph = await OpenSemanticGraphAsync(store.WorkGraphPath,token);
+            semanticGraph=graph;
+            semanticResources=await Task.Run(()=>new SemanticResourceSession(graph),token);
+            bool savedPause=await Task.Run(()=>graph.Paused,token);
             if(pauseRevision==semanticPauseRevision)semanticPaused=savedPause;
-            else await PersistSemanticPause(semanticJobs,semanticPaused);
+            else await PersistSemanticPause(graph,semanticPaused);
             power=SuspendResumeNotification.Register(PowerChanged);
             await WaitForIndexTurn(token);
             var initialSession=await ReadyWorker(token);var metadata=await initialSession.Info(token);await CheckResourceBudget(token);var profile=metadata.Profile;var vectorStore=await SessionVectorsAsync(initialSession);
             var embeddingCache=await Task.Run(()=>new SemanticEmbeddingCache(initialSession.StorePath!),token);
-            var graph = await OpenSemanticGraphAsync(store.WorkGraphPath,token);
             var dispatcher = new DurableWorkDispatcher(graph);
-            var processor = await Task.Run(()=>new SemanticDocumentProcessor(store, vectorStore, semanticJobs, embeddingCache, profile, SemanticModelContract.Dimension),token);
+            var processor = await Task.Run(()=>new SemanticDocumentProcessor(store, vectorStore, jobs: null, embeddingCache, profile, SemanticModelContract.Dimension),token);
             await using var epochCommitter = !passEconomic
-                ? new SemanticEpochCommitter(store, vectorStore, semanticJobs, embeddingCache, graph)
+                ? new SemanticEpochCommitter(store, vectorStore, jobStore: null, embeddingCache, graph)
                 : null;
             var options = new SemanticDocumentOptions(Automatic: passAutomatic,Economic: passEconomic,BoundedQuantum: true,EpochCommitter: epochCommitter);
-            var preparation=await new TextWorkPlanner(store,vectorStore,semanticJobs,embeddingCache,graph).PrepareAsync(
+            var preparation=await new TextWorkPlanner(store,vectorStore,jobs: null,embeddingCache,graph).PrepareAsync(
                 new(profile,metadata.Dimension,passScope==SemanticScopes.Documents,options,semanticResources.Budget),dispatcher,token,liveCache:textPlanLiveCache);
             if(!preparation.Recovery.SweepComplete||preparation.Reconciliation?.DeferredPages>0)RequestAutomaticSemantics();ReportRelocation(preparation.Relocation);
             semanticTotal=preparation.Documents;semanticDone=preparation.Current+preparation.Unavailable;semanticDeferred=preparation.Unavailable;
             semanticAlreadySaved=preparation.Current;fragmentTotal=preparation.Fragments;fragmentRestored=preparation.Restored;
-            semanticJobReport=await Task.Run(semanticJobs.Report);
+            semanticJobReport=await Task.Run(graph.Report);
             semanticStatus=preparation.Pending==0?UiText.Get(UiStrings.SavedIndexUpDate):UiText.Get(UiStrings.ContinuingPendingWorkFiles,semanticAlreadySaved,fragmentRestored);UpdateStatus();
             NativeMediaPass? mediaPass = null;
             bool mediaPreparationPending = false;
@@ -309,7 +309,7 @@ public partial class MainWindow
                 if(Interlocked.CompareExchange(ref jobReportInFlight,1,0)!=0)return;
                 try
                 {
-                    string report=await Task.Run(semanticJobs.Report,reportToken).ConfigureAwait(false);
+                    string report=await Task.Run(graph.Report,reportToken).ConfigureAwait(false);
                     Interlocked.Exchange(ref lastJobReportStamp,Stopwatch.GetTimestamp());
                     RecordSemanticProgress(()=>semanticJobReport=report);
                 }
@@ -434,7 +434,7 @@ public partial class MainWindow
                 Coalescer=coalescer
             },token);
             if(epochCommitter is not null)await epochCommitter.FlushAsync(token).ConfigureAwait(false);
-            semanticJobReport=await Task.Run(semanticJobs.Report,token);
+            semanticJobReport=await Task.Run(graph.Report,token);
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();
             if (mediaPass is not null) UpdateNativeMediaPass(mediaPass);
@@ -452,15 +452,15 @@ public partial class MainWindow
         {
             power?.Dispose();
             semanticSuspended=false;
-            var closedJobs=semanticJobs;semanticJobs=null;
+            var activeGraph=semanticGraph;semanticGraph=null;
             try
             {
                 try{await semanticPausePersistence;}catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotSavePause)+ex.Message;}
                 if(semanticResources is not null){await semanticResources.DisposeAsync();semanticResourceReport=semanticResources.Report();}
-                if(closedJobs is not null)semanticJobReport=await Task.Run(closedJobs.Report);
+                if(activeGraph is not null)semanticJobReport=await Task.Run(activeGraph.Report);
             }
             catch(Exception ex){semanticResourceReport="No se pudo completar telemetría durable: "+ex.Message;}
-            finally{semanticResources=null;if(closedJobs is not null)await Task.Run(closedJobs.Dispose);}
+            finally{semanticResources=null;}
             engineScope.Dispose();
             semanticElapsed.Stop();semanticLastUse=DateTime.UtcNow;semanticBusy=false;semanticPaused=false;
             semanticCancellation.Dispose();semanticCancellation=null;

@@ -67,7 +67,7 @@ public sealed class PdfTextCoordinator : IAsyncDisposable
         this.capacity = capacity;
         this.clock = clock ?? TimeProvider.System;
         pageStore = new(() => new PdfPageTextStore(store.PdfTextPath), LazyThreadSafetyMode.PublicationOnly);
-        this.mediaDatabase = mediaDatabase ?? Path.Combine(Path.GetDirectoryName(store.PdfTextPath)!, "semantic-multimodal.sqlite");
+        this.mediaDatabase = mediaDatabase ?? store.MediaDatabasePath;
         requests = Channel.CreateBounded<Request>(new BoundedChannelOptions(capacity)
         {
             SingleReader = true,

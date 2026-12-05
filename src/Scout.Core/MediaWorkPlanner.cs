@@ -147,7 +147,7 @@ public sealed class MediaPlanLiveCache
 /// <summary>Owns media eligibility, empty-file exclusion, receipt reconciliation,
 /// durable graph preparation and atomic routing publication. Pages hold metadata
 /// only; the runtime/model resolver and presentation stay in their adapters.</summary>
-public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,MultimodalStore sidecar,DurableWorkGraph graph,string mediaDatabase)
+public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore? jobs,MultimodalStore sidecar,DurableWorkGraph graph,string mediaDatabase)
 {
     int active;
     /// <summary>Plans of earlier revisions retired per page of 128 documents (~0.25 s). A real
@@ -189,7 +189,8 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
             await Task.Run(()=>
             {
                 graph.RearmRecoverableDeadLetters(DurableWorkGraph.CurrentBuildStamp,token);
-                jobs.RearmImageDimensionRetries(definition.Profile);
+                if (jobs is not null) jobs.RearmImageDimensionRetries(definition.Profile);
+                else graph.RearmImageDimensionRetries(definition.Profile);
             },token).ConfigureAwait(false);
             var options=definition.CopyOptions();
             string cacheKey=$"{definition.Profile}|{(definition.DocumentsOnly?1:0)}|{definition.PdfContract}|{definition.TimelineContract}";
@@ -216,7 +217,11 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
             bool selectiveOcrEnabled=options.PdfSelectiveOcrEnabled;
             bool speechEnabled=MediaTimelineProcessor.SpeechContract(options) is not null;
             string pdfTextPath=store.PdfTextPath;
-            string transcriptsPath=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
+            string mediaDir=Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!;
+            string legacySpeech=Path.Combine(mediaDir,ScoutStoragePaths.LegacyTranscriptsFileName);
+            string transcriptsPath=ScoutStoragePaths.IsConsolidatedMediaPath(sidecar.DatabasePath)&&!File.Exists(legacySpeech)
+                ? sidecar.DatabasePath
+                : legacySpeech;
             PdfPageTextStore? pdfPages=null;
             TranscriptStore? transcriptWindows=null;
             int documents=0,current=0,empty=0,unavailable=0;string after="";var planned=new List<string>();var liveEntries=new List<(string Path,string Route)>();
@@ -248,7 +253,10 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                             }
                             if(doc.Bytes==0)
                             {
-                                if(jobs.ExcludeEmpty(doc,definition.Profile,()=>store.IsMediaCurrent(doc)))empty++;
+                                bool excluded=jobs is not null
+                                    ? jobs.ExcludeEmpty(doc,definition.Profile,()=>store.IsMediaCurrent(doc))
+                                    : graph.ExcludeEmpty(doc,definition.WorkProfile(doc),()=>store.IsMediaCurrent(doc));
+                                if(excluded)empty++;
                                 else unavailable++;
                                 continue;
                             }
@@ -290,7 +298,7 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore jobs,Mult
                                 documents++;
                                 if(published.Contains(doc.Path))
                                 {
-                                    jobs.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
+                                    jobs?.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
                                     DerivedWorkSession.ReconcilePublished(store,doc,definition.WorkProfile(doc),graph);
                                     current++;
                                 }

@@ -9,7 +9,20 @@ internal static class ContentIdentity
     internal sealed record Verified(string Hash, string Key, long Bytes, FileIdentity Identity);
     // Explicit opt-in, bounded full read. Read sharing denies concurrent write/delete
     // on Windows; cloud placeholders and reparse targets never hydrate through this API.
-    internal static string CheckpointDatabase(string database)=>Path.Combine(Path.GetDirectoryName(Path.GetFullPath(database))!,"content-hashes.sqlite");
+    internal static string CheckpointDatabase(string database)
+    {
+        string full = Path.GetFullPath(database);
+        string dir = Path.GetDirectoryName(full)!;
+        string name = Path.GetFileName(full);
+        if (name.Equals(ScoutStoragePaths.CatalogFileName, StringComparison.OrdinalIgnoreCase)
+            || name.Equals(ScoutStoragePaths.MediaFileName, StringComparison.OrdinalIgnoreCase)
+            || name.Equals(ScoutStoragePaths.PreferencesFileName, StringComparison.OrdinalIgnoreCase)
+            || File.Exists(Path.Combine(dir, ScoutStoragePaths.CatalogFileName)))
+        {
+            return Path.Combine(dir, ScoutStoragePaths.CatalogFileName);
+        }
+        return Path.Combine(dir, ScoutStoragePaths.LegacyContentHashesFileName);
+    }
     internal static FileHashProgress Continue(string path,string scope,ResumableFileHashStore checkpoints,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();using var locked=WindowsHashSource.Open(path);

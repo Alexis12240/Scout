@@ -92,7 +92,7 @@ public sealed class TextPlanLiveCache
         }
     }
 
-    internal void ApplyDelta(long metaRevision, long moveRevision, string vectorsState, IReadOnlyList<string> removedPaths,
+    internal int ApplyDelta(long metaRevision, long moveRevision, string vectorsState, IReadOnlyList<string> removedPaths,
         IReadOnlyList<TextPlanningKnownEntry> upserts, int documents, int current, int unavailable)
     {
         lock (gate)
@@ -111,7 +111,13 @@ public sealed class TextPlanLiveCache
                 else
                     pendingRoutes.Remove(entry.Path);
             }
+            return pendingRoutes.Count;
         }
+    }
+
+    internal int PendingCountSnapshot
+    {
+        get { lock (gate) return pendingRoutes.Count; }
     }
 
     public void MarkCommitted(string path)
@@ -140,8 +146,11 @@ public sealed class TextPlanLiveCache
 /// atomic route publication. Bodies are read one at a time; metadata pages are <=128.
 /// Automatic passes reuse persisted generation checkpoints and metadata change logs
 /// to avoid O(N) full-catalog scans when unchanged, and resume interrupted sweeps.</summary>
-public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, SemanticJobStore jobs, SemanticEmbeddingCache cache, DurableWorkGraph graph)
+public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, SemanticJobStore? jobs, SemanticEmbeddingCache cache, DurableWorkGraph graph)
 {
+    public TextWorkPlanner(IndexStore store, SemanticStore vectors, SemanticEmbeddingCache cache, DurableWorkGraph graph)
+        : this(store, vectors, null, cache, graph) { }
+
     int active;
 
     public async Task<TextPlanningResult> PrepareAsync(
@@ -293,7 +302,16 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
     {
         string source = "text-retire/" + Guid.NewGuid().ToString("N");
         using var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Maintenance, source, "maintenance.retire", token, BackendWorkKind.Discovery).ConfigureAwait(false);
-        try { await Task.Run(() => graph.RetireOtherTextProfiles(profile, RetiredSourcesPerPass, token), token).ConfigureAwait(false); }
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (graph.RetireOtherTextProfiles(profile, RetiredSourcesPerPass, token) > 0)
+                {
+                    store.InvalidateOtherTextPlanningStates(profile, token);
+                }
+            }, token).ConfigureAwait(false);
+        }
         catch (Microsoft.Data.Sqlite.SqliteException error) when (DurableWorkGraph.IsTransientBusy(error)) { }
     }
 
@@ -366,16 +384,27 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             deletes.AddRange(pageDeletes);
 
             bool isLast = offset + take >= ordered.Length;
-            latestState = store.SaveTextPlanningPage(planKey, pageUpserts, pageDeletes, isLast ? latestState : interimState, recomputeCounts: true, token);
-            progress?.Report(new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount));
+            latestState = store.SaveTextPlanningPage(planKey, pageUpserts, pageDeletes,
+                isLast ? latestState with { Documents = store.CountTextEligibleDocuments(definition.DocumentsOnly, token) } : interimState,
+                recomputeCounts: false, token);
+            if (!isLast)
+            {
+                progress?.Report(new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount));
+            }
         }
 
-        if (ordered.Length == 0)
+        int totalDocuments = store.CountTextEligibleDocuments(definition.DocumentsOnly, token);
+        int updatedPending = liveCache.ApplyDelta(metaGen.Revision, moveGen.Revision, vecKey, deletes, upserts, totalDocuments, 0, latestState.UnavailableCount);
+        int updatedCurrent = Math.Max(0, totalDocuments - updatedPending - latestState.UnavailableCount);
+        latestState = latestState with
         {
-            latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: true, token);
-        }
-
-        liveCache.ApplyDelta(metaGen.Revision, moveGen.Revision, vecKey, deletes, upserts, latestState.Documents, latestState.CurrentCount, latestState.UnavailableCount);
+            Documents = totalDocuments,
+            CurrentCount = updatedCurrent,
+            PendingCount = updatedPending
+        };
+        latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: true, token);
+        liveCache.ApplyDelta(metaGen.Revision, moveGen.Revision, vecKey, Array.Empty<string>(), Array.Empty<TextPlanningKnownEntry>(), latestState.Documents, latestState.CurrentCount, latestState.UnavailableCount);
+        progress?.Report(new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount));
         return liveCache.SnapshotAndRegister(dispatcher, recovery, relocation, reconciliation, token);
     }
 
@@ -450,16 +479,30 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         // route is still registered in the graph, so the pass reuses it without reading
         // the body or re-registering stages. Execution still verifies the source and
         // replaces a stale route. Documents published meanwhile become current here.
+        var graphPending = await Task.Run(() => graph.PendingBindings(definition.Profile)
+            .Where(b => SemanticScopePolicy.Contains(b.Document.Path, definition.DocumentsOnly))
+            .Select(b => new TextPlanningKnownEntry(b.Document.Path, TextPlanningItemState.Pending, b.Source, SemanticScopePolicy.EstimateChunks(b.Document.Characters)))
+            .ToList(), token).ConfigureAwait(false);
+        var seenPendingPaths = new HashSet<string>(graphPending.Select(static e => e.Path), StringComparer.OrdinalIgnoreCase);
+
+        // Also include any legacy pending rows still present in text_planning_known from before #5.
         knownAfter = "";
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            var pendingPage = store.TextPlanningKnownEntriesPage(planKey, TextPlanningItemState.Pending, knownAfter, 128, token);
-            if (pendingPage.Count == 0)
+            var legacyPendingPage = store.TextPlanningKnownEntriesPage(planKey, TextPlanningItemState.Pending, knownAfter, 128, token);
+            if (legacyPendingPage.Count == 0) break;
+            knownAfter = legacyPendingPage[^1].Path;
+            foreach (var entry in legacyPendingPage)
             {
-                break;
+                if (seenPendingPaths.Add(entry.Path)) graphPending.Add(entry);
             }
-            knownAfter = pendingPage[^1].Path;
+        }
+
+        for (int offset = 0; offset < graphPending.Count; offset += 128)
+        {
+            token.ThrowIfCancellationRequested();
+            var pendingPage = graphPending.Skip(offset).Take(128).ToArray();
             var unchanged = pendingPage.Where(entry => !changedSet.Contains(entry.Path)).ToArray();
             if (unchanged.Length == 0)
             {
@@ -494,7 +537,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                         }
                         if (published.Contains(doc.Path))
                         {
-                            jobs.ReconcilePublished(doc, definition.Profile, () => store.IsCurrent(doc) && vectors.Current(doc, definition.Profile), token);
+                            jobs?.ReconcilePublished(doc, definition.Profile, () => store.IsCurrent(doc) && vectors.Current(doc, definition.Profile), token);
+                            graph.RecoverMaterialization(entry.Route, "embedding", present: true, () => store.IsCurrent(doc), ResourceGovernor.Process.WorkBudget, token);
                             upserts.Add(new(doc.Path, TextPlanningItemState.Current, "", 0));
                             continue;
                         }
@@ -516,13 +560,15 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             }
             if (upserts.Count > 0 || deletes.Count > 0)
             {
-                latestState = KeepCounts(store.SaveTextPlanningPage(planKey, upserts, deletes, interimState, recomputeCounts: true, token));
+                latestState = KeepCounts(store.SaveTextPlanningPage(planKey, upserts, deletes, interimState, recomputeCounts: false, token));
             }
         }
 
         if (pathsToEvaluate.Count == 0)
         {
-            latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(), latestState, recomputeCounts: true, token);
+            int totalDocs = store.CountTextEligibleDocuments(definition.DocumentsOnly, token);
+            latestState = store.SaveTextPlanningPage(planKey, Array.Empty<TextPlanningKnownEntry>(), Array.Empty<string>(),
+                latestState with { Documents = totalDocs, PendingCount = liveEntries.Count }, recomputeCounts: true, token);
             dispatcher.RegisterBatch(routes, WorkDispatchRoute.Text, token);
             liveCache?.Populate(planKey, metaGen.Identity, metaGen.Revision, moveGen.Identity, moveGen.Revision, accessId, vecKey,
                 latestState.Documents, latestState.CurrentCount, latestState.UnavailableCount, fragments, restored, liveEntries);
@@ -580,7 +626,14 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             }
 
             bool isLast = offset + take >= ordered.Length;
-            var saved = store.SaveTextPlanningPage(planKey, pageUpserts, deletes, isLast ? latestState : interimState, recomputeCounts: true, token);
+            int totalDocs = isLast ? store.CountTextEligibleDocuments(definition.DocumentsOnly, token) : latestState.Documents;
+            var saved = store.SaveTextPlanningPage(
+                planKey,
+                pageUpserts,
+                deletes,
+                isLast ? latestState with { Documents = totalDocs, PendingCount = liveEntries.Count } : interimState,
+                recomputeCounts: isLast,
+                token);
             latestState = isLast ? saved : KeepCounts(saved);
             progress?.Report(new(latestState.Documents, latestState.CurrentCount, latestState.PendingCount, latestState.UnavailableCount));
         }
@@ -650,6 +703,14 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         {
             after = resumeFrom.CursorPath;
             var prefixPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var binding in graph.PendingBindings(definition.Profile))
+            {
+                if (SemanticScopePolicy.Contains(binding.Document.Path, definition.DocumentsOnly)
+                    && AsciiNoCaseComparer.Instance.Compare(binding.Document.Path, after) <= 0)
+                {
+                    prefixPaths.Add(binding.Document.Path);
+                }
+            }
             string knownAfter = "";
             while (true)
             {
@@ -661,7 +722,10 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 }
                 foreach (string path in knownPage)
                 {
-                    prefixPaths.Add(path);
+                    if (AsciiNoCaseComparer.Instance.Compare(path, after) <= 0)
+                    {
+                        prefixPaths.Add(path);
+                    }
                 }
                 knownAfter = knownPage[^1];
             }
@@ -675,8 +739,19 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                     }
                 }
             }
+            baseState = resumeFrom with
+            {
+                MetaIdentity = metaGen.Identity,
+                MetaRevision = metaGen.Revision,
+                MoveIdentity = moveGen.Identity,
+                MoveRevision = moveGen.Revision,
+                AccessIdentity = accessId,
+                VectorsState = vecKey,
+                SweepComplete = false
+            };
             if (prefixPaths.Count > 0)
             {
+                int prefixUnavailable = 0;
                 var orderedPrefix = prefixPaths.OrderBy(p => p, AsciiNoCaseComparer.Instance).ToArray();
                 for (int offset = 0; offset < orderedPrefix.Length; offset += 128)
                 {
@@ -699,6 +774,13 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                             await Task.Run(() =>
                             {
                                 var stats = EvaluatePage(docs, definition, processor, routes, pageUpserts, token);
+                                foreach (var up in pageUpserts)
+                                {
+                                    if (up.State == TextPlanningItemState.Pending && !string.IsNullOrEmpty(up.Route))
+                                        liveEntries.Add((up.Path, up.Route));
+                                    else if (up.State == TextPlanningItemState.Unavailable)
+                                        prefixUnavailable++;
+                                }
                                 fragments += stats.Fragments;
                                 restored += stats.Restored;
                             }, token).ConfigureAwait(false);
@@ -716,21 +798,25 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                             deletes.Add(path);
                         }
                     }
-                    baseState = store.SaveTextPlanningPage(planKey, pageUpserts, deletes, baseState with { CursorPath = after }, recomputeCounts: true, token);
+                    baseState = store.SaveTextPlanningPage(planKey, pageUpserts, deletes, baseState with { CursorPath = after }, recomputeCounts: false, token);
                 }
-            }
-            else
-            {
-                baseState = resumeFrom with
-                {
-                    MetaIdentity = metaGen.Identity,
-                    MetaRevision = metaGen.Revision,
-                    MoveIdentity = moveGen.Identity,
-                    MoveRevision = moveGen.Revision,
-                    AccessIdentity = accessId,
-                    VectorsState = vecKey,
-                    SweepComplete = false
-                };
+                int prefixDocs = store.CountTextEligibleDocuments(definition.DocumentsOnly, token, after);
+                int prefixPending = routes.Count;
+                int prefixCurrent = Math.Max(0, prefixDocs - prefixPending - prefixUnavailable);
+                baseState = store.SaveTextPlanningPage(
+                    planKey,
+                    Array.Empty<TextPlanningKnownEntry>(),
+                    Array.Empty<string>(),
+                    baseState with
+                    {
+                        CursorPath = after,
+                        Documents = prefixDocs,
+                        CurrentCount = prefixCurrent,
+                        PendingCount = prefixPending,
+                        UnavailableCount = prefixUnavailable
+                    },
+                    recomputeCounts: false,
+                    token);
             }
             documents = baseState.Documents;
             current = baseState.CurrentCount;
@@ -840,7 +926,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
             }
             if (published.Contains(doc.Path))
             {
-                jobs.ReconcilePublished(doc, definition.Profile, () => store.IsCurrent(doc) && vectors.Current(doc, definition.Profile), token);
+                jobs?.ReconcilePublished(doc, definition.Profile, () => store.IsCurrent(doc) && vectors.Current(doc, definition.Profile), token);
                 current++;
                 upserts.Add(new(doc.Path, TextPlanningItemState.Current, "", 0));
                 continue;
@@ -852,7 +938,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 upserts.Add(new(doc.Path, TextPlanningItemState.Unavailable, "", 0));
                 continue;
             }
-            jobs.Enqueue(doc, definition.Profile, rebuildMissing: true);
+            jobs?.Enqueue(doc, definition.Profile, rebuildMissing: true);
             string route = processor.PreparePlan(doc, body, definition.Options, definition.Budget, graph);
             int docFragments = SemanticScopePolicy.EstimateChunks(doc.Characters);
             routes.Add(route);

@@ -58,9 +58,9 @@ public sealed partial class DurableWorkGraph
         using var db=Open();using var c=db.CreateCommand();
         string cursor=family?"work_recovery_family_cursor":"work_recovery_cursor";
         string selector=family?"EXISTS(SELECT 1 FROM work_node n JOIN work_schedule w ON w.node=n.id WHERE n.source=s.source AND w.family=$profile)":"s.profile=$profile";
-        c.CommandText=$"SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document,s.profile FROM work_source s WHERE {selector} AND s.source>coalesce((SELECT source FROM {cursor} WHERE profile=$profile),'') ORDER BY s.source LIMIT $limit";
+        c.CommandText=$"SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document,s.profile,s.content_version,s.characters FROM work_source s WHERE {selector} AND s.source>coalesce((SELECT source FROM {cursor} WHERE profile=$profile),'') ORDER BY s.source LIMIT $limit";
         c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$limit",limit);using var cancellation=token.Register(c.Cancel);using var r=c.ExecuteReader();var result=new List<WorkBinding>();
-        while(r.Read()){token.ThrowIfCancellationRequested();var doc=r.GetString(7).Length>0?JsonSerializer.Deserialize<IndexedDocument>(r.GetString(7))!:new(r.GetString(1),r.GetString(2),r.GetString(3),r.GetInt64(4),r.GetInt64(5),RevisionEpoch:r.GetInt32(6));result.Add(new(r.GetString(0),doc,r.GetString(8)));}
+        while(r.Read()){token.ThrowIfCancellationRequested();var doc=ReadBoundDocument(r,1,2,3,4,5,6,7,9,10);result.Add(new(r.GetString(0),doc,r.GetString(8)));}
         return result;
     }
     internal void SaveRecoveryCursor(string profile,string source,bool family=false)

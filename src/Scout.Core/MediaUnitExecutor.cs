@@ -8,14 +8,14 @@ public sealed record MediaUnitResult(MediaUnitState State,bool PublishedNow=fals
 public sealed class MediaUnitExecution
 {
     public required Func<CancellationToken,Task> Wait {get;init;}
-    public required Func<MediaQuantumKind,SemanticJobLease,Action,CancellationToken,Task<bool>> Run {get;init;}
+    public required Func<MediaQuantumKind,SemanticJobLease?,Action,CancellationToken,Task<bool>> Run {get;init;}
     public Action? Preparing {get;init;}
 }
 
 /// <summary>Owns a media quantum's job heartbeat, graph lease, retry/yield policy,
 /// cursor and recovery receipts. The dispatcher caller already owns ordering.
 /// Host work must drain before returning; no child task escapes the lease scopes.</summary>
-public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore jobs,MultimodalStore sidecar,DurableWorkGraph graph,TimeProvider? clock=null)
+public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore? jobs,MultimodalStore sidecar,DurableWorkGraph graph,TimeProvider? clock=null)
 {
     public async Task<MediaUnitResult> RunAsync(MediaPlanDefinition definition,IndexedDocument doc,MediaUnitExecution host,CancellationToken token)
     {
@@ -26,7 +26,7 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore jobs,Mul
         await Task.Run(()=>LegacyDerivedReview.Review(store,sidecar,doc,definition.Profile,definition.CopyOptions(),()=>store.IsMediaCurrent(doc),token),token);
         if(await Task.Run(()=>sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token))
         {
-            jobs.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
+            jobs?.ReconcilePublished(doc,definition.Profile,()=>store.IsMediaCurrent(doc)&&sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract),token);
             DerivedWorkSession.ReconcilePublished(store,doc,definition.WorkProfile(doc),graph);return new(MediaUnitState.Committed);
         }
         MediaQuantumKind kind;
@@ -34,28 +34,43 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore jobs,Mul
         else if(Path.GetExtension(doc.Path).Equals(".pdf",StringComparison.OrdinalIgnoreCase))kind=MediaQuantumKind.Pdf;
         else if(MediaFormats.IsImage(doc.Path))kind=MediaQuantumKind.Image;
         else return new(MediaUnitState.Deferred,Reason:"unsupported_format");
-        var lease=await Task.Run(()=>jobs.Claim(jobs.Enqueue(doc,definition.Profile,rebuildMissing:true)),token);
-        if(lease is null)
+        SemanticJobLease? lease=null;
+        JobLifetime? job=null;
+        if(jobs is not null)
         {
-            if(kind==MediaQuantumKind.Pdf&&PendingOcrBackoff(doc,definition) is {} ocrDelay)
+            lease=await Task.Run(()=>jobs.Claim(jobs.Enqueue(doc,definition.Profile,rebuildMissing:true)),token);
+            if(lease is null)
             {
-                ApplyGraphBackoff(doc,definition,"pdf-ocr-pending",ocrDelay.Delay);
-                return new(MediaUnitState.Deferred,Reason:"OCR PDF pendiente: "+ocrDelay.Reason,RetryAfter:ocrDelay.Delay);
+                if(kind==MediaQuantumKind.Pdf&&PendingOcrBackoff(doc,definition) is {} ocrDelay)
+                {
+                    ApplyGraphBackoff(doc,definition,"pdf-ocr-pending",ocrDelay.Delay);
+                    return new(MediaUnitState.Deferred,Reason:"OCR PDF pendiente: "+ocrDelay.Reason,RetryAfter:ocrDelay.Delay);
+                }
+                return new(MediaUnitState.Deferred);
             }
-            return new(MediaUnitState.Deferred);
+            job=new JobLifetime(jobs,lease,clock??TimeProvider.System);
         }
         TimeSpan? graphBackoff=null;
         string? graphBackoffReason=null;
         MediaUnitResult? outcome=null;
-        await using(var job=new JobLifetime(jobs,lease,clock??TimeProvider.System))
+        await using(job)
         {
             DerivedWorkSession? work=null;
             try
             {
                 await using var owned=await DerivedWorkSession.BeginAsync(store,doc,definition.WorkProfile(doc),token,definition.Priority,graph,clock);
-                work=owned;if(work is null)return new(MediaUnitState.Deferred);
+                work=owned;
+                if(work is null)
+                {
+                    if(kind==MediaQuantumKind.Pdf&&PendingOcrBackoff(doc,definition) is {} ocrDelay)
+                    {
+                        ApplyGraphBackoff(doc,definition,"pdf-ocr-pending",ocrDelay.Delay);
+                        return new(MediaUnitState.Deferred,Reason:"OCR PDF pendiente: "+ocrDelay.Reason,RetryAfter:ocrDelay.Delay);
+                    }
+                    return new(MediaUnitState.Deferred);
+                }
                 token=work.Token;host.Preparing?.Invoke();
-                void Checkpoint(){job.Check();work.Checkpoint();}
+                void Checkpoint(){job?.Check();work.Checkpoint();}
                 bool complete=await host.Run(kind,lease,Checkpoint,token);
                 if(complete)
                 {
@@ -64,7 +79,7 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore jobs,Mul
                     if(!sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract))
                         throw new InvalidDataException("Falta la publicación multimedia que acredita el resultado.");
                     work.Complete();
-                    await Task.Run(()=>jobs.Cursor(definition.Profile,doc.Path),token);
+                    await Task.Run(()=>{jobs?.Cursor(definition.Profile,doc.Path);graph.Cursor(definition.Profile,doc.Path);},token);
                     outcome=new(MediaUnitState.Committed,true);
                 }
                 else if(kind==MediaQuantumKind.Pdf&&PendingOcrBackoff(doc,definition) is {} ocrDelay)
@@ -72,30 +87,31 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore jobs,Mul
                     // All PDF pages are examined and only OCR remains on a 30-min backoff:
                     // defer both the pass and DurableWorkGraph so the dispatcher cannot hot-loop.
                     graphBackoff=ocrDelay.Delay;
-                    graphBackoffReason="pdf-ocr-pending";
-                    await Task.Run(()=>jobs.Cursor(definition.Profile,doc.Path),token);
+                    graphBackoffReason="pdf-ocr-pending: "+ocrDelay.Reason;
+                    await Task.Run(()=>{jobs?.Cursor(definition.Profile,doc.Path);graph.Cursor(definition.Profile,doc.Path);},token);
                     outcome=new(MediaUnitState.Deferred,false,Reason:"OCR PDF pendiente: "+ocrDelay.Reason,RetryAfter:ocrDelay.Delay);
                 }
                 else
                 {
-                    await Task.Run(()=>jobs.Cursor(definition.Profile,doc.Path),token);
+                    await Task.Run(()=>{jobs?.Cursor(definition.Profile,doc.Path);graph.Cursor(definition.Profile,doc.Path);},token);
                     outcome=new(MediaUnitState.Partial,false);
                 }
             }
             catch(MediaQuantumYieldException)
-            {jobs.Yield(lease);outcome=new(MediaUnitState.Partial);}
+            {if(jobs is not null&&lease is not null)jobs.Yield(lease);outcome=new(MediaUnitState.Partial);}
             catch(Exception error) when(caller.IsCancellationRequested&&error is OperationCanceledException or SemanticSourceChangedException)
-            {jobs.Retry(lease,"Multimedia interrumpida; se conserva caché de unidades.");throw new OperationCanceledException(caller);}
+            {if(jobs is not null&&lease is not null)jobs.Retry(lease,"Multimedia interrumpida; se conserva caché de unidades.");throw new OperationCanceledException(caller);}
             catch(Exception error) when(error is MediaResourceBudgetException or BackendResourceBudgetException)
-            {jobs.Retry(lease,"Presupuesto multimedia excedido; avance conservado.");throw;}
+            {if(jobs is not null&&lease is not null)jobs.Retry(lease,"Presupuesto multimedia excedido; avance conservado.");throw;}
             catch(SemanticSourceChangedException){outcome=new(MediaUnitState.Changed);}
             catch(Exception error) when(error is IOException or InvalidDataException or InvalidOperationException or System.Net.Http.HttpRequestException or TimeoutException or System.Text.Json.JsonException or OperationCanceledException)
             {
                 string reason=work?.FailureKind is {} failure?"Se perdió la admisión durable: "+failure:
                     error is OperationCanceledException?"Tiempo máximo por archivo excedido":error.Message;
-                var retry=TimeSpan.FromMinutes(30);jobs.Retry(lease,doc.Title+" · "+reason,retry);
+                var retry=TimeSpan.FromMinutes(30);
+                if(jobs is not null&&lease is not null)jobs.Retry(lease,doc.Title+" · "+reason,retry);
                 graphBackoff=retry;
-                graphBackoffReason="media-unit-failed";
+                graphBackoffReason=doc.Title+" · "+reason;
                 outcome=new(MediaUnitState.Failed,FailureClass:error.GetType().Name,Reason:reason,RetryAfter:retry);
             }
         }

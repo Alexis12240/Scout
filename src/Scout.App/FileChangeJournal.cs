@@ -18,7 +18,7 @@ public partial class MainWindow
     Task InitializeChangeJournalAsync()=>backendActivities.RunAsync(InitializeChangeJournalCore);
     async Task InitializeChangeJournalCore()
     {
-        changeJournal=await Task.Run(()=>new ChangeJournal(Path.Combine(ScoutSettings.DataDirectory,"changes.sqlite")));
+        changeJournal=await Task.Run(()=>new ChangeJournal(store?.ChangeJournalPath ?? ScoutStoragePaths.Catalog(ScoutSettings.DataDirectory)));
         await Catalog.InitializeSessionAsync(settings.Roots.ToArray(),changeJournal,ntfsAccessLifetime.Token);
     }
     void QueueJournalChange(string root,string path,bool contentChanged=false)=>changeJournal?.TryRecord(Path.GetFullPath(root),path,contentChanged);

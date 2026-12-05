@@ -414,7 +414,7 @@ public sealed partial class DurableWorkGraph
             SELECT n.id,n.source,n.stage,s.family,s.priority,s.queued_at,
               COALESCE(c.milliseconds,s.estimated_ms),MAX(s.memory_bytes,COALESCE(c.memory_bytes,0)),
               MAX(s.vram_bytes,COALESCE(c.vram_bytes,0)),MAX(s.read_bytes,COALESCE(c.read_bytes,0)),MAX(s.write_bytes,COALESCE(c.write_bytes,0)),
-              b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document,COALESCE(o.turn,0)
+              b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document,COALESCE(o.turn,0),b.content_version,b.characters
             FROM work_node n JOIN work_schedule s ON s.node=n.id
             LEFT JOIN work_cost_sample c ON c.family=s.family LEFT JOIN work_source b ON b.source=n.source
             LEFT JOIN work_dispatch_order o ON o.source=n.source
@@ -452,9 +452,7 @@ public sealed partial class DurableWorkGraph
             WorkBinding? binding = null;
             if (hasBinding)
             {
-                string serialized = rows.GetString(18);
-                var document = serialized.Length > 0 ? System.Text.Json.JsonSerializer.Deserialize<IndexedDocument>(serialized)!
-                    : new(rows.GetString(11), rows.GetString(12), rows.GetString(13), rows.GetInt64(14), rows.GetInt64(15), RevisionEpoch: rows.GetInt32(16));
+                var document = ReadBoundDocument(rows, 11, 12, 13, 14, 15, 16, 18, 20, 21);
                 binding = new(source, document, rows.GetString(17));
             }
             yield return new(new(rows.GetString(0), source, rows.GetString(2), rows.GetString(3), priority, rows.GetInt64(5), estimate, binding), rows.GetInt64(19));

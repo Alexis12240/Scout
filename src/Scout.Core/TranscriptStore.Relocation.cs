@@ -7,6 +7,11 @@ public sealed partial class TranscriptStore
     {
         token.ThrowIfCancellationRequested();if(!File.Exists(database)||!current())return false;
         using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=10}.ToString());db.Open();
+        using(var exists=db.CreateCommand())
+        {
+            exists.CommandText="SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcript_window'";
+            if(exists.ExecuteScalar() is null)return false;
+        }
         DerivedSourceProof.Initialize(db);InitializeLegacy(db);
         // Cheap preconditions before hashing the original; RelocateVerified re-checks them.
         using(var c=db.CreateCommand())

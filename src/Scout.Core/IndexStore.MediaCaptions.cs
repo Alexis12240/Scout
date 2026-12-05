@@ -9,7 +9,7 @@ public sealed partial class IndexStore
     public List<SemanticHit> AttachMediaCaptions(IReadOnlyList<SemanticHit> hits)
     {
         var result = new List<SemanticHit>(hits.Count);
-        string transcriptPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WorkGraphPath)!, "transcripts.sqlite");
+        string transcriptPath = ResolveTranscriptPath();
         var transcripts = hits.Any(Timed) ? GetReadOnlyTranscriptStore(transcriptPath) : null;
         if (transcripts is null) return [.. hits];
         using var db = Open();

@@ -49,27 +49,34 @@ public sealed partial class DurableWorkGraph
         connection = new SqliteConnectionStringBuilder { DataSource = DatabasePath, DefaultTimeout = 10 }.ToString();
         using var db = Open();
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
+        EnsureJournalModeWal(db);
         Execute(db, """
-            PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS work_node(id TEXT PRIMARY KEY,source TEXT NOT NULL,stage TEXT NOT NULL,
               state TEXT NOT NULL DEFAULT 'ready',owner TEXT,fence INTEGER NOT NULL DEFAULT 0,
               lease_until INTEGER NOT NULL DEFAULT 0,retry_at INTEGER NOT NULL DEFAULT 0,
-              attempts INTEGER NOT NULL DEFAULT 0,checkpoint INTEGER NOT NULL DEFAULT 0,error TEXT);
+              attempts INTEGER NOT NULL DEFAULT 0,checkpoint INTEGER NOT NULL DEFAULT 0,error TEXT,
+              updated_ms INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS work_edge(node TEXT NOT NULL,dependency TEXT NOT NULL,PRIMARY KEY(node,dependency));
             CREATE TABLE IF NOT EXISTS work_outbox(node TEXT PRIMARY KEY,receipt TEXT NOT NULL,confirmed INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS work_owner(owner TEXT PRIMARY KEY,pid INTEGER NOT NULL,started INTEGER NOT NULL);
-            CREATE TABLE IF NOT EXISTS work_source(source TEXT PRIMARY KEY,path TEXT,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,epoch INTEGER,profile TEXT,document TEXT NOT NULL DEFAULT '');
+            CREATE TABLE IF NOT EXISTS work_source(source TEXT PRIMARY KEY,path TEXT,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,epoch INTEGER,profile TEXT,document TEXT NOT NULL DEFAULT '',
+              content_version INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0,created_ms INTEGER NOT NULL DEFAULT 0,updated_ms INTEGER NOT NULL DEFAULT 0,input_plan_json TEXT);
             CREATE INDEX IF NOT EXISTS work_ready ON work_node(state,retry_at);
             CREATE INDEX IF NOT EXISTS work_node_owner_state ON work_node(owner,state);
             CREATE INDEX IF NOT EXISTS work_edge_dependency ON work_edge(dependency);
             CREATE INDEX IF NOT EXISTS work_source_path_profile ON work_source(path,profile);
             """);
-        bool hasDocument = false;
-        using (var columns = db.CreateCommand()) { columns.CommandText = "PRAGMA table_info(work_source)"; using var rows = columns.ExecuteReader(); while (rows.Read()) hasDocument |= rows.GetString(1) == "document"; }
-        if (!hasDocument) Execute(db, "ALTER TABLE work_source ADD COLUMN document TEXT NOT NULL DEFAULT ''");
+        EnsureColumn(db, "work_source", "document", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn(db, "work_source", "content_version", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(db, "work_source", "characters", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(db, "work_source", "created_ms", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(db, "work_source", "updated_ms", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(db, "work_source", "input_plan_json", "TEXT");
+        EnsureColumn(db, "work_node", "updated_ms", "INTEGER NOT NULL DEFAULT 0");
         InitializeScheduling(db);
         InitializeRecovery(db);
         InitializeRetirement(db);
+        InitializeUnified(db);
         PruneUnusedOwners(db);
         var abandoned = new List<string>();
         using (var command = db.CreateCommand())
@@ -128,6 +135,23 @@ public sealed partial class DurableWorkGraph
         tx.Commit();
         Changes.Touch(source);
     }
+    static void EnsureJournalModeWal(SqliteConnection db)
+    {
+        using var check = db.CreateCommand();
+        check.CommandText = "PRAGMA journal_mode;";
+        if (!string.Equals(check.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+            Execute(db, "PRAGMA journal_mode=WAL;");
+    }
+    static void EnsureColumn(SqliteConnection db, string table, string column, string definition)
+    {
+        using var columns = db.CreateCommand();
+        columns.CommandText = $"PRAGMA table_info({table})";
+        using var rows = columns.ExecuteReader();
+        while (rows.Read())
+            if (string.Equals(rows.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                return;
+        Execute(db, $"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+    }
     void BindCore(SqliteConnection db, string source, IndexedDocument document, string profile)
     {
         bool exists;
@@ -140,26 +164,44 @@ public sealed partial class DurableWorkGraph
                 || rows.GetInt32(3) != document.RevisionEpoch || rows.GetString(4) != profile))
                 throw new ArgumentException("La identidad de una fuente durable no se puede reasignar.", nameof(source));
         }
-        string serialized = System.Text.Json.JsonSerializer.Serialize(document);
+        long now = Now;
         if (!exists)
-            Execute(db, "INSERT INTO work_source VALUES($source,$path,$title,$root,$stamp,$bytes,$epoch,$profile,$document)",
+            Execute(db, """
+                INSERT INTO work_source(source,path,title,root,stamp,bytes,epoch,profile,document,content_version,characters,created_ms,updated_ms)
+                VALUES($source,$path,$title,$root,$stamp,$bytes,$epoch,$profile,'',$cv,$chars,$now,$now)
+                """,
                 ("$source", source), ("$path", document.Path), ("$title", document.Title), ("$root", document.Root),
                 ("$stamp", document.Stamp), ("$bytes", document.Bytes), ("$epoch", document.RevisionEpoch),
-                ("$profile", profile), ("$document", serialized));
+                ("$profile", profile), ("$cv", document.ContentVersion), ("$chars", document.Characters), ("$now", now));
         else
             // An extractor version may change while identical input retains the same
             // durable source ID. Refresh recovery metadata only after the live owner
             // has yielded/expired; never mutate another owner's expected revision.
             Execute(db, """
-                UPDATE work_source SET document=$document WHERE source=$source AND document!=$document
+                UPDATE work_source SET content_version=$cv,characters=$chars,updated_ms=$now,document=''
+                WHERE source=$source AND (content_version!=$cv OR characters!=$chars OR document!='')
                   AND NOT EXISTS(SELECT 1 FROM work_node n WHERE n.source=$source AND n.state='running' AND n.lease_until>=$now)
-                """, ("$source", source), ("$document", serialized), ("$now", Now));
+                """, ("$source", source), ("$cv", document.ContentVersion), ("$chars", document.Characters), ("$now", now));
+    }
+    internal static IndexedDocument ReadBoundDocument(SqliteDataReader rows, int pathCol, int titleCol, int rootCol, int stampCol, int bytesCol, int epochCol, int docJsonCol, int contentVersionCol, int charactersCol)
+    {
+        if (!rows.IsDBNull(docJsonCol))
+        {
+            string json = rows.GetString(docJsonCol);
+            if (json.Length > 0)
+                return System.Text.Json.JsonSerializer.Deserialize<IndexedDocument>(json)!;
+        }
+        int cv = rows.IsDBNull(contentVersionCol) ? 0 : rows.GetInt32(contentVersionCol);
+        int chars = rows.IsDBNull(charactersCol) ? 0 : rows.GetInt32(charactersCol);
+        return new(rows.GetString(pathCol), rows.GetString(titleCol), rows.GetString(rootCol), rows.GetInt64(stampCol), rows.GetInt64(bytesCol), chars, cv, rows.GetInt32(epochCol));
     }
     public IReadOnlyList<WorkBinding> PendingBindings(string profile)
     {
-        using var db = Open(); using var c = db.CreateCommand(); c.CommandText = "SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document FROM work_source s JOIN work_node n ON n.source=s.source AND n.stage='publish' WHERE s.profile=$profile AND n.state!='completed'";
+        using var db = Open(); using var c = db.CreateCommand();
+        c.CommandText = "SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document,s.content_version,s.characters FROM work_source s JOIN work_node n ON n.source=s.source AND n.stage='publish' WHERE s.profile=$profile AND n.state!='completed'";
         c.Parameters.AddWithValue("$profile", profile); using var rows = c.ExecuteReader(); var bindings = new List<WorkBinding>();
-        while (rows.Read()) bindings.Add(new(rows.GetString(0), rows.GetString(7).Length > 0 ? System.Text.Json.JsonSerializer.Deserialize<IndexedDocument>(rows.GetString(7))! : new(rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt64(4), rows.GetInt64(5), RevisionEpoch: rows.GetInt32(6)), profile)); return bindings;
+        while (rows.Read()) bindings.Add(new(rows.GetString(0), ReadBoundDocument(rows, 1, 2, 3, 4, 5, 6, 7, 8, 9), profile));
+        return bindings;
     }
     /// <summary>Sources among <paramref name="sources"/> whose publication stage exists
     /// and is not completed: their durable plan can still run without re-planning.</summary>
@@ -253,14 +295,16 @@ public sealed partial class DurableWorkGraph
     public void Checkpoint(WorkLease lease, int completed)
     {
         using var db = Open(); using var tx = db.BeginTransaction(); Fence(db, lease);
-        Execute(db, "UPDATE work_node SET checkpoint=MAX(checkpoint,$n),lease_until=$until WHERE id=$id", ("$n", completed), ("$until", Now + 600_000), ("$id", lease.Id)); tx.Commit();
+        long now = Now;
+        Execute(db, "UPDATE work_node SET checkpoint=MAX(checkpoint,$n),lease_until=$until,updated_ms=$now WHERE id=$id", ("$n", completed), ("$until", now + 600_000), ("$now", now), ("$id", lease.Id)); tx.Commit();
     }
     public void Complete(WorkLease lease, string receipt, Func<bool> current)
     {
         using var db = Open(); using var tx = db.BeginTransaction(); Fence(db, lease);
-        if (!current()) { Execute(db, "UPDATE work_node SET state='obsolete',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id)); ReleaseUnusedOwner(db,lease.Owner);tx.Commit(); Changes.Touch(lease.Id); throw new SemanticSourceChangedException("Revisión obsoleta al confirmar trabajo."); }
-        Execute(db, "INSERT INTO work_outbox VALUES($id,$receipt,$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed", ("$id", lease.Id), ("$receipt", receipt), ("$now", Now));
-        Execute(db, "UPDATE work_node SET state='completed',owner=NULL,lease_until=0 WHERE id=$id", ("$id", lease.Id));
+        long now = Now;
+        if (!current()) { Execute(db, "UPDATE work_node SET state='obsolete',owner=NULL,lease_until=0,updated_ms=$now WHERE id=$id", ("$id", lease.Id), ("$now", now)); ReleaseUnusedOwner(db,lease.Owner);tx.Commit(); Changes.Touch(lease.Id); throw new SemanticSourceChangedException("Revisión obsoleta al confirmar trabajo."); }
+        Execute(db, "INSERT INTO work_outbox VALUES($id,$receipt,$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed", ("$id", lease.Id), ("$receipt", receipt), ("$now", now));
+        Execute(db, "UPDATE work_node SET state='completed',owner=NULL,lease_until=0,error=NULL,updated_ms=$now WHERE id=$id", ("$id", lease.Id), ("$now", now));
         ReleaseUnusedOwner(db, lease.Owner);
         tx.Commit();
         Changes.Touch(lease.Id);
@@ -270,6 +314,9 @@ public sealed partial class DurableWorkGraph
     /// <summary>Marks every stage of each source in <paramref name="sources"/> as completed
     /// in a single transaction, used by epoch batch commits for small documents.</summary>
     internal void CompleteSourceBatch(IReadOnlyList<(string Source, string Receipt)> sources, CancellationToken token = default)
+        => CompleteSourceBatch(sources.Select(static s => (s.Source, s.Receipt, 0)).ToArray(), token);
+
+    internal void CompleteSourceBatch(IReadOnlyList<(string Source, string Receipt, int CompletedChunks)> sources, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(sources);
         if (sources.Count == 0) return;
@@ -293,40 +340,64 @@ public sealed partial class DurableWorkGraph
 
         using var complete = db.CreateCommand();
         complete.Transaction = tx;
-        complete.CommandText = "UPDATE work_node SET state='completed',owner=NULL,lease_until=0 WHERE source=$source AND state!='completed'";
+        complete.CommandText = """
+            UPDATE work_node
+            SET state='completed',
+                owner=NULL,
+                lease_until=0,
+                error=NULL,
+                updated_ms=$now,
+                checkpoint=CASE WHEN stage IN ('embedding','media') THEN MAX(checkpoint,$chunks) ELSE checkpoint END
+            WHERE source=$source
+            """;
         complete.Parameters.Add("$source", SqliteType.Text);
+        complete.Parameters.Add("$chunks", SqliteType.Integer);
+        complete.Parameters.Add("$now", SqliteType.Integer);
+        complete.Parameters["$now"].Value = now;
         complete.Prepare();
 
-        foreach (var (source, receipt) in sources)
+        using var touchSource = db.CreateCommand();
+        touchSource.Transaction = tx;
+        touchSource.CommandText = "UPDATE work_source SET updated_ms=$now WHERE source=$source";
+        touchSource.Parameters.Add("$source", SqliteType.Text);
+        touchSource.Parameters.Add("$now", SqliteType.Integer);
+        touchSource.Parameters["$now"].Value = now;
+        touchSource.Prepare();
+
+        foreach (var (source, receipt, completedChunks) in sources)
         {
             token.ThrowIfCancellationRequested();
             outbox.Parameters["$source"].Value = source;
             outbox.Parameters["$receipt"].Value = receipt;
             outbox.ExecuteNonQuery();
             complete.Parameters["$source"].Value = source;
+            complete.Parameters["$chunks"].Value = Math.Max(0, completedChunks);
             complete.ExecuteNonQuery();
+            touchSource.Parameters["$source"].Value = source;
+            touchSource.ExecuteNonQuery();
         }
         tx.Commit();
-        foreach (var (source, _) in sources) Changes.Touch(source);
+        foreach (var (source, _, _) in sources) Changes.Touch(source);
         if (Interlocked.Add(ref completionCounter, sources.Count) >= PeriodicMaintenanceEveryCompletions)
         {
             Interlocked.Exchange(ref completionCounter, 0);
             MaybeRunPeriodicMaintenance();
         }
     }
-    public void Yield(WorkLease lease, string reason, TimeSpan? retryAfter = null)
+    public void Yield(WorkLease lease, string? reason, TimeSpan? retryAfter = null)
     {
         var delay = retryAfter ?? TimeSpan.FromSeconds(5);
         if (delay < TimeSpan.Zero || delay > TimeSpan.FromDays(30)) throw new ArgumentOutOfRangeException(nameof(retryAfter));
         using var db = Open(); using var tx = db.BeginTransaction(); Fence(db, lease);
+        long now = Now;
         if (delay == TimeSpan.Zero)
         {
             // Cooperative quantum yields are normal progress, never failed attempts.
             Execute(db, """
                 UPDATE work_node
-                SET state='retry',owner=NULL,lease_until=0,retry_at=$at,attempts=MAX(0,attempts-1),error=$error
+                SET state='retry',owner=NULL,lease_until=0,retry_at=$at,attempts=MAX(0,attempts-1),error=$error,updated_ms=$now
                 WHERE id=$id
-                """, ("$at", Now), ("$error", reason), ("$id", lease.Id));
+                """, ("$at", now), ("$error", reason), ("$now", now), ("$id", lease.Id));
         }
         else
         {
@@ -335,9 +406,10 @@ public sealed partial class DurableWorkGraph
                 SET state=CASE WHEN attempts>=$maxAttempts THEN 'dead_letter' ELSE 'retry' END,
                     owner=NULL,lease_until=0,
                     retry_at=CASE WHEN attempts>=$maxAttempts THEN 0 ELSE $at END,
-                    error=$error
+                    error=$error,
+                    updated_ms=$now
                 WHERE id=$id
-                """, ("$at", checked(Now + (long)Math.Ceiling(delay.TotalMilliseconds))), ("$error", reason), ("$id", lease.Id), ("$maxAttempts", MaxFailedAttempts));
+                """, ("$at", checked(now + (long)Math.Ceiling(delay.TotalMilliseconds))), ("$error", reason), ("$now", now), ("$id", lease.Id), ("$maxAttempts", MaxFailedAttempts));
         }
         ReleaseUnusedOwner(db, lease.Owner);
         tx.Commit();

@@ -17,8 +17,11 @@ public sealed class ResumableFileHashStore
     {
         database=Path.GetFullPath(database);Directory.CreateDirectory(Path.GetDirectoryName(database)!);
         connection=new SqliteConnectionStringBuilder{DataSource=database,Pooling=false,DefaultTimeout=10}.ToString();
-        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();c.CommandText="""
-            PRAGMA journal_mode=WAL;
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();
+        c.CommandText="PRAGMA journal_mode;";
+        if(!string.Equals(c.ExecuteScalar() as string,"wal",StringComparison.OrdinalIgnoreCase))
+        {c.CommandText="PRAGMA journal_mode=WAL;";c.ExecuteNonQuery();}
+        c.CommandText="""
             CREATE TABLE IF NOT EXISTS file_hash_checkpoint(
               key TEXT PRIMARY KEY,path TEXT NOT NULL,scope TEXT NOT NULL,revision TEXT NOT NULL,total INTEGER NOT NULL,
               offset INTEGER NOT NULL,state BLOB NOT NULL,hash TEXT,generation INTEGER NOT NULL,updated INTEGER NOT NULL);

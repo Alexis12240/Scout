@@ -101,8 +101,9 @@ public partial class MainWindow
         await Task.Run(()=>
         {
             foreach(var database in Directory.EnumerateFiles(ScoutSettings.DataDirectory,"*.sqlite")
-                .Where(p=>Path.GetFileName(p) is "semantic.sqlite" or "semantic-jobs.sqlite" or "semantic-multimodal.sqlite" || p.Equals(store.PdfTextPath,StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p).StartsWith("semantic-native-",StringComparison.Ordinal)))
+                .Where(p=>Path.GetFileName(p) is "semantic.sqlite" or "semantic-jobs.sqlite" or "semantic-multimodal.sqlite" || p.Equals(store.PdfTextPath,StringComparison.OrdinalIgnoreCase) || p.Equals(store.WorkGraphPath,StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p).StartsWith("semantic-native-",StringComparison.Ordinal)))
                 DerivedRetention.RemoveDocumentLinks(database,paths);
+            store.WorkGraph.RemoveDocumentLinks(paths);
         });
         recentQueryVectors.Clear();var cached=semanticStore;
         if(cached is not null)await Task.Run(cached.ClearSearchCache);
@@ -112,11 +113,11 @@ public partial class MainWindow
 public partial class MainWindow
 {
     static string TimelineContract(MediaOptions options)=>MediaTimelineProcessor.Contract(options);
-    async Task<bool> IndexTimedMedia(IndexedDocument doc,string profile,NativeMediaTools tools,MediaOptions options,MultimodalStore sidecar,SemanticJobLease lease,CancellationToken token,Action? graphCheckpoint=null)
+    async Task<bool> IndexTimedMedia(IndexedDocument doc,string profile,NativeMediaTools tools,MediaOptions options,MultimodalStore sidecar,SemanticJobLease? lease,CancellationToken token,Action? graphCheckpoint=null)
     {
         var reader=new NativeMediaReader(options,Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf);
-        var transcripts=new TranscriptStore(Path.Combine(ScoutSettings.DataDirectory,"transcripts.sqlite"),coordinatorHealth);
-        var processor=new MediaTimelineProcessor(sidecar,semanticJobs!,transcripts,store.IsMediaCurrent);
+        var transcripts=new TranscriptStore(store.ResolveTranscriptPath(),coordinatorHealth);
+        var processor=new MediaTimelineProcessor(sidecar,jobs:null,transcripts,store.IsMediaCurrent);
         async IAsyncEnumerable<TimelinePiece> Read(double first,[System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken ct)
         {
             await foreach(var piece in reader.Read(doc,ct,firstSeconds:first,continueTimeline:true))

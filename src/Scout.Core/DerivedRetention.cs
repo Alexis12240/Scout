@@ -155,6 +155,75 @@ public static class DerivedRetention
         return pruned;
     }
 
+    /// <summary>Prunes expired terminal work_node/work_outbox and semantic_job rows (without
+    /// altering catalog_revision 30-day retention), then compacts WAL and freelist pages.</summary>
+    public static DatabaseCompactionResult PruneWorkAndJobTables(
+        string database,
+        TimeSpan? retentionAge = null,
+        int maxBatch = 512,
+        long walThresholdBytes = 8L * 1024 * 1024,
+        int maxVacuumPages = 512,
+        CancellationToken token = default,
+        bool truncateWal = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        var age = retentionAge ?? DefaultRetentionAge;
+        if (age < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(retentionAge));
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatch, 1);
+        token.ThrowIfCancellationRequested();
+        string fullPath = Path.GetFullPath(database);
+        if (!File.Exists(fullPath)) return new(0, false, false, 0, 0, 0, 0, 0);
+
+        long dbBytesBefore = new FileInfo(fullPath).Length;
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long cutoffMs = checked(nowMs - (long)Math.Ceiling(age.TotalMilliseconds));
+        int pruned = 0;
+        using var db = OpenReadWrite(fullPath, foreignKeys: true);
+        try
+        {
+            var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var tx = db.BeginTransaction(deferred: true))
+            {
+                existingTables = ReadTables(db, tx);
+            }
+            if (existingTables.Contains("semantic_job"))
+            {
+                pruned += SemanticJobStore.PruneTerminalJobsCore(db, cutoffMs, maxBatch, token);
+            }
+            if (existingTables.Contains("work_node"))
+            {
+                int workBatch = maxBatch >= 512 && IsDatabaseOrWalBloated(fullPath) ? 4096 : maxBatch;
+                pruned += DurableWorkGraph.CompactTerminalWorkCore(db, cutoffMs, workBatch, requireTimestamp: age > TimeSpan.Zero, token).TotalDeleted;
+            }
+        }
+        catch (Exception error) when (DurableWorkGraph.IsTransientBusy(error))
+        {
+            return new(0, false, false, 0, 0, 0, dbBytesBefore, dbBytesBefore, VacuumYielded: true);
+        }
+        var wal = CompactWalAndPages(
+            db,
+            fullPath,
+            walThresholdBytes,
+            maxVacuumPages,
+            allowFullVacuum: false,
+            forceCheckpoint: pruned > 0,
+            token,
+            truncate: truncateWal);
+        long dbBytesAfter = File.Exists(fullPath) ? new FileInfo(fullPath).Length : 0;
+        return new(
+            pruned,
+            wal.Checkpointed,
+            wal.Truncated,
+            wal.WalBytesBefore,
+            wal.WalBytesAfter,
+            wal.ReclaimedPages,
+            dbBytesBefore,
+            dbBytesAfter,
+            wal.ReclaimedBytes,
+            wal.FreeBytesAfter,
+            wal.VacuumYielded);
+    }
+
     /// <summary>Explicit bounded size-maintenance pass: prunes stale derived artifacts,
     /// reclaims freelist pages incrementally, and checkpoints/truncates the WAL safely.</summary>
     public static DatabaseCompactionResult CompactDatabase(

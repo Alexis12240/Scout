@@ -51,12 +51,12 @@ public partial class MainWindow
         catch(OperationCanceledException) when(pdfTextLifetime.IsCancellationRequested||catalogConfigurationChanging){}
         catch(Exception ex){pdfTextStatus=UiText.Get(UiStrings.PDFTextPending)+ex.GetType().Name;}
     }
-    async Task<bool> IndexPdfMedia(NativeMediaPass pass,IndexedDocument doc,SemanticJobLease lease,CancellationToken token,Action? graphCheckpoint=null)
+    async Task<bool> IndexPdfMedia(NativeMediaPass pass,IndexedDocument doc,SemanticJobLease? lease,CancellationToken token,Action? graphCheckpoint=null)
     {
         var tools=pass.Tools;var options=pass.Options;var sidecar=pass.Sidecar;string textProfile=pass.TextProfile,profile=pass.Profile;
         var visualWorker=pass.GetVisualWorker();var ocrWorker=pass.GetOcrWorker();
         var pages=new PdfPageTextStore(store.PdfTextPath);
-        var processor=new PdfMediaProcessor(sidecar,pages,semanticJobs!,store.IsMediaCurrent);
+        var processor=new PdfMediaProcessor(sidecar,pages,jobs:null,store.IsMediaCurrent);
         async IAsyncEnumerable<PdfVisualPage> Read(int first,int total,int count,[System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken ct)
         {
             var local=JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(options))!;local.MaxPages=count;

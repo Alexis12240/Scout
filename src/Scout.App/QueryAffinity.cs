@@ -15,7 +15,7 @@ public partial class MainWindow
     string? queryAffinityPath;
     long queryAffinityPolicyRevision;
     string queryAffinityError="";
-    string QueryAffinityPath=>queryAffinityPath??=Path.Combine(ScoutSettings.DataDirectory,"query-preferences.sqlite");
+    string QueryAffinityPath=>queryAffinityPath??=ScoutStoragePaths.Preferences(ScoutSettings.DataDirectory);
     async Task<IReadOnlyList<Hit>> ApplyQueryAffinityAsync(string query,IReadOnlyList<Hit> hits,CancellationToken token)
     {
         if(!settings.QueryLearningEnabled||hits.Count<2||string.IsNullOrWhiteSpace(query)||query.Length>256||!File.Exists(QueryAffinityPath))return hits;

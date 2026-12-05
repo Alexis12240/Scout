@@ -99,31 +99,35 @@ public partial class MainWindow
         var mediaOptionsSnapshot = verifiedTextProfile is not null && engineOptions.Native && settings.Media.NativeMultimodalEnabled
             ? System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))
             : null;
+        var activeGraph = indexReady ? this.store.WorkGraph : null;
         bool sweepSuperseded = false;
-        if (semanticJobs is not null && DateTime.UtcNow - lastSupersededSweepUtc >= TimeSpan.FromMinutes(3))
+        if (activeGraph is not null && DateTime.UtcNow - lastSupersededSweepUtc >= TimeSpan.FromMinutes(3))
         {
             lastSupersededSweepUtc = DateTime.UtcNow;
             sweepSuperseded = true;
         }
         var vectorsSnapshot = DiagnosticVectors ?? (semanticStore is not null && string.Equals(lastKnownEngineIdentityKey, identityKey, StringComparison.Ordinal) ? semanticStore : null);
         string activeScope = settings.SemanticScope;
-        var activity = semanticJobs is { } jobs
+        var activity = activeGraph is { } graph
             ? await Task.Run(() =>
             {
                 try
                 {
-                    if (sweepSuperseded) jobs.RetireSupersededPending(1000);
+                    if (sweepSuperseded) graph.RetireSupersededPending(1000);
                     if (verifiedTextProfile is null)
                     {
                         return (Pending: 0, Done: 0);
                     }
-                    var activeProfiles = new System.Collections.Generic.List<string>(2) { verifiedTextProfile };
+                    var activeProfiles = new System.Collections.Generic.List<string>(4) { verifiedTextProfile };
                     if (mediaOptionsSnapshot is not null && FindMediaTools(engineOptions) is { } tools)
                     {
-                        activeProfiles.Add(NativeMediaProfile(verifiedTextProfile, mediaOptionsSnapshot, tools));
+                        string mediaBase = NativeMediaProfile(verifiedTextProfile, mediaOptionsSnapshot, tools);
+                        activeProfiles.Add(mediaBase);
+                        activeProfiles.Add(mediaBase + "|" + PdfMediaProcessor.Contract(mediaOptionsSnapshot));
+                        activeProfiles.Add(mediaBase + "|" + MediaTimelineProcessor.Contract(mediaOptionsSnapshot));
                     }
-                    if (sweepSuperseded) jobs.RetireInactiveProfilePending(activeProfiles, 2000);
-                    return jobs.ActivitySummary(since, activeProfiles);
+                    if (sweepSuperseded) graph.RetireInactiveProfilePending(activeProfiles, 2000);
+                    return graph.ActivitySummary(since, activeProfiles);
                 }
                 catch (ObjectDisposedException)
                 {

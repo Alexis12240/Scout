@@ -37,12 +37,12 @@ public sealed class MediaTimelineProcessor
     public const string Processor="timeline-v2-trim-edges-100ms";
     const double CompletionToleranceSeconds = 0.5;
     readonly MultimodalStore sidecar;
-    readonly SemanticJobStore jobs;
+    readonly SemanticJobStore? jobs;
     readonly TranscriptStore transcripts;
     readonly Func<IndexedDocument,bool> current;
     readonly Func<MediaOptions,CancellationToken,Task<ITimelineSpeechSession?>> speechFactory;
 
-    public MediaTimelineProcessor(MultimodalStore sidecar,SemanticJobStore jobs,TranscriptStore transcripts,
+    public MediaTimelineProcessor(MultimodalStore sidecar,SemanticJobStore? jobs,TranscriptStore transcripts,
         Func<IndexedDocument,bool> current,Func<MediaOptions,CancellationToken,Task<ITimelineSpeechSession?>>? speechFactory=null)
     {
         this.sidecar=sidecar;this.jobs=jobs;this.transcripts=transcripts;this.current=current;
@@ -53,7 +53,7 @@ public sealed class MediaTimelineProcessor
     public static string Contract(MediaOptions options)=>Processor+"|"+(SpeechContract(options)??"asr-off");
 
     public async Task<TimelineResult> RunAsync(IndexedDocument doc,string profile,MediaOptions options,
-        SemanticJobLease lease,TimelineExecution host,CancellationToken token)
+        SemanticJobLease? lease,TimelineExecution host,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();ArgumentException.ThrowIfNullOrWhiteSpace(profile);
         // Freeze mutable preferences before the first await, including artifact maps.
@@ -61,6 +61,11 @@ public sealed class MediaTimelineProcessor
         if(!captured.IsValid)throw new InvalidDataException("Opciones multimedia inválidas.");
         bool Current()=>current(doc);
         void Check(){token.ThrowIfCancellationRequested();if(!Current())throw new SemanticSourceChangedException("Medio cambiado durante el intervalo.");}
+        void SaveCheckpoint(int completed,Action save,bool commit=false)
+        {
+            if(jobs is not null&&lease is not null)jobs.Checkpoint(lease,completed,Current,save,commit);
+            else{if(!Current())throw new SemanticSourceChangedException("La revisión del documento cambió durante el trabajo.");save();if(!Current())throw new SemanticSourceChangedException("La revisión cambió al publicar; el buscador la excluirá por firma.");host.GraphCheckpoint?.Invoke();}
+        }
         Check();
         await using var speech=await speechFactory(captured,token);
         string processor=Processor+(speech is null?"|asr-off":"|"+speech.Profile);
@@ -77,12 +82,12 @@ public sealed class MediaTimelineProcessor
                 Check();
                 var settledDocument=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,"complete",
                     $"Línea temporal guardada: {settled:F1}/{progress.Duration:F1} s · completado",doc.RevisionEpoch);
-                await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(settled),Current,
+                await Task.Run(()=>SaveCheckpoint((int)Math.Ceiling(settled),
                     ()=>sidecar.PublishTimeline(settledDocument,progress.Completed,settled,progress.Duration,[],Current,processor,proofForSettle),commit:true),token);
             }
             else
             {
-                await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(progress.Completed),Current,()=>{},commit:true),token);
+                await Task.Run(()=>SaveCheckpoint((int)Math.Ceiling(progress.Completed),()=>{},commit:true),token);
             }
             return new(true,settled,progress.Duration,0,0);
         }
@@ -91,7 +96,7 @@ public sealed class MediaTimelineProcessor
         var units=new List<MediaVectorUnit>();int encoded=0,reused=0;
         await foreach(var piece in host.Read(progress.Completed,token).WithCancellation(token))
         {
-            await host.Wait(token,()=>{jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();
+            await host.Wait(token,()=>{if(jobs is not null&&lease is not null)jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();
             if(units.Count>=256||piece.Bytes is null||piece.Bytes.Length is <1 or >16*1024*1024||
                 !double.IsFinite(piece.Start)||!double.IsFinite(piece.End)||piece.Start<progress.Completed||
                 piece.Start>=limit||piece.End<piece.Start||piece.End>limit+.001||
@@ -121,7 +126,7 @@ public sealed class MediaTimelineProcessor
             }
             else reused++;
             Check();var saved=vector!;
-            if(fresh)await Task.Run(()=>jobs.Checkpoint(lease,units.Count,Current,()=>sidecar.Cache(key,profile,saved)),token);
+            if(fresh)await Task.Run(()=>SaveCheckpoint(units.Count,()=>sidecar.Cache(key,profile,saved)),token);
             units.Add(new(key,piece.Channel,null,piece.Start,piece.End,saved));
             host.Progress?.Invoke(new(piece.Start,piece.Channel,fresh?1:0,fresh?0:1,milliseconds));
         }
@@ -139,9 +144,9 @@ public sealed class MediaTimelineProcessor
         string coverage=complete?"complete":state.Coverage;
         var document=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,coverage,
             $"Línea temporal guardada: {completed:F1}/{state.Duration:F1} s · "+state.Detail,doc.RevisionEpoch);
-        await Task.Run(()=>jobs.Checkpoint(lease,(int)Math.Ceiling(completed),Current,
+        await Task.Run(()=>SaveCheckpoint((int)Math.Ceiling(completed),
             ()=>sidecar.PublishTimeline(document,progress.Completed,completed,state.Duration,units,Current,processor,proof),commit:complete),token);
-        if(!complete)jobs.Yield(lease);
+        if(!complete&&jobs is not null&&lease is not null)jobs.Yield(lease);
         return new(complete,completed,state.Duration,encoded,reused);
     }
     static async Task<ITimelineSpeechSession?> CreateSpeech(MediaOptions options,CancellationToken token)

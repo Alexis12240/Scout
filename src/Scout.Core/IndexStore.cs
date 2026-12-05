@@ -27,7 +27,20 @@ public sealed partial class IndexStore
     internal long NameIndexIncrementalPatchCount => nameIndexCache.IncrementalPatchCount;
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
+    public string MftCachePath {get;}
+    public string ChangeJournalPath {get;}
+    public string ContentHashesPath {get;}
+    public string SemanticJobsPath {get;}
     public string PdfTextPath {get;private set;}="";
+    public string MediaDatabasePath {get;}
+    public string ResolveTranscriptPath()
+    {
+        string directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(DatabasePath))!;
+        string media = System.IO.Path.Combine(directory, ScoutStoragePaths.MediaFileName);
+        if (ScoutStoragePaths.IsConsolidatedCatalogPath(DatabasePath) || File.Exists(media))
+            return media;
+        return System.IO.Path.Combine(directory, ScoutStoragePaths.LegacyTranscriptsFileName);
+    }
     internal const long MaxIssueReportBytes = 256 * 1024;
     public string IssueReportPath {get;private set;}="";
     readonly object issueReportGate = new();
@@ -120,9 +133,21 @@ public sealed partial class IndexStore
     public IndexStore(string database,bool readOnly,CoordinatorHealthSupervisor? health,IContentRevisionObserver? revisionObserver)
     {
         this.readOnly=readOnly;Health=health??new();this.revisionObserver=revisionObserver;
-        WorkGraphPath=System.IO.Path.GetFullPath(database)+".work-graph.sqlite";
-        PdfTextPath=System.IO.Path.GetFullPath(database)+".pdf-pages.sqlite";
-        IssueReportPath=System.IO.Path.GetFullPath(database)+".issues.jsonl";
+        string fullDatabase=System.IO.Path.GetFullPath(database);
+        string directory=System.IO.Path.GetDirectoryName(fullDatabase)!;
+        bool consolidated=ScoutStoragePaths.IsConsolidatedCatalogPath(fullDatabase);
+        WorkGraphPath=fullDatabase;
+        MftCachePath=fullDatabase;
+        ChangeJournalPath=fullDatabase;
+        ContentHashesPath=fullDatabase;
+        SemanticJobsPath=fullDatabase;
+        PdfTextPath=consolidated
+            ? System.IO.Path.Combine(directory,ScoutStoragePaths.MediaFileName)
+            : fullDatabase+ScoutStoragePaths.LegacyPdfPagesSuffix;
+        MediaDatabasePath=consolidated
+            ? System.IO.Path.Combine(directory,ScoutStoragePaths.MediaFileName)
+            : System.IO.Path.Combine(directory,ScoutStoragePaths.LegacySemanticMultimodalFileName);
+        IssueReportPath=fullDatabase+".issues.jsonl";
         if(!readOnly)Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(database))!);
         connectionString = new SqliteConnectionStringBuilder { DataSource = database, ForeignKeys = true, DefaultTimeout = 10, Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate }.ToString();
         if(readOnly){using var existing=Open();foldersAvailable=HasFolderSchema(existing);return;}
@@ -433,7 +458,7 @@ public sealed partial class IndexStore
         var pages = GetReadOnlyPdfTextStore() is { } pdfStore
             ? pdfStore.Search(text, root, d => filter?.Matches(d) != false && IsMediaCurrent(db, d), token, limit)
             : new List<Hit>();
-        string transcriptPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WorkGraphPath)!, "transcripts.sqlite");
+        string transcriptPath = ResolveTranscriptPath();
         if (GetReadOnlyTranscriptStore(transcriptPath) is { } transcriptStore)
         {
             using var lookup = db.CreateCommand();
@@ -903,9 +928,9 @@ public sealed partial class IndexStore
             var failed=new List<string>();var directories=new Stack<string>();directories.Push(root);
             // Seed a new catalog or resume an unfinished scoped MFT cursor.
             // Hints never authorize deletion or bypass content access checks.
-            if(knownTotal==0||MftDiscovery.NeedsContinuation(root,WorkGraphPath+".mft.sqlite"))
+            if(knownTotal==0||MftDiscovery.NeedsContinuation(root,MftCachePath))
             {
-                var seeds=MftDiscovery.Seed(root,token,out var discovery,WorkGraphPath+".mft.sqlite");DiscoveryReport=discovery;
+                var seeds=MftDiscovery.Seed(root,token,out var discovery,MftCachePath);DiscoveryReport=discovery;
                 foreach(var path in seeds)
                 {
                     RotateDiscovery();token.ThrowIfCancellationRequested();

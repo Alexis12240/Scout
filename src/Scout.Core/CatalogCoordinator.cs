@@ -548,23 +548,34 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                 maxVacuumPages: BackgroundVacuumPages,
                 token: token,
                 truncateWal: false).ConfigureAwait(false);
-            string sidecarDirectory = Path.GetDirectoryName(store.WorkGraphPath)!;
+            string sidecarDirectory = Path.GetDirectoryName(store.DatabasePath)!;
+            var workPrune = DerivedRetention.PruneWorkAndJobTables(
+                store.WorkGraphPath,
+                TimeSpan.FromDays(7),
+                256,
+                8L * 1024 * 1024,
+                BackgroundVacuumPages,
+                token: token,
+                truncateWal: false);
             string[] candidates =
             [
-                store.WorkGraphPath,
                 store.PdfTextPath,
-                Path.Combine(sidecarDirectory, "semantic-jobs.sqlite"),
-                Path.Combine(sidecarDirectory, "semantic-multimodal.sqlite"),
-                Path.Combine(sidecarDirectory, "transcripts.sqlite"),
-                // Stores with no prunable tables: the pass only returns their freed pages.
-                // semantic-native-* stay out until trimming their maintenance change log is
-                // shown safe for the semantic index.
-                Path.Combine(sidecarDirectory, "changes.sqlite"),
-                Path.Combine(sidecarDirectory, "content-hashes.sqlite"),
-                Path.Combine(sidecarDirectory, "query-preferences.sqlite"),
-                store.WorkGraphPath + ".mft.sqlite"
+                store.MediaDatabasePath,
+                ScoutStoragePaths.Preferences(sidecarDirectory),
+                // Legacy paths if still present alongside consolidated stores:
+                Path.Combine(sidecarDirectory, ScoutStoragePaths.LegacySemanticJobsFileName),
+                Path.Combine(sidecarDirectory, ScoutStoragePaths.LegacySemanticMultimodalFileName),
+                Path.Combine(sidecarDirectory, ScoutStoragePaths.LegacyTranscriptsFileName),
+                Path.Combine(sidecarDirectory, ScoutStoragePaths.LegacyChangesFileName),
+                Path.Combine(sidecarDirectory, ScoutStoragePaths.LegacyContentHashesFileName),
+                Path.Combine(sidecarDirectory, ScoutStoragePaths.LegacyQueryPreferencesFileName),
+                store.WorkGraphPath + ScoutStoragePaths.LegacyWorkGraphSuffix,
+                store.WorkGraphPath + ScoutStoragePaths.LegacyWorkGraphSuffix + ScoutStoragePaths.LegacyMftSuffix
             ];
-            var existingPaths = candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var existingPaths = candidates
+                .Where(p => !string.Equals(Path.GetFullPath(p), Path.GetFullPath(store.DatabasePath), StringComparison.OrdinalIgnoreCase) && File.Exists(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
             var sidecarResults = existingPaths.Length == 0
                 ? null
                 : DerivedRetention.CompactDatabases(
@@ -575,13 +586,22 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     BackgroundVacuumPages,
                     token: token,
                     truncateWal: false);
-            var databases = new List<StorageCompactionDatabase> { StorageCompactionDatabase.From(store.DatabasePath, catalogResult) };
+            var mergedCatalogResult = catalogResult with
+            {
+                PrunedRows = catalogResult.PrunedRows + workPrune.PrunedRows,
+                ReclaimedPages = Math.Max(catalogResult.ReclaimedPages, workPrune.ReclaimedPages),
+                ReclaimedBytes = catalogResult.ReclaimedBytes + workPrune.ReclaimedBytes,
+                FreeBytesAfter = workPrune.FreeBytesAfter,
+                VacuumYielded = catalogResult.VacuumYielded || workPrune.VacuumYielded,
+                DatabaseBytesAfter = workPrune.DatabaseBytesAfter > 0 ? workPrune.DatabaseBytesAfter : catalogResult.DatabaseBytesAfter
+            };
+            var databases = new List<StorageCompactionDatabase> { StorageCompactionDatabase.From(store.DatabasePath, mergedCatalogResult) };
             if (sidecarResults is not null)
             {
                 databases.AddRange(sidecarResults.Select(r => StorageCompactionDatabase.From(r.Key, r.Value)));
             }
             LastStorageCompaction = new StorageCompactionPass(DateTimeOffset.Now, databases);
-            return DidCompact(catalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));
+            return DidCompact(mergedCatalogResult) || (sidecarResults is not null && sidecarResults.Values.Any(DidCompact));
         }
         volatile StorageCompactionPass? lastStorageCompaction;
         public StorageCompactionPass? LastStorageCompaction { get => lastStorageCompaction; private set => lastStorageCompaction = value; }
@@ -603,7 +623,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
             {
                 var pending = new List<string>();
                 foreach (var root in roots)
-                { token.ThrowIfCancellationRequested(); if (MftDiscovery.NeedsContinuation(root, store.WorkGraphPath + ".mft.sqlite")) pending.Add(root); }
+                { token.ThrowIfCancellationRequested(); if (MftDiscovery.NeedsContinuation(root, store.MftCachePath)) pending.Add(root); }
                 return pending;
             }, token);
     }

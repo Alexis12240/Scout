@@ -28,12 +28,12 @@ public sealed class PdfMediaExecution
 /// <summary>Owns page order, bounded quanta, native/OCR channels, cache identities
 /// and fenced semantic publication. Called under the existing media turn/leases;
 /// adapters supply native IO and inference without acquiring another shared turn.</summary>
-public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore pages,SemanticJobStore jobs,Func<IndexedDocument,bool> current,TimeProvider? timeProvider=null)
+public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore pages,SemanticJobStore? jobs,Func<IndexedDocument,bool> current,TimeProvider? timeProvider=null)
 {
     public static string Contract(MediaOptions options)=>options.PdfSelectiveOcrEnabled?"pdf-pages-selective-ocr-v2:"+options.OcrLanguage:"";
 
     public async Task<PdfMediaResult> RunAsync(IndexedDocument doc,string textProfile,string profile,MediaOptions options,
-        SemanticJobLease lease,PdfMediaExecution host,CancellationToken token)
+        SemanticJobLease? lease,PdfMediaExecution host,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();ArgumentException.ThrowIfNullOrWhiteSpace(textProfile);ArgumentException.ThrowIfNullOrWhiteSpace(profile);
         if(host.EncodeBatchMax<1)throw new ArgumentOutOfRangeException(nameof(host.EncodeBatchMax));
@@ -42,7 +42,12 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
         if(!captured.IsValid)throw new InvalidDataException("Opciones PDF inválidas.");
         bool Current()=>current(doc);
         void Check(){token.ThrowIfCancellationRequested();if(!Current())throw new SemanticSourceChangedException("El PDF cambió durante el lote.");}
-        async Task Wait(){await host.Wait(token,()=>{jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();}
+        async Task Wait(){await host.Wait(token,()=>{if(jobs is not null&&lease is not null)jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();}
+        void SaveCheckpoint(int completed,Action save,bool commit=false)
+        {
+            if(jobs is not null&&lease is not null)jobs.Checkpoint(lease,completed,Current,save,commit);
+            else{if(!Current())throw new SemanticSourceChangedException("La revisión del documento cambió durante el trabajo.");save();if(!Current())throw new SemanticSourceChangedException("La revisión cambió al publicar; el buscador la excluirá por firma.");host.GraphCheckpoint?.Invoke();}
+        }
         Check();string processor=Contract(captured);
         await Task.Run(()=>LegacyDerivedReview.ReviewPdf(pages,sidecar,doc,profile,processor,Current,token),token);
         var progress=await Task.Run(()=>sidecar.PdfProgress(doc,profile,processor),token);
@@ -62,9 +67,9 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
         if(progress.Completed==total)
         {
             var pending=await Task.Run(()=>sidecar.PendingPdfOcr(doc,profile,processor),token);
-            if(pending is null){await Task.Run(()=>jobs.Checkpoint(lease,total,Current,()=>{},commit:true),token);return new(true,total,total);}
+            if(pending is null){await Task.Run(()=>SaveCheckpoint(total,()=>{},commit:true),token);return new(true,total,total);}
             var now=(timeProvider??TimeProvider.System).GetUtcNow();
-            if(pending.RetryAt>now){jobs.Retry(lease,"OCR PDF pendiente: "+pending.Reason,pending.RetryAt-now);return new(false,total,total);}
+            if(pending.RetryAt>now){if(jobs is not null&&lease is not null)jobs.Retry(lease,"OCR PDF pendiente: "+pending.Reason,pending.RetryAt-now);return new(false,total,total);}
             revisit=true;repairPage=pending.Page;quantum=1;target=repairPage;
         }
         var proof=await Task.Run(()=>sidecar.PrepareSourceProof(doc,token),token);Check();
@@ -105,7 +110,7 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                             : FilterOcr(page.Page,pageText.Text,extraction,processor) with{Coverage=extraction.Coverage,Reason=extraction.Reason};
                     }
                     else ocr=(ocr??new("",[],processor)) with{Coverage=ExtractionCoverage.Partial,Reason=failure};
-                    await Task.Run(()=>jobs.Checkpoint(lease,progress.Completed,Current,()=>pages.SaveOcr(doc,page.Page,ocr,Current)),token);
+                    await Task.Run(()=>SaveCheckpoint(progress.Completed,()=>pages.SaveOcr(doc,page.Page,ocr,Current)),token);
                 }
                 if(ocr.Coverage is not (ExtractionCoverage.Complete or ExtractionCoverage.Empty))
                     pendingReason=ocr.Coverage+": "+ocr.Reason;
@@ -179,7 +184,7 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                                 try{normalized[i]=SemanticMath.Normalize(batchResult.Vectors[i],SemanticModelContract.Dimension);}
                                 catch(ArgumentException error){throw new InvalidDataException("Vector PDF inválido.",error);}
                             }
-                            await Task.Run(()=>jobs.Checkpoint(lease,progress.Completed,Current,()=>
+                            await Task.Run(()=>SaveCheckpoint(progress.Completed,()=>
                             {
                                 for(int i=0;i<batchSlice.Count;i++)sidecar.Cache(batchSlice[i].Key,profile,normalized[i]);
                             }),token);
@@ -203,7 +208,7 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
             Check();int frontier=revisit?progress.Completed:page.Page;
             var state=new MediaDocumentState(doc.Path,doc.Title,doc.Root,doc.Stamp,doc.Bytes,profile,
                 frontier==total?"complete":"partial",$"{page.Page:N0}/{total:N0} páginas visuales y de texto semántico · continuación automática por página",doc.RevisionEpoch);
-            await Task.Run(()=>jobs.Checkpoint(lease,page.Page,Current,
+            await Task.Run(()=>SaveCheckpoint(page.Page,
                 ()=>sidecar.PublishPdfPage(state,page.Page,total,units,Current,processor,proof,revisit,pendingReason,(timeProvider??TimeProvider.System).GetUtcNow().AddMinutes(30)),commit:false),token);
             visited++;progress=new(frontier,total);host.Progress?.Invoke(new(page.Page,total,"published"));
 
@@ -214,19 +219,19 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                 if(result.Profile!=expected||!double.IsFinite(result.Milliseconds)||result.Milliseconds<0)throw new InvalidDataException("Perfil o métricas PDF incompatibles.");
                 float[] vector;try{vector=SemanticMath.Normalize(result.Vector,SemanticModelContract.Dimension);}
                 catch(ArgumentException error){throw new InvalidDataException("Vector PDF inválido.",error);}
-                await Task.Run(()=>jobs.Checkpoint(lease,progress.Completed,Current,()=>sidecar.Cache(cacheKey,profile,vector)),token);
+                await Task.Run(()=>SaveCheckpoint(progress.Completed,()=>sidecar.Cache(cacheKey,profile,vector)),token);
                 host.Progress?.Invoke(new(page.Page,total,stage,Encoded:1,Milliseconds:result.Milliseconds));return vector;
             }
         }
         Check();if(visited==0)throw new InvalidDataException("El lector visual PDF no confirmó ninguna página.");
         await Task.Run(()=>LegacyDerivedReview.ReviewPdf(pages,sidecar,doc,profile,processor,Current,token),token);
         bool complete=await Task.Run(()=>sidecar.IsCurrent(doc,profile,processor),token);
-        if(complete)await Task.Run(()=>jobs.Checkpoint(lease,progress.Completed,Current,()=>{},commit:true),token);
-        else if(progress.Completed<total)jobs.Yield(lease);
+        if(complete)await Task.Run(()=>SaveCheckpoint(progress.Completed,()=>{},commit:true),token);
+        else if(progress.Completed<total){if(jobs is not null&&lease is not null)jobs.Yield(lease);}
         else
         {
             var pending=sidecar.PendingPdfOcr(doc,profile,processor);var delay=(pending?.RetryAt??(timeProvider??TimeProvider.System).GetUtcNow())-(timeProvider??TimeProvider.System).GetUtcNow();
-            jobs.Retry(lease,"OCR PDF pendiente: "+pending?.Reason,delay>TimeSpan.Zero?delay:TimeSpan.Zero);
+            if(jobs is not null&&lease is not null)jobs.Retry(lease,"OCR PDF pendiente: "+pending?.Reason,delay>TimeSpan.Zero?delay:TimeSpan.Zero);
         }
         return new(complete,progress.Completed,total);
     }

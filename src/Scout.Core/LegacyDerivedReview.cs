@@ -29,7 +29,11 @@ public static class LegacyDerivedReview
         {
             if(transcriptWindows is null)
             {
-                string transcripts=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!,"transcripts.sqlite");
+                string mediaDir=Path.GetDirectoryName(Path.GetFullPath(sidecar.DatabasePath))!;
+                string legacySpeech=Path.Combine(mediaDir,ScoutStoragePaths.LegacyTranscriptsFileName);
+                string transcripts=ScoutStoragePaths.IsConsolidatedMediaPath(sidecar.DatabasePath)&&!File.Exists(legacySpeech)
+                    ? Path.GetFullPath(sidecar.DatabasePath)
+                    : legacySpeech;
                 if(!File.Exists(transcripts))
                 {
                     return 0;

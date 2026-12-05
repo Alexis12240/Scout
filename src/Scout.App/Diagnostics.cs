@@ -174,7 +174,7 @@ public partial class MainWindow
                     extractionPending=pendingLines.ToString();
                 }
                 string combinedCurrent=(files+extractionPending);
-                string jobs=semanticJobs?.PendingIssues(System.Linq.Enumerable.Concat(store.Documents(),store.MediaDocuments()))??"";
+                string jobs=indexReady?store.WorkGraph.PendingIssues(System.Linq.Enumerable.Concat(store.Documents(),store.MediaDocuments())):"";
                 return UiText.Get(UiStrings.CurrentLastCheckHeading)+(combinedCurrent.Length>0?combinedCurrent:UiText.Get(UiStrings.NoErrorsRecordedCheck))+UiText.Get(UiStrings.DeferredMediaTextHeading)+(jobs.Length>0?jobs:UiText.Get(UiStrings.NoDeferredErrorsRecorded))+UiText.Get(UiStrings.ExcludedFromChecking)+store.ScanExcluded+UiText.Get(UiStrings.EntriesFilesFoldersContents);
             });
             view.Text=report;

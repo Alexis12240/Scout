@@ -231,6 +231,28 @@ public partial class MainWindow
                 if(File.Exists(candidate))File.Delete(candidate);
             }
         }
+        ClearConsolidatedMediaSemanticTables(ScoutStoragePaths.Media(dataDirectory));
+    }
+
+    static void ClearConsolidatedMediaSemanticTables(string mediaDbPath)
+    {
+        if(!File.Exists(mediaDbPath))return;
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=mediaDbPath,DefaultTimeout=10}.ToString());
+        db.Open();
+        using(var pragma=db.CreateCommand()){pragma.CommandText="PRAGMA busy_timeout=5000;";pragma.ExecuteNonQuery();}
+        var tables=ReadTableNames(db);
+        string[] mediaSemanticTables=["media_units","media_documents","media_cache","pdf_progress","media_timeline","pdf_ocr_pending","media_prune_cursor"];
+        if(!mediaSemanticTables.Any(tables.Contains))return;
+        using var tx=db.BeginTransaction();
+        foreach(string table in mediaSemanticTables)
+        {
+            if(!tables.Contains(table))continue;
+            using var cmd=db.CreateCommand();
+            cmd.Transaction=tx;
+            cmd.CommandText=$"DELETE FROM {table}";
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     static void ResetSemanticWorkGraph(string workGraphPath)

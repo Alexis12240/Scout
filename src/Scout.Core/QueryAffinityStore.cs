@@ -35,8 +35,11 @@ public sealed partial class QueryAffinityStore
         this.capacity=capacity;this.clock=clock??TimeProvider.System;
         path=Path.GetFullPath(path);Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         connection=new SqliteConnectionStringBuilder{DataSource=path,Pooling=false,DefaultTimeout=2}.ToString();
-        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();c.CommandText="""
-            PRAGMA journal_mode=WAL;
+        using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();
+        c.CommandText="PRAGMA journal_mode;";
+        if(!string.Equals(c.ExecuteScalar() as string,"wal",StringComparison.OrdinalIgnoreCase))
+        {c.CommandText="PRAGMA journal_mode=WAL;";c.ExecuteNonQuery();}
+        c.CommandText="""
             CREATE TABLE IF NOT EXISTS query_affinity(
               scope TEXT NOT NULL,query TEXT NOT NULL,path TEXT COLLATE NOCASE NOT NULL,root TEXT NOT NULL,
               file_id TEXT NOT NULL,revision_id TEXT NOT NULL,stamp INTEGER NOT NULL,bytes INTEGER NOT NULL,epoch INTEGER NOT NULL,

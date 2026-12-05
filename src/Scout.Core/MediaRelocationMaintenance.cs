@@ -34,8 +34,9 @@ public sealed class MediaRelocationMaintenance(IndexStore index,string mediaData
                 var page=index.MediaRelocationPage(after,1,token);
                 if(page.Count==0){after="";retryAt=observed==generation?clock.GetUtcNow().AddSeconds(60):default;Interlocked.Increment(ref sweeps);return false;}
                 var doc=page[0];var moves=index.MediaMovesForCandidates(page,token);
-                string transcripts=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mediaDatabase))!,"transcripts.sqlite");
-                var databases=new[]{index.PdfTextPath,mediaDatabase,transcripts};
+                string mediaDir=Path.GetDirectoryName(Path.GetFullPath(mediaDatabase))!;
+                string transcripts=ScoutStoragePaths.IsConsolidatedMediaPath(mediaDatabase)?Path.GetFullPath(mediaDatabase):Path.Combine(mediaDir,ScoutStoragePaths.LegacyTranscriptsFileName);
+                var databases=new[]{index.PdfTextPath,mediaDatabase,transcripts}.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 var checkpoints=moves.SelectMany(move=>databases.Where(db=>HasProof(db,move.OldPath,doc,token)))
                     .Select(ContentIdentity.CheckpointDatabase).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 foreach(string checkpoint in checkpoints)

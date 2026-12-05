@@ -36,8 +36,13 @@ public sealed partial class PdfPageTextStore
         using var db = Open();
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         using var c = db.CreateCommand();
+        c.CommandText = "PRAGMA journal_mode;";
+        if (!string.Equals(c.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+        {
+            c.CommandText = "PRAGMA journal_mode=WAL;";
+            c.ExecuteNonQuery();
+        }
         c.CommandText = """
-        PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS pdf_sources(path TEXT COLLATE NOCASE PRIMARY KEY,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,total INTEGER,completed INTEGER,error TEXT,retry_ms INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS pdf_text_continuation(id INTEGER PRIMARY KEY CHECK(id=1),path TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS pdf_pages(id INTEGER PRIMARY KEY,path TEXT COLLATE NOCASE,page INTEGER,body TEXT,UNIQUE(path,page));

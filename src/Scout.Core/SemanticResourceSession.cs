@@ -18,16 +18,26 @@ public sealed class SemanticResourceSession : IAsyncDisposable
     SemanticSessionMode currentMode = SemanticSessionMode.Active;
     public SemanticResourceBudget Budget {get;}
     public SemanticResourceSession(SemanticJobStore jobs)
+        : this(save => jobs.StartSession(save: save), jobs.SaveSession)
+    {
+    }
+
+    public SemanticResourceSession(DurableWorkGraph graph)
+        : this(save => graph.StartSession(save: save), graph.SaveSession)
+    {
+    }
+
+    SemanticResourceSession(Func<Action<SemanticSessionSnapshot>, SemanticSessionClock> startSession, Action<SemanticSessionSnapshot> saveSession)
     {
         Budget=SemanticResourceBudget.FromEnvironment();
         // Only immutable snapshots cross this mailbox. SQLite must never hold the
         // clock gate used by WPF pause, power notifications and diagnostics.
-        clock=jobs.StartSession(save:snapshot=>snapshots.Writer.TryWrite(snapshot));
+        clock=startSession(snapshot=>snapshots.Writer.TryWrite(snapshot));
         writer=Task.Run(async()=>
         {
             await foreach(var snapshot in snapshots.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                try{jobs.SaveSession(snapshot);Volatile.Write(ref persistenceFailure,null);Volatile.Write(ref error,null);}
+                try{saveSession(snapshot);Volatile.Write(ref persistenceFailure,null);Volatile.Write(ref error,null);}
                 catch(Exception ex){Volatile.Write(ref persistenceFailure,ex);Volatile.Write(ref error,ex.Message);}
             }
         });

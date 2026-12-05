@@ -147,8 +147,10 @@ public partial class MainWindow
             {
                 store.WorkGraphPath,
                 store.DatabasePath,
-                Path.Combine(dataDir, "semantic-jobs.sqlite"),
-                Path.Combine(dataDir, "semantic-multimodal.sqlite")
+                store.PdfTextPath,
+                ScoutStoragePaths.Preferences(dataDir),
+                Path.Combine(dataDir, ScoutStoragePaths.LegacySemanticJobsFileName),
+                Path.Combine(dataDir, ScoutStoragePaths.LegacySemanticMultimodalFileName)
             }
             .Where(File.Exists)
             .Select(Path.GetFullPath)

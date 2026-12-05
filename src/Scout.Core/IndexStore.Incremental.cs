@@ -8,7 +8,7 @@ public sealed partial class IndexStore
 {
     DurableWorkGraph? workGraph;
 
-    internal DurableWorkGraph WorkGraph
+    public DurableWorkGraph WorkGraph
         => LazyInitializer.EnsureInitialized(ref workGraph, () => new DurableWorkGraph(WorkGraphPath))!;
 
     public async Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(
