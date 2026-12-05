@@ -37,5 +37,18 @@ static class SearchTimingChecks
             "search without a pending keystroke resets marks and excludes debounce from its scope");
         timing.Completed(t0 + Ms(5030));
         check(Near(timing.CompleteMs, 30) && Near(timing.FirstMs, 30), "search without earlier publications takes completion as its first result");
+
+        // Isolated BeginRun separates work times from debounce and prevents overlapping searches from clobbering cancelled telemetry.
+        timing.NoteInput(t0 + Ms(10000));
+        var firstRun = timing.BeginRun(t0 + Ms(10100));
+        firstRun.LauncherPublished(t0 + Ms(10105));
+        firstRun.LocalPublished(t0 + Ms(10118));
+        var secondRun = timing.BeginRun(t0 + Ms(10130));
+        secondRun.LauncherPublished(t0 + Ms(10132));
+        secondRun.Completed(t0 + Ms(10160));
+        check(Near(firstRun.DebounceMs, 100) && Near(firstRun.WorkLauncherMs, 5) && Near(firstRun.WorkLocalFirstMs, 18) && firstRun.WorkCompleteMs is null,
+            "isolated run retains its own debounce and pure execution marks when superseded");
+        check(Near(secondRun.WorkLauncherMs, 2) && Near(secondRun.WorkCompleteMs, 30) && Near(timing.CompleteMs, 30) && Near(timing.LauncherMs, 2),
+            "superseded timing reports the latest run without corrupting the cancelled run's telemetry");
     }
 }

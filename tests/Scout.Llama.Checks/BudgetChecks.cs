@@ -24,7 +24,7 @@ internal static partial class Program
         var info=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         info.ArgumentList.Add("--budget-child");info.ArgumentList.Add(handshake);
         const long limit=128L*1024*1024;
-        await using(var child=new LlamaEmbeddingBackend.OwnedLlamaProcess(info,line=>{if(line.StartsWith("BUDGET "))result.TrySetResult(line[7..]);},limit,20))
+        await using(var child=new OwnedLlamaProcess(info,line=>{if(line.StartsWith("BUDGET "))result.TrySetResult(line[7..]);},limit,20))
         {
             Check(child.EnforcedCpuRate==2000,"Windows confirms hard CPU job rate of 20 percent");
             File.WriteAllText(handshake,"admitted");
@@ -36,7 +36,7 @@ internal static partial class Program
         var secondSignal=Path.Combine(output,"go-"+Guid.NewGuid().ToString("N"));
         var secondInfo=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         secondInfo.ArgumentList.Add("--budget-child");secondInfo.ArgumentList.Add(secondSignal);
-        await using(var second=new LlamaEmbeddingBackend.OwnedLlamaProcess(secondInfo,memoryBytes:limit,cpuPercent:50))
+        await using(var second=new OwnedLlamaProcess(secondInfo,memoryBytes:limit,cpuPercent:50))
             Check(second.EnforcedCpuRate==5000,"Windows confirms hard CPU job rate of 50 percent for higher performance modes");
         var budget=new SemanticProcessBudget(100,200);
         Check(budget.Violation(101,null,null)?.Contains("RAM")==true,"host private-memory excess prevents admission");
@@ -63,7 +63,7 @@ internal static partial class Program
         try
         {
             Environment.SetEnvironmentVariable("SCOUT_NATIVE_JOB_BYTES","invalid");bool rejected=false;
-            try{LlamaEmbeddingBackend.NativeMemoryBudget();}catch(InvalidDataException){rejected=true;}
+            try{LlamaRuntimeContracts.NativeMemoryBudget();}catch(InvalidDataException){rejected=true;}
             Check(rejected,"invalid native budget fails explicitly");
         }
         finally{Environment.SetEnvironmentVariable("SCOUT_NATIVE_JOB_BYTES",prior);}

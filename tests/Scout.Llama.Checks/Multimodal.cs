@@ -8,9 +8,8 @@ internal static partial class Program
   var runtime=await LlamaPinnedRuntime.CreateAsync(server,model,token);
   float[] baseline;
   var options=runtime.CreateOptions(device) with{StartupTimeout=TimeSpan.FromMinutes(3),RequestTimeout=TimeSpan.FromMinutes(3)};
-  await using(var text=new LlamaEmbeddingBackend(options))baseline=(await text.EmbedAsync(new[]{"payment declined error"},EmbeddingInputKind.SearchQuery,token)).Vectors[0];
-  object logGate=new();string log=Path.Combine(folder,"..","native-server-"+device+"-"+projectorDevice+".log");File.WriteAllText(log,"");
-  await using var media=new LlamaEmbeddingBackend(options with{Projector=new(projector,LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=projectorDevice},info=>new LlamaEmbeddingBackend.OwnedLlamaProcess(info,line=>{lock(logGate){File.AppendAllText(log,line+Environment.NewLine);}},memoryBytes:LlamaEmbeddingBackend.NativeMemoryBudget(device!="none"),cpuPercent:50),()=>new System.Net.Http.HttpClientHandler{UseProxy=false,AllowAutoRedirect=false});
+  await using(var text=new NativeWorkerBackend(options))baseline=(await text.EmbedAsync(new[]{"payment declined error"},EmbeddingInputKind.SearchQuery,token)).Vectors[0];
+  await using var media=new NativeWorkerBackend(options with{Projector=new(projector,LlamaBackendOptions.PinnedProjectorSha256),ProjectorDevice=projectorDevice});
   float Dot(float[] a,float[] b)=>(float)a.Zip(b,(x,y)=>(double)x*y).Sum();
   var same=(await media.EmbedAsync(new[]{"payment declined error"},EmbeddingInputKind.SearchQuery,token)).Vectors[0];
   Check(Dot(baseline,same)>.9999,"El proyector conserva el vector de consulta textual (>0.9999)");
@@ -33,7 +32,7 @@ internal static partial class Program
   }
   await File.WriteAllTextAsync(Path.Combine(folder,"..","native-vectors-"+device+"-"+projectorDevice+".json"),JsonSerializer.Serialize(new{image=image.Vectors[0],screen=screen.Vectors[0],audio=audio.Vectors[0],query=same}),token);
   await File.WriteAllTextAsync(Path.Combine(folder,"..","native-warm-"+device+"-"+projectorDevice+".json"),JsonSerializer.Serialize(new{device,projectorDevice,image_ms=warmImage,audio_ms=warmAudio}),token);
-  var report=new{status="PASS",device,projector_device=projectorDevice,commit_budget_bytes=media.CommitBudgetBytes,checks,query_projector_cosine=Dot(baseline,same),query_reference_cosine=queryAgreement,audio_reference_cosine=audioAgreement,image_pair_cosine=Dot(image.Vectors[0],screen.Vectors[0]),image_ms=image.Metrics.Request.TotalMilliseconds,audio_ms=audio.Metrics.Request.TotalMilliseconds,text_profile=media.Profile.Id,media_profile=media.MediaProfileId};
+  var report=new{status="PASS",device,projector_device=projectorDevice,commit_budget_bytes=media.CommitBudgetBytes,checks,query_projector_cosine=Dot(baseline,same),query_reference_cosine=queryAgreement,audio_reference_cosine=audioAgreement,image_pair_cosine=Dot(image.Vectors[0],screen.Vectors[0]),image_ms=image.Metrics.Request.TotalMilliseconds,audio_ms=audio.Metrics.Request.TotalMilliseconds,text_profile=media.Profile.Id,media_profile=LlamaRuntimeContracts.MediaProfileId(media.Profile.Id,LlamaBackendOptions.PinnedProjectorSha256)};
   await File.WriteAllTextAsync(Path.Combine(folder,"..","native-media-smoke-"+device+"-"+projectorDevice+".json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}),token);
   Console.WriteLine(JsonSerializer.Serialize(report));
  }

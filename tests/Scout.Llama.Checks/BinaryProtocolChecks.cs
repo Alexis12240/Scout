@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Scout;
 
@@ -11,27 +13,64 @@ internal static partial class Program
         // MaxSequences bounds validation.
         Check(options.MaxSequences == 16, "LlamaBackendOptions defaults MaxSequences to 16");
         await Expect<ArgumentOutOfRangeException>(
-            () => Task.FromResult(new Fixture(options with { MaxSequences = 0 }).Backend()),
+            () => Task.FromResult(new NativeWorkerBackend(options with { MaxSequences = 0 })),
             "Rechaza MaxSequences menor que 1");
         await Expect<ArgumentOutOfRangeException>(
-            () => Task.FromResult(new Fixture(options with { MaxSequences = 65 }).Backend()),
+            () => Task.FromResult(new NativeWorkerBackend(options with { MaxSequences = 65 })),
             "Rechaza MaxSequences mayor que 64");
 
-        // Profile isolation (|ipc-b11671-v2) and unchanged MediaProfile contract.
+        // Profile isolation (|ipc-b11671-v2), MediaProfile contract, and exact bit-for-bit Profile.Id equality.
         await using (var workerBackend = new NativeWorkerBackend(options))
         await using (var cpuWorker = new NativeWorkerBackend(options with { Device = "none", MaxSequences = 8 }))
         {
             Check(workerBackend.Profile.Id.EndsWith("|ipc-b11671-v2|chunk=1600-256|title=document-name", StringComparison.Ordinal),
                 "NativeWorkerBackend expone el perfil aislado |ipc-b11671-v2 con el troceo y título que realmente vectoriza");
-            await using var legacyBackend = new LlamaEmbeddingBackend(options);
-            string legacyBase = legacyBackend.Profile.Id;
-            Check(workerBackend.Profile.Id[..workerBackend.Profile.Id.IndexOf("|ipc-b11671-", StringComparison.Ordinal)] == legacyBase,
-                "la parte previa a |ipc-b11671- sigue siendo el perfil del runtime anterior, cuyo índice se sigue consultando");
+            string baseId = LlamaRuntimeContracts.BuildBaseProfile(options).Id;
+            Check(workerBackend.Profile.Id[..workerBackend.Profile.Id.IndexOf("|ipc-b11671-", StringComparison.Ordinal)] == baseId,
+                "la parte previa a |ipc-b11671- sigue siendo el perfil base, cuyo índice se sigue consultando");
             Check(workerBackend.Profile.Id == cpuWorker.Profile.Id,
                 "MaxSequences y dispositivo no fragmentan la identidad del perfil nativo");
             await Expect<ArgumentException>(
                 () => workerBackend.EmbedAsync(Enumerable.Repeat("texto", 65).ToArray(), EmbeddingInputKind.Document, CancellationToken.None),
                 "NativeWorkerBackend rechaza lotes mayores a 64 textos");
+        }
+
+        // Explicit bit-for-bit Profile.Id and semantic-native-<sha256>.sqlite hash invariant against legacy contract.
+        {
+            static string Sha256Hex(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+            string directory = Path.GetDirectoryName(options.Server.Path)!;
+            var pinnedZeroDeps = new LlamaBackendOptions(
+                new(Path.Combine(directory, "llama-server.exe"), LlamaBackendOptions.PinnedVulkanServerSha256),
+                new(Path.Combine(directory, "embeddinggemma-2-Q8_0.gguf"), LlamaBackendOptions.PinnedModelSha256),
+                "none");
+            await using var zeroDepsWorker = new NativeWorkerBackend(pinnedZeroDeps);
+            Check(Sha256Hex(LlamaRuntimeContracts.BuildBaseProfile(pinnedZeroDeps).Id) == "1e0cd4b21007914aa8c296bbaa8b60970303df01ed99eb09560e147c808e918a",
+                "Base Profile.Id hash matches bit-for-bit legacy baseline (0 deps)");
+            Check(Sha256Hex(zeroDepsWorker.Profile.Id) == "815437dfd4aca82ba50e134de12288eaea137f9142c589a9c1970be8f9f583e5",
+                "NativeWorkerBackend Profile.Id hash matches bit-for-bit legacy baseline (0 deps)");
+            Check(Sha256Hex(LlamaRuntimeContracts.MediaProfileId(zeroDepsWorker.Profile.Id, LlamaBackendOptions.PinnedProjectorSha256)) == "a8cbcdf10053f3cca6d2ca0fa72abc799077688e9a33951f4471f232b1bb2bd9",
+                "MediaProfileId hash matches bit-for-bit legacy baseline (0 deps)");
+
+            string depDigest = Sha256Hex("ggml-vulkan.dll:" + new string('a', 64));
+            var pinnedWithDep = pinnedZeroDeps with { RuntimeDependencies = [new(Path.Combine(directory, "ggml-vulkan.dll"), depDigest)] };
+            await using var depWorker = new NativeWorkerBackend(pinnedWithDep);
+            const string expectedBaseDep =
+                "llama.cpp-experimental|gguf:2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135" +
+                "|runtime:061d03ebcb5955ba55cfe5a18d19989d275484b62a798f0c7d2e912e0abcaf5e|Q8_0" +
+                "|text|document=title-text-v1|query=search-result-v1|code-query=code-retrieval-v1|first256-l2" +
+                "|native=768|pooling=mean|ctx=4096|batch=4096|http-batch=1|token-preflight=special-true-reserve8|chunk=3000-350|v2";
+            const string expectedIpcDep = expectedBaseDep + "|ipc-b11671-v2|chunk=1600-256|title=document-name";
+            const string expectedMediaDep = expectedBaseDep +
+                "|media-v1|mmproj:c4a8a52691ecef40618438928bdf9e68379b854e24166f292592353db0aab64f|image-tokens=70-280|marker-only|first256-l2";
+            Check(LlamaRuntimeContracts.BuildBaseProfile(pinnedWithDep).Id == expectedBaseDep
+                  && Sha256Hex(LlamaRuntimeContracts.BuildBaseProfile(pinnedWithDep).Id) == "64b48eed40861d760e3cf3da5f137a0461a06bb173725c41fbfbdac56ee828c7",
+                "Base Profile.Id string and SHA256 match bit-for-bit legacy baseline (with dependency)");
+            Check(depWorker.Profile.Id == expectedIpcDep
+                  && Sha256Hex(depWorker.Profile.Id) == "c277e619bfe6ff7e76920e2b4c25fa744f79939108079a74413058326c9ddb07",
+                "NativeWorkerBackend Profile.Id string and SHA256 match bit-for-bit legacy baseline (with dependency)");
+            Check(LlamaRuntimeContracts.MediaProfileId(depWorker.Profile.Id, LlamaBackendOptions.PinnedProjectorSha256) == expectedMediaDep
+                  && Sha256Hex(LlamaRuntimeContracts.MediaProfileId(depWorker.Profile.Id, LlamaBackendOptions.PinnedProjectorSha256)) == "25f525df2f0ee323448f8d872acc57d7f9dd07693e0625ac2cac0a42c8b280d9",
+                "MediaProfileId string and SHA256 match bit-for-bit legacy baseline (with dependency)");
         }
 
         // A native worker that never answers must surface as an exceeded deadline, never as

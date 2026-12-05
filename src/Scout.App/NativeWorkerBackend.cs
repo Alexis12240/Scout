@@ -43,7 +43,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     // runtime's store keeps its identity and stays searchable. The suffix states the
     // representation v2 actually embeds: 1600/256 boundary-aware chunks (CodeEvidence
     // for code) behind the document's real title.
-    internal const string IpcProfileSuffix = "|ipc-b11671-v2|chunk=1600-256|title=document-name";
+    internal const string IpcProfileSuffix = LlamaRuntimeContracts.IpcProfileSuffix;
     readonly LlamaBackendOptions options;
     // Starts the worker process; a seam for checks that need a worker which never answers.
     readonly Func<ProcessStartInfo, Process?> start;
@@ -57,16 +57,14 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     internal int? CurrentJobCpuPercent => job?.CurrentCpuPercent;
     public EmbeddingProfile Profile { get; }
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
-    public long CommitBudgetBytes => LlamaEmbeddingBackend.NativeMemoryBudget(HasProjector && options.Device != "none", LlamaEmbeddingBackend.HasCudaBackend(options));
+    public long CommitBudgetBytes => LlamaRuntimeContracts.NativeMemoryBudget(HasProjector && options.Device != "none", LlamaRuntimeContracts.HasCudaBackend(options));
     public bool HasProjector => options.Projector is not null;
     internal NativeWorkerBackend(LlamaBackendOptions options, Func<ProcessStartInfo, Process?>? start = null, Func<int>? cpuPercentProvider = null)
     {
-        this.options = options;
+        Profile = LlamaRuntimeContracts.BuildNativeProfile(options);
+        this.options = options with { RuntimeDependencies = options.RuntimeDependencies.ToArray() };
         this.start = start ?? Process.Start;
         this.cpuPercentProvider = cpuPercentProvider;
-        // A new, versioned runtime contract preserves legacy databases without mixing spaces.
-        var legacy = new LlamaEmbeddingBackend(options); Profile = legacy.Profile with { Id = legacy.Profile.Id + IpcProfileSuffix, InputPolicy = legacy.Profile.InputPolicy + IpcProfileSuffix };
-        legacy.DisposeAsync().GetAwaiter().GetResult();
     }
     // Each deadline below is the worker's own bound, not the caller's cancellation. When it
     // expires the failure is reported as TimeoutException naming the step: surfaced as an
@@ -75,7 +73,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     internal static async Task<LlamaDevice[]> EnumerateDevices(LlamaBackendOptions options, CancellationToken token,
         Func<ProcessStartInfo, Process?>? start = null, TimeSpan? timeoutAfter = null)
     {
-        bool isCuda = LlamaEmbeddingBackend.HasCudaBackend(options);
+        bool isCuda = LlamaRuntimeContracts.HasCudaBackend(options);
         var limit = timeoutAfter ?? (isCuda ? CudaDeviceInventoryTimeout : DefaultDeviceInventoryTimeout);
         long memoryBudget = isCuda ? CudaDeviceInventoryMemoryBudgetBytes : DeviceInventoryMemoryBudgetBytes;
         int cpuPercent = isCuda ? CudaDeviceInventoryCpuPercent : DeviceInventoryCpuPercent;
@@ -140,8 +138,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     public Task<EmbeddingBatch> EmbedMediaAsync(byte[] bytes, NativeMediaKind kind, CancellationToken token)
     {
         if (!HasProjector || bytes is null || bytes.Length is < 12 or > 16 * 1024 * 1024 || kind is not (NativeMediaKind.Image or NativeMediaKind.Audio)) throw new ArgumentException("Derivado multimedia inválido.");
-        int suffix = Profile.Id.IndexOf("|ipc-b11671-", StringComparison.Ordinal);
-        string profile = (suffix < 0 ? Profile.Id : Profile.Id[..suffix]) + "|media-v1|mmproj:" + options.Projector!.Sha256.ToLowerInvariant() + "|image-tokens=70-280|marker-only|first256-l2";
+        string profile = LlamaRuntimeContracts.MediaProfileId(Profile.Id, options.Projector!.Sha256);
         return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteMediaRequestAsync(stream, bytes, ct), profile, 1, token);
     }
     int ResolveTargetCpuPercent()
@@ -421,7 +418,7 @@ internal static class NativeWorkerProtocol
         var options = init.Options;
         // Independently authenticate the libraries and weights immediately before loading.
         foreach (var artifact in (init.Operation == "devices" ? Array.Empty<LlamaArtifact>() : new[] { options.Model }).Concat(options.RuntimeDependencies).Concat(options.Projector is null ? Array.Empty<LlamaArtifact>() : [options.Projector]))
-            await LlamaEmbeddingBackend.VerifyArtifact(artifact, CancellationToken.None);
+            await LlamaRuntimeContracts.VerifyArtifact(artifact, CancellationToken.None);
         if (init.Operation == "devices")
         {
             await Write(output, new NativeWorkerResponse(1, Devices: NativeLlamaApi.Devices(Path.GetDirectoryName(options.Server.Path)!)), CancellationToken.None); return 0;

@@ -97,7 +97,7 @@ internal sealed class LlamaPinnedRuntime
             return new LlamaPinnedRuntime(directCuda,EnumerateProcess){UseWorkerInventory=true,SupportsMultimodalProjector=spec.SupportsMultimodal,HasVerifiedCudaRuntime=true};
         }
         string archivePath=Path.GetFullPath(Path.Combine(directory,"..",ArchiveName));
-        await LlamaEmbeddingBackend.VerifyArtifact(new LlamaArtifact(archivePath,ArchiveSha256),token).ConfigureAwait(false);
+        await LlamaRuntimeContracts.VerifyArtifact(new LlamaArtifact(archivePath,ArchiveSha256),token).ConfigureAwait(false);
         var dependencies=new List<LlamaArtifact>();
         using(var archive=ZipFile.OpenRead(archivePath))foreach(var entry in archive.Entries.Where(e=>e.Name.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)))
         {
@@ -164,7 +164,7 @@ internal sealed class LlamaPinnedRuntime
             string fullPath=Path.Combine(cudaDirectory,name);
             RejectReparsePoint(fullPath);
             var artifact=new LlamaArtifact(fullPath,sha);
-            await LlamaEmbeddingBackend.VerifyArtifact(artifact,token).ConfigureAwait(false);
+            await LlamaRuntimeContracts.VerifyArtifact(artifact,token).ConfigureAwait(false);
             dependencies.Add(artifact);
         }
         if(!hasCudaBackend)throw new InvalidDataException("El manifiesto CUDA no declara ggml-cuda.dll.");
@@ -172,7 +172,7 @@ internal sealed class LlamaPinnedRuntime
         string serverPath=Path.Combine(cudaDirectory,manifest.ServerFile!);
         RejectReparsePoint(serverPath);
         var serverArtifact=new LlamaArtifact(serverPath,manifest.ServerSha256!);
-        await LlamaEmbeddingBackend.VerifyArtifact(serverArtifact,token).ConfigureAwait(false);
+        await LlamaRuntimeContracts.VerifyArtifact(serverArtifact,token).ConfigureAwait(false);
 
         foreach(string file in Directory.EnumerateFiles(cudaDirectory))
         {
@@ -219,7 +219,7 @@ internal sealed class LlamaPinnedRuntime
     }
 
     internal LlamaBackendOptions CreateOptions(string deviceId,int threads=4)=>template with{Device=deviceId,Threads=Math.Clamp(threads,1,128)};
-    internal LlamaEmbeddingBackend CreateBackend(string deviceId,int threads=4)=>new(CreateOptions(deviceId,threads));
+    internal NativeWorkerBackend CreateBackend(string deviceId,int threads=4)=>new(CreateOptions(deviceId,threads));
     // Discovery does not activate a runtime, enumerate hardware or execute a model.
     internal static bool TryFindKnownEvaluation(string appBase,out string runtimePath,out string modelPath,int maxAncestors=3)
     {
@@ -240,7 +240,7 @@ internal sealed class LlamaPinnedRuntime
         {
             if(cachedDevices is not null)return cachedDevices;
             if(UseWorkerInventory){cachedDevices=await NativeWorkerBackend.EnumerateDevices(template,token).ConfigureAwait(false);return cachedDevices;}
-            foreach(var artifact in new[]{template.Server}.Concat(template.RuntimeDependencies))await LlamaEmbeddingBackend.VerifyArtifact(artifact,token).ConfigureAwait(false);
+            foreach(var artifact in new[]{template.Server}.Concat(template.RuntimeDependencies))await LlamaRuntimeContracts.VerifyArtifact(artifact,token).ConfigureAwait(false);
             // Owned Scout worker: a short device probe that needs the runtime
             // folder for its DLLs; it exits before this method returns.
             var info=new ProcessStartInfo(template.Server.Path){WorkingDirectory=Path.GetDirectoryName(template.Server.Path)!,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
@@ -269,7 +269,7 @@ internal sealed class LlamaPinnedRuntime
     static async Task<string> EnumerateProcess(ProcessStartInfo info,CancellationToken token)
     {
         var output=new StringBuilder();object sync=new();
-        await using var process=new LlamaEmbeddingBackend.OwnedLlamaProcess(info,line=>{lock(sync){if(output.Length<65536)output.AppendLine(line.Length>4096?line[..4096]:line);}});
+        await using var process=new OwnedLlamaProcess(info,line=>{lock(sync){if(output.Length<65536)output.AppendLine(line.Length>4096?line[..4096]:line);}});
         await process.WaitForExitAsync(token).ConfigureAwait(false);
         if(process.ExitCode!=0)throw new InvalidOperationException("El runtime no pudo enumerar dispositivos: "+process.Diagnostic);
         lock(sync)return output.ToString();

@@ -51,7 +51,7 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     internal Action<string>? Progress{set=>adapter.Progress=value;}
     internal bool RequestActive { get { var state=coordinator.Snapshot;return state.Active+state.Waiting>0; } }
     internal int? ProcessId=>adapter.ProcessId;
-    internal long NativeCommitBudgetBytes=>adapter is NativeSemanticEngineAdapter native?native.CommitBudgetBytes:LlamaEmbeddingBackend.NativeMemoryBudget();
+    internal long NativeCommitBudgetBytes=>adapter is NativeSemanticEngineAdapter native?native.CommitBudgetBytes:LlamaRuntimeContracts.NativeMemoryBudget();
     internal bool MultimodalActive=>adapter is NativeSemanticEngineAdapter native&&native.MultimodalActive;
     internal bool HasVerifiedCudaRuntime=>adapter is NativeSemanticEngineAdapter native&&native.HasVerifiedCudaRuntime;
     internal bool HasNvidiaHardware=>adapter is NativeSemanticEngineAdapter native&&native.HasNvidiaHardware;
@@ -233,14 +233,9 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     public string PowerDescription{get;private set;}="Pendiente";
     public string LastDiagnostic{get;private set;}="";
     public string? MediaProfile=>profile is null?null:CompatibleMediaProfile(profile);
-    static string CompatibleMediaProfile(string textProfile)
-    {
-        int suffix=textProfile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
-        return (suffix<0?textProfile:textProfile[..suffix])+"|media-v1|mmproj:"+LlamaBackendOptions.PinnedProjectorSha256+
-            "|image-tokens=70-280|marker-only|first256-l2";
-    }
+    static string CompatibleMediaProfile(string textProfile)=>LlamaRuntimeContracts.MediaProfileId(textProfile,LlamaBackendOptions.PinnedProjectorSha256);
     public int? ProcessId=>(backend as INativeEmbeddingBackend)?.ProcessId;
-    internal long CommitBudgetBytes=>(backend as INativeEmbeddingBackend)?.CommitBudgetBytes??LlamaEmbeddingBackend.NativeMemoryBudget();
+    internal long CommitBudgetBytes=>(backend as INativeEmbeddingBackend)?.CommitBudgetBytes??LlamaRuntimeContracts.NativeMemoryBudget();
     internal bool MultimodalActive=>(backend as INativeEmbeddingBackend)?.HasProjector==true;
     public long MemoryBytes{get{try{if(ProcessId is not int pid)return 0;using var process=Process.GetProcessById(pid);return process.WorkingSet64;}catch{return 0;}}}
     public double LastLoadMilliseconds{get;private set;}
@@ -402,8 +397,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     }
     static bool CanFallback(Exception error,CancellationToken token)
     {
-        if(token.IsCancellationRequested||error is OperationCanceledException or InvalidDataException or ArgumentException or ObjectDisposedException)return false;
-        if(error is System.Net.Http.HttpRequestException request)return request.StatusCode is null||(int)request.StatusCode.Value is >=500 and <=599;
+        if(token.IsCancellationRequested||error is OperationCanceledException or InvalidDataException or ArgumentException or ObjectDisposedException or NotSupportedException or UnauthorizedAccessException)return false;
         return error is TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException;
     }
     void Invalidate(string target,Exception error)

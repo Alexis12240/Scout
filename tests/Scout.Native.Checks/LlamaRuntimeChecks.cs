@@ -125,7 +125,7 @@ static class LlamaRuntimeChecks
 
         // Validate CUDA memory budget allocation & 64-sequence binary protocol and rejection of > 64 texts.
         var backendOptions = verified! with { Device = "CUDA0", MaxSequences = 64, BatchTokens = 8192 };
-        check(LlamaEmbeddingBackend.HasCudaBackend(backendOptions), "LlamaEmbeddingBackend.HasCudaBackend detects CUDA runtime dependencies");
+        check(LlamaRuntimeContracts.HasCudaBackend(backendOptions), "LlamaRuntimeContracts.HasCudaBackend detects CUDA runtime dependencies");
         await using var workerBackend = new NativeWorkerBackend(backendOptions);
         check(workerBackend.CommitBudgetBytes == 4L * 1024 * 1024 * 1024, "NativeWorkerBackend allocates 4 GiB commit budget for text CUDA runtime");
         bool rejected65 = false;

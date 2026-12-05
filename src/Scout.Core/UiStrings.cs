@@ -1378,6 +1378,12 @@ public static partial class UiStrings
     public static readonly UiString TelemetryNoSampleSaved=S("Telemetry.NoSampleSaved","Aún sin guardar muestra","No sample saved yet");
     public static readonly UiString TelemetryLocalSaved=S("Telemetry.LocalSaved","Agregados locales guardados · sin consultas, rutas ni extractos","Local aggregates saved · no queries, paths or excerpts");
     public static readonly UiString TelemetryLocalSaveFailed=S("Telemetry.LocalSaveFailed","No se pudieron guardar los agregados; muestra en memoria disponible","Could not save aggregates; in-memory sample remains available");
+    public static readonly UiString TelemetryTimingHeader=S("Telemetry.TimingHeader","\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n","\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n");
+    public static readonly UiString TelemetryTimingRow=S("Telemetry.TimingRow","{0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}","{0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}");
+    public static readonly UiString TelemetryScopeAll=S("Telemetry.ScopeAll","Todas","All");
+    public static readonly UiString TelemetryScopeTyped=S("Telemetry.ScopeTyped","Escritura rápida","Typed");
+    public static readonly UiString TelemetryScopeInternal=S("Telemetry.ScopeInternal","Interna","Internal");
+    public static readonly UiString TelemetryScopeBackground=S("Telemetry.ScopeBackground","Segundo plano","Background");
     public static readonly UiString BuildFileIdentityLine=S("Build.FileIdentityLine","Identidad de archivos: {0} · lecturas Rust: {1}","File identity: {0} · Rust reads: {1}");
     public static readonly UiString SetupInstallerWindowTitle=S("Setup.Installer.Title","Scout — Instalación","Scout — Setup");
     public static readonly UiString SetupInstallerLabel=S("Setup.Installer.Label","Instalador","Installer");
