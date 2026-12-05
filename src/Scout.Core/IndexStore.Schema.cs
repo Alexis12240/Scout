@@ -39,6 +39,7 @@ public sealed partial class IndexStore
         EnsureBodyMetadata(db,tx);
         Execute(db,tx,"CREATE TABLE IF NOT EXISTS catalog_body_history(revision_id TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL,body_version INTEGER NOT NULL,content_epoch INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(revision_id,path))");
         Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_extension ON files(extension COLLATE NOCASE,name)");
+        Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_extraction_state ON files(path COLLATE NOCASE,stamp,bytes,content_epoch,body_stamp,body_version,body_has_text,root)");
         FileCatalog.CreateSchema(db,tx);
         InitializeIntegrityRecovery(db,tx);
         InitializeFolders(db,tx);

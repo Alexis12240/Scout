@@ -80,34 +80,144 @@ public sealed partial class IndexStore
     {
         var reader = ContentReader.Capture();
         using var db = Open();
-        RegisterExpectedVersionFunction(db, reader);
-        int names;
-        int contentReady;
-        int retained;
-        int unavailableBlocked;
-        int candidateCount;
-        using (var c = db.CreateCommand())
+
+        var repairs = new Dictionary<string, (long Stamp, long Bytes, int Epoch, int Version)>(StringComparer.OrdinalIgnoreCase);
+        using (var rc = db.CreateCommand())
         {
-            c.CommandText = $"""
-                SELECT
-                    count(*),
-                    coalesce(sum(CASE WHEN f.body_stamp = f.stamp THEN 1 ELSE 0 END), 0),
-                    coalesce(sum(CASE WHEN {CurrentRepairAttemptExistsSql} THEN 1 ELSE 0 END), 0),
-                    coalesce(sum(CASE WHEN ({StaleExtractionSql}) AND l.availability IS NOT NULL AND l.availability != 'available' THEN 1 ELSE 0 END), 0),
-                    coalesce(sum(CASE WHEN ({StaleExtractionSql}) AND (l.availability IS NULL OR l.availability = 'available') THEN 1 ELSE 0 END), 0)
-                FROM files f
-                LEFT JOIN catalog_extraction e ON e.path = f.path
-                LEFT JOIN catalog_location l ON l.path = f.path
-                """;
-            using var r = c.ExecuteReader();
-            r.Read();
-            names = r.GetInt32(0);
-            contentReady = r.GetInt32(1);
-            retained = r.GetInt32(2);
-            unavailableBlocked = r.GetInt32(3);
-            candidateCount = r.GetInt32(4);
+            rc.CommandText = "SELECT path, stamp, bytes, epoch, version FROM catalog_repair_attempt";
+            using var rr = rc.ExecuteReader();
+            while (rr.Read())
+            {
+                repairs[rr.GetString(0)] = (rr.GetInt64(1), rr.GetInt64(2), rr.GetInt32(3), rr.GetInt32(4));
+            }
         }
 
+        var unavailablePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var lc = db.CreateCommand())
+        {
+            // Covered by catalog_move_page(availability, path, ...); skips all 'available' rows.
+            lc.CommandText = "SELECT path FROM catalog_location WHERE availability < 'available' OR availability > 'available'";
+            using var lr = lc.ExecuteReader();
+            while (lr.Read())
+            {
+                unavailablePaths.Add(lr.GetString(0));
+            }
+        }
+
+        int names = 0;
+        int contentReady = 0;
+        int retained = 0;
+        int unavailableBlocked = 0;
+        var candidates = new List<(string Path, string Root, long Stamp, long Bytes, int Epoch, int ExpectedVersion)>();
+        SqliteCommand? pdfExtractionLookup = null;
+        try
+        {
+            int ExpectedVersionFor(string path, int hasText)
+            {
+                int version = reader.Version(path);
+                if (version != 1 && Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (pdfExtractionLookup is null)
+                    {
+                        pdfExtractionLookup = db.CreateCommand();
+                        pdfExtractionLookup.CommandText = "SELECT profile, coverage FROM catalog_extraction WHERE path = $p";
+                        pdfExtractionLookup.Parameters.Add("$p", SqliteType.Text);
+                        pdfExtractionLookup.Prepare();
+                    }
+                    pdfExtractionLookup.Parameters["$p"].Value = path;
+                    using var er = pdfExtractionLookup.ExecuteReader();
+                    string profile = "", coverage = "";
+                    if (er.Read()) { profile = er.GetString(0); coverage = er.GetString(1); }
+                    if (ContentReader.PdfReaderVersionIsFinal(path, profile, coverage, hasText != 0))
+                    {
+                        return 1;
+                    }
+                }
+                return version;
+            }
+
+            // Covered by files_extraction_state without touching inline body text in files.
+            using var c = db.CreateCommand();
+            c.CommandText = "SELECT path, root, stamp, bytes, content_epoch, body_stamp, body_version, body_has_text FROM files";
+            using var r = c.ExecuteReader();
+            while (r.Read())
+            {
+                names++;
+                string path = r.GetString(0);
+                string root = r.GetString(1);
+                long stamp = r.GetInt64(2);
+                long bytes = r.GetInt64(3);
+                int epoch = r.GetInt32(4);
+                long bodyStamp = r.GetInt64(5);
+                int bodyVersion = r.GetInt32(6);
+                int hasText = r.GetInt32(7);
+
+                if (bodyStamp == stamp)
+                {
+                    contentReady++;
+                }
+
+                bool hasRepair = repairs.TryGetValue(path, out var repair)
+                    && repair.Stamp == stamp
+                    && repair.Bytes == bytes
+                    && repair.Epoch == epoch;
+
+                if (hasRepair)
+                {
+                    int expected = ExpectedVersionFor(path, hasText);
+                    if (repair.Version == expected)
+                    {
+                        retained++;
+                        continue;
+                    }
+                    if (bodyStamp == stamp && bodyVersion == expected)
+                    {
+                        continue;
+                    }
+                    if (unavailablePaths.Contains(path))
+                    {
+                        unavailableBlocked++;
+                    }
+                    else
+                    {
+                        candidates.Add((path, root, stamp, bytes, epoch, expected));
+                    }
+                    continue;
+                }
+
+                if (bodyStamp != stamp)
+                {
+                    if (unavailablePaths.Contains(path))
+                    {
+                        unavailableBlocked++;
+                    }
+                    else
+                    {
+                        candidates.Add((path, root, stamp, bytes, epoch, ExpectedVersionFor(path, hasText)));
+                    }
+                    continue;
+                }
+
+                int expectedVersion = ExpectedVersionFor(path, hasText);
+                if (bodyVersion != expectedVersion)
+                {
+                    if (unavailablePaths.Contains(path))
+                    {
+                        unavailableBlocked++;
+                    }
+                    else
+                    {
+                        candidates.Add((path, root, stamp, bytes, epoch, expectedVersion));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            pdfExtractionLookup?.Dispose();
+        }
+
+        int candidateCount = candidates.Count;
         if (candidateCount == 0)
         {
             return new ExtractionProgressState(names, contentReady, 0, retained, unavailableBlocked);
@@ -125,32 +235,15 @@ public sealed partial class IndexStore
 
         int actionablePending = 0;
         int candidateBlocked = 0;
-        using var candCmd = db.CreateCommand();
-        candCmd.CommandText = $"""
-            SELECT f.path, f.root, f.stamp, f.bytes, f.content_epoch, {ExpectedVersionSql}
-            FROM files f
-            LEFT JOIN catalog_extraction e ON e.path = f.path
-            LEFT JOIN catalog_location l ON l.path = f.path
-            WHERE ({StaleExtractionSql})
-              AND (l.availability IS NULL OR l.availability = 'available')
-            """;
-        using var rows = candCmd.ExecuteReader();
-        while (rows.Read())
+        foreach (var candidate in candidates)
         {
-            string path = rows.GetString(0);
-            string root = rows.GetString(1);
-            long stamp = rows.GetInt64(2);
-            long bytes = rows.GetInt64(3);
-            int epoch = rows.GetInt32(4);
-            int expectedVersion = rows.GetInt32(5);
-
-            if (TryFindActiveWorkGraphBlock(workNodes, path, stamp, bytes, epoch, expectedVersion, nowMs, out _))
+            if (TryFindActiveWorkGraphBlock(workNodes, candidate.Path, candidate.Stamp, candidate.Bytes, candidate.Epoch, candidate.ExpectedVersion, nowMs, out _))
             {
                 candidateBlocked++;
                 continue;
             }
 
-            if (IsBlockedSkipActive(path, stamp, bytes, epoch, expectedVersion, nowMs, out _))
+            if (IsBlockedSkipActive(candidate.Path, candidate.Stamp, candidate.Bytes, candidate.Epoch, candidate.ExpectedVersion, nowMs, out _))
             {
                 candidateBlocked++;
                 continue;
@@ -158,7 +251,7 @@ public sealed partial class IndexStore
 
             if (candidateCount <= MaxLiveAccessProbeCount)
             {
-                if (!CanAccessPath(path, root))
+                if (!CanAccessPath(candidate.Path, candidate.Root))
                 {
                     candidateBlocked++;
                 }

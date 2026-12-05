@@ -17,9 +17,31 @@ public sealed class DurableWorkDispatcher
     readonly object gate = new();
     readonly Dictionary<string, WorkDispatchRoute> routes = new(StringComparer.Ordinal);
     readonly HashSet<string> deferred = new(StringComparer.Ordinal);
-    // JSON array of the registered, non-deferred sources; rebuilt only when either changes.
+    // JSON arrays of the registered, non-deferred sources; rebuilt only when either changes.
     string? availableJson;
+    string? availableTextJson;
+    string? availableOtherJson;
+    Dictionary<WorkDispatchRoute, string>? availableExcludingRouteJson;
     string AvailableJson() => availableJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Keys.Where(source => !deferred.Contains(source)).ToArray());
+    string AvailableTextJson() => availableTextJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value == WorkDispatchRoute.Text && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
+    string AvailableOtherJson() => availableOtherJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value != WorkDispatchRoute.Text && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
+    string AvailableExcludingRouteJson(WorkDispatchRoute excluded)
+    {
+        availableExcludingRouteJson ??= new();
+        if (!availableExcludingRouteJson.TryGetValue(excluded, out var json))
+        {
+            json = System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value != excluded && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
+            availableExcludingRouteJson[excluded] = json;
+        }
+        return json;
+    }
+    void InvalidateAvailableJson()
+    {
+        availableJson = null;
+        availableTextJson = null;
+        availableOtherJson = null;
+        availableExcludingRouteJson = null;
+    }
 
     // Ordered candidate window. Ordering every ready stage of the pass costs a full scan
     // and sort (300-430 ms over 45,000 stages); consecutive units are served from one
@@ -29,12 +51,13 @@ public sealed class DurableWorkDispatcher
     // Graph writes are followed through the graph change log and re-read per source by key;
     // time alone (retry deadlines, expiring leases, aging buckets) rebuilds the window
     // no later than one aging bucket after it was read.
-    const int WindowGroupCapacity = 16;
-    const int MaxSourceRefreshes = 64;
+    const int WindowGroupCapacity = 512;
+    const int MaxSourceRefreshes = 1024;
     sealed class WindowGroup { public readonly List<WindowCandidate> Items = new(); public bool Exhausted = true; }
     sealed class DispatchWindow
     {
         public readonly Dictionary<(WorkDispatchRoute Route, int Priority), WindowGroup> Groups = new();
+        public readonly HashSet<WorkBudget> NoAffordableOtherBudgets = new();
         public long Version, BuiltAt, WakeAt;
         public WindowGroup Group(WorkDispatchRoute route, int priority)
         {
@@ -69,7 +92,7 @@ public sealed class DurableWorkDispatcher
                 throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
             if (!routes.ContainsKey(source)) window = null;
             routes[source] = route;
-            availableJson = null;
+            InvalidateAvailableJson();
         }
     }
 
@@ -90,7 +113,7 @@ public sealed class DurableWorkDispatcher
             token.ThrowIfCancellationRequested();
             if(captured.Any(source=>!routes.ContainsKey(source)))window=null;
             foreach(string source in captured)routes[source]=route;
-            availableJson=null;
+            InvalidateAvailableJson();
         }
         // A pass registers after planning: refresh statistics so selection seeks its sources.
         if(captured.Length>0)graph.RefreshPlannerStatistics();
@@ -115,18 +138,41 @@ public sealed class DurableWorkDispatcher
             if (lanePolicy == DispatchLanePolicy.TextFirst)
             {
                 if (!TryBest(current, key => key.Route == WorkDispatchRoute.Text, budget, now, out var textWork))
-                    return Exact(budget, token, true, available, lanePolicy);
-                if (!TryBest(current, key => key.Route != WorkDispatchRoute.Text, budget, now, out var otherWork))
-                    return Exact(budget, token, true, available, lanePolicy);
+                {
+                    textWork = ExactFirst(budget, token, ordering: true, AvailableTextJson());
+                }
+                string availableOther = AvailableOtherJson();
                 if (textWork is not null)
                 {
                     // Tier-0 recent media (< 24h) or strictly higher priority preempts bulk text;
                     // otherwise drain the text lane first without stalling every 2 docs on PDF/OCR.
-                    if (otherWork is not null && (otherWork.Priority > textWork.Priority || IsRecentTier0(otherWork, now)))
-                        return new(otherWork, routes[otherWork.Source]);
+                    if (availableOther != "[]")
+                    {
+                        if (!TryBest(current, key => key.Route != WorkDispatchRoute.Text, budget, now, out var otherWork))
+                        {
+                            if (current.NoAffordableOtherBudgets.Contains(budget))
+                            {
+                                otherWork = null;
+                            }
+                            else
+                            {
+                                otherWork = ExactFirst(budget, token, ordering: true, availableOther);
+                                if (otherWork is null) current.NoAffordableOtherBudgets.Add(budget);
+                            }
+                        }
+                        if (otherWork is not null && (otherWork.Priority > textWork.Priority || IsRecentTier0(otherWork, now)))
+                            return new(otherWork, routes[otherWork.Source]);
+                    }
                     return new(textWork, routes[textWork.Source]);
                 }
-                return otherWork is null ? null : new(otherWork, routes[otherWork.Source]);
+                if (availableOther == "[]") return null;
+                if (!TryBest(current, key => key.Route != WorkDispatchRoute.Text, budget, now, out var fallbackOther))
+                {
+                    if (current.NoAffordableOtherBudgets.Contains(budget)) return null;
+                    fallbackOther = ExactFirst(budget, token, ordering: true, availableOther);
+                    if (fallbackOther is null) current.NoAffordableOtherBudgets.Add(budget);
+                }
+                return fallbackOther is null ? null : new(fallbackOther, routes[fallbackOther.Source]);
             }
             if (!TryBest(current, _ => true, budget, now, out var work)) return Exact(budget, token, true, available, lanePolicy);
             if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
@@ -134,7 +180,10 @@ public sealed class DurableWorkDispatcher
                 // Same rule as the exact path: see Exact.
                 int priority = work.Priority;
                 if (!TryBest(current, key => key.Route != lane.Route && key.Priority >= priority, budget, now, out var alternative))
-                    return Exact(budget, token, true, available, lanePolicy);
+                {
+                    string altJson = AvailableExcludingRouteJson(lane.Route);
+                    alternative = altJson == "[]" ? null : ExactFirst(budget, token, ordering: true, altJson, priority);
+                }
                 work = alternative ?? work;
             }
             return work is null ? null : new(work, routes[work.Source]);
@@ -150,26 +199,33 @@ public sealed class DurableWorkDispatcher
 
     bool AvailableSource(string source, bool hasBinding) => hasBinding && routes.ContainsKey(source) && !deferred.Contains(source);
 
+    ScheduledWork? ExactFirst(WorkBudget budget, CancellationToken token, bool ordering, string sourcesJson, int? minPriority = null)
+    {
+        if (sourcesJson == "[]") return null;
+        return ordering
+            ? graph.DispatchCandidates(budget, null, null, 1, token, sourcesJson, requireBinding: true, minPriority: minPriority, sqlLimit: 1).FirstOrDefault()
+            : graph.ReadyWork(budget, null, null, 1, token, sourcesJson, requireBinding: true, minPriority: minPriority, sqlLimit: 1).FirstOrDefault();
+    }
+
     /// <summary>One ordered query per selection, without the window. Used for the
     /// non-ordering snapshot and when the window cannot answer exactly (all of a
     /// group's cached units exceed the current budget).</summary>
     WorkDispatch? Exact(WorkBudget budget, CancellationToken token, bool ordering, string available, DispatchLanePolicy lanePolicy)
     {
-        IReadOnlyList<ScheduledWork> Read(Func<string, int, bool, bool> prefilter) => ordering
-            ? graph.DispatchCandidates(budget, prefilter, null, 1, token, available)
-            : graph.ReadyWork(budget, prefilter, null, 1, token, available);
         if (lanePolicy == DispatchLanePolicy.TextFirst)
         {
-            var textWork = Read((source, _, hasBinding) => AvailableSource(source, hasBinding) && routes[source] == WorkDispatchRoute.Text).FirstOrDefault();
+            var textWork = ExactFirst(budget, token, ordering, AvailableTextJson());
             if (textWork is not null)
             {
-                var otherWork = Read((source, _, hasBinding) => AvailableSource(source, hasBinding) && routes[source] != WorkDispatchRoute.Text).FirstOrDefault();
+                var otherWork = ExactFirst(budget, token, ordering, AvailableOtherJson());
                 if (otherWork is not null && (otherWork.Priority > textWork.Priority || IsRecentTier0(otherWork, graph.NowMilliseconds)))
                     return new(otherWork, routes[otherWork.Source]);
                 return new(textWork, routes[textWork.Source]);
             }
+            var fallbackOther = ExactFirst(budget, token, ordering, AvailableOtherJson());
+            return fallbackOther is null ? null : new(fallbackOther, routes[fallbackOther.Source]);
         }
-        var work = Read((source, _, hasBinding) => AvailableSource(source, hasBinding)).FirstOrDefault();
+        var work = ExactFirst(budget, token, ordering, available);
         if (lanePolicy == DispatchLanePolicy.BalancedFairness && work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
         {
             // At most two attempted units from one route when another route has
@@ -177,8 +233,8 @@ public sealed class DurableWorkDispatcher
             // bounds cross-route aging preference; aging still orders each lane.
             // A lower-priority or unaffordable alternative never displaces it.
             int priority = work.Priority;
-            work = Read((source, candidatePriority, hasBinding) => AvailableSource(source, hasBinding)
-                && routes[source] != lane.Route && candidatePriority >= priority).FirstOrDefault() ?? work;
+            string altJson = AvailableExcludingRouteJson(lane.Route);
+            work = ExactFirst(budget, token, ordering, altJson, priority) ?? work;
         }
         return work is null ? null : new(work, routes[work.Source]);
     }
@@ -256,6 +312,7 @@ public sealed class DurableWorkDispatcher
     {
         foreach (var group in current.Groups.Values) group.Items.RemoveAll(candidate => candidate.Work.Source == source);
         if (!routes.TryGetValue(source, out var route) || deferred.Contains(source)) return;
+        if (route != WorkDispatchRoute.Text) current.NoAffordableOtherBudgets.Clear();
         var (rows, wake) = graph.SourceWindow(source, (_, _, hasBinding) => hasBinding, token);
         if (wake is { } at && at < current.WakeAt) current.WakeAt = at;
         long now = graph.NowMilliseconds;
@@ -294,8 +351,12 @@ public sealed class DurableWorkDispatcher
         {
             if (routes.TryGetValue(source, out var route) && deferred.Add(source))
             {
-                availableJson = null;
-                if (window is not null) foreach (var group in window.Groups.Values) group.Items.RemoveAll(candidate => candidate.Work.Source == source);
+                InvalidateAvailableJson();
+                if (window is not null)
+                {
+                    foreach (var group in window.Groups.Values) group.Items.RemoveAll(candidate => candidate.Work.Source == source);
+                    if (route != WorkDispatchRoute.Text) window.NoAffordableOtherBudgets.Clear();
+                }
                 graph.RequeueSource(source);
                 graph.RecordDispatchRoute(route);
             }
