@@ -22,7 +22,7 @@ public partial class MainWindow
             var opened=await Task.Run(()=>{
                 string catalogPath=ScoutStoragePaths.Catalog(ScoutSettings.DataDirectory);
                 string legacyIndexPath=Path.Combine(ScoutSettings.DataDirectory,ScoutStoragePaths.LegacyIndexFileName);
-                bool readOnlyLegacy=!File.Exists(catalogPath)&&StorageDomainMigration.NeedsCatalogMigration(ScoutSettings.DataDirectory)&&File.Exists(legacyIndexPath);
+                bool readOnlyLegacy=StorageDomainMigration.NeedsCatalogMigration(ScoutSettings.DataDirectory)&&File.Exists(legacyIndexPath);
                 var result=new IndexStore(readOnlyLegacy?legacyIndexPath:catalogPath,readOnlyLegacy,coordinatorHealth);
                 result.ConfigureAccess(settings.Roots,settings.ExcludedFolders);return (Store:result,Count:result.Count());
             });
@@ -98,6 +98,7 @@ public partial class MainWindow
                 store=opened.Store;indexCount=opened.Count;
                 previous.ClearMemoryCaches();
                 ClearSqlitePool(previous.DatabasePath);
+                UpdateStatus();
             }
             if(!string.IsNullOrEmpty(report.Failure))
             {

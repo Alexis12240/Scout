@@ -357,10 +357,15 @@ static class DomainMigrationChecks
                 var partMm = new MultimodalStore(partialMedia);
                 partMm.PublishPdfPage(new(partDoc.Path, partDoc.Title, partDoc.Root, partDoc.Stamp, partDoc.Bytes, "mm-prof", "complete", "partial"), 1, 1, [new("vis-2", "pdf_visual", 1, null, null, UnitVector(1))], () => true, "");
 
+                check(StorageDomainMigration.NeedsCatalogMigration(ldData),
+                    "NeedsCatalogMigration stays true when unreceipted partial catalog.sqlite coexists with legacy index.sqlite");
+
                 SqliteConnection.ClearAllPools();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 var recovered = StorageDomainMigration.MigrateDirectory(ldData, diskMarginBytes: 1024 * 1024);
-                check(recovered.Failure is null && recovered.Changed,
-                    $"legacy work_node recovery succeeded without error [fail={recovered.Failure}; domains={string.Join(",", recovered.Domains.Select(d => $"{Path.GetFileName(d.TargetPath)}:{d.Outcome}"))}]");
+                sw.Stop();
+                check(recovered.Failure is null && recovered.Changed && !StorageDomainMigration.NeedsCatalogMigration(ldData),
+                    $"legacy work_node recovery succeeded without error in {sw.ElapsedMilliseconds} ms [fail={recovered.Failure}; domains={string.Join(",", recovered.Domains.Select(d => $"{Path.GetFileName(d.TargetPath)}:{d.Outcome}"))}]");
                 check(Scalar(partialCatalog, "SELECT count(*) FROM files") == 1
                       && Scalar(partialCatalog, "SELECT count(*) FROM file_hash_checkpoint") == 1
                       && Scalar(partialCatalog, "SELECT count(*) FROM work_node WHERE id='src-legacy/embedding' AND state='completed'") == 1

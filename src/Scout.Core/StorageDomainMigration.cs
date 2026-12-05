@@ -57,6 +57,8 @@ public static class StorageDomainMigration
             return new(false, [], []);
         }
 
+        CleanupStaleStagingDirs(fullDir);
+
         availableBytes ??= dir => new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace;
         long margin = diskMarginBytes ?? DefaultDiskMarginBytes;
 
@@ -616,6 +618,21 @@ public static class StorageDomainMigration
         return db;
     }
 
+    static void CleanupStaleStagingDirs(string dataDir)
+    {
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(dataDir, ".migration-staging-*"))
+            {
+                try { Directory.Delete(dir, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     static string CreateStagingDir(string dataDir)
     {
         string dir = Path.Combine(dataDir, ".migration-staging-" + Guid.NewGuid().ToString("N"));
@@ -897,19 +914,57 @@ public static class StorageDomainMigration
         if (srcTables.Contains("semantic_job"))
         {
             bool hasInputPlan = srcTables.Contains("semantic_input_plan");
-            using var findSource = dst.CreateCommand();
-            findSource.Transaction = tx;
-            findSource.CommandText = """
-                SELECT source FROM work_source
-                WHERE path COLLATE NOCASE = $path AND stamp = $stamp AND bytes = $bytes AND epoch = $epoch
-                  AND (profile = $profile OR substr(profile, 1, length($profile) + 1) = $profile || '|')
-                LIMIT 1
-                """;
-            var fsPath = findSource.Parameters.Add("$path", SqliteType.Text);
-            var fsStamp = findSource.Parameters.Add("$stamp", SqliteType.Integer);
-            var fsBytes = findSource.Parameters.Add("$bytes", SqliteType.Integer);
-            var fsEpoch = findSource.Parameters.Add("$epoch", SqliteType.Integer);
-            var fsProfile = findSource.Parameters.Add("$profile", SqliteType.Text);
+            using (var idxCmd = dst.CreateCommand())
+            {
+                idxCmd.Transaction = tx;
+                idxCmd.CommandText = "CREATE INDEX IF NOT EXISTS idx_migration_work_node_source_stage ON work_node(source, stage);";
+                idxCmd.ExecuteNonQuery();
+            }
+
+            var existingSourcesByRev = new Dictionary<(string Path, long Stamp, long Bytes, int Epoch), List<(string Source, string Profile)>>();
+            using (var readExisting = dst.CreateCommand())
+            {
+                readExisting.Transaction = tx;
+                readExisting.CommandText = "SELECT source, path, stamp, bytes, epoch, profile FROM work_source WHERE path IS NOT NULL AND profile IS NOT NULL";
+                using var existingRows = readExisting.ExecuteReader();
+                while (existingRows.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    string srcId = existingRows.GetString(0);
+                    string p = existingRows.GetString(1).ToUpperInvariant();
+                    long s = existingRows.IsDBNull(2) ? 0 : existingRows.GetInt64(2);
+                    long b = existingRows.IsDBNull(3) ? 0 : existingRows.GetInt64(3);
+                    int e = existingRows.IsDBNull(4) ? 0 : existingRows.GetInt32(4);
+                    string prof = existingRows.GetString(5);
+                    var key = (p, s, b, e);
+                    if (!existingSourcesByRev.TryGetValue(key, out var list))
+                    {
+                        list = new List<(string Source, string Profile)>(1);
+                        existingSourcesByRev[key] = list;
+                    }
+                    list.Add((srcId, prof));
+                }
+            }
+
+            string? FindExistingSource(string path, long stamp, long bytes, int epoch, string profile)
+            {
+                if (!existingSourcesByRev.TryGetValue((path.ToUpperInvariant(), stamp, bytes, epoch), out var candidates))
+                {
+                    return null;
+                }
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    string candidateProfile = candidates[i].Profile;
+                    if (string.Equals(candidateProfile, profile, StringComparison.Ordinal)
+                        || (candidateProfile.Length > profile.Length
+                            && candidateProfile[profile.Length] == '|'
+                            && candidateProfile.StartsWith(profile, StringComparison.Ordinal)))
+                    {
+                        return candidates[i].Source;
+                    }
+                }
+                return null;
+            }
 
             using var updateExisting = dst.CreateCommand();
             updateExisting.Transaction = tx;
@@ -1002,12 +1057,7 @@ public static class StorageDomainMigration
                 string? planJson = rows.IsDBNull(10) ? null : rows.GetString(10);
 
                 var doc = ParseJobRevision(path, revJson);
-                fsPath.Value = doc.Path;
-                fsStamp.Value = doc.Stamp;
-                fsBytes.Value = doc.Bytes;
-                fsEpoch.Value = doc.RevisionEpoch;
-                fsProfile.Value = profile;
-                if (findSource.ExecuteScalar() is string existingSource)
+                if (FindExistingSource(doc.Path, doc.Stamp, doc.Bytes, doc.RevisionEpoch, profile) is string existingSource)
                 {
                     ueSource.Value = existingSource;
                     ueCreated.Value = createdMs;
@@ -1063,7 +1113,21 @@ public static class StorageDomainMigration
                 inFamily.Value = isMedia ? "media.unit" : "text/embedding";
                 inPubFamily.Value = isMedia ? "media.publish" : "text/publication";
                 insertNew.ExecuteNonQuery();
+                var insertedKey = (doc.Path.ToUpperInvariant(), doc.Stamp, doc.Bytes, doc.RevisionEpoch);
+                if (!existingSourcesByRev.TryGetValue(insertedKey, out var insertedList))
+                {
+                    insertedList = new List<(string Source, string Profile)>(1);
+                    existingSourcesByRev[insertedKey] = insertedList;
+                }
+                insertedList.Add((source, profile));
                 mergedJobs++;
+            }
+
+            using (var dropIdxCmd = dst.CreateCommand())
+            {
+                dropIdxCmd.Transaction = tx;
+                dropIdxCmd.CommandText = "DROP INDEX IF EXISTS idx_migration_work_node_source_stage;";
+                dropIdxCmd.ExecuteNonQuery();
             }
         }
 
