@@ -88,7 +88,7 @@ try
     {
         await catalog.ConfigureAccessAsync([root],[]);
         await catalog.UpdatePathsAsync([sourcePath],[root]);
-        var productionQueue=new ResumableFileHashStore(Path.Combine(root,"content-hashes.sqlite"));
+        var productionQueue=new ResumableFileHashStore(catalogStore.ContentHashesPath);
         using(var source=new MemoryStream(bytes,false))productionQueue.Advance(sourcePath,"scope",source,()=>"synthetic",512);
         await catalog.ConfigureAccessAsync([root],[sourcePath]);
         Check(await catalogStore.ContinueContentHashAsync() is {State:"access_denied",BytesRead:0},"production continuation refuses excluded sources before content I/O");

@@ -185,6 +185,7 @@ if(args.Contains("--progress-only")){Console.WriteLine($"Catalog progress checks
     }
     finally
     {
+        await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(Path.Combine(temporary, "catalog.sqlite"))).DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Directory.Delete(temporary, true);
     }
@@ -216,6 +217,7 @@ if(args.Contains("--progress-only")){Console.WriteLine($"Catalog progress checks
     }
     finally
     {
+        await CrossDomainDispatcher.ForGraph(new DurableWorkGraph(Path.Combine(temporary, "catalog.sqlite"))).DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Directory.Delete(temporary, true);
     }
@@ -244,6 +246,7 @@ await StorageCompactionChecks.RunAsync(Check);
 await CompactionBudgetChecks.RunAsync(Check);
 await AccessPublicationChecks.RunAsync(Check);
 await SubtreeEntriesChecks.RunAsync(Check);
+await DomainMigrationChecks.RunAsync(Check);
 
 Console.WriteLine($"Catalog checks passed: {checks}");
 

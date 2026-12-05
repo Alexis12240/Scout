@@ -98,6 +98,7 @@ await EmbeddingCoalescerChecks.Run(Check);
 await StreamingAccelerationChecks.Run(Check);
 CompactionChecks.Run(Check);
 CompactionLockChecks.Run(Check);
+await SingleSourceTrackingChecks.RunAsync(Check);
 Console.WriteLine($"{passed} checks passed");
 
 sealed class FixtureTime:TimeProvider
