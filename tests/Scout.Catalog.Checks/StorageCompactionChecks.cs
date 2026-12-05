@@ -106,6 +106,8 @@ static class StorageCompactionChecks
             // background pass checkpoints PASSIVE, so it must not wait on that reader (a
             // TRUNCATE checkpoint held the writer lock for the full 10 s busy timeout).
             bool compacted;
+            var dispatcher = CrossDomainDispatcher.ForGraph(graph);
+            long grantedBefore = dispatcher.Snapshot.Granted;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             using (var reader = new SqliteConnection("Data Source=" + workGraphPath + ";Mode=ReadOnly"))
             {
@@ -120,6 +122,8 @@ static class StorageCompactionChecks
             }
             watch.Stop();
             check(compacted, "CatalogCoordinator.ContinueStorageCompactionAsync compacts stale sidecar rows");
+            check(dispatcher.Snapshot is { Active: 0, Waiting: 0 } && dispatcher.Snapshot.Granted > grantedBefore,
+                "storage compaction acquires and drains a CrossDomainDispatcher maintenance turn");
             check(watch.Elapsed < TimeSpan.FromSeconds(5),
                 $"background compaction checkpoints passively and never waits on an open reader ({watch.ElapsedMilliseconds} ms)");
 

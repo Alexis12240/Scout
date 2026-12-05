@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1610 (`es-MX` / `en-US`)  
-- `Scout.App`: 1161 claves
+**Total de claves sincronizadas:** 1616 (`es-MX` / `en-US`)  
+- `Scout.App`: 1167 claves
 - `Scout.Core`: 324 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 123 claves
@@ -1427,6 +1427,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Telemetry.NoSampleSaved` | `Scout.App` | `TelemetryNoSampleSaved` | Aún sin guardar muestra | No sample saved yet |
 | `Telemetry.LocalSaved` | `Scout.App` | `TelemetryLocalSaved` | Agregados locales guardados · sin consultas, rutas ni extractos | Local aggregates saved · no queries, paths or excerpts |
 | `Telemetry.LocalSaveFailed` | `Scout.App` | `TelemetryLocalSaveFailed` | No se pudieron guardar los agregados; muestra en memoria disponible | Could not save aggregates; in-memory sample remains available |
+| `Telemetry.TimingHeader` | `Scout.App` | `TelemetryTimingHeader` | <br>Desglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):<br> | <br>Persisted stage breakdown (window 128; execution times excluding debounce except Debounce):<br> |
+| `Telemetry.TimingRow` | `Scout.App` | `TelemetryTimingRow` | {0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8} | {0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8} |
+| `Telemetry.ScopeAll` | `Scout.App` | `TelemetryScopeAll` | Todas | All |
+| `Telemetry.ScopeTyped` | `Scout.App` | `TelemetryScopeTyped` | Escritura rápida | Typed |
+| `Telemetry.ScopeInternal` | `Scout.App` | `TelemetryScopeInternal` | Interna | Internal |
+| `Telemetry.ScopeBackground` | `Scout.App` | `TelemetryScopeBackground` | Segundo plano | Background |
 | `Build.FileIdentityLine` | `Scout.App` | `BuildFileIdentityLine` | Identidad de archivos: {0} · lecturas Rust: {1} | File identity: {0} · Rust reads: {1} |
 | `Setup.Installer.Title` | `Scout.Setup` | `SetupInstallerWindowTitle` | Scout — Instalación | Scout — Setup |
 | `Setup.Installer.Label` | `Scout.Setup` | `SetupInstallerLabel` | Instalador | Installer |

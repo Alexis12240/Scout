@@ -46,6 +46,7 @@ public partial class MainWindow
         // Yield through render before migrations, shortcut discovery and filesystem watchers.
         await Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);
         if(exiting)return;
+        _=LoadSearchTelemetryAsync();
         indexInitialization??=InitializeIndex();
         WatchApps();var scan=RefreshApps(true);
         await RefreshResults();

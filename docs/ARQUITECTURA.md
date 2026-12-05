@@ -113,6 +113,6 @@ flowchart TD
 
 ## 5. Límites conocidos respecto a `Scout_plan.pdf`
 
-- Catálogo y mantenimiento participan en `CrossDomainDispatcher`, pero no todas sus tareas internas son nodos homogéneos de `DurableWorkGraph`.
+- Catálogo (`Scan`, `Update`, `Seed`, `ContinueContentHash`, `ContinuePdfText`, `ContinueStorageCompaction`, `NtfsChangePump`) y mantenimiento (`MaintenanceCoordinator` captura/confirmación, `PrepareGapRecoveryAsync`) participan en `CrossDomainDispatcher` / `DomainWorkTurn` (registrando rutas de despacho y equidad en `DurableWorkGraph`), pero utilizan turnos efímeros gobernados por sus propios cursores/watermarks (`ChangeJournal`, `IndexStore` `run_id`, `.mft.sqlite`) en lugar de crear filas persistentes `work_node`/`work_edge` en `DurableWorkGraph` (reservadas para planificación textual y multimedia).
 - Las operaciones de escritura siguen manteniendo fronteras atómicas por almacén SQLite + reconciliación durable por recibos (`work_outbox`, `SemanticJobStore`), no una transacción distribuida única entre todas las bases.
 - `MainWindow` todavía conserva la composición visual WPF, ventanas auxiliares y parte de la orquestación de ciclo de vida de aplicación.

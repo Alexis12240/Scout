@@ -202,6 +202,7 @@ public partial class MainWindow : Window
         SaveBounds();exiting=true;
         if(Application.Current is App closingApp&&closingApp.StartupReceipt is {} closingReceipt)await closingReceipt.RecordAsync("closing");
         await StopReleaseUpdates();
+        await SaveSearchTelemetryOnExitAsync();
         ntfsAccessLifetime.Cancel();
         pdfTextLifetime.Cancel();StopAppDiscovery();StopKeyBridge();StopLocalWindowsKey();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
@@ -307,14 +308,15 @@ public partial class MainWindow : Window
         if(!background)resultRefresh.BeginForeground();
         var observationWatch=System.Diagnostics.Stopwatch.StartNew();
         var observationOutcome=SearchOutcome.Cancelled;
-        double observationDebounce=0;int? observationCandidates=null;bool observe=false,documentFailure=false;
+        int? observationCandidates=null;bool observe=false,documentFailure=false;
         SearchCoordinator.SearchSession? searchSession=null;
+        SearchTiming.Run? timingRun=null;
         try
         {
         semanticResultsVisible=false;semanticViewRefresh=null;refreshCurrentDocuments=null;
         searchSession=searchCoordinator.Begin();searchRevision=searchSession.Revision;var token=searchSession.Token;
         static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
-        searchTiming.Begin(Now());observationDebounce=searchTiming.DebounceMs;
+        timingRun=searchTiming.BeginRun(Now());
         if(!background&&QueryBox.Text.Trim().Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         // Source selection lives in LauncherQueryPlan; this method builds the rows and runs the searches.
         var plan=LauncherQueryPlan.Resolve(QueryBox.Text,mode);
@@ -361,7 +363,7 @@ public partial class MainWindow : Window
                 try
                 {
                     // Apps and commands are usable before a disk/content query completes.
-                    if(!background&&!ExpandingCurrentResults&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))searchTiming.LauncherPublished(Now());
+                    if(!background&&!ExpandingCurrentResults&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))timingRun.LauncherPublished(Now());
                     if(!await EnsureIndexReady())
                     {searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true));return;}
                     if(!searchSession.IsCurrent)return;
@@ -369,7 +371,7 @@ public partial class MainWindow : Window
                     {
                         hits.RemoveAll(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);
                         hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:ResultGroups.Documents)));
-                        if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))searchTiming.LocalPublished(Now());
+                        if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))timingRun.LocalPublished(Now());
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
                     {
@@ -377,7 +379,7 @@ public partial class MainWindow : Window
                         {
                             if(exiting)return;
                             Documents(snapshot.Documents);PublishResults(hits,selectedMode,query);
-                            searchTiming.FirstPublished(Now());
+                            timingRun.FirstPublished(Now());
                             if(snapshot.Semantic)semanticResultsVisible=true;
                         });
                         if(Dispatcher.CheckAccess())Apply();else Dispatcher.BeginInvoke(new Action(Apply));
@@ -403,7 +405,7 @@ public partial class MainWindow : Window
             if(plan.TrailingWeb)hits.Add(new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
-        searchTiming.Completed(Now());
+        timingRun.Completed(Now());
         observationCandidates=hits.Count(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
@@ -413,7 +415,20 @@ public partial class MainWindow : Window
             searchSession?.Complete(observationOutcome);
             if(observe)
             {
-                searchTelemetry.Record(background?SearchStage.Background:SearchStage.Interactive,observationDebounce+observationWatch.Elapsed.TotalMilliseconds,observationCandidates,observationOutcome);
+                double debounce=timingRun?.DebounceMs??0;
+                searchTelemetry.Record(background?SearchStage.Background:SearchStage.Interactive,debounce+observationWatch.Elapsed.TotalMilliseconds,observationCandidates,observationOutcome);
+                if(timingRun is not null)
+                {
+                    searchTelemetry.RecordTiming(
+                        background?SearchTimingScope.Background:(timingRun.IsTyped?SearchTimingScope.Typed:SearchTimingScope.Internal),
+                        observationOutcome,
+                        timingRun.DebounceMs,
+                        timingRun.WorkLauncherMs,
+                        timingRun.WorkFirstMs,
+                        timingRun.WorkLocalFirstMs,
+                        timingRun.WorkCompleteMs,
+                        observationCandidates);
+                }
                 SaveSearchTelemetry();
             }
             if(!background&&resultRefresh.EndForeground())_ = RefreshIndexedResults();

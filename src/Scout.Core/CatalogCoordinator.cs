@@ -537,6 +537,8 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         internal const int BackgroundVacuumPages = 16384;
         public async Task<bool> ContinueStorageCompactionAsync(CancellationToken token)
         {
+            using var turn = await DomainWorkTurn.EnterAsync(DispatchGraph, WorkDispatchRoute.Maintenance,
+                "storage-compaction/" + store.WorkGraphPath, "storage.compact", token).ConfigureAwait(false);
             // Background pass: a missing file keeps its identity trail for 30 days so a
             // later move is still recognized without re-processing, and checkpoints are
             // PASSIVE so readers and writers (semantic, extraction) are never stalled.

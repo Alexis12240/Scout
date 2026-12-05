@@ -941,6 +941,8 @@ K	Health.Attention	es-MX	Hay algo que conviene revisar.
 K	Health.Attention	en-US	Something is worth a look.
 K	Health.Engine	es-MX	Motor
 K	Health.Engine	en-US	Engine
+K	Health.EngineBatterySuffix	es-MX	en batería
+K	Health.EngineBatterySuffix	en-US	on battery
 K	Health.EngineCpu	es-MX	Funcionando en el procesador ({0}).
 K	Health.EngineCpu	en-US	Running on the processor ({0}).
 K	Health.EngineGpu	es-MX	Funcionando en la tarjeta gráfica ({0}).
@@ -2125,6 +2127,16 @@ K	Settings.Integrated	es-MX	Integrada
 K	Settings.Integrated	en-US	Integrated GPU
 K	Settings.IntegratedAuto	es-MX	Auto con integrada
 K	Settings.IntegratedAuto	en-US	Auto with integrated GPU
+K	Settings.KeyBridge	es-MX	Auxiliar de tecla Windows (UAC)
+K	Settings.KeyBridge	en-US	Windows key helper (UAC)
+K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.
+K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
+K	Settings.KeyBridgePrepare	es-MX	Preparar
+K	Settings.KeyBridgePrepare	en-US	Set up
+K	Settings.KeyBridgeRemove	es-MX	Quitar
+K	Settings.KeyBridgeRemove	en-US	Remove
+K	Settings.KeyBridgeUnavailable	es-MX	No incluido aquí
+K	Settings.KeyBridgeUnavailable	en-US	Not bundled here
 K	Settings.Language	es-MX	Idioma de la interfaz
 K	Settings.Language	en-US	Interface language
 K	Settings.LanguageHint	es-MX	El idioma elegido se conserva al actualizar Scout.
@@ -3093,10 +3105,22 @@ K	Telemetry.NoSampleSaved	es-MX	Aún sin guardar muestra
 K	Telemetry.NoSampleSaved	en-US	No sample saved yet
 K	Telemetry.Repairs	es-MX	\nReparaciones sin texto nuevo: {0} · texto anterior conservado; se reintenta al cambiar archivo o extractor.
 K	Telemetry.Repairs	en-US	\nRepairs without new text: {0} · previous text kept; retried when the file or extractor changes.
+K	Telemetry.ScopeAll	es-MX	Todas
+K	Telemetry.ScopeAll	en-US	All
+K	Telemetry.ScopeBackground	es-MX	Segundo plano
+K	Telemetry.ScopeBackground	en-US	Background
+K	Telemetry.ScopeInternal	es-MX	Interna
+K	Telemetry.ScopeInternal	en-US	Internal
+K	Telemetry.ScopeTyped	es-MX	Escritura rápida
+K	Telemetry.ScopeTyped	en-US	Typed
 K	Telemetry.Semantic	es-MX	Significado (preparación + inferencia + recuperación)
 K	Telemetry.Semantic	en-US	Meaning (preparation + inference + retrieval)
 K	Telemetry.Stage	es-MX	{0}: p50 {1} · p95 {2} · ventana {3} completadas · canceladas {4} · fallidas {5} · candidatos última {6}
 K	Telemetry.Stage	en-US	{0}: p50 {1} · p95 {2} · window {3} completed · cancelled {4} · failed {5} · last candidates {6}
+K	Telemetry.TimingHeader	es-MX	\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n
+K	Telemetry.TimingHeader	en-US	\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n
+K	Telemetry.TimingRow	es-MX	{0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
+K	Telemetry.TimingRow	en-US	{0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
 K	Tray.Appearance	es-MX	Apariencia y atajo…
 K	Tray.Appearance	en-US	Appearance and shortcut…
 K	Tray.CancelSemantic	es-MX	Cancelar tarea semántica

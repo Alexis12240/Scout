@@ -9610,6 +9610,48 @@
       "en-US": "Could not save aggregates; in-memory sample remains available"
     },
     {
+      "key": "Telemetry.TimingHeader",
+      "field": "TelemetryTimingHeader",
+      "scope": "Scout.App",
+      "es-MX": "\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n",
+      "en-US": "\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n"
+    },
+    {
+      "key": "Telemetry.TimingRow",
+      "field": "TelemetryTimingRow",
+      "scope": "Scout.App",
+      "es-MX": "{0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}",
+      "en-US": "{0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}"
+    },
+    {
+      "key": "Telemetry.ScopeAll",
+      "field": "TelemetryScopeAll",
+      "scope": "Scout.App",
+      "es-MX": "Todas",
+      "en-US": "All"
+    },
+    {
+      "key": "Telemetry.ScopeTyped",
+      "field": "TelemetryScopeTyped",
+      "scope": "Scout.App",
+      "es-MX": "Escritura rápida",
+      "en-US": "Typed"
+    },
+    {
+      "key": "Telemetry.ScopeInternal",
+      "field": "TelemetryScopeInternal",
+      "scope": "Scout.App",
+      "es-MX": "Interna",
+      "en-US": "Internal"
+    },
+    {
+      "key": "Telemetry.ScopeBackground",
+      "field": "TelemetryScopeBackground",
+      "scope": "Scout.App",
+      "es-MX": "Segundo plano",
+      "en-US": "Background"
+    },
+    {
       "key": "Build.FileIdentityLine",
       "field": "BuildFileIdentityLine",
       "scope": "Scout.App",

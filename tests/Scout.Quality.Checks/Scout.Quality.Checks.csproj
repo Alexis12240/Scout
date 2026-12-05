@@ -5,9 +5,9 @@
     <Compile Include="../../src/Scout.App/SemanticEngineSession.cs" Link="SemanticEngineSession.cs"/>
     <Compile Include="../../src/Scout.App/SemanticPower.cs" Link="SemanticPower.cs"/>
     <Compile Include="../../src/Scout.App/EmbeddingBackend.cs" Link="EmbeddingBackend.cs"/>
-    <Compile Include="../../src/Scout.App/LlamaEmbeddingBackend.cs" Link="LlamaEmbeddingBackend.cs"/>
+    <Compile Include="../../src/Scout.App/LlamaRuntimeContracts.cs" Link="LlamaRuntimeContracts.cs"/>
     <Compile Include="../../src/Scout.App/LlamaPinnedRuntime.cs" Link="LlamaPinnedRuntime.cs"/>
     
     
   </ItemGroup>
-<ItemGroup><Compile Include="../../src/Scout.App/LlamaMediaEmbedding.cs" Link="LlamaMediaEmbedding.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeWorkerBackend.cs" Link="NativeWorkerBackend.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeLlamaApi.cs" Link="NativeLlamaApi.cs"/></ItemGroup></Project>
+<ItemGroup><Compile Include="../../src/Scout.App/NativeWorkerBackend.cs" Link="NativeWorkerBackend.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Scout.App/NativeLlamaApi.cs" Link="NativeLlamaApi.cs"/></ItemGroup></Project>

@@ -178,7 +178,7 @@ public partial class MainWindow
                     ? observed.Value.Error
                     : observed.Error ?? "La muestra corresponde al proceso anterior; pendiente de actualizar.";
                 long commitLimitMiB = (engineOptions.Native
-                    ? (activeWorker?.NativeCommitBudgetBytes ?? LlamaEmbeddingBackend.NativeMemoryBudget())
+                    ? (activeWorker?.NativeCommitBudgetBytes ?? LlamaRuntimeContracts.NativeMemoryBudget())
                     : LegacyModelWorkingSetDefaultBytes) / 1048576;
                 int cpuLimitPercent = ResourceGovernor.Process.RecommendedWorkerCpuPercent;
                 resourceProtectionReport = $"Job del motor: commit <= {commitLimitMiB} MiB; CPU <= {cpuLimitPercent}% del equipo. RAM working set del arbol del motor supervisada <= {budget.ModelWorkingSetBytes / 1048576} MiB; RAM privada supervisada <= {budget.HostPrivateBytes / 1048576} MiB; GPU dedicada+compartida del motor <= {budget.EffectiveGpuBytes / 1048576} MiB{(budget.GpuBaselineBytes is long load ? $" (huella al cargar {load / 1048576} MiB + margen)" : "")}. GPU: {(sampleError is null ? resourceGpuDedicated is null ? "sin contador disponible" : "muestra disponible" : sampleError)}. Revision en fronteras de lote; GPU no es un limite duro del asignador.";

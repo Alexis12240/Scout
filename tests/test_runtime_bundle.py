@@ -2,9 +2,11 @@
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -34,6 +36,12 @@ class RuntimeBundleChecks(unittest.TestCase):
                 with zipfile.ZipFile(path, "w") as archive:
                     for name, data in files.items():
                         archive.writestr(name, data)
+            elif key == "pdfium":
+                with tarfile.open(path, "w:gz") as pkg:
+                    data = b"pdfium fixture"
+                    info = tarfile.TarInfo("bin/pdfium.dll")
+                    info.size = len(data)
+                    pkg.addfile(info, io.BytesIO(data))
             else:
                 path.write_bytes(b"synthetic " + key.encode())
             asset["Sha256"] = runtime.digest(path)
@@ -134,8 +142,8 @@ class RuntimeBundleChecks(unittest.TestCase):
     def test_real_lock_matches_native_and_existing_provisioners(self):
         # Prevent a preparation-only runtime upgrade from changing embedding profiles.
         lock = json.loads(runtime.LOCK.read_text())
-        checks = {"llama": "src/Scout.App/LlamaPinnedRuntime.cs", "model": "src/Scout.App/LlamaEmbeddingBackend.cs",
-                  "projector": "src/Scout.App/LlamaEmbeddingBackend.cs", "poppler": "tools/Prepare-Core01Pdf.py",
+        checks = {"llama": "src/Scout.App/LlamaPinnedRuntime.cs", "model": "src/Scout.App/LlamaRuntimeContracts.cs",
+                  "projector": "src/Scout.App/LlamaRuntimeContracts.cs", "poppler": "tools/Prepare-Core01Pdf.py",
                   "whisper": "tools/Prepare-Core01Speech.py", "speech_model": "tools/Prepare-Core01Speech.py"}
         for key, source in checks.items():
             self.assertIn(lock["Assets"][key]["Sha256"].lower(), (ROOT / source).read_text(encoding="utf-8-sig").lower())
