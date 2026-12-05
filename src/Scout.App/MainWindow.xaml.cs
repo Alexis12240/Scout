@@ -557,7 +557,7 @@ public partial class MainWindow : Window
     async Task IndexNowCore()
     {
         // Filename/content maintenance is independent from model work and queries.
-        if(indexingBusy||catalogConfigurationChanging||exiting||!await EnsureIndexReady())return;
+        if(indexingBusy||catalogConfigurationChanging||exiting||!await EnsureIndexReady()||store.IsReadOnly)return;
         if(indexingBusy)return;
         indexingBusy=true;fileScanElapsed.Restart();Interlocked.Exchange(ref dirty,0);indexing=new();var token=indexing.Token;indexPhase=UiStrings.CheckingChangesSavedIndex;UpdateStatus();
         DateTime lastPublish=DateTime.MinValue;int scanOmitted=0,countBefore=indexCount;var workChanges=new CatalogWorkChanges();

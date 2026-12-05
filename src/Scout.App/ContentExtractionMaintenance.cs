@@ -18,7 +18,7 @@ public partial class MainWindow
 
     async Task RunContentExtractionMaintenanceCore()
     {
-        if (exiting || backgroundBootGrace.IsActive || !extractionIdleBackoff.ShouldRun())
+        if (exiting || backgroundBootGrace.IsActive || !indexReady || store.IsReadOnly || !extractionIdleBackoff.ShouldRun())
         {
             return;
         }

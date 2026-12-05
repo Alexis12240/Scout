@@ -25,6 +25,7 @@ public sealed partial class IndexStore
     internal void InvalidateNameIndex() => Interlocked.Increment(ref catalogMetadataRevision);
     internal long NameIndexFullRebuildCount => nameIndexCache.FullRebuildCount;
     internal long NameIndexIncrementalPatchCount => nameIndexCache.IncrementalPatchCount;
+    public bool IsReadOnly => readOnly;
     public CoordinatorHealthSupervisor Health {get;}
     public string WorkGraphPath {get;}
     public string MftCachePath {get;}

@@ -99,7 +99,12 @@ public partial class MainWindow
                 previous.ClearMemoryCaches();
                 ClearSqlitePool(previous.DatabasePath);
             }
-            if(report.Changed)
+            if(!string.IsNullOrEmpty(report.Failure))
+            {
+                storageConversionReport="Migración de dominios aplazada: "+report.Failure;
+                FailureLog.Record(new InvalidOperationException(report.Failure),"storage-domain-migration");
+            }
+            else if(report.Changed)
             {
                 storageConversionReport="Dominios consolidados: "+string.Join(", ",report.Domains.Select(d=>Path.GetFileName(d.TargetPath)+"="+d.Outcome));
             }

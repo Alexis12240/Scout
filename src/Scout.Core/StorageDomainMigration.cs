@@ -64,19 +64,34 @@ public static class StorageDomainMigration
         var archived = new List<string>();
         bool anyChanged = false;
 
-        var catalogResult = MigrateCatalogDomain(fullDir, availableBytes, margin, archived, token);
+        var failures = new List<string>();
+        DomainMigrationDomainResult RunDomain(Func<DomainMigrationDomainResult> action, string defaultTarget)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failures.Add($"{Path.GetFileName(defaultTarget)}: {ex.Message}");
+                return new(defaultTarget, DomainMigrationOutcome.SkippedBusy, 0, 0, 0, new Dictionary<string, long>());
+            }
+        }
+
+        var catalogResult = RunDomain(() => MigrateCatalogDomain(fullDir, availableBytes, margin, archived, token), ScoutStoragePaths.Catalog(fullDir));
         domainResults.Add(catalogResult);
         if (catalogResult.Outcome == DomainMigrationOutcome.Migrated) anyChanged = true;
 
-        var mediaResult = MigrateMediaDomain(fullDir, availableBytes, margin, archived, token);
+        var mediaResult = RunDomain(() => MigrateMediaDomain(fullDir, availableBytes, margin, archived, token), ScoutStoragePaths.Media(fullDir));
         domainResults.Add(mediaResult);
         if (mediaResult.Outcome == DomainMigrationOutcome.Migrated) anyChanged = true;
 
-        var prefsResult = MigratePreferencesDomain(fullDir, availableBytes, margin, archived, token);
+        var prefsResult = RunDomain(() => MigratePreferencesDomain(fullDir, availableBytes, margin, archived, token), ScoutStoragePaths.Preferences(fullDir));
         domainResults.Add(prefsResult);
         if (prefsResult.Outcome == DomainMigrationOutcome.Migrated) anyChanged = true;
 
-        return new(anyChanged, domainResults, archived);
+        string? failure = failures.Count > 0 ? string.Join(" | ", failures) : null;
+        return new(anyChanged, domainResults, archived, failure);
     }
 
     public static bool NeedsCatalogMigration(string dataDirectory)
@@ -133,13 +148,8 @@ public static class StorageDomainMigration
             return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
         }
 
-        if (File.Exists(target))
-        {
-            // Target already exists without a receipt (e.g. created directly); do not overwrite live user data.
-            return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
-        }
-
-        long bytesBefore = existingSources.Sum(FileSizeWithWal);
+        bool mergeUnreceiptedTarget = File.Exists(target);
+        long bytesBefore = existingSources.Sum(FileSizeWithWal) + (mergeUnreceiptedTarget ? FileSizeWithWal(target) : 0);
         if (availableBytes(dataDir) < bytesBefore + diskMarginBytes)
         {
             return new(target, DomainMigrationOutcome.SkippedDiskSpace, 0, bytesBefore, 0, new Dictionary<string, long>());
@@ -248,6 +258,64 @@ public static class StorageDomainMigration
                 mergedJobsExpected = MergeSemanticJobsIntoWorkGraph(stagingTarget, staged, token);
             }
 
+            if (mergeUnreceiptedTarget && File.Exists(target))
+            {
+                new ChangeJournal(stagingTarget).DisposeAsync().AsTask().GetAwaiter().GetResult();
+                _ = new ResumableFileHashStore(stagingTarget);
+                EnsureMftSchema(stagingTarget);
+                string stagedPartial = StageCopy(target, stagingDir, "partial-catalog.sqlite");
+                var partialCounts = ReplayWalAndReadSourceCounts(stagedPartial,
+                [
+                    "files", "file_hash_checkpoint", "file_hash_publication", "work_node", "work_source",
+                    "work_profile_cursor", "work_session", "change_events", "discovery_record"
+                ], new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase), out long partialBodyChars);
+                foreach (var (tbl, cnt) in partialCounts)
+                {
+                    if (cnt > expectedCounts.GetValueOrDefault(tbl)) expectedCounts[tbl] = cnt;
+                }
+                if (partialBodyChars > expectedCounts.GetValueOrDefault("__files_body_chars"))
+                {
+                    expectedCounts["__files_body_chars"] = partialBodyChars;
+                }
+                MergeTablesFromSource(stagingTarget, stagedPartial,
+                [
+                    ("files", false),
+                    ("catalog_volume", false),
+                    ("catalog_instance", false),
+                    ("catalog_location", false),
+                    ("catalog_revision", false),
+                    ("catalog_content", false),
+                    ("catalog_revision_content", false),
+                    ("catalog_source_revision", false),
+                    ("catalog_integrity_history", false),
+                    ("catalog_body_history", false),
+                    ("catalog_folders", false),
+                    ("catalog_extraction", false),
+                    ("catalog_repair_attempt", false),
+                    ("change_clock", false),
+                    ("change_events", false),
+                    ("change_content_events", false),
+                    ("change_gaps", false),
+                    ("change_integrity_gaps", false),
+                    ("change_cursor", false),
+                    ("change_identity", false),
+                    ("ntfs_cursor", false),
+                    ("change_dispatch_cursor", false),
+                    ("file_hash_checkpoint", true),
+                    ("file_hash_publication", true),
+                    ("discovery_cursor", false),
+                    ("discovery_record", false),
+                    ("work_source", true),
+                    ("work_node", true),
+                    ("work_edge", false),
+                    ("work_outbox", true),
+                    ("work_owner", true),
+                    ("work_schedule", true),
+                    ("work_profile_cursor", true),
+                    ("work_session", true)
+                ], token);
+            }
+
             VerifyDatabaseIntegrity(stagingTarget);
             var verifiedCounts = VerifyRowCounts(stagingTarget, expectedCounts, checkBodyChars: expectedCounts.ContainsKey("__files_body_chars"));
             if (mergedJobsExpected > 0)
@@ -256,6 +324,10 @@ public static class StorageDomainMigration
             }
 
             WriteMigrationReceipt(stagingTarget, "catalog", string.Join(",", existingSources.Select(Path.GetFileName)));
+            if (mergeUnreceiptedTarget && !ArchiveUnreceiptedPartialTarget(target, archived))
+            {
+                return new(target, DomainMigrationOutcome.SkippedBusy, 0, bytesBefore, 0, new Dictionary<string, long>());
+            }
             PromoteStagingDatabase(stagingTarget, target);
             ArchiveLegacySources(existingSources, archived);
 
@@ -303,12 +375,8 @@ public static class StorageDomainMigration
             return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
         }
 
-        if (File.Exists(target))
-        {
-            return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
-        }
-
-        long bytesBefore = existingSources.Sum(FileSizeWithWal);
+        bool mergeUnreceiptedTarget = File.Exists(target);
+        long bytesBefore = existingSources.Sum(FileSizeWithWal) + (mergeUnreceiptedTarget ? FileSizeWithWal(target) : 0);
         if (availableBytes(dataDir) < bytesBefore + diskMarginBytes)
         {
             return new(target, DomainMigrationOutcome.SkippedDiskSpace, 0, bytesBefore, 0, new Dictionary<string, long>());
@@ -384,6 +452,42 @@ public static class StorageDomainMigration
                 MergeDerivedCoordinationTables(stagingTarget, staged, token);
             }
 
+            if (mergeUnreceiptedTarget && File.Exists(target))
+            {
+                string stagedPartial = StageCopy(target, stagingDir, "partial-media.sqlite");
+                var partialCounts = ReplayWalAndReadSourceCounts(stagedPartial,
+                [
+                    "pdf_sources", "pdf_text_continuation", "pdf_pages", "pdf_page_ocr", "pdf_legacy_ocr_archive",
+                    "transcript_window", "transcript_legacy_archive",
+                    "media_documents", "media_units", "pdf_progress", "media_cache",
+                    "media_prune_cursor", "media_timeline", "pdf_ocr_pending"
+                ], new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase), out _);
+                foreach (var (tbl, cnt) in partialCounts)
+                {
+                    if (cnt > expectedCounts.GetValueOrDefault(tbl)) expectedCounts[tbl] = cnt;
+                }
+                CollectDistinctPaths(stagedPartial, "derived_revision", distinctRevisionPaths);
+                CollectDistinctPaths(stagedPartial, "derived_source_proof", distinctProofPaths);
+                MergeTablesFromSource(stagingTarget, stagedPartial,
+                [
+                    ("pdf_sources", true),
+                    ("pdf_text_continuation", true),
+                    ("pdf_pages", true),
+                    ("pdf_page_ocr", true),
+                    ("pdf_legacy_ocr_archive", true),
+                    ("transcript_window", true),
+                    ("transcript_legacy_archive", true),
+                    ("media_documents", true),
+                    ("media_units", true),
+                    ("pdf_progress", true),
+                    ("media_cache", true),
+                    ("media_prune_cursor", true),
+                    ("media_timeline", true),
+                    ("pdf_ocr_pending", true)
+                ], token);
+                MergeDerivedCoordinationTables(stagingTarget, stagedPartial, token);
+            }
+
             if (distinctRevisionPaths.Count > 0) expectedCounts["derived_revision"] = distinctRevisionPaths.Count;
             if (distinctProofPaths.Count > 0) expectedCounts["derived_source_proof"] = distinctProofPaths.Count;
 
@@ -391,6 +495,10 @@ public static class StorageDomainMigration
             var verifiedCounts = VerifyRowCounts(stagingTarget, expectedCounts, checkBodyChars: false);
 
             WriteMigrationReceipt(stagingTarget, "media", string.Join(",", existingSources.Select(Path.GetFileName)));
+            if (mergeUnreceiptedTarget && !ArchiveUnreceiptedPartialTarget(target, archived))
+            {
+                return new(target, DomainMigrationOutcome.SkippedBusy, 0, bytesBefore, 0, new Dictionary<string, long>());
+            }
             PromoteStagingDatabase(stagingTarget, target);
             ArchiveLegacySources(existingSources, archived);
 
@@ -429,12 +537,8 @@ public static class StorageDomainMigration
             return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
         }
 
-        if (File.Exists(target))
-        {
-            return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
-        }
-
-        long bytesBefore = FileSizeWithWal(legacyPrefs);
+        bool mergeUnreceiptedTarget = File.Exists(target);
+        long bytesBefore = FileSizeWithWal(legacyPrefs) + (mergeUnreceiptedTarget ? FileSizeWithWal(target) : 0);
         if (availableBytes(dataDir) < bytesBefore + diskMarginBytes)
         {
             return new(target, DomainMigrationOutcome.SkippedDiskSpace, 0, bytesBefore, 0, new Dictionary<string, long>());
@@ -451,6 +555,17 @@ public static class StorageDomainMigration
             string staged = StageCopy(legacyPrefs, stagingDir, "query-preferences.sqlite");
             ReplayWalAndReadSourceCounts(staged, ["query_affinity"], expectedCounts, out _);
             MergeTablesFromSource(stagingTarget, staged, [("query_affinity", true)], token);
+            if (mergeUnreceiptedTarget && File.Exists(target))
+            {
+                string stagedPartial = StageCopy(target, stagingDir, "partial-preferences.sqlite");
+                var partialCounts = ReplayWalAndReadSourceCounts(stagedPartial, ["query_affinity"], new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase), out _);
+                if (partialCounts.TryGetValue("query_affinity", out long partialPrefCount) && partialPrefCount > expectedCounts.GetValueOrDefault("query_affinity"))
+                {
+                    expectedCounts["query_affinity"] = partialPrefCount;
+                }
+                MergeTablesFromSource(stagingTarget, stagedPartial, [("query_affinity", true)], token);
+            }
+
             string catalogPath = ScoutStoragePaths.Catalog(dataDir);
             if (File.Exists(catalogPath))
             {
@@ -471,6 +586,10 @@ public static class StorageDomainMigration
             var verifiedCounts = VerifyRowCounts(stagingTarget, expectedCounts, checkBodyChars: false);
 
             WriteMigrationReceipt(stagingTarget, "preferences", ScoutStoragePaths.LegacyQueryPreferencesFileName);
+            if (mergeUnreceiptedTarget && !ArchiveUnreceiptedPartialTarget(target, archived))
+            {
+                return new(target, DomainMigrationOutcome.SkippedBusy, 0, bytesBefore, 0, new Dictionary<string, long>());
+            }
             PromoteStagingDatabase(stagingTarget, target);
             ArchiveLegacySources([legacyPrefs], archived);
 
@@ -690,20 +809,20 @@ public static class StorageDomainMigration
     {
         MergeTablesFromSource(targetPath, sourcePath,
         [
-            ("work_node", true),
+            ("work_node", false),
             ("work_edge", false),
-            ("work_outbox", true),
-            ("work_owner", true),
-            ("work_source", true),
-            ("work_schedule", true),
-            ("work_cost_sample", true),
-            ("work_scheduler_meta", true),
-            ("work_dispatch_order", true),
-            ("work_dispatch_lane", true),
-            ("work_inference_lane", true),
-            ("work_recovery_cursor", true),
-            ("work_recovery_family_cursor", true),
-            ("work_retirement_cursor", true)
+            ("work_outbox", false),
+            ("work_owner", false),
+            ("work_source", false),
+            ("work_schedule", false),
+            ("work_cost_sample", false),
+            ("work_scheduler_meta", false),
+            ("work_dispatch_order", false),
+            ("work_dispatch_lane", false),
+            ("work_inference_lane", false),
+            ("work_recovery_cursor", false),
+            ("work_recovery_family_cursor", false),
+            ("work_retirement_cursor", false)
         ], token);
     }
 
@@ -1183,11 +1302,26 @@ public static class StorageDomainMigration
         return tables;
     }
 
+    static bool ArchiveUnreceiptedPartialTarget(string targetPath, List<string> archived)
+    {
+        ClearPool(targetPath);
+        SqliteConnection.ClearAllPools();
+        if (!File.Exists(targetPath)) return true;
+        string backup = targetPath + ".pre-migration.bak";
+        if (!TryMoveFile(targetPath, backup)) return false;
+        archived.Add(backup);
+        foreach (string side in new[] { targetPath + "-wal", targetPath + "-shm" })
+        {
+            if (File.Exists(side)) TryMoveFile(side, side + ".pre-migration.bak");
+        }
+        return !File.Exists(targetPath);
+    }
+
     static HashSet<string> ReadColumns(SqliteConnection db, string schema, string table)
     {
         var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var cmd = db.CreateCommand();
-        cmd.CommandText = $"SELECT name FROM {schema}.pragma_table_info('{table}')";
+        cmd.CommandText = $"SELECT name FROM pragma_table_info('{table}', '{schema}')";
         using var rows = cmd.ExecuteReader();
         while (rows.Read()) cols.Add(rows.GetString(0));
         return cols;

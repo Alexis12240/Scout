@@ -279,6 +279,99 @@ static class DomainMigrationChecks
                   && Scalar(catalogPath, "SELECT count(*) FROM files") == expectedFiles
                   && FileSha256(nativeVecPath) == nativeShaBefore,
                 "re-running domain migration is idempotent (AlreadyMigrated) with zero duplicate rows or vector mutations");
+
+            // Check 7: Pre-0.13.48 legacy work_node/work_source schema (without updated_ms) + partial unreceipted target + read-only ContinueExtractionAsync guard.
+            string legacySchemaRoot = Path.Combine(Path.GetTempPath(), "Scout-domain-legacy-schema-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string ldData = Path.Combine(legacySchemaRoot, "data");
+                string ldCorpus = Path.Combine(legacySchemaRoot, "corpus");
+                Directory.CreateDirectory(ldData);
+                Directory.CreateDirectory(ldCorpus);
+                string ldFile = Path.Combine(ldCorpus, "sample.txt");
+                await File.WriteAllTextAsync(ldFile, "legacy schema work_node without updated_ms token");
+
+                string ldIndex = Path.Combine(ldData, ScoutStoragePaths.LegacyIndexFileName);
+                var ldStore = new IndexStore(ldIndex);
+                ldStore.ConfigureAccess([ldCorpus]);
+                await ldStore.IndexMetadataAsync([ldCorpus], null, default);
+                while (await ldStore.ContinueExtractionAsync(TimeSpan.FromSeconds(10), 64) > 0) { }
+                var ldDoc = ldStore.Documents().Single();
+                ldStore.QueueExtractionPriority([ldFile]);
+
+                // Read-only fallback store must safely skip extraction writes and maintenance turns without throwing SqliteException.
+                SqliteConnection.ClearAllPools();
+                var roFallback = new IndexStore(ldIndex, readOnly: true);
+                check(roFallback.IsReadOnly
+                      && await roFallback.ContinueExtractionAsync(TimeSpan.FromSeconds(5), 16) == 0
+                      && !roFallback.HasPriorityExtraction(),
+                    "read-only pre-migration IndexStore safely no-ops ContinueExtractionAsync and priority writes");
+
+                // Legacy work-graph DB explicitly built WITHOUT updated_ms or unified columns (matching 0.13.47 schema).
+                string ldGraphPath = ldIndex + ScoutStoragePaths.LegacyWorkGraphSuffix;
+                using (var gCon = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = ldGraphPath, Pooling = false }.ToString()))
+                {
+                    gCon.Open();
+                    using var cmd = gCon.CreateCommand();
+                    cmd.CommandText = """
+                        CREATE TABLE work_node(id TEXT PRIMARY KEY, source TEXT NOT NULL, stage TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'ready', owner TEXT, fence INTEGER NOT NULL DEFAULT 0, lease_until INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, checkpoint INTEGER NOT NULL DEFAULT 0, error TEXT);
+                        CREATE TABLE work_source(source TEXT PRIMARY KEY, path TEXT, title TEXT, root TEXT, stamp INTEGER, bytes INTEGER, epoch INTEGER, profile TEXT, document TEXT NOT NULL DEFAULT '');
+                        CREATE TABLE work_edge(node TEXT NOT NULL, dependency TEXT NOT NULL, PRIMARY KEY(node, dependency));
+                        CREATE TABLE work_outbox(node TEXT PRIMARY KEY, receipt TEXT NOT NULL, confirmed INTEGER NOT NULL);
+                        CREATE TABLE work_owner(owner TEXT PRIMARY KEY, pid INTEGER NOT NULL, started INTEGER NOT NULL);
+                        CREATE TABLE work_schedule(node TEXT PRIMARY KEY, family TEXT NOT NULL, priority INTEGER NOT NULL, queued_at INTEGER NOT NULL, estimated_ms INTEGER NOT NULL DEFAULT 0, memory_bytes INTEGER NOT NULL DEFAULT 0, vram_bytes INTEGER NOT NULL DEFAULT 0, read_bytes INTEGER NOT NULL DEFAULT 0, write_bytes INTEGER NOT NULL DEFAULT 0);
+                        CREATE TABLE work_cost_sample(family TEXT PRIMARY KEY, milliseconds INTEGER NOT NULL, memory_bytes INTEGER NOT NULL, vram_bytes INTEGER NOT NULL, read_bytes INTEGER NOT NULL, write_bytes INTEGER NOT NULL, samples INTEGER NOT NULL);
+                        CREATE TABLE work_scheduler_meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+                        INSERT INTO work_source(source, path, title, root, stamp, bytes, epoch, profile) VALUES('src-legacy', $p, 'sample.txt', $r, $s, $b, $e, 'prof-legacy');
+                        INSERT INTO work_node(id, source, stage, state) VALUES('src-legacy/embedding', 'src-legacy', 'embedding', 'completed');
+                        """;
+                    cmd.Parameters.AddWithValue("$p", ldDoc.Path);
+                    cmd.Parameters.AddWithValue("$r", ldDoc.Root);
+                    cmd.Parameters.AddWithValue("$s", ldDoc.Stamp);
+                    cmd.Parameters.AddWithValue("$b", ldDoc.Bytes);
+                    cmd.Parameters.AddWithValue("$e", ldDoc.RevisionEpoch);
+                    cmd.ExecuteNonQuery();
+                }
+
+                using (var ldJobs = new SemanticJobStore(Path.Combine(ldData, ScoutStoragePaths.LegacySemanticJobsFileName)))
+                {
+                    ldJobs.Enqueue(ldDoc, "prof-legacy");
+                }
+
+                // Legacy multimodal + newer unreceipted partial catalog.sqlite & media.sqlite (simulating recovery after interrupted migration).
+                string ldMultimodal = Path.Combine(ldData, ScoutStoragePaths.LegacySemanticMultimodalFileName);
+                var oldMm = new MultimodalStore(ldMultimodal);
+                oldMm.PublishPdfPage(new(ldDoc.Path, ldDoc.Title, ldDoc.Root, ldDoc.Stamp, ldDoc.Bytes, "mm-prof", "complete", "legacy"), 1, 1, [new("vis-1", "pdf_visual", 1, null, null, UnitVector(0))], () => true, "");
+                string partialCatalog = ScoutStoragePaths.Catalog(ldData);
+                _ = new ResumableFileHashStore(partialCatalog);
+                using (var pCatCon = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = partialCatalog, Pooling = false }.ToString()))
+                {
+                    pCatCon.Open();
+                    using var ins = pCatCon.CreateCommand();
+                    ins.CommandText = "INSERT INTO file_hash_checkpoint(key, path, scope, revision, total, offset, state, hash, generation, updated) VALUES('k-partial', $p, 's', 'r1', 10, 10, 'completed', 'abcd', 1, 12345)";
+                    ins.Parameters.AddWithValue("$p", ldFile);
+                    ins.ExecuteNonQuery();
+                }
+                string partialMedia = ScoutStoragePaths.Media(ldData);
+                var partDoc = new IndexedDocument(Path.Combine(ldCorpus, "new-media.png"), "new-media.png", ldCorpus, 2, 20);
+                var partMm = new MultimodalStore(partialMedia);
+                partMm.PublishPdfPage(new(partDoc.Path, partDoc.Title, partDoc.Root, partDoc.Stamp, partDoc.Bytes, "mm-prof", "complete", "partial"), 1, 1, [new("vis-2", "pdf_visual", 1, null, null, UnitVector(1))], () => true, "");
+
+                SqliteConnection.ClearAllPools();
+                var recovered = StorageDomainMigration.MigrateDirectory(ldData, diskMarginBytes: 1024 * 1024);
+                check(recovered.Failure is null && recovered.Changed,
+                    $"legacy work_node recovery succeeded without error [fail={recovered.Failure}; domains={string.Join(",", recovered.Domains.Select(d => $"{Path.GetFileName(d.TargetPath)}:{d.Outcome}"))}]");
+                check(Scalar(partialCatalog, "SELECT count(*) FROM files") == 1
+                      && Scalar(partialCatalog, "SELECT count(*) FROM file_hash_checkpoint") == 1
+                      && Scalar(partialCatalog, "SELECT count(*) FROM work_node WHERE id='src-legacy/embedding' AND state='completed'") == 1
+                      && Scalar(partialMedia, "SELECT count(*) FROM media_documents") == 2,
+                    "legacy work_node without updated_ms + unreceipted partial catalog/media consolidate without errors or data loss");
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+                if (Directory.Exists(legacySchemaRoot)) Directory.Delete(legacySchemaRoot, recursive: true);
+            }
         }
         finally
         {

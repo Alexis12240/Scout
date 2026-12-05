@@ -346,7 +346,7 @@ public sealed partial class IndexStore
     public async Task<int> ContinueExtractionAsync(TimeSpan budget,int maxFiles,CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();
-        if(maxFiles<=0)return 0;
+        if(maxFiles<=0||readOnly)return 0;
         if(File.Exists(WorkGraphPath)&&WorkGraph.RearmRecoverableDeadLetters(DurableWorkGraph.CurrentBuildStamp,token)>0)
         {
             ResetExtractionSkipTracking();
@@ -558,7 +558,7 @@ public sealed partial class IndexStore
     /// <summary>Files confirmed new or changed by the change journal are read before the backlog.</summary>
     public void QueueExtractionPriority(IReadOnlyCollection<string> paths)
     {
-        if(paths.Count==0)return;
+        if(paths.Count==0||readOnly)return;
         writer.Wait();
         try
         {
@@ -574,6 +574,7 @@ public sealed partial class IndexStore
     /// <summary>True while files queued by the change journal still wait to be read.</summary>
     public bool HasPriorityExtraction()
     {
+        if(readOnly)return false;
         using var db=Open();using var c=db.CreateCommand();
         c.CommandText=ExtractionPrioritySchema;c.ExecuteNonQuery();
         c.CommandText="SELECT EXISTS(SELECT 1 FROM extraction_priority)";
