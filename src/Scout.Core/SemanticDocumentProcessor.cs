@@ -53,6 +53,9 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         => PreparePlanDetails(doc, body, options, budget, graph).Group;
 
     internal string ComputeSourceGroup(IndexedDocument doc, string? body) =>
+        DurableWorkGraph.Source(doc, profile + "|" + (body is null ? "missing" : NativeHashing.BodyDigest128(body)));
+
+    string ComputeLegacySourceGroup(IndexedDocument doc, string? body) =>
         DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body ?? ""))));
 
     internal PreparedTextPlan PreparePlanDetails(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget, DurableWorkGraph? graph = null)
@@ -74,7 +77,7 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
 
     PreparedTextPlan BuildPlan(DurableWorkGraph graph, IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget)
     {
-        string group = DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body ?? ""))));
+        string group = ComputeSourceGroup(doc, body);
         // Admission budgets describe bounded payloads, not resident model memory or
         // total file I/O. Physical reads remain paced in the content reader.
         long bodyBytes = body is null ? 0 : SemanticResourceBudget.TextBytes(body);
@@ -112,6 +115,11 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         long payloadBytes = plan.PayloadBytes;
         // Another dispatcher may have finished after our advisory selection. Its
         // publication is authoritative; do not reopen an already current job.
+        if (!vectors.Current(doc, profile) && body is not null)
+        {
+            vectors.TryPromoteMatchingEpochBatch(source, [doc], profile, dimension, token,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [doc.Path] = body });
+        }
         if (vectors.Current(doc, profile))
         {
             bool Current() => source.IsCurrent(doc);
@@ -256,47 +264,82 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
         int microbatch = 0;
         bool calibration = false;
 
-        int offset = 0;
-        while (offset < chunks.Count)
+        var reusable = vectors.Reusable(doc, profile, dimension, inputTitle);
+        var missingIndices = new List<int>(chunks.Count);
+        for (int i = 0; i < chunks.Count; i++)
         {
-            if (offset > 0)
+            if (reusable.TryGetValue(chunks[i], out var existingVector))
             {
-                await host.Wait(token, static () => { }).ConfigureAwait(false);
-                token.ThrowIfCancellationRequested();
-                if (host.ShouldYield()) return new(SemanticDocumentState.Deferred, 0, chunks.Count);
-                await host.CheckBudget(token).ConfigureAwait(false);
-                if (!await Task.Run(() => source.IsCurrent(doc), token).ConfigureAwait(false))
-                    return new(SemanticDocumentState.Changed, 0, chunks.Count);
+                allVectors[i] = existingVector;
+                cacheHits++;
+            }
+            else
+            {
+                missingIndices.Add(i);
+            }
+        }
+
+        string[] missingTexts = Array.Empty<string>();
+        float[][] missingVectors = Array.Empty<float[]>();
+        if (missingIndices.Count > 0)
+        {
+            var missingChunks = new string[missingIndices.Count];
+            missingTexts = new string[missingIndices.Count];
+            missingVectors = new float[missingIndices.Count][];
+            for (int i = 0; i < missingIndices.Count; i++)
+            {
+                int index = missingIndices[i];
+                missingChunks[i] = chunks[index];
+                missingTexts[i] = texts[index];
             }
 
-            int take = host.Budget.BatchCount(inputTitle, chunks, offset, SemanticResourceBudget.MaxBatchInputs);
-            string[] sliceTexts = offset == 0 && take == chunks.Count ? texts : texts[offset..(offset + take)];
-            host.ObserveBatch(sliceTexts);
-
-            SemanticDocumentEncoding sliceResult;
-            try
+            int offset = 0;
+            while (offset < missingChunks.Length)
             {
-                sliceResult = await host.Encode(sliceTexts, token).ConfigureAwait(false);
-            }
-            catch (BackendResourceBudgetException)
-            {
-                host.Progress?.Invoke(new("deferred", offset, chunks.Count, offset, cacheHits + duplicateHits, encodedInputs,
-                    cacheHits, duplicateHits, loadMs, encodeMs, 0, microbatch, watch.Elapsed.TotalSeconds, calibration));
-                return new(SemanticDocumentState.Deferred, 0, chunks.Count);
-            }
+                if (offset > 0)
+                {
+                    await host.Wait(token, static () => { }).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    if (host.ShouldYield()) return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+                    await host.CheckBudget(token).ConfigureAwait(false);
+                    if (!await Task.Run(() => source.IsCurrent(doc), token).ConfigureAwait(false))
+                        return new(SemanticDocumentState.Changed, 0, chunks.Count);
+                }
 
-            if (sliceResult.Batch.Vectors.Length != take)
-                throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
+                int take = host.Budget.BatchCount(inputTitle, missingChunks, offset, SemanticResourceBudget.MaxBatchInputs);
+                string[] sliceTexts = offset == 0 && take == missingTexts.Length ? missingTexts : missingTexts[offset..(offset + take)];
+                host.ObserveBatch(sliceTexts);
 
-            Array.Copy(sliceResult.Batch.Vectors, 0, allVectors, offset, take);
-            encodedInputs += sliceResult.Batch.EncodedInputs;
-            cacheHits += sliceResult.Batch.CacheHits;
-            duplicateHits += sliceResult.Batch.DuplicateHits;
-            loadMs += sliceResult.LoadMs;
-            encodeMs += sliceResult.EncodeMs;
-            if (sliceResult.Microbatch > 0) microbatch = sliceResult.Microbatch;
-            calibration |= sliceResult.Calibration;
-            offset += take;
+                SemanticDocumentEncoding sliceResult;
+                try
+                {
+                    sliceResult = await host.Encode(sliceTexts, token).ConfigureAwait(false);
+                }
+                catch (BackendResourceBudgetException)
+                {
+                    host.Progress?.Invoke(new("deferred", cacheHits + offset, chunks.Count, cacheHits + offset, cacheHits + duplicateHits, encodedInputs,
+                        cacheHits, duplicateHits, loadMs, encodeMs, 0, microbatch, watch.Elapsed.TotalSeconds, calibration));
+                    return new(SemanticDocumentState.Deferred, 0, chunks.Count);
+                }
+
+                if (sliceResult.Batch.Vectors.Length != take)
+                    throw new InvalidOperationException("El lote no coincide con el plan de fragmentos.");
+
+                for (int k = 0; k < take; k++)
+                {
+                    var vector = sliceResult.Batch.Vectors[k];
+                    missingVectors[offset + k] = vector;
+                    allVectors[missingIndices[offset + k]] = vector;
+                }
+                encodedInputs += sliceResult.Batch.EncodedInputs;
+                cacheHits += sliceResult.Batch.CacheHits;
+                duplicateHits += sliceResult.Batch.DuplicateHits;
+                loadMs += sliceResult.LoadMs;
+                encodeMs += sliceResult.EncodeMs;
+                if (sliceResult.Microbatch > 0) microbatch = sliceResult.Microbatch;
+                calibration |= sliceResult.Calibration;
+                offset += take;
+            }
         }
         watch.Stop();
 
@@ -304,8 +347,8 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
             return new(SemanticDocumentState.Changed, 0, chunks.Count);
 
         bool writeCache = encodedInputs > 0 || duplicateHits > 0;
-        var cacheInputs = writeCache ? texts : Array.Empty<string>();
-        var cacheVectors = writeCache ? allVectors : Array.Empty<float[]>();
+        var cacheInputs = writeCache ? missingTexts : Array.Empty<string>();
+        var cacheVectors = writeCache ? missingVectors : Array.Empty<float[]>();
 
         committer.Enqueue(new(doc, profile, sourceGroup, chunks, allVectors, dimension, inputTitle, cacheInputs, cacheVectors));
         int reused = cacheHits + duplicateHits;
@@ -328,8 +371,12 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
             token.ThrowIfCancellationRequested();var doc=binding.Document;
             if(!IsCurrent(binding))return new(MaterializationState.Obsolete,"embedding");
             var body=source.DocumentBodySnapshot(doc);if(body is null)return new(MaterializationState.Obsolete,"embedding");
-            string expected=DurableWorkGraph.Source(doc,profile+"|"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body))));
-            if(expected!=binding.Source)return new(MaterializationState.Obsolete,"embedding");
+            string expected = DurableWorkGraph.Source(doc, profile + "|" + NativeHashing.BodyDigest128(body));
+            if (expected != binding.Source)
+            {
+                string legacy = DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body))));
+                if (legacy != binding.Source) return new(MaterializationState.Obsolete, "embedding");
+            }
             bool present=vectors.Current(doc,profile);
             if(present)jobs?.ReconcilePublished(doc,profile,()=>source.IsCurrent(doc)&&vectors.Current(doc,profile),token);
             return new(present?MaterializationState.Present:MaterializationState.Missing,"embedding");

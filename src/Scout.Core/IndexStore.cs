@@ -166,6 +166,45 @@ public sealed partial class IndexStore
     }
     public Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token=default)
         =>VerifyContentAsync(path,securityScope,maxBytes,token,false);
+    internal ContentIdentityResult TryCommitPrecomputedContent(IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
+        => TryCommitPrecomputedContentForExtraction(doc, verified, securityScope, token).Result;
+
+    internal (ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp) TryCommitPrecomputedContentForExtraction(
+        IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
+    {
+        if (string.IsNullOrWhiteSpace(securityScope)) throw new ArgumentException("A security scope is required.", nameof(securityScope));
+        token.ThrowIfCancellationRequested();
+        if (VerifiedContent(doc, securityScope) is { } existing && string.Equals(existing, verified.Key, StringComparison.Ordinal))
+        {
+            return (new ContentIdentityResult("verified", existing, doc.Bytes), null, doc.RevisionEpoch, 0);
+        }
+        return CommitVerifiedContentCore(doc.Path, securityScope, doc.RevisionEpoch, verified, token);
+    }
+
+    internal Task<ContentIdentityResult> VerifyContentFromExtractionAsync(IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, CancellationToken token = default)
+        => VerifyContentForExtractionAsync(doc, openSource, securityScope, maxBytes, doc.RevisionEpoch, token).ContinueWith(static t => t.GetAwaiter().GetResult().Result, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+    internal Task<(ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp)> VerifyContentForExtractionAsync(
+        IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, long currentBodyStamp, CancellationToken token = default)
+        => Task.Run(async () =>
+        {
+            if (string.IsNullOrWhiteSpace(securityScope)) throw new ArgumentException("A security scope is required.", nameof(securityScope));
+            if (maxBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+            token.ThrowIfCancellationRequested();
+            if (VerifiedContent(doc, securityScope) is { } existing)
+            {
+                return (new ContentIdentityResult("verified", existing, doc.Bytes), (string?)null, doc.RevisionEpoch, currentBodyStamp);
+            }
+            ContentIdentity.Verified? verified = null;
+            try { verified = ContentIdentity.ReadFromOpenStream(openSource, securityScope, maxBytes, token); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (new ContentIdentityResult("unavailable"), (string?)null, doc.RevisionEpoch, currentBodyStamp); }
+            if (verified is not null)
+            {
+                return CommitVerifiedContentCore(doc.Path, securityScope, doc.RevisionEpoch, verified, token);
+            }
+            var fallback = await VerifyContentAsync(doc.Path, securityScope, maxBytes, token, false).ConfigureAwait(false);
+            return (fallback, (string?)null, doc.RevisionEpoch, currentBodyStamp);
+        }, token);
     Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token,bool completedOnly)
         =>Task.Run(()=>
         {
@@ -180,34 +219,51 @@ public sealed partial class IndexStore
             try{verified=ContentIdentity.Read(path,securityScope,maxBytes,token,ContentIdentity.CheckpointDatabase(new SqliteConnectionStringBuilder(connectionString).DataSource),completedOnly);}
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return new ContentIdentityResult("unavailable");}
             if(verified is null)return new ContentIdentityResult("unverified_or_budget");
-            writer.Wait(token);
-            try
-            {
-                using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
-                c.CommandText="SELECT l.revision_id FROM catalog_location l JOIN catalog_instance i ON i.id=l.file_id JOIN catalog_volume v ON v.id=i.volume_id JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p AND l.availability='available' AND v.native_serial=$serial AND i.native_id=$native AND i.created=$created AND r.stamp=$stamp AND r.bytes=$bytes AND EXISTS(SELECT 1 FROM files f WHERE f.path=l.path AND f.content_epoch=$epoch)";
-                c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$serial",verified.Identity.Volume);c.Parameters.AddWithValue("$native",verified.Identity.NativeId);c.Parameters.AddWithValue("$created",verified.Identity.Created);c.Parameters.AddWithValue("$stamp",verified.Identity.Stamp);c.Parameters.AddWithValue("$bytes",verified.Bytes);c.Parameters.AddWithValue("$epoch",capturedEpoch);
-                var revision=c.ExecuteScalar() as string;
-                if(revision is null)return new ContentIdentityResult("revision_changed",null,verified.Bytes);
-                c.Parameters.Clear();c.CommandText="SELECT c.id FROM catalog_revision_content rc JOIN catalog_content c ON c.id=rc.content_id WHERE rc.revision_id=$r AND c.security_scope=$scope AND c.id!=$id LIMIT 1";
-                c.Parameters.AddWithValue("$r",revision);c.Parameters.AddWithValue("$scope",securityScope);c.Parameters.AddWithValue("$id",verified.Key);
-                if(c.ExecuteScalar() is not null)
-                {
-                    var replacement=Guid.NewGuid().ToString("N");
-                    c.Parameters.Clear();c.CommandText="""
-                        INSERT OR IGNORE INTO catalog_body_history SELECT $r,f.path,f.body,f.body_version,f.content_epoch,$now FROM files f JOIN catalog_location l ON l.path=f.path WHERE l.revision_id=$r;
-                        INSERT INTO catalog_revision SELECT $new,file_id,stamp,bytes,$now,'verified_changed' FROM catalog_revision WHERE id=$r;
-                        UPDATE files SET body='',body_stamp=-1,content_epoch=content_epoch+1 WHERE path IN (SELECT path FROM catalog_location WHERE revision_id=$r);
-                        DELETE FROM catalog_extraction WHERE path IN (SELECT path FROM catalog_location WHERE revision_id=$r);
-                        UPDATE catalog_location SET revision_id=$new WHERE revision_id=$r;
-                        """;
-                    c.Parameters.AddWithValue("$r",revision);c.Parameters.AddWithValue("$new",replacement);c.Parameters.AddWithValue("$now",DateTime.UtcNow.Ticks);c.ExecuteNonQuery();revision=replacement;
-                }
-                c.Parameters.Clear();c.CommandText="INSERT OR IGNORE INTO catalog_content VALUES($id,$scope,'SHA-256',$hash,$bytes); INSERT OR IGNORE INTO catalog_revision_content VALUES($revision,$id)";
-                c.Parameters.AddWithValue("$id",verified.Key);c.Parameters.AddWithValue("$scope",securityScope);c.Parameters.AddWithValue("$hash",verified.Hash);c.Parameters.AddWithValue("$bytes",verified.Bytes);c.Parameters.AddWithValue("$revision",revision);
-                token.ThrowIfCancellationRequested();c.ExecuteNonQuery();tx.Commit();return new ContentIdentityResult("verified",verified.Key,verified.Bytes);
-            }
-            finally{writer.Release();}
+            return CommitVerifiedContent(path,securityScope,capturedEpoch,verified,token);
         },token);
+    ContentIdentityResult CommitVerifiedContent(string path, string securityScope, long capturedEpoch, ContentIdentity.Verified verified, CancellationToken token)
+        => CommitVerifiedContentCore(path, securityScope, capturedEpoch, verified, token).Result;
+
+    (ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp) CommitVerifiedContentCore(
+        string path, string securityScope, long capturedEpoch, ContentIdentity.Verified verified, CancellationToken token)
+    {
+        writer.Wait(token);
+        try
+        {
+            using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+            c.CommandText="SELECT l.revision_id FROM catalog_location l JOIN catalog_instance i ON i.id=l.file_id JOIN catalog_volume v ON v.id=i.volume_id JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p AND l.availability='available' AND v.native_serial=$serial AND i.native_id=$native AND i.created=$created AND r.stamp=$stamp AND r.bytes=$bytes AND EXISTS(SELECT 1 FROM files f WHERE f.path=l.path AND f.content_epoch=$epoch)";
+            c.Parameters.AddWithValue("$p",path);c.Parameters.AddWithValue("$serial",verified.Identity.Volume);c.Parameters.AddWithValue("$native",verified.Identity.NativeId);c.Parameters.AddWithValue("$created",verified.Identity.Created);c.Parameters.AddWithValue("$stamp",verified.Identity.Stamp);c.Parameters.AddWithValue("$bytes",verified.Bytes);c.Parameters.AddWithValue("$epoch",capturedEpoch);
+            var revision=c.ExecuteScalar() as string;
+            if(revision is null)return (new ContentIdentityResult("revision_changed",null,verified.Bytes),null,checked((int)capturedEpoch),-1);
+            c.Parameters.Clear();c.CommandText="SELECT c.id FROM catalog_revision_content rc JOIN catalog_content c ON c.id=rc.content_id WHERE rc.revision_id=$r AND c.security_scope=$scope AND c.id!=$id LIMIT 1";
+            c.Parameters.AddWithValue("$r",revision);c.Parameters.AddWithValue("$scope",securityScope);c.Parameters.AddWithValue("$id",verified.Key);
+            string? replacementRevisionId = null;
+            int updatedEpoch = checked((int)capturedEpoch);
+            long updatedBodyStamp = 0;
+            if(c.ExecuteScalar() is not null)
+            {
+                var replacement=Guid.NewGuid().ToString("N");
+                c.Parameters.Clear();c.CommandText="""
+                    INSERT OR IGNORE INTO catalog_body_history SELECT $r,f.path,f.body,f.body_version,f.content_epoch,$now FROM files f JOIN catalog_location l ON l.path=f.path WHERE l.revision_id=$r;
+                    INSERT INTO catalog_revision SELECT $new,file_id,stamp,bytes,$now,'verified_changed' FROM catalog_revision WHERE id=$r;
+                    UPDATE files SET body='',body_stamp=-1,content_epoch=content_epoch+1 WHERE path IN (SELECT path FROM catalog_location WHERE revision_id=$r);
+                    DELETE FROM catalog_extraction WHERE path IN (SELECT path FROM catalog_location WHERE revision_id=$r);
+                    UPDATE catalog_location SET revision_id=$new WHERE revision_id=$r;
+                    SELECT content_epoch FROM files WHERE path=$p;
+                    """;
+                c.Parameters.AddWithValue("$r",revision);c.Parameters.AddWithValue("$new",replacement);c.Parameters.AddWithValue("$now",DateTime.UtcNow.Ticks);c.Parameters.AddWithValue("$p",path);
+                updatedEpoch = Convert.ToInt32(c.ExecuteScalar());
+                revision=replacement;
+                replacementRevisionId = replacement;
+                updatedBodyStamp = -1;
+            }
+            c.Parameters.Clear();c.CommandText="INSERT OR IGNORE INTO catalog_content VALUES($id,$scope,'SHA-256',$hash,$bytes); INSERT OR IGNORE INTO catalog_revision_content VALUES($revision,$id)";
+            c.Parameters.AddWithValue("$id",verified.Key);c.Parameters.AddWithValue("$scope",securityScope);c.Parameters.AddWithValue("$hash",verified.Hash);c.Parameters.AddWithValue("$bytes",verified.Bytes);c.Parameters.AddWithValue("$revision",revision);
+            token.ThrowIfCancellationRequested();c.ExecuteNonQuery();tx.Commit();
+            return (new ContentIdentityResult("verified",verified.Key,verified.Bytes), replacementRevisionId, updatedEpoch, updatedBodyStamp);
+        }
+        finally{writer.Release();}
+    }
     public int Count() { using var db = Open(); using var c = db.CreateCommand(); c.CommandText = "SELECT count(*) FROM files"; return Convert.ToInt32(c.ExecuteScalar()); }
     public List<Hit> SearchNames(string text,string? root=null,CancellationToken token=default,SearchQuery? filter=null,int limit=100)
     {
@@ -616,6 +672,79 @@ public sealed partial class IndexStore
         long created = nativeId is null ? 0 : r.GetInt64(7);
         string? nativeSerial = nativeId is null || r.IsDBNull(8) ? null : r.GetString(8);
         return IsObservedFileCurrent(document.Path, stamp, bytes, nativeId, created, nativeSerial);
+    }
+
+    internal Dictionary<string, string?> LoadCurrentBodiesBatch(IReadOnlyList<IndexedDocument> docs, IReadOnlyDictionary<string, string>? knownBodies, CancellationToken token)
+    {
+        var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (docs.Count == 0) return result;
+        var byPath = new Dictionary<string, IndexedDocument>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in docs) byPath[d.Path] = d;
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT f.path, f.root, f.stamp, f.bytes, f.body_stamp, f.body_version, f.content_epoch, i.native_id, i.created, v.native_serial, f.body
+            FROM files f
+            LEFT JOIN catalog_location l ON l.path = f.path
+            LEFT JOIN catalog_instance i ON i.id = l.file_id
+            LEFT JOIN catalog_volume v ON v.id = i.volume_id
+            WHERE f.path COLLATE NOCASE IN (SELECT value FROM json_each($paths))
+            """;
+        c.Parameters.AddWithValue("$paths", System.Text.Json.JsonSerializer.Serialize(byPath.Keys));
+        using var r = c.ExecuteReader();
+        while (r.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            string path = r.GetString(0), root = r.GetString(1);
+            if (!byPath.TryGetValue(path, out var doc) || !CanAccessPath(path, root)) continue;
+            long stamp = r.GetInt64(2), bytes = r.GetInt64(3);
+            if (stamp != doc.Stamp || bytes != doc.Bytes || r.GetInt64(4) != stamp || r.GetInt64(5) != doc.ContentVersion || r.GetInt64(6) != doc.RevisionEpoch)
+                continue;
+            string? nativeId = r.IsDBNull(7) ? null : r.GetString(7);
+            long created = nativeId is null ? 0 : r.GetInt64(8);
+            string? nativeSerial = nativeId is null || r.IsDBNull(9) ? null : r.GetString(9);
+            if (!IsObservedFileCurrent(doc.Path, stamp, bytes, nativeId, created, nativeSerial)) continue;
+            string? body = knownBodies is not null && knownBodies.TryGetValue(doc.Path, out var known)
+                ? known
+                : (r.IsDBNull(10) ? null : r.GetString(10));
+            result[doc.Path] = body;
+        }
+        return result;
+    }
+
+    internal HashSet<string> FilterCurrentBatch(IReadOnlyList<IndexedDocument> docs, CancellationToken token)
+    {
+        var current = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (docs.Count == 0) return current;
+        var byPath = new Dictionary<string, IndexedDocument>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in docs) byPath[d.Path] = d;
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            SELECT f.path, f.root, f.stamp, f.bytes, f.body_stamp, f.body_version, f.content_epoch, i.native_id, i.created, v.native_serial
+            FROM files f
+            LEFT JOIN catalog_location l ON l.path = f.path
+            LEFT JOIN catalog_instance i ON i.id = l.file_id
+            LEFT JOIN catalog_volume v ON v.id = i.volume_id
+            WHERE f.path COLLATE NOCASE IN (SELECT value FROM json_each($paths))
+            """;
+        c.Parameters.AddWithValue("$paths", System.Text.Json.JsonSerializer.Serialize(byPath.Keys));
+        using var r = c.ExecuteReader();
+        while (r.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            string path = r.GetString(0), root = r.GetString(1);
+            if (!byPath.TryGetValue(path, out var doc) || !CanAccessPath(path, root)) continue;
+            long stamp = r.GetInt64(2), bytes = r.GetInt64(3);
+            if (stamp != doc.Stamp || bytes != doc.Bytes || r.GetInt64(4) != stamp || r.GetInt64(5) != doc.ContentVersion || r.GetInt64(6) != doc.RevisionEpoch)
+                continue;
+            string? nativeId = r.IsDBNull(7) ? null : r.GetString(7);
+            long created = nativeId is null ? 0 : r.GetInt64(8);
+            string? nativeSerial = nativeId is null || r.IsDBNull(9) ? null : r.GetString(9);
+            if (IsObservedFileCurrent(doc.Path, stamp, bytes, nativeId, created, nativeSerial))
+                current.Add(doc.Path);
+        }
+        return current;
     }
     public (int Names,int ContentReady,int Pending) State()
     {

@@ -79,7 +79,7 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore? jobs,Mu
                     if(!sidecar.IsCurrent(doc,definition.Profile,definition.PdfContract,definition.TimelineContract))
                         throw new InvalidDataException("Falta la publicación multimedia que acredita el resultado.");
                     work.Complete();
-                    await Task.Run(()=>{jobs?.Cursor(definition.Profile,doc.Path);graph.Cursor(definition.Profile,doc.Path);},token);
+                    await Task.Run(()=>RecordCursor(definition,doc),token);
                     outcome=new(MediaUnitState.Committed,true);
                 }
                 else if(kind==MediaQuantumKind.Pdf&&PendingOcrBackoff(doc,definition) is {} ocrDelay)
@@ -88,12 +88,12 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore? jobs,Mu
                     // defer both the pass and DurableWorkGraph so the dispatcher cannot hot-loop.
                     graphBackoff=ocrDelay.Delay;
                     graphBackoffReason="pdf-ocr-pending: "+ocrDelay.Reason;
-                    await Task.Run(()=>{jobs?.Cursor(definition.Profile,doc.Path);graph.Cursor(definition.Profile,doc.Path);},token);
+                    await Task.Run(()=>RecordCursor(definition,doc),token);
                     outcome=new(MediaUnitState.Deferred,false,Reason:"OCR PDF pendiente: "+ocrDelay.Reason,RetryAfter:ocrDelay.Delay);
                 }
                 else
                 {
-                    await Task.Run(()=>{jobs?.Cursor(definition.Profile,doc.Path);graph.Cursor(definition.Profile,doc.Path);},token);
+                    await Task.Run(()=>RecordCursor(definition,doc),token);
                     outcome=new(MediaUnitState.Partial,false);
                 }
             }
@@ -104,6 +104,14 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore? jobs,Mu
             catch(Exception error) when(error is MediaResourceBudgetException or BackendResourceBudgetException)
             {if(jobs is not null&&lease is not null)jobs.Retry(lease,"Presupuesto multimedia excedido; avance conservado.");throw;}
             catch(SemanticSourceChangedException){outcome=new(MediaUnitState.Changed);}
+            catch(Microsoft.Data.Sqlite.SqliteException error) when(DurableWorkGraph.IsTransientBusy(error))
+            {
+                var retry=TimeSpan.FromSeconds(5);
+                if(jobs is not null&&lease is not null)jobs.Retry(lease,doc.Title+" · Base de datos ocupada",retry);
+                graphBackoff=retry;
+                graphBackoffReason="sqlite-busy";
+                outcome=new(MediaUnitState.Deferred,FailureClass:nameof(Microsoft.Data.Sqlite.SqliteException),Reason:"Base de datos ocupada; reintentando.",RetryAfter:retry);
+            }
             catch(Exception error) when(error is IOException or InvalidDataException or InvalidOperationException or System.Net.Http.HttpRequestException or TimeoutException or System.Text.Json.JsonException or OperationCanceledException)
             {
                 string reason=work?.FailureKind is {} failure?"Se perdió la admisión durable: "+failure:
@@ -143,14 +151,25 @@ public sealed class MediaUnitExecutor(IndexStore store,SemanticJobStore? jobs,Mu
         var max=TimeSpan.FromDays(30);
         return (delay>max?max:delay,pending.Reason);
     }
+    void RecordCursor(MediaPlanDefinition definition,IndexedDocument doc)
+    {
+        try{jobs?.Cursor(definition.Profile,doc.Path);}
+        catch(Microsoft.Data.Sqlite.SqliteException error) when(DurableWorkGraph.IsTransientBusy(error)){}
+        try{graph.Cursor(definition.Profile,doc.Path);}
+        catch(Microsoft.Data.Sqlite.SqliteException error) when(DurableWorkGraph.IsTransientBusy(error)){}
+    }
     void ApplyGraphBackoff(IndexedDocument doc,MediaPlanDefinition definition,string reason,TimeSpan delay)
     {
-        string node=DurableWorkGraph.Source(doc,definition.WorkProfile(doc))+"/media";
-        if(graph.Claim(node) is { } lease)
+        try
         {
-            try{graph.Yield(lease,reason,delay);}
-            catch(SemanticSourceChangedException){}
+            string node=DurableWorkGraph.Source(doc,definition.WorkProfile(doc))+"/media";
+            if(graph.Claim(node) is { } lease)
+            {
+                try{graph.Yield(lease,reason,delay);}
+                catch(SemanticSourceChangedException){}
+            }
         }
+        catch(Microsoft.Data.Sqlite.SqliteException error) when(DurableWorkGraph.IsTransientBusy(error)){}
     }
     sealed class JobLifetime:IAsyncDisposable
     {

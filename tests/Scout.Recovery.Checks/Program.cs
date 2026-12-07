@@ -47,6 +47,28 @@ try
     Check(familyFirst.Repaired==1&&familyNext.Repaired==1&&familyNext.SweepComplete,"family recovery resumes across bindings with different immutable profiles");
     Check(familyStore.Profiles.SequenceEqual(new[]{"profile-family-a","profile-family-b"}),"family selection preserves each binding's actual profile");
     Check(graph.Completed("family-a/publish")&&graph.Completed("family-b/publish"),"family sweep publishes only its supported extraction stages");
+    foreach(string name in new[]{"batch-live","batch-unmet","batch-ready"})
+    {
+        var doc=new IndexedDocument(name,name,folder,1,1);graph.Bind(name,doc,"profile");
+        var obs=graph.Enqueue(name,"observe");
+        if(name!="batch-unmet")graph.Complete(graph.Claim(obs)!,"observed",()=>true);
+        var mat=graph.Enqueue(name,"media",obs);graph.Enqueue(name,"publish",mat);
+    }
+    var liveBatchLease=graph.Claim("batch-live/media")!;
+    int batchRecovered=graph.RecoverMaterializedBatch(new[]{"batch-live","batch-unmet","batch-ready"},"media");
+    Check(batchRecovered==1&&graph.Completed("batch-ready/media")&&graph.Completed("batch-ready/publish")&&!graph.Completed("batch-live/publish")&&!graph.Completed("batch-unmet/media"),"RecoverMaterializedBatch completes ready stages while skipping live leases and unmet dependencies");
+    Check(graph.RecoverMaterializedBatch(new[]{"batch-ready"},"media")==0,"RecoverMaterializedBatch is idempotent once already completed");
+    graph.Complete(liveBatchLease,"done",()=>true);
+    using(var lockDb=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Pooling=false}.ToString()))
+    {
+        lockDb.Open();
+        using var lockTx=lockDb.BeginTransaction();
+        using(var c=lockDb.CreateCommand()){c.Transaction=lockTx;c.CommandText="INSERT INTO work_profile_cursor(profile,path) VALUES('lock-probe','a') ON CONFLICT(profile) DO UPDATE SET path=excluded.path";c.ExecuteNonQuery();}
+        var rel=Task.Run(()=>{Thread.Sleep(200);lockTx.Commit();});
+        graph.Cursor("profile","cursor-after-busy");
+        await rel;
+    }
+    Check(graph.Cursor("profile")=="cursor-after-busy","graph.Cursor succeeds cleanly under transient writer contention");
     await HeartbeatChecks.Run(folder,Check);
     await SessionOwnerChecks.Run(Check);
     JobReceiptChecks.Run(folder,Check);

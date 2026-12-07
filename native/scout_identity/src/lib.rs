@@ -2,8 +2,10 @@
 //! No paths, file contents, handle ownership, database or network cross this ABI.
 #![cfg_attr(not(test), no_std)]
 use core::ffi::c_void;
+mod hashing;
 mod ntfs;
 mod scoring;
+pub use hashing::scout_xxh3_128_hash;
 pub use scoring::{scout_score_block_f32, scout_score_block_i8, scout_scoring_simd_level};
 
 #[repr(C)]

@@ -121,6 +121,26 @@ static class SchemaChecks
                 check(stateDetail.Contains("USING COVERING INDEX files_extraction_state", StringComparison.Ordinal),
                     "Schema: StateDetails extraction scan uses covering index files_extraction_state (" + stateDetail + ")");
             }
+
+            string Explain(string sql)
+            {
+                plan.CommandText = "EXPLAIN QUERY PLAN " + sql;
+                using var r = plan.ExecuteReader();
+                string d = "";
+                while (r.Read()) d += r.GetString(3) + ";";
+                return d;
+            }
+            string textPlan = Explain("SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files WHERE body_has_text=1 AND path COLLATE NOCASE>'' COLLATE NOCASE ORDER BY path COLLATE NOCASE LIMIT 128");
+            check(textPlan.Contains("USING COVERING INDEX files_text_planning", StringComparison.Ordinal) && !textPlan.Contains("TEMP B-TREE", StringComparison.Ordinal),
+                "Schema: TextPlanningPage uses covering index files_text_planning without temp sort (" + textPlan + ")");
+
+            string mediaPlan = Explain("SELECT path,name,root,stamp,bytes,content_epoch FROM files WHERE path COLLATE NOCASE>'' COLLATE NOCASE ORDER BY path COLLATE NOCASE LIMIT 128");
+            check(mediaPlan.Contains("USING COVERING INDEX files_metadata_cover", StringComparison.Ordinal) && !mediaPlan.Contains("TEMP B-TREE", StringComparison.Ordinal),
+                "Schema: MediaPlanningPage uses covering index files_metadata_cover without temp sort (" + mediaPlan + ")");
+
+            string pdfPlan = Explain("SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files WHERE bytes>0 AND bytes<=2147483648 AND lower(substr(path,-4))='.pdf' AND path COLLATE NOCASE>'' COLLATE NOCASE ORDER BY path COLLATE NOCASE LIMIT 128");
+            check(pdfPlan.Contains("USING COVERING INDEX files_pdf_text_meta", StringComparison.Ordinal) && !pdfPlan.Contains("TEMP B-TREE", StringComparison.Ordinal),
+                "Schema: PdfTextCandidates uses covering index files_pdf_text_meta without temp sort (" + pdfPlan + ")");
         }
         var readOnly = new IndexStore(fixture.Database, readOnly: true);
         check(readOnly.Count() == 0, "Schema: a migrated database opens read-only");

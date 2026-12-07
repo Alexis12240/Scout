@@ -4,6 +4,9 @@ using System.Windows;
 namespace Scout;
 public partial class App : Application
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
     // The WPF integration host initializes resources and constructs its own window.
     internal static bool SuppressAutomaticStartup {get;set;}
     Mutex? instance;
@@ -43,7 +46,16 @@ public partial class App : Application
         instance = new Mutex(true, mutexName, out var created);
         // Older logon registrations and manual launches may overlap. Background
         // duplicates must not bring the existing launcher to the foreground.
-        if (!created) { if(Array.IndexOf(e.Args,"--background")<0)activation.Set();Shutdown();return; }
+        if (!created)
+        {
+            if (Array.IndexOf(e.Args, "--background") < 0)
+            {
+                AllowSetForegroundWindow(-1);
+                activation.Set();
+            }
+            Shutdown();
+            return;
+        }
         exitRequest=new EventWaitHandle(false,EventResetMode.AutoReset,mutexName+".Exit");
         StartupReceipt=new(Scout.Core.ScoutSettings.DataDirectory,Array.IndexOf(e.Args,"--background")>=0);
         _=StartupReceipt.RecordAsync("started");

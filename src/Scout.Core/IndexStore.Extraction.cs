@@ -57,7 +57,7 @@ public sealed partial class IndexStore
         ExtractionNativeIdentity? native=r.IsDBNull(11)||r.IsDBNull(13)?null:new(r.GetString(13),r.GetString(11),r.GetInt64(12));
         return new(doc,r.GetString(9),r.GetString(10),r.GetInt64(8),version,repair,native);
     }
-    bool ExtractionSourceCurrent(SqliteConnection db, ExtractionRevision revision, FileStream source)
+    bool ExtractionSourceCurrent(SqliteConnection db, ExtractionRevision revision, FileStream? source)
     {
         var d = revision.Document;
         if (Excluded(d.Path, d.Root) || !AccessPolicy(d.Root).Check(d.Path, out var pathIdentity).Allowed)
@@ -71,10 +71,10 @@ public sealed partial class IndexStore
         return HandleIdentityCurrent(revision, source, pathIdentity);
     }
 
-    static bool HandleIdentityCurrent(ExtractionRevision revision, FileStream source, FileIdentity? pathIdentity = null)
+    static bool HandleIdentityCurrent(ExtractionRevision revision, FileStream? source, FileIdentity? pathIdentity = null)
     {
         var d = revision.Document;
-        var native = FileIdentity.Read(source.SafeFileHandle);
+        var native = source is not null ? FileIdentity.Read(source.SafeFileHandle) : pathIdentity ?? FileIdentity.Read(d.Path);
         if (native is not null)
         {
             if (native.Bytes != d.Bytes || native.Stamp != d.Stamp)
@@ -95,6 +95,44 @@ public sealed partial class IndexStore
     const FileAttributes RecallOnOpenAttribute = (FileAttributes)0x40000;
     const FileAttributes RecallOnDataAccessAttribute = (FileAttributes)0x400000;
     const FileAttributes NonLocalFileAttributes = FileAttributes.Offline | FileAttributes.ReparsePoint | RecallOnOpenAttribute | RecallOnDataAccessAttribute;
+
+    internal bool VerifyUnsupportedExtractionSourceCurrent(ExtractionRevision revision, out bool denied)
+    {
+        string path = revision.Document.Path;
+        string root = revision.Document.Root;
+        if (Excluded(path, root))
+        {
+            denied = true;
+            return false;
+        }
+        var access = AccessPolicy(root).Check(path, out var pathIdentity);
+        if (!access.Allowed)
+        {
+            denied = true;
+            return false;
+        }
+        denied = false;
+        try
+        {
+            var attrs = File.GetAttributes(path);
+            if ((attrs & NonLocalFileAttributes) != 0)
+            {
+                denied = true;
+                return false;
+            }
+            using var db = Open();
+            return IsObservedPathCurrent(db, path, pathIdentity) && HandleIdentityCurrent(revision, null, pathIdentity);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            denied = true;
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
 
     internal FileStream? OpenExtractionSource(ExtractionRevision revision, out bool denied)
         => OpenExtractionSource(revision, out denied, out _);
@@ -280,7 +318,7 @@ public sealed partial class IndexStore
             {
                 return new(ExtractionCommitState.RevisionChanged);
             }
-            string? observed = ObserveRevision(prepared.Source);
+            string? observed = prepared.Source is not null ? ObserveRevision(prepared.Source) : ObservePathRevision(d.Path);
 
             using var tx = db.BeginTransaction();
             using var c = db.CreateCommand();

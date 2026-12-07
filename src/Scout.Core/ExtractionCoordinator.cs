@@ -211,6 +211,7 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     long readBytes = Math.Clamp(doc.Bytes, 0, ContentReader.MaxFileBytes);
                     long writeBytes = 0;
                     bool admitted = false;
+                    var effectiveRevision = request.Revision;
                     try
                     {
                         using var admission = await supervisor.AcquireAsync(BackendWorkKind.Extraction,
@@ -218,18 +219,27 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                         admitted = true;
                         try
                         {
-                            using var source = store.OpenExtractionSource(request.Revision, out var denied);
-                            if (source is null)
+                            bool skipSourceOpen = reader.IsCapturedDefault && !reader.ShouldOpenSourceStream(doc);
+                            bool denied = false;
+                            using var source = skipSourceOpen ? null : store.OpenExtractionSource(request.Revision, out denied);
+                            bool deniedOrMissing = skipSourceOpen
+                                ? !store.VerifyUnsupportedExtractionSourceCurrent(request.Revision, out denied)
+                                : source is null;
+                            if (deniedOrMissing)
                             {
                                 result = new(denied ? ExtractionCommitState.AccessDenied : ExtractionCommitState.RevisionChanged);
                             }
                             else
                             {
-                                await governor.PaceIoAsync(readBytes, false, workToken).ConfigureAwait(false);
+                                if (!skipSourceOpen)
+                                {
+                                    await governor.PaceIoAsync(readBytes, false, workToken).ConfigureAwait(false);
+                                }
                                 ContentExtraction content;
+                                ContentIdentity.Verified? verifiedFromRead = null;
                                 try
                                 {
-                                    content = reader.Read(doc.Path, workToken);
+                                    content = reader.ReadWithContentProof(doc.Path, source, computeContentProof: source is not null, "local-user", out verifiedFromRead, workToken);
                                 }
                                 catch (InvalidDataException)
                                 {
@@ -241,17 +251,43 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                                         ExtractionCoverage.Skipped, "source_malformed", []);
                                 }
                                 workToken.ThrowIfCancellationRequested();
-                                // Strong hashing remains explicit and bounded. Its own store
-                                // publication can invalidate the epoch; the final body CAS
-                                // then defers this extraction to the newly captured revision.
-                                if (!string.IsNullOrWhiteSpace(content.Text))
+                                // Strong hashing remains explicit and bounded. When single-pass Loop Fusion
+                                // hashed the full open stream during extraction, commit that proof without
+                                // rewinding or re-reading the file; if an existing revision mismatched hash,
+                                // rebase the CAS onto the replacement revision created inside the same lock.
+                                if (!string.IsNullOrWhiteSpace(content.Text) && source is not null)
                                 {
-                                    await store.VerifyContentAsync(doc.Path, "local-user", ContentReader.MaxFileBytes, workToken).ConfigureAwait(false);
+                                    var (hashResult, replacementRevisionId, updatedEpoch, updatedBodyStamp) = verifiedFromRead is not null
+                                        ? await Task.Run(() => store.TryCommitPrecomputedContentForExtraction(doc, verifiedFromRead, "local-user", workToken), workToken).ConfigureAwait(false)
+                                        : await store.VerifyContentForExtractionAsync(doc, source, "local-user", ContentReader.MaxFileBytes, request.Revision.BodyStamp, workToken).ConfigureAwait(false);
+                                    if (hashResult.State == "access_denied")
+                                    {
+                                        result = new(ExtractionCommitState.AccessDenied);
+                                    }
+                                    else if (hashResult.State is "revision_changed" or "unavailable")
+                                    {
+                                        result = new(ExtractionCommitState.RevisionChanged);
+                                    }
+                                    else if (replacementRevisionId is not null)
+                                    {
+                                        effectiveRevision = effectiveRevision with
+                                        {
+                                            Document = doc with { RevisionEpoch = updatedEpoch },
+                                            RevisionId = replacementRevisionId,
+                                            BodyStamp = updatedBodyStamp
+                                        };
+                                    }
                                 }
-                                using var prepared = PreparedExtraction.Create(request.Revision, content, source);
-                                writeBytes = Encoding.UTF8.GetByteCount(content.Text);
-                                await governor.PaceIoAsync(writeBytes, true, workToken).ConfigureAwait(false);
-                                result = await persistence.CommitAsync(prepared, workToken).ConfigureAwait(false);
+                                if (result is null)
+                                {
+                                    using var prepared = PreparedExtraction.Create(effectiveRevision, content, source);
+                                    writeBytes = Encoding.UTF8.GetByteCount(content.Text);
+                                    if (writeBytes > 0)
+                                    {
+                                        await governor.PaceIoAsync(writeBytes, true, workToken).ConfigureAwait(false);
+                                    }
+                                    result = await persistence.CommitAsync(prepared, workToken).ConfigureAwait(false);
+                                }
                             }
                         }
                         catch (Exception error)
@@ -269,9 +305,18 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     heartbeat.Check();
                     if (result?.State == ExtractionCommitState.Published)
                     {
-                        heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(doc));
+                        heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(effectiveRevision.Document));
                         claim = null;
-                        plan.Reconcile(workToken);
+                        if (!ReferenceEquals(effectiveRevision, request.Revision))
+                        {
+                            var rebasedPlan = new ExtractionWorkPlan(graph, store, effectiveRevision);
+                            rebasedPlan.RefreshMaterialization();
+                            rebasedPlan.Reconcile(workToken);
+                        }
+                        else
+                        {
+                            plan.Reconcile(workToken);
+                        }
                         // No RecordCost here: the sample feeds the family estimate that
                         // Candidates() filters by budget, and byte fields keep a
                         // high-water mark, so one large or slow source would make every

@@ -310,6 +310,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 {
                     store.InvalidateOtherTextPlanningStates(profile, token);
                 }
+                graph.RetireSupersededPending(RetiredSourcesPerPass, token);
             }, token).ConfigureAwait(false);
         }
         catch (Microsoft.Data.Sqlite.SqliteException error) when (DurableWorkGraph.IsTransientBusy(error)) { }
@@ -479,11 +480,20 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         // route is still registered in the graph, so the pass reuses it without reading
         // the body or re-registering stages. Execution still verifies the source and
         // replaces a stale route. Documents published meanwhile become current here.
-        var graphPending = await Task.Run(() => graph.PendingBindings(definition.Profile)
-            .Where(b => SemanticScopePolicy.Contains(b.Document.Path, definition.DocumentsOnly))
-            .Select(b => new TextPlanningKnownEntry(b.Document.Path, TextPlanningItemState.Pending, b.Source, SemanticScopePolicy.EstimateChunks(b.Document.Characters)))
-            .ToList(), token).ConfigureAwait(false);
-        var seenPendingPaths = new HashSet<string>(graphPending.Select(static e => e.Path), StringComparer.OrdinalIgnoreCase);
+        var graphPending = new List<TextPlanningKnownEntry>();
+        var seenPendingPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rawBindings = await Task.Run(() => graph.PendingBindings(definition.Profile), token).ConfigureAwait(false);
+        foreach (var b in rawBindings)
+        {
+            if (!SemanticScopePolicy.Contains(b.Document.Path, definition.DocumentsOnly))
+            {
+                continue;
+            }
+            if (seenPendingPaths.Add(b.Document.Path))
+            {
+                graphPending.Add(new TextPlanningKnownEntry(b.Document.Path, TextPlanningItemState.Pending, b.Source, SemanticScopePolicy.EstimateChunks(b.Document.Characters)));
+            }
+        }
 
         // Also include any legacy pending rows still present in text_planning_known from before #5.
         knownAfter = "";
@@ -502,7 +512,8 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         for (int offset = 0; offset < graphPending.Count; offset += 128)
         {
             token.ThrowIfCancellationRequested();
-            var pendingPage = graphPending.Skip(offset).Take(128).ToArray();
+            int take = Math.Min(128, graphPending.Count - offset);
+            var pendingPage = graphPending.GetRange(offset, take);
             var unchanged = pendingPage.Where(entry => !changedSet.Contains(entry.Path)).ToArray();
             if (unchanged.Length == 0)
             {
@@ -525,8 +536,17 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                         byPath[doc.Path] = doc;
                     }
                     var published = new HashSet<string>(vectors.CurrentPaths(docs, definition.Profile), StringComparer.OrdinalIgnoreCase);
+                    var unpublishedDocs = docs.Where(d => !published.Contains(d.Path)).ToArray();
+                    if (unpublishedDocs.Length > 0)
+                    {
+                        foreach (string promoted in vectors.TryPromoteMatchingEpochBatch(store, unpublishedDocs, definition.Profile, definition.Dimension, token))
+                        {
+                            published.Add(promoted);
+                        }
+                    }
                     var open = graph.UnfinishedPublications(unchanged.Select(entry => entry.Route).Where(route => route.Length > 0).Distinct(StringComparer.Ordinal).ToArray());
                     var reused = new List<IndexedDocument>();
+                    var recoverCandidates = new List<(string Route, IndexedDocument Doc)>();
                     foreach (var entry in unchanged)
                     {
                         token.ThrowIfCancellationRequested();
@@ -538,7 +558,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                         if (published.Contains(doc.Path))
                         {
                             jobs?.ReconcilePublished(doc, definition.Profile, () => store.IsCurrent(doc) && vectors.Current(doc, definition.Profile), token);
-                            graph.RecoverMaterialization(entry.Route, "embedding", present: true, () => store.IsCurrent(doc), ResourceGovernor.Process.WorkBudget, token);
+                            if (!string.IsNullOrEmpty(entry.Route)) recoverCandidates.Add((entry.Route, doc));
                             upserts.Add(new(doc.Path, TextPlanningItemState.Current, "", 0));
                             continue;
                         }
@@ -551,6 +571,15 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                             continue;
                         }
                         pathsToEvaluate.Add(entry.Path);
+                    }
+                    if (recoverCandidates.Count > 0)
+                    {
+                        var stillCurrent = store.FilterCurrentBatch(recoverCandidates.Select(x => x.Doc).ToArray(), token);
+                        var routesToRecover = recoverCandidates.Where(x => stillCurrent.Contains(x.Doc.Path)).Select(x => x.Route).ToArray();
+                        if (routesToRecover.Length > 0)
+                        {
+                            graph.RecoverMaterializedBatch(routesToRecover, "embedding", token);
+                        }
                     }
                     if (reused.Count > 0)
                     {
@@ -907,6 +936,14 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         CancellationToken token)
     {
         var published = vectors.CurrentPaths(page, definition.Profile);
+        var unpublished = page.Where(d => !published.Contains(d.Path)).ToArray();
+        if (unpublished.Length > 0)
+        {
+            foreach (string promoted in vectors.TryPromoteMatchingEpochBatch(store, unpublished, definition.Profile, definition.Dimension, token))
+            {
+                published.Add(promoted);
+            }
+        }
         var waiting = new List<IndexedDocument>();
         int documents = 0;
         int current = 0;

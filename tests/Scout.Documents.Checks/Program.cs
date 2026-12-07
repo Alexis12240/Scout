@@ -409,6 +409,31 @@ try
         Check(done.State==SemanticDocumentState.Committed&&vectors.Current(large180,profile)&&vectors.PendingCount([large180],profile,256)==0,
             "large document (>64 chunks) resumes from buffered checkpoint and commits cleanly");
     }
+    var bulkReuseDoc=await Document("bulk-reuse.txt",string.Join(" ",Enumerable.Range(0,320).Select(i=>$"reuse-{i:D3}")));
+    var bulkReuseBody1=source.DocumentBodySnapshot(bulkReuseDoc)!;
+    var bulkReuseChunks1=SemanticMath.Chunks(bulkReuseBody1);
+    Check(bulkReuseChunks1.Count>=2,$"bulk reuse fixture produces multiple chunks ({bulkReuseChunks1.Count})");
+    vectors.Put(bulkReuseDoc,profile,bulkReuseChunks1,bulkReuseChunks1.Select(_=>Unit()).ToArray(),256,bulkReuseDoc.Title);
+    var bulkReuseBody2=bulkReuseBody1.Replace("reuse-319","changed-319",StringComparison.Ordinal);
+    File.WriteAllText(bulkReuseDoc.Path,bulkReuseBody2);
+    File.SetLastWriteTimeUtc(bulkReuseDoc.Path,DateTime.UtcNow.AddSeconds(5));
+    await source.UpdatePathsAsync([bulkReuseDoc.Path],[folder]);
+    while(await source.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256)>0){}
+    var bulkReuseUpdated=source.Documents().First(d=>string.Equals(d.Path,bulkReuseDoc.Path,StringComparison.OrdinalIgnoreCase));
+    var bulkReuseUpdatedBody=source.DocumentBodySnapshot(bulkReuseUpdated)!;
+    using(var jobs=new SemanticJobStore(jobPath))
+    {
+        var bulkGraph=new DurableWorkGraph(source.WorkGraphPath);
+        await using var committer=new SemanticEpochCommitter(source,vectors,jobs,cache,bulkGraph);
+        var processor=Processor(jobs);
+        string src=processor.PreparePlan(bulkReuseUpdated,bulkReuseUpdatedBody,new(BoundedQuantum:true),new(),bulkGraph);
+        int encodedInputs=0;
+        var host=Host(encode:(texts,_)=>{encodedInputs+=texts.Length;return Task.FromResult(new SemanticDocumentEncoding(new(texts.Select(_=>Unit()).ToArray(),texts.Length,0,0)));});
+        var res=await processor.ProcessAsync(bulkReuseUpdated,bulkReuseUpdatedBody,new(EpochCommitter:committer),host,default);
+        await committer.FlushAsync();
+        Check(res.State==SemanticDocumentState.Committed&&encodedInputs==1&&vectors.Current(bulkReuseUpdated,profile),
+            $"ProcessBulkEpochAsync reuses unchanged chunks and encodes only modified chunks (encoded={encodedInputs})");
+    }
     static bool Release(WorkLease lease,DurableWorkGraph graph){graph.Yield(lease,"fixture",TimeSpan.Zero);return true;}
     Console.WriteLine($"{checks} document pipeline checks passed");
 }

@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 namespace Scout.Core;
@@ -40,20 +42,87 @@ internal static class ContentIdentity
             return progress.State=="complete"?Create(progress.Sha256!,before,scope):null;
         }
         if(completedOnly)return null;
-        using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer=new byte[65536];long read=0;int n;
-        while((n=stream.Read(buffer))>0){token.ThrowIfCancellationRequested();ResourceGovernor.Process.PaceIo(n,false,token);read+=n;if(read>budget)return null;sha.AppendData(buffer,0,n);}
-        var after=FileIdentity.Read(stream.SafeFileHandle);
-        if(before!=after||read!=before.Bytes)return null;
-        var hash=Convert.ToHexString(sha.GetHashAndReset());
-        return Create(hash,before,scope);
+        return HashOpenStream(stream,before,scope,budget,token);
     }
-    static Verified Create(string hash,FileIdentity before,string scope)
+    internal static Verified? ReadFromOpenStream(FileStream stream,string scope,long budget,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if(!stream.CanSeek)return null;
+        var before=FileIdentity.Read(stream.SafeFileHandle);
+        if(before is null||before.Bytes>budget)return null;
+        stream.Position=0;
+        return HashOpenStream(stream,before,scope,budget,token);
+    }
+    static Verified? HashOpenStream(FileStream stream,FileIdentity before,string scope,long budget,CancellationToken token)
+    {
+        using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer=ArrayPool<byte>.Shared.Rent(65536);
+        try
+        {
+            long read=0;int n;
+            while((n=stream.Read(buffer,0,buffer.Length))>0){token.ThrowIfCancellationRequested();ResourceGovernor.Process.PaceIo(n,false,token);read+=n;if(read>budget)return null;sha.AppendData(buffer,0,n);}
+            var after=FileIdentity.Read(stream.SafeFileHandle);
+            if(before!=after||read!=before.Bytes)return null;
+            var hash=Convert.ToHexString(sha.GetHashAndReset());
+            return Create(hash,before,scope);
+        }
+        finally{ArrayPool<byte>.Shared.Return(buffer);}
+    }
+    internal static Verified? TryCreateFromOpenHandle(FileStream stream, FileIdentity before, string sha256Hex, long bytesRead, long budget, string scope)
+    {
+        if (before.Bytes > budget || bytesRead != before.Bytes) return null;
+        var after = FileIdentity.Read(stream.SafeFileHandle);
+        if (before != after) return null;
+        return Create(sha256Hex, before, scope);
+    }
+    internal static Verified Create(string hash,FileIdentity before,string scope)
     {
         long read=before.Bytes;
-        // BinaryWriter writes a length-prefixed UTF8 string, avoiding concatenation ambiguity.
-        using var canonical=new MemoryStream();using(var writer=new BinaryWriter(canonical,Encoding.UTF8,true))
-        {writer.Write("scout.content.v1");writer.Write(scope);writer.Write("SHA-256");writer.Write(hash);writer.Write(read);}
-        return new(hash,Convert.ToHexString(SHA256.HashData(canonical.ToArray())),read,before);
+        const string Domain = "scout.content.v1";
+        const string Algorithm = "SHA-256";
+        int maxBytes = 1 + Domain.Length + 5 + Encoding.UTF8.GetMaxByteCount(scope.Length) + 1 + Algorithm.Length + 1 + hash.Length + 8;
+        byte[]? pooled = maxBytes > 256 ? ArrayPool<byte>.Shared.Rent(maxBytes) : null;
+        try
+        {
+            Span<byte> buf = pooled is not null ? pooled.AsSpan(0, maxBytes) : stackalloc byte[256];
+            int offset = 0;
+            WriteLengthPrefixedAscii(buf, ref offset, Domain);
+            WriteLengthPrefixedUtf8(buf, ref offset, scope);
+            WriteLengthPrefixedAscii(buf, ref offset, Algorithm);
+            WriteLengthPrefixedAscii(buf, ref offset, hash);
+            BinaryPrimitives.WriteInt64LittleEndian(buf.Slice(offset, 8), read);
+            offset += 8;
+            Span<byte> keyDigest = stackalloc byte[32];
+            SHA256.HashData(buf[..offset], keyDigest);
+            return new(hash, Convert.ToHexString(keyDigest), read, before);
+        }
+        finally
+        {
+            if (pooled is not null) ArrayPool<byte>.Shared.Return(pooled);
+        }
+    }
+
+    static void WriteLengthPrefixedAscii(Span<byte> dst, ref int offset, string ascii)
+    {
+        Write7BitEncodedInt(dst, ref offset, ascii.Length);
+        offset += Encoding.UTF8.GetBytes(ascii.AsSpan(), dst[offset..]);
+    }
+
+    static void WriteLengthPrefixedUtf8(Span<byte> dst, ref int offset, string text)
+    {
+        int byteCount = Encoding.UTF8.GetByteCount(text);
+        Write7BitEncodedInt(dst, ref offset, byteCount);
+        offset += Encoding.UTF8.GetBytes(text.AsSpan(), dst[offset..]);
+    }
+
+    static void Write7BitEncodedInt(Span<byte> dst, ref int offset, int value)
+    {
+        uint uValue = (uint)value;
+        while (uValue >= 0x80u)
+        {
+            dst[offset++] = (byte)(uValue | 0x80u);
+            uValue >>= 7;
+        }
+        dst[offset++] = (byte)uValue;
     }
 }

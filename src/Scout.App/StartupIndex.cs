@@ -52,9 +52,9 @@ public partial class MainWindow
         _=LoadSearchTelemetryAsync();
         indexInitialization??=InitializeIndex();
         WatchApps();var scan=RefreshApps(true);
-        await RefreshResults();
         await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
         if(exiting)return;
+        await RefreshResults();
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {

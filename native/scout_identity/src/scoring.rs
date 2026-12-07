@@ -12,10 +12,10 @@ use core::sync::atomic::{AtomicU8, Ordering};
 pub static _fltused: i32 = 0;
 
 #[cfg(not(target_arch = "x86_64"))]
-const LEVEL_SCALAR: u8 = 0;
-const LEVEL_SSE2: u8 = 1;
-const LEVEL_AVX2: u8 = 2;
-const LEVEL_AVX2_FMA: u8 = 3;
+pub(crate) const LEVEL_SCALAR: u8 = 0;
+pub(crate) const LEVEL_SSE2: u8 = 1;
+pub(crate) const LEVEL_AVX2: u8 = 2;
+pub(crate) const LEVEL_AVX2_FMA: u8 = 3;
 
 // Stored as `level + 1` so 0 stays in zero-initialized `.bss` (unprobed).
 static CACHED_SIMD_LEVEL: AtomicU8 = AtomicU8::new(0);
@@ -64,7 +64,7 @@ fn detect_simd_level() -> u8 {
 }
 
 #[inline]
-fn simd_level() -> u8 {
+pub(crate) fn simd_level() -> u8 {
     let cached = CACHED_SIMD_LEVEL.load(Ordering::Relaxed);
     if cached != 0 {
         return cached - 1;

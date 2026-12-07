@@ -40,6 +40,9 @@ public sealed partial class IndexStore
         Execute(db,tx,"CREATE TABLE IF NOT EXISTS catalog_body_history(revision_id TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL,body_version INTEGER NOT NULL,content_epoch INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(revision_id,path))");
         Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_extension ON files(extension COLLATE NOCASE,name)");
         Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_extraction_state ON files(path COLLATE NOCASE,stamp,bytes,content_epoch,body_stamp,body_version,body_has_text,root)");
+        Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_text_planning ON files(path COLLATE NOCASE,name,root,stamp,bytes,body_chars,body_version,content_epoch) WHERE body_has_text=1");
+        Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_metadata_cover ON files(path COLLATE NOCASE,name,root,stamp,bytes,content_epoch,body_chars,body_version,body_stamp,body_has_text)");
+        Execute(db,tx,"CREATE INDEX IF NOT EXISTS files_pdf_text_meta ON files(path COLLATE NOCASE,name,root,stamp,bytes,body_chars,body_version,content_epoch) WHERE bytes>0 AND bytes<=2147483648 AND lower(substr(path,-4))='.pdf'");
         FileCatalog.CreateSchema(db,tx);
         InitializeIntegrityRecovery(db,tx);
         InitializeFolders(db,tx);

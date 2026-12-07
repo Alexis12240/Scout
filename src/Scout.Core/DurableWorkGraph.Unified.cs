@@ -47,21 +47,27 @@ public sealed partial class DurableWorkGraph
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profile);
         ArgumentNullException.ThrowIfNull(path);
-        using var db = Open();
-        Execute(db, "INSERT INTO work_profile_cursor(profile,path) VALUES($p,$path) ON CONFLICT(profile) DO UPDATE SET path=excluded.path",
-            ("$p", profile), ("$path", path));
+        RetryBusy(() =>
+        {
+            using var db = Open();
+            Execute(db, "INSERT INTO work_profile_cursor(profile,path) VALUES($p,$path) ON CONFLICT(profile) DO UPDATE SET path=excluded.path",
+                ("$p", profile), ("$path", path));
+        });
     }
 
     public void SaveSession(SemanticSessionSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        using var db = Open();
-        Execute(db, """
-            INSERT INTO work_session(id,started_ms,last_ms,state,snapshot_json) VALUES($i,$s,$l,$t,$j)
-            ON CONFLICT(id) DO UPDATE SET last_ms=excluded.last_ms,state=excluded.state,snapshot_json=excluded.snapshot_json
-            """,
-            ("$i", snapshot.Id), ("$s", snapshot.StartedMs), ("$l", snapshot.LastWallMs),
-            ("$t", snapshot.State), ("$j", JsonSerializer.Serialize(snapshot)));
+        RetryBusy(() =>
+        {
+            using var db = Open();
+            Execute(db, """
+                INSERT INTO work_session(id,started_ms,last_ms,state,snapshot_json) VALUES($i,$s,$l,$t,$j)
+                ON CONFLICT(id) DO UPDATE SET last_ms=excluded.last_ms,state=excluded.state,snapshot_json=excluded.snapshot_json
+                """,
+                ("$i", snapshot.Id), ("$s", snapshot.StartedMs), ("$l", snapshot.LastWallMs),
+                ("$t", snapshot.State), ("$j", JsonSerializer.Serialize(snapshot)));
+        });
     }
 
     public IReadOnlyList<SemanticSessionSnapshot> Sessions()
@@ -443,8 +449,10 @@ public sealed partial class DurableWorkGraph
                       AND newer.source <> s.source
                       AND nn.state IN ('ready', 'retry', 'running', 'completed', 'empty')
                       AND (
-                          newer.created_ms > s.created_ms
-                          OR (newer.created_ms = s.created_ms AND newer.rowid > s.rowid)
+                          newer.epoch > s.epoch
+                          OR (newer.epoch = s.epoch AND newer.updated_ms > s.updated_ms)
+                          OR (newer.epoch = s.epoch AND newer.updated_ms = s.updated_ms AND newer.created_ms > s.created_ms)
+                          OR (newer.epoch = s.epoch AND newer.updated_ms = s.updated_ms AND newer.created_ms = s.created_ms AND newer.rowid > s.rowid)
                       )
                   )
                 LIMIT $limit

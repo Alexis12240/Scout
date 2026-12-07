@@ -169,6 +169,72 @@ try
     await OversizedPdfChecks.Run(workspace,Check);
     await PriorityQueuePlanChecks.Run(workspace,Check);
     await RetainedAndBlockedAccountingChecks.Run(workspace,Check);
+    // Unsupported extensions skip exclusive Read sharing open (avoids IOException on locked .xlsb/.vsdx).
+    string lockedXlsb = Write("locked-workbook.xlsb", "binary-xlsb-placeholder");
+    string lockedVsdx = Write("Diagrama_Posicionamiento.vsdx", "binary-vsdx-placeholder");
+    string lockedMp4 = Write("video-no-media-reader.mp4", "synthetic-mp4-bytes");
+    using (var holdXlsb = new FileStream(lockedXlsb, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+    using (var holdVsdx = new FileStream(lockedVsdx, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+    using (var holdMp4 = new FileStream(lockedMp4, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+    {
+        await index.UpdatePathsAsync([lockedXlsb, lockedVsdx, lockedMp4], [root]);
+        ContentReader.ConfigureMedia(null, null);
+        await using var owner = new ExtractionCoordinator(index, ContentReader.Capture());
+        foreach (string p in new[] { lockedXlsb, lockedVsdx, lockedMp4 })
+        {
+            var rev = index.CaptureExtractionRevision(p, 0, false)!;
+            var res = await owner.ExtractAsync(rev);
+            Check(res.State == ExtractionCommitState.Published, $"locked unsupported/unconfigured extension {Path.GetFileName(p)} publishes metadata without IOException");
+        }
+    }
+    // Same-revision hash mismatch inside ExtractionCoordinator rebases CAS onto replacement revision without self-invalidation.
+    string rebasePath = Write("rebased-proof.txt", "alpha replacement proof v1");
+    await index.UpdatePathsAsync([rebasePath], [root]);
+    {
+        var rev0 = index.CaptureExtractionRevision(rebasePath, 0, false)!;
+        using (var db = new SqliteConnection("Data Source=" + indexDb))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT OR IGNORE INTO catalog_content VALUES('STALE-PROOF','local-user','SHA-256','0000',24); INSERT OR IGNORE INTO catalog_revision_content VALUES($r,'STALE-PROOF');";
+            cmd.Parameters.AddWithValue("$r", rev0.RevisionId);
+            cmd.ExecuteNonQuery();
+        }
+        await using var owner = new ExtractionCoordinator(index, ContentReader.Capture());
+        var res = await owner.ExtractAsync(rev0);
+        var after = index.Documents().Single(d => d.Path == rebasePath);
+        Check(res.State == ExtractionCommitState.Published && after.RevisionEpoch == rev0.Document.RevisionEpoch + 1 && index.DocumentBody(rebasePath) == "alpha replacement proof v1" && index.VerifiedContent(after, "local-user") is not ("STALE-PROOF" or null),
+            "ExtractionCoordinator rebases CAS cleanly when precomputed/open verification detects verified_changed");
+    }
+    // Single-pass Loop Fusion commits exact SHA-256 content proof during extraction read (UTF-8, Windows-1252 rewind, and truncated Partial fallback).
+    System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+    string fusedUtf8 = Write("loop-fusion-utf8.txt", "single pass loop fusion sha256 verification");
+    string fusedWin1252 = Path.Combine(root, "loop-fusion-1252.txt");
+    File.WriteAllBytes(fusedWin1252, System.Text.Encoding.GetEncoding(1252).GetBytes("café con bucle fusionado\n"));
+    string fusedLarge = Write("loop-fusion-large.txt", new string('x', ContentReader.MaxTextChars + 2048));
+    await index.UpdatePathsAsync([fusedUtf8, fusedWin1252, fusedLarge], [root]);
+    await using (var owner = new ExtractionCoordinator(index))
+    {
+        foreach (string p in new[] { fusedUtf8, fusedWin1252, fusedLarge })
+        {
+            var rev = index.CaptureExtractionRevision(p, 0, false)!;
+            var res = await owner.ExtractAsync(rev);
+            var doc = index.Documents().Single(d => d.Path == p);
+            string? expectedProof = null;
+            using (var raw = File.OpenRead(p))
+            {
+                string fileSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(raw));
+                using var ms = new MemoryStream();
+                using (var bw = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+                {
+                    bw.Write("scout.content.v1"); bw.Write("local-user"); bw.Write("SHA-256"); bw.Write(fileSha); bw.Write(new FileInfo(p).Length);
+                }
+                expectedProof = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ms.ToArray()));
+            }
+            Check(res.State == ExtractionCommitState.Published && index.VerifiedContent(doc, "local-user") == expectedProof,
+                $"Loop Fusion commits exact SHA-256 content proof for {Path.GetFileName(p)}");
+        }
+    }
     Console.WriteLine($"{checks}/{checks} checks passed (synthetic corpus; no real-world relevance claim)");
 }
 finally

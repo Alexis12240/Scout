@@ -13,7 +13,7 @@
     <PackageReference Include="PdfPig" Version="0.1.9"/>
   </ItemGroup>
   <Target Name="BuildScoutNative" BeforeTargets="PrepareForBuild" Condition="'$(ScoutNativeEnabled)' == 'true'"
-          Inputs="$(ScoutNativeRoot)Cargo.toml;$(ScoutNativeRoot)Cargo.lock;$(ScoutNativeRoot)src\lib.rs;$(ScoutNativeRoot)src\ntfs.rs;$(MSBuildThisFileDirectory)..\..\tools\Build-ScoutNative.ps1"
+          Inputs="$(ScoutNativeRoot)Cargo.toml;$(ScoutNativeRoot)Cargo.lock;$(ScoutNativeRoot)src\lib.rs;$(ScoutNativeRoot)src\ntfs.rs;$(ScoutNativeRoot)src\scoring.rs;$(ScoutNativeRoot)src\hashing.rs;$(MSBuildThisFileDirectory)..\..\tools\Build-ScoutNative.ps1"
           Outputs="$(ScoutNativeRoot)target\release\scout_identity.dll">
     <Exec Command="powershell.exe -NoProfile -File &quot;$(MSBuildThisFileDirectory)..\..\tools\Build-ScoutNative.ps1&quot;"/>
   </Target>

@@ -94,5 +94,95 @@ static class IntegrityChecks
         observer.OnObserve=null;var reopened=new IndexStore(path,false,null,observer);reopened.ConfigureAccess([root]);await reopened.PrepareGapRecoveryAsync(snapshot,[root]);
         check(Count(path,"SELECT count(*) FROM files WHERE content_epoch=1")==130&&Count(path,"SELECT count(*) FROM files WHERE content_epoch>1")==0,"reopened audit resumes its cursor without invalidating the first batch twice");
         check(reopened.IntegrityRecovery is {Active:false,Checked:2,Invalidated:2},"recovery drains physically and reports only the resumed work without an idle task");
+        await ScopedEventAndUnsupportedChecks(directory, check);
+    }
+    static async Task ScopedEventAndUnsupportedChecks(string directory, Action<bool, string> check)
+    {
+        string root = Path.Combine(directory, "scoped-and-unsupported");
+        Directory.CreateDirectory(root);
+        string changed = Path.Combine(root, "changed.txt");
+        string stable = Path.Combine(root, "stable.txt");
+        string diagram = Path.Combine(root, "Diagrama.vsdx");
+        File.WriteAllText(changed, "alpha");
+        File.WriteAllText(stable, "stable");
+        File.WriteAllBytes(diagram, [1, 2, 3, 4]);
+        var observer = new Observer();
+        observer.Tokens[changed] = "t-changed-1";
+        observer.Tokens[stable] = "t-stable-1";
+        observer.Tokens[diagram] = "t-diagram-1";
+        string db = Path.Combine(directory, "scoped-catalog.sqlite");
+        var store = new IndexStore(db, false, null, observer);
+        store.ConfigureAccess([root]);
+        await using var catalog = new CatalogCoordinator(store);
+        await catalog.ScanAsync([root], null);
+        for (int turn = 0; turn < 12 && store.State().Pending > 0; turn++) await catalog.ContinueExtractionAsync([root]);
+        check(Count(db, "SELECT count(*) FROM catalog_extraction WHERE coverage='Unsupported' AND path LIKE '%Diagrama.vsdx'") == 1,
+            "unsupported fixture enters catalog_extraction with Unsupported coverage");
+        int callsBefore = observer.Calls;
+        await using var journal = new ChangeJournal(Path.Combine(directory, "scoped-journal.sqlite"));
+        var stamp = File.GetLastWriteTimeUtc(changed);
+        File.WriteAllText(changed, "bravo");
+        File.SetLastWriteTimeUtc(changed, stamp);
+        observer.Tokens[changed] = "t-changed-2";
+        journal.TryRecord(root, changed, contentChanged: true);
+        await journal.FlushAsync();
+        var scoped = await journal.SnapshotAsync(512, [root]);
+        await store.PrepareGapRecoveryAsync(scoped, [root]);
+        check(observer.Calls - callsBefore == 1, "untruncated ContentChanged root audits only the changed path without a full-root scan");
+        check(Count(db, "SELECT content_epoch FROM files WHERE path LIKE '%changed.txt'") == 1
+            && Count(db, "SELECT content_epoch FROM files WHERE path LIKE '%stable.txt'") == 0,
+            "scoped ContentChanged recovery advances only the edited file epoch and leaves stable peers untouched");
+        observer.Tokens[diagram] = "t-diagram-2";
+        journal.TryGap(root, "watcher-overflow");
+        await journal.FlushAsync();
+        var gap = await journal.SnapshotAsync(512, [root]);
+        await store.PrepareGapRecoveryAsync(gap, [root]);
+        check(Count(db, "SELECT count(*) FROM files WHERE content_epoch>0 AND path LIKE '%Diagrama.vsdx'") == 0,
+            "unsupported empty-body files never bump content_epoch during full gap recovery");
+        // Missing token observation never weakens tokened recovery to metadata-only matching.
+        observer.Tokens[stable] = null;
+        journal.TryRecord(root, stable, contentChanged: true);
+        await journal.FlushAsync();
+        await store.PrepareGapRecoveryAsync(await journal.SnapshotAsync(512, [root]), [root]);
+        check(Count(db, "SELECT content_epoch FROM files WHERE path LIKE '%stable.txt'") == 1,
+            "unobservable tokened file invalidates strictly rather than trusting stamp/bytes metadata");
+        // Durable cursor on selectedTargeted resumes >128-path batches without re-auditing slice 1.
+        string tRoot = Path.Combine(directory, "targeted-resume-root");
+        Directory.CreateDirectory(tRoot);
+        var targetedFiles = Enumerable.Range(0, 140).Select(i =>
+        {
+            string p = Path.Combine(tRoot, $"item-{i:D3}.txt");
+            File.WriteAllText(p, $"body {i}");
+            return p;
+        }).ToArray();
+        string tDb = Path.Combine(directory, "targeted-resume.sqlite");
+        var tObs = new Observer();
+        foreach (string p in targetedFiles) tObs.Tokens[p] = "tok-initial";
+        var tStore = new IndexStore(tDb, false, null, tObs);
+        tStore.ConfigureAccess([tRoot]);
+        await tStore.UpdatePathsAsync(targetedFiles, [tRoot]);
+        using (var cdb = new SqliteConnection("Data Source=" + tDb))
+        {
+            cdb.Open();
+            using var seed = cdb.CreateCommand();
+            seed.CommandText = "UPDATE files SET body='body',body_stamp=stamp; INSERT INTO catalog_source_revision SELECT path,stamp,bytes,content_epoch,'tok-old' FROM files;";
+            seed.ExecuteNonQuery();
+        }
+        await using var tJournal = new ChangeJournal(Path.Combine(directory, "targeted-resume-journal.sqlite"));
+        foreach (string p in targetedFiles) tJournal.TryRecord(tRoot, p, contentChanged: true);
+        await tJournal.FlushAsync();
+        var tSnap = await tJournal.SnapshotAsync(512, [tRoot]);
+        tObs.Calls = 0;
+        using var tCancel = new CancellationTokenSource();
+        tObs.OnObserve = () => { if (tObs.Calls == 129) tCancel.Cancel(); };
+        bool tCanceled = false;
+        try { await tStore.PrepareGapRecoveryAsync(tSnap, [tRoot], tCancel.Token); }
+        catch (OperationCanceledException) { tCanceled = true; }
+        check(tCanceled && Count(tDb, "SELECT count(*) FROM files WHERE content_epoch=1") == 128 && Count(tDb, "SELECT count(*) FROM catalog_integrity_recovery WHERE state='targeted_running'") == 1,
+            "targeted recovery persists a durable targeted_running cursor after slice 1 cancellation");
+        tObs.OnObserve = null;
+        await tStore.PrepareGapRecoveryAsync(tSnap, [tRoot]);
+        check(Count(tDb, "SELECT count(*) FROM files WHERE content_epoch=1") == 140 && Count(tDb, "SELECT count(*) FROM catalog_integrity_recovery WHERE state='targeted_complete'") == 1,
+            "resumed targeted recovery finishes remaining slices and transitions to targeted_complete");
     }
 }

@@ -107,16 +107,16 @@ internal sealed class PreparedExtraction : IDisposable
 {
     internal ExtractionRevision Revision { get; }
     internal ContentExtraction Content { get; }
-    internal FileStream Source { get; }
+    internal FileStream? Source { get; }
     internal string UnitsJson { get; }
     internal string MediaJson { get; }
     internal long PayloadBytes { get; }
-    PreparedExtraction(ExtractionRevision revision, ContentExtraction content, FileStream source, string units, string media)
+    PreparedExtraction(ExtractionRevision revision, ContentExtraction content, FileStream? source, string units, string media)
     {
         Revision = revision; Content = content; Source = source; UnitsJson = units; MediaJson = media;
         PayloadBytes = checked(2L * (content.Text.Length + units.Length + media.Length));
     }
-    internal static PreparedExtraction Create(ExtractionRevision revision, ContentExtraction content, FileStream source)
+    internal static PreparedExtraction Create(ExtractionRevision revision, ContentExtraction content, FileStream? source)
     {
         if (content is null || content.Text is null || content.Text.Length > ContentReader.MaxTextChars || content.BodyVersion < 0
             || string.IsNullOrWhiteSpace(content.ExtractorProfile) || content.ExtractorProfile.Length > 4096 || content.Reason is null

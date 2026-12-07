@@ -147,6 +147,12 @@ try
         var emptyDevicesFallback = SpeechTools.ConfigureLexical(MakeSpeechOptions(withVulkan: true), directory, "", ModelCatalog.Automatic, engineDevice: null, speechStore, discoveredDevices: [], nativeDevicePreference: NativeDevices.Auto, onBattery: false);
         Check(emptyDevicesFallback.AsrDevice == "" && emptyDevicesFallback.WhisperModel.Sha256 == bundledBase.Sha256,
             "With no enumerated Vulkan GPUs literal speech extraction safely falls back to CPU");
+
+        var resolvedMedia = MakeSpeechOptions(withVulkan: true);
+        Check(SpeechTools.ResolveAsrDevice(resolvedMedia, engineDevice: "CUDA0", dualGpu, NativeDevices.Auto, onBattery: false) == "Vulkan1"
+            && SpeechTools.ResolveAsrDevice(resolvedMedia, engineDevice: null, dualGpu, NativeDevices.Auto, onBattery: false) == "Vulkan1"
+            && SpeechTools.ResolveAsrDevice(MakeSpeechOptions(withVulkan: false), engineDevice: null, dualGpu, NativeDevices.Auto, onBattery: false) == "",
+            "ResolveAsrDevice pairs resolved Vulkan runtime with idle/CUDA engine and safely ignores unresolved runtime");
     }
 
     // Orphan PDF/media pruning in MultimodalStore + MediaWorkPlanner (restores PDF/media progress to 100%).

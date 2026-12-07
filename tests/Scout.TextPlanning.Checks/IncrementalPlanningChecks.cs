@@ -178,6 +178,41 @@ static class IncrementalPlanningChecks
               && returnDispatcher.NextForDispatch(ResourceGovernor.Process.WorkBudget) is not null,
             "returning to a retired profile re-plans its pending document instead of losing it");
 
+        // Duplicate PendingBindings for the same path across epochs must not crash PendingCount.
+        var dupDoc = store.Documents().First(d => !vectors.Current(d, "profile"));
+        var dupBody = store.DocumentBodySnapshot(dupDoc)!;
+        var dupOld = dupDoc with { RevisionEpoch = dupDoc.RevisionEpoch + 1 };
+        var dupNew = dupDoc with { RevisionEpoch = dupDoc.RevisionEpoch + 2 };
+        var dupProc = new SemanticDocumentProcessor(store, vectors, jobs, cache, "profile", 256);
+        dupProc.PreparePlan(dupOld, dupBody, autoDefinition.Options, autoDefinition.Budget, graph);
+        dupProc.PreparePlan(dupNew, dupBody, autoDefinition.Options, autoDefinition.Budget, graph);
+        vectors.SavePending(dupNew, "profile", 0, [Vector()], 256, [dupBody], dupNew.Title);
+        check(vectors.PendingCount([dupNew, dupNew], "profile", 256) == 1
+              && graph.PendingBindings("profile").First(b => string.Equals(b.Document.Path, dupDoc.Path, StringComparison.OrdinalIgnoreCase)).Document.RevisionEpoch == dupNew.RevisionEpoch,
+            "PendingCount tolerates duplicate document paths and PendingBindings orders newest epoch first");
+        var dupDispatcher = new DurableWorkDispatcher(graph);
+        var afterDupPlan = await new TextWorkPlanner(store, vectors, jobs, cache, graph).PrepareAsync(autoDefinition, dupDispatcher);
+        check(afterDupPlan.Pending == 1 && dupDispatcher.RegisteredCount == 1,
+            "TextWorkPlanner deduplicates multi-epoch PendingBindings without throwing ArgumentException");
+
+        // Bumping content_epoch on an already-published document with identical chunks promotes it without GPU re-encoding.
+        var epochDoc = store.Documents().First(d => vectors.Current(d, "profile"));
+        using (var db = new SqliteConnection($"Data Source={store.DatabasePath};Pooling=False"))
+        {
+            db.Open();
+            using var bump = db.CreateCommand();
+            bump.CommandText = "UPDATE files SET content_epoch=content_epoch+1 WHERE path=$p";
+            bump.Parameters.AddWithValue("$p", epochDoc.Path);
+            bump.ExecuteNonQuery();
+        }
+        var bumpedDoc = store.Documents().First(d => string.Equals(d.Path, epochDoc.Path, StringComparison.OrdinalIgnoreCase));
+        check(!vectors.Current(bumpedDoc, "profile") && bumpedDoc.RevisionEpoch == epochDoc.RevisionEpoch + 1,
+            "fixture bumped content_epoch invalidates raw signature before promotion");
+        var epochDispatcher = new DurableWorkDispatcher(graph);
+        var afterEpoch = await new TextWorkPlanner(store, vectors, jobs, cache, graph).PrepareAsync(autoDefinition, epochDispatcher);
+        check(afterEpoch.Pending == 1 && vectors.Current(bumpedDoc, "profile"),
+            "TextWorkPlanner promotes epoch-bumped documents with unchanged chunks without queuing GPU re-encoding");
+
         await CrossDomainDispatcher.ForGraph(graph).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
     }
 

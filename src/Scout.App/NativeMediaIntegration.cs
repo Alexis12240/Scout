@@ -140,8 +140,7 @@ public partial class MainWindow
         if (tools is null) { nativeMediaReport = UiStrings.MediaToolsMissing; return new(null, true); }
         string speechManifestAnchor = await Task.Run(()=>LlamaPinnedRuntime.ResolveRuntimeAsset(paths.ModelPath, paths.RuntimePath, "speech-tools.json") ?? paths.ModelPath, token);
         var options = await Task.Run(()=>SpeechTools.Resolve(configured, speechManifestAnchor, tools.Ffmpeg),token);
-        // Speech runs on the engine's GPU when its runtime carries the Vulkan backend.
-        options.AsrDevice = SpeechTools.Device(options, semanticWorker?.ActiveDeviceId);
+        options.AsrDevice = SpeechTools.ResolveAsrDevice(options, semanticWorker?.ActiveDeviceId, lexicalVulkanDevices, settings.SemanticNativeDevice, SemanticPower.OnBattery() == true);
         options = SpeechTools.ApplyModel(options, settings.SpeechModel, options.AsrDevice.Length > 0, new ModelStore(ScoutSettings.ModelsDirectory));
         string profile = NativeMediaProfile(textProfile, options, tools);
         var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);

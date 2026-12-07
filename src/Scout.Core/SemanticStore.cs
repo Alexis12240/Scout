@@ -296,46 +296,56 @@ public sealed partial class SemanticStore : IDisposable
     }
     public bool Current(IndexedDocument doc,string profile)
     {using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT signature FROM semantic_documents WHERE path=$p AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$profile",profile);return c.ExecuteScalar() as string==Signature(doc);}
+    Dictionary<string,string>? TryGetCachedProfileSignatures(SqliteConnection db,SqliteCommand c,string profile)
+    {
+        if(readOnly&&!HasSearchRevision(c))return null;
+        c.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
+        string identity="";long revision=-1;
+        using(var rev=c.ExecuteReader()){if(rev.Read()){identity=rev.GetString(0);revision=rev.GetInt64(1);}}
+        if(revision<0)return null;
+        CachedPathSignatures? cached;
+        lock(pathSignatureGate)cached=pathSignatureCache;
+        if(cached is null||cached.Identity!=identity||cached.Revision!=revision||!string.Equals(cached.Profile,profile,StringComparison.Ordinal))
+        {
+            var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile";
+            c.Parameters.Clear();
+            c.Parameters.AddWithValue("$profile",profile);
+            using var rows=c.ExecuteReader();
+            while(rows.Read())map[rows.GetString(0)]=rows.GetString(1);
+            cached=new(identity,revision,profile,map);
+            lock(pathSignatureGate)pathSignatureCache=cached;
+        }
+        return cached.Signatures;
+    }
     public HashSet<string> CurrentPaths(IEnumerable<IndexedDocument> documents,string profile)
     {
         using var db=Open();
         using var c=db.CreateCommand();
-        if(!readOnly||HasSearchRevision(c))
+        if(TryGetCachedProfileSignatures(db,c,profile) is {} cachedSignatures)
         {
-            c.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
-            string identity="";long revision=-1;
-            using(var rev=c.ExecuteReader()){if(rev.Read()){identity=rev.GetString(0);revision=rev.GetInt64(1);}}
-            if(revision>=0)
+            var fastResult=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var doc in documents)
             {
-                CachedPathSignatures? cached;
-                lock(pathSignatureGate)cached=pathSignatureCache;
-                if(cached is null||cached.Identity!=identity||cached.Revision!=revision||!string.Equals(cached.Profile,profile,StringComparison.Ordinal))
-                {
-                    var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-                    c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile";
-                    c.Parameters.AddWithValue("$profile",profile);
-                    using var rows=c.ExecuteReader();
-                    while(rows.Read())map[rows.GetString(0)]=rows.GetString(1);
-                    cached=new(identity,revision,profile,map);
-                    lock(pathSignatureGate)pathSignatureCache=cached;
-                }
-                var fastResult=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach(var doc in documents)
-                {
-                    if(cached.Signatures.TryGetValue(doc.Path,out var stored)&&stored==Signature(doc))
-                        fastResult.Add(doc.Path);
-                }
-                return fastResult;
+                if(cachedSignatures.TryGetValue(doc.Path,out var stored)&&stored==Signature(doc))
+                    fastResult.Add(doc.Path);
             }
+            return fastResult;
         }
 
-        var live=documents.ToDictionary(d=>d.Path,Signature,StringComparer.OrdinalIgnoreCase);var result=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var live=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var d in documents)live[d.Path]=Signature(d);
+        var result=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if(live.Count==0)return result;
         c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths))";c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(live.Keys));c.Parameters.AddWithValue("$profile",profile);using var legacyRows=c.ExecuteReader();
         while(legacyRows.Read())if(live.TryGetValue(legacyRows.GetString(0),out var signature)&&signature==legacyRows.GetString(1))result.Add(legacyRows.GetString(0));return result;
     }
     public int PendingCount(IEnumerable<IndexedDocument> documents,string profile,int dimension)
     {
-        var signatures=documents.ToDictionary(d=>d.Path,Signature,StringComparer.OrdinalIgnoreCase);int total=0;
+        var signatures=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var d in documents)signatures[d.Path]=Signature(d);
+        if(signatures.Count==0)return 0;
+        int total=0;
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,signature,count(*) FROM semantic_pending WHERE profile=$profile AND length(vector)=$bytes AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths)) GROUP BY path,signature";
         c.Parameters.AddWithValue("$profile",profile);c.Parameters.AddWithValue("$bytes",dimension*4);c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(signatures.Keys));using var r=c.ExecuteReader();
         while(r.Read())if(signatures.TryGetValue(r.GetString(0),out var signature)&&signature==r.GetString(1))total+=r.GetInt32(2);return total;
@@ -345,6 +355,177 @@ public sealed partial class SemanticStore : IDisposable
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT (SELECT count(*) FROM semantic_documents),(SELECT count(*) FROM semantic_chunks),(SELECT count(*) FROM semantic_pending)";using var r=c.ExecuteReader();r.Read();return(r.GetInt32(0),r.GetInt64(1),r.GetInt64(2));
     }
     static string Signature(IndexedDocument doc)=>$"{doc.Stamp}:{doc.Bytes}:{doc.Title}:{doc.Root}"+(doc.ContentVersion==0?"":$":extract:{doc.ContentVersion}")+(doc.RevisionEpoch==0?"":$":epoch:{doc.RevisionEpoch}");
+    static string BaseSignature(IndexedDocument doc)=>$"{doc.Stamp}:{doc.Bytes}:{doc.Title}:{doc.Root}"+(doc.ContentVersion==0?"":$":extract:{doc.ContentVersion}");
+    static string StripEpoch(string signature)
+    {
+        int marker=signature.LastIndexOf(":epoch:",StringComparison.Ordinal);
+        if(marker<0)return signature;
+        var suffix=signature.AsSpan(marker+7);
+        if(suffix.Length==0)return signature;
+        foreach(char ch in suffix)if(ch is <'0' or >'9')return signature;
+        return signature[..marker];
+    }
+
+    /// <summary>Promotes existing semantic publications whose metadata and exact chunked text
+    /// match <paramref name="candidates"/> except for an incremented <c>content_epoch</c>,
+    /// avoiding redundant GPU re-embedding after integrity recovery or identity re-observation.</summary>
+    internal HashSet<string> TryPromoteMatchingEpochBatch(
+        IndexStore index,
+        IReadOnlyList<IndexedDocument> candidates,
+        string profile,
+        int dimension,
+        CancellationToken token=default,
+        IReadOnlyDictionary<string,string>? knownBodies=null)
+    {
+        var promoted=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if(readOnly||candidates.Count==0)return promoted;
+        token.ThrowIfCancellationRequested();
+
+        List<(IndexedDocument Doc,string OldSignature)>? epochMatches=null;
+        using(var db=Open())
+        using(var c=db.CreateCommand())
+        {
+            if(TryGetCachedProfileSignatures(db,c,profile) is {} cached)
+            {
+                foreach(var doc in candidates)
+                {
+                    if(cached.TryGetValue(doc.Path,out var stored)&&stored!=Signature(doc)&&StripEpoch(stored)==BaseSignature(doc))
+                        (epochMatches??=new()).Add((doc,stored));
+                }
+            }
+            else
+            {
+                var byPath=new Dictionary<string,IndexedDocument>(StringComparer.OrdinalIgnoreCase);
+                foreach(var doc in candidates)byPath[doc.Path]=doc;
+                c.CommandText="SELECT path,signature FROM semantic_documents WHERE profile=$profile AND path COLLATE NOCASE IN (SELECT value FROM json_each($paths))";
+                c.Parameters.AddWithValue("$profile",profile);
+                c.Parameters.AddWithValue("$paths",JsonSerializer.Serialize(byPath.Keys));
+                using var rows=c.ExecuteReader();
+                while(rows.Read())
+                {
+                    string path=rows.GetString(0),stored=rows.GetString(1);
+                    if(byPath.TryGetValue(path,out var doc)&&stored!=Signature(doc)&&StripEpoch(stored)==BaseSignature(doc))
+                        (epochMatches??=new()).Add((doc,stored));
+                }
+            }
+        }
+        if(epochMatches is null||epochMatches.Count==0)return promoted;
+
+        var verified=new List<(IndexedDocument Doc,string OldSignature,string NewSignature)>();
+        bool ipcTitle=profile.Contains("|ipc-b11671-v1",StringComparison.Ordinal);
+        var currentBodies = index.LoadCurrentBodiesBatch(epochMatches.Select(m => m.Doc).ToArray(), knownBodies, token);
+        int expectedVectorBytes = checked(dimension * sizeof(float));
+        byte[]? rentedVec = expectedVectorBytes > 0 ? ArrayPool<byte>.Shared.Rent(expectedVectorBytes) : null;
+        try
+        {
+            using(var db=Open())
+            {
+                using var inputCmd=db.CreateCommand();
+                inputCmd.CommandText="SELECT coalesce(i.input_title,d.title) FROM semantic_documents d LEFT JOIN semantic_document_input i ON i.path=d.path WHERE d.path=$p AND d.profile=$profile";
+                var inPath=inputCmd.Parameters.Add("$p",SqliteType.Text);
+                inputCmd.Parameters.AddWithValue("$profile",profile);
+
+                using var chunkCmd=db.CreateCommand();
+                chunkCmd.CommandText="SELECT ordinal,text,vector,length(vector) FROM semantic_chunks WHERE path=$p ORDER BY ordinal";
+                var chPath=chunkCmd.Parameters.Add("$p",SqliteType.Text);
+
+                foreach(var (doc,oldSignature) in epochMatches)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if(doc.Characters>ContentReader.MaxTextChars||!currentBodies.TryGetValue(doc.Path,out var body)||string.IsNullOrWhiteSpace(body)||body.Length>ContentReader.MaxTextChars)continue;
+
+                    inPath.Value=doc.Path;
+                    if(inputCmd.ExecuteScalar() is not string storedInputTitle)continue;
+                    string expectedInputTitle=ipcTitle?"document":doc.Title;
+                    if(!string.Equals(storedInputTitle,expectedInputTitle,StringComparison.Ordinal))continue;
+
+                    var expectedChunks=SemanticDocumentProcessor.SelectChunks(doc.Path,profile,body);
+                    if(expectedChunks.Count==0)continue;
+
+                    chPath.Value=doc.Path;
+                    int ordinal=0;
+                    bool chunksMatch=true;
+                    using(var r=chunkCmd.ExecuteReader())
+                    {
+                        while(r.Read())
+                        {
+                            token.ThrowIfCancellationRequested();
+                            if(ordinal>=expectedChunks.Count||r.GetInt32(0)!=ordinal||!string.Equals(r.GetString(1),expectedChunks[ordinal],StringComparison.Ordinal))
+                            {chunksMatch=false;break;}
+                            if(r.IsDBNull(2)||r.GetInt64(3)!=expectedVectorBytes)
+                            {chunksMatch=false;break;}
+                            long copied = r.GetBytes(2, 0, rentedVec!, 0, expectedVectorBytes);
+                            if(copied!=expectedVectorBytes||!HasFiniteNonZeroNorm(MemoryMarshal.Cast<byte, float>(rentedVec.AsSpan(0, expectedVectorBytes))))
+                            {chunksMatch=false;break;}
+                            ordinal++;
+                        }
+                    }
+                    if(!chunksMatch||ordinal!=expectedChunks.Count)continue;
+                    verified.Add((doc,oldSignature,Signature(doc)));
+                }
+            }
+        }
+        finally
+        {
+            if (rentedVec is not null) ArrayPool<byte>.Shared.Return(rentedVec);
+        }
+        if(verified.Count==0)return promoted;
+        var stillCurrent = index.FilterCurrentBatch(verified.Select(v => v.Doc).ToArray(), token);
+        verified.RemoveAll(v => !stillCurrent.Contains(v.Doc.Path));
+        if(verified.Count==0)return promoted;
+
+        DerivedPersistenceHealth.Run(Health,ScoutComponent.PersistenceVectorPublication,()=>
+        {
+            using var db=Open();
+            using var tx=db.BeginTransaction(deferred:false);
+            using var update=db.CreateCommand();
+            update.Transaction=tx;
+            update.CommandText="UPDATE semantic_documents SET title=$t,root=$r,signature=$s WHERE path=$p AND profile=$profile AND signature=$old AND (title IS NOT $t OR root IS NOT $r OR signature IS NOT $s)";
+            var upTitle=update.Parameters.Add("$t",SqliteType.Text);
+            var upRoot=update.Parameters.Add("$r",SqliteType.Text);
+            var upSig=update.Parameters.Add("$s",SqliteType.Text);
+            var upPath=update.Parameters.Add("$p",SqliteType.Text);
+            update.Parameters.AddWithValue("$profile",profile);
+            var upOld=update.Parameters.Add("$old",SqliteType.Text);
+            update.Prepare();
+
+            using var clearPending=db.CreateCommand();
+            clearPending.Transaction=tx;
+            clearPending.CommandText="DELETE FROM semantic_pending WHERE path=$p";
+            var cpPath=clearPending.Parameters.Add("$p",SqliteType.Text);
+            clearPending.Prepare();
+
+            foreach(var (doc,oldSignature,newSignature) in verified)
+            {
+                token.ThrowIfCancellationRequested();
+                upTitle.Value=doc.Title;
+                upRoot.Value=doc.Root;
+                upSig.Value=newSignature;
+                upPath.Value=doc.Path;
+                upOld.Value=oldSignature;
+                if(update.ExecuteNonQuery()>0)
+                {
+                    cpPath.Value=doc.Path;
+                    clearPending.ExecuteNonQuery();
+                    promoted.Add(doc.Path);
+                }
+            }
+            tx.Commit();
+        });
+        return promoted;
+    }
+
+    static bool HasFiniteNonZeroNorm(ReadOnlySpan<float> vector)
+    {
+        double sumSq = 0;
+        for (int i = 0; i < vector.Length; i++)
+        {
+            float v = vector[i];
+            if (!float.IsFinite(v)) return false;
+            sumSq += (double)v * v;
+        }
+        return sumSq > 1e-12;
+    }
     public sealed record SemanticBatchPublishItem(IndexedDocument Doc, string Profile, IReadOnlyList<string> Chunks, IReadOnlyList<float[]> Vectors, int Dimension, string? InputTitle = null);
 
     public void Put(IndexedDocument doc,string profile,IReadOnlyList<string> chunks,IReadOnlyList<float[]> vectors,int dimension,string? inputTitle=null)

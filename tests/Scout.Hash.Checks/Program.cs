@@ -112,6 +112,44 @@ try
         using var finalStream=new MemoryStream(Encoding.UTF8.GetBytes("new"));var final=resetStore.Advance(resetPath,"scope",finalStream,()=>"recycled-native-number",completedOnly:true);
         Check(final.Sha256==Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("new")))&&final.BytesRead==0,"new digest remains reusable after the stale writer drains");
     }
+    string bodyDigest = NativeHashing.BodyDigest128("hello scout simd");
+    Span<byte> managedTest = stackalloc byte[16];
+    NativeHashing.ManagedXxHash128(System.Runtime.InteropServices.MemoryMarshal.AsBytes("hello scout simd".AsSpan()), managedTest);
+    Check(bodyDigest == "xxh3:" + Convert.ToHexString(managedTest),
+        "BodyDigest128 uses canonical xxh3: digest identically with native SIMD and managed fallback");
+
+    (int Len, ulong Lo, ulong Hi)[] xxhVectors =
+    [
+        (0, 0x6001_c324_468d_497fUL, 0x99aa_06d3_0147_98d8UL),
+        (1, 0xc44b_dff4_074e_ecdbUL, 0xa6cd_5e93_9200_0f6aUL),
+        (3, 0x5f42_99fc_161c_9cbbUL, 0xe3b5_5f57_945a_17cfUL),
+        (4, 0xa611_1d53_e80a_3db5UL, 0xeb70_bf5f_c779_e9e6UL),
+        (8, 0xcfd5_0c61_c8bb_98c1UL, 0xe1e4_432a_6221_7fe4UL),
+        (9, 0x9079_3197_9dca_3746UL, 0x16c7_69d8_3e4a_ebceUL),
+        (16, 0x8428_12cc_870d_cae2UL, 0x7295_0631_8276_07e2UL),
+        (17, 0xc06e_233d_f772_9217UL, 0x685b_c458_b37d_057fUL),
+        (128, 0x0532_1a0b_64d6_7b41UL, 0x1479_2fc3_af88_dc6cUL),
+        (129, 0xbc30_b633_82b0_9a3bUL, 0xdd5e_74ac_6b45_f54eUL),
+        (240, 0xc92b_68e1_6f83_bbb6UL, 0x65b5_be86_da55_40e7UL),
+        (241, 0x02e8_cd95_421c_6d02UL, 0x1da1_cb61_bcb8_a2a1UL),
+        (1024, 0xe5d7_8baf_a45b_2aa5UL, 0xd0ac_1f7b_93bf_57b9UL),
+        (10240, 0xbcd6_3266_df6e_2244UL, 0x4f63_75cc_a7ec_e1e1UL),
+    ];
+    Span<byte> managedOut = stackalloc byte[16];
+    Span<byte> nativeOut = stackalloc byte[16];
+    foreach (var (len, expectedLo, expectedHi) in xxhVectors)
+    {
+        byte[] payload = Enumerable.Range(0, len).Select(i => (byte)(i % 251)).ToArray();
+        NativeHashing.ManagedXxHash128(payload, managedOut);
+        Check(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(managedOut) == expectedLo
+            && System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(managedOut[8..]) == expectedHi,
+            $"managed XXH3-128 vector len={len} matches official digest");
+        if (NativeHashing.IsNativeAvailable)
+        {
+            Check(NativeHashing.TryXxHash128(payload, nativeOut) && nativeOut.SequenceEqual(managedOut),
+                $"native SIMD XXH3-128 len={len} matches managed fallback bit-for-bit");
+        }
+    }
     if(args.Contains("--native-windows"))await NativeWindowsChecks.Run(root,Check);
     else Console.WriteLine("EXCLUDED native Windows/NTFS/USN hash checks; use --native-windows on the acceptance machine.");
     Console.WriteLine($"{checks} hash checks passed; synthetic revision tokens do not certify Windows identity.");

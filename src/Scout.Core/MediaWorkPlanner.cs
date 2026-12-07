@@ -159,6 +159,7 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore? jobs,Mul
     internal const int AbsentPathPagesPerPass = 8, AbsentPathPage = 256;
     /// <summary>Plans of absent paths retired per page (~0.25 s at ~1 ms each).</summary>
     internal const int AbsentPlansPerPage = 256;
+    internal const int RetiredSourcesPerPass = 2000;
 
     async Task RetireAbsentPathsAsync(CancellationToken token)
     {
@@ -166,6 +167,7 @@ public sealed class MediaWorkPlanner(IndexStore store,SemanticJobStore? jobs,Mul
         using var turn = await DomainWorkTurn.EnterAsync(graph, WorkDispatchRoute.Maintenance, source, "maintenance.retire", token, BackendWorkKind.Discovery).ConfigureAwait(false);
         await Task.Run(() =>
         {
+            graph.RetireSupersededPending(RetiredSourcesPerPass, token);
             for (int page = 0; page < AbsentPathPagesPerPass; page++)
             {
                 token.ThrowIfCancellationRequested();

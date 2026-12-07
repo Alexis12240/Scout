@@ -15,6 +15,7 @@ public partial class MainWindow
 {
     static readonly ConcurrentDictionary<string, IReadOnlyList<SpeechVulkanDevice>> cachedLexicalVulkanDevices = new(StringComparer.OrdinalIgnoreCase);
     MediaOcrWorker? mediaContentReader;
+    MediaOptions? resolvedLexicalMediaOptions;
     StatusText lexicalMediaDiagnostic="";
     IReadOnlyList<SpeechVulkanDevice>? lexicalVulkanDevices;
     bool lexicalVulkanProbeScheduled;
@@ -34,9 +35,16 @@ public partial class MainWindow
         var options = JsonSerializer.Deserialize<MediaOptions>(JsonSerializer.Serialize(settings.Media)) ?? new();
         lexicalMediaDiagnostic="";
         string? activeDevice=semanticWorker?.ActiveDeviceId;
-        if(lexicalVulkanDevices is null&&semanticWorker?.EnumeratedDevices is {Count:>0} workerDevices)
+        if (lexicalVulkanDevices is null && semanticWorker?.EnumeratedDevices is { Count: > 0 } workerDevices)
         {
-            lexicalVulkanDevices=workerDevices.Select(d=>new SpeechVulkanDevice(d.Id,d.Name,d.Integrated)).ToArray();
+            var vulkanOnly = workerDevices
+                .Where(d => d.Id.StartsWith("Vulkan", StringComparison.Ordinal))
+                .Select(d => new SpeechVulkanDevice(d.Id, d.Name, d.Integrated))
+                .ToArray();
+            if (vulkanOnly.Length > 0)
+            {
+                lexicalVulkanDevices = vulkanOnly;
+            }
         }
         bool onBattery=SemanticPower.OnBattery()==true;
         // Enable Vulkan GPU speech (and GPU models such as Whisper large v3 turbo) when available,
@@ -56,6 +64,7 @@ public partial class MainWindow
         }
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
         {options.TimelineManagedAsr=false;lexicalMediaDiagnostic=StatusText.Of(UiStrings.MediaAsrEnginesUnavailable,error.Message);}
+        resolvedLexicalMediaOptions = options;
         var previousReader = mediaContentReader;
         mediaContentReader = new MediaOcrWorker(options);
         ContentReader.ConfigureMedia(mediaContentReader.ReadDetailed,mediaContentReader.Version);

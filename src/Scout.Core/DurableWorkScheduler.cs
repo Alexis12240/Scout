@@ -90,6 +90,9 @@ public sealed partial class DurableWorkGraph
               vram_bytes INTEGER NOT NULL,read_bytes INTEGER NOT NULL,write_bytes INTEGER NOT NULL,samples INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS work_schedule_family ON work_schedule(family);
             CREATE INDEX IF NOT EXISTS work_source_state ON work_node(source,state);
+            CREATE INDEX IF NOT EXISTS work_node_ready_retry ON work_node(state,retry_at,source,id,stage,attempts) WHERE state IN ('ready','retry');
+            CREATE INDEX IF NOT EXISTS work_node_running_lease ON work_node(state,lease_until,source,id,stage,attempts) WHERE state='running';
+            CREATE INDEX IF NOT EXISTS work_node_source_ready ON work_node(source,state,retry_at,id,stage,attempts) WHERE state IN ('ready','retry');
             CREATE TABLE IF NOT EXISTS work_scheduler_meta(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS work_dispatch_order(source TEXT PRIMARY KEY,turn INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS work_dispatch_lane(id INTEGER PRIMARY KEY CHECK(id=1),route INTEGER NOT NULL,burst INTEGER NOT NULL);
@@ -374,12 +377,16 @@ public sealed partial class DurableWorkGraph
     long? Wake(SqliteConnection db, string scope, string value)
     {
         using var command = db.CreateCommand();
-        // 'ready' nodes always have retry_at=0; scanning only 'retry' and 'running' avoids
-        // reading tens of thousands of ready rows through work_source_state.
+        // 'ready' nodes always have retry_at=0; split retry and running into separate partial-index
+        // branches so SQLite seeks work_node_ready_retry and work_node_running_lease without scanning ready rows.
         command.CommandText = $"""
-            SELECT MIN(CASE WHEN state='retry' AND retry_at>$now THEN retry_at
-                            WHEN state='running' AND lease_until>=$now THEN lease_until+1 END)
-            FROM work_node WHERE {scope} AND state IN ('retry','running') AND attempts<$maxAttempts
+            SELECT MIN(wake) FROM (
+              SELECT MIN(retry_at) AS wake FROM work_node
+              WHERE {scope} AND state='retry' AND retry_at>$now AND attempts<$maxAttempts
+              UNION ALL
+              SELECT MIN(lease_until+1) AS wake FROM work_node
+              WHERE {scope} AND state='running' AND lease_until>=$now AND attempts<$maxAttempts
+            )
             """;
         command.Parameters.AddWithValue("$scope", value);
         command.Parameters.AddWithValue("$now", Now);
@@ -445,19 +452,24 @@ public sealed partial class DurableWorkGraph
         }
         string limitClause = sqlLimit.HasValue ? " LIMIT $sqlLimit" : "";
         command.CommandText = $"""
+            WITH runnable(id,source,stage) AS (
+              SELECT n.id,n.source,n.stage FROM work_node n
+              WHERE {scope} AND n.state IN ('ready','retry') AND n.retry_at<=$now AND n.attempts<$maxAttempts
+              UNION ALL
+              SELECT n.id,n.source,n.stage FROM work_node n
+              WHERE {scope} AND n.state='running' AND n.lease_until<$now AND n.attempts<$maxAttempts
+            )
             SELECT n.id,n.source,n.stage,s.family,s.priority,s.queued_at,
               COALESCE(c.milliseconds,s.estimated_ms),MAX(s.memory_bytes,COALESCE(c.memory_bytes,0)),
               MAX(s.vram_bytes,COALESCE(c.vram_bytes,0)),MAX(s.read_bytes,COALESCE(c.read_bytes,0)),MAX(s.write_bytes,COALESCE(c.write_bytes,0)),
               b.path,b.title,b.root,b.stamp,b.bytes,b.epoch,b.profile,b.document,COALESCE(o.turn,0),b.content_version,b.characters
-            FROM work_node n JOIN work_schedule s ON s.node=n.id
+            FROM runnable n JOIN work_schedule s ON s.node=n.id
             LEFT JOIN work_cost_sample c ON c.family=s.family {sourceJoin}
             LEFT JOIN work_dispatch_order o ON o.source=n.source
-            WHERE {scope}
+            WHERE 1=1
               {bindingClause}
               {priorityClause}
               {budgetClauses}
-              AND n.attempts < $maxAttempts
-              AND ((n.state IN ('ready','retry') AND n.retry_at<=$now) OR (n.state='running' AND n.lease_until<$now))
               AND NOT EXISTS(SELECT 1 FROM work_edge e LEFT JOIN work_node d ON d.id=e.dependency
                 WHERE e.node=n.id AND (d.state IS NULL OR d.state!='completed'))
             ORDER BY s.priority + MAX(0,($now-s.queued_at)/$aging) DESC,COALESCE(o.turn,0),s.queued_at,n.id{limitClause};

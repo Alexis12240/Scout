@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Xml;
@@ -26,8 +27,27 @@ public static class ContentReader
         lock(mediaGate)
         {
             var reader=mediaReader;var version=mediaVersion;
-            return new((path,token)=>ReadDetailed(path,reader,version,token),path=>CurrentVersion(path,version));
+            return new((path,token)=>ReadDetailed(path,reader,version,token),path=>CurrentVersion(path,version),
+                (string path, Stream? openSource, bool computeContentProof, string securityScope, out ContentIdentity.Verified? verifiedContent, CancellationToken token) =>
+                    ReadDetailedCore(path, reader, version, openSource, computeContentProof, securityScope, out verifiedContent, token),
+                hasMediaReader: reader is not null);
         }
+    }
+    public static bool SupportsContentExtraction(string path) =>
+        SupportsNonMediaExtraction(path) || MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path);
+
+    internal static bool SupportsNonMediaExtraction(string path)
+    {
+        ReadOnlySpan<char> extension = Path.GetExtension(path.AsSpan());
+        return extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".html", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".htm", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".ipynb", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".docx", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".odt", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
+            || TextExtensionsSpan.Contains(extension);
     }
     public const long MaxFileBytes = 25 * 1024 * 1024;
     public const int MaxTextChars = 500_000;
@@ -108,7 +128,12 @@ public static class ContentReader
 
     static ContentExtraction ReadDetailed(string path, Func<string, CancellationToken, ContentExtraction?>? optionalReader,
         Func<string, int>? optionalVersion, CancellationToken token)
+        => ReadDetailedCore(path, optionalReader, optionalVersion, openSource: null, computeContentProof: false, securityScope: "local-user", out _, token);
+
+    static ContentExtraction ReadDetailedCore(string path, Func<string, CancellationToken, ContentExtraction?>? optionalReader,
+        Func<string, int>? optionalVersion, Stream? openSource, bool computeContentProof, string securityScope, out ContentIdentity.Verified? verifiedContent, CancellationToken token)
     {
+        verifiedContent = null;
         token.ThrowIfCancellationRequested();
         var file = new FileInfo(path);
         ReadOnlySpan<char> extension = Path.GetExtension(path.AsSpan());
@@ -144,7 +169,7 @@ public static class ContentReader
         {
             // Read the bounded source independently of the extracted-text quota:
             // large script/style blocks must not consume the readable text budget.
-            var (source, partialSource, isBinary) = ReadTextWithFallback(path, file.Length, (int)MaxFileBytes + 1, token);
+            var (source, partialSource, isBinary) = ReadTextWithFallback(path, openSource, computeContentProof, securityScope, file.Length, (int)MaxFileBytes + 1, out verifiedContent, token);
             if (isBinary)
             {
                 return Empty(ExtractionCoverage.Empty, "binary");
@@ -158,7 +183,7 @@ public static class ContentReader
         }
         if (isNotebook)
         {
-            var (source, partialSource, isBinary) = ReadTextWithFallback(path, file.Length, (int)MaxFileBytes + 1, token);
+            var (source, partialSource, isBinary) = ReadTextWithFallback(path, openSource, computeContentProof, securityScope, file.Length, (int)MaxFileBytes + 1, out verifiedContent, token);
             if (isBinary)
             {
                 return Empty(ExtractionCoverage.Empty, "binary");
@@ -172,7 +197,7 @@ public static class ContentReader
         }
         if (TextExtensionsSpan.Contains(extension))
         {
-            var (text, partial, isBinary) = ReadTextWithFallback(path, file.Length, MaxTextChars, token);
+            var (text, partial, isBinary) = ReadTextWithFallback(path, openSource, computeContentProof, securityScope, file.Length, MaxTextChars, out verifiedContent, token);
             if (isBinary)
             {
                 return Empty(ExtractionCoverage.Empty, "binary");
@@ -286,25 +311,161 @@ public static class ContentReader
         return Empty(ExtractionCoverage.Unsupported, "format_unsupported"); // Names remain discoverable.
     }
 
-    static (string Text, bool Partial, bool IsBinary) ReadTextWithFallback(string path, long fileLength, int maxChars, CancellationToken token)
+    static (string Text, bool Partial, bool IsBinary) ReadTextWithFallback(
+        string path,
+        Stream? openSource,
+        bool computeContentProof,
+        string securityScope,
+        long fileLength,
+        int maxChars,
+        out ContentIdentity.Verified? verifiedContent,
+        CancellationToken token)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        Span<byte> bom = stackalloc byte[4];
-        int bomRead = stream.Read(bom);
-        stream.Position = 0;
-        bool hasBom = (bomRead >= 3 && bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF)
-            || (bomRead >= 2 && ((bom[0] == 0xFF && bom[1] == 0xFE) || (bom[0] == 0xFE && bom[1] == 0xFF)))
-            || (bomRead >= 4 && bom[0] == 0x00 && bom[1] == 0x00 && bom[2] == 0xFE && bom[3] == 0xFF);
-
+        verifiedContent = null;
+        bool ownsStream = openSource is null || !openSource.CanSeek;
+        FileStream? ownedStream = ownsStream
+            ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
+            : null;
         try
         {
-            var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: !hasBom);
-            return ReadStreamBounded(stream, utf8, detectBom: true, fileLength, maxChars, token);
+            Stream rawStream = ownedStream ?? openSource!;
+            FileIdentity? beforeIdentity = !ownsStream && computeContentProof && rawStream is FileStream fs
+                ? FileIdentity.Read(fs.SafeFileHandle)
+                : null;
+            bool hashActive = beforeIdentity is not null && beforeIdentity.Bytes <= MaxFileBytes;
+            rawStream.Position = 0;
+
+            Span<byte> bom = stackalloc byte[4];
+            int bomRead = rawStream.Read(bom);
+            rawStream.Position = 0;
+            bool hasBom = (bomRead >= 3 && bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF)
+                || (bomRead >= 2 && ((bom[0] == 0xFF && bom[1] == 0xFE) || (bom[0] == 0xFE && bom[1] == 0xFF)))
+                || (bomRead >= 4 && bom[0] == 0x00 && bom[1] == 0x00 && bom[2] == 0xFE && bom[3] == 0xFF);
+
+            using var hashing = hashActive ? new SinglePassSha256Stream(rawStream) : null;
+            Stream effectiveStream = (Stream?)hashing ?? rawStream;
+
+            (string Text, bool Partial, bool IsBinary) outcome;
+            try
+            {
+                var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: !hasBom);
+                outcome = ReadStreamBounded(effectiveStream, utf8, detectBom: true, fileLength, maxChars, token);
+            }
+            catch (DecoderFallbackException) when (!hasBom)
+            {
+                hashing?.SeekToZero();
+                rawStream.Position = 0;
+                outcome = ReadStreamBounded(effectiveStream, Windows1252, detectBom: false, fileLength, maxChars, token);
+            }
+
+            if (hashing is not null && !outcome.IsBinary && !outcome.Partial && hashing.TryFinalizeSha256(out string? sha256Hex, out long hashedBytes))
+            {
+                verifiedContent = ContentIdentity.TryCreateFromOpenHandle((FileStream)rawStream, beforeIdentity!, sha256Hex!, hashedBytes, MaxFileBytes, securityScope);
+            }
+
+            return outcome;
         }
-        catch (DecoderFallbackException) when (!hasBom)
+        finally
         {
-            stream.Position = 0;
-            return ReadStreamBounded(stream, Windows1252, detectBom: false, fileLength, maxChars, token);
+            ownedStream?.Dispose();
+        }
+    }
+
+    sealed class SinglePassSha256Stream : Stream
+    {
+        readonly Stream inner;
+        readonly IncrementalHash sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        long position;
+        long highWaterHashed;
+        bool finalized;
+
+        public SinglePassSha256Stream(Stream inner) => this.inner = inner;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => position; set => throw new NotSupportedException(); }
+
+        // Preserves SHA-256 progress accumulated across [0..highWaterHashed) so
+        // decoder fallback rewinds never hash already-observed bytes a second time.
+        public void SeekToZero()
+        {
+            position = 0;
+            finalized = false;
+        }
+
+        public bool TryFinalizeSha256(out string? sha256Hex, out long totalBytes)
+        {
+            if (finalized)
+            {
+                sha256Hex = null;
+                totalBytes = 0;
+                return false;
+            }
+            finalized = true;
+            totalBytes = highWaterHashed;
+            sha256Hex = Convert.ToHexString(sha.GetHashAndReset());
+            return true;
+        }
+
+        void FeedUnseen(ReadOnlySpan<byte> buffer, long readStart, int count)
+        {
+            long readEnd = readStart + count;
+            if (!finalized && readEnd > highWaterHashed)
+            {
+                int skip = readStart < highWaterHashed ? (int)(highWaterHashed - readStart) : 0;
+                sha.AppendData(buffer.Slice(skip, count - skip));
+                highWaterHashed = readEnd;
+            }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            long start = position;
+            int n = inner.Read(buffer, offset, count);
+            if (n > 0)
+            {
+                position = start + n;
+                FeedUnseen(buffer.AsSpan(offset, n), start, n);
+            }
+            return n;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            long start = position;
+            int n = inner.Read(buffer);
+            if (n > 0)
+            {
+                position = start + n;
+                FeedUnseen(buffer[..n], start, n);
+            }
+            return n;
+        }
+
+        public override int ReadByte()
+        {
+            long start = position;
+            int b = inner.ReadByte();
+            if (b >= 0)
+            {
+                position = start + 1;
+                byte one = (byte)b;
+                FeedUnseen(new ReadOnlySpan<byte>(ref one), start, 1);
+            }
+            return b;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) sha.Dispose();
+            base.Dispose(disposing);
         }
     }
 
@@ -1071,10 +1232,38 @@ public static class ContentReader
 /// must themselves capture immutable options; the Windows adapter supplies a frozen clone.</summary>
 public sealed class ContentReaderSnapshot
 {
+    internal delegate ContentExtraction ReadWithProofDelegate(
+        string path,
+        Stream? openSource,
+        bool computeContentProof,
+        string securityScope,
+        out ContentIdentity.Verified? verifiedContent,
+        CancellationToken token);
+
     readonly Func<string,CancellationToken,ContentExtraction> read;
     readonly Func<string,int> version;
+    readonly ReadWithProofDelegate? readWithProof;
+    readonly bool hasMediaReader;
+    internal bool IsCapturedDefault { get; }
     public ContentReaderSnapshot(Func<string,CancellationToken,ContentExtraction> read,Func<string,int> version)
-    { ArgumentNullException.ThrowIfNull(read);ArgumentNullException.ThrowIfNull(version);this.read=read;this.version=version; }
+    { ArgumentNullException.ThrowIfNull(read);ArgumentNullException.ThrowIfNull(version);this.read=read;this.version=version;IsCapturedDefault=false; }
+    internal ContentReaderSnapshot(Func<string,CancellationToken,ContentExtraction> read,Func<string,int> version, ReadWithProofDelegate readWithProof, bool hasMediaReader)
+    { ArgumentNullException.ThrowIfNull(read);ArgumentNullException.ThrowIfNull(version);ArgumentNullException.ThrowIfNull(readWithProof);this.read=read;this.version=version;this.readWithProof=readWithProof;this.hasMediaReader=hasMediaReader;IsCapturedDefault=true; }
+    internal bool ShouldOpenSourceStream(IndexedDocument doc)
+    {
+        if (doc.Bytes > ContentReader.MaxFileBytes) return false;
+        if (ContentReader.SupportsNonMediaExtraction(doc.Path)) return true;
+        return hasMediaReader && (MediaFormats.IsImage(doc.Path) || MediaFormats.IsAudioVideo(doc.Path));
+    }
     public ContentExtraction Read(string path,CancellationToken token=default)=>read(path,token);
+    internal ContentExtraction ReadWithContentProof(string path, Stream? openSource, bool computeContentProof, string securityScope, out ContentIdentity.Verified? verifiedContent, CancellationToken token = default)
+    {
+        if (readWithProof is not null)
+        {
+            return readWithProof(path, openSource, computeContentProof, securityScope, out verifiedContent, token);
+        }
+        verifiedContent = null;
+        return read(path, token);
+    }
     public int Version(string path)=>version(path);
 }

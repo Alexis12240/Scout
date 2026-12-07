@@ -103,26 +103,222 @@ public sealed partial class IndexStore
         }
     }
 
+    const string ArchiveAndInvalidateSql = """
+        INSERT OR IGNORE INTO catalog_integrity_history
+        SELECT path,content_epoch,stamp,bytes,body,body_version
+        FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e AND length(body)>0;
+        DELETE FROM catalog_integrity_history
+        WHERE path=$p
+          AND (epoch<$e - 1
+            OR (epoch<$e AND EXISTS(SELECT 1 FROM catalog_integrity_history WHERE path=$p AND epoch=$e AND length(body)>0)));
+        UPDATE files SET content_epoch=content_epoch+1,body='',body_stamp=-1,body_version=0
+        WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e
+          AND (length(body)>0
+            OR (body_stamp=stamp AND NOT EXISTS(SELECT 1 FROM catalog_extraction e WHERE e.path=$p AND e.coverage='Unsupported'))
+            OR EXISTS(SELECT 1 FROM catalog_extraction e WHERE e.path=$p AND e.coverage!='Unsupported'));
+        """;
+
+    const string CleanupInvalidatedSql = """
+        DELETE FROM catalog_extraction WHERE path=$p;
+        DELETE FROM catalog_source_revision WHERE path=$p;
+        DELETE FROM catalog_revision_content WHERE revision_id IN (SELECT revision_id FROM catalog_location WHERE path=$p);
+        """;
+
+    (RecoveryFile File, bool Preserve) DecideRecovery(RecoveryFile file, bool forcedRoot, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (forcedRoot)
+        {
+            return (file, false);
+        }
+        if (file.Token is not null)
+        {
+            string? observed = ObservePathRevision(file.Path);
+            if (observed is not null)
+            {
+                return (file, file.Token == observed);
+            }
+            return (file, false);
+        }
+        return (file, MatchesLegacyRevision(file));
+    }
+
     public async Task PrepareGapRecoveryAsync(ChangeSnapshot changes, IReadOnlyList<string> roots, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         var gaps = changes.Gaps.Where(g => g.IntegrityGeneration > 0).ToDictionary(g => g.Root, g => g.IntegrityGeneration, StringComparer.OrdinalIgnoreCase);
+        var targetedRoots = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         foreach (string root in changes.ContentChangedRoots)
         {
-            gaps[root] = Math.Max(gaps.GetValueOrDefault(root), changes.Generation);
+            if (gaps.ContainsKey(root) || changes.Truncated)
+            {
+                gaps[root] = Math.Max(gaps.GetValueOrDefault(root), changes.Generation);
+                continue;
+            }
+            var specific = changes.Events
+                .Where(e => e.ContentChanged && e.Root.Equals(root, StringComparison.OrdinalIgnoreCase))
+                .Select(e => e.Path)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            if (specific.Length > 0)
+            {
+                targetedRoots[root] = specific;
+            }
+            else
+            {
+                gaps[root] = Math.Max(gaps.GetValueOrDefault(root), changes.Generation);
+            }
         }
         var force = changes.Gaps.Where(g => g.RevisionDomainChanged).Select(g => g.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var selected = roots.Distinct(StringComparer.OrdinalIgnoreCase).Where(gaps.ContainsKey).ToArray();
-        if (selected.Length == 0)
+        var selectedTargeted = roots.Distinct(StringComparer.OrdinalIgnoreCase).Where(r => !gaps.ContainsKey(r) && targetedRoots.ContainsKey(r)).ToArray();
+        if (selected.Length == 0 && selectedTargeted.Length == 0)
         {
             return;
         }
         long examined = 0, invalidated = 0, preserved = 0;
         int pages = 0;
         string source = "integrity-recovery/" + Guid.NewGuid().ToString("N");
-        integrityProgress = new(true, selected.Length, 0, 0, 0, 0);
+        integrityProgress = new(true, selected.Length + selectedTargeted.Length, 0, 0, 0, 0);
         try
         {
+            foreach (string root in selectedTargeted)
+            {
+                string[] allTargeted = targetedRoots[root];
+                long targetedGen = changes.Generation;
+                string targetedAfter = "";
+                bool targetedAlreadyDone = false;
+                using (var db = Open())
+                using (var c = db.CreateCommand())
+                {
+                    c.CommandText = "SELECT generation,last_path,state FROM catalog_integrity_recovery WHERE root=$r AND journal=$j";
+                    c.Parameters.AddWithValue("$r", root);
+                    c.Parameters.AddWithValue("$j", changes.JournalIdentity);
+                    using var row = c.ExecuteReader();
+                    if (row.Read())
+                    {
+                        long existingGen = row.GetInt64(0);
+                        string existingState = row.GetString(2);
+                        if (existingGen > targetedGen)
+                        {
+                            targetedAlreadyDone = true;
+                        }
+                        else if (existingGen == targetedGen && existingState is "targeted_complete" or "complete")
+                        {
+                            targetedAlreadyDone = true;
+                        }
+                        else if (existingGen == targetedGen && existingState == "targeted_running")
+                        {
+                            targetedAfter = row.GetString(1);
+                        }
+                    }
+                }
+                if (targetedAlreadyDone) continue;
+
+                string[] remainingTargeted = string.IsNullOrEmpty(targetedAfter)
+                    ? allTargeted
+                    : allTargeted.Where(p => string.Compare(p, targetedAfter, StringComparison.OrdinalIgnoreCase) > 0).ToArray();
+                if (remainingTargeted.Length == 0) continue;
+
+                var targetedSlices = remainingTargeted.Chunk(128).ToArray();
+                for (int sliceIdx = 0; sliceIdx < targetedSlices.Length; sliceIdx++)
+                {
+                    string[] slice = targetedSlices[sliceIdx];
+                    bool isLastSlice = sliceIdx == targetedSlices.Length - 1;
+                    string expectedAfter = targetedAfter;
+                    using var turn = await DomainWorkTurn.EnterAsync(WorkGraph, WorkDispatchRoute.Maintenance, source, "maintenance.integrity", token, BackendWorkKind.Discovery).ConfigureAwait(false);
+                    bool stopRoot = false;
+                    await Task.Run(() =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var batch = new List<RecoveryFile>(slice.Length);
+                        using (var db = Open())
+                        using (var c = db.CreateCommand())
+                        {
+                            c.CommandText = """
+                                SELECT f.path,f.stamp,f.bytes,f.content_epoch,f.body_stamp,
+                                       CASE WHEN s.stamp=f.stamp AND s.bytes=f.bytes AND s.epoch=f.content_epoch THEN s.token END,
+                                       CASE WHEN s.path IS NOT NULL AND s.token IS NOT NULL AND (s.stamp!=f.stamp OR s.bytes!=f.bytes OR s.epoch!=f.content_epoch) THEN 1 ELSE 0 END,
+                                       i.created,i.native_id,v.native_serial,
+                                       EXISTS(SELECT 1 FROM catalog_revision_content rc JOIN catalog_content cc ON cc.id=rc.content_id WHERE rc.revision_id=l.revision_id AND cc.bytes=f.bytes)
+                                FROM files f
+                                LEFT JOIN catalog_source_revision s ON s.path=f.path
+                                LEFT JOIN catalog_location l ON l.path=f.path AND l.availability='available'
+                                LEFT JOIN catalog_instance i ON i.id=l.file_id
+                                LEFT JOIN catalog_volume v ON v.id=i.volume_id
+                                WHERE f.root=$r AND f.path COLLATE NOCASE IN (SELECT value FROM json_each($paths))
+                                """;
+                            c.Parameters.AddWithValue("$r", root);
+                            c.Parameters.AddWithValue("$paths", System.Text.Json.JsonSerializer.Serialize(slice));
+                            using var rows = c.ExecuteReader();
+                            while (rows.Read())
+                            {
+                                batch.Add(new(
+                                    rows.GetString(0), rows.GetInt64(1), rows.GetInt64(2), rows.GetInt32(3), rows.GetInt64(4),
+                                    rows.IsDBNull(5) ? null : rows.GetString(5), rows.GetInt32(6) != 0,
+                                    rows.IsDBNull(7) ? null : rows.GetInt64(7), rows.IsDBNull(8) ? null : rows.GetString(8),
+                                    rows.IsDBNull(9) ? null : rows.GetString(9), rows.GetInt32(10) != 0));
+                            }
+                        }
+                        var decisions = batch.Count == 0
+                            ? []
+                            : batch.Select(file => DecideRecovery(file, forcedRoot: false, token)).ToArray();
+                        var toInvalidate = decisions.Where(d => !d.Preserve).Select(d => d.File.Path).ToArray();
+                        if (toInvalidate.Length > 0)
+                        {
+                            string hashes = ContentIdentity.CheckpointDatabase(new SqliteConnectionStringBuilder(connectionString).DataSource);
+                            if (File.Exists(hashes)) new ResumableFileHashStore(hashes).InvalidateRevisions(toInvalidate, token);
+                        }
+                        long batchExamined = 0, batchInvalidated = 0, batchPreserved = 0;
+                        writer.Wait(token);
+                        try
+                        {
+                            using var db = Open();
+                            using var tx = db.BeginTransaction();
+                            using var c = db.CreateCommand();
+                            c.Transaction = tx;
+                            c.CommandText = "SELECT generation,last_path,state FROM catalog_integrity_recovery WHERE root=$r AND journal=$j";
+                            c.Parameters.AddWithValue("$r", root);
+                            c.Parameters.AddWithValue("$j", changes.JournalIdentity);
+                            using (var receipt = c.ExecuteReader())
+                            {
+                                if (receipt.Read())
+                                {
+                                    long existingGen = receipt.GetInt64(0);
+                                    string existingState = receipt.GetString(2);
+                                    if (existingGen > targetedGen || (existingGen == targetedGen && (existingState is "targeted_complete" or "complete" || (existingState == "targeted_running" && !string.Equals(receipt.GetString(1), expectedAfter, StringComparison.OrdinalIgnoreCase)))))
+                                    {
+                                        stopRoot = true;
+                                        return;
+                                    }
+                                }
+                            }
+                            if (decisions.Length > 0)
+                            {
+                                ApplyRecoveryDecisions(db, tx, decisions, ref batchExamined, ref batchInvalidated, ref batchPreserved, token);
+                            }
+                            token.ThrowIfCancellationRequested();
+                            string nextCursor = slice[^1];
+                            c.Parameters.Clear();
+                            c.CommandText = "INSERT INTO catalog_integrity_recovery VALUES($r,$j,$g,$p,$s) ON CONFLICT(root) DO UPDATE SET journal=excluded.journal,generation=excluded.generation,last_path=excluded.last_path,state=excluded.state";
+                            c.Parameters.AddWithValue("$r", root);
+                            c.Parameters.AddWithValue("$j", changes.JournalIdentity);
+                            c.Parameters.AddWithValue("$g", targetedGen);
+                            c.Parameters.AddWithValue("$p", nextCursor);
+                            c.Parameters.AddWithValue("$s", isLastSlice ? "targeted_complete" : "targeted_running");
+                            c.ExecuteNonQuery();
+                            tx.Commit();
+                            targetedAfter = nextCursor;
+                        }
+                        finally { writer.Release(); }
+                        examined += batchExamined; invalidated += batchInvalidated; preserved += batchPreserved; pages++;
+                        integrityProgress = new(true, selected.Length + selectedTargeted.Length, examined, invalidated, preserved, pages);
+                    }, token).ConfigureAwait(false);
+                    if (stopRoot) break;
+                }
+            }
+
             foreach (string root in selected)
             {
                 bool complete = false;
@@ -150,7 +346,7 @@ public sealed partial class IndexStore
                                         complete = true;
                                         return;
                                     }
-                                    if (row.GetInt64(0) == gaps[root])
+                                    if (row.GetInt64(0) == gaps[root] && row.GetString(2) is "running" or "complete")
                                     {
                                         after = row.GetString(1);
                                         if (row.GetString(2) == "complete")
@@ -200,19 +396,7 @@ public sealed partial class IndexStore
                         // Metadata only. Never read or hash document bodies here.
                         // When a revision token is absent, only preserve extracted/verified content
                         // if live file identity and metadata still match without invoking observer.
-                        var decisions = batch.Select(file =>
-                        {
-                            token.ThrowIfCancellationRequested();
-                            if (forcedRoot)
-                            {
-                                return (File: file, Preserve: false);
-                            }
-                            if (file.Token is not null)
-                            {
-                                return (File: file, Preserve: file.Token == ObservePathRevision(file.Path));
-                            }
-                            return (File: file, Preserve: MatchesLegacyRevision(file));
-                        }).ToArray();
+                        var decisions = batch.Select(file => DecideRecovery(file, forcedRoot, token)).ToArray();
 
                         var toInvalidate = decisions.Where(d => !d.Preserve).Select(d => d.File.Path).ToArray();
                         if (toInvalidate.Length > 0)
@@ -247,7 +431,7 @@ public sealed partial class IndexStore
                                         complete = true;
                                         return;
                                     }
-                                    if (generation == gaps[root] && (receipt.GetString(2) == "complete" || !string.Equals(receipt.GetString(1), after, StringComparison.OrdinalIgnoreCase)))
+                                    if (generation == gaps[root] && (receipt.GetString(2) == "complete" || (receipt.GetString(2) == "running" && !string.Equals(receipt.GetString(1), after, StringComparison.OrdinalIgnoreCase))))
                                     {
                                         complete = receipt.GetString(2) == "complete";
                                         return;
@@ -255,65 +439,7 @@ public sealed partial class IndexStore
                                 }
                             }
 
-                            using var archiveAndInvalidate = db.CreateCommand();
-                            archiveAndInvalidate.Transaction = tx;
-                            archiveAndInvalidate.CommandText = """
-                                INSERT OR IGNORE INTO catalog_integrity_history
-                                SELECT path,content_epoch,stamp,bytes,body,body_version
-                                FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e AND length(body)>0;
-                                DELETE FROM catalog_integrity_history
-                                WHERE path=$p
-                                  AND (epoch<$e - 1
-                                    OR (epoch<$e AND EXISTS(SELECT 1 FROM catalog_integrity_history WHERE path=$p AND epoch=$e AND length(body)>0)));
-                                UPDATE files SET content_epoch=content_epoch+1,body='',body_stamp=-1,body_version=0
-                                WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e
-                                  AND (body_stamp=stamp OR length(body)>0 OR EXISTS(SELECT 1 FROM catalog_extraction WHERE path=$p));
-                                """;
-                            // A file with no body and no partial extraction holds nothing a lost
-                            // write could have made stale; it is already waiting to be read.
-                            // Re-stamping it only discards the read in flight, and frequent USN
-                            // gaps then kept most of the library unread indefinitely.
-                            var aiPath = archiveAndInvalidate.Parameters.Add("$p", SqliteType.Text);
-                            var aiStamp = archiveAndInvalidate.Parameters.Add("$s", SqliteType.Integer);
-                            var aiBytes = archiveAndInvalidate.Parameters.Add("$b", SqliteType.Integer);
-                            var aiEpoch = archiveAndInvalidate.Parameters.Add("$e", SqliteType.Integer);
-
-                            using var changesCommand = db.CreateCommand();
-                            changesCommand.Transaction = tx;
-                            changesCommand.CommandText = "SELECT changes()";
-
-                            using var cleanupCommand = db.CreateCommand();
-                            cleanupCommand.Transaction = tx;
-                            cleanupCommand.CommandText = """
-                                DELETE FROM catalog_extraction WHERE path=$p;
-                                DELETE FROM catalog_source_revision WHERE path=$p;
-                                DELETE FROM catalog_revision_content WHERE revision_id IN (SELECT revision_id FROM catalog_location WHERE path=$p);
-                                """;
-                            var cleanPath = cleanupCommand.Parameters.Add("$p", SqliteType.Text);
-
-                            foreach (var decision in decisions)
-                            {
-                                token.ThrowIfCancellationRequested();
-                                var file = decision.File;
-                                batchExamined++;
-                                if (decision.Preserve)
-                                {
-                                    batchPreserved++;
-                                    continue;
-                                }
-                                aiPath.Value = file.Path;
-                                aiStamp.Value = file.Stamp;
-                                aiBytes.Value = file.Bytes;
-                                aiEpoch.Value = file.Epoch;
-                                archiveAndInvalidate.ExecuteNonQuery();
-                                bool changed = Convert.ToInt64(changesCommand.ExecuteScalar()) > 0;
-                                if (changed)
-                                {
-                                    batchInvalidated++;
-                                    cleanPath.Value = file.Path;
-                                    cleanupCommand.ExecuteNonQuery();
-                                }
-                            }
+                            ApplyRecoveryDecisions(db, tx, decisions, ref batchExamined, ref batchInvalidated, ref batchPreserved, token);
 
                             token.ThrowIfCancellationRequested();
                             c.Parameters.Clear();
@@ -339,7 +465,7 @@ public sealed partial class IndexStore
                         {
                             writer.Release();
                         }
-                        integrityProgress = new(true, selected.Length, examined, invalidated, preserved, pages);
+                        integrityProgress = new(true, selected.Length + selectedTargeted.Length, examined, invalidated, preserved, pages);
                     }, token).ConfigureAwait(false);
                 }
             }
@@ -350,7 +476,58 @@ public sealed partial class IndexStore
         }
         finally
         {
-            integrityProgress = new(false, selected.Length, examined, invalidated, preserved, pages);
+            integrityProgress = new(false, selected.Length + selectedTargeted.Length, examined, invalidated, preserved, pages);
+        }
+    }
+
+    static void ApplyRecoveryDecisions(
+        SqliteConnection db,
+        SqliteTransaction tx,
+        (RecoveryFile File, bool Preserve)[] decisions,
+        ref long batchExamined,
+        ref long batchInvalidated,
+        ref long batchPreserved,
+        CancellationToken token)
+    {
+        using var archiveAndInvalidate = db.CreateCommand();
+        archiveAndInvalidate.Transaction = tx;
+        archiveAndInvalidate.CommandText = ArchiveAndInvalidateSql;
+        var aiPath = archiveAndInvalidate.Parameters.Add("$p", SqliteType.Text);
+        var aiStamp = archiveAndInvalidate.Parameters.Add("$s", SqliteType.Integer);
+        var aiBytes = archiveAndInvalidate.Parameters.Add("$b", SqliteType.Integer);
+        var aiEpoch = archiveAndInvalidate.Parameters.Add("$e", SqliteType.Integer);
+
+        using var changesCommand = db.CreateCommand();
+        changesCommand.Transaction = tx;
+        changesCommand.CommandText = "SELECT changes()";
+
+        using var cleanupCommand = db.CreateCommand();
+        cleanupCommand.Transaction = tx;
+        cleanupCommand.CommandText = CleanupInvalidatedSql;
+        var cleanPath = cleanupCommand.Parameters.Add("$p", SqliteType.Text);
+
+        foreach (var decision in decisions)
+        {
+            token.ThrowIfCancellationRequested();
+            var file = decision.File;
+            batchExamined++;
+            if (decision.Preserve)
+            {
+                batchPreserved++;
+                continue;
+            }
+            aiPath.Value = file.Path;
+            aiStamp.Value = file.Stamp;
+            aiBytes.Value = file.Bytes;
+            aiEpoch.Value = file.Epoch;
+            archiveAndInvalidate.ExecuteNonQuery();
+            bool changed = Convert.ToInt64(changesCommand.ExecuteScalar()) > 0;
+            if (changed)
+            {
+                batchInvalidated++;
+                cleanPath.Value = file.Path;
+                cleanupCommand.ExecuteNonQuery();
+            }
         }
     }
 

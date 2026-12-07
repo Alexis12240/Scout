@@ -44,19 +44,28 @@ public partial class MainWindow
         bool integratedAuto = engineOptions.NativeDevice.Equals(NativeDevices.AutoIntegrated, StringComparison.OrdinalIgnoreCase);
         bool onBattery = statusPowerGate.Resolve(SemanticPower.OnBattery(), DateTimeOffset.UtcNow);
         batteryConservative = SemanticDevicePolicy.ParsePreference(engineOptions.NativeDevice) == SemanticDevicePreference.Auto && !integratedAuto && onBattery;
-        var knownVulkan = lexicalVulkanDevices
-            ?? semanticWorker?.EnumeratedDevices?.Select(d => new SpeechVulkanDevice(d.Id, d.Name, d.Integrated)).ToArray();
+        var speechMediaOptions = resolvedLexicalMediaOptions is { WhisperDependencies.Count: > 0 } resolved
+            ? resolved
+            : SpeechTools.ResolveLexical(settings.Media, AppContext.BaseDirectory, engineOptions.NativeModelPath);
+        var knownVulkan = lexicalVulkanDevices is { Count: > 0 }
+            ? lexicalVulkanDevices
+            : semanticWorker?.EnumeratedDevices
+                ?.Where(d => d.Id.StartsWith("Vulkan", StringComparison.Ordinal))
+                .Select(d => new SpeechVulkanDevice(d.Id, d.Name, d.Integrated))
+                .ToArray() is { Length: > 0 } workerVulkan
+                ? workerVulkan
+                : null;
         if (knownVulkan is not null)
         {
             bool acVulkanGpu = EngineOnGpu
-                || SpeechTools.SelectVulkanDevice(settings.Media, knownVulkan, engineOptions.NativeDevice, onBattery: false).Length > 0;
+                || SpeechTools.SelectVulkanDevice(speechMediaOptions, knownVulkan, engineOptions.NativeDevice, onBattery: false).Length > 0;
             hardwareGpuPresent = acVulkanGpu || RuntimeProvisioning.IsCudaInstalled() || NativeGpuProbe.HasHardwareGpu();
             if (batteryConservative)
             {
                 return false;
             }
             return EngineOnGpu
-                || SpeechTools.SelectVulkanDevice(settings.Media, knownVulkan, engineOptions.NativeDevice, onBattery).Length > 0;
+                || SpeechTools.SelectVulkanDevice(speechMediaOptions, knownVulkan, engineOptions.NativeDevice, onBattery).Length > 0;
         }
         hardwareGpuPresent = EngineOnGpu
             || lastKnownEngineOnGpu == true

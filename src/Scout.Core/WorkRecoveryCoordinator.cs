@@ -73,16 +73,95 @@ public sealed partial class DurableWorkGraph
         if(stage is not ("embedding" or "media" or "extract"))throw new ArgumentException("Etapa materializada no soportada.",nameof(stage));
         token.ThrowIfCancellationRequested();if(!current())return 0;
         string id=source+"/"+stage;
-        if(!present)return TryInvalidateMaterialization(id)?2:0;
-        bool repaired=false;
-        foreach(string node in new[]{id,source+"/publish"})
+        for(int attempt=0;;attempt++)
         {
-            token.ThrowIfCancellationRequested();if(Completed(node))continue;
-            var claim=ClaimScheduled(node,budget,token);if(claim is null)continue;
-            try{Complete(claim,"recovered-materialization",current);repaired=true;}
-            catch{try{Yield(claim,"recovery-interrupted",TimeSpan.Zero);}catch(SemanticSourceChangedException){}throw;}
+            try
+            {
+                if(!present)return TryInvalidateMaterialization(id)?2:0;
+                bool repaired=false;
+                foreach(string node in new[]{id,source+"/publish"})
+                {
+                    token.ThrowIfCancellationRequested();if(Completed(node))continue;
+                    var claim=ClaimScheduled(node,budget,token);if(claim is null)continue;
+                    try{Complete(claim,"recovered-materialization",current);repaired=true;}
+                    catch{try{Yield(claim,"recovery-interrupted",TimeSpan.Zero);}catch(SemanticSourceChangedException){}throw;}
+                }
+                return repaired?1:0;
+            }
+            catch(Exception error)when(attempt<3&&IsTransientBusy(error))
+            {
+                token.ThrowIfCancellationRequested();
+                Thread.Sleep(50*(attempt+1));
+            }
         }
-        return repaired?1:0;
+    }
+
+    public int RecoverMaterializedBatch(IReadOnlyList<string> sources, string stage, CancellationToken token = default)
+    {
+        if (stage is not ("embedding" or "media" or "extract")) throw new ArgumentException("Etapa materializada no soportada.", nameof(stage));
+        if (sources.Count == 0) return 0;
+        token.ThrowIfCancellationRequested();
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                int repaired = 0;
+                long now = Now;
+                var touched = new List<string>();
+                using var db = Open();
+                using var tx = db.BeginTransaction(deferred: false);
+                using var outbox = db.CreateCommand();
+                outbox.Transaction = tx;
+                outbox.CommandText = "INSERT INTO work_outbox VALUES($id,'recovered-materialization',$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed";
+                var outId = outbox.Parameters.Add("$id", SqliteType.Text);
+                outbox.Parameters.AddWithValue("$now", now);
+                outbox.Prepare();
+
+                using var recover = db.CreateCommand();
+                recover.Transaction = tx;
+                recover.CommandText = """
+                    UPDATE work_node
+                    SET state='completed',owner=NULL,lease_until=0,error=NULL,updated_ms=$now
+                    WHERE id=$id AND attempts<$maxAttempts
+                      AND ((state IN ('ready','retry') AND retry_at<=$now) OR (state='running' AND lease_until<$now))
+                      AND NOT EXISTS(
+                        SELECT 1 FROM work_edge e LEFT JOIN work_node d ON d.id=e.dependency
+                        WHERE e.node=$id AND (d.state IS NULL OR d.state!='completed'))
+                    """;
+                var recId = recover.Parameters.Add("$id", SqliteType.Text);
+                recover.Parameters.AddWithValue("$now", now);
+                recover.Parameters.AddWithValue("$maxAttempts", MaxFailedAttempts);
+                recover.Prepare();
+
+                foreach (string source in sources)
+                {
+                    if (string.IsNullOrEmpty(source)) continue;
+                    token.ThrowIfCancellationRequested();
+                    bool sourceRepaired = false;
+                    foreach (string nodeId in new[] { source + "/" + stage, source + "/publish" })
+                    {
+                        recId.Value = nodeId;
+                        if (recover.ExecuteNonQuery() > 0)
+                        {
+                            outId.Value = nodeId;
+                            outbox.ExecuteNonQuery();
+                            touched.Add(nodeId);
+                            sourceRepaired = true;
+                        }
+                    }
+                    if (sourceRepaired) repaired++;
+                }
+                tx.Commit();
+                foreach (string id in touched) Changes.Touch(id);
+                if (touched.Count > 0) MaybeRunPeriodicMaintenance();
+                return repaired;
+            }
+            catch (Exception error) when (attempt < 3 && IsTransientBusy(error))
+            {
+                token.ThrowIfCancellationRequested();
+                Thread.Sleep(50 * (attempt + 1));
+            }
+        }
     }
     public bool TryInvalidateMaterialization(string id)
     {

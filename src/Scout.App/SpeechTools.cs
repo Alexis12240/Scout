@@ -43,28 +43,28 @@ internal sealed record SpeechTools(MediaArtifact Whisper, MediaArtifact Model, D
         bool onBattery = false)
     {
         var options = ResolveLexical(original, appBase, modelPath);
-        if (engineDevice is not null)
-        {
-            if (engineDevice.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase))
-            {
-                options.AsrDevice = discoveredDevices is not null
-                    ? SelectVulkanDevice(options, discoveredDevices, nativeDevicePreference, onBattery)
-                    : Device(options, options.AsrDevice);
-            }
-            else
-            {
-                options.AsrDevice = Device(options, engineDevice);
-            }
-        }
-        else if (discoveredDevices is not null)
-        {
-            options.AsrDevice = SelectVulkanDevice(options, discoveredDevices, nativeDevicePreference, onBattery);
-        }
-        else
-        {
-            options.AsrDevice = Device(options, options.AsrDevice);
-        }
+        options.AsrDevice = ResolveAsrDevice(options, engineDevice, discoveredDevices, nativeDevicePreference, onBattery);
         return ApplyModel(options, speechChoice, options.AsrDevice.Length > 0, store);
+    }
+
+    /// <summary>Selects the speech Vulkan GPU device for active, CUDA, or idle engine states,
+    /// falling back safely to CPU when ggml-vulkan or an allowed Vulkan adapter is absent.</summary>
+    internal static string ResolveAsrDevice(
+        MediaOptions options,
+        string? engineDevice,
+        IReadOnlyList<SpeechVulkanDevice>? discoveredDevices,
+        string? nativeDevicePreference,
+        bool onBattery)
+    {
+        if (engineDevice is not null && !engineDevice.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase))
+        {
+            return Device(options, engineDevice);
+        }
+        if (discoveredDevices is not null)
+        {
+            return SelectVulkanDevice(options, discoveredDevices, nativeDevicePreference, onBattery);
+        }
+        return Device(options, options.AsrDevice);
     }
     /// <summary>Selects a Vulkan device for speech from enumerated native devices using the
     /// same adapter classification and battery/preference policy as the native engine.</summary>

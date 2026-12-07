@@ -244,6 +244,30 @@ static class DurableSchedulerChecks
                 hb.Complete("after-busy", () => true);
                 check(graph.Completed(busyNode), "WorkLeaseHeartbeat completes cleanly after transient SQLITE_BUSY clears");
             }
+
+            using (var planDb = new SqliteConnection("Data Source=" + path))
+            {
+                planDb.Open();
+                using var planCmd = planDb.CreateCommand();
+                planCmd.CommandText = """
+                    EXPLAIN QUERY PLAN
+                    WITH runnable(id,source,stage) AS (
+                      SELECT n.id,n.source,n.stage FROM work_node n
+                      WHERE 1 AND n.state IN ('ready','retry') AND n.retry_at<=0 AND n.attempts<8
+                      UNION ALL
+                      SELECT n.id,n.source,n.stage FROM work_node n
+                      WHERE 1 AND n.state='running' AND n.lease_until<0 AND n.attempts<8
+                    )
+                    SELECT n.id FROM runnable n JOIN work_schedule s ON s.node=n.id
+                    """;
+                using var planRows = planCmd.ExecuteReader();
+                string detail = "";
+                while (planRows.Read()) detail += planRows.GetString(3) + ";";
+                check(detail.Contains("work_node_ready_retry", StringComparison.Ordinal)
+                      && detail.Contains("work_node_running_lease", StringComparison.Ordinal)
+                      && !detail.Contains("MULTI-INDEX OR", StringComparison.Ordinal),
+                    "CandidateRows runnable CTE uses partial covering indexes without MULTI-INDEX OR (" + detail + ")");
+            }
         }
         finally { SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
     }
