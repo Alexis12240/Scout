@@ -3,7 +3,7 @@
 Run explicitly from `Scout-dev` with a complete offline backup and a **new** output directory:
 
 ```powershell
-dotnet run --project tests/Scout.Quality.Checks -c Release --no-restore -- --evaluate C:/Work/active/Scout/backups/2026-10-18_113536 C:/Work/active/Scout/Scout-dev/.evaluation/quality-local17-host
+dotnet run --project tests/Scout.Quality.Checks -c Release --no-restore -- --evaluate <ruta-backup-verificado> <ruta-salida-evaluacion>
 ```
 
 This is an opt-in local evaluation, not an ordinary fixture test. It opens the lexical and native Q8 stores directly from a verified backup in read-only mode, without creating duplicate personal indices. It verifies the backup manifest and hashes again at the end. It requires host process visibility to check that Scout and llama-server are stopped; execute outside a process-isolated sandbox. It preserves the backup roots, exclusions, semantic scope, native device preference and model profile. Runtime/model artifacts remain pinned and are verified by the existing application adapter.

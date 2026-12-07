@@ -1,6 +1,6 @@
 # CORE01: contraste documental y siguiente bloque
 
-Fecha: 21 de octubre de 2026. Fuentes contrastadas: `C:/Users/alexis/Downloads/Scout_plan.pdf` (19 páginas), `CORE01_IMPLEMENTACION_2026-10-20.md`, `CORE01_BALANCE_2026-10-21.md`, estado de este chat y puntos de integración del código local. No se ejecutaron nuevos benchmarks, migraciones ni pruebas de uso en esta revisión.
+Fecha: 21 de octubre de 2026. Fuentes contrastadas: `docs/especificacion/Scout_plan.pdf` (19 páginas), `CORE01_IMPLEMENTACION_2026-10-20.md`, `CORE01_BALANCE_2026-10-21.md`, estado de este chat y puntos de integración del código local. No se ejecutaron nuevos benchmarks, migraciones ni pruebas de uso en esta revisión.
 
 ## Resultado del contraste
 

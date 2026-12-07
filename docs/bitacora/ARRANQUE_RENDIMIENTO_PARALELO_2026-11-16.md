@@ -44,7 +44,7 @@ Prioridades propuestas, SIN implementar en esta revision:
    verificacion para no copiar2.4GB cuando cambian unosMB.
 
 Proyecto completo de fuentes:
-C:/Work/active/Scout/continuidad-2026-10-28/Scout_Fuentes
+<ruta-del-repositorio>/Scout_Fuentes
 Rama actual:fix/2026-11-12-incidencias, HEAD6b31c667c801d9f5aecd53fbbaf479fe5b81e2fb.
 Los cambios0.13.11 aun estan locales sincommit. Unworktree desdeHEAD no incluiria
 esas reparaciones. Antes de separar ramas, fijar una base comun que las conserve.

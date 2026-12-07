@@ -10,13 +10,18 @@ function Resolve-RustTool([string]$ExeName) {
     foreach ($candidate in $candidates) {
         if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
-    if (Test-Path -LiteralPath 'C:/Work/tools/rust/rustup/toolchains') {
-        $toolchainBin = Get-ChildItem -LiteralPath 'C:/Work/tools/rust/rustup/toolchains' -Directory -ErrorAction SilentlyContinue |
-            Sort-Object Name -Descending |
-            ForEach-Object { Join-Path $_.FullName "bin/$ExeName" } |
-            Where-Object { Test-Path -LiteralPath $_ } |
-            Select-Object -First 1
-        if ($toolchainBin) { return $toolchainBin }
+    $rustupRoots = [System.Collections.Generic.List[string]]::new()
+    if ($env:RUSTUP_HOME) { $rustupRoots.Add((Join-Path $env:RUSTUP_HOME 'toolchains')) }
+    if ($env:USERPROFILE) { $rustupRoots.Add((Join-Path $env:USERPROFILE '.rustup/toolchains')) }
+    foreach ($toolchainsRoot in $rustupRoots) {
+        if (Test-Path -LiteralPath $toolchainsRoot) {
+            $toolchainBin = Get-ChildItem -LiteralPath $toolchainsRoot -Directory -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending |
+                ForEach-Object { Join-Path $_.FullName "bin/$ExeName" } |
+                Where-Object { Test-Path -LiteralPath $_ } |
+                Select-Object -First 1
+            if ($toolchainBin) { return $toolchainBin }
+        }
     }
     return $null
 }

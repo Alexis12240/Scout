@@ -1,0 +1,58 @@
+Scout
+Copyright 2026 Alexis Pérez (Alexis12240)
+
+This product includes software developed by Alexis Pérez (Alexis12240)
+and licensed under the Apache License, Version 2.0 (see LICENSE).
+
+------------------------------------------------------------------------
+Third-Party Components and Assets Included or Referenced by This Repository
+------------------------------------------------------------------------
+The Apache License 2.0 applies solely to the original Scout source code
+and original assets in this repository. It does not alter or replace the
+license terms of third-party libraries, fonts, icons, external runtimes,
+or AI model weights, whose full license texts and notices are preserved in
+docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
+
+1. .NET and NuGet Dependencies
+   - Microsoft.Data.Sqlite, System.Management, .NET Runtime / EF Core
+     Copyright (c) .NET Foundation and Contributors (MIT License)
+     See docs/licenses/EFCore-LICENSE.txt, docs/licenses/NET-host-LICENSE.txt,
+     and docs/licenses/NET-host-NOTICES.txt.
+   - Microsoft.Web.WebView2
+     Copyright (C) Microsoft Corporation. All rights reserved.
+     See docs/licenses/WebView2-LICENSE.txt and docs/licenses/WebView2-NOTICE.txt.
+   - SQLitePCLRaw (bundle_e_sqlite3, core, config, provider)
+     Apache License 2.0 — see docs/licenses/SQLitePCLRaw-LICENSE.txt.
+   - SQLite
+     Public Domain — see docs/licenses/SQLite-LICENSE.txt.
+   - PdfPig
+     Apache License 2.0 — see docs/licenses/PdfPig-LICENSE.txt.
+   - NAudio (NAudio.Core / NAudio.Wasapi)
+     Copyright 2020 Mark Heath (MIT License) — see docs/licenses/NAudio-LICENSE.txt.
+
+2. Fonts and Iconography
+   - Inter Font Family (v4.1)
+     Copyright (c) 2016 The Inter Project Authors
+     Licensed under the SIL Open Font License, Version 1.1.
+     See docs/licenses/Inter-LICENSE.txt and src/Scout.Setup/Fonts/LICENSE.txt.
+   - Lucide Icons (derived vector geometries)
+     Copyright (c) 2026 Lucide Icons and Contributors (ISC License).
+     See docs/licenses/Lucide-LICENSE.txt.
+   - Tabler Icons (derived vector geometries)
+     Copyright (c) 2020-2026 Paweł Kuna (MIT License).
+     See docs/licenses/Tabler-LICENSE.txt.
+
+3. External Runtime Binaries and AI Models (Downloaded Separately; Not
+   Included in Source Control)
+   Scout downloads or invokes standalone third-party tools and model
+   weights defined in semantic/runtime-lock.json, semantic/model-lock.json,
+   and ModelCatalog under their own respective licenses:
+   - llama.cpp (MIT License)
+   - whisper.cpp and Whisper models (MIT License)
+   - Silero VAD via whisper-vad (MIT License)
+   - Nomic Embed v1.5 models (Apache License 2.0)
+   - Google EmbeddingGemma models (Gemma Terms of Use)
+   - Poppler for Windows (GPL-2.0-or-later; upstream licenses retained in
+     downloaded runtime packages)
+   - FFmpeg / FFprobe (Gyan.FFmpeg full build; GPL-3.0; upstream licenses
+     retained in downloaded runtime packages)

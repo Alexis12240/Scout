@@ -44,7 +44,7 @@ Fuentes: Diagnostics.cs:175 y :181; SearchObservability.cs; IndexStore.RepairAtt
 
 Favoritos automáticos procede de historial, frecuencia y recencia de aperturas (SmartSuggestions). Sugerencias procede del catálogo de aplicaciones, ordenado mediante reglas, recencia y uso. Ambos incorporan personalización; los nombres actuales no expresan bien su diferencia. Los favoritos fijados manualmente constituyen otro grupo distinto.
 
-El historial real de Arduino IDE apunta a C:/Users/alexis/Desktop/Arduino IDE.lnk, que ya no existe. Sí existe el acceso de C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Arduino IDE.lnk y apunta a C:/Program Files/Arduino IDE/Arduino IDE.exe. La sugerencia frecuente conserva una ubicación antigua, por lo que el icono termina en el genérico. Esto exige reconciliar identidad/destino de las entradas frecuentes con el catálogo; dibujar otro icono sólo ocultaría la referencia obsoleta.
+El historial real de Arduino IDE apunta a %USERPROFILE%/Desktop/Arduino IDE.lnk, que ya no existe. Sí existe el acceso de C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Arduino IDE.lnk y apunta a C:/Program Files/Arduino IDE/Arduino IDE.exe. La sugerencia frecuente conserva una ubicación antigua, por lo que el icono termina en el genérico. Esto exige reconciliar identidad/destino de las entradas frecuentes con el catálogo; dibujar otro icono sólo ocultaría la referencia obsoleta.
 
 Propuesta visual posterior: distinguir Fijados y Frecuentes, y presentar el resto como Aplicaciones, con menos grupos redundantes y una selección clara. Mantener recuentos/estado técnico fuera del cuerpo principal.
 
@@ -60,7 +60,7 @@ Fuentes: MainWindow.xaml:4–5; ActivityHalo.cs; StatusView.xaml; Diagnostics.cs
 
 ## 6. HTML del comportamiento de Scout
 
-Se localizó y leyó C:/Users/alexis/Downloads/Scout_Mascota_Viva.html. Define ocho estados: reposo, saludo, escritura, búsqueda, encontrado, sin resultados, selección y apertura. Incluye deformación del cuerpo, inclinación, respiración, mirada, parpadeo y ojos distintos para éxito/curiosidad. Sus resultados de búsqueda son ilustrativos y no se adoptan como lógica de búsqueda real.
+Se localizó y leyó %USERPROFILE%/Downloads/Scout_Mascota_Viva.html. Define ocho estados: reposo, saludo, escritura, búsqueda, encontrado, sin resultados, selección y apertura. Incluye deformación del cuerpo, inclinación, respiración, mirada, parpadeo y ojos distintos para éxito/curiosidad. Sus resultados de búsqueda son ilustrativos y no se adoptan como lógica de búsqueda real.
 
 La aplicación actual implementa parpadeo, atención, exploración, encontrado, actualización, vacío y error, pero no reproduce íntegramente ese contrato. Escritura se vincula a saludo/atención; selección y apertura no tienen reacciones dedicadas. El gesto de vacío actual tampoco equivale al de curiosidad del HTML. Debe elaborarse un mapeo explícito de eventos reales y estados visuales, sin iniciar una reacción por cada repintado o publicación parcial. Respetar movimiento reducido.
 

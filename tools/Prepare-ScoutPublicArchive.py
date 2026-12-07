@@ -25,7 +25,10 @@ def prepare(build, output):
         if path.is_symlink() or path.suffix.lower() in {".pdb",".pfx",".pem",".key",".sqlite",".db",".py",".cs",".csproj"}: raise ValueError("Non-distribution file: "+name)
         if path.suffix.lower() in {".json",".txt",".md",".xml",".config"} and path.stat().st_size<1024*1024:
             text=path.read_text(encoding="utf-8-sig",errors="replace").lower()
-            if any(marker in text for marker in ("c:\\users\\alexis", "c:/users/alexis", "c:\\work\\active", "github_pat_", "ghp_")): raise ValueError("Private path or credential marker: "+name)
+            home=str(Path.home()).lower()
+            repo=str(Path(__file__).resolve().parents[1]).lower()
+            markers={home,home.replace("\\","/"),repo,repo.replace("\\","/"),"github_pat_","ghp_"}-{"","/"}
+            if any(marker in text for marker in markers): raise ValueError("Private path or credential marker: "+name)
     output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
         for name,path in sorted(entries.items()): archive.write(path,name)
