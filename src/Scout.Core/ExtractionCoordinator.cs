@@ -74,11 +74,13 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
         }
         // A sampled governor may grant more later (user goes idle); allocate its ceiling
         // and let RunWorkerAsync gate the extra workers on the current policy.
+        // Do not let WorkBudget.MaxConcurrent (which adds semantic GPU batch concurrency)
+        // exceed MaxBackgroundParallelism when an idle machine hits its normal policy.
         int resolved = governor.MaxBackgroundParallelism > governor.Policy.BackgroundParallelism
             ? Math.Clamp(governor.MaxBackgroundParallelism, 1, 4)
             : governor.Policy.DelayMilliseconds > 0
                 ? 1
-                : Math.Clamp(governor.WorkBudget.MaxConcurrent, 1, 4);
+                : Math.Clamp(Math.Min(governor.MaxBackgroundParallelism, governor.WorkBudget.MaxConcurrent), 1, 4);
         return Math.Min(resolved, capacity);
     }
 

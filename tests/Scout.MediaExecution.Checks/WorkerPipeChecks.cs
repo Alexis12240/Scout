@@ -56,7 +56,9 @@ static class WorkerPipeChecks
                 int sep = rest.IndexOf(':');
                 int delayMs = int.Parse(rest[..sep]);
                 string pidFile = rest[(sep + 1)..];
-                File.WriteAllText(pidFile, Environment.ProcessId.ToString());
+                string tempPidFile = pidFile + ".tmp";
+                File.WriteAllText(tempPidFile, Environment.ProcessId.ToString());
+                File.Move(tempPidFile, pidFile, overwrite: true);
                 await Task.Delay(delayMs);
                 reply = MediaWorkerFraming.EncodeReplyEnvelope(0, "late"u8.ToArray());
             }

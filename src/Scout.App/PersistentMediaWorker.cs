@@ -207,10 +207,11 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
                 Process active = process!;
                 using var timeout = new CancellationTokenSource(requestTimeout);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token, timeout.Token);
-                using var killOnCancel = linked.Token.Register(() => TryKill(active));
 
                 try
                 {
+                    using var killOnCancel = linked.Token.Register(() => TryKill(active));
+
                     await MediaWorkerFraming.WriteFrameAsync(
                         active.StandardInput.BaseStream,
                         requestFrame,
@@ -232,17 +233,17 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
                     ArmIdleTimer(generation);
                     return reply;
                 }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                catch (Exception ex) when (token.IsCancellationRequested && ex is OperationCanceledException or EndOfStreamException or IOException or InvalidDataException or ObjectDisposedException)
                 {
                     await StopAndDrainAsync().ConfigureAwait(false);
                     throw new OperationCanceledException(token);
                 }
-                catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+                catch (Exception ex) when (lifetime.IsCancellationRequested && ex is OperationCanceledException or EndOfStreamException or IOException or InvalidDataException or ObjectDisposedException)
                 {
                     await StopAndDrainAsync().ConfigureAwait(false);
                     throw new OperationCanceledException(lifetime.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (ex is OperationCanceledException || (timeout.IsCancellationRequested && ex is EndOfStreamException or IOException or InvalidDataException or ObjectDisposedException))
                 {
                     await StopAndDrainAsync().ConfigureAwait(false);
                     throw new TimeoutException($"El worker multimedia superó {requestTimeout.TotalSeconds:0} segundos.");
@@ -544,7 +545,7 @@ internal sealed class PersistentMediaWorkerClient : IDisposable, IAsyncDisposabl
                 target.Kill(entireProcessTree: true);
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or ObjectDisposedException)
         {
         }
     }

@@ -161,9 +161,10 @@ internal static class Program
             var runRes = RunSuite(suite.Name, suite.Category, exe, resolvedArgs, repoRoot, logDir, timeoutSeconds);
             results.Add(runRes);
             Console.WriteLine($"{runRes.Status,-10} {runRes.Suite,-34} {runRes.Seconds,6:F2}s  PASS={runRes.Passes}");
-            if (stopOnFirstFailure && runRes.Status is "FALLO" or "TIEMPO" or "NO COMPILA")
+            if (runRes.Status is "FALLO" or "TIEMPO" or "NO COMPILA")
             {
-                break;
+                PrintFailureLogTail(logDir, runRes.Log);
+                if (stopOnFirstFailure) break;
             }
         }
 
@@ -325,6 +326,21 @@ internal static class Program
             if (File.Exists(py)) return py;
         }
         return null;
+    }
+
+    static void PrintFailureLogTail(string logDir, string logName)
+    {
+        if (string.IsNullOrWhiteSpace(logName)) return;
+        string path = Path.Combine(logDir, logName);
+        if (!File.Exists(path)) return;
+        string[] lines = File.ReadAllLines(path);
+        int start = Math.Max(0, lines.Length - 40);
+        Console.Error.WriteLine($"--- {logName} (ultimas {lines.Length - start} de {lines.Length} lineas) ---");
+        for (int i = start; i < lines.Length; i++)
+        {
+            Console.Error.WriteLine(lines[i]);
+        }
+        Console.Error.WriteLine($"--- fin {logName} ---");
     }
 
     static void WriteSummary(string logDir, string config, List<SuiteResult> results)

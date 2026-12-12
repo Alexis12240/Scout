@@ -42,3 +42,11 @@ jobs:
 
       - name: Run portable and desktop check suites
         run: dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop
+
+      - name: Upload check suite logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-logs
+          path: .evaluation/checks/
+          if-no-files-found: ignore
