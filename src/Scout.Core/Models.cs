@@ -53,6 +53,7 @@ public sealed class ScoutSettings
     public string ThemeMode { get; set; } = ThemeModes.System;
     public string UILanguage { get; set; } = "";
     public string UpdateCheckMode { get; set; } = UpdateModes.Notify;
+    public string UpdateChannel { get; set; } = UpdateChannels.All;
     public string LastNotifiedUpdateOffer { get; set; } = "";
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;

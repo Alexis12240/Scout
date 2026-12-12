@@ -72,10 +72,12 @@ public sealed partial class DurableWorkGraph
             CREATE TABLE IF NOT EXISTS work_source(source TEXT PRIMARY KEY,path TEXT,title TEXT,root TEXT,stamp INTEGER,bytes INTEGER,epoch INTEGER,profile TEXT,document TEXT NOT NULL DEFAULT '',
               content_version INTEGER NOT NULL DEFAULT 0,characters INTEGER NOT NULL DEFAULT 0,created_ms INTEGER NOT NULL DEFAULT 0,updated_ms INTEGER NOT NULL DEFAULT 0,input_plan_json TEXT);
             CREATE INDEX IF NOT EXISTS work_ready ON work_node(state,retry_at);
+            CREATE INDEX IF NOT EXISTS work_node_publish_active ON work_node(source) WHERE stage='publish' AND state IN ('ready','retry','running');
             CREATE INDEX IF NOT EXISTS work_node_owner_state ON work_node(owner,state);
             CREATE INDEX IF NOT EXISTS work_edge_dependency ON work_edge(dependency);
             CREATE INDEX IF NOT EXISTS work_source_path_profile ON work_source(path,profile);
             CREATE INDEX IF NOT EXISTS work_source_path_nocase_profile ON work_source(path COLLATE NOCASE,profile);
+            CREATE INDEX IF NOT EXISTS work_source_profile_order ON work_source(profile,epoch DESC,updated_ms DESC,created_ms DESC,source);
             """);
         EnsureColumn(db, "work_source", "document", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn(db, "work_source", "content_version", "INTEGER NOT NULL DEFAULT 0");
@@ -212,20 +214,20 @@ public sealed partial class DurableWorkGraph
     public IReadOnlyList<WorkBinding> PendingBindings(string profile)
     {
         using var db = Open(); using var c = db.CreateCommand();
-        c.CommandText = "SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document,s.content_version,s.characters FROM work_source s JOIN work_node n ON n.source=s.source AND n.stage='publish' WHERE s.profile=$profile AND n.state!='completed' ORDER BY s.epoch DESC,s.updated_ms DESC,s.created_ms DESC,s.rowid DESC";
+        c.CommandText = "SELECT s.source,s.path,s.title,s.root,s.stamp,s.bytes,s.epoch,s.document,s.content_version,s.characters FROM work_source s JOIN work_node n ON n.source=s.source AND n.stage='publish' WHERE s.profile=$profile AND n.state IN ('ready','retry','running') ORDER BY s.epoch DESC,s.updated_ms DESC,s.created_ms DESC,s.rowid DESC";
         c.Parameters.AddWithValue("$profile", profile); using var rows = c.ExecuteReader(); var bindings = new List<WorkBinding>();
         while (rows.Read()) bindings.Add(new(rows.GetString(0), ReadBoundDocument(rows, 1, 2, 3, 4, 5, 6, 7, 8, 9), profile));
         return bindings;
     }
     /// <summary>Sources among <paramref name="sources"/> whose publication stage exists
-    /// and is not completed: their durable plan can still run without re-planning.</summary>
+    /// and is still runnable/in-flight: their durable plan can still run without re-planning.</summary>
     internal IReadOnlySet<string> UnfinishedPublications(IReadOnlyCollection<string> sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
         var result = new HashSet<string>(StringComparer.Ordinal);
         if (sources.Count == 0) return result;
         using var db = Open(); using var c = db.CreateCommand();
-        c.CommandText = "SELECT DISTINCT source FROM work_node WHERE stage='publish' AND state!='completed' AND source IN (SELECT value FROM json_each($sources))";
+        c.CommandText = "SELECT DISTINCT source FROM work_node WHERE stage='publish' AND state IN ('ready','retry','running') AND source IN (SELECT value FROM json_each($sources))";
         c.Parameters.AddWithValue("$sources", System.Text.Json.JsonSerializer.Serialize(sources));
         using var rows = c.ExecuteReader();
         while (rows.Read()) result.Add(rows.GetString(0));
@@ -407,11 +409,7 @@ public sealed partial class DurableWorkGraph
         }
         tx.Commit();
         foreach (var (source, _, _) in sources) Changes.Touch(source);
-        if (Interlocked.Add(ref completionCounter, sources.Count) >= PeriodicMaintenanceEveryCompletions)
-        {
-            Interlocked.Exchange(ref completionCounter, 0);
-            MaybeRunPeriodicMaintenance();
-        }
+        MaybeRunPeriodicMaintenance(sources.Count);
     }
     public void Yield(WorkLease lease, string? reason, TimeSpan? retryAfter = null)
     {
@@ -496,6 +494,22 @@ public sealed partial class DurableWorkGraph
         rearmedBuilds.TryAdd(metaKey, 0);
         if (rearmed > 0) Changes.TouchAll();
         return rearmed;
+    }
+
+    /// <summary>Re-arms an <c>extract</c> node left in <c>dead_letter</c> by an older
+    /// build when the current reader skips opening the source stream (for example
+    /// unsupported formats), so metadata verification can commit cleanly.</summary>
+    internal bool RearmUnsupportedDeadLetter(string source)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        using var db = Open();
+        int changed = Execute(db, """
+            UPDATE work_node
+            SET state='ready', owner=NULL, lease_until=0, retry_at=0, attempts=0, error=NULL, updated_ms=$now
+            WHERE id=$id AND state='dead_letter'
+            """, ("$id", source + "/extract"), ("$now", Now));
+        if (changed > 0) Changes.Touch(source + "/extract");
+        return changed > 0;
     }
 
     void Fence(SqliteConnection db, WorkLease lease)

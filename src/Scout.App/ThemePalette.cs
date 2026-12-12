@@ -26,6 +26,7 @@ internal static class ThemePalette
     {element.SetResourceReference(property,key);return element;}
     internal static void Put(ResourceDictionary resources,string name,Color color)
     {
+        if(resources[name] is SolidColorBrush existing&&existing.Color==color)return;
         var brush=new SolidColorBrush(color);brush.Freeze();resources[name]=brush;
     }
     internal static void Apply(ResourceDictionary resources,string mode,string brandColor,ThemeEnvironment environment)

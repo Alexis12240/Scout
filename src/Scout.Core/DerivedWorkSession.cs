@@ -134,10 +134,18 @@ public sealed class DerivedWorkSession : IAsyncDisposable
     {
         graph ??= source.WorkGraph; string group = DurableWorkGraph.Source(document, profile);
         graph.Bind(group, document, profile);
-        if (!graph.Completed(group + "/verify")) return;
         bool Current() => source.IsMediaCurrent(document);
-        graph.RecoverMaterialization(group,"media",true,Current,ResourceGovernor.Process.WorkBudget);
-
+        if (!Current()) return;
+        var budget = ResourceGovernor.Process.WorkBudget;
+        foreach (string stage in new[] { group + "/observe", group + "/verify" })
+        {
+            if (graph.Completed(stage)) continue;
+            var claim = graph.ClaimScheduled(stage, budget);
+            if (claim is null) return;
+            try { graph.Complete(claim, "reconciled-published", Current); }
+            catch { try { graph.Yield(claim, "recovery-interrupted", TimeSpan.Zero); } catch (SemanticSourceChangedException) { } throw; }
+        }
+        graph.RecoverMaterialization(group,"media",true,Current,budget);
     }
     public async ValueTask DisposeAsync()
     {

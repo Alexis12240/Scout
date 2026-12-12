@@ -944,6 +944,11 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 published.Add(promoted);
             }
         }
+        var currentSet = store.FilterCurrentBatch(page, token);
+        var needBodies = unpublished.Where(d => currentSet.Contains(d.Path)).ToArray();
+        var currentBodies = needBodies.Length > 0
+            ? store.LoadCurrentBodiesBatch(needBodies, knownBodies: null, token)
+            : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var waiting = new List<IndexedDocument>();
         int documents = 0;
         int current = 0;
@@ -955,7 +960,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
         {
             token.ThrowIfCancellationRequested();
             documents++;
-            if (!store.IsCurrent(doc))
+            if (!currentSet.Contains(doc.Path))
             {
                 unavailable++;
                 upserts.Add(new(doc.Path, TextPlanningItemState.Unavailable, "", 0));
@@ -968,8 +973,7 @@ public sealed class TextWorkPlanner(IndexStore store, SemanticStore vectors, Sem
                 upserts.Add(new(doc.Path, TextPlanningItemState.Current, "", 0));
                 continue;
             }
-            var body = store.DocumentBodySnapshot(doc);
-            if (body is null)
+            if (!currentBodies.TryGetValue(doc.Path, out string? body) || body is null)
             {
                 unavailable++;
                 upserts.Add(new(doc.Path, TextPlanningItemState.Unavailable, "", 0));

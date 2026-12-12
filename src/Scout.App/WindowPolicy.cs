@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -11,16 +13,38 @@ public partial class MainWindow
     WindowsKey? windowsKey;
     ScoutRegisteredShortcut? localRegisteredShortcut;
     int localShortcutDispatchMilliseconds;
-    void StopLocalWindowsKey(){windowsKey?.Dispose();windowsKey=null;localRegisteredShortcut?.Dispose();localRegisteredShortcut=null;}
+    bool windowsKeyTransitionInProgress;
+    readonly List<Task> windowsKeyTeardowns=[];
+    void TrackWindowsKeyTeardown(Task teardown)
+    {
+        windowsKeyTeardowns.RemoveAll(t=>t.IsCompleted);
+        windowsKeyTeardowns.Add(teardown);
+    }
+    Task DrainWindowsKeyTeardownsAsync()
+    {
+        windowsKeyTeardowns.RemoveAll(t=>t.IsCompleted);
+        return windowsKeyTeardowns.Count==0?Task.CompletedTask:Task.WhenAll(windowsKeyTeardowns.ToArray());
+    }
+    void StopLocalWindowsKey()
+    {
+        var existing=windowsKey;windowsKey=null;
+        if(existing is not null)TrackWindowsKeyTeardown(existing.DisposeOffUiThreadAsync());
+        localRegisteredShortcut?.Dispose();localRegisteredShortcut=null;
+    }
     string PrimaryShortcut=>keyBridgeActive||windowsKey?.IsRunning==true?"Windows":Scout.Core.Hotkeys.Describe(settings.HotkeyModifiers,settings.HotkeyKey,UiText.Language);
     void ApplyWindowsKey()
     {
-        StopKeyBridge();StopLocalWindowsKey();
-        try{if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){var relay=new ScoutRegisteredShortcut(source!.Handle,2,tick=>{localShortcutDispatchMilliseconds=((Environment.TickCount&0xFFFFFF)-tick)&0xFFFFFF;ToggleFromWindowsKey();});localRegisteredShortcut=relay;windowsKey=new WindowsKey(relay.Dispatch);
-            if(Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-local-ready");
-            PrepareKeyBridge();}}
+        if(windowsKeyTransitionInProgress)return;
+        windowsKeyTransitionInProgress=true;
+        try
+        {
+            StopKeyBridge();StopLocalWindowsKey();
+            if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){var relay=new ScoutRegisteredShortcut(source!.Handle,2,tick=>{localShortcutDispatchMilliseconds=((Environment.TickCount&0xFFFFFF)-tick)&0xFFFFFF;ToggleFromWindowsKey();});localRegisteredShortcut=relay;windowsKey=new WindowsKey(relay.Dispatch);
+                if(Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-local-ready");
+                PrepareKeyBridge();}
+        }
         catch(Exception ex){StopLocalWindowsKey();Notify(ex.Message);}
-        finally{if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
+        finally{windowsKeyTransitionInProgress=false;if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }
     void ApplyStartup()
     {

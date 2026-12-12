@@ -108,13 +108,10 @@ public partial class PreviewView : UserControl, IDisposable
 
     enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video }
 
-    static bool IsEnglishUi => UiText.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
-    static string ToggleToMatchesLabel => IsEnglishUi ? "View matches" : "Ver coincidencias";
-    static string ToggleToVisualLabel => IsEnglishUi ? "Visual view" : "Vista visual";
-    static string ShellPreviewNotePrefix => IsEnglishUi ? "Explorer preview · " : "Vista previa del Explorador · ";
-    static string LegacyBinaryFallbackMessage => IsEnglishUi
-        ? "This legacy Office document could not be rendered natively."
-        : "No se pudo mostrar la vista previa nativa de este documento de Office.";
+    static string ToggleToMatchesLabel => UiText.Get(UiStrings.PreviewToggleToMatches);
+    static string ToggleToVisualLabel => UiText.Get(UiStrings.PreviewToggleToVisual);
+    static string ShellPreviewNotePrefix => UiText.Get(UiStrings.PreviewShellNotePrefix);
+    static string LegacyBinaryFallbackMessage => UiText.Get(UiStrings.PreviewLegacyOfficeFallback);
 
     static readonly HashSet<string> PreviewTextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -351,7 +348,7 @@ public partial class PreviewView : UserControl, IDisposable
                     SetPlainText(UiText.Get(UiStrings.PreviewEmptyDocument));
                     return;
                 }
-                RenderRichTextDocument(content, hit, query);
+                await RenderRichTextDocumentAsync(content, hit, query, cancellation.Token);
                 return;
             }
 

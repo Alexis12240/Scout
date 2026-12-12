@@ -140,7 +140,21 @@ public partial class MainWindow
         if (tools is null) { nativeMediaReport = UiStrings.MediaToolsMissing; return new(null, true); }
         string speechManifestAnchor = await Task.Run(()=>LlamaPinnedRuntime.ResolveRuntimeAsset(paths.ModelPath, paths.RuntimePath, "speech-tools.json") ?? paths.ModelPath, token);
         var options = await Task.Run(()=>SpeechTools.Resolve(configured, speechManifestAnchor, tools.Ffmpeg),token);
-        options.AsrDevice = SpeechTools.ResolveAsrDevice(options, semanticWorker?.ActiveDeviceId, lexicalVulkanDevices, settings.SemanticNativeDevice, SemanticPower.OnBattery() == true);
+        bool onBattery = SemanticPower.OnBattery() == true;
+        string? activeEngineDevice = semanticWorker?.ActiveDeviceId;
+        if (lexicalVulkanDevices is null
+            && options.AsrEnabled
+            && options.WhisperDependencies.ContainsKey("ggml-vulkan.dll")
+            && SemanticDevicePolicy.ParsePreference(settings.SemanticNativeDevice) != SemanticDevicePreference.Cpu
+            && (activeEngineDevice is null || activeEngineDevice.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase)))
+        {
+            var probedVulkan = await ProbeSpeechVulkanDevicesAsync(engine, AppContext.BaseDirectory, token);
+            if (probedVulkan.Count > 0)
+            {
+                lexicalVulkanDevices = probedVulkan;
+            }
+        }
+        options.AsrDevice = SpeechTools.ResolveAsrDevice(options, activeEngineDevice, lexicalVulkanDevices, settings.SemanticNativeDevice, onBattery);
         options = SpeechTools.ApplyModel(options, settings.SpeechModel, options.AsrDevice.Length > 0, new ModelStore(ScoutSettings.ModelsDirectory));
         string profile = NativeMediaProfile(textProfile, options, tools);
         var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
@@ -200,7 +214,7 @@ public partial class MainWindow
             Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=checkpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await SemanticUiAsync(()=>ReadyWorker(ct)).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
+                var session=await ReadyWorker(ct).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de imagen incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },

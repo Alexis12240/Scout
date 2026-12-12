@@ -43,7 +43,7 @@ public partial class MainWindow
     async Task RunAutomaticSemanticsCore()
     {
         if(exiting||catalogConfigurationChanging||ManualInitialization||!indexReady||!settings.SemanticEnabled||paused||settings.SemanticAutomaticPaused||
-            automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||ForegroundRecentlyActive||checkingSemanticProfile||automaticWork.State==AutomaticWorkState.WaitingRetry)return;
+            automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||ForegroundRecentlyActive||systemResume.ShouldDeferBackgroundWork||checkingSemanticProfile||automaticWork.State==AutomaticWorkState.WaitingRetry)return;
         ResourceGovernor.Process.SetPerformanceMode(settings.SemanticMode);
         try
         {
@@ -67,7 +67,7 @@ public partial class MainWindow
                 }
             }
         }
-        catch(Exception ex){semanticError=ex.Message;FailureLog.Record(ex,"automatic-indexing");AutomaticPassFailed();}
+        catch(Exception ex){semanticError=ex.Message;_=FailureLog.Record(ex,"automatic-indexing");AutomaticPassFailed();}
         finally{if(automaticSemanticRunning)automaticWork.Complete();automaticSemanticRunning=false;}
     }
     // One failed pass (an engine deadline, a busy database) used to switch automatic

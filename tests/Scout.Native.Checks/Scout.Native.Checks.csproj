@@ -5,6 +5,7 @@
     <Compile Include="../../src/Scout.Core/NativeFileIdentity.cs" Link="NativeFileIdentity.cs"/>
     <Compile Include="../../src/Scout.Core/SemanticProcessBudget.cs" Link="SemanticProcessBudget.cs"/>
     <Compile Include="../../src/Scout.Core/ProcessResourceJob.cs" Link="ProcessResourceJob.cs"/>
+    <Compile Include="../../src/Scout.Core/SemanticModelContract.cs" Link="SemanticModelContract.cs"/>
     <Compile Include="../../src/Scout.App/EmbeddingBackend.cs" Link="EmbeddingBackend.cs"/>
     <Compile Include="../../src/Scout.App/LlamaRuntimeContracts.cs" Link="LlamaRuntimeContracts.cs"/>
     <Compile Include="../../src/Scout.App/LlamaPinnedRuntime.cs" Link="LlamaPinnedRuntime.cs"/>

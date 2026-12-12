@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 using Scout.Core;
 namespace Scout;
@@ -20,10 +21,11 @@ internal sealed class WindowsKey : IDisposable
     [StructLayout(LayoutKind.Sequential)]struct MouseInfo{public int X,Y;public uint Data,Flags,Time;public UIntPtr Extra;}
     long keyboardEvents,windowsEvents,detectedTaps,maskFailures,toggleFailures,refreshes;
     DispatcherTimer? healthTimer;
-    readonly Thread thread;Dispatcher? hookDispatcher;Exception? startupError;int disposed,activeCallbacks;
+    readonly Thread thread;Dispatcher? hookDispatcher;Exception? startupError;int disposed,activeCallbacks,sessionRenewalQueued;
+    readonly object sessionGate=new();bool sessionSubscribed;Task teardownTask=Task.CompletedTask;
     internal long FailedTaps=>Interlocked.Read(ref toggleFailures);
     internal long RefreshCount=>Interlocked.Read(ref refreshes);
-    internal bool IsRunning=>thread.IsAlive&&Volatile.Read(ref hook)!=IntPtr.Zero&&Volatile.Read(ref mouseHook)!=IntPtr.Zero&&Volatile.Read(ref disposed)==0;
+    internal bool IsRunning=>thread.IsAlive&&Volatile.Read(ref hook)!=IntPtr.Zero&&Volatile.Read(ref disposed)==0;
     internal string Report=>$"Eventos de teclado observados: {Interlocked.Read(ref keyboardEvents)} · eventos Windows: {Interlocked.Read(ref windowsEvents)} · pulsaciones solas: {Interlocked.Read(ref detectedTaps)} · fallos al evitar Inicio: {Interlocked.Read(ref maskFailures)} · fallos al solicitar Scout: {Interlocked.Read(ref toggleFailures)} · renovaciones preventivas: {Interlocked.Read(ref refreshes)}. Hilo y handles presentes no certifican que Windows siga entregando eventos.";
     static bool IsPhysicalKeyPressed(int key)=>(GetAsyncKeyState(key)&0x8000)!=0;
     internal WindowsKey(Action toggle,Action<WindowsReplay>? replay=null)
@@ -33,25 +35,23 @@ internal sealed class WindowsKey : IDisposable
         {
             if(Volatile.Read(ref disposed)!=0)return;
             var dispatcher=hookDispatcher;
-            if(dispatcher is not null&&!dispatcher.HasShutdownStarted)
+            if(dispatcher is not null&&!dispatcher.HasShutdownStarted&&Interlocked.CompareExchange(ref sessionRenewalQueued,1,0)==0)
             {
                 dispatcher.BeginInvoke(new Action(()=>
                 {
+                    Interlocked.Exchange(ref sessionRenewalQueued,0);
                     if(Volatile.Read(ref disposed)!=0)return;
                     // Only reset router state when no chord/tap is physically active (e.g. Win+L lock).
-                    IntPtr nextKeyboard=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0),nextMouse=IntPtr.Zero;
-                    if(nextKeyboard!=IntPtr.Zero)nextMouse=SetWindowsHookEx(14,mouse,GetModuleHandle(null),0);
-                    if(nextKeyboard!=IntPtr.Zero&&nextMouse!=IntPtr.Zero)
+                    IntPtr nextKeyboard=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0);
+                    if(nextKeyboard!=IntPtr.Zero)
                     {
-                        var previousKeyboard=Volatile.Read(ref hook);var previousMouse=Volatile.Read(ref mouseHook);
-                        Volatile.Write(ref hook,nextKeyboard);Volatile.Write(ref mouseHook,nextMouse);
+                        var previousKeyboard=Volatile.Read(ref hook);
+                        Volatile.Write(ref hook,nextKeyboard);
                         lock(stateLock){if(state.CanRenew(IsPhysicalKeyPressed))state.Reset();}
+                        RemoveMouseHook();
                         if(previousKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(previousKeyboard);
-                        if(previousMouse!=IntPtr.Zero)UnhookWindowsHookEx(previousMouse);
                         return;
                     }
-                    if(nextKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(nextKeyboard);
-                    if(nextMouse!=IntPtr.Zero)UnhookWindowsHookEx(nextMouse);
                     lock(stateLock){if(state.CanRenew(IsPhysicalKeyPressed))state.Reset();}
                     RemoveHooks();
                     try{InstallHooks();}catch{/* Keep the alternate hotkey available after session changes. */}
@@ -65,8 +65,8 @@ internal sealed class WindowsKey : IDisposable
             {
                 hookDispatcher=Dispatcher.CurrentDispatcher;InstallHooks();
                 // Windows can remove low-level hooks silently after a timeout.
-                // Refresh only at an idle keyboard boundary, never in a chord.
-                healthTimer=new DispatcherTimer(DispatcherPriority.Background,hookDispatcher){Interval=TimeSpan.FromSeconds(5)};
+                // Renew keyboard hook calmly at idle (30 s) so we don't churn kernel hooks every 5 s.
+                healthTimer=new DispatcherTimer(DispatcherPriority.Background,hookDispatcher){Interval=TimeSpan.FromSeconds(30)};
                 healthTimer.Tick+=(_,_)=>RefreshAtIdle();healthTimer.Start();
             }
             catch(Exception ex){startupError=ex;}
@@ -76,50 +76,62 @@ internal sealed class WindowsKey : IDisposable
         }){IsBackground=true,Name="Scout Windows key"};
         thread.Start();ready.Wait();
         if(startupError is not null){Dispose();throw startupError;}
-        try{Microsoft.Win32.SystemEvents.SessionSwitch+=sessionChanged;}catch{Dispose();throw;}
+        // Register SessionSwitch off the caller/UI dispatcher so in-flight power or lock transitions never stall the UI thread.
+        _=Task.Run(()=>
+        {
+            lock(sessionGate)
+            {
+                if(Volatile.Read(ref disposed)!=0||sessionSubscribed)return;
+                try{Microsoft.Win32.SystemEvents.SessionSwitch+=sessionChanged;sessionSubscribed=true;}
+                catch{}
+            }
+        });
     }
     void InstallHooks()
     {
         IntPtr nextKeyboard=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0);
-        IntPtr nextMouse=nextKeyboard!=IntPtr.Zero?SetWindowsHookEx(14,mouse,GetModuleHandle(null),0):IntPtr.Zero;
-        if(nextKeyboard==IntPtr.Zero||nextMouse==IntPtr.Zero)
+        if(nextKeyboard==IntPtr.Zero)
         {
-            if(nextKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(nextKeyboard);
-            if(nextMouse!=IntPtr.Zero)UnhookWindowsHookEx(nextMouse);
             RemoveHooks();
             throw new InvalidOperationException("Windows no permitió instalar el atajo. Usa el atajo alternativo o la bandeja.");
         }
         Volatile.Write(ref hook,nextKeyboard);
-        Volatile.Write(ref mouseHook,nextMouse);
+    }
+    void EnsureMouseHook()
+    {
+        if(Thread.CurrentThread!=thread||Volatile.Read(ref disposed)!=0||Volatile.Read(ref mouseHook)!=IntPtr.Zero)return;
+        IntPtr nextMouse=SetWindowsHookEx(14,mouse,GetModuleHandle(null),0);
+        if(nextMouse!=IntPtr.Zero)Volatile.Write(ref mouseHook,nextMouse);
+    }
+    void RemoveMouseHook()
+    {
+        IntPtr oldMouse=Interlocked.Exchange(ref mouseHook,IntPtr.Zero);
+        if(oldMouse!=IntPtr.Zero)UnhookWindowsHookEx(oldMouse);
     }
     void RemoveHooks()
     {
         IntPtr oldKeyboard=Interlocked.Exchange(ref hook,IntPtr.Zero);
-        IntPtr oldMouse=Interlocked.Exchange(ref mouseHook,IntPtr.Zero);
         if(oldKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(oldKeyboard);
-        if(oldMouse!=IntPtr.Zero)UnhookWindowsHookEx(oldMouse);
+        RemoveMouseHook();
     }
     void RefreshAtIdle()
     {
         if(Volatile.Read(ref disposed)!=0)return;
-        // Renew at a physical key-up boundary, even during continuous mouse use.
-        // Install the replacement before removing old handles: a failed renewal
-        // must leave the existing capture available. All callbacks use this thread.
+        // Renew at a physical key-up boundary without keeping WH_MOUSE_LL active while idle.
         lock(stateLock){if(!state.CanRenew(IsPhysicalKeyPressed))return;}
-        IntPtr nextKeyboard=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0),nextMouse=IntPtr.Zero;
-        if(nextKeyboard!=IntPtr.Zero)nextMouse=SetWindowsHookEx(14,mouse,GetModuleHandle(null),0);
-        if(nextKeyboard==IntPtr.Zero||nextMouse==IntPtr.Zero){if(nextKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(nextKeyboard);if(nextMouse!=IntPtr.Zero)UnhookWindowsHookEx(nextMouse);return;}
+        IntPtr nextKeyboard=SetWindowsHookEx(13,keyboard,GetModuleHandle(null),0);
+        if(nextKeyboard==IntPtr.Zero)return;
         lock(stateLock)
         {
             if(Volatile.Read(ref disposed)!=0||!state.CanRenew(IsPhysicalKeyPressed))
             {
-                UnhookWindowsHookEx(nextKeyboard);UnhookWindowsHookEx(nextMouse);return;
+                UnhookWindowsHookEx(nextKeyboard);return;
             }
-            var previousKeyboard=Volatile.Read(ref hook);var previousMouse=Volatile.Read(ref mouseHook);
-            Volatile.Write(ref hook,nextKeyboard);Volatile.Write(ref mouseHook,nextMouse);
+            var previousKeyboard=Volatile.Read(ref hook);
+            Volatile.Write(ref hook,nextKeyboard);
             state.Reset();
+            RemoveMouseHook();
             if(previousKeyboard!=IntPtr.Zero)UnhookWindowsHookEx(previousKeyboard);
-            if(previousMouse!=IntPtr.Zero)UnhookWindowsHookEx(previousMouse);
         }
         Interlocked.Increment(ref refreshes);
     }
@@ -154,12 +166,14 @@ internal sealed class WindowsKey : IDisposable
         =>Volatile.Read(ref disposed)==0&&ProcessPhysicalKey(new KeyInfo{Key=(uint)key,Scan=(uint)key,Flags=key is 0x5B or 0x5C?1u:0u},down,modifierHeld);
     bool ProcessPhysicalKey(KeyInfo key,bool down,bool modifierHeld)
     {
-        WindowsKeyRoute route;
+        WindowsKeyRoute route;bool needsMouseHook;
         lock(stateLock)
         {
             if(Volatile.Read(ref disposed)!=0)return false;
             route=state.Process((int)key.Key,down,modifierHeld);
+            needsMouseHook=state.HasWithheldWinHold;
         }
+        if(needsMouseHook)EnsureMouseHook();else RemoveMouseHook();
         if(route.Disposition==WindowsKeyDisposition.Replay)
         {
             try{replay(new(route.Prefix,new((ushort)key.Key,(ushort)key.Scan,(key.Flags&1)!=0)));}
@@ -185,12 +199,14 @@ internal sealed class WindowsKey : IDisposable
                 var mouse=Marshal.PtrToStructure<MouseInfo>(data);
                 if((mouse.Flags&1)==0)
                 {
-                    WindowsKeyRoute route;
+                    WindowsKeyRoute route;bool needsMouseHook;
                     lock(stateLock)
                     {
                         if(Volatile.Read(ref disposed)!=0)route=WindowsKeyRoute.Pass;
                         else route=state.MouseUsed();
+                        needsMouseHook=state.HasWithheldWinHold;
                     }
+                    if(!needsMouseHook)RemoveMouseHook();
                     if(route.Disposition==WindowsKeyDisposition.Replay)
                     {try{replay(new(route.Prefix,Mouse:new((uint)message.ToInt32(),mouse.Data)));}catch{lock(stateLock){state.ReplayFailed();}Interlocked.Increment(ref maskFailures);}}
                     if(route.Disposition!=WindowsKeyDisposition.Pass)return new IntPtr(1);
@@ -200,19 +216,41 @@ internal sealed class WindowsKey : IDisposable
         }
         return currentHook!=IntPtr.Zero?CallNextHookEx(currentHook,code,message,data):IntPtr.Zero;
     }
-    // Unsubscribing SystemEvents can fail during process shutdown; disposal must still stop the hook.
-    public void Dispose()
+    void CompleteDisposeSync()
     {
-        if(Interlocked.Exchange(ref disposed,1)!=0)return;
-        try{Microsoft.Win32.SystemEvents.SessionSwitch-=sessionChanged;}catch{}
+        lock(sessionGate)
+        {
+            if(sessionSubscribed)
+            {
+                try{Microsoft.Win32.SystemEvents.SessionSwitch-=sessionChanged;}catch{}
+                sessionSubscribed=false;
+            }
+        }
         if(Thread.CurrentThread!=thread)
         {
             // Give an in-flight hook callback a brief grace window to leave state/callbacks before teardown.
             var deadline=Environment.TickCount64+150;
             while(Volatile.Read(ref activeCallbacks)>0&&Environment.TickCount64<deadline)Thread.Sleep(1);
+            thread.Join(1000);
+        }
+        if(!thread.IsAlive)lock(stateLock){state.Reset();}
+    }
+    /// <summary>Stops hook capture immediately without blocking the UI dispatcher on thread joins or SystemEvents.</summary>
+    internal Task DisposeOffUiThreadAsync()
+    {
+        if(Interlocked.Exchange(ref disposed,1)!=0)return teardownTask;
+        hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);
+        return teardownTask=Task.Run(CompleteDisposeSync);
+    }
+    // Unsubscribing SystemEvents can fail during process shutdown; disposal must still stop the hook.
+    public void Dispose()
+    {
+        if(Interlocked.Exchange(ref disposed,1)!=0)
+        {
+            teardownTask.Wait(1000);
+            return;
         }
         hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);
-        if(Thread.CurrentThread!=thread)thread.Join(1000);
-        if(!thread.IsAlive)lock(stateLock){state.Reset();}
+        CompleteDisposeSync();
     }
 }

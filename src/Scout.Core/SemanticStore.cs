@@ -210,9 +210,11 @@ public sealed partial class SemanticStore : IDisposable
     readonly SemaphoreSlim searchGate=new(1);
     readonly object pathSignatureGate=new();
     CachedPathSignatures? pathSignatureCache;
+    CachedCurrentPaths? currentPathsCache;
     SearchSnapshot? searchSnapshot;
     SemanticQuantizedCache.Header? quantizedHeader;
     sealed record CachedPathSignatures(string Identity,long Revision,string Profile,Dictionary<string,string> Signatures);
+    sealed record CachedCurrentPaths(string Identity,long Revision,string Profile,IndexedDocument[] Documents,HashSet<string> Matched);
     long snapshotBuilds,snapshotHits,quantizedBuilds,quantizedHits;
     int disposed;
     public (long SnapshotBuilds,long SnapshotBytes,long CacheHits) SearchCacheState
@@ -224,7 +226,7 @@ public sealed partial class SemanticStore : IDisposable
     public void ClearSearchCache()
     {
         if(Volatile.Read(ref disposed)!=0)return;
-        lock(pathSignatureGate)pathSignatureCache=null;
+        lock(pathSignatureGate){pathSignatureCache=null;currentPathsCache=null;}
         searchGate.Wait();
         try{searchSnapshot=null;quantizedHeader=null;}
         finally{searchGate.Release();}
@@ -232,7 +234,7 @@ public sealed partial class SemanticStore : IDisposable
     public void Dispose()
     {
         if(Interlocked.Exchange(ref disposed,1)!=0)return;
-        lock(pathSignatureGate)pathSignatureCache=null;
+        lock(pathSignatureGate){pathSignatureCache=null;currentPathsCache=null;}
         searchGate.Wait();
         try{searchSnapshot=null;quantizedHeader=null;}
         finally{searchGate.Release();}
@@ -261,6 +263,7 @@ public sealed partial class SemanticStore : IDisposable
             CREATE TABLE IF NOT EXISTS semantic_pending_revision(singleton INTEGER PRIMARY KEY CHECK(singleton=1),identity TEXT NOT NULL,revision INTEGER NOT NULL);
             INSERT OR IGNORE INTO semantic_pending_revision VALUES(1,hex(randomblob(16)),0);
             CREATE TABLE IF NOT EXISTS semantic_documents(path TEXT PRIMARY KEY COLLATE NOCASE,title TEXT,root TEXT,signature TEXT,profile TEXT);
+            CREATE INDEX IF NOT EXISTS semantic_documents_profile ON semantic_documents(profile,path COLLATE NOCASE);
             CREATE TABLE IF NOT EXISTS semantic_chunks(path TEXT,ordinal INTEGER,text TEXT,vector BLOB,PRIMARY KEY(path,ordinal),FOREIGN KEY(path) REFERENCES semantic_documents(path) ON DELETE CASCADE);
             CREATE INDEX IF NOT EXISTS semantic_chunks_path_nocase_ordinal ON semantic_chunks(path COLLATE NOCASE,ordinal);
             CREATE TABLE IF NOT EXISTS semantic_document_input(path TEXT PRIMARY KEY COLLATE NOCASE,input_title TEXT NOT NULL,FOREIGN KEY(path) REFERENCES semantic_documents(path) ON DELETE CASCADE);
@@ -314,7 +317,7 @@ public sealed partial class SemanticStore : IDisposable
             using var rows=c.ExecuteReader();
             while(rows.Read())map[rows.GetString(0)]=rows.GetString(1);
             cached=new(identity,revision,profile,map);
-            lock(pathSignatureGate)pathSignatureCache=cached;
+            lock(pathSignatureGate){pathSignatureCache=cached;currentPathsCache=null;}
         }
         return cached.Signatures;
     }
@@ -324,11 +327,33 @@ public sealed partial class SemanticStore : IDisposable
         using var c=db.CreateCommand();
         if(TryGetCachedProfileSignatures(db,c,profile) is {} cachedSignatures)
         {
+            var docArray=documents as IndexedDocument[];
+            if(docArray is not null)
+            {
+                lock(pathSignatureGate)
+                {
+                    if(pathSignatureCache is { } sigCache
+                        && currentPathsCache is { } matchedCache
+                        && matchedCache.Identity==sigCache.Identity
+                        && matchedCache.Revision==sigCache.Revision
+                        && string.Equals(matchedCache.Profile,profile,StringComparison.Ordinal)
+                        && ReferenceEquals(matchedCache.Documents,docArray))
+                        return new HashSet<string>(matchedCache.Matched,StringComparer.OrdinalIgnoreCase);
+                }
+            }
             var fastResult=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var doc in documents)
             {
                 if(cachedSignatures.TryGetValue(doc.Path,out var stored)&&stored==Signature(doc))
                     fastResult.Add(doc.Path);
+            }
+            if(docArray is not null)
+            {
+                lock(pathSignatureGate)
+                {
+                    if(pathSignatureCache is { } sigCache&&string.Equals(sigCache.Profile,profile,StringComparison.Ordinal))
+                        currentPathsCache=new(sigCache.Identity,sigCache.Revision,profile,docArray,fastResult);
+                }
             }
             return fastResult;
         }
@@ -792,10 +817,8 @@ public sealed partial class SemanticStore : IDisposable
         long documents,metadata;
         using(var row=command.ExecuteReader()){row.Read();documents=row.GetInt64(0);metadata=row.GetInt64(1);}
         double documentCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
-        // Count only covering path-index entries. Reading BLOB lengths here
-        // touches all payload pages before the actual load even starts. This
-        // count is an allocation upper bound; malformed lengths are skipped below.
-        command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.profile=$profile";
+        // Count only matching-dimension chunks for the requested profile.
+        command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
         command.Parameters.AddWithValue("$bytes",checked(dimension*4));
         long count=Convert.ToInt64(command.ExecuteScalar());
         double vectorCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
@@ -817,9 +840,9 @@ public sealed partial class SemanticStore : IDisposable
         for(int b=0;b<blocks.Length;b++)
         {token.ThrowIfCancellationRequested();int length=(int)Math.Min(BlockRows,count-(long)b*BlockRows);blocks[b]=new(new float[checked(length*dimension)],new int[length],new int[length],0);}
         double metadataMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
-        // Resolve profile membership from the metadata already loaded in memory,
-        // rather than looking up a document row in SQLite for every vector.
-        command.CommandText="SELECT path,ordinal,vector FROM semantic_chunks WHERE length(vector)=$bytes";
+        // Filter by profile and vector byte length directly in SQL using semantic_documents_profile
+        // and semantic_chunks_path_nocase_ordinal so unrelated profiles never load into RAM.
+        command.CommandText="SELECT c.path,c.ordinal,c.vector FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
         int rowIndex=0;
         using(var rows=command.ExecuteReader())while(rows.Read())
         {

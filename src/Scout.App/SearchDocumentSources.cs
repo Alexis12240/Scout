@@ -24,14 +24,31 @@ public partial class MainWindow
             Action<IReadOnlyList<Hit>> phraseReady, CancellationToken token)
         {
             var timer = Stopwatch.StartNew();
+            (double Ms, int Count)? firstPhrase = null;
             List<Hit> Execute() => window.store.SearchContent(request.Query, request.Root, token, partial =>
             {
-                window.searchTelemetry.Record(SearchStage.LexicalFirst, timer.Elapsed.TotalMilliseconds, partial.Count);
+                firstPhrase ??= (timer.Elapsed.TotalMilliseconds, partial.Count);
                 phraseReady(partial);
             }, request.Filter, request.ResultLimit);
 
-            return await window.MeasureSearch(SearchStage.Lexical,
-                () => window.Dispatcher.CheckAccess() ? Task.Run(Execute, token) : Task.FromResult(Execute())).ConfigureAwait(false);
+            try
+            {
+                var hits = await window.MeasureSearch(SearchStage.Lexical,
+                    () => window.Dispatcher.CheckAccess() ? Task.Run(Execute, token) : Task.FromResult(Execute())).ConfigureAwait(false);
+                if (firstPhrase is { } recorded)
+                {
+                    window.searchTelemetry.Record(SearchStage.LexicalFirst, recorded.Ms, recorded.Count);
+                }
+                return hits;
+            }
+            catch (OperationCanceledException)
+            {
+                if (firstPhrase is { } cancelledPhrase)
+                {
+                    window.searchTelemetry.Record(SearchStage.LexicalFirst, cancelledPhrase.Ms, outcome: SearchOutcome.Cancelled);
+                }
+                throw;
+            }
         }
 
         public async Task<IReadOnlyList<SemanticHit>> SemanticAsync(SearchDocumentRequest request,

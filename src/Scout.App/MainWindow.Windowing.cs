@@ -16,20 +16,41 @@ public partial class MainWindow
     StatusText backdropStatus=UiStrings.BackdropNotRequested;
     bool backdropActive;
     event Action<bool,string>? BackdropChanged;
-    bool backdropRefreshQueued,backdropRefreshForce,backdropInitialized;
+    bool backdropRefreshQueued,backdropRefreshForce,backdropInitialized,suppressAutoBackdropQueue;
+    long lastBackdropAppliedTick;
+    DispatcherTimer? backdropDebounceTimer;
     internal bool UseGlass=>settings.UseBackdrop;
     internal int GlassTint=>settings.BackdropTint;
     void QueueBackdropRefresh(bool force=false)
     {
         if(force)backdropRefreshForce=true;
+        else if(suppressAutoBackdropQueue||(backdropInitialized&&Environment.TickCount64-lastBackdropAppliedTick<150))return;
         if(source is null||backdropRefreshQueued||exiting)return;
         backdropRefreshQueued=true;
         Dispatcher.BeginInvoke(new Action(()=>{bool forced=backdropRefreshForce;backdropRefreshForce=false;backdropRefreshQueued=false;if(!exiting)ApplyBackdrop(forced);}),System.Windows.Threading.DispatcherPriority.Render);
+    }
+    void QueueSystemBackdropRefresh(bool force)
+    {
+        if(source is null||exiting)return;
+        if(force)backdropRefreshForce=true;
+        if(backdropDebounceTimer is null)
+        {
+            backdropDebounceTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(90)};
+            backdropDebounceTimer.Tick+=(_,_)=>
+            {
+                backdropDebounceTimer.Stop();
+                bool forced=backdropRefreshForce;backdropRefreshForce=false;
+                if(!exiting)ApplyBackdrop(forced);
+            };
+        }
+        backdropDebounceTimer.Stop();
+        backdropDebounceTimer.Start();
     }
     void ApplyBackdrop()=>ApplyBackdrop(false);
     void ApplyBackdrop(bool force)
     {
         if(source is null||Surface is null)return;
+        lastBackdropAppliedTick=Environment.TickCount64;
         backdropApplications++;
         bool enabled=WindowMaterial.Apply(this,settings.UseBackdrop,settings.BackdropTint,out string reason,force);
         var tint=WindowMaterial.Tint(enabled,settings.BackdropTint);
@@ -103,16 +124,28 @@ public partial class MainWindow
 
 public partial class MainWindow
 {
-    bool themeSubscribed,themeRefreshQueued;
-    void ApplyTheme()
+    bool themeSubscribed;
+    DispatcherTimer? themeDebounceTimer;
+    (string Mode,string BrandColor,ThemeEnvironment Environment,Color WindowColor,Color WindowTextColor)? lastAppliedThemeSnapshot;
+    void StopWindowRefreshTimers()
+    {
+        backdropDebounceTimer?.Stop();
+        themeDebounceTimer?.Stop();
+    }
+    void ApplyTheme()=>ApplyTheme(onlyIfSystemChanged:false);
+    void ApplyTheme(bool onlyIfSystemChanged)
     {
         if(!themeSubscribed)
         {
             themeSubscribed=true;SystemEvents.UserPreferenceChanged+=SystemThemeChanged;
             SystemParameters.StaticPropertyChanged+=SystemThemeParameterChanged;
-            Closed+=(_,_)=>{SystemEvents.UserPreferenceChanged-=SystemThemeChanged;SystemParameters.StaticPropertyChanged-=SystemThemeParameterChanged;};
+            Closed+=(_,_)=>{StopWindowRefreshTimers();SystemEvents.UserPreferenceChanged-=SystemThemeChanged;SystemParameters.StaticPropertyChanged-=SystemThemeParameterChanged;};
         }
-        ThemePalette.Apply(Application.Current.Resources,settings.ThemeMode,settings.BrandColor,ThemePalette.Capture());
+        var environment=ThemePalette.Capture();
+        var snapshot=(ThemePalette.Normalize(settings.ThemeMode),settings.BrandColor,environment,SystemColors.WindowColor,SystemColors.WindowTextColor);
+        if(onlyIfSystemChanged&&lastAppliedThemeSnapshot==snapshot)return;
+        lastAppliedThemeSnapshot=snapshot;
+        ThemePalette.Apply(Application.Current.Resources,settings.ThemeMode,settings.BrandColor,environment);
         ApplyWindowMaterials();
         if(browser is not null)
         {
@@ -125,17 +158,35 @@ public partial class MainWindow
         ApplyBackdrop();
         foreach(Window window in Application.Current.Windows)if(window!=this)DialogTheme.Apply(window);
     }
-    void SystemThemeChanged(object sender,UserPreferenceChangedEventArgs args)=>QueueThemeRefresh();
-    void SystemThemeParameterChanged(object? sender,PropertyChangedEventArgs args)=>QueueThemeRefresh();
+    void SystemThemeChanged(object sender,UserPreferenceChangedEventArgs args)
+    {
+        if(args.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle or UserPreferenceCategory.Accessibility or UserPreferenceCategory.Desktop)
+            QueueThemeRefresh();
+    }
+    void SystemThemeParameterChanged(object? sender,PropertyChangedEventArgs args)
+    {
+        if(string.IsNullOrEmpty(args.PropertyName)||args.PropertyName is nameof(SystemParameters.HighContrast) or nameof(SystemParameters.WindowGlassColor) or nameof(SystemParameters.WindowGlassBrush))
+            QueueThemeRefresh();
+    }
     void QueueThemeRefresh()
     {
-        if(Dispatcher.HasShutdownStarted)return;
-        // Windows raises these events on different threads. All resource and
-        // material changes are owned by WPF; the queued flag is WPF-owned too.
+        if(Dispatcher.HasShutdownStarted||exiting)return;
+        // Windows raises these events on different threads and in bursts after wake.
+        // Coalesce onto a single short dispatcher timer so one wake doesn't repaint repeatedly.
         Dispatcher.BeginInvoke(new Action(()=>
         {
-            if(exiting||themeRefreshQueued)return;themeRefreshQueued=true;
-            Dispatcher.BeginInvoke(new Action(()=>{themeRefreshQueued=false;if(!exiting)ApplyTheme();}),DispatcherPriority.Background);
+            if(exiting)return;
+            if(themeDebounceTimer is null)
+            {
+                themeDebounceTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(120)};
+                themeDebounceTimer.Tick+=(_,_)=>
+                {
+                    themeDebounceTimer.Stop();
+                    if(!exiting)ApplyTheme(onlyIfSystemChanged:true);
+                };
+            }
+            themeDebounceTimer.Stop();
+            themeDebounceTimer.Start();
         }),DispatcherPriority.Background);
     }
 }

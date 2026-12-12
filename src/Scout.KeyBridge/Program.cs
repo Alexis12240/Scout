@@ -14,6 +14,8 @@ internal static class Program
     internal sealed record Configuration(string Sid,string Client);
     static HwndSource? source;
     static WindowsKey? capture;
+    static Task lastCaptureTeardown=Task.CompletedTask;
+    static DispatcherTimer? pollTimer;
     static ScoutRegisteredShortcut? registeredShortcut;
     static IntPtr client;
     static string clientExecutable="";
@@ -37,8 +39,9 @@ internal static class Program
     {
         supportsActivation=false;
         var previous=Interlocked.Exchange(ref tapBinding,null);
-        capture?.Dispose();
+        var activeCapture=capture;
         capture=null;
+        if(activeCapture is not null)lastCaptureTeardown=activeCapture.DisposeOffUiThreadAsync();
         Interlocked.Exchange(ref registeredShortcut,null)?.Dispose();
         Volatile.Write(ref tapsSent,0);
         Volatile.Write(ref tapsDelivered,0);
@@ -62,9 +65,9 @@ internal static class Program
             var parameters=new HwndSourceParameters("Scout.KeyBridge.v1"){ParentWindow=new IntPtr(-3),WindowStyle=0};
             using var receiver=new HwndSource(parameters);source=receiver;receiver.AddHook(Message);
             if(!ChangeWindowMessageFilterEx(receiver.Handle,ScoutKeyBridgeProtocol.Message,1,IntPtr.Zero)||!ChangeWindowMessageFilterEx(receiver.Handle,ScoutKeyBridgeProtocol.ActivationTargetMessage,1,IntPtr.Zero))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-            var timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(250)};
+            var timer=pollTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(250)};
             timer.Tick+=(_,_)=>Poll();timer.Start();
-            try{Poll();Dispatcher.Run();}finally{timer.Stop();ClearCapture();clientCache.Dispose();}
+            try{Poll();Dispatcher.Run();}finally{timer.Stop();pollTimer=null;ClearCapture();lastCaptureTeardown.Wait(1000);clientCache.Dispose();}
             return 0;
         }
         catch(Exception error)
@@ -111,7 +114,7 @@ internal static class Program
                 if(ValidateClientHandle(candidate)){client=candidate;break;}
             }
         }
-        if(client==IntPtr.Zero){if(DateTime.UtcNow-lastClient>TimeSpan.FromSeconds(5))Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Send);return;}
+        if(client==IntPtr.Zero){if(DateTime.UtcNow-lastClient>TimeSpan.FromSeconds(30))Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Send);return;}
         lastClient=DateTime.UtcNow;
         if(capture is not null&&!capture.IsRunning)ClearCapture();
         if(capture is not null)
@@ -137,8 +140,14 @@ internal static class Program
                 ScoutKeyBridgeProtocol.PostMessage(client,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Pending,Math.Max(0,sent-delivered)+(registeredShortcut?.Pending??0)),source.Handle);
             }
         }
-        if(capture is null&&DateTime.UtcNow-lastPing>TimeSpan.FromSeconds(1))
+        // Never queue Ping bursts while the client UI is unresponsive or resuming from sleep; wait until it pumps again.
+        if(capture is null&&DateTime.UtcNow-lastPing>TimeSpan.FromSeconds(1)&&ScoutKeyBridgeProtocol.IsResponsive(client))
         {lastPing=DateTime.UtcNow;ScoutKeyBridgeProtocol.PostMessage(client,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Ping,4),source!.Handle);}
+        if(pollTimer is not null)
+        {
+            var desired=capture is not null&&Volatile.Read(ref tapsSent)<=Volatile.Read(ref tapsDelivered)?TimeSpan.FromSeconds(1):TimeSpan.FromMilliseconds(250);
+            if(pollTimer.Interval!=desired)pollTimer.Interval=desired;
+        }
     }
     static IntPtr Message(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
     {
@@ -162,7 +171,13 @@ internal static class Program
             try{binding=new TapBinding(client,source!.Handle,pid);binding.RetainIdentity();}
             catch(Exception error)when(error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return IntPtr.Zero;}
             Volatile.Write(ref tapBinding,binding);
-            try{registeredShortcut=new ScoutRegisteredShortcut(source!.Handle,13490,DeliverTap);capture=new WindowsKey(Tapped);}catch{ClearCapture();throw;}
+            try{registeredShortcut=new ScoutRegisteredShortcut(source!.Handle,13490,DeliverTap);capture=new WindowsKey(Tapped);}
+            catch(Exception error)
+            {
+                Trace.TraceError("Scout key bridge capture: "+error.GetType().Name);
+                ClearCapture();client=IntPtr.Zero;clientCache.Reset();lastPing=DateTime.UtcNow;
+                return IntPtr.Zero;
+            }
         }
         else if(operation==ScoutKeyBridgeProtocol.Delivered&&capture is not null){RecordTapDelivered();}
         else if(operation==ScoutKeyBridgeProtocol.Stop){ClearCapture();client=IntPtr.Zero;clientCache.Reset();lastPing=DateTime.UtcNow;}

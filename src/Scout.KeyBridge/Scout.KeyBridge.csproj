@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
- <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><Version>0.13.12-alpha.20261116</Version><Product>Scout</Product><Title>Scout</Title><Description>Scout Windows integration</Description><AssemblyTitle>Scout — atajo de teclado</AssemblyTitle><ApplicationIcon>../Scout.App/Assets/Brand/Scout-Violet.ico</ApplicationIcon><ApplicationManifest>Scout.KeyBridge.manifest</ApplicationManifest></PropertyGroup>
+ <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><Version>$(ScoutProductVersion)</Version><Product>Scout</Product><Title>Scout</Title><Description>Scout Windows integration</Description><AssemblyTitle>Scout — atajo de teclado</AssemblyTitle><ApplicationIcon>../Scout.App/Assets/Brand/Scout-Violet.ico</ApplicationIcon><ApplicationManifest>Scout.KeyBridge.manifest</ApplicationManifest></PropertyGroup>
  <ItemGroup>
   <InternalsVisibleTo Include="Scout.KeyBridge.Checks"/>
   <Compile Include="../Shared/ScoutRegisteredShortcut.cs" Link="ScoutRegisteredShortcut.cs" /><Compile Include="../Shared/ScoutKeyBridgeProtocol.cs" Link="ScoutKeyBridgeProtocol.cs"/>

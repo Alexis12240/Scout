@@ -13,7 +13,15 @@ public partial class MainWindow
 {
     SemanticStore? semanticStore;
     InferenceSessionOwner<SemanticEngineOptions,SemanticEngineSession>? modelSessions;
-    InferenceSessionOwner<SemanticEngineOptions,SemanticEngineSession> ModelSessions=>modelSessions??=new(CreateModelSession,options=>options.Key,health:coordinatorHealth);
+    readonly object modelSessionsGate=new();
+    InferenceSessionOwner<SemanticEngineOptions,SemanticEngineSession> ModelSessions
+    {
+        get
+        {
+            if(modelSessions is { } existing)return existing;
+            lock(modelSessionsGate)return modelSessions??=new(CreateModelSession,options=>options.Key,health:coordinatorHealth);
+        }
+    }
     SemanticEngineSession? semanticWorker=>modelSessions?.Current;
     RuntimeProvisioner? runtimeProvisioner;
     volatile bool cudaPendingWorkerSwap;
@@ -40,6 +48,13 @@ public partial class MainWindow
             {
                 Environment.SetEnvironmentVariable("SCOUT_PDFIUM_DIR",provisioner.PdfiumDirectory);
                 PdfiumNative.ResetProbe();
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!exiting && mediaContentReader is not null)
+                    {
+                        ConfigureMediaExtraction();
+                    }
+                }));
             }
         },onError:ex=>_=FailureLog.Record(ex,"pdfium-provision"));
     }
@@ -98,14 +113,15 @@ public partial class MainWindow
         if(!report.Cached)semanticRelocationReport=$"Última comprobación de rutas: {report.MovedDocuments} documentos y {report.ReusedChunks} fragmentos reubicados sin inferencia · {report.SkippedDocuments} candidatos no reutilizados · {report.PendingDocuments} documentos parciales ({report.PendingChunks} fragmentos)";
     }
     volatile bool semanticSuspended;
-    DateTime semanticLastUse=DateTime.UtcNow,lastSemanticActivity=DateTime.UtcNow;
+    DateTime semanticLastUse=DateTime.UtcNow,lastSemanticActivity=DateTime.UtcNow,lastInteractiveSemanticUse=DateTime.MinValue;
+    readonly SemanticPowerGate workerPowerGate=new();
     string semanticStatus=UiText.Get(UiStrings.NoSemanticTask),semanticError="";
     int semanticDone,semanticTotal,fragmentDone,fragmentTotal,semanticErrors,semanticAlreadySaved,fragmentRestored,semanticDeferred;
     double secondsPerFragment;int measuredBatches;
     int fragmentEncoded,fragmentReused,fragmentGlobalReused,fragmentBatchReused,semanticProgressiveWaiting,semanticLastMicrobatch;double semanticReadMs,semanticLoadMs,semanticEncodeMs,semanticSaveMs;
     readonly Stopwatch semanticElapsed=new();
     string lastWorkerReport="Sin sesión de modelo en esta ejecución";
-    Task semanticRelease=Task.CompletedTask;
+    volatile Task semanticRelease=Task.CompletedTask;
     Task semanticPausePersistence=Task.CompletedTask;
     void ReleaseWorker()
     {
@@ -128,7 +144,9 @@ public partial class MainWindow
     DateTime idleCachesClearedFor=DateTime.MinValue;
     async void ReleaseIdleModel()
     {
-        var idle=DateTime.UtcNow-semanticLastUse;
+        try
+        {
+            var idle=DateTime.UtcNow-semanticLastUse;
         // Called every 2 s by the running-apps timer. Once the model is unloaded and
         // the caches were cleared for this period of disuse, there is nothing to do
         // until the next semantic use moves semanticLastUse.
@@ -140,7 +158,12 @@ public partial class MainWindow
         if(modelHeld&&modelSessions is not null)
         {
             if(semanticWorker is {} current)lastWorkerReport=current.DeviceDescription+"\n"+current.Telemetry;
-            var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy),session=>session.RequestActive);
+            bool recentQuery=DateTime.UtcNow-lastInteractiveSemanticUse<=TimeSpan.FromMinutes(2);
+            bool onBattery=workerPowerGate.Resolve(SemanticPower.OnBattery(),DateTimeOffset.UtcNow);
+            var memInfo=GC.GetGCMemoryInfo();
+            bool highMemory=memInfo.HighMemoryLoadThresholdBytes>0&&memInfo.MemoryLoadBytes>=memInfo.HighMemoryLoadThresholdBytes*0.85;
+            var idleTimeout=semanticPaused?WorkerIdlePolicy.BackgroundOrConstrainedGrace:WorkerIdlePolicy.ComputeTimeout(recentQuery,onBattery,highMemory);
+            var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy){IdleTimeoutOverride=idleTimeout},session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
@@ -155,6 +178,8 @@ public partial class MainWindow
             catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotReleaseSearch)+ex.Message;}
             finally{clearingIdleSearchCaches=false;}
         }
+        }
+        catch(Exception error){FailureLog.RecordTolerated(error,"release-idle-model");}
     }
     SemanticEngineOptions CurrentEngineOptions=>engineContext.Resolve(ConfiguredEngineOptions);
     SemanticEngineOptions ConfiguredEngineOptions=>new(settings.SemanticBackend,settings.SemanticDevice,settings.SemanticNativeDevice,settings.SemanticNativeRuntimePath,settings.SemanticNativeModelPath,settings.SemanticMode);
@@ -195,7 +220,18 @@ public partial class MainWindow
     async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false,bool inference=false)
     {
         var resources=semanticResources;
-        if(await Task.Run(()=>IndexActivityGate.WaitAsync(CaptureIndexActivity,token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode),inference),token).ConfigureAwait(false))
+        bool blockedTooLong=false;
+        var waitWatch=Stopwatch.StartNew();
+        if(await Task.Run(()=>IndexActivityGate.WaitAsync(() =>
+        {
+            var activity=CaptureIndexActivity();
+            if(!activity.CanExecute&&!blockedTooLong&&waitWatch.Elapsed>TimeSpan.FromSeconds(20))
+            {
+                blockedTooLong=true;
+                if(!queryBusy&&semanticWorker is {RequestActive:false})Dispatcher.BeginInvoke(new Action(ReleaseWorker));
+            }
+            return activity;
+        },token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode),inference),token).ConfigureAwait(false))
             RecordSemanticProgress(()=>semanticLastUse=DateTime.UtcNow);
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
@@ -251,7 +287,7 @@ public partial class MainWindow
         try
         {
             int pauseRevision=semanticPauseRevision;
-            var graph = await OpenSemanticGraphAsync(store.WorkGraphPath,token);
+            var graph = await Task.Run(()=>store.WorkGraph,token);
             semanticGraph=graph;
             semanticResources=await Task.Run(()=>new SemanticResourceSession(graph),token);
             bool savedPause=await Task.Run(()=>graph.Paused,token);
@@ -295,7 +331,7 @@ public partial class MainWindow
             await using var coalescer=!passEconomic
                 ?new EmbeddingCoalescer(async(combined,batchToken)=>
                 {
-                    var session=await SemanticUiAsync(()=>ReadyWorker(batchToken)).ConfigureAwait(false);
+                    var session=await ReadyWorker(batchToken).ConfigureAwait(false);
                     var values=await session.Embed(combined,"document",batchToken).ConfigureAwait(false);
                     if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                     return values;
@@ -348,7 +384,7 @@ public partial class MainWindow
                     ObserveBody=semanticResources.ObserveBody,ObserveBatch=semanticResources.ObserveBatch,
                     Encode=async(texts,ct)=>
                     {
-                        var session=await SemanticUiAsync(()=>ReadyWorker(ct)).ConfigureAwait(false);
+                        var session=await ReadyWorker(ct).ConfigureAwait(false);
                         var batch=await SemanticBatchEncoder.EncodeAsync(embeddingCache,profile,SemanticModelContract.Dimension,texts,async(missing,cancellation)=>
                         {
                             if(coalescer is not null)
@@ -447,7 +483,7 @@ public partial class MainWindow
             // progress is kept. Marking it failed left automatic indexing off until resume.
             semanticError=ex.Message;semanticStatus=ex.Message;automaticWork.ResourceStopped();
         }
-        catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;FailureLog.Record(ex,"semantic-pass");semanticStatus=UiText.Get(UiStrings.SemanticErrorSeeDiagnostics);Notify(ex.Message);}
+        catch(Exception ex){semanticPassFailed=true;semanticError=ex.Message;_=FailureLog.Record(ex,"semantic-pass");semanticStatus=UiText.Get(UiStrings.SemanticErrorSeeDiagnostics);Notify(ex.Message);}
         finally
         {
             power?.Dispose();
@@ -475,15 +511,24 @@ public partial class MainWindow
         using var session=searchCoordinator.Begin();searchRevision=session.Revision;BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         var root=RootFilter.SelectedIndex>0?RootFilter.SelectedItem as string:null;
         var queryPlan=SearchQuery.Parse(QueryBox.Text.Trim());var callerToken=session.Token;
+        static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        var timingRun=searchTiming.BeginRun(Now());
+        var outcome=SearchOutcome.Cancelled;
+        int? candidates=null;
         try
         {
             if(!await EnsureIndexReady()||!session.IsCurrent)return;
-            var hits=await FindSemanticHitsForView(query,root,callerToken,queryPlan,session,documentResultLimit);
+            var hits=await MeasureSearch(SearchStage.Semantic,()=>FindSemanticHitsForView(query,root,callerToken,queryPlan,session,documentResultLimit));
             var personalized=await ApplyQueryAffinityAsync(query,hits.Select(h=>h.Hit).ToArray(),callerToken);
             if(exiting||!session.TryPublish(SearchPublicationStage.Complete,()=>
             {
                 BrandMascot.SearchPublished(session.Revision,hits.Count,true,true);semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(personalized.Select(h=>new ResultItem(h,ResultGroups.ByMeaning)).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(hits.Count>0)Results.SelectedIndex=0;UpdateMoreResults(hits.Count,true);EmptyState.Visibility=hits.Count==0?Visibility.Visible:Visibility.Collapsed;
             }))return;
+            timingRun.FirstPublished(Now());
+            timingRun.Completed(Now());
+            candidates=hits.Count;
+            outcome=SearchOutcome.Completed;
             RegisterSemanticViewRefresh(session,true,documents=>
             {
                 var selected=(Results.SelectedItem as ResultItem)?.Hit.Path;
@@ -494,8 +539,23 @@ public partial class MainWindow
             });
             session.Complete(SearchOutcome.Completed);
         }
-        catch(OperationCanceledException){if(!exiting&&session.IsCurrent)Notify(UiText.Get(UiStrings.QueryCancelled));}
-        catch(Exception ex){if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);BrandMascot.SearchFailed(session.Revision);semanticError=ex.Message;Notify(ex.Message);}
+        catch(OperationCanceledException){outcome=SearchOutcome.Cancelled;if(!exiting&&session.IsCurrent)Notify(UiText.Get(UiStrings.QueryCancelled));}
+        catch(Exception ex){outcome=SearchOutcome.Failed;if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);BrandMascot.SearchFailed(session.Revision);semanticError=ex.Message;Notify(ex.Message);}
+        finally
+        {
+            session.Complete(outcome);
+            searchTelemetry.Record(SearchStage.Interactive,timingRun.DebounceMs+watch.Elapsed.TotalMilliseconds,candidates,outcome);
+            searchTelemetry.RecordTiming(
+                timingRun.IsTyped?SearchTimingScope.Typed:SearchTimingScope.Internal,
+                outcome,
+                timingRun.DebounceMs,
+                timingRun.WorkLauncherMs,
+                timingRun.WorkFirstMs,
+                timingRun.WorkLocalFirstMs,
+                timingRun.WorkCompleteMs,
+                candidates);
+            SaveSearchTelemetry();
+        }
     }
     // Kept for the existing nonvisual Windows acceptance probes. A probe does
     // not acquire ownership of the visible query or retain a view continuation.
@@ -506,6 +566,7 @@ public partial class MainWindow
     async Task<List<SemanticHit>> FindSemanticHitsCore(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession? session,Action<IReadOnlyList<SemanticHit>>? textReady=null,int resultLimit=100)
     {
         await semanticQueryGate.WaitAsync(caller);
+        lastInteractiveSemanticUse=DateTime.UtcNow;
         using var cancellation=CancellationTokenSource.CreateLinkedTokenSource(caller);
         using var engineScope=engineContext.Begin(SemanticEngineOperation.Query,ConfiguredEngineOptions);
         var queryMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
@@ -541,8 +602,12 @@ public partial class MainWindow
             }
             Stage("embedding");semanticQueryEncodeMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var eligibility=await eligibilityTask;Stage("eligibility");
-            var relocationGraph=await OpenSemanticGraphAsync(store.WorkGraphPath,token);
-            ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));Stage("relocation");
+            if(session is null)
+            {
+                var relocationGraph=await Task.Run(()=>store.WorkGraph,token);
+                ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));
+            }
+            Stage("relocation");
             bool needsFilter=queryPlan.HasFilters||queryScope==SemanticScopes.Documents;
             IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter
                 ? eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToArray()

@@ -49,7 +49,7 @@ public sealed partial class SemanticStore
                 if(changed is not null&&written is not null)
                 {var paths=changed.Concat(written).Distinct(StringComparer.OrdinalIgnoreCase).Take(513).ToArray();if(paths.Length<=512)deltas=paths.Chunk(128).ToList();}
             }
-            graph??=new(index.WorkGraphPath);string source="text-reconciliation/"+Guid.NewGuid().ToString("N");
+            graph??=index.WorkGraph;string source="text-reconciliation/"+Guid.NewGuid().ToString("N");
             long examined=0;int removed=0,pending=0,retained=0,pages=0,maxPage=0,deferred=0;
             for(int phase=0;phase<2;phase++)
             {

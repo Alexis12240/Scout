@@ -12,6 +12,7 @@ public partial class MainWindow
 {
     readonly SearchTelemetry searchTelemetry = new();
     Task? activeSearchTelemetrySave;
+    Task? searchTelemetryLoadTask;
     bool savingSearchTelemetry;
     int? retainedRepairCount;
     DateTime lastSearchTelemetrySave = DateTime.MinValue;
@@ -19,7 +20,9 @@ public partial class MainWindow
 
     static string SearchTelemetryPath => Path.Combine(ScoutSettings.DataDirectory, "search-metrics-v1.json");
 
-    async Task LoadSearchTelemetryAsync()
+    Task LoadSearchTelemetryAsync() => searchTelemetryLoadTask ??= LoadSearchTelemetryCoreAsync();
+
+    async Task LoadSearchTelemetryCoreAsync()
     {
         try
         {
@@ -54,6 +57,7 @@ public partial class MainWindow
     async Task SaveSearchTelemetryAsync(bool force = false)
     {
         if (savingSearchTelemetry || (!force && DateTime.UtcNow - lastSearchTelemetrySave < TimeSpan.FromSeconds(30))) return;
+        await LoadSearchTelemetryAsync();
         var snapshot = searchTelemetry.Snapshot();
         if (snapshot.Stages.Length == 0 && (snapshot.History?.Length ?? 0) == 0) return;
         savingSearchTelemetry = true;
@@ -106,7 +110,8 @@ public partial class MainWindow
         // Counters keep the process culture, as before.
         var snapshot = searchTelemetry.Snapshot();
         var lines = snapshot.Stages.Select(s =>
-            UiText.Get(UiStrings.TelemetryStage,UiText.Get(Label(s.Stage)),Duration(s.P50Milliseconds),Duration(s.P95Milliseconds),s.WindowSamples.ToString(),s.Cancelled.ToString(),s.Failed.ToString(),s.LastCandidates?.ToString() ?? "—"));
+            UiText.Get(UiStrings.TelemetryStage,UiText.Get(Label(s.Stage)),Duration(s.P50Milliseconds),Duration(s.P95Milliseconds),s.WindowSamples.ToString(),s.Cancelled.ToString(),s.Failed.ToString(),s.LastCandidates?.ToString() ?? "—")
+            + $" · p99/p99.9/max/jitter={Duration(s.P99Milliseconds)}/{Duration(s.P99_9Milliseconds)}/{Duration(s.MaxMilliseconds)}/{Duration(s.JitterMilliseconds)}");
         string breakdown = "";
         if (snapshot.Timings is { Length: > 0 } timings)
         {
@@ -120,9 +125,17 @@ public partial class MainWindow
                 Pair(t.LauncherP50Ms, t.LauncherP95Ms),
                 Pair(t.FirstP50Ms, t.FirstP95Ms),
                 Pair(t.LocalFirstP50Ms, t.LocalFirstP95Ms),
-                Pair(t.CompleteP50Ms, t.CompleteP95Ms)));
+                Pair(t.CompleteP50Ms, t.CompleteP95Ms))
+                + $" · complete p99/p99.9/max/jitter={Duration(t.CompleteP99Ms)}/{Duration(t.CompleteP99_9Ms)}/{Duration(t.CompleteMaxMs)}/{Duration(t.CompleteJitterMs)}");
             breakdown = UiText.Get(UiStrings.TelemetryTimingHeader) + string.Join("\n", rows);
         }
-        return UiText.Get(UiStrings.TelemetryHeader) + string.Join("\n", lines) + breakdown + "\n" + telemetryPersistence.Show() + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
+        string uiSummary = "";
+        if (snapshot.Ui is { } ui)
+        {
+            string FormatBucket(string name, LatencyTailSummary? b) => b is null ? "" :
+                $"\nUI {name} ({b.WindowSamples} muestras): p50={Duration(b.P50Ms)} · p95={Duration(b.P95Ms)} · p99={Duration(b.P99Ms)} · p99.9={Duration(b.P99_9Ms)} · max={Duration(b.MaxMs)} · jitter={Duration(b.JitterMs)} · picos >=50/250/1500ms={b.Lag50MsCount}/{b.Lag250MsCount}/{b.Stall1500MsCount}";
+            uiSummary = FormatBucket("loop", ui.DispatcherLoop) + FormatBucket("show", ui.ShowWindow) + FormatBucket("paint", ui.ShowToPaint);
+        }
+        return UiText.Get(UiStrings.TelemetryHeader) + string.Join("\n", lines) + breakdown + uiSummary + "\n" + telemetryPersistence.Show() + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
     }
 }

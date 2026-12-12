@@ -20,6 +20,9 @@ internal static class Program
   foreach(string mode in new[]{"Oscuro","Claro"})
   {
    Scout.ThemePalette.Apply(app.Resources,mode,"ShellCyan",new(false,false));
+   var retainedInk=app.Resources["Ink"];
+   Scout.ThemePalette.Apply(app.Resources,mode,"ShellCyan",new(false,false));
+   if(!ReferenceEquals(retainedInk,app.Resources["Ink"]))throw new Exception(mode+": reaplicar tema idéntico reemplazó el brush congelado.");
    byte expectedAlpha=76;
    var dialog=Scout.ConfirmDialog.Create(owner,"¿Salir de Scout?");
    Check(dialog,"confirmación "+mode,expectedAlpha);

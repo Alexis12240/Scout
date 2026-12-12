@@ -45,6 +45,7 @@ internal sealed class InstallerController:IDisposable
     ViewState current;
     CancellationTokenSource cancellation;
     Task operation=Task.CompletedTask;
+    readonly Task initialPreferencesLoad;
     bool updateStarted;
 
     internal InstallerController(Window win, SetupArguments arguments)
@@ -87,14 +88,14 @@ internal sealed class InstallerController:IDisposable
         window.Closing += OnClosing;
 
         // Load existing settings off the UI thread so startup never blocks on disk I/O.
-        _ = LoadExistingPreferencesAsync();
+        initialPreferencesLoad = LoadExistingPreferencesSafelyAsync();
         // Update mode: the user already chose "Restart and update" in Scout. Keep the
         // saved preferences, install straight away and reopen Scout when it finishes.
         if (options.Update) window.ContentRendered += async (_, _) =>
         {
             if (updateStarted || running) return;
             updateStarted = true;
-            await LoadExistingPreferencesAsync();
+            await initialPreferencesLoad;
             // Scout drains its work before exiting (up to about a minute); wait for the
             // installation to be released instead of failing as "in use".
             var host = new WindowsInstallationHost();
@@ -102,6 +103,12 @@ internal sealed class InstallerController:IDisposable
                 await Task.Delay(1000);
             operation = InstallAsync();
         };
+    }
+
+    async Task LoadExistingPreferencesSafelyAsync()
+    {
+        try { await LoadExistingPreferencesAsync(); }
+        catch (Exception error) { Trace.TraceWarning($"Scout.Setup preferences load failed: {error}"); }
     }
 
     async Task LoadExistingPreferencesAsync()
@@ -400,6 +407,7 @@ internal sealed class InstallerController:IDisposable
     {
         if(running||!installed)return;running=true;
         try{Show(ViewState.Progress,true);Get<Button>("ProgressCancel").IsEnabled=false;await PrepareNtfsAsync();Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);}
+        catch(Exception error){Trace.TraceWarning($"Scout.Setup retry integration failed: {error}");configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix));Show(ViewState.Permission,true);}
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
     }
     void CancelOperation(){if(running){cancellation?.Cancel();Text("StageText",UiStrings.SetupStageCancelling);}else window.Close();}

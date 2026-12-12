@@ -49,7 +49,8 @@ internal sealed class ShellPreviewHost : HwndHost
         ".doc", ".xls", ".ppt"
     };
 
-    static readonly ConcurrentDictionary<string, Guid?> RegistryClsidCache = new(StringComparer.OrdinalIgnoreCase);
+    const long NegativeClsidCacheTtlMs = 60_000;
+    static readonly ConcurrentDictionary<string, (Guid? Clsid, long ExpiresAtTicks)> RegistryClsidCache = new(StringComparer.OrdinalIgnoreCase);
 
     internal event Action? EscapeRequested;
 
@@ -103,13 +104,15 @@ internal sealed class ShellPreviewHost : HwndHost
 
         if (readRegistryDefault is null)
         {
-            if (RegistryClsidCache.TryGetValue(ext, out Guid? cached))
+            long now = Environment.TickCount64;
+            if (RegistryClsidCache.TryGetValue(ext, out var cached) && now < cached.ExpiresAtTicks)
             {
-                clsid = cached ?? Guid.Empty;
-                return cached.HasValue;
+                clsid = cached.Clsid ?? Guid.Empty;
+                return cached.Clsid.HasValue;
             }
             Guid? resolved = ResolveHandlerClsidCore(ext, ReadHkcrDefaultValue);
-            RegistryClsidCache.TryAdd(ext, resolved);
+            long expires = resolved.HasValue ? long.MaxValue : now + NegativeClsidCacheTtlMs;
+            RegistryClsidCache[ext] = (resolved, expires);
             clsid = resolved ?? Guid.Empty;
             return resolved.HasValue;
         }
@@ -117,6 +120,25 @@ internal sealed class ShellPreviewHost : HwndHost
         Guid? customResolved = ResolveHandlerClsidCore(ext, readRegistryDefault);
         clsid = customResolved ?? Guid.Empty;
         return customResolved.HasValue;
+    }
+
+    internal static async Task<(bool Found, Guid Clsid)> TryResolveHandlerClsidAsync(
+        string? pathOrExtension,
+        CancellationToken token = default)
+    {
+        string ext = NormalizeExtension(pathOrExtension);
+        if (ext.Length == 0 || !SupportedExtensions.Contains(ext))
+        {
+            return (false, Guid.Empty);
+        }
+
+        if (RegistryClsidCache.TryGetValue(ext, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks)
+        {
+            return (cached.Clsid.HasValue, cached.Clsid ?? Guid.Empty);
+        }
+
+        return await Task.Run(() =>
+            TryResolveHandlerClsid(ext, out Guid resolved) ? (true, resolved) : (false, Guid.Empty), token);
     }
 
     static Guid? ResolveHandlerClsidCore(string ext, Func<string, string?> readDefault)

@@ -10,6 +10,31 @@ internal static class Program
  static async Task<int> Main(string[] args)
  {
   int? worker=MediaVisualWorker.TryRun(args);if(worker.HasValue)return worker.Value;
+  if(args.Length==1&&args[0]=="--offline")
+  {
+   // Regression (#22): SliceWaveWindows produces valid 44-byte RIFF PCM WAV windows over a contiguous block.
+   int dataBytes = 65 * 16000 * 2;
+   var wav = new byte[44 + dataBytes];
+   wav[0]=(byte)'R';wav[1]=(byte)'I';wav[2]=(byte)'F';wav[3]=(byte)'F';
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(4,4),(uint)(36+dataBytes));
+   wav[8]=(byte)'W';wav[9]=(byte)'A';wav[10]=(byte)'V';wav[11]=(byte)'E';
+   wav[12]=(byte)'f';wav[13]=(byte)'m';wav[14]=(byte)'t';wav[15]=(byte)' ';
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(16,4),16);
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(20,2),1);
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(22,2),1);
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(24,4),16000);
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(28,4),32000);
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(32,2),2);
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(34,2),16);
+   wav[36]=(byte)'d';wav[37]=(byte)'a';wav[38]=(byte)'t';wav[39]=(byte)'a';
+   System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(40,4),(uint)dataBytes);
+   for(int i=44;i<wav.Length;i+=2)System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(i,2),1000);
+   var windows = NativeMediaReader.SliceWaveWindows(wav, chunkStart: 0, limit: 65, hopSeconds: 25, windowSeconds: 30).ToList();
+   Check(windows.Count==3 && Math.Abs(windows[0].Start-0)<0.01 && Math.Abs(windows[1].Start-25)<0.01 && Math.Abs(windows[2].Start-50)<0.01
+    && windows.All(w=>!NativeMediaReader.IsSilentWave(w.Bytes)),
+    $"NativeMediaReader.SliceWaveWindows emits valid overlapping non-silent WAV slices (count={windows.Count})");
+   return 0;
+  }
   if(args.Length>=2&&args[0]=="--pdf-compatibility")
   {
    var file=new FileInfo(args[1]);byte[] before=SHA256.HashData(await File.ReadAllBytesAsync(file.FullName));

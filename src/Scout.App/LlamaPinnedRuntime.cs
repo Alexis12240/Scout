@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Scout.Core;
 namespace Scout;
 
 internal sealed record LlamaDevice(string Id,string Name,string RawLine,bool? Integrated=null);

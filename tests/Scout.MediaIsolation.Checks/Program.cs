@@ -50,6 +50,11 @@ if (args.Length > 0 && args[0] == "--media-ocr-worker")
 
             var request = JsonSerializer.Deserialize<MediaOcrWorker.Request>(frame)!;
             byte[] envelope;
+            if (request.Path.EndsWith("crash0000005.png"))
+            {
+                Environment.Exit(unchecked((int)0xC0000005u));
+                return 0;
+            }
             if (request.Path.EndsWith("fail.png"))
             {
                 envelope = MediaWorkerFraming.EncodeErrorEnvelope(77, "synthetic-fail");
@@ -132,6 +137,62 @@ try
     try { worker.ReadDetailed(image, cancellation.Token); } catch (OperationCanceledException) { canceled = true; }
     Check(canceled, "caller cancellation propagates");
     Check(!new MediaOcrWorker(new()).ReadDetailed(image, default)!.Text.Any(), "OCR opt-in preserved");
+
+    // Regression (#21): real --server process exiting with fatal 0xC0000005 must not immediately respawn,
+    // invokes OnUnexpectedWorkerExit, activates 15s cooldown after 2 crashes, and blocks immediate 3rd request.
+    {
+        string crashPng = Path.Combine(dir, "crash0000005.png");
+        File.Copy(image, crashPng);
+        var exitEvents = new List<(int? Code, string Kind)>();
+        var previousHook = PersistentMediaWorkerClient.OnUnexpectedWorkerExit;
+        PersistentMediaWorkerClient.OnUnexpectedWorkerExit = (code, kind) => exitEvents.Add((code, kind));
+        try
+        {
+            await using var persistent = new PersistentMediaWorkerClient(
+                Environment.ProcessPath!,
+                ["--media-ocr-worker", "--server"],
+                dir,
+                256L * 1024 * 1024,
+                50,
+                TimeSpan.FromSeconds(10),
+                crashCooldown: TimeSpan.FromSeconds(15));
+
+            byte[] frame = JsonSerializer.SerializeToUtf8Bytes(new MediaOcrWorker.Request(1, "crash-nonce", crashPng, 1, 1, new MediaOptions { OcrEnabled = true }));
+            bool firstThrew = false;
+            try { await persistent.RequestAsync(frame, default); }
+            catch (IOException ex) when (ex.Message.Contains("0xC0000005", StringComparison.OrdinalIgnoreCase)) { firstThrew = true; }
+            Check(firstThrew
+                && persistent.RespawnCount == 0
+                && persistent.SpawnCount == 1
+                && persistent.ConsecutiveCrashFailures == 1
+                && !persistent.CrashCooldownActive
+                && exitEvents.Count == 1
+                && exitEvents[0].Code == unchecked((int)0xC0000005u)
+                && exitEvents[0].Kind == "media-worker-crash",
+                "fatal 0xC0000005 server exit stops without immediate respawn and logs media-worker-crash");
+
+            bool secondThrew = false;
+            try { await persistent.RequestAsync(frame, default); }
+            catch (IOException ex) when (ex.Message.Contains("0xC0000005", StringComparison.OrdinalIgnoreCase)) { secondThrew = true; }
+            Check(secondThrew
+                && persistent.RespawnCount == 0
+                && persistent.SpawnCount == 2
+                && persistent.ConsecutiveCrashFailures == 2
+                && persistent.CrashCooldownActive,
+                "second consecutive fatal 0xC0000005 exit activates 15s crash cooldown");
+
+            bool cooldownBlocked = false;
+            try { await persistent.RequestAsync(frame, default); }
+            catch (IOException ex) when (ex.Message.Contains("pausa de recuperación", StringComparison.OrdinalIgnoreCase)) { cooldownBlocked = true; }
+            Check(cooldownBlocked && persistent.SpawnCount == 2,
+                "active crash cooldown rejects subsequent request without spawning a new process");
+        }
+        finally
+        {
+            PersistentMediaWorkerClient.OnUnexpectedWorkerExit = previousHook;
+        }
+    }
+
     Console.WriteLine($"PASS {checks} checks; parent completes normally after repeated real OCR and failed children.");
     return 0;
 }

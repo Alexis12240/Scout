@@ -74,6 +74,33 @@ internal static partial class Program
         {
             var retryBackends=new List<FakeBackend>();using var retryAdapter=new NativeSemanticEngineAdapter(Options("LlamaCpp"),_=>Task.FromResult(runtime),o=>{var b=new FakeBackend("native-device-independent",o.Device){EmbedError=o.Device=="Vulkan9"?retryable:null};retryBackends.Add(b);return b;}){ReadOnBattery=()=>false};await retryAdapter.Info(default);await retryAdapter.Embed(new[]{"text"},"query",default);Check(retryBackends.Any(b=>b.Device=="none"&&b.Starts==1),retryable.GetType().Name+" inference failure can retry the same profile on CPU in Auto");
         }
+        {
+            // Regression (#17): a single transient GPU timeout enters cooldown without permanently disabling GPU,
+            // recovers back to GPU once cooldown expires, and only permanently falls back after 3 consecutive failures.
+            var transientClock=DateTimeOffset.UnixEpoch;
+            bool transientGpuFail=true;
+            var transientBackends=new List<FakeBackend>();
+            using var transientAdapter=new NativeSemanticEngineAdapter(Options("LlamaCpp"),_=>Task.FromResult(runtime),o=>{var b=new FakeBackend("native-device-independent",o.Device){EmbedError=o.Device=="Vulkan9"&&transientGpuFail?new TimeoutException("Transient GPU timeout"):null};transientBackends.Add(b);return b;}){ReadOnBattery=()=>false,Clock=()=>transientClock};
+            await transientAdapter.Info(default);
+            await transientAdapter.Embed(new[]{"first"},"query",default);
+            Check(transientAdapter.ActiveDeviceId=="none"&&transientAdapter.PowerDescription.Contains("fallo de GPU temporal"),"single transient timeout places GPU in cooldown on CPU");
+            transientGpuFail=false;
+            await transientAdapter.Embed(new[]{"during-cooldown"},"query",default);
+            Check(transientAdapter.ActiveDeviceId=="none","subsequent batch during GPU cooldown stays on CPU without thrashing");
+            transientClock=transientClock.AddMinutes(3);
+            await transientAdapter.Embed(new[]{"recovered"},"query",default);
+            Check(transientAdapter.ActiveDeviceId=="Vulkan9"&&transientBackends.Last(b=>b.Starts==1).Device=="Vulkan9","GPU recovers automatically once transient cooldown expires");
+            transientGpuFail=true;
+            transientBackends.Last(b=>b.Device=="Vulkan9").EmbedError=new TimeoutException("Transient GPU timeout");
+            for(int attempt=0;attempt<3;attempt++)
+            {
+                await transientAdapter.Embed(new[]{"strike-"+attempt},"query",default);
+                transientClock=transientClock.AddMinutes(3);
+            }
+            transientGpuFail=false;
+            await transientAdapter.Embed(new[]{"after-three-strikes"},"query",default);
+            Check(transientAdapter.ActiveDeviceId=="none"&&transientAdapter.PowerDescription.Contains("para esta sesión"),"three consecutive GPU failures permanently fall back to CPU for the session");
+        }
         var noGpuRuntime=new LlamaPinnedRuntime(artifacts,(_,_)=>Task.FromResult("Available devices:\n"));
         foreach(string preference in new[]{"NVIDIA","Integrada"})
         {
@@ -103,6 +130,37 @@ internal static partial class Program
             await codeAdapter.Embed(new[]{"fn connection"},"code",default);
             Check(codeBackends.Single(b=>b.Starts==1).Kinds.Last()==EmbeddingInputKind.CodeQuery,"code query dispatch reaches the existing native code prompt contract");
         }
+        Check(LlamaPinnedRuntime.ArchiveSha256.Equals(RuntimeLockCatalog.Llama.Sha256, StringComparison.OrdinalIgnoreCase)
+            && LlamaBackendOptions.PinnedModelSha256.Equals(RuntimeLockCatalog.Model.Sha256, StringComparison.OrdinalIgnoreCase)
+            && LlamaBackendOptions.PinnedProjectorSha256.Equals(RuntimeLockCatalog.Projector.Sha256, StringComparison.OrdinalIgnoreCase)
+            && LlamaPinnedRuntime.ArchiveName == RuntimeLockCatalog.Llama.File,
+            "pinned llama/model/projector constants match embedded runtime-lock.json contract");
+        {
+            var idleClock = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+            var projectorBackends = new List<FakeBackend>();
+            var projectorRuntime = new LlamaPinnedRuntime(artifacts, (_, _) => Task.FromResult("Available devices:\n"));
+            var projectorAdapter = new NativeSemanticEngineAdapter(
+                Options("LlamaCpp", "CPU"),
+                _ => Task.FromResult(projectorRuntime),
+                o => { var b = new FakeBackend("native-projector-release", o.Device, o.Projector is not null); projectorBackends.Add(b); return b; })
+            {
+                Clock = () => idleClock
+            };
+            using (projectorAdapter)
+            {
+                await projectorAdapter.EmbedMedia(new byte[32], NativeMediaKind.Image, default);
+                Check(projectorAdapter.MultimodalActive && projectorBackends.Last().HasProjector,
+                    "EmbedMedia activates mmproj worker");
+                idleClock = idleClock.AddSeconds(30);
+                await projectorAdapter.Embed(new[] { "brief query" }, "query", default);
+                Check(projectorAdapter.MultimodalActive,
+                    "recent text query within projector hold reuses warm worker without thrashing");
+                idleClock = idleClock.AddMinutes(3);
+                await projectorAdapter.Embed(new[] { "text pass resumed" }, "document", default);
+                Check(!projectorAdapter.MultimodalActive && !projectorBackends.Last().HasProjector && projectorBackends[0].Disposed,
+                    "text pass after projector idle hold releases heavy mmproj worker back to lightweight text mode");
+            }
+        }
         RunContextChecks();
         InstalledRuntimeChecks.Run(directory,Check);
         await RunInferenceCoordinationChecks(directory);
@@ -117,12 +175,16 @@ internal static partial class Program
         public Task<float[][]> Embed(string[] texts,string kind,CancellationToken token){Kinds.Add(kind);return Task.FromResult(texts.Select(_=>BadVectors?new[]{float.NaN}:Vector()).ToArray());}
         public void Dispose()=>Disposed=true;
     }
-    sealed class FakeBackend(string profile,string device):IEmbeddingBackend
+    sealed class FakeBackend(string profile,string device,bool hasProjector=false):INativeEmbeddingBackend
     {
         internal readonly string Device=device;internal int Starts;internal bool Disposed;internal Exception? StartError,EmbedError;internal readonly List<string> Inputs=new();internal readonly List<EmbeddingInputKind> Kinds=new();internal TaskCompletionSource? StartupEntered,StartupWait;
         public EmbeddingProfile Profile{get;}=new(profile,256,"modelhash","runtimehash","native-policy");
+        public int? ProcessId=>null;
+        public long CommitBudgetBytes=>hasProjector?3L*1024*1024*1024:2L*1024*1024*1024;
+        public bool HasProjector=>hasProjector;
         public async Task StartAsync(CancellationToken token){if(StartError is not null)throw StartError;Starts=1;StartupEntered?.TrySetResult();if(StartupWait is not null)await StartupWait.Task;}
         public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> inputs,EmbeddingInputKind kind,CancellationToken token){Inputs.AddRange(inputs);Kinds.Add(kind);if(EmbedError is not null)throw EmbedError;return Task.FromResult(new EmbeddingBatch(Profile.Id,inputs.Select(_=>Vector()).ToArray(),new(TimeSpan.FromMilliseconds(20),TimeSpan.FromMilliseconds(4),inputs.Count,768,10)));}
+        public Task<EmbeddingBatch> EmbedMediaAsync(byte[] bytes,NativeMediaKind kind,CancellationToken token){if(EmbedError is not null)throw EmbedError;return Task.FromResult(new EmbeddingBatch(LlamaRuntimeContracts.MediaProfileId(Profile.Id,LlamaBackendOptions.PinnedProjectorSha256),[Vector()],new(TimeSpan.FromMilliseconds(20),TimeSpan.FromMilliseconds(4),1,768,10)));}
         public ValueTask DisposeAsync(){Disposed=true;return ValueTask.CompletedTask;}
     }
 }

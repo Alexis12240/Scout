@@ -22,7 +22,7 @@ public partial class MainWindow
             await CheckResourceBudget(System.Threading.CancellationToken.None);
             await SessionVectorsAsync(session);
         }
-        catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotVerifyEngine)+ex.Message;FailureLog.Record(ex,"engine-verification");}
+        catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotVerifyEngine)+ex.Message;_=FailureLog.Record(ex,"engine-verification");}
         finally{engineScope.Dispose();checkingSemanticProfile=false;if(!semanticBusy&&!queryBusy)ReleaseWorker();}
     }
     const int PendingFilesDisplayLimit = 256;

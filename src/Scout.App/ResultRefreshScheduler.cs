@@ -18,12 +18,37 @@ internal sealed class ResultRefreshScheduler
 {
     static readonly TimeSpan RecentInput=TimeSpan.FromMilliseconds(600);
     int foregroundSearches;
-    long lastInput;
-    bool pending,running;
+    long lastInput,initialDocumentsRevision;
+    bool pending,running,dirtyWhileIneligible;
 
     internal int ForegroundSearches=>Volatile.Read(ref foregroundSearches);
     internal bool Pending=>pending;
     internal bool Running=>running;
+    internal bool DirtyWhileIneligible=>dirtyWhileIneligible;
+    /// <summary>Whether an interactive search is still waiting for its initial local/lexical documents.</summary>
+    internal bool AwaitingInitialDocuments=>Volatile.Read(ref initialDocumentsRevision)!=0;
+
+    internal void BeginInitialDocuments(long revision)
+    {
+        if(revision!=0)Volatile.Write(ref initialDocumentsRevision,revision);
+    }
+
+    internal void CompleteInitialDocuments(long revision)
+    {
+        if(revision!=0)Interlocked.CompareExchange(ref initialDocumentsRevision,0,revision);
+    }
+
+    internal void ClearInitialDocuments()
+    {
+        Volatile.Write(ref initialDocumentsRevision,0);
+    }
+
+    internal bool ConsumeIneligibleRefresh()
+    {
+        if(!dirtyWhileIneligible)return false;
+        dirtyWhileIneligible=false;
+        return true;
+    }
 
     /// <summary>Records a keystroke or filter change at a <see cref="Stopwatch"/> timestamp.</summary>
     internal void NoteInput(long timestamp)
@@ -63,8 +88,10 @@ internal sealed class ResultRefreshScheduler
         if(!eligible)
         {
             pending=false;
+            dirtyWhileIneligible=true;
             return;
         }
+        dirtyWhileIneligible=false;
         pending=true;
         if(running||!canRefresh())
         {

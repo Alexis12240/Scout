@@ -9,7 +9,7 @@ namespace Scout.Build;
 internal static class Program
 {
     static readonly string[] RequiredRuntimeAssets =
-        ["llama", "model", "projector", "ffmpeg", "ffprobe", "poppler", "whisper", "speech_model"];
+        ["llama", "model", "projector", "ffmpeg", "ffprobe", "poppler", "whisper", "speech_model", "speech_vad"];
 
     static int Main(string[] args)
     {
@@ -135,7 +135,9 @@ internal static class Program
 
         string version = opts.TryGetValue("--version", out string? v) && !string.IsNullOrWhiteSpace(v)
             ? v
-            : ReadCsprojVersion(Path.Combine(repoRoot, "src", "Scout.KeyBridge", "Scout.KeyBridge.csproj")) ?? "0.13.12-alpha.20261116";
+            : ReadProductVersion(repoRoot)
+                ?? ReadCsprojVersion(Path.Combine(repoRoot, "src", "Scout.KeyBridge", "Scout.KeyBridge.csproj"))
+                ?? throw new InvalidOperationException("No se encontró ScoutProductVersion ni Version.");
         string rustc = opts.TryGetValue("--rustc", out string? explicitRustc) && !string.IsNullOrWhiteSpace(explicitRustc)
             ? RequireExistingFile(explicitRustc, $"No se encontró rustc en: {explicitRustc}")
             : ResolveRustTool("rustc.exe") ?? throw new InvalidOperationException("Rust/rustc no disponible. Instale el toolchain MSVC o indique --rustc.");
@@ -346,6 +348,18 @@ internal static class Program
         }
     }
 
+    static string? ReadProductVersion(string repoRoot)
+    {
+        string propsPath = Path.Combine(repoRoot, "Directory.Build.props");
+        if (!File.Exists(propsPath))
+        {
+            return null;
+        }
+        var doc = XDocument.Load(propsPath);
+        string? raw = doc.Root?.Descendants("ScoutProductVersion").FirstOrDefault()?.Value?.Trim();
+        return string.IsNullOrWhiteSpace(raw) ? null : raw;
+    }
+
     static string? ReadCsprojVersion(string csprojPath)
     {
         if (!File.Exists(csprojPath))
@@ -353,7 +367,8 @@ internal static class Program
             return null;
         }
         var doc = XDocument.Load(csprojPath);
-        return doc.Root?.Descendants("Version").FirstOrDefault()?.Value;
+        string? raw = doc.Root?.Descendants("Version").FirstOrDefault()?.Value?.Trim();
+        return string.IsNullOrWhiteSpace(raw) || raw.StartsWith("$(", StringComparison.Ordinal) ? null : raw;
     }
 
     static string? ResolveRustTool(string exeName)

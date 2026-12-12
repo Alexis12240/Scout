@@ -74,9 +74,10 @@ public sealed partial class SemanticStore
             token.ThrowIfCancellationRequested();string path=rows.GetString(0),root=rows.GetString(1);
             positions.Add(path,documents.Count);documents.Add(new(path,root));metadata+=512+4L*(path.Length+root.Length);
         }
-        command.CommandText="SELECT count(*) FROM semantic_chunks c JOIN semantic_documents d ON d.path=c.path WHERE d.path=$path AND d.profile=$profile";
-        command.Parameters.Add("$path",SqliteType.Text);long count=0;
-        foreach(string path in changed){token.ThrowIfCancellationRequested();command.Parameters["$path"].Value=path;count+=Convert.ToInt64(command.ExecuteScalar());}
+        string changedJson=System.Text.Json.JsonSerializer.Serialize(changed);
+        command.CommandText="SELECT count(*) FROM semantic_chunks c JOIN semantic_documents d ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND d.path IN (SELECT value FROM json_each($paths))";
+        command.Parameters.AddWithValue("$paths",changedJson);
+        long count=Convert.ToInt64(command.ExecuteScalar());
         // Old payload blocks remain owned until compaction. Charge all appended
         // allocations, including transient metadata, before allocating a delta.
         long deltaBytes=checked(count*(previous.Dimension*4L+8)+4096+((count+BlockRows-1)/BlockRows)*256);
@@ -86,11 +87,10 @@ public sealed partial class SemanticStore
         var additions=new List<VectorBlock>();
         for(long remaining=count;remaining>0;remaining-=BlockRows)
         {token.ThrowIfCancellationRequested();int length=(int)Math.Min(BlockRows,remaining);additions.Add(new(new float[checked(length*previous.Dimension)],new int[length],new int[length],0));}
-        command.CommandText="SELECT d.path,c.ordinal,c.vector FROM semantic_documents d JOIN semantic_chunks c ON d.path=c.path WHERE d.path=$path AND d.profile=$profile AND length(c.vector)=$bytes";
+        command.CommandText="SELECT d.path,c.ordinal,c.vector FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes AND d.path IN (SELECT value FROM json_each($paths))";
         command.Parameters.AddWithValue("$bytes",checked(previous.Dimension*4));int loaded=0;
-        foreach(string path in changed)
+        using(var rows=command.ExecuteReader())
         {
-            command.Parameters["$path"].Value=path;using var rows=command.ExecuteReader();
             while(rows.Read())
             {
                 token.ThrowIfCancellationRequested();if(loaded>=count)throw new InvalidDataException("Semantic delta exceeds its allocation.");

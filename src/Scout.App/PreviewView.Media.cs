@@ -42,8 +42,16 @@ public partial class PreviewView
         ShowPlayback();
         Note.Text = UiText.Get(UiStrings.LocalPlayback)
             + (hit.Media?.StartSeconds is double start ? " · " + UiText.Get(UiStrings.MediaEvidence) + $" {TimeSpan.FromSeconds(start):hh\\:mm\\:ss}" + (hit.Media.EndSeconds is double end ? $"–{TimeSpan.FromSeconds(end):hh\\:mm\\:ss}" : "") : "")
-            + (hit.Media?.StartSeconds is not null && !hit.Preview.Contains(ScoutLocalization.Text(UiStrings.MediaCoverage, "es-MX"), StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(hit.Preview) ? " · «" + hit.Preview.Trim() + "»" : "")
+            + (hit.Media?.StartSeconds is not null && !ContainsMediaCoverageLabel(hit.Preview) && !string.IsNullOrWhiteSpace(hit.Preview) ? " · «" + hit.Preview.Trim() + "»" : "")
             + UiText.Get(UiStrings.FormatsDependWindowsCodecs);
+    }
+
+    static bool ContainsMediaCoverageLabel(string text)
+    {
+        string active = UiText.Get(UiStrings.MediaCoverage);
+        string stored = ScoutLocalization.Text(UiStrings.MediaCoverage, "es-MX");
+        return text.Contains(active, StringComparison.Ordinal)
+            || (!string.Equals(stored, active, StringComparison.Ordinal) && text.Contains(stored, StringComparison.Ordinal));
     }
 
     static List<(double Seconds, string? Snippet)> BuildMediaMoments(Hit hit, IndexedContentEvidence evidence, string? body)
@@ -78,7 +86,7 @@ public partial class PreviewView
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var clean = raw.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal).Trim();
         clean = Regex.Replace(clean, @"\s+", " ");
-        if (clean.Contains(ScoutLocalization.Text(UiStrings.MediaCoverage, "es-MX"), StringComparison.Ordinal)) return null;
+        if (ContainsMediaCoverageLabel(clean)) return null;
         return clean.Length > 28 ? clean[..27] + "…" : clean;
     }
 

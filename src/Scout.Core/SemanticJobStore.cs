@@ -255,7 +255,7 @@ public sealed partial class SemanticJobStore : IDisposable
         lock(gate)
         {
             using var db=Open();using var c=db.CreateCommand();
-            c.CommandText="UPDATE semantic_job SET retry_ms=0,updated_ms=$n WHERE profile=$p AND state='retry_wait' AND retry_ms>0 AND error LIKE '%lector multimedia terminó con error 6' AND (lower(path) LIKE '%.jpg' OR lower(path) LIKE '%.jpeg' OR lower(path) LIKE '%.png' OR lower(path) LIKE '%.tif' OR lower(path) LIKE '%.tiff' OR lower(path) LIKE '%.bmp' OR lower(path) LIKE '%.webp')";
+            c.CommandText="UPDATE semantic_job SET retry_ms=0,updated_ms=$n WHERE profile=$p AND state='retry_wait' AND retry_ms>0 AND (error LIKE 'media-exit:6:%' OR error LIKE '%lector multimedia terminó con error 6') AND (lower(path) LIKE '%.jpg' OR lower(path) LIKE '%.jpeg' OR lower(path) LIKE '%.png' OR lower(path) LIKE '%.tif' OR lower(path) LIKE '%.tiff' OR lower(path) LIKE '%.bmp' OR lower(path) LIKE '%.webp')";
             c.Parameters.AddWithValue("$p",profile);c.Parameters.AddWithValue("$n",Now);return c.ExecuteNonQuery();
         }
     }
@@ -372,7 +372,7 @@ public sealed partial class SemanticJobStore : IDisposable
                 if(revisions is not null&&(!revisions.TryGetValue(path,out var signatures)||!signatures.Contains(rows.GetString(3))))continue;
                 string reason=rows.IsDBNull(1)?"Pendiente":rows.GetString(1);
                 if(reason=="body-unavailable")reason="El texto de esta revisión todavía no está disponible; se comprobará en otra pasada.";
-                else if(reason.EndsWith("lector multimedia terminó con error 6",StringComparison.Ordinal))reason="La imagen excedía el límite anterior de dimensiones. Pendiente de procesar con reducción.";
+                else if(reason.StartsWith("media-exit:6:",StringComparison.Ordinal)||reason.EndsWith("lector multimedia terminó con error 6",StringComparison.Ordinal))reason="La imagen excedía el límite anterior de dimensiones. Pendiente de procesar con reducción.";
                 long retry=rows.GetInt64(2);string when=retry<=Now?"Disponible para reintentar automáticamente":"Reintento a partir de: "+DateTimeOffset.FromUnixTimeMilliseconds(retry).ToLocalTime().ToString("g");
                 lines.Add(path+"\n"+reason+"\n"+when);
             }

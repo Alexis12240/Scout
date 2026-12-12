@@ -11316,6 +11316,118 @@
       "scope": "Scout.App",
       "es-MX": "Reintentar instalación CUDA",
       "en-US": "Retry CUDA install"
+    },
+    {
+      "key": "Preview.ShellLoading",
+      "field": "PreviewShellLoading",
+      "scope": "Scout.App",
+      "es-MX": "Cargando vista previa del Explorador…",
+      "en-US": "Loading Explorer preview…"
+    },
+    {
+      "key": "Preview.ShellLoadingNote",
+      "field": "PreviewShellLoadingNote",
+      "scope": "Scout.App",
+      "es-MX": "Cargando vista previa · ",
+      "en-US": "Loading Explorer preview · "
+    },
+    {
+      "key": "Preview.ShellNotePrefix",
+      "field": "PreviewShellNotePrefix",
+      "scope": "Scout.App",
+      "es-MX": "Vista previa del Explorador · ",
+      "en-US": "Explorer preview · "
+    },
+    {
+      "key": "Preview.ToggleToMatches",
+      "field": "PreviewToggleToMatches",
+      "scope": "Scout.App",
+      "es-MX": "Ver coincidencias",
+      "en-US": "View matches"
+    },
+    {
+      "key": "Preview.ToggleToVisual",
+      "field": "PreviewToggleToVisual",
+      "scope": "Scout.App",
+      "es-MX": "Vista visual",
+      "en-US": "Visual view"
+    },
+    {
+      "key": "Preview.SlideJumpMatch",
+      "field": "PreviewSlideJumpMatch",
+      "scope": "Scout.App",
+      "es-MX": "Diapositiva {0} · Ir a coincidencia",
+      "en-US": "Slide {0} · Jump to match"
+    },
+    {
+      "key": "Preview.SheetJumpMatch",
+      "field": "PreviewSheetJumpMatch",
+      "scope": "Scout.App",
+      "es-MX": "Hoja {0} · Ir a coincidencia",
+      "en-US": "Sheet {0} · Jump to match"
+    },
+    {
+      "key": "Preview.JumpToMatches",
+      "field": "PreviewJumpToMatches",
+      "scope": "Scout.App",
+      "es-MX": "Ir a coincidencias",
+      "en-US": "Jump to matches"
+    },
+    {
+      "key": "Preview.ViewMatchedExcerpt",
+      "field": "PreviewViewMatchedExcerpt",
+      "scope": "Scout.App",
+      "es-MX": "Ver fragmento",
+      "en-US": "View matched excerpt"
+    },
+    {
+      "key": "Preview.LegacyOfficeFallback",
+      "field": "PreviewLegacyOfficeFallback",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo mostrar la vista previa nativa de este documento de Office.",
+      "en-US": "This legacy Office document could not be rendered natively."
+    },
+    {
+      "key": "Preview.OmittedPreviousLines",
+      "field": "PreviewOmittedPreviousLines",
+      "scope": "Scout.App",
+      "es-MX": "… ({0:N0} líneas anteriores omitidas)",
+      "en-US": "… ({0:N0} previous lines omitted)"
+    },
+    {
+      "key": "Setup.Integration.ShortcutDescription",
+      "field": "SetupShortcutDescription",
+      "scope": "Scout.Setup",
+      "es-MX": "Scout — búsqueda local",
+      "en-US": "Scout — local search"
+    },
+    {
+      "key": "Updates.ChannelTitle",
+      "field": "UpdatesChannelTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Canal de actualizaciones",
+      "en-US": "Update channel"
+    },
+    {
+      "key": "Updates.ChannelHint",
+      "field": "UpdatesChannelHint",
+      "scope": "Scout.Core",
+      "es-MX": "Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables.",
+      "en-US": "Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only."
+    },
+    {
+      "key": "Updates.ChannelAll",
+      "field": "UpdatesChannelAll",
+      "scope": "Scout.Core",
+      "es-MX": "Todos (alfa, beta y estable)",
+      "en-US": "All (alpha, beta, and stable)"
+    },
+    {
+      "key": "Updates.ChannelStable",
+      "field": "UpdatesChannelStable",
+      "scope": "Scout.Core",
+      "es-MX": "Solo estable",
+      "en-US": "Stable only"
     }
   ]
 }

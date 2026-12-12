@@ -10,9 +10,6 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Windows.Data.Pdf;
-using Windows.Storage;
-using Windows.Storage.Streams;
 using Scout.Core;
 namespace Scout;
 internal sealed record PdfOutlineItem(PdfBookmark Bookmark)
@@ -45,7 +42,6 @@ internal sealed class PdfPageItem : INotifyPropertyChanged
 }
 public partial class PreviewView
 {
-    PdfDocument? pdf;
     NativeMediaReader? nativePdfPreview;
     PdfEvidencePage? evidence;
     int? pdfMatchedPage;
@@ -126,49 +122,11 @@ public partial class PreviewView
         {
             nativePdfPreview=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf);
             await nativePdfPreview.VerifyPdfTools(cancellation.Token);
-            List<double> geometry;
-            try
-            {
-                // Windows exposes page geometry without interpreting every page's
-                // content stream. Keep native Poppler rendering for compatibility.
-                var geometryFile=await StorageFile.GetFileFromPathAsync(hit.Path).AsTask(cancellation.Token);
-                var geometryDocument=await PdfDocument.LoadFromFileAsync(geometryFile).AsTask(cancellation.Token);
-                if(geometryDocument.PageCount is <1 or >20000)throw new IOException(UiText.Get(UiStrings.UnsupportedPDFPageCount));
-                geometry=new List<double>((int)geometryDocument.PageCount);
-                for(uint i=0;i<geometryDocument.PageCount;i++)
-                {
-                    using var page=geometryDocument.GetPage(i);geometry.Add(page.Size.Height/Math.Max(1,page.Size.Width));
-                    if(i%64==63)await Dispatcher.Yield(DispatcherPriority.Background);
-                }
-            }
-            catch(OperationCanceledException){throw;}
-            catch
-            {
-                geometry=await Task.Run(()=>
-                {
-                    using var source=UglyToad.PdfPig.PdfDocument.Open(hit.Path);
-                    if(source.NumberOfPages is <1 or >20000)throw new IOException(UiText.Get(UiStrings.UnsupportedPDFPageCount));
-                    var sizes=new List<double>();
-                    for(int i=1;i<=source.NumberOfPages;i++){cancellation.Token.ThrowIfCancellationRequested();var page=source.GetPage(i);sizes.Add(page.Height/Math.Max(1,page.Width));}
-                    return sizes;
-                },cancellation.Token);
-            }
-            foreach(double aspect in geometry)pdfItems.Add(new(){Number=pdfItems.Count+1,Aspect=aspect});
         }
-        else
-        {
-        var file=await StorageFile.GetFileFromPathAsync(hit.Path).AsTask(cancellation.Token);var loaded=await PdfDocument.LoadFromFileAsync(file).AsTask(cancellation.Token);
-        if(cancellation.IsCancellationRequested)return;
-        if(loaded.PageCount==0||loaded.PageCount>20000)throw new IOException(UiText.Get(UiStrings.DocumentHasPageCount));
-        pdf=loaded;
-        // Page placeholders have only geometry. Raster images are loaded near the viewport.
-        for(uint i=0;i<pdf.PageCount;i++)
-        {
-            if(cancellation.IsCancellationRequested)return;
-            using var page=pdf.GetPage(i);pdfItems.Add(new(){Number=(int)i+1,Aspect=page.Size.Height/Math.Max(1,page.Size.Width)});
-            if(i%64==63)await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
-        }
-        }
+        // Never load Windows.Data.Pdf in the WPF UI process: use CPU-only PDFium,
+        // pure managed PdfPig, or the out-of-proc visual worker as last fallback.
+        List<double> geometry=await ReadPdfGeometryAsync(hit.Path,cancellation.Token);
+        foreach(double aspect in geometry)pdfItems.Add(new(){Number=pdfItems.Count+1,Aspect=aspect});
         PdfPages.ItemsSource=pdfItems;PdfThumbnails.ItemsSource=pdfItems;
         if(!pdfTimersReady)
         {
@@ -189,7 +147,7 @@ public partial class PreviewView
         double initialOffset=pdfViewer?.VerticalOffset??0;
         bool hasContent=!string.IsNullOrWhiteSpace(hit.Preview)&&!System.Text.RegularExpressions.Regex.IsMatch(query.Trim(),@"^\.[\p{L}\p{N}]{1,12}$");
         // Multimedia coverage labels identify the result, not a source passage.
-        string fragment=hit.Media?.Channel=="pdf_visual"||hit.Preview.StartsWith("Texto PDF · página ",StringComparison.Ordinal)||hit.Preview.StartsWith("Texto OCR de página · página ",StringComparison.Ordinal)?"":hit.Preview;
+        string fragment=MediaChannels.IsPdfCoveragePreview(hit.Preview,hit.Media?.Channel)?"":hit.Preview;
         if(hasContent&&evidence is null){try{evidence=await Task.Run(()=>PdfEvidence.Locate(hit.Path,fragment,query,cancellation.Token,hit.Media?.Page),cancellation.Token);}catch(OperationCanceledException){return;}catch{evidence=null;}}
         if(cancellation.IsCancellationRequested)return;
         IReadOnlyList<PdfBookmark> bookmarks;
@@ -204,6 +162,27 @@ public partial class PreviewView
         // that position only restored the top of the page, often far above the match.
         // A scroll the user made while the evidence was being located is kept.
         if(evidence?.Boxes.Count>0&&Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)<1)JumpToPdfEvidence();
+    }
+    static async Task<List<double>> ReadPdfGeometryAsync(string path,System.Threading.CancellationToken token)
+    {
+        List<double> parsed=await Task.Run(()=>
+        {
+            token.ThrowIfCancellationRequested();
+            if(PdfiumNative.TryGetPageAspects(path,out var pdfiumAspects))return pdfiumAspects;
+            try
+            {
+                using var source=UglyToad.PdfPig.PdfDocument.Open(path);
+                if(source.NumberOfPages is <1 or >20000)throw new IOException(UiText.Get(UiStrings.UnsupportedPDFPageCount));
+                var sizes=new List<double>(source.NumberOfPages);
+                for(int i=1;i<=source.NumberOfPages;i++){token.ThrowIfCancellationRequested();var page=source.GetPage(i);sizes.Add(page.Height/Math.Max(1,page.Width));}
+                return sizes;
+            }
+            catch(OperationCanceledException){throw;}
+            catch{return [];}
+        },token);
+        if(parsed.Count>0)return parsed;
+        var reader=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,new MediaArtifact(),new MediaArtifact());
+        return await reader.ReadWindowsPdfGeometryAsync(path,token);
     }
     void PresentPdfMatch(Hit hit,bool hasContent)
     {
@@ -471,7 +450,7 @@ public partial class PreviewView
             try{double fraction=PdfFraction(pageIndex);preferences.PdfPositions.Remove(pdfPath);preferences.PdfPositions[pdfPath]=new(pdfStamp,pageIndex,Math.Clamp(fraction,0,.99),zoom,sidebar);while(preferences.PdfPositions.Count>100)preferences.PdfPositions.Remove(preferences.PdfPositions.Keys.First());preferences.Save();}
             catch(Exception error){FailureLog.RecordTolerated(error,"pdf-position-save");}
         }
-        evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;pdf=null;nativePdfPreview=null;
+        evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;nativePdfPreview=null;
         pageBitmapCache?.Clear();thumbBitmapCache?.Clear();
         foreach(var page in pdfItems){page.Image=null;page.Thumbnail=null;}PdfPages.ItemsSource=null;PdfThumbnails.ItemsSource=null;PdfBookmarks.ItemsSource=null;pdfItems.Clear();pageOffsets=[];
     }

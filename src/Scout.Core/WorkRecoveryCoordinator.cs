@@ -24,20 +24,34 @@ public sealed class WorkRecoveryCoordinator(DurableWorkGraph graph)
     {
         ArgumentNullException.ThrowIfNull(store);
         var page=graph.RecoveryPage(selector,limit,token,family);
-        int repaired=0,reopened=0,deferred=0;
-        foreach(var binding in page)
+        int repaired=0,reopened=0,deferred=0,sinceCursorSave=0;
+        string? lastCompleted=null;
+        try
         {
-            token.ThrowIfCancellationRequested();
-            var evidence=store.Inspect(binding,token);
-            if(evidence.State is MaterializationState.Present or MaterializationState.Missing)
+            foreach(var binding in page)
             {
-                var result=graph.RecoverMaterialization(binding.Source,evidence.Stage,evidence.State==MaterializationState.Present,
-                    ()=>store.IsCurrent(binding),budget,token);
-                if(result==1)repaired++;else if(result==2)reopened++;else deferred++;
+                token.ThrowIfCancellationRequested();
+                var evidence=store.Inspect(binding,token);
+                if(evidence.State is MaterializationState.Present or MaterializationState.Missing)
+                {
+                    var result=graph.RecoverMaterialization(binding.Source,evidence.Stage,evidence.State==MaterializationState.Present,
+                        ()=>store.IsCurrent(binding),budget,token);
+                    if(result==1)repaired++;else if(result==2)reopened++;else deferred++;
+                }
+                // Batch durable cursor advancement (every 32 items or completion) because
+                // every graph recovery step is idempotent; crash replays at most 31 items.
+                lastCompleted=binding.Source;
+                if(++sinceCursorSave>=32)
+                {
+                    graph.SaveRecoveryCursor(selector,lastCompleted,family);
+                    lastCompleted=null;
+                    sinceCursorSave=0;
+                }
             }
-            // Advance only after inspection/recovery finishes. An exception or crash
-            // replays this binding; every graph operation is idempotent.
-            graph.SaveRecoveryCursor(selector,binding.Source,family);
+        }
+        finally
+        {
+            if(lastCompleted is not null)graph.SaveRecoveryCursor(selector,lastCompleted,family);
         }
         bool complete=page.Count<limit;
         if(complete)graph.SaveRecoveryCursor(selector,"",family);

@@ -27,6 +27,14 @@ internal static class Program
    if(thread.IsAlive||key.IsRunning)throw new Exception("Hook thread was not released.");
   }
   Console.WriteLine("PASS native hooks: 3 install/pump/dispose cycles on dedicated threads, without UI pumping or generated input.");
+  {
+   using var asyncKey=new Scout.WindowsKey(()=>{},_=>{});
+   var thread=(Thread)typeof(Scout.WindowsKey).GetField("thread",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(asyncKey)!;
+   var teardown=asyncKey.DisposeOffUiThreadAsync();
+   if(asyncKey.IsRunning)throw new Exception("Async teardown left hook reporting active.");
+   if(!teardown.Wait(2000)||thread.IsAlive)throw new Exception("Off-UI teardown did not release hook thread in background.");
+   Console.WriteLine("PASS non-blocking off-UI WindowsKey teardown releases hook thread without UI pumping.");
+  }
   int taps=0;var replayed=new List<Scout.WindowsReplay>();
   using(var key=new Scout.WindowsKey(()=>taps++,batch=>replayed.Add(batch)))
   {
@@ -56,8 +64,13 @@ internal static class Program
    Console.WriteLine("PASS activation request failure is isolated and reported without escaping into the hook.");
   }
   var router=new Scout.Core.WindowsModifierRouter();
-  router.Process(0x5B,true);var mouse=router.MouseUsed();
-  if(mouse.Disposition!=Scout.Core.WindowsKeyDisposition.Replay||!mouse.Prefix.SequenceEqual(new[]{0x5B})||router.Process(0x5B,false).Tap)throw new Exception("Mouse chord must replay its withheld prefix and never become a Scout tap.");
+  if(router.HasWithheldWinHold)throw new Exception("Mouse hook must stay inactive when idle.");
+  router.Process(0x5B,true);
+  if(!router.HasWithheldWinHold)throw new Exception("Withheld Win-down must arm on-demand mouse chord detection.");
+  var mouse=router.MouseUsed();
+  if(router.HasWithheldWinHold||mouse.Disposition!=Scout.Core.WindowsKeyDisposition.Replay||!mouse.Prefix.SequenceEqual(new[]{0x5B})||router.Process(0x5B,false).Tap)throw new Exception("Mouse chord must replay its withheld prefix, disarm mouse tracking, and never become a Scout tap.");
+  router.Reset();router.Process(0x5B,true);if(!router.HasWithheldWinHold)throw new Exception("Win hold did not arm tracking.");
+  router.Process(0x5B,false);if(router.HasWithheldWinHold)throw new Exception("Win tap release did not disarm mouse tracking.");
   router.Reset();router.Process(0x5B,true);var both=router.Process(0x5C,true);
   if(both.Disposition!=Scout.Core.WindowsKeyDisposition.Replay||!both.Prefix.SequenceEqual(new[]{0x5B,0x5C})||router.Process(0x5B,false).Tap||router.Process(0x5C,false).Tap)throw new Exception("Two Windows keys must not be mistaken for a tap.");
   router.Reset();router.Process(0x10,true);

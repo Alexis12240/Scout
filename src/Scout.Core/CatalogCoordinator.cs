@@ -503,7 +503,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
 
     sealed class StoreBackend(IndexStore store,PdfTextCoordinator? pdfText=null) : ICatalogBackend
     {
-        public DurableWorkGraph DispatchGraph {get;}=new(store.WorkGraphPath);
+        public DurableWorkGraph DispatchGraph {get;}=store.WorkGraph;
         public Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token,IReadOnlySet<string>? contentChanges=null)=>store.UpdateVerifiedPathsAsync(paths,roots,token,contentChanges);
         public Task<IReadOnlyList<CatalogScanEvidence>> EvidenceAsync(IReadOnlyList<string> roots,CancellationToken token)=>store.ReconciliationEvidenceAsync(roots,token);
         public Task<bool> ContinueExtractionAsync(CancellationToken token)=>store.ContinueExtractionAsync(token);

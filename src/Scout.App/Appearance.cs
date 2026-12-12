@@ -38,7 +38,7 @@ public partial class MainWindow
     async Task RefreshRunning()
     {
         ReleaseIdleModel();
-        if(refreshingRunning || exiting || !IsVisible)return;refreshingRunning=true;
+        if(refreshingRunning || exiting || !IsVisible || systemResume.IsSuspended)return;refreshingRunning=true;
         try
         {
             var snapshot=await Task.Run(RunningApps.Snapshot);if(exiting)return;runningApps=snapshot;

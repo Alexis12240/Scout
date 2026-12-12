@@ -339,7 +339,7 @@ internal sealed class NativeLlamaApi : IDisposable
     float[] Vector(int sequence = 0)
     {
         var pointer = llama_get_embeddings_seq(context, sequence); if (pointer == IntPtr.Zero) throw new InvalidDataException("Pooling sin vector.");
-        var vector = new float[256]; Marshal.Copy(pointer, vector, 0, vector.Length);
+        var vector = new float[Scout.Core.SemanticModelContract.Dimension]; Marshal.Copy(pointer, vector, 0, vector.Length);
         double norm = vector.Sum(v => (double)v * v); if (norm <= 0 || !double.IsFinite(norm) || vector.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Vector inválido.");
         double length = Math.Sqrt(norm); for (int i = 0; i < vector.Length; i++) vector[i] = (float)(vector[i] / length); return vector;
     }

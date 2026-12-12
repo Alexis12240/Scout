@@ -130,7 +130,7 @@ public partial class MainWindow
             Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=graphCheckpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await SemanticUiAsync(()=>ReadyWorker(ct)).ConfigureAwait(false);
+                var session=await ReadyWorker(ct).ConfigureAwait(false);
                 var batch=await session.EmbedMedia(piece.Bytes,piece.Kind==InferenceMediaKind.Audio?NativeMediaKind.Audio:NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores temporal incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);

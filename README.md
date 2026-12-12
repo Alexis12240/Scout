@@ -2,11 +2,10 @@
 
 Buscador y lanzador local para Windows x64: interfaz WPF, catálogo propio sobre NTFS (con fallback Win32), extracción multimodal, búsqueda híbrida léxica/semántica local y navegación a evidencias en documentos, audio y video.
 
-> **Estado vigente (corte 28 de noviembre de 2026):**
-> - **`origin/main` (y esta rama integrada):** `7f3438a` (USN sin elevación por defecto, Whisper Vulkan + Silero VAD, catálogo de modelos de voz descargables y fotos HEIC/HEIF/WebP).
-> - **Instalada actualmente en Windows:** `0.13.35-alpha.20261127+245ae7b` (previa a los últimos commits del 28-nov).
-> - **Canal público (`Alexis12240/Scout-releases`):** `v0.13.12-alpha.20261116` (Preview).
-> - `CORE01Accepted=false` — la aceptación completa en Windows real y el cumplimiento total de `Scout_plan.pdf` siguen en progreso.
+> **Estado vigente (corte 12 de diciembre de 2026):**
+> - **Línea principal (`main`):** `0.13.54-alpha.20261212` (repositorio abierto bajo licencia Apache 2.0: consolidación SQLite por dominio, núcleo NTFS/USN sin elevación por defecto, motor nativo `llama.cpp` + Whisper Vulkan + PDFium CPU-first, canal público multicanal estable/beta/alfa y resoluciones de las issues `#14–#28`).
+> - **Canal público (`Alexis12240/Scout-releases`):** metadatos firmados RSA-PSS (`channels/preview.json` y `channels/stable.json`).
+> - `CORE01Accepted=false` — la aceptación completa a largo plazo en Windows real frente a `Scout_plan.pdf` sigue en progreso.
 
 ---
 

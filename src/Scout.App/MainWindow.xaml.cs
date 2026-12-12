@@ -49,7 +49,7 @@ public partial class MainWindow : Window
     long searchRevision;
     bool exiting,indexingBusy,paused,webVisible;
     int dirty,indexCount;
-    DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow;
+    DateTime changedAt=DateTime.UtcNow,lastScan=DateTime.UtcNow,lastMaintenancePoll=DateTime.MinValue;
     HwndSource? source;
     WindowTarget previous;
     WebView2? browser;
@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     volatile bool windowVisible,statusDirtyWhileHidden;
     int backgroundStatusQueued;
     SmoothScroll? scroller;
+    ScrollViewer? resultsScrollViewer;
     internal bool ManualInitialization {get;set;}
     public MainWindow()
     {
@@ -86,22 +87,32 @@ public partial class MainWindow : Window
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
         updateTimer.Tick+=async(_,_)=>
         {
-            if(ForegroundRecentlyActive)return;
-            _ = RunNtfsRuntimeMaintenance();
-            if(!backgroundBootGrace.IsActive)
+            try
             {
-                _ = RunPdfTextMaintenance();
-                _ = RunMftContinuation();
-                _ = RunContentHashMaintenance();
-                _ = RunContentExtractionMaintenance();
-                _ = RunMediaRelocationMaintenance();
-                _ = RunStorageCompactionMaintenance();
-                _ = RunAutomaticSemantics();
+                if(ForegroundRecentlyActive||systemResume.ShouldDeferBackgroundWork)return;
+                var now=DateTime.UtcNow;
+                if(now-lastMaintenancePoll>=TimeSpan.FromSeconds(5))
+                {
+                    lastMaintenancePoll=now;
+                    _ = RunNtfsRuntimeMaintenance();
+                    if(!backgroundBootGrace.IsActive)
+                    {
+                        _ = RunPdfTextMaintenance();
+                        _ = RunMftContinuation();
+                        _ = RunContentHashMaintenance();
+                        _ = RunContentExtractionMaintenance();
+                        _ = RunMediaRelocationMaintenance();
+                        _ = RunStorageCompactionMaintenance();
+                        _ = RunAutomaticSemantics();
+                    }
+                }
+                if(!paused&&!indexingBusy&&now-changedAt>TimeSpan.FromSeconds(1)&&(changeJournal is null?(Volatile.Read(ref dirty)!=0||now-lastScan>TimeSpan.FromMinutes(5)):catalogRefreshRequested))await IndexNow();
             }
-            if(!paused&&!indexingBusy&&DateTime.UtcNow-changedAt>TimeSpan.FromSeconds(1)&&(changeJournal is null?(Volatile.Read(ref dirty)!=0||DateTime.UtcNow-lastScan>TimeSpan.FromMinutes(5)):catalogRefreshRequested))await IndexNow();
+            catch(Exception error){FailureLog.RecordTolerated(error,"update-timer");}
         };
         SourceInitialized+=(_,_)=>
         {
+            RegisterSystemPowerNotification();
             source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);hotkeys.Attach(new WindowHotkeyRegistrar(source.Handle));
             if(ManualInitialization){ApplyAppearance();ApplyBackdrop();return;}
             hotkeys.RegisterPrimary(settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();UpdateStatus();
@@ -109,7 +120,7 @@ public partial class MainWindow : Window
         };
         Loaded+=async(_,_)=>
         {
-            var viewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
+            var viewer=resultsScrollViewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null)scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};
             if(!startedHidden&&!initialLayoutPrepared)RestoreWindow();
             _ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);
             if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
@@ -148,6 +159,7 @@ public partial class MainWindow : Window
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
+        Closed+=(_,_)=>UnregisterSystemPowerNotification();
     }
     internal void ActivateExisting()=>ShowScout();
     void SelectQueryTextForActivation(long revision)
@@ -159,6 +171,7 @@ public partial class MainWindow : Window
     }
     void ShowScout()
     {
+        long showStarted=System.Diagnostics.Stopwatch.GetTimestamp();
         CancelBackgroundBootGrace();
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
@@ -176,19 +189,38 @@ public partial class MainWindow : Window
         // slow initial frame never flashes an opaque un-tinted surface, and keep
         // the root surface opaque rather than fading it from 0 over DWM glass.
         ApplyBackdrop();
-        Show();WindowState=WindowState.Normal;
-        // Use the foreground grant before monitor/backdrop/catalogue work can
-        // spend it. WPF IsActive may be true while another process is foreground.
-        bool foreground=TryActivateScout();
+        bool foreground;
+        suppressAutoBackdropQueue=true;
+        try
+        {
+            Show();WindowState=WindowState.Normal;
+            // Use the foreground grant before monitor/backdrop/catalogue work can
+            // spend it. WPF IsActive may be true while another process is foreground.
+            foreground=TryActivateScout();
+        }
+        finally{suppressAutoBackdropQueue=false;}
         RetryScoutActivation(activation);BrandMascot.Greet();_ = RefreshApps();
         if(statusDirtyWhileHidden)UpdateStatusNow();
-        if(internalPageOpen){pendingSelectAllRevision=0;InternalPageHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));return;}
-        pendingSelectAllRevision=activation;
-        SelectQueryTextForActivation(activation);
-        if(foreground)pendingSelectAllRevision=0;
+        if(resultRefresh.ConsumeIneligibleRefresh()&&!internalPageOpen&&!webVisible)_ = RefreshIndexedResults();
+        if(internalPageOpen){pendingSelectAllRevision=0;InternalPageHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}
+        else
+        {
+            pendingSelectAllRevision=activation;
+            SelectQueryTextForActivation(activation);
+            if(foreground)pendingSelectAllRevision=0;
+        }
+        double showSyncMs=System.Diagnostics.Stopwatch.GetElapsedTime(showStarted).TotalMilliseconds;
+        if(IsVisible&&!exiting)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(()=>
+            {
+                if(!exiting)searchTelemetry.RecordShowWindow(showSyncMs,System.Diagnostics.Stopwatch.GetElapsedTime(showStarted).TotalMilliseconds);
+            }));
+        }
+        else searchTelemetry.RecordShowWindow(showSyncMs);
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueBackdropRefresh(force:true);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -204,6 +236,7 @@ public partial class MainWindow : Window
         await StopReleaseUpdates();
         await SaveSearchTelemetryOnExitAsync();
         ntfsAccessLifetime.Cancel();
+        UnregisterSystemPowerNotification();StopWindowRefreshTimers();
         pdfTextLifetime.Cancel();StopAppDiscovery();StopKeyBridge();StopLocalWindowsKey();var closingPreview=preview;closingPreview?.Dispose();var previewDrained=closingPreview?.DrainPdfRendering()??Task.CompletedTask;preview=null;
         queryCancellation?.Cancel();semanticCancellation?.Cancel();indexing?.Cancel();searchCoordinator.Dispose();
         runningTimer.Stop();searchTimer.Stop();updateTimer.Stop();fileChangesTimer.Stop();toastTimer.Stop();webIdleTeardownTimer.Stop();
@@ -216,7 +249,8 @@ public partial class MainWindow : Window
         var pdfTextDrained=pdfTextCoordinator?.DisposeAsync().AsTask()??Task.CompletedTask;
         var drained=backendActivities.DrainAsync();ReleaseWorker();
         var modelsDrained=modelSessions?.CloseAsync()??Task.CompletedTask;
-        await catalogDrained;await pdfTextDrained;await maintenanceDrained;await backgroundDrained;await drained;await semanticRelease;await modelsDrained;await previewDrained;
+        var windowsKeyDrained=DrainWindowsKeyTeardownsAsync();
+        await catalogDrained;await pdfTextDrained;await maintenanceDrained;await backgroundDrained;await drained;await semanticRelease;await modelsDrained;await previewDrained;await windowsKeyDrained;
         if(changeJournal is not null)
         {
             try{await changeJournal.DisposeAsync();}
@@ -290,22 +324,26 @@ public partial class MainWindow : Window
     void Query_Changed(object sender,TextChangedEventArgs e)
     {if(Placeholder is null||internalPageOpen)return;pendingSelectAllRevision=0;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
     bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
-    void ScheduleSearch(){resultRefresh.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();searchTiming.NoteInput(System.Diagnostics.Stopwatch.GetTimestamp());InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
-    void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch();}
+    void ScheduleSearch(bool userTyped=true){long now=System.Diagnostics.Stopwatch.GetTimestamp();resultRefresh.NoteInput(now);ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();if(userTyped)searchTiming.NoteInput(now);InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
+    void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch(userTyped:false);}
     async void Mode_Changed(object sender,SelectionChangedEventArgs e)
     {
-        ResetResultPages();
-        if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
-        mode=item.Tag?.ToString()??SearchModes.All;if(previewOpen)ClosePreview();
-        FilterBar.Visibility=mode is SearchModes.Files or SearchModes.Semantic ? Visibility.Visible : Visibility.Collapsed;
-        if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
+        try
+        {
+            ResetResultPages();
+            if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
+            mode=item.Tag?.ToString()??SearchModes.All;if(previewOpen)ClosePreview();
+            FilterBar.Visibility=mode is SearchModes.Files or SearchModes.Semantic ? Visibility.Visible : Visibility.Collapsed;
+            if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
+        }
+        catch(Exception error){FailureLog.RecordTolerated(error,"mode-changed");Notify(error.Message);}
     }
     void InvalidateSearch(){semanticViewRefresh=null;searchRevision=searchCoordinator.Invalidate();}
     Task RefreshResults(bool background=false)=>backendActivities.RunAsync(()=>RefreshResultsCore(background));
     async Task RefreshResultsCore(bool background)
     {
         if(internalPageOpen||exiting)return;
-        if(!background)resultRefresh.BeginForeground();
+        bool foregroundEntered=false,initialDocumentsTracked=false;
         var observationWatch=System.Diagnostics.Stopwatch.StartNew();
         var observationOutcome=SearchOutcome.Cancelled;
         int? observationCandidates=null;bool observe=false,documentFailure=false;
@@ -313,6 +351,7 @@ public partial class MainWindow : Window
         SearchTiming.Run? timingRun=null;
         try
         {
+        if(!background){resultRefresh.BeginForeground();foregroundEntered=true;}
         semanticResultsVisible=false;semanticViewRefresh=null;refreshCurrentDocuments=null;
         searchSession=searchCoordinator.Begin();searchRevision=searchSession.Revision;var token=searchSession.Token;
         static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
@@ -322,6 +361,11 @@ public partial class MainWindow : Window
         var plan=LauncherQueryPlan.Resolve(QueryBox.Text,mode);
         var query=plan.Query;var selectedMode=plan.Mode;var queryPlan=plan.Filter;
         observe=plan.Observed;
+        if(!background)
+        {
+            if(plan.Documents&&!ExpandingCurrentResults){resultRefresh.BeginInitialDocuments(searchSession.Revision);initialDocumentsTracked=true;}
+            else resultRefresh.ClearInitialDocuments();
+        }
         var hits=new List<ResultItem>();
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
         if(plan.Favorites)
@@ -365,7 +409,16 @@ public partial class MainWindow : Window
                     // Apps and commands are usable before a disk/content query completes.
                     if(!background&&!ExpandingCurrentResults&&searchSession.TryPublish(SearchPublicationStage.Launcher,()=>PublishResults(hits,selectedMode,query)))timingRun.LauncherPublished(Now());
                     if(!await EnsureIndexReady())
-                    {searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true));return;}
+                    {
+                        if(initialDocumentsTracked)resultRefresh.CompleteInitialDocuments(searchSession.Revision);
+                        if(searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))
+                        {
+                            timingRun.Completed(Now());
+                            observationCandidates=hits.Count(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);
+                            observationOutcome=startupError.Length>0?SearchOutcome.Failed:SearchOutcome.Completed;
+                        }
+                        return;
+                    }
                     if(!searchSession.IsCurrent)return;
                     void Documents(IEnumerable<Hit> documents)
                     {
@@ -378,6 +431,7 @@ public partial class MainWindow : Window
                         void Apply()=>searchSession.TryPublish(snapshot.Stage,()=>
                         {
                             if(exiting)return;
+                            if(initialDocumentsTracked&&snapshot.Stage>=SearchPublicationStage.Lexical)resultRefresh.CompleteInitialDocuments(searchSession.Revision);
                             Documents(snapshot.Documents);PublishResults(hits,selectedMode,query);
                             timingRun.FirstPublished(Now());
                             if(snapshot.Semantic)semanticResultsVisible=true;
@@ -388,7 +442,8 @@ public partial class MainWindow : Window
                     var documentSources=new WindowSearchSources(this,searchSession);
                     var documents=await searchCoordinator.SearchDocumentsAsync(searchSession,
                         documentRequest,documentSources,
-                        new SearchDocumentOptions(settings.SemanticEnabled&&!plan.LocalUtility,hits.Any(h=>h.Hit.Kind==HitKinds.App||h.Command is not null),TimeSpan.FromMilliseconds(300)),Progress);
+                        new SearchDocumentOptions(settings.SemanticEnabled&&!plan.LocalUtility,hits.Any(h=>h.Hit.Kind==HitKinds.App||h.Command is not null),TimeSpan.FromMilliseconds(450)){DocumentDelay=(!background&&!ExpandingCurrentResults&&hits.Count>0)?TimeSpan.FromMilliseconds(55):TimeSpan.Zero},Progress);
+                    if(initialDocumentsTracked)resultRefresh.CompleteInitialDocuments(searchSession.Revision);
                     if(!searchSession.IsCurrent)return;
                     var personalized=await ApplyQueryAffinityAsync(query,documents.Documents,token);
                     if(!searchSession.IsCurrent)return;
@@ -431,7 +486,8 @@ public partial class MainWindow : Window
                 }
                 SaveSearchTelemetry();
             }
-            if(!background&&resultRefresh.EndForeground())_ = RefreshIndexedResults();
+            if(initialDocumentsTracked&&searchSession is not null)resultRefresh.CompleteInitialDocuments(searchSession.Revision);
+            if(foregroundEntered&&resultRefresh.EndForeground())_ = RefreshIndexedResults();
         }
     }
     // Ordering, de-duplication, the trailing web row and selection retention live in
@@ -442,9 +498,10 @@ public partial class MainWindow : Window
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
         var plan=results.Plan(bestMatch.Apply(hits,selectedMode,query),new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
         var queryKey=plan.Query.Key;bool queryChanged=plan.QueryChanged;
-        if(queryChanged){scroller?.Stop();SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}
+        var viewer=resultsScrollViewer??=SmoothScroll.Find<ScrollViewer>(Results);
+        if(queryChanged){scroller?.Stop();viewer?.ScrollToTop();}
 
-        var viewer=SmoothScroll.Find<ScrollViewer>(Results);var offset=viewer?.VerticalOffset??0;
+        var offset=viewer?.VerticalOffset??0;
         bool changed;
         using(results.BeginReconcile())
         {
@@ -459,7 +516,7 @@ public partial class MainWindow : Window
         if(queryChanged)
         {
             var publishedRevision=searchRevision;
-            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&results.QueryKey==queryKey)SmoothScroll.Find<ScrollViewer>(Results)?.ScrollToTop();}),DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&results.QueryKey==queryKey)(resultsScrollViewer??=SmoothScroll.Find<ScrollViewer>(Results))?.ScrollToTop();}),DispatcherPriority.Loaded);
         }
         if(!ReferenceEquals(previousSelection,Results.SelectedItem)||queryChanged)UpdateResultSelection();
         else RefreshSelectionPreview();
@@ -663,7 +720,10 @@ public partial class MainWindow : Window
             }
             if(OpensInPreview(item.Hit)){await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
             BrandMascot.Launch();
-            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,ShortcutMetadata.Read(item.Hit.Path).Target,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
+            string? appTarget=item.Hit.Kind==HitKinds.App
+                ? (ShortcutMetadata.CachedTarget(item.Hit.Path) is {Length:>0} cachedTarget ? cachedTarget : await Task.Run(()=>ShortcutMetadata.Read(item.Hit.Path).Target))
+                : null;
+            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
         }
         catch(Exception ex){Notify(ex.Message);}
     }
@@ -779,22 +839,26 @@ public partial class MainWindow : Window
     }
     async void Window_KeyDown(object sender,KeyEventArgs e)
     {
-        if(actionPanel?.IsOpen==true)return;
-        if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
-        if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
-        if(previewOpen)return;
-        if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;await ShowPreview();return;}
-        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions(false);return;}
-        if(webVisible)
+        try
         {
-            if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin){e.Handled=true;var text=QueryBox.Text.Trim();if(text.StartsWith("web:",StringComparison.OrdinalIgnoreCase))text=text[4..].Trim();await Navigate(text.Length==0 ? "https://www.google.com/" : Queries.Google(text));}
-            else if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.L){e.Handled=true;Address.Focus();Address.SelectAll();}
-            return;
+            if(actionPanel?.IsOpen==true)return;
+            if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
+            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
+            if(previewOpen)return;
+            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;await ShowPreview();return;}
+            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions(false);return;}
+            if(webVisible)
+            {
+                if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin){e.Handled=true;var text=QueryBox.Text.Trim();if(text.StartsWith("web:",StringComparison.OrdinalIgnoreCase))text=text[4..].Trim();await Navigate(text.Length==0 ? "https://www.google.com/" : Queries.Google(text));}
+                else if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.L){e.Handled=true;Address.Focus();Address.SelectAll();}
+                return;
+            }
+            if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&TryRunResultShortcut(e))return;
+            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}await ExecuteSelected();}
+            else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
+            {if(compact){showSuggestions=true;UpdateLauncherLayout();Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
         }
-        if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&TryRunResultShortcut(e))return;
-        if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}await ExecuteSelected();}
-        else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
-        {if(compact){showSuggestions=true;UpdateLauncherLayout();Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
+        catch(Exception error){FailureLog.RecordTolerated(error,"window-keydown");}
     }
     void ReturnToLauncher()
     {
@@ -902,5 +966,5 @@ public partial class MainWindow : Window
     void Browser_External(object sender,RoutedEventArgs e)
     {try{if(Queries.IsWeb(Address.Text))Launcher.Open(Address.Text);}catch(Exception ex){WebStatus.Text=ex.Message;}}
     async void Address_KeyDown(object sender,KeyEventArgs e)
-    {if(e.Key==Key.Enter){e.Handled=true;var text=Address.Text.Trim();await Navigate(Queries.IsWeb(text) ? text : Queries.Google(text));}}
+    {if(e.Key==Key.Enter){e.Handled=true;try{var text=Address.Text.Trim();await Navigate(Queries.IsWeb(text) ? text : Queries.Google(text));}catch(Exception error){FailureLog.RecordTolerated(error,"address-navigate");}}}
 }

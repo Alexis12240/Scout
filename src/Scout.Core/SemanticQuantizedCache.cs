@@ -297,7 +297,7 @@ internal sealed class SemanticQuantizedCache
                 long vectorsOffset = Align16(fs.Position);
                 WritePadding(fs, vectorsOffset - fs.Position);
 
-                command.CommandText = "SELECT path, ordinal, vector FROM semantic_chunks WHERE length(vector)=$bytes";
+                command.CommandText = "SELECT c.path, c.ordinal, c.vector FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE = d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
                 command.Parameters.AddWithValue("$bytes", checked(dimension * sizeof(float)));
 
                 int expectedBytes = checked(dimension * sizeof(float));

@@ -173,6 +173,14 @@ public static class UpdateModes
     public static UiString? Label(string mode)=>mode==Notify?UiStrings.UpdatesNotify:null;
 }
 
+/// <summary><see cref="ScoutSettings.UpdateChannel"/> values.</summary>
+public static class UpdateChannels
+{
+    public const string All="All",Stable="Stable";
+    public static string Normalize(string? value)=>string.Equals(value,Stable,StringComparison.OrdinalIgnoreCase)?Stable:All;
+    public static UiString? Label(string channel)=>channel==Stable?UiStrings.UpdatesChannelStable:UiStrings.UpdatesChannelAll;
+}
+
 /// <summary>Phases reported in <see cref="IndexProgress.Current"/>. Content extraction reports
 /// <see cref="UpdatingContent"/> or <see cref="UpdatingBatchContent"/> followed by its counters.</summary>
 public static class IndexPhases
@@ -209,5 +217,24 @@ public static class MediaChannels
         string position=page is int number?ScoutLocalization.Get(UiStrings.MediaAtPage,language,number.ToString()):
             start is double from?channel=="video_frame"?ScoutLocalization.Get(UiStrings.MediaAtInstant,language,from.ToString("F1")):ScoutLocalization.Get(UiStrings.MediaSpan,language,from.ToString("F1"),end?.ToString("F1")):"";
         return ScoutLocalization.Text(name,language)+position;
+    }
+
+    public static bool IsPdfCoveragePreview(string? preview,string? channel=null)
+    {
+        if(string.Equals(channel,"pdf_visual",StringComparison.Ordinal))return true;
+        if(string.IsNullOrWhiteSpace(preview))return false;
+        return StartsWithPageLabel(preview,UiStrings.MediaPdfText)
+            ||StartsWithPageLabel(preview,UiStrings.MediaPageOcrText)
+            ||StartsWithPageLabel(preview,UiStrings.MediaVisualPage);
+    }
+
+    static bool StartsWithPageLabel(string preview,UiString label)
+    {
+        foreach(string lang in new[]{"es-MX","en-US"})
+        {
+            string prefix=ScoutLocalization.Text(label,lang)+ScoutLocalization.Get(UiStrings.MediaAtPage,lang,"");
+            if(preview.StartsWith(prefix,StringComparison.Ordinal))return true;
+        }
+        return false;
     }
 }

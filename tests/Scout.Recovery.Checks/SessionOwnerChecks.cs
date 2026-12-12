@@ -40,6 +40,19 @@ static class SessionOwnerChecks
             idleClock.Advance(11);
             check(await idleOwner.RetireIfIdleAsync(new(TimeSpan.FromSeconds(31),true,true,false),_=>false)&&idleSession.Disposed,"paused idle model retires under domain policy after its grace period");
         }
+        check(WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:false,highMemoryPressure:false)==WorkerIdlePolicy.InteractiveGrace
+            &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:false,onBattery:false,highMemoryPressure:false)==WorkerIdlePolicy.BackgroundOrConstrainedGrace
+            &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:true,highMemoryPressure:false)==WorkerIdlePolicy.BackgroundOrConstrainedGrace
+            &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:false,highMemoryPressure:true)==WorkerIdlePolicy.BackgroundOrConstrainedGrace,
+            "smart worker idle policy keeps warm interactive grace on AC/healthy RAM and tightens grace for background, battery or memory pressure");
+        var adaptiveClock=new Clock();var adaptiveSession=new Session("adaptive");adaptiveSession.Finish.TrySetResult();
+        await using(var adaptiveOwner=new InferenceSessionOwner<string,Session>(_=>adaptiveSession,key=>key,clock:adaptiveClock))
+        {
+            await adaptiveOwner.GetAsync("adaptive");
+            adaptiveClock.Advance(16);
+            check(await adaptiveOwner.RetireIfIdleAsync(new(TimeSpan.FromSeconds(16),false,false,false){IdleTimeoutOverride=WorkerIdlePolicy.BackgroundOrConstrainedGrace},_=>false)&&adaptiveSession.Disposed,
+                "adaptive idle override retires constrained/background worker after 15 s");
+        }
         var choices=new Dictionary<string,Session>();
         await using(var configured=new InferenceSessionOwner<string,Session>(key=>{var s=new Session(key);s.Finish.TrySetResult();choices[key]=s;return s;},key=>key))
         {

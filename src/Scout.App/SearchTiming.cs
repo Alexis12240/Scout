@@ -112,7 +112,7 @@ internal sealed class SearchTiming
             double total = DebounceMs + work;
             LauncherMs ??= total;
             WorkLauncherMs ??= work;
-            FirstMs = total;
+            FirstMs ??= total;
             WorkFirstMs ??= work;
             owner.SyncFrom(this);
         }

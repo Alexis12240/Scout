@@ -70,8 +70,8 @@ public sealed partial class MultimodalStore
         var cached=Cached(key,profile);if(cached is not null)return cached;
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT u.vector FROM media_units u JOIN media_documents d ON u.path=d.path WHERE d.path=$p AND d.stamp=$s AND d.bytes=$b AND d.profile=$f AND json_extract(u.payload,'$.Key')=$k LIMIT 1";
         c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$s",doc.Stamp);c.Parameters.AddWithValue("$b",doc.Bytes);c.Parameters.AddWithValue("$f",profile);c.Parameters.AddWithValue("$k",key);
-        if(c.ExecuteScalar() is not byte[] bytes||bytes.Length!=256*sizeof(float))return null;
-        var vector=new float[256];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);return SemanticMath.Normalize(vector,256);
+        if(c.ExecuteScalar() is not byte[] bytes||bytes.Length!=SemanticModelContract.Dimension*sizeof(float))return null;
+        var vector=new float[SemanticModelContract.Dimension];Buffer.BlockCopy(bytes,0,vector,0,bytes.Length);return SemanticMath.Normalize(vector,SemanticModelContract.Dimension);
     }
     /// <summary>Call outside job/checkpoint locks; a full read is cancellable.
     /// The returned proof is persisted atomically with a successful publication.</summary>
@@ -112,7 +112,7 @@ public sealed partial class MultimodalStore
         foreach(int id in old){c.CommandText="DELETE FROM media_units WHERE path=$p AND ordinal=$n";c.Parameters.AddWithValue("$n",id);c.ExecuteNonQuery();c.Parameters.RemoveAt("$n");}
         foreach(var unit in units)
         {
-            var vector=SemanticMath.Normalize(unit.Vector,256);byte[] bytes=new byte[256*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
+            var vector=SemanticMath.Normalize(unit.Vector,SemanticModelContract.Dimension);byte[] bytes=new byte[SemanticModelContract.Dimension*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
             c.CommandText="INSERT INTO media_units VALUES($p,$n,$v,$b)";c.Parameters.AddWithValue("$n",ordinal++);c.Parameters.AddWithValue("$v",JsonSerializer.Serialize(unit with{Vector=Array.Empty<float>()}));c.Parameters.AddWithValue("$b",bytes);c.ExecuteNonQuery();c.Parameters.RemoveAt("$n");c.Parameters.RemoveAt("$v");c.Parameters.RemoveAt("$b");
         }
         c.CommandText="INSERT INTO media_documents VALUES($p,$t,$r,$s,$b,$f,$c,$d) ON CONFLICT(path) DO UPDATE SET title=excluded.title,root=excluded.root,stamp=excluded.stamp,bytes=excluded.bytes,profile=excluded.profile,coverage=excluded.coverage,detail=excluded.detail";
@@ -124,14 +124,14 @@ public sealed partial class MultimodalStore
     public float[]? Cached(string key,string profile)
     {
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT vector FROM media_cache WHERE key=$k AND profile=$p";c.Parameters.AddWithValue("$k",key);c.Parameters.AddWithValue("$p",profile);
-        if(c.ExecuteScalar() is not byte[] bytes||bytes.Length!=256*sizeof(float))return null;
-        float[] v=new float[256];Buffer.BlockCopy(bytes,0,v,0,bytes.Length);return SemanticMath.Normalize(v,256);
+        if(c.ExecuteScalar() is not byte[] bytes||bytes.Length!=SemanticModelContract.Dimension*sizeof(float))return null;
+        float[] v=new float[SemanticModelContract.Dimension];Buffer.BlockCopy(bytes,0,v,0,bytes.Length);return SemanticMath.Normalize(v,SemanticModelContract.Dimension);
     }
     public void Cache(string key,string profile,float[] vector)
         =>DerivedPersistenceHealth.Run(Health,ScoutComponent.PersistenceMediaCache,()=>CacheCore(key,profile,vector));
     void CacheCore(string key,string profile,float[] vector)
     {
-        var v=SemanticMath.Normalize(vector,256);byte[] bytes=new byte[v.Length*sizeof(float)];Buffer.BlockCopy(v,0,bytes,0,bytes.Length);
+        var v=SemanticMath.Normalize(vector,SemanticModelContract.Dimension);byte[] bytes=new byte[v.Length*sizeof(float)];Buffer.BlockCopy(v,0,bytes,0,bytes.Length);
         using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="INSERT OR REPLACE INTO media_cache VALUES($k,$p,$v)";
         c.Parameters.AddWithValue("$k",key);c.Parameters.AddWithValue("$p",profile);c.Parameters.AddWithValue("$v",bytes);c.ExecuteNonQuery();
         // Keep at most 64 MiB of vector payloads in the reusable cache. Published
@@ -150,7 +150,7 @@ public sealed partial class MultimodalStore
         c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$t",d.Title);c.Parameters.AddWithValue("$r",d.Root);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$f",d.Profile);c.Parameters.AddWithValue("$c",d.Coverage);c.Parameters.AddWithValue("$d",d.Detail);c.ExecuteNonQuery();
         for(int n=0;n<units.Count;n++)
         {
-            var vector=SemanticMath.Normalize(units[n].Vector,256);byte[] bytes=new byte[256*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
+            var vector=SemanticMath.Normalize(units[n].Vector,SemanticModelContract.Dimension);byte[] bytes=new byte[SemanticModelContract.Dimension*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
             using var put=db.CreateCommand();put.Transaction=tx;put.CommandText="INSERT INTO media_units VALUES($p,$n,$v,$b)";put.Parameters.AddWithValue("$p",d.Path);put.Parameters.AddWithValue("$n",n);put.Parameters.AddWithValue("$v",JsonSerializer.Serialize(units[n] with{Vector=Array.Empty<float>()}));put.Parameters.AddWithValue("$b",bytes);put.ExecuteNonQuery();
         }
         if(!current())throw new DerivedPublicationChangedException("El archivo cambió durante publicación multimedia.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();
@@ -167,7 +167,7 @@ public sealed partial class MultimodalStore
             return [];
         }
 
-        query = SemanticMath.Normalize(query, 256);
+        query = SemanticMath.Normalize(query, SemanticModelContract.Dimension);
         using var db = Open();
         using var transaction = db.BeginTransaction(deferred: true);
         using var command = db.CreateCommand();
@@ -194,7 +194,7 @@ public sealed partial class MultimodalStore
             {
                 token.ThrowIfCancellationRequested();
                 var bytes = (byte[])reader.GetValue(2);
-                if (bytes.Length != 256 * sizeof(float))
+                if (bytes.Length != SemanticModelContract.Dimension * sizeof(float))
                 {
                     throw new InvalidDataException("Dimensión multimedia inválida.");
                 }

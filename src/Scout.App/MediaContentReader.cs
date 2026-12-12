@@ -110,7 +110,6 @@ public sealed class MediaContentReader
             var engines = Candidates();
             if (engines.Count == 0) return Empty(path, "ocr_language_not_installed");
             var languages = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            var file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask(ct);
             var output = new StringBuilder(); var units = new List<ExtractionUnit>(); var evidence = new List<MediaEvidence>();
             int total = 1, processed = 0; bool truncated = false;
             if (pdf)
@@ -140,6 +139,7 @@ public sealed class MediaContentReader
                 }
                 else
                 {
+                    var file = await StorageFile.GetFileFromPathAsync(fullPath).AsTask(ct);
                     using var stream = await file.OpenAsync(FileAccessMode.Read).AsTask(ct);
                     var document = await PdfDocument.LoadFromStreamAsync(stream).AsTask(ct);
                     total = checked((int)document.PageCount);
@@ -169,11 +169,16 @@ public sealed class MediaContentReader
                 // HEIC/HEIF: FFmpeg in software, not the Windows HEVC hardware path that
                 // crashed the image worker in the AMD driver (OCR reads the same photos).
                 string? heifPng = null;
+                StorageFile file;
                 if (HeifImage.IsHeif(path) && options.Ffmpeg.IsConfigured)
                 {
                     heifPng = Path.Combine(Path.GetTempPath(), "Scout-ocr-heif-" + Guid.NewGuid().ToString("N") + ".png");
                     await HeifImage.ToPngAsync(options.Ffmpeg, path, heifPng, (int)Math.Min(OcrEngine.MaxImageDimension, 4096), ct);
                     file = await StorageFile.GetFileFromPathAsync(heifPng).AsTask(ct);
+                }
+                else
+                {
+                    file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask(ct);
                 }
                 try
                 {

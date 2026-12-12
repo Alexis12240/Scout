@@ -132,7 +132,7 @@ internal static class WindowsIntegration
                 {
                 temporary=Path.Combine(desktop,".scout-shortcut-"+Guid.NewGuid().ToString("N")+".lnk");NoLinks(temporary);
                 link=writer.CreateShortcut(temporary);dynamic shortcut=link;
-                shortcut.TargetPath=Path.Combine(destination,"Scout.exe");shortcut.Arguments=ntfsAttempted?"--ntfs-preparation-attempted":"";shortcut.WorkingDirectory=destination;shortcut.Description="Scout — búsqueda local";shortcut.IconLocation=Path.Combine(destination,"Scout.exe")+",0";shortcut.Save();File.Move(temporary,path,false);
+                shortcut.TargetPath=Path.Combine(destination,"Scout.exe");shortcut.Arguments=ntfsAttempted?"--ntfs-preparation-attempted":"";shortcut.WorkingDirectory=destination;shortcut.Description=ScoutLocalization.Text(UiStrings.SetupShortcutDescription,ExistingLanguage()??ScoutLocalization.SystemLanguage());shortcut.IconLocation=Path.Combine(destination,"Scout.exe")+",0";shortcut.Save();File.Move(temporary,path,false);
                 }
             }
             catch(Exception error){failure=error;}

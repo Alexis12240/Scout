@@ -71,14 +71,14 @@ public partial class MainWindow
             Ocr=(page,image,captured,ct)=>RunPdfPageOcr(doc,page,image,captured,ct,ocrWorker),
             EncodeVisual=async(page,ct)=>
             {
-                var session=await SemanticUiAsync(()=>ReadyWorker(ct));var batch=await session.EmbedMedia(page.Bytes,NativeMediaKind.Image,ct);
+                var session=await ReadyWorker(ct).ConfigureAwait(false);var batch=await session.EmbedMedia(page.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores visual PDF incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
             EncodeText=async(input,ct)=>
             {
-                var session=await SemanticUiAsync(()=>ReadyWorker(ct));long started=System.Diagnostics.Stopwatch.GetTimestamp();
-                var vectors=await session.Embed(new[]{input},"document",ct);
+                var session=await ReadyWorker(ct).ConfigureAwait(false);long started=System.Diagnostics.Stopwatch.GetTimestamp();
+                var vectors=await session.Embed(new[]{input},"document",ct).ConfigureAwait(false);
                 if(vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de texto PDF incompatible.");
                 return new(session.ActiveProfile??"",vectors[0],System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             },
@@ -86,7 +86,7 @@ public partial class MainWindow
             EncodeTextBatch=async(inputs,ct)=>
             {
                 int coordinatorBatchLimit=InferenceCoordinator.MaximumTextBatchSize;
-                var session=await SemanticUiAsync(()=>ReadyWorker(ct));long started=System.Diagnostics.Stopwatch.GetTimestamp();
+                var session=await ReadyWorker(ct).ConfigureAwait(false);long started=System.Diagnostics.Stopwatch.GetTimestamp();
                 var all=new List<float[]>(inputs.Count);
                 for(int offset=0;offset<inputs.Count;offset+=coordinatorBatchLimit)
                 {

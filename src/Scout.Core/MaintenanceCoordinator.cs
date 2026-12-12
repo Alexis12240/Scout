@@ -168,7 +168,7 @@ public sealed class MaintenanceCoordinator : IAsyncDisposable
 
     sealed class StorePersistence(IndexStore catalog, ChangeJournal journal) : IReconciliationPersistence
     {
-        public DurableWorkGraph DispatchGraph {get;}=new(catalog.WorkGraphPath);
+        public DurableWorkGraph DispatchGraph {get;}=catalog.WorkGraph;
         public Task PrepareIntegrityAsync(ChangeSnapshot snapshot,IReadOnlyList<string> roots,CancellationToken token)=>catalog.PrepareGapRecoveryAsync(snapshot,roots,token);
         public Task<ChangeSnapshot> CaptureChangesAsync(CancellationToken token)=>CaptureAsync(null,token);
         public Task<ChangeSnapshot> CaptureChangesAsync(IReadOnlyList<string> roots,CancellationToken token)=>CaptureAsync(roots,token);

@@ -186,9 +186,14 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     result = new(ExtractionCommitState.RevisionChanged);
                     continue;
                 }
+                bool skipSourceOpen = reader.IsCapturedDefault && !reader.ShouldOpenSourceStream(doc);
                 var plan = new ExtractionWorkPlan(graph, store, request.Revision);
                 plan.RefreshMaterialization();
                 var candidate = graph.SourceCandidates(governor.WorkBudget, plan.Source, 1, linked.Token).FirstOrDefault();
+                if (candidate is null && !plan.Materialized && skipSourceOpen && graph.RearmUnsupportedDeadLetter(plan.Source))
+                {
+                    candidate = graph.SourceCandidates(governor.WorkBudget, plan.Source, 1, linked.Token).FirstOrDefault();
+                }
                 if (candidate is null)
                 {
                     result = new(plan.Materialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
@@ -219,7 +224,6 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                         admitted = true;
                         try
                         {
-                            bool skipSourceOpen = reader.IsCapturedDefault && !reader.ShouldOpenSourceStream(doc);
                             bool denied = false;
                             using var source = skipSourceOpen ? null : store.OpenExtractionSource(request.Revision, out denied);
                             bool deniedOrMissing = skipSourceOpen

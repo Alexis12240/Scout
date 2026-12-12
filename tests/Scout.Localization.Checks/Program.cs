@@ -109,13 +109,13 @@ using(var catalogDoc=System.Text.Json.JsonDocument.Parse(File.ReadAllText(catalo
 // 8. Identifiers that travel as text keep their historical (Spanish) values, so stored data keeps its meaning.
 Check(HitKinds.File=="Archivo"&&HitKinds.Folder=="Carpeta"&&HitKinds.App=="App"&&HitKinds.Command=="Sistema"&&HitKinds.Web=="Web"&&HitKinds.Semantic=="Semántica"&&HitKinds.Calculator=="Calculadora","hit kinds keep the values stored in favorites and usage history");
 Check(SemanticModes.Economy=="Economico"&&SemanticModes.Balanced=="Equilibrado"&&SemanticModes.Maximum=="Máximo rendimiento"&&SemanticScopes.All=="Todo"&&SemanticScopes.Documents=="Documentos","semantic mode and scope keep their settings.json values");
-Check(NativeDevices.AutoIntegrated=="Auto con integrada"&&NativeDevices.Integrated=="Integrada"&&ThemeModes.System=="Sistema"&&ThemeModes.Light=="Claro"&&ThemeModes.Dark=="Oscuro"&&MonitorModes.Primary=="Principal"&&MonitorModes.Previous=="Anterior"&&MonitorModes.Cursor=="Cursor"&&UpdateModes.Notify=="Notify"&&UpdateModes.Manual=="Manual","device, theme, monitor and update preferences keep their settings.json values");
+Check(NativeDevices.AutoIntegrated=="Auto con integrada"&&NativeDevices.Integrated=="Integrada"&&ThemeModes.System=="Sistema"&&ThemeModes.Light=="Claro"&&ThemeModes.Dark=="Oscuro"&&MonitorModes.Primary=="Principal"&&MonitorModes.Previous=="Anterior"&&MonitorModes.Cursor=="Cursor"&&UpdateModes.Notify=="Notify"&&UpdateModes.Manual=="Manual"&&UpdateChannels.All=="All"&&UpdateChannels.Stable=="Stable","device, theme, monitor and update preferences keep their settings.json values");
 Check(CommandCategories.Power=="Energía"&&CommandCategories.Scout=="Scout"&&CommandCategories.WindowsSettingsPrefix=="Windows · "&&CommandCategories.System=="Sistema","command categories keep the values stored as favorite projects");
 Check(SearchModes.All=="Todo"&&SearchModes.Files=="Archivos"&&SearchModes.Semantic=="Semántica"&&ResultGroups.Frequent=="Frecuentes"&&ResultGroups.Commands=="Comandos"&&IndexPhases.UpdatingContent=="Actualizando contenido","search modes (XAML tags), result groups (group order) and index phases keep their values");
 var modeTags=Regex.Matches(File.ReadAllText(Path.Combine(root,"src","Scout.App","MainWindow.xaml")),@"<ComboBoxItem Tag=""([^""]+)""").Select(m=>m.Groups[1].Value).ToArray();
 Check(modeTags.SequenceEqual([SearchModes.All,SearchModes.Favorites,SearchModes.Apps,SearchModes.Files,SearchModes.System,SearchModes.Web,SearchModes.Semantic]),"the launcher's mode tags in MainWindow.xaml are exactly the SearchModes values");
 var defaults=new ScoutSettings();
-Check(defaults.SemanticMode=="Economico"&&defaults.SemanticScope=="Todo"&&defaults.SemanticNativeDevice=="Auto"&&defaults.MonitorMode=="Cursor"&&defaults.ThemeMode=="Sistema"&&defaults.UpdateCheckMode=="Notify","new settings keep the historical default values");
+Check(defaults.SemanticMode=="Economico"&&defaults.SemanticScope=="Todo"&&defaults.SemanticNativeDevice=="Auto"&&defaults.MonitorMode=="Cursor"&&defaults.ThemeMode=="Sistema"&&defaults.UpdateCheckMode=="Notify"&&defaults.UpdateChannel==UpdateChannels.All,"new settings keep the historical default values");
 string legacyDirectory=Path.Combine(Path.GetTempPath(),"scout-localization-checks-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(legacyDirectory);
 try
@@ -167,6 +167,12 @@ string OldMediaLabel(string channel,int? page,double? start,double? end)=>(chann
 foreach(var (channel,page,start,end) in new (string,int?,double?,double?)[]{("pdf_visual",12,null,null),("video_frame",null,65.25,null),("audio_native",null,3.5,9.75),("image_visual",null,null,null),("other",null,1.0,null)})
     Check(MediaChannels.Label(channel,page,start,end,"es-MX")==OldMediaLabel(channel,page,start,end),"Spanish media label keeps the stored preview form: "+channel);
 Check(MediaChannels.Label("pdf_visual",3,null,null,"en-US")=="Visual page · page 3","English media label is translated");
+Check(MediaChannels.IsPdfCoveragePreview(MediaChannels.Label("pdf_text",2,null,null,"es-MX"))
+    &&MediaChannels.IsPdfCoveragePreview(MediaChannels.Label("pdf_text",2,null,null,"en-US"))
+    &&MediaChannels.IsPdfCoveragePreview(MediaChannels.Label("pdf_ocr",4,null,null,"en-US"))
+    &&MediaChannels.IsPdfCoveragePreview(MediaChannels.Label("pdf_visual",1,null,null,"en-US"))
+    &&!MediaChannels.IsPdfCoveragePreview(MediaChannels.Label("image_visual",null,null,null,"en-US")),
+    "MediaChannels.IsPdfCoveragePreview accepts both es-MX and en-US PDF preview labels");
 
 // 11. Commands and hotkeys use the same tables; ids, search titles and stored hotkeys are unchanged.
 var untexted=CommandCatalog.All.Where(command=>command.TitleText is null&&!command.Id.StartsWith("volume-",StringComparison.Ordinal)&&!command.Id.StartsWith("brightness-",StringComparison.Ordinal)&&!command.Id.StartsWith("scout-pref-",StringComparison.Ordinal)).Select(command=>command.Id).ToList();

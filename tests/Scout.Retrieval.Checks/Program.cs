@@ -170,6 +170,25 @@ try
     {external.Open();using var change=external.CreateCommand();change.CommandText="UPDATE semantic_chunks SET path=lower(path) WHERE path=$p";change.Parameters.AddWithValue("$p",negative.Path);change.ExecuteNonQuery();}
     Check(reserve.Search(query,profile,2,null,default).SequenceEqual(new SemanticStore(reservePath,searchCacheBytes:0).Search(query,profile,2,null,default)),"ASCII path aliases retain the same canonical document and excerpt as SQLite joins");
     Check(reserve.LastSearchTiming is {AccessChecks:0,DocumentsScored:1}&&reserve.LastSearchTiming.SnapshotMs>=0,"search timings expose phase costs without retaining query or document text");
+    {
+        // Regression (#16): two profiles sharing the same vector dimension must stay isolated in GetSearchSnapshot
+        // (and semantic_documents_profile index must cover WHERE profile=$profile queries).
+        var multiProfilePath=Path.Combine(temp,"multi-profile-snapshot.sqlite");
+        var isolatedProfileStore=new SemanticStore(multiProfilePath);
+        isolatedProfileStore.Put(new IndexedDocument(P("mp-a"),"alpha","A",1,1),"profile-a",["alpha"],[[1,0]],2);
+        isolatedProfileStore.Put(new IndexedDocument(P("mp-b1"),"beta1","A",1,1),"profile-b",["b1-0","b1-1","b1-2"],[[0,1],[0,1],[0,1]],2);
+        isolatedProfileStore.Put(new IndexedDocument(P("mp-b2"),"beta2","A",1,1),"profile-b",["b2-0","b2-1"],[[0,1],[0,1]],2);
+        var hitsA=isolatedProfileStore.Search(query,"profile-a",2,null,default);
+        Check(hitsA.Count==1&&hitsA[0].Hit.Path==P("mp-a"),"GetSearchSnapshot filters chunks by profile without exceeding reservation when multiple profiles share dimension");
+        using var planConn=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+multiProfilePath);
+        planConn.Open();
+        using var planCmd=planConn.CreateCommand();
+        planCmd.CommandText="EXPLAIN QUERY PLAN SELECT c.path,c.ordinal,c.vector FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile='profile-a' AND length(c.vector)=8";
+        var planDetails=new List<string>();
+        using(var planReader=planCmd.ExecuteReader())while(planReader.Read())planDetails.Add(planReader.GetString(3));
+        string joinedPlan=string.Join(";",planDetails);
+        Check(joinedPlan.Contains("semantic_documents_profile",StringComparison.Ordinal)&&joinedPlan.Contains("semantic_chunks_path_nocase_ordinal",StringComparison.Ordinal),"GetSearchSnapshot join uses semantic_documents_profile and semantic_chunks_path_nocase_ordinal ("+joinedPlan+")");
+    }
     IncrementalSnapshotChecks.Run(temp,Check);
     SearchPerformanceChecks.Run(temp,Check);
     Console.WriteLine($"{checks}/{checks} checks passed; SIMD={Vector.IsHardwareAccelerated}, lanes={Vector<float>.Count}");

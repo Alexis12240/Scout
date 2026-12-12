@@ -558,7 +558,7 @@ internal static class WindowsUninstaller
 
                 if (recoveryDirectory is not null)
                 {
-                    cleanupScheduled = ScheduleVerifiedSelfCleanup(Path.GetTempPath(), recoveryDirectory, Environment.ProcessId);
+                    cleanupScheduled = CanScheduleSelfCleanup(Path.GetTempPath(), recoveryDirectory);
                     if (!cleanupScheduled)
                     {
                         message.Append("\n\n")
@@ -596,6 +596,10 @@ internal static class WindowsUninstaller
             // PID-wait helper or a subsequent validated cleanup removes only this folder.
             if (recoveryDirectory is not null)
             {
+                if (cleanupScheduled)
+                {
+                    cleanupScheduled = ScheduleVerifiedSelfCleanup(Path.GetTempPath(), recoveryDirectory);
+                }
                 try
                 {
                     File.WriteAllText(
@@ -687,71 +691,75 @@ internal static class WindowsUninstaller
         }
     }
 
-    static bool ScheduleVerifiedSelfCleanup(string tempRoot, string recoveryDirectory, int ownerPid)
+    static bool TryVerifyTreeNoLinks(string root)
     {
-        if (!IsValidTempRecoveryDirectory(tempRoot, recoveryDirectory))
+        try
+        {
+            NoLinks(root);
+            if (!Directory.Exists(root))
+            {
+                return false;
+            }
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.TryPop(out string? current))
+            {
+                NoLinks(current);
+                foreach (string entry in Directory.EnumerateFileSystemEntries(current))
+                {
+                    NoLinks(entry);
+                    if (Directory.Exists(entry))
+                    {
+                        pending.Push(entry);
+                    }
+                }
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    static bool CanScheduleSelfCleanup(string tempRoot, string recoveryDirectory)
+    {
+        if (!IsValidTempRecoveryDirectory(tempRoot, recoveryDirectory) || !TryVerifyTreeNoLinks(recoveryDirectory))
+        {
+            return false;
+        }
+        string cmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        return File.Exists(cmd);
+    }
+
+    static bool ScheduleVerifiedSelfCleanup(string tempRoot, string recoveryDirectory)
+    {
+        if (!CanScheduleSelfCleanup(tempRoot, recoveryDirectory))
         {
             return false;
         }
 
-        string powershell = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.System),
-            "WindowsPowerShell",
-            "v1.0",
-            "powershell.exe");
-        if (!File.Exists(powershell))
-        {
-            return false;
-        }
-
-        // Fixed script with zero string interpolation: reads target/root/pid from
-        // environment variables, re-validates Scout-Uninstall-<32hex> directly under
-        // TEMP, waits for the exact owner PID, rejects reparse points, and deletes
-        // only that validated directory.
-        const string script =
-            "$root = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($env:SCOUT_UNINSTALL_TEMP_ROOT)); " +
-            "$target = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($env:SCOUT_UNINSTALL_TARGET)); " +
-            "$leaf = [System.IO.Path]::GetFileName($target); " +
-            "$parent = [System.IO.Path]::GetDirectoryName($target); " +
-            "$guid = [System.Guid]::Empty; " +
-            "if ([string]::IsNullOrWhiteSpace($root) -or -not [string]::Equals($parent, $root, [System.StringComparison]::OrdinalIgnoreCase)) { exit 1 } " +
-            "if (-not $leaf.StartsWith('Scout-Uninstall-', [System.StringComparison]::Ordinal) -or -not [System.Guid]::TryParseExact($leaf.Substring(16), 'N', [ref]$guid)) { exit 1 } " +
-            "$ownerPid = 0; " +
-            "if ([int]::TryParse($env:SCOUT_UNINSTALL_PID, [ref]$ownerPid) -and $ownerPid -gt 0) { " +
-            "  $p = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue; " +
-            "  if ($p) { $null = $p.WaitForExit(30000) } " +
-            "} " +
-            "for ($i = 0; $i -lt 20 -and [System.IO.Directory]::Exists($target); $i++) { " +
-            "  try { " +
-            "    if (([System.IO.File]::GetAttributes($target) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { exit 1 } " +
-            "    $hasLink = $false; " +
-            "    foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($target, '*', [System.IO.SearchOption]::AllDirectories)) { " +
-            "      if (([System.IO.File]::GetAttributes($entry) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $hasLink = $true; break } " +
-            "    } " +
-            "    if ($hasLink) { exit 1 } " +
-            "    [System.IO.Directory]::Delete($target, $true); break " +
-            "  } catch { Start-Sleep -Milliseconds 150 } " +
-            "}";
+        string cmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        // Minimal native command without PowerShell/ExecutionPolicy Bypass: waits briefly for
+        // this process to write uninstall-result.json and exit, then removes only the verified
+        // Scout-Uninstall-<32hex> folder passed via environment variable.
+        const string command =
+            "for /L %i in (1,1,20) do @if exist \"%SCOUT_UNINSTALL_TARGET%\" " +
+            "(ping -n 2 127.0.0.1 >nul & rmdir /s /q \"%SCOUT_UNINSTALL_TARGET%\" >nul 2>&1)";
 
         try
         {
-            var start = new ProcessStartInfo(powershell)
+            var start = new ProcessStartInfo(cmd)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
+                WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = Path.GetFullPath(tempRoot)
             };
-            start.ArgumentList.Add("-NoProfile");
-            start.ArgumentList.Add("-NonInteractive");
-            start.ArgumentList.Add("-WindowStyle");
-            start.ArgumentList.Add("Hidden");
-            start.ArgumentList.Add("-ExecutionPolicy");
-            start.ArgumentList.Add("Bypass");
-            start.ArgumentList.Add("-Command");
-            start.ArgumentList.Add(script);
-            start.Environment["SCOUT_UNINSTALL_TEMP_ROOT"] = Path.GetFullPath(tempRoot);
+            start.ArgumentList.Add("/d");
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add(command);
             start.Environment["SCOUT_UNINSTALL_TARGET"] = Path.GetFullPath(recoveryDirectory);
-            start.Environment["SCOUT_UNINSTALL_PID"] = ownerPid.ToString(CultureInfo.InvariantCulture);
 
             using var helper = Process.Start(start);
             return helper is not null;

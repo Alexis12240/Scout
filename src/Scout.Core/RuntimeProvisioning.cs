@@ -60,11 +60,11 @@ public sealed class RuntimeProvisioner
 
     public static readonly RuntimeArchiveSpec DefaultPdfiumArchive = new(
         "runtime-pdfium-win-x64",
-        "pdfium-win-x64.tgz",
-        "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8193/pdfium-win-x64.tgz",
-        "7af887b8d1644395b5b2f536c67e58c8901e6cd5d3ae78b6d1aa94e6cb92017f",
+        RuntimeLockCatalog.Pdfium.File,
+        RuntimeLockCatalog.Pdfium.Url,
+        RuntimeLockCatalog.Pdfium.Sha256,
         4052362L,
-        "BSD-3-Clause / Apache-2.0");
+        RuntimeLockCatalog.Pdfium.License);
 
     readonly RuntimeArchiveSpec cudaServerArchive;
     readonly RuntimeArchiveSpec cudaToolkitArchive;

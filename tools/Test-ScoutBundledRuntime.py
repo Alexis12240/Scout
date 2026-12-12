@@ -78,9 +78,14 @@ class Bundle:
         if any(item.get("SchemaVersion") != 1 for item in (lock, manifest, inventory)):
             raise ValueError("Unsupported bundle/runtime lock schema")
         self.assets = lock["Assets"]
-        for key, asset in self.assets.items():
-            shipped = inventory["Sources"][key]
-            if shipped.get("File") != asset.get("File") or shipped.get("Sha256", "").lower() != asset.get("Sha256", "").lower():
+        required = {"llama", "model", "projector", "poppler", "ffmpeg", "ffprobe", "whisper", "speech_model", "speech_vad"}
+        sources = inventory["Sources"]
+        for key in required:
+            if key not in sources:
+                raise ValueError("Runtime inventory missing required asset: " + key)
+        for key, shipped in sources.items():
+            asset = self.assets.get(key)
+            if asset is None or shipped.get("File") != asset.get("File") or shipped.get("Sha256", "").lower() != asset.get("Sha256", "").lower():
                 raise ValueError("Runtime inventory does not match pinned lock: " + key)
         self.server = relative(self.runtime, manifest["RuntimePath"])
         self.model = relative(self.runtime, manifest["ModelPath"])
@@ -178,7 +183,7 @@ def profiles(options):
     runtime_hash = hashlib.sha256(runtime.encode()).hexdigest()
     policy = "text|document=title-text-v1|query=search-result-v1|code-query=code-retrieval-v1|first256-l2|native=768|pooling=mean|ctx=4096|batch=4096|http-batch=1|token-preflight=special-true-reserve8|chunk=3000-350|v2"
     base = "llama.cpp-experimental|gguf:" + options["Model"]["Sha256"] + "|runtime:" + runtime_hash + "|Q8_0|" + policy
-    return {"text": base + "|ipc-b11671-v1", "image": base + "|media-v1|mmproj:" + options["Projector"]["Sha256"] + "|image-tokens=70-280|marker-only|first256-l2"}
+    return {"text": base + "|ipc-b11671-v2|chunk=1600-256|title=document-name", "image": base + "|media-v1|mmproj:" + options["Projector"]["Sha256"] + "|image-tokens=70-280|marker-only|first256-l2"}
 
 
 def vector_summary(response):

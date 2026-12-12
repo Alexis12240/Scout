@@ -1,6 +1,24 @@
 namespace Scout.Core;
 
-public sealed record InferenceSessionActivity(TimeSpan Idle,bool Indexing,bool Paused,bool Querying);
+public sealed record InferenceSessionActivity(TimeSpan Idle,bool Indexing,bool Paused,bool Querying)
+{
+    public TimeSpan? IdleTimeoutOverride { get; init; }
+}
+
+public static class WorkerIdlePolicy
+{
+    public static readonly TimeSpan InteractiveGrace = TimeSpan.FromSeconds(45);
+    public static readonly TimeSpan BackgroundOrConstrainedGrace = TimeSpan.FromSeconds(15);
+
+    public static TimeSpan ComputeTimeout(bool recentInteractiveQuery, bool onBattery, bool highMemoryPressure)
+    {
+        if (highMemoryPressure || onBattery || !recentInteractiveQuery)
+        {
+            return BackgroundOrConstrainedGrace;
+        }
+        return InteractiveGrace;
+    }
+}
 
 public sealed record InferenceSessionOwnerSnapshot(bool Loaded,bool Closing,int Waiting,long Created,long Retired,long Failed)
 {
@@ -150,8 +168,9 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
             if(closing||transitionDisposed)return false;
             expected=current;acquisition=lastAcquired;
         }
+        var timeout = activity.IdleTimeoutOverride ?? TimeSpan.FromSeconds(activity.Paused ? 30 : 60);
         if(expected is null||activity.Querying||activity.Indexing&&!activity.Paused
-            ||activity.Idle<=TimeSpan.FromSeconds(activity.Paused?30:60))return false;
+            ||activity.Idle<=timeout)return false;
         lock (state)
         {
             if (closing || transitionDisposed || !ReferenceEquals(current, expected) || acquisition != lastAcquired)
@@ -164,7 +183,7 @@ public sealed class InferenceSessionOwner<TOptions,TSession> : IAsyncDisposable 
             await transition.WaitAsync().ConfigureAwait(false);
             entered = true;
             lock(state)if(closing||!ReferenceEquals(current,expected)||acquisition!=lastAcquired
-                ||clock.GetElapsedTime(lastAcquired)<=TimeSpan.FromSeconds(activity.Paused?30:60))return false;
+                ||clock.GetElapsedTime(lastAcquired)<=timeout)return false;
             if(busy(expected))return false;
             await RetireCurrentAsync().ConfigureAwait(false);return true;
         }

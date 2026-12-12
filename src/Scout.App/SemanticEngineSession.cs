@@ -197,7 +197,9 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     const int DefaultNvidiaInitialSequences=16;
     const int MaxNvidiaSequences=AimdBatchTuner.DefaultMaxSequences;
     const int FallbackMaxSequences=8;
+    const int MaxConsecutiveTransientFailures=3;
     static readonly TimeSpan ProjectorOperationTimeout=TimeSpan.FromMinutes(3);
+    static readonly TimeSpan TransientGpuCooldown=TimeSpan.FromMinutes(2);
 
     readonly SemanticEngineOptions options;readonly SemanticPowerGate power=new();
     readonly Func<CancellationToken,Task<LlamaPinnedRuntime>> createRuntime;
@@ -224,7 +226,10 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     /// (power source, preference, verified fallbacks); speech follows it.</summary>
     internal string? ActiveDeviceId{get{lock(lifecycle)return deviceId;}}
     readonly HashSet<string> initializedDevices=new(StringComparer.Ordinal),failedDevices=new(StringComparer.Ordinal);
-    readonly object lifecycle=new();bool disposed;bool mediaRequested;
+    readonly Dictionary<string,int> transientFailures=new(StringComparer.Ordinal);
+    readonly Dictionary<string,DateTimeOffset> deviceCooldowns=new(StringComparer.Ordinal);
+    readonly object lifecycle=new();bool disposed;bool mediaRequested;DateTimeOffset lastMediaRequestAt=DateTimeOffset.MinValue;
+    static readonly TimeSpan ProjectorIdleHold=TimeSpan.FromMinutes(2);
     public Action<string>? Progress{private get;set;}
     internal Func<bool?> ReadOnBattery{get;set;}=SemanticPower.OnBattery;
     internal Func<DateTimeOffset> Clock{get;set;}=()=>DateTimeOffset.UtcNow;
@@ -321,7 +326,8 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         // The actual adapter defines its full pinned profile. It excludes device
         // ID, so switching AC/battery preserves this native index's identity.
         if(profile is null){using var template=new BackendProfileProbe(createBackend(runtime.CreateOptions("none",threads)));profile=template.Backend.Profile.Id;}
-        bool onBattery=power.Resolve(ReadOnBattery(),Clock());var preference=SemanticDevicePolicy.ParsePreference(options.NativeDevice);
+        DateTimeOffset now=Clock();
+        bool onBattery=power.Resolve(ReadOnBattery(),now);var preference=SemanticDevicePolicy.ParsePreference(options.NativeDevice);
         bool integratedAuto=options.NativeDevice.Trim().Equals(NativeDevices.AutoIntegrated,StringComparison.OrdinalIgnoreCase);
         bool conservativeBattery=preference==SemanticDevicePreference.Auto&&!integratedAuto&&onBattery;
         if(preference!=SemanticDevicePreference.Cpu&&!forceCpuAfterFailure&&!conservativeBattery)
@@ -329,7 +335,16 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
             var probed=await runtime.EnumerateDevicesAsync(token).ConfigureAwait(false);
             lock(lifecycle)devices??=probed;
         }
-        var available=(devices??Array.Empty<LlamaDevice>()).Where(d=>!failedDevices.Contains(d.Id)).ToArray();
+        LlamaDevice[] available;
+        bool gpuCoolingDown;
+        lock(lifecycle)
+        {
+            var allDevices=devices??Array.Empty<LlamaDevice>();
+            var expired=deviceCooldowns.Where(kv=>now>=kv.Value).Select(kv=>kv.Key).ToArray();
+            foreach(string key in expired)deviceCooldowns.Remove(key);
+            available=allDevices.Where(d=>!failedDevices.Contains(d.Id)&&!deviceCooldowns.ContainsKey(d.Id)).ToArray();
+            gpuCoolingDown=!forceCpuAfterFailure&&available.Length==0&&allDevices.Any(d=>deviceCooldowns.ContainsKey(d.Id));
+        }
         LlamaDevice? Find(SemanticAdapterKind kind)=>available.FirstOrDefault(d=>Classify(d)==kind);
         bool detectedNvidia=(devices??Array.Empty<LlamaDevice>()).Any(d=>Classify(d)==SemanticAdapterKind.Nvidia);
         if(detectedNvidia)lock(lifecycle)hasNvidiaHardware=true;
@@ -352,13 +367,21 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         string target=candidate?.Id??"none";
         try{await EnsureDevice(target,candidate?.Name??"CPU · llama.cpp",threads,token).ConfigureAwait(false);}
         catch(Exception ex) when(preference==SemanticDevicePreference.Auto&&target!="none"&&CanFallback(ex,token))
-        {Invalidate(target,ex);await EnsureDevice("none","CPU · llama.cpp",threads,token).ConfigureAwait(false);}
+        {Invalidate(target,ex,structural:true);await EnsureDevice("none","CPU · llama.cpp",threads,token).ConfigureAwait(false);}
         catch(Exception ex) when(target!="none"&&CanFallback(ex,token))
         {throw new InvalidOperationException("No se pudo inicializar el dispositivo nativo solicitado. No se ha sustituido por CPU: "+ex.Message,ex);}
         var capabilities=new List<SemanticDeviceCapability>{new("none","CPU · llama.cpp",SemanticAdapterKind.Cpu,SemanticBackend.LlamaCppCpu,profile,initializedDevices.Contains("none"))};
-        foreach(var device in devices??Array.Empty<LlamaDevice>())if(Classify(device) is SemanticAdapterKind adapter)capabilities.Add(new(device.Id,device.Name,adapter,SemanticBackend.LlamaCppVulkan,profile,initializedDevices.Contains(device.Id)&&!failedDevices.Contains(device.Id)));
-        var selection=SemanticDevicePolicy.Select(new(forceCpuAfterFailure||conservativeBattery?"CPU":options.NativeDevice,onBattery,profile),capabilities);
-        PowerDescription=(forceCpuAfterFailure?"Auto · fallo de GPU: CPU como alternativa estable para esta sesión. ":conservativeBattery?"Auto en batería: CPU por política conservadora, sin solicitar inventario de GPU. La integrada requiere elegir Auto con integrada o Integrada; no se ha demostrado ahorro energético. ":selection.Reason)+" Calidad nativa experimental; no equivale a FP32.";
+        bool permanentGpuFallback;
+        bool cpuFallbackActive;
+        lock(lifecycle)
+        {
+            foreach(var device in devices??Array.Empty<LlamaDevice>())if(Classify(device) is SemanticAdapterKind adapter)capabilities.Add(new(device.Id,device.Name,adapter,SemanticBackend.LlamaCppVulkan,profile,initializedDevices.Contains(device.Id)&&!failedDevices.Contains(device.Id)&&!deviceCooldowns.ContainsKey(device.Id)));
+            gpuCoolingDown=!forceCpuAfterFailure&&deviceCooldowns.Count>0&&target=="none";
+            permanentGpuFallback=forceCpuAfterFailure||(target=="none"&&!gpuCoolingDown&&failedDevices.Count>0);
+            cpuFallbackActive=permanentGpuFallback||gpuCoolingDown;
+        }
+        var selection=SemanticDevicePolicy.Select(new(cpuFallbackActive||conservativeBattery?"CPU":options.NativeDevice,onBattery,profile),capabilities);
+        PowerDescription=(permanentGpuFallback?"Auto · fallo de GPU: CPU como alternativa estable para esta sesión. ":gpuCoolingDown?"Auto · fallo de GPU temporal: CPU mientras se recupera el dispositivo. ":conservativeBattery?"Auto en batería: CPU por política conservadora, sin solicitar inventario de GPU. La integrada requiere elegir Auto con integrada o Integrada; no se ha demostrado ahorro energético. ":selection.Reason)+" Calidad nativa experimental; no equivale a FP32.";
     }
     bool IsLowConcurrencyTarget(string? target)
     {
@@ -400,14 +423,58 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         if(token.IsCancellationRequested||error is OperationCanceledException or InvalidDataException or ArgumentException or ObjectDisposedException or NotSupportedException or UnauthorizedAccessException)return false;
         return error is TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException;
     }
-    void Invalidate(string target,Exception error)
+    static bool IsStructuralFailure(Exception error)
     {
-        failedDevices.Add(target);initializedDevices.Remove(target);forceCpuAfterFailure=true;LastDiagnostic="Fallo de "+target+": "+error.Message+" · Se reintentará el mismo lote en CPU, con el mismo perfil.";
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or FileNotFoundException)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    void ClearDeviceFailures(string? target)
+    {
+        if (target is null or "none") return;
+        lock (lifecycle)
+        {
+            transientFailures.Remove(target);
+            deviceCooldowns.Remove(target);
+        }
+    }
+    void Invalidate(string target,Exception error,bool structural)
+    {
+        bool permanent;
+        int failures;
+        lock(lifecycle)
+        {
+            initializedDevices.Remove(target);
+            failures=transientFailures.GetValueOrDefault(target)+1;
+            transientFailures[target]=failures;
+            permanent=structural||IsStructuralFailure(error)||failures>=MaxConsecutiveTransientFailures;
+            if(permanent)
+            {
+                failedDevices.Add(target);
+                deviceCooldowns.Remove(target);
+                var allDevices=devices??Array.Empty<LlamaDevice>();
+                if(allDevices.All(d=>failedDevices.Contains(d.Id)))forceCpuAfterFailure=true;
+            }
+            else
+            {
+                deviceCooldowns[target]=Clock()+TransientGpuCooldown;
+            }
+        }
+        LastDiagnostic=permanent
+            ?"Fallo de "+target+": "+error.Message+" · Se reintentará el mismo lote en CPU, con el mismo perfil."
+            :$"Fallo transitorio de {target} ({failures}/{MaxConsecutiveTransientFailures}): {error.Message} · Se usará CPU temporalmente y se reintentará GPU tras {TransientGpuCooldown.TotalMinutes:0} min.";
     }
     async Task<EmbeddingBatch> RequestBatch(string[] texts,string kind,CancellationToken token)
     {
+        string? activeTarget=deviceId;
         var result=await backend!.EmbedAsync(texts,kind switch{"document"=>EmbeddingInputKind.Document,"similarity"=>EmbeddingInputKind.MultimodalQuery,"code"=>EmbeddingInputKind.CodeQuery,_=>EmbeddingInputKind.SearchQuery},token).ConfigureAwait(false);
         if(result.ProfileId!=profile)throw new InvalidDataException("La respuesta nativa no coincide con el perfil de esta sesión.");
+        ClearDeviceFailures(activeTarget);
         return result;
     }
     async Task<EmbeddingBatch> RequestWithFallback(string[] texts,string kind,CancellationToken token)
@@ -415,13 +482,14 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         try{return await RequestBatch(texts,kind,token).ConfigureAwait(false);}
         catch(Exception ex) when(SemanticDevicePolicy.ParsePreference(options.NativeDevice)==SemanticDevicePreference.Auto&&deviceId is not (null or "none")&&CanFallback(ex,token))
         {
-            Invalidate(deviceId!,ex);await Ensure(token).ConfigureAwait(false);
+            Invalidate(deviceId!,ex,structural:false);await Ensure(token).ConfigureAwait(false);
             return await RequestBatch(texts,kind,token).ConfigureAwait(false);
         }
     }
     public async Task<SemanticEngineInfo> Info(CancellationToken token){try{await Ensure(token).ConfigureAwait(false);return new(backend!.Profile.Id,backend.Profile.Dimension);}catch(Exception ex){LastDiagnostic=ex.Message;throw;}}
     public async Task<EmbeddingBatch> EmbedMedia(byte[] bytes,NativeMediaKind kind,CancellationToken token)
     {
+        lock(lifecycle){lastMediaRequestAt=Clock();}
         if(!mediaRequested)
         {
             // Retire the text-only process before admitting the larger model.
@@ -432,20 +500,43 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         await Ensure(token).ConfigureAwait(false);
         if(backend is not INativeEmbeddingBackend native)throw new NotSupportedException("El adaptador no admite medios.");
         EmbeddingBatch result;
-        try{result=await native.EmbedMediaAsync(bytes,kind,token).ConfigureAwait(false);}
+        string? activeTarget=deviceId;
+        try
+        {
+            result=await native.EmbedMediaAsync(bytes,kind,token).ConfigureAwait(false);
+            ClearDeviceFailures(activeTarget);
+        }
         catch(Exception ex) when(SemanticDevicePolicy.ParsePreference(options.NativeDevice)==SemanticDevicePreference.Auto&&deviceId is not (null or "none")&&CanFallback(ex,token))
         {
-            Invalidate(deviceId!,ex);await Ensure(token).ConfigureAwait(false);
+            Invalidate(deviceId!,ex,structural:false);await Ensure(token).ConfigureAwait(false);
             result=await ((INativeEmbeddingBackend)backend!).EmbedMediaAsync(bytes,kind,token).ConfigureAwait(false);
         }
+        lock(lifecycle){lastMediaRequestAt=Clock();}
         LastEncodeMilliseconds=result.Metrics.Request.TotalMilliseconds;LastBatchSize=1;
-        Telemetry=$"EmbeddingGemma 2 · {kind} directo · {LastEncodeMilliseconds:F0} ms · índice 256 dimensiones";
+        Telemetry=$"EmbeddingGemma 2 · {kind} directo · {LastEncodeMilliseconds:F0} ms · índice {SemanticModelContract.Dimension} dimensiones";
         return result;
+    }
+    internal async Task ReleaseMediaProjectorAsync(CancellationToken token=default)
+    {
+        IEmbeddingBackend? previous;
+        lock(lifecycle)
+        {
+            if(!mediaRequested)return;
+            mediaRequested=false;
+            previous=backend;
+            backend=null;
+            deviceId=null;
+            startupReported=false;
+        }
+        if(previous is not null)await previous.DisposeAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
     }
     public async Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)
     {
         try
         {
+            bool releaseProjector;
+            lock(lifecycle){releaseProjector=mediaRequested&&Clock()-lastMediaRequestAt>=ProjectorIdleHold;}
+            if(releaseProjector)await ReleaseMediaProjectorAsync(token).ConfigureAwait(false);
             await Ensure(token).ConfigureAwait(false);var result=await RequestWithFallback(texts,kind,token).ConfigureAwait(false);
             LastLoadMilliseconds=startupReported?0:result.Metrics.Startup.TotalMilliseconds;startupReported=true;LastEncodeMilliseconds=result.Metrics.Request.TotalMilliseconds;
             LastBatchSize=backend is NativeWorkerBackend worker?Math.Max(1,worker.LastBatchSize):1;

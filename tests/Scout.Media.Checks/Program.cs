@@ -150,9 +150,11 @@ try
 
         var resolvedMedia = MakeSpeechOptions(withVulkan: true);
         Check(SpeechTools.ResolveAsrDevice(resolvedMedia, engineDevice: "CUDA0", dualGpu, NativeDevices.Auto, onBattery: false) == "Vulkan1"
+            && SpeechTools.ResolveAsrDevice(resolvedMedia, engineDevice: "CUDA0", dualGpu, NativeDevices.Auto, onBattery: true) == ""
+            && SpeechTools.ResolveAsrDevice(resolvedMedia, engineDevice: "CUDA0", dualGpu, NativeDevices.Nvidia, onBattery: true) == "Vulkan1"
             && SpeechTools.ResolveAsrDevice(resolvedMedia, engineDevice: null, dualGpu, NativeDevices.Auto, onBattery: false) == "Vulkan1"
             && SpeechTools.ResolveAsrDevice(MakeSpeechOptions(withVulkan: false), engineDevice: null, dualGpu, NativeDevices.Auto, onBattery: false) == "",
-            "ResolveAsrDevice pairs resolved Vulkan runtime with idle/CUDA engine and safely ignores unresolved runtime");
+            "ResolveAsrDevice pairs resolved Vulkan runtime with idle/CUDA engine and respects battery/preference policy");
     }
 
     // Orphan PDF/media pruning in MultimodalStore + MediaWorkPlanner (restores PDF/media progress to 100%).

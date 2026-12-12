@@ -9,16 +9,21 @@ repositorio o canal público dedicado a instaladores, paquetes, notas y metadato
 Scout instalado no necesita acceso al código privado ni credenciales de GitHub.
 El código no incluye tokens, contraseñas ni una URL de producción ficticia.
 
-En 0.13.0, `Scout.App/Updates.cs` conecta este contrato con Ajustes → General y
-Acerca de Scout. `UpdateCheckMode` conserva Avisar/Manual y el último `OfferId`
-notificado se guarda para no repetir el mismo aviso al reiniciar. La consulta
-inicial se agenda cuando el dispatcher queda libre; no forma parte de la carga
-del índice ni bloquea el atajo. El temporizador revisa cada 30 minutos si vence
-el plazo de 24 horas. La página pública se abre sólo por acción del usuario.
+En 0.13.0+, `Scout.App/Updates.cs` conecta este contrato con Ajustes → General y
+Acerca de Scout. `UpdateCheckMode` conserva Avisar/Manual y `UpdateChannel`
+(`UpdateChannels.All` predeterminado o `UpdateChannels.Stable`) permite detectar
+cualquier versión firmada más reciente publicada tanto en `channels/preview.json`
+(alfa, beta, RC) como en `channels/stable.json` (estable), eligiendo la versión
+SemVer más alta sin requerir compilación manual. El último `OfferId` notificado se
+guarda para no repetir el mismo aviso al reiniciar. La consulta inicial se agenda
+cuando el dispatcher queda libre; no forma parte de la carga del índice ni bloquea
+el atajo. El temporizador revisa cada 30 minutos y verifica contra el canal público
+con cadencia horaria (1 h) cuando está en modo Avisar. La página pública se abre
+sólo por acción del usuario.
 
-El canal público real es `Alexis12240/Scout-releases`; el código permanece en el
-repositorio privado. `PublicUpdateChannel` fija direcciones y clave pública.
-Sólo los hosts de pruebas aisladas desactivan red y usan SourceNotConfigured.
+El canal público de binarios es `Alexis12240/Scout-releases` y el repositorio de
+código fuente `Alexis12240/Scout` (abierto bajo licencia Apache 2.0). `PublicUpdateChannel`
+fija direcciones y clave pública; los hosts de pruebas aisladas desactivan red y usan SourceNotConfigured.
 Compilar o ejecutar las comprobaciones no publica artefactos ni instala nada.
 
 Antes de publicar: revisar licencias de redistribución de componentes y modelos,

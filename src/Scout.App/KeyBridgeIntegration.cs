@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -16,10 +17,15 @@ public partial class MainWindow
     bool? keyBridgeForegroundGrant;
     bool keyBridgeDirectActivation;
     int? keyBridgeActivationResult;
+    static readonly TimeSpan KeyBridgeResumeGraceDuration=TimeSpan.FromSeconds(15);
     DateTime keyBridgeHeartbeat,keyBridgeHealthSaved;
+    long keyBridgeResumeGraceUntilUtcTicks;
+    bool keyBridgeReceiptRecorded;
     int keyBridgeProtocol,keyBridgeChannelFailures;
     int keyBridgeRenewals,keyBridgePending,keyBridgeTaps,keyBridgeDispatchMs;
-    bool KeyBridgeResponsive=>!keyBridgeSupportsHealth||DateTime.UtcNow-keyBridgeHeartbeat<=TimeSpan.FromSeconds(6);
+    bool KeyBridgeResponsive=>!keyBridgeSupportsHealth||DateTime.UtcNow-keyBridgeHeartbeat<=TimeSpan.FromSeconds(6)||DateTime.UtcNow.Ticks<Interlocked.Read(ref keyBridgeResumeGraceUntilUtcTicks);
+    internal void RefreshKeyBridgeWatchdogOnResume()=>Interlocked.Exchange(ref keyBridgeResumeGraceUntilUtcTicks,DateTime.UtcNow.Add(KeyBridgeResumeGraceDuration).Ticks);
+    internal void RefreshKeyBridgeOnUiResume(){if(keyBridgeActive)keyBridgeHeartbeat=DateTime.UtcNow;}
     string KeyBridgeHealthReport=>!keyBridgeSupportsHealth?UiText.Get(UiStrings.ShortcutLegacyHelper):UiText.Get(UiStrings.ShortcutHealth,keyBridgeRenewals,keyBridgeTaps,keyBridgePending,keyBridgeDispatchMs);
     // One identity cache for the session: the static Peer() opened the helper's
     // process and queried its image path on every message and watch tick (about
@@ -56,8 +62,13 @@ public partial class MainWindow
         keyBridgeWatch=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(1)};
         keyBridgeWatch.Tick+=(_,_)=>
         {
+            if(exiting||windowsKeyTransitionInProgress||systemResume.ShouldDeferBackgroundWork)return;
             if(keyBridgeHandoffPending){if(DateTime.UtcNow-keyBridgeHeartbeat>TimeSpan.FromSeconds(3))AbandonKeyBridgeHandoff();return;}
-            if(keyBridgeActive&&(!keyBridgeMatchesPeer(keyBridgePeer)||!KeyBridgeResponsive))ApplyWindowsKey();
+            if(keyBridgeActive&&(!keyBridgeMatchesPeer(keyBridgePeer)||!KeyBridgeResponsive))
+            {
+                if(windowsKey?.IsRunning==true){StopKeyBridge();PrepareKeyBridge();}
+                else ApplyWindowsKey();
+            }
         };
         keyBridgeWatch.Start();
     }
@@ -80,10 +91,10 @@ public partial class MainWindow
             // heartbeat proves the hook (see CompleteKeyBridgeHandoff); a legacy
             // helper cannot prove it, so the local capture stops right away.
             keyBridgePeer=lParam;keyBridgeActive=true;keyBridgeProtocol=Math.Max(1,value);keyBridgeSupportsHealth=value>=2;keyBridgeDirectActivation=value>=3;keyBridgeForegroundGrant=null;keyBridgeActivationResult=null;keyBridgeHeartbeat=DateTime.UtcNow;
-            keyBridgeHandoffPending=keyBridgeSupportsHealth&&windowsKey is not null;if(!keyBridgeHandoffPending)StopLocalWindowsKey();
+            keyBridgeHandoffPending=keyBridgeSupportsHealth&&windowsKey is not null;if(!keyBridgeHandoffPending&&windowsKey is not null)StopLocalWindowsKey();
             ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Ack),hwnd);
             if(keyBridgeDirectActivation&&source is not null)ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.ActivationTargetMessage,source.Handle,hwnd);
-            if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-protected-ready");
+            if(!keyBridgeReceiptRecorded&&System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt){keyBridgeReceiptRecorded=true;_=receipt.RecordAsync("keyboard-protected-ready");}
             if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
         }
         else if(keyBridgeActive&&keyBridgePeer==lParam)
@@ -136,7 +147,14 @@ public partial class MainWindow
     {
         keyBridgeWatch?.Stop();keyBridgeWatch=null;
         if(keyBridgePeer!=IntPtr.Zero&&keyBridgeTarget is not null)
-            ScoutKeyBridgeProtocol.SendMessageTimeout(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Stop),keyBridgeTarget.Handle,2,150,out _);
+        {
+            // Keep synchronous delivery for in-process check fixtures while never blocking the UI thread on an external hung helper.
+            uint peerThread=ScoutKeyBridgeProtocol.GetWindowThreadProcessId(keyBridgePeer,out uint peerPid);
+            if(peerPid==Environment.ProcessId&&peerThread!=0)
+                ScoutKeyBridgeProtocol.SendMessageTimeout(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Stop),keyBridgeTarget.Handle,2,150,out _);
+            else
+                ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Stop),keyBridgeTarget.Handle);
+        }
         keyBridgeHandoffPending=false;keyBridgeActive=false;keyBridgeSupportsHealth=false;keyBridgeDirectActivation=false;keyBridgeActivationResult=null;keyBridgeForegroundGrant=null;keyBridgePeer=IntPtr.Zero;keyBridgeTarget?.Dispose();keyBridgeTarget=null;
     }
     void ToggleFromWindowsKey(){keyBridgeLastToggle=Environment.TickCount64;ToggleFromShortcut(true);}

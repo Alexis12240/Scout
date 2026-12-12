@@ -44,7 +44,7 @@ sealed class Fixture:IDisposable
         =>new MediaUnitExecutor(Store,Jobs,Sidecar,Graph,Clock).RunAsync(Definition,Doc,new()
         {
             Wait=ct=>EntryWait?.Invoke(ct)??Task.CompletedTask,Preparing=()=>Prepared++,
-            Run=async(kind,lease,check,ct)=>{RunCalls++;Lease=lease;if(Run is not null)return await Run(kind,lease,check,ct);await Process(lease,check,ct);return true;}
+            Run=async(kind,lease,check,ct)=>{RunCalls++;Lease=lease;if(Run is not null)return await Run(kind,lease!,check,ct);await Process(lease!,check,ct);return true;}
         },token);
     public string JobState()
     {using var db=new SqliteConnection("Data Source="+JobsPath);db.Open();using var c=db.CreateCommand();c.CommandText="SELECT state FROM semantic_job WHERE path=$p ORDER BY updated_ms DESC LIMIT 1";c.Parameters.AddWithValue("$p",Doc.Path);return c.ExecuteScalar() as string??"absent";}

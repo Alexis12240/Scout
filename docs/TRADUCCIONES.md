@@ -47,11 +47,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1616 (`es-MX` / `en-US`)  
-- `Scout.App`: 1167 claves
-- `Scout.Core`: 324 claves
+**Total de claves sincronizadas:** 1632 (`es-MX` / `en-US`)  
+- `Scout.App`: 1178 claves
+- `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
-- `Scout.Setup`: 123 claves
+- `Scout.Setup`: 124 claves
 
 | Clave | Ámbito | Campo C# | `es-MX` | `en-US` |
 |---|---|---|---|---|
@@ -1671,4 +1671,20 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.CudaFailed` | `Scout.App` | `ModelsCudaFailed` | No se pudo preparar CUDA: {0} | Could not prepare CUDA: {0} |
 | `Models.CudaInstallNow` | `Scout.App` | `ModelsCudaInstallNow` | Instalar CUDA ahora | Install CUDA now |
 | `Models.CudaRetry` | `Scout.App` | `ModelsCudaRetry` | Reintentar instalación CUDA | Retry CUDA install |
+| `Preview.ShellLoading` | `Scout.App` | `PreviewShellLoading` | Cargando vista previa del Explorador… | Loading Explorer preview… |
+| `Preview.ShellLoadingNote` | `Scout.App` | `PreviewShellLoadingNote` | Cargando vista previa ·  | Loading Explorer preview ·  |
+| `Preview.ShellNotePrefix` | `Scout.App` | `PreviewShellNotePrefix` | Vista previa del Explorador ·  | Explorer preview ·  |
+| `Preview.ToggleToMatches` | `Scout.App` | `PreviewToggleToMatches` | Ver coincidencias | View matches |
+| `Preview.ToggleToVisual` | `Scout.App` | `PreviewToggleToVisual` | Vista visual | Visual view |
+| `Preview.SlideJumpMatch` | `Scout.App` | `PreviewSlideJumpMatch` | Diapositiva {0} · Ir a coincidencia | Slide {0} · Jump to match |
+| `Preview.SheetJumpMatch` | `Scout.App` | `PreviewSheetJumpMatch` | Hoja {0} · Ir a coincidencia | Sheet {0} · Jump to match |
+| `Preview.JumpToMatches` | `Scout.App` | `PreviewJumpToMatches` | Ir a coincidencias | Jump to matches |
+| `Preview.ViewMatchedExcerpt` | `Scout.App` | `PreviewViewMatchedExcerpt` | Ver fragmento | View matched excerpt |
+| `Preview.LegacyOfficeFallback` | `Scout.App` | `PreviewLegacyOfficeFallback` | No se pudo mostrar la vista previa nativa de este documento de Office. | This legacy Office document could not be rendered natively. |
+| `Preview.OmittedPreviousLines` | `Scout.App` | `PreviewOmittedPreviousLines` | … ({0:N0} líneas anteriores omitidas) | … ({0:N0} previous lines omitted) |
+| `Setup.Integration.ShortcutDescription` | `Scout.Setup` | `SetupShortcutDescription` | Scout — búsqueda local | Scout — local search |
+| `Updates.ChannelTitle` | `Scout.Core` | `UpdatesChannelTitle` | Canal de actualizaciones | Update channel |
+| `Updates.ChannelHint` | `Scout.Core` | `UpdatesChannelHint` | Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables. | Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only. |
+| `Updates.ChannelAll` | `Scout.Core` | `UpdatesChannelAll` | Todos (alfa, beta y estable) | All (alpha, beta, and stable) |
+| `Updates.ChannelStable` | `Scout.Core` | `UpdatesChannelStable` | Solo estable | Stable only |
 <!-- END_TRANSLATION_INDEX -->

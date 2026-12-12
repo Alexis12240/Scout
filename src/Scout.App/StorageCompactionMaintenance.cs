@@ -115,7 +115,9 @@ public partial class MainWindow
             {
                 continue;
             }
-            var graph = new DurableWorkGraph(graphPath);
+            var graph = string.Equals(graphPath, Path.GetFullPath(store.WorkGraphPath), StringComparison.OrdinalIgnoreCase)
+                ? store.WorkGraph
+                : new DurableWorkGraph(graphPath);
             var burstClock = Stopwatch.StartNew();
             for (int burst = 0; burst < 4 && burstClock.Elapsed < TimeSpan.FromSeconds(3); burst++)
             {

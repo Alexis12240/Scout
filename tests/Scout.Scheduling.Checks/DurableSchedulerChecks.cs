@@ -268,6 +268,155 @@ static class DurableSchedulerChecks
                       && !detail.Contains("MULTI-INDEX OR", StringComparison.Ordinal),
                     "CandidateRows runnable CTE uses partial covering indexes without MULTI-INDEX OR (" + detail + ")");
             }
+
+            {
+                // Regression (#14): CompleteSourceBatch (>= 256 sources) must trigger MaybeRunPeriodicMaintenance
+                // and checkpoint/truncate a bloated WAL instead of resetting completionCounter to 0 beforehand.
+                string batchMaintPath = Path.Combine(directory, "batch-maint.sqlite");
+                var batchGraph = new DurableWorkGraph(batchMaintPath, time);
+                var batchSources = new List<(string Source, string Receipt, int CompletedChunks)>(260);
+                for (int i = 0; i < 260; i++)
+                {
+                    string src = "batch-src-" + i;
+                    batchGraph.Enqueue(src, "embedding");
+                    batchGraph.Enqueue(src, "publish");
+                    batchSources.Add((src, "rcpt-" + i, 1));
+                }
+                using (var pinReader = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = batchMaintPath, Mode = SqliteOpenMode.ReadOnly }.ToString()))
+                {
+                    pinReader.Open();
+                    using var pinTx = pinReader.BeginTransaction();
+                    using (var pinCmd = pinReader.CreateCommand())
+                    {
+                        pinCmd.Transaction = pinTx;
+                        pinCmd.CommandText = "SELECT count(*) FROM work_node";
+                        _ = pinCmd.ExecuteScalar();
+                    }
+                    // Inflate WAL above 8 MiB while the read snapshot pins checkpoints.
+                    using var writer = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = batchMaintPath }.ToString());
+                    writer.Open();
+                    using var padTx = writer.BeginTransaction();
+                    using var padCmd = writer.CreateCommand();
+                    padCmd.Transaction = padTx;
+                    padCmd.CommandText = "CREATE TABLE IF NOT EXISTS wal_pad(id INTEGER PRIMARY KEY, payload BLOB); INSERT INTO wal_pad(payload) VALUES($p);";
+                    padCmd.Parameters.AddWithValue("$p", new byte[9 * 1024 * 1024]);
+                    padCmd.ExecuteNonQuery();
+                    padCmd.CommandText = "DROP TABLE wal_pad;";
+                    padCmd.Parameters.Clear();
+                    padCmd.ExecuteNonQuery();
+                    padTx.Commit();
+                }
+
+                string walPath = batchMaintPath + "-wal";
+                long walBefore = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+                check(walBefore >= 8L * 1024 * 1024, $"CompleteSourceBatch test WAL inflated >= 8 MiB ({walBefore} bytes)");
+                batchGraph.CompleteSourceBatch(batchSources);
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (DateTime.UtcNow < deadline && (batchGraph.PeriodicMaintenanceRuns == 0 || (File.Exists(walPath) && new FileInfo(walPath).Length >= 8L * 1024 * 1024)))
+                {
+                    await Task.Delay(25);
+                }
+                long walAfter = File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+                check(batchGraph.PeriodicMaintenanceRuns > 0 && walAfter < 8L * 1024 * 1024,
+                    $"CompleteSourceBatch triggers periodic WAL maintenance ({batchGraph.PeriodicMaintenanceRuns} run(s), WAL {walBefore} -> {walAfter} bytes)");
+            }
+
+            {
+                // Regression (#18): RearmImageDimensionRetries resets retry_ms for both legacy Spanish error text
+                // and language-neutral media-exit:6: prefix without disturbing unrelated errors.
+                string rearmPath = Path.Combine(directory, "rearm-image-dim.sqlite");
+                var rearmGraph = new DurableWorkGraph(rearmPath, time);
+                var nowUtc = time.GetUtcNow().ToUnixTimeMilliseconds();
+                rearmGraph.Bind("rearm-new", new(@"C:\img\a.jpg", "a", @"C:\img", 1, 100), "p1");
+                rearmGraph.Enqueue("rearm-new", "media");
+                rearmGraph.Bind("rearm-legacy", new(@"C:\img\b.png", "b", @"C:\img", 1, 100), "p1");
+                rearmGraph.Enqueue("rearm-legacy", "media");
+                rearmGraph.Bind("rearm-other", new(@"C:\img\c.jpg", "c", @"C:\img", 1, 100), "p1");
+                rearmGraph.Enqueue("rearm-other", "media");
+                using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = rearmPath }.ToString()))
+                {
+                    db.Open();
+                    using var c = db.CreateCommand();
+                    c.CommandText = """
+                        UPDATE work_node SET state='retry', retry_at=$retry, attempts=1, error='media-exit:6: El lector multimedia terminó con error 6' WHERE source='rearm-new' AND stage='media';
+                        UPDATE work_node SET state='retry', retry_at=$retry, attempts=1, error='El lector multimedia terminó con error 6' WHERE source='rearm-legacy' AND stage='media';
+                        UPDATE work_node SET state='retry', retry_at=$retry, attempts=1, error='media-exit:2: failed' WHERE source='rearm-other' AND stage='media';
+                        """;
+                    c.Parameters.AddWithValue("$retry", nowUtc + 600_000);
+                    c.ExecuteNonQuery();
+                }
+                int reset = rearmGraph.RearmImageDimensionRetries("p1");
+                using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = rearmPath }.ToString()))
+                {
+                    db.Open();
+                    long CountZero(string src)
+                    {
+                        using var c = db.CreateCommand();
+                        c.CommandText = "SELECT retry_at FROM work_node WHERE source=$s AND stage='media'";
+                        c.Parameters.AddWithValue("$s", src);
+                        return Convert.ToInt64(c.ExecuteScalar());
+                    }
+                    check(reset == 2 && CountZero("rearm-new") == 0 && CountZero("rearm-legacy") == 0 && CountZero("rearm-other") > 0,
+                        $"RearmImageDimensionRetries resets both media-exit:6 prefix and legacy Spanish text (reset={reset})");
+                }
+            }
+
+            {
+                // Regression (#23): PendingBindings / UnfinishedPublications exclude terminal failure states
+                // ('empty', 'obsolete', 'dead_letter'), exhausted dispatch windows skip spurious 5s rebuilds,
+                // and TextFirst dominance cache tolerates fluctuating MemoryBytes.
+                string dispatchOptPath = Path.Combine(directory, "dispatch-opt.sqlite");
+                var optTime = new SchedulerTime();
+                var optGraph = new DurableWorkGraph(dispatchOptPath, optTime);
+                foreach (var (src, state) in new[]
+                {
+                    ("pub-ready", "ready"),
+                    ("pub-retry", "retry"),
+                    ("pub-running", "running"),
+                    ("pub-empty", "empty"),
+                    ("pub-obsolete", "obsolete"),
+                    ("pub-dead", "dead_letter"),
+                    ("pub-done", "completed")
+                })
+                {
+                    optGraph.Bind(src, new(src + ".txt", src, "root", 1, 10), "p23");
+                    optGraph.Enqueue(src, "publish");
+                    using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dispatchOptPath }.ToString());
+                    db.Open();
+                    using var c = db.CreateCommand();
+                    c.CommandText = "UPDATE work_node SET state=$state WHERE source=$src AND stage='publish'";
+                    c.Parameters.AddWithValue("$state", state);
+                    c.Parameters.AddWithValue("$src", src);
+                    c.ExecuteNonQuery();
+                }
+
+                var pendingSet = optGraph.PendingBindings("p23").Select(b => b.Source).ToHashSet(StringComparer.Ordinal);
+                check(pendingSet.SetEquals(["pub-ready", "pub-retry", "pub-running"]),
+                    $"PendingBindings excludes empty/obsolete/dead_letter/completed ({string.Join(",", pendingSet)})");
+                var unfinishedSet = optGraph.UnfinishedPublications(["pub-ready", "pub-retry", "pub-running", "pub-empty", "pub-obsolete", "pub-dead", "pub-done"]);
+                check(unfinishedSet.SetEquals(["pub-ready", "pub-retry", "pub-running"]),
+                    $"UnfinishedPublications excludes empty/obsolete/dead_letter/completed ({string.Join(",", unfinishedSet)})");
+
+                string textFirstPath = Path.Combine(directory, "textfirst-opt.sqlite");
+                var tfGraph = new DurableWorkGraph(textFirstPath, optTime);
+                tfGraph.Bind("t1", new("t1.txt", "t1", "root", 1, 10), "p23");
+                tfGraph.Schedule(tfGraph.Enqueue("t1", "embedding"), new("text", 1, new(MemoryBytes: 100)));
+                tfGraph.Bind("m1", new("m1.png", "m1", "root", 1, 10), "p23");
+                tfGraph.Schedule(tfGraph.Enqueue("m1", "media"), new("media", 5, new(MemoryBytes: 500_000_000)));
+                var tfDispatcher = new DurableWorkDispatcher(tfGraph);
+                tfDispatcher.Register("t1", WorkDispatchRoute.Text);
+                tfDispatcher.Register("m1", WorkDispatchRoute.Media);
+                var bHigh = new WorkBudget(2, 100_000_000, long.MaxValue, long.MaxValue, long.MaxValue);
+                var bLow = new WorkBudget(2, 95_000_000, long.MaxValue, long.MaxValue, long.MaxValue);
+                var firstPick = tfDispatcher.NextForDispatch(bHigh, DispatchLanePolicy.TextFirst);
+                long queriesAfterFirst = tfGraph.ScopedCandidateQueries;
+                optTime.Advance(TimeSpan.FromSeconds(10));
+                var secondPick = tfDispatcher.NextForDispatch(bLow, DispatchLanePolicy.TextFirst);
+                check(firstPick?.Work.Source == "t1" && secondPick?.Work.Source == "t1"
+                      && tfDispatcher.WindowBuilds == 1
+                      && tfGraph.ScopedCandidateQueries == queriesAfterFirst,
+                    $"Exhausted DispatchWindow & WorkBudget dominance cache avoid extra SQLite builds/scans (builds={tfDispatcher.WindowBuilds})");
+            }
         }
         finally { SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
     }

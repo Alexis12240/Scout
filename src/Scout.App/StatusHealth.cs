@@ -146,20 +146,24 @@ public partial class MainWindow
             : (Pending: 0, Done: 0);
         if (indexReady && verifiedTextProfile is { } scopeProfile && vectorsSnapshot is not null)
         {
-            var scopeResult = await Task.Run(() =>
+            if (activeScope == SemanticScopes.Documents)
             {
-                var allDocs = this.store.Documents();
-                if (activeScope == SemanticScopes.Documents)
+                var scopeResult = await Task.Run(() =>
                 {
-                    var inScope = allDocs.Where(d => SemanticScopePolicy.Contains(d.Path, documentsOnly: true)).ToArray();
+                    var (totalDocs, inScope) = this.store.ReadScopeDocuments(documentsOnly: true);
                     int currentInScope = vectorsSnapshot.CurrentPaths(inScope, scopeProfile).Count;
-                    return (Current: (int?)currentInScope, Total: (int?)inScope.Length, Excluded: (int?)(allDocs.Count - inScope.Length));
-                }
-                return (Current: (int?)null, Total: (int?)null, Excluded: (int?)0);
-            });
-            scopeSemanticCurrent = scopeResult.Current;
-            scopeSemanticTotal = scopeResult.Total;
-            scopeExcludedCount = scopeResult.Excluded;
+                    return (Current: (int?)currentInScope, Total: (int?)inScope.Length, Excluded: (int?)(totalDocs - inScope.Length));
+                });
+                scopeSemanticCurrent = scopeResult.Current;
+                scopeSemanticTotal = scopeResult.Total;
+                scopeExcludedCount = scopeResult.Excluded;
+            }
+            else
+            {
+                scopeSemanticCurrent = null;
+                scopeSemanticTotal = null;
+                scopeExcludedCount = 0;
+            }
             lastKnownScopeKey = activeScope + "|" + scopeProfile;
         }
         var failures = await Task.Run(() => FailureLog.Recent(200).Where(e => e.CapturedUtc >= since && e.Origin != "ui-stall")

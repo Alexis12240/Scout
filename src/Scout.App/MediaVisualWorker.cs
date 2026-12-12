@@ -16,8 +16,8 @@ internal static class MediaVisualWorker
 {
     internal delegate bool PdfiumPageRenderer(string path, int pageIndex, int maxPixels, int? previewWidth, out int totalPages, out int width, out int height, out byte[] bgraPixels);
     internal static PdfiumPageRenderer? PdfiumRenderer { get; set; }
-    internal sealed record Request(string Path, long Bytes, long Stamp, int Page, int MaxPixels, int? PreviewWidth = null);
-    internal sealed record Reply(int Total, int Width, int Height, bool Normalized = false);
+    internal sealed record Request(string Path, long Bytes, long Stamp, int Page, int MaxPixels, int? PreviewWidth = null, bool GeometryOnly = false);
+    internal sealed record Reply(int Total, int Width, int Height, bool Normalized = false, double[]? Aspects = null);
 
     internal static int? TryRun(string[] args)
     {
@@ -138,9 +138,12 @@ internal static class MediaVisualWorker
             return outcome.Status;
         }
 
-        using (var output = new FileStream(Path.Combine(Path.GetDirectoryName(responsePath)!, "image.png"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        if (!request.GeometryOnly)
         {
-            await output.WriteAsync(outcome.PngBytes!).ConfigureAwait(false);
+            using (var output = new FileStream(Path.Combine(Path.GetDirectoryName(responsePath)!, "image.png"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await output.WriteAsync(outcome.PngBytes!).ConfigureAwait(false);
+            }
         }
 
         using var response = new FileStream(responsePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -166,6 +169,27 @@ internal static class MediaVisualWorker
 
         if (Path.GetExtension(request.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
         {
+            if (request.GeometryOnly)
+            {
+                var file = await StorageFile.GetFileFromPathAsync(request.Path);
+                using var stream = await file.OpenAsync(FileAccessMode.Read);
+                var pdf = await PdfDocument.LoadFromStreamAsync(stream);
+                total = checked((int)pdf.PageCount);
+                if (total is < 1 or > 20000)
+                {
+                    return (4, null, null, "Conteo de páginas PDF no soportado.");
+                }
+
+                var aspects = new double[total];
+                for (uint i = 0; i < (uint)total; i++)
+                {
+                    using var page = pdf.GetPage(i);
+                    aspects[i] = page.Size.Height / Math.Max(1, page.Size.Width);
+                }
+
+                return (0, new Reply(total, 1, 1, false, aspects), Array.Empty<byte>(), null);
+            }
+
             if (PdfiumRenderer is { } pdfium
                 && pdfium(request.Path, request.Page, request.MaxPixels, request.PreviewWidth, out int pdfTotal, out int pdfWidth, out int pdfHeight, out byte[] bgraPixels))
             {

@@ -12,16 +12,28 @@ internal static class ServiceHost
     public static int Run(string name,Func<CancellationToken,Task> run)
     {
         using var stop=new CancellationTokenSource();IntPtr handle=IntPtr.Zero;
+        object statusGate=new();
         var status=new Status{Type=0x10,State=2,Wait=15000,Checkpoint=1};
-        Handler handler=control=>{if(control is 1 or 5){status.State=3;status.Controls=0;status.Wait=15000;SetServiceStatus(handle,ref status);stop.Cancel();}else SetServiceStatus(handle,ref status);};
+        Handler handler=control=>{lock(statusGate){if(control is 1 or 5){status.State=3;status.Controls=0;status.Wait=15000;if(handle!=IntPtr.Zero)SetServiceStatus(handle,ref status);stop.Cancel();}else if(handle!=IntPtr.Zero)SetServiceStatus(handle,ref status);}};
         ServiceMain main=(_,_)=>
         {
             handle=RegisterServiceCtrlHandler(name,handler);if(handle==IntPtr.Zero)return;
-            SetServiceStatus(handle,ref status);
-            try{status.State=4;status.Controls=5;status.Checkpoint=status.Wait=0;SetServiceStatus(handle,ref status);run(stop.Token).GetAwaiter().GetResult();}
+            lock(statusGate){SetServiceStatus(handle,ref status);}
+            try
+            {
+                lock(statusGate){status.State=4;status.Controls=5;status.Checkpoint=status.Wait=0;SetServiceStatus(handle,ref status);}
+                run(stop.Token).GetAwaiter().GetResult();
+            }
             catch(OperationCanceledException)when(stop.IsCancellationRequested){}
-            catch{status.Error=1064;}
-            finally{status.State=1;status.Controls=0;status.Checkpoint=status.Wait=0;SetServiceStatus(handle,ref status);}
+            catch
+            {
+                lock(statusGate){status.Error=1064;status.Specific=0;status.State=3;status.Controls=0;status.Checkpoint=0;status.Wait=0;SetServiceStatus(handle,ref status);}
+                try{stop.Cancel();}catch(ObjectDisposedException){}
+            }
+            finally
+            {
+                lock(statusGate){status.State=1;status.Controls=0;status.Checkpoint=0;status.Wait=0;SetServiceStatus(handle,ref status);}
+            }
         };
         bool result=StartServiceCtrlDispatcher([new(){Name=name,Main=main},new()]);
         GC.KeepAlive(main);GC.KeepAlive(handler);

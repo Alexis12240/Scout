@@ -149,6 +149,35 @@ internal static class ScoutKeyBridgeProtocol
         return GetExitCodeProcess(handle,out uint exitCode)&&exitCode==StillActive;
     }
 
+    internal static bool IsProcessRunningAt(string processName,string executablePath)
+    {
+        if(string.IsNullOrWhiteSpace(processName)||string.IsNullOrWhiteSpace(executablePath))return false;
+        string fullTarget=Path.GetFullPath(executablePath);
+        var processes=Process.GetProcessesByName(processName);
+        try
+        {
+            foreach(var process in processes)
+            {
+                try
+                {
+                    if(TryGetProcessImagePath(process.Handle,out string? actual)&&!string.IsNullOrWhiteSpace(actual)
+                        &&string.Equals(Path.GetFullPath(actual),fullTarget,StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                catch(Exception error) when(error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            foreach(var process in processes)process.Dispose();
+        }
+    }
+
     static bool TryGetProcessImagePath(IntPtr processHandle,out string? path)
     {
         int capacity=1024;

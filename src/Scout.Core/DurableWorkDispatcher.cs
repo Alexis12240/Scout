@@ -17,14 +17,16 @@ public sealed class DurableWorkDispatcher
     readonly object gate = new();
     readonly Dictionary<string, WorkDispatchRoute> routes = new(StringComparer.Ordinal);
     readonly HashSet<string> deferred = new(StringComparer.Ordinal);
-    // JSON arrays of the registered, non-deferred sources; rebuilt only when either changes.
+    int activeTextCount;
+    int activeOtherCount;
+    // JSON arrays of the registered, non-deferred sources; built lazily only when SQLite queries actually run.
     string? availableJson;
     string? availableTextJson;
     string? availableOtherJson;
     Dictionary<WorkDispatchRoute, string>? availableExcludingRouteJson;
-    string AvailableJson() => availableJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Keys.Where(source => !deferred.Contains(source)).ToArray());
-    string AvailableTextJson() => availableTextJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value == WorkDispatchRoute.Text && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
-    string AvailableOtherJson() => availableOtherJson ??= System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value != WorkDispatchRoute.Text && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
+    string AvailableJson() => availableJson ??= activeTextCount + activeOtherCount == 0 ? "[]" : System.Text.Json.JsonSerializer.Serialize(routes.Keys.Where(source => !deferred.Contains(source)).ToArray());
+    string AvailableTextJson() => availableTextJson ??= activeTextCount == 0 ? "[]" : System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value == WorkDispatchRoute.Text && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
+    string AvailableOtherJson() => availableOtherJson ??= activeOtherCount == 0 ? "[]" : System.Text.Json.JsonSerializer.Serialize(routes.Where(kv => kv.Value != WorkDispatchRoute.Text && !deferred.Contains(kv.Key)).Select(kv => kv.Key).ToArray());
     string AvailableExcludingRouteJson(WorkDispatchRoute excluded)
     {
         availableExcludingRouteJson ??= new();
@@ -57,12 +59,43 @@ public sealed class DurableWorkDispatcher
     sealed class DispatchWindow
     {
         public readonly Dictionary<(WorkDispatchRoute Route, int Priority), WindowGroup> Groups = new();
-        public readonly HashSet<WorkBudget> NoAffordableOtherBudgets = new();
+        public readonly List<WorkBudget> NoAffordableOtherBudgets = new();
         public long Version, BuiltAt, WakeAt;
         public WindowGroup Group(WorkDispatchRoute route, int priority)
         {
             if (!Groups.TryGetValue((route, priority), out var group)) Groups[(route, priority)] = group = new();
             return group;
+        }
+        public bool IsOtherUnaffordable(WorkBudget budget)
+        {
+            foreach (var known in NoAffordableOtherBudgets)
+            {
+                if (budget.MaxConcurrent <= known.MaxConcurrent
+                    && budget.MemoryBytes <= known.MemoryBytes
+                    && budget.VramBytes <= known.VramBytes
+                    && budget.ReadBytes <= known.ReadBytes
+                    && budget.WriteBytes <= known.WriteBytes
+                    && budget.EstimatedMilliseconds <= known.EstimatedMilliseconds)
+                    return true;
+            }
+            return false;
+        }
+        public void RecordOtherUnaffordable(WorkBudget budget)
+        {
+            if (IsOtherUnaffordable(budget)) return;
+            for (int i = NoAffordableOtherBudgets.Count - 1; i >= 0; i--)
+            {
+                var old = NoAffordableOtherBudgets[i];
+                if (old.MaxConcurrent <= budget.MaxConcurrent
+                    && old.MemoryBytes <= budget.MemoryBytes
+                    && old.VramBytes <= budget.VramBytes
+                    && old.ReadBytes <= budget.ReadBytes
+                    && old.WriteBytes <= budget.WriteBytes
+                    && old.EstimatedMilliseconds <= budget.EstimatedMilliseconds)
+                    NoAffordableOtherBudgets.RemoveAt(i);
+            }
+            if (NoAffordableOtherBudgets.Count >= 16) NoAffordableOtherBudgets.RemoveAt(0);
+            NoAffordableOtherBudgets.Add(budget);
         }
     }
     DispatchWindow? window;
@@ -80,7 +113,7 @@ public sealed class DurableWorkDispatcher
 
     /// <summary>Registered sources not finished or deferred by this pass. A positive
     /// count with no selectable work means blocked/pending, never an accepted result.</summary>
-    public int ActiveCount { get { lock (gate) return routes.Keys.Count(source => !deferred.Contains(source)); } }
+    public int ActiveCount { get { lock (gate) return activeTextCount + activeOtherCount; } }
 
     public void Register(string source, WorkDispatchRoute route)
     {
@@ -88,10 +121,20 @@ public sealed class DurableWorkDispatcher
         if (!Enum.IsDefined(route)) throw new ArgumentOutOfRangeException(nameof(route));
         lock (gate)
         {
-            if (routes.TryGetValue(source, out var previous) && previous != route)
-                throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
-            if (!routes.ContainsKey(source)) window = null;
-            routes[source] = route;
+            if (routes.TryGetValue(source, out var previous))
+            {
+                if (previous != route)
+                    throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
+            }
+            else
+            {
+                window = null;
+                routes[source] = route;
+                if (!deferred.Contains(source))
+                {
+                    if (route == WorkDispatchRoute.Text) activeTextCount++; else activeOtherCount++;
+                }
+            }
             InvalidateAvailableJson();
         }
     }
@@ -111,8 +154,20 @@ public sealed class DurableWorkDispatcher
                 if(routes.TryGetValue(source,out var old)&&old!=route)throw new InvalidOperationException("Una fuente durable no puede pertenecer a dos rutas de ejecución.");
             }
             token.ThrowIfCancellationRequested();
-            if(captured.Any(source=>!routes.ContainsKey(source)))window=null;
-            foreach(string source in captured)routes[source]=route;
+            bool addedNew = false;
+            foreach(string source in captured)
+            {
+                if(!routes.ContainsKey(source))
+                {
+                    addedNew = true;
+                    routes[source] = route;
+                    if(!deferred.Contains(source))
+                    {
+                        if(route == WorkDispatchRoute.Text) activeTextCount++; else activeOtherCount++;
+                    }
+                }
+            }
+            if(addedNew)window=null;
             InvalidateAvailableJson();
         }
         // A pass registers after planning: refresh statistics so selection seeks its sources.
@@ -128,36 +183,35 @@ public sealed class DurableWorkDispatcher
     {
         lock (gate)
         {
-            string available = AvailableJson();
-            if (available == "[]") return null;
-            if (!ordering) return Exact(budget, token, false, available, lanePolicy);
+            if (activeTextCount + activeOtherCount == 0) return null;
+            if (!ordering) return Exact(budget, token, false, AvailableJson(), lanePolicy);
             DurableWorkGraph.Validate(budget);
             token.ThrowIfCancellationRequested();
-            var current = CurrentWindow(available, token);
+            var current = CurrentWindow(token);
             long now = graph.NowMilliseconds;
             if (lanePolicy == DispatchLanePolicy.TextFirst)
             {
                 if (!TryBest(current, key => key.Route == WorkDispatchRoute.Text, budget, now, out var textWork))
                 {
-                    textWork = ExactFirst(budget, token, ordering: true, AvailableTextJson());
+                    textWork = activeTextCount == 0 ? null : ExactFirst(budget, token, ordering: true, AvailableTextJson());
                 }
-                string availableOther = AvailableOtherJson();
+                bool hasActiveOther = activeOtherCount > 0;
                 if (textWork is not null)
                 {
                     // Tier-0 recent media (< 24h) or strictly higher priority preempts bulk text;
                     // otherwise drain the text lane first without stalling every 2 docs on PDF/OCR.
-                    if (availableOther != "[]")
+                    if (hasActiveOther)
                     {
                         if (!TryBest(current, key => key.Route != WorkDispatchRoute.Text, budget, now, out var otherWork))
                         {
-                            if (current.NoAffordableOtherBudgets.Contains(budget))
+                            if (current.IsOtherUnaffordable(budget))
                             {
                                 otherWork = null;
                             }
                             else
                             {
-                                otherWork = ExactFirst(budget, token, ordering: true, availableOther);
-                                if (otherWork is null) current.NoAffordableOtherBudgets.Add(budget);
+                                otherWork = ExactFirst(budget, token, ordering: true, AvailableOtherJson());
+                                if (otherWork is null) current.RecordOtherUnaffordable(budget);
                             }
                         }
                         if (otherWork is not null && (otherWork.Priority > textWork.Priority || IsRecentTier0(otherWork, now)))
@@ -165,16 +219,16 @@ public sealed class DurableWorkDispatcher
                     }
                     return new(textWork, routes[textWork.Source]);
                 }
-                if (availableOther == "[]") return null;
+                if (!hasActiveOther) return null;
                 if (!TryBest(current, key => key.Route != WorkDispatchRoute.Text, budget, now, out var fallbackOther))
                 {
-                    if (current.NoAffordableOtherBudgets.Contains(budget)) return null;
-                    fallbackOther = ExactFirst(budget, token, ordering: true, availableOther);
-                    if (fallbackOther is null) current.NoAffordableOtherBudgets.Add(budget);
+                    if (current.IsOtherUnaffordable(budget)) return null;
+                    fallbackOther = ExactFirst(budget, token, ordering: true, AvailableOtherJson());
+                    if (fallbackOther is null) current.RecordOtherUnaffordable(budget);
                 }
                 return fallbackOther is null ? null : new(fallbackOther, routes[fallbackOther.Source]);
             }
-            if (!TryBest(current, _ => true, budget, now, out var work)) return Exact(budget, token, true, available, lanePolicy);
+            if (!TryBest(current, _ => true, budget, now, out var work)) return Exact(budget, token, true, AvailableJson(), lanePolicy);
             if (work is not null && graph.InferenceLane() is { Burst: >= 2 } lane && routes[work.Source] == lane.Route)
             {
                 // Same rule as the exact path: see Exact.
@@ -264,7 +318,7 @@ public sealed class DurableWorkDispatcher
         return true;
     }
 
-    DispatchWindow CurrentWindow(string available, CancellationToken token)
+    DispatchWindow CurrentWindow(CancellationToken token)
     {
         long now = graph.NowMilliseconds;
         if (window is { } current && now >= current.BuiltAt && now < current.WakeAt)
@@ -281,15 +335,15 @@ public sealed class DurableWorkDispatcher
                 }
             }
         }
-        return window = Build(available, token);
+        return window = Build(token);
     }
 
-    DispatchWindow Build(string available, CancellationToken token)
+    DispatchWindow Build(CancellationToken token)
     {
         long version = graph.Changes.Version, now = graph.NowMilliseconds;
-        var built = new DispatchWindow { Version = version, BuiltAt = now, WakeAt = now + DurableWorkGraph.DispatchWindowMilliseconds };
+        var built = new DispatchWindow { Version = version, BuiltAt = now };
         var counts = new Dictionary<(WorkDispatchRoute, int), int>();
-        var (rows, wake) = graph.DispatchWindow(available, (source, priority, hasBinding) =>
+        var (rows, wake) = graph.DispatchWindow(AvailableJson(), (source, priority, hasBinding) =>
         {
             if (!AvailableSource(source, hasBinding)) return false;
             var key = (routes[source], priority);
@@ -300,7 +354,11 @@ public sealed class DurableWorkDispatcher
             return false;
         }, token);
         foreach (var row in rows) built.Group(routes[row.Work.Source], row.Work.Priority).Items.Add(row);
-        if (wake is { } at && at < built.WakeAt) built.WakeAt = at;
+        // If every (route, priority) group fit in memory (Exhausted == true), aging cannot introduce
+        // hidden tail items from SQLite; only retry/lease expiry or overflow groups force a rebuild.
+        bool hasOverflowGroup = built.Groups.Values.Any(g => !g.Exhausted);
+        long maxAgeWake = hasOverflowGroup ? now + DurableWorkGraph.DispatchWindowMilliseconds : long.MaxValue;
+        built.WakeAt = wake is { } at && at < maxAgeWake ? at : maxAgeWake;
         WindowBuilds++;
         return built;
     }
@@ -351,6 +409,7 @@ public sealed class DurableWorkDispatcher
         {
             if (routes.TryGetValue(source, out var route) && deferred.Add(source))
             {
+                if (route == WorkDispatchRoute.Text) activeTextCount--; else activeOtherCount--;
                 InvalidateAvailableJson();
                 if (window is not null)
                 {

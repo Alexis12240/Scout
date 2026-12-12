@@ -94,41 +94,59 @@ public sealed class MediaTimelineProcessor
         var proof=await Task.Run(()=>sidecar.PrepareSourceProof(doc,token),token);Check();
         double limit=progress.Completed+Math.Min(captured.MaxSeconds,60);
         var units=new List<MediaVectorUnit>();int encoded=0,reused=0;
-        await foreach(var piece in host.Read(progress.Completed,token).WithCancellation(token))
+        using var readAheadCts=CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var pieceReader=host.Read(progress.Completed,readAheadCts.Token).GetAsyncEnumerator(readAheadCts.Token);
+        Task<bool>? nextReadTask=null;
+        try
         {
-            await host.Wait(token,()=>{if(jobs is not null&&lease is not null)jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();
-            if(units.Count>=256||piece.Bytes is null||piece.Bytes.Length is <1 or >16*1024*1024||
-                !double.IsFinite(piece.Start)||!double.IsFinite(piece.End)||piece.Start<progress.Completed||
-                piece.Start>=limit||piece.End<piece.Start||piece.End>limit+.001||
-                !(piece.Kind==InferenceMediaKind.Audio&&piece.Channel=="audio_native"&&piece.End>piece.Start||
-                  piece.Kind==InferenceMediaKind.Image&&piece.Channel=="video_frame"&&piece.End==piece.Start))
-                throw new InvalidDataException("Unidad temporal fuera de su contrato acotado.");
-            host.Progress?.Invoke(new(piece.Start,piece.Channel));
-            if(speech is not null&&piece.Kind==InferenceMediaKind.Audio&&
-                !await Task.Run(()=>transcripts.Contains(doc,speech.Profile,piece.Start),token))
+            while(await (nextReadTask??pieceReader.MoveNextAsync().AsTask()).ConfigureAwait(false))
             {
-                var text=await speech.TranscribeAsync(piece.Bytes,piece.Start,piece.End-piece.Start,token);
-                Check();await Task.Run(()=>transcripts.Put(doc,speech.Profile,piece.Start,piece.End,text,Current,proof),token);
+                var piece=pieceReader.Current;
+                nextReadTask=pieceReader.MoveNextAsync().AsTask();
+                await host.Wait(token,()=>{if(jobs is not null&&lease is not null)jobs.Renew(lease);host.GraphCheckpoint?.Invoke();});Check();
+                if(units.Count>=256||piece.Bytes is null||piece.Bytes.Length is <1 or >16*1024*1024||
+                    !double.IsFinite(piece.Start)||!double.IsFinite(piece.End)||piece.Start<progress.Completed||
+                    piece.Start>=limit||piece.End<piece.Start||piece.End>limit+.001||
+                    !(piece.Kind==InferenceMediaKind.Audio&&piece.Channel=="audio_native"&&piece.End>piece.Start||
+                      piece.Kind==InferenceMediaKind.Image&&piece.Channel=="video_frame"&&piece.End==piece.Start))
+                    throw new InvalidDataException("Unidad temporal fuera de su contrato acotado.");
+                host.Progress?.Invoke(new(piece.Start,piece.Channel));
+                if(speech is not null&&piece.Kind==InferenceMediaKind.Audio&&
+                    !await Task.Run(()=>transcripts.Contains(doc,speech.Profile,piece.Start),token))
+                {
+                    var text=await speech.TranscribeAsync(piece.Bytes,piece.Start,piece.End-piece.Start,token);
+                    Check();await Task.Run(()=>transcripts.Put(doc,speech.Profile,piece.Start,piece.End,text,Current,proof),token);
+                }
+                string key=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(piece.Bytes)),token);
+                var vector=await Task.Run(()=>sidecar.CachedPublished(key,profile,doc),token);
+                bool fresh=vector is null;double milliseconds=0;
+                if(fresh)
+                {
+                    await host.CheckBudget(token);Check();
+                    var result=await host.Encode(piece,token);
+                    await host.CheckBudget(token);Check();
+                    if(result.Profile!=profile)throw new InvalidDataException("Perfil temporal incompatible.");
+                    if(!double.IsFinite(result.Milliseconds)||result.Milliseconds<0)throw new InvalidDataException("Métrica de inferencia inválida.");
+                    try{vector=SemanticMath.Normalize(result.Vector,SemanticModelContract.Dimension);}
+                    catch(ArgumentException error){throw new InvalidDataException("Vector temporal incompatible.",error);}
+                    milliseconds=result.Milliseconds;encoded++;
+                }
+                else reused++;
+                Check();var saved=vector!;
+                if(fresh)await Task.Run(()=>SaveCheckpoint(units.Count,()=>sidecar.Cache(key,profile,saved)),token);
+                units.Add(new(key,piece.Channel,null,piece.Start,piece.End,saved));
+                host.Progress?.Invoke(new(piece.Start,piece.Channel,fresh?1:0,fresh?0:1,milliseconds));
             }
-            string key=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(piece.Bytes)),token);
-            var vector=await Task.Run(()=>sidecar.CachedPublished(key,profile,doc),token);
-            bool fresh=vector is null;double milliseconds=0;
-            if(fresh)
+            nextReadTask=null;
+        }
+        finally
+        {
+            readAheadCts.Cancel();
+            if(nextReadTask is not null)
             {
-                await host.CheckBudget(token);Check();
-                var result=await host.Encode(piece,token);
-                await host.CheckBudget(token);Check();
-                if(result.Profile!=profile)throw new InvalidDataException("Perfil temporal incompatible.");
-                if(!double.IsFinite(result.Milliseconds)||result.Milliseconds<0)throw new InvalidDataException("Métrica de inferencia inválida.");
-                try{vector=SemanticMath.Normalize(result.Vector,SemanticModelContract.Dimension);}
-                catch(ArgumentException error){throw new InvalidDataException("Vector temporal incompatible.",error);}
-                milliseconds=result.Milliseconds;encoded++;
+                try{await nextReadTask.ConfigureAwait(false);}
+                catch(OperationCanceledException){}
             }
-            else reused++;
-            Check();var saved=vector!;
-            if(fresh)await Task.Run(()=>SaveCheckpoint(units.Count,()=>sidecar.Cache(key,profile,saved)),token);
-            units.Add(new(key,piece.Channel,null,piece.Start,piece.End,saved));
-            host.Progress?.Invoke(new(piece.Start,piece.Channel,fresh?1:0,fresh?0:1,milliseconds));
         }
         Check();var state=host.State();
         bool nearEnd=double.IsFinite(state.Completed)&&double.IsFinite(state.Duration)&&state.Duration>0

@@ -259,7 +259,7 @@ public sealed partial class DurableWorkGraph
             WHERE stage='media'
               AND state IN ('retry','dead_letter')
               AND retry_at>0
-              AND error LIKE '%lector multimedia terminó con error 6'
+              AND (error LIKE 'media-exit:6:%' OR error LIKE '%lector multimedia terminó con error 6')
               AND source IN (
                 SELECT source FROM work_source
                 WHERE (profile=$p OR substr(profile, 1, length($p) + 1) = $p || '|')
@@ -400,7 +400,7 @@ public sealed partial class DurableWorkGraph
             {
                 reason = "El texto de esta revisión todavía no está disponible; se comprobará en otra pasada.";
             }
-            else if (reason.EndsWith("lector multimedia terminó con error 6", StringComparison.Ordinal))
+            else if (reason.StartsWith("media-exit:6:", StringComparison.Ordinal) || reason.EndsWith("lector multimedia terminó con error 6", StringComparison.Ordinal))
             {
                 reason = "La imagen excedía el límite anterior de dimensiones. Pendiente de procesar con reducción.";
             }

@@ -29,7 +29,7 @@ public partial class MainWindow
     // Retained as write-only compatibility shims for MainWindow.xaml.cs; the 24-entry LRU cache lives in PreviewThumbnails.cs.
     string? thumbnailPath { set { } }
     BitmapSource? thumbnailCache { set { } }
-    readonly DispatcherTimer previewSelectionTimer = new() { Interval = TimeSpan.FromMilliseconds(140) };
+    readonly DispatcherTimer previewSelectionTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     bool previewTimerReady;
     string? selectionCardSignature;
 
@@ -141,7 +141,15 @@ public partial class MainWindow
             previewSelectionTimer.Tick += async (_, _) =>
             {
                 previewSelectionTimer.Stop();
-                if (!previewOpen && !webVisible && !internalPageOpen && !exiting) await ShowSelectionCard();
+                if (previewOpen || webVisible || internalPageOpen || exiting) return;
+                // Defer preview card construction only while typing or waiting on the initial lexical batch,
+                // never while semantic search ("Consultando por significado...") is still refining results.
+                if (searchTimer.IsEnabled || resultRefresh.AwaitingInitialDocuments)
+                {
+                    previewSelectionTimer.Start();
+                    return;
+                }
+                await ShowSelectionCard();
             };
         }
         previewSelectionTimer.Stop();
@@ -465,9 +473,7 @@ public partial class MainWindow
             }
             else if (!Regex.IsMatch(parsedQuery.Trim(), @"^\.[\p{L}\p{N}]{1,12}$"))
             {
-                string fragment = item.Hit.Media?.Channel == "pdf_visual"
-                    || item.Hit.Preview.StartsWith("Texto PDF · página ", StringComparison.Ordinal)
-                    || item.Hit.Preview.StartsWith("Texto OCR de página · página ", StringComparison.Ordinal)
+                string fragment = MediaChannels.IsPdfCoveragePreview(item.Hit.Preview, item.Hit.Media?.Channel)
                     ? "" : item.Hit.Preview;
                 if (!string.IsNullOrWhiteSpace(fragment) || (knownPdfPage.HasValue && !string.IsNullOrWhiteSpace(parsedQuery)))
                 {

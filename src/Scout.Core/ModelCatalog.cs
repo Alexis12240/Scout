@@ -31,7 +31,7 @@ public static class ModelCatalog
     public const string Embedding = "embedding";
     public const string Automatic = "auto";
     public const string BundledEmbeddingId = "embeddinggemma-2-q8_0";
-    public const string BundledEmbeddingSha256 = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135";
+    public static string BundledEmbeddingSha256 => RuntimeLockCatalog.Model.Sha256;
 
     const string WhisperModels = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/";
     const string EmbeddingGemma2Models = "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/bfcd298762cc34d0357ece5ebdd31791a3a374d8/";
@@ -40,15 +40,15 @@ public static class ModelCatalog
 
     public static readonly IReadOnlyList<CatalogModel> All =
     [
-        new("whisper-base", Speech, "Whisper base", "ggml-base.bin", null,
-            "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe", 147951465, ModelHardware.Any, 1, true, "MIT"),
+        new("whisper-base", Speech, "Whisper base", RuntimeLockCatalog.SpeechModel.File, null,
+            RuntimeLockCatalog.SpeechModel.Sha256, 147951465, ModelHardware.Any, 1, true, RuntimeLockCatalog.SpeechModel.License),
         new("whisper-small-q5_1", Speech, "Whisper small", "ggml-small-q5_1.bin", WhisperModels + "ggml-small-q5_1.bin",
             "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", 190085487, ModelHardware.Cpu, 2, false, "MIT"),
         new("whisper-large-v3-turbo-q5_0", Speech, "Whisper large v3 turbo", "ggml-large-v3-turbo-q5_0.bin", WhisperModels + "ggml-large-v3-turbo-q5_0.bin",
             "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", 574041195, ModelHardware.Gpu, 3, false, "MIT"),
 
-        new(BundledEmbeddingId, Embedding, "EmbeddingGemma 2 (Q8_0)", "embeddinggemma-2-Q8_0.gguf", null,
-            BundledEmbeddingSha256, 309855456, ModelHardware.Any, 3, true, "Gemma terms",
+        new(BundledEmbeddingId, Embedding, "EmbeddingGemma 2 (Q8_0)", RuntimeLockCatalog.Model.File, null,
+            RuntimeLockCatalog.Model.Sha256, 309855456, ModelHardware.Any, 3, true, RuntimeLockCatalog.Model.License,
             NativeDimension: 768, Quantization: "Q8_0", SupportsMultimodal: true),
         new("embeddinggemma-2-bf16", Embedding, "EmbeddingGemma 2 (BF16)", "embeddinggemma-2-BF16.gguf", EmbeddingGemma2Models + "embeddinggemma-2-BF16.gguf",
             "68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216", 557950176, ModelHardware.Gpu, 4, false, "Gemma terms",

@@ -38,6 +38,11 @@ internal static partial class Program
             Check((bool)Get(window,"keyBridgeSupportsHealth")!&&(int)Get(window,"keyBridgeRenewals")! ==9&&(int)Get(window,"keyBridgePending")! ==2,"validated helper heartbeat reports renewals and unacknowledged taps without typed-key records");
             Check((bool)Get(window,"KeyBridgeResponsive")!,"recent helper heartbeat is responsive");
             Set(window,"keyBridgeHeartbeat",DateTime.UtcNow.AddSeconds(-7));Check(!(bool)Get(window,"KeyBridgeResponsive")!,"missing helper heartbeat is detected even while the peer window remains valid");
+            Call(window,"OnSystemPowerChanged",true);
+            var resumePolicy=(SystemResumeGracePolicy)Get(window,"systemResume")!;
+            Check(resumePolicy.IsSuspended&&resumePolicy.ShouldDeferBackgroundWork,"system suspend transition activates resume deferral gate");
+            Call(window,"OnSystemPowerChanged",false);
+            Check(!resumePolicy.IsSuspended&&resumePolicy.ShouldDeferBackgroundWork&&(bool)Get(window,"KeyBridgeResponsive")!,"system resume transition grants KeyBridge wake watchdog grace and defers background storms");
             uint activationMessage=RegisterWindowMessage("Scout.KeyboardBridge.ActivationTarget.v1");
             IntPtr offered=IntPtr.Zero;
             fake.AddHook((IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)=>{if((uint)msg==activationMessage&&lp==target.Handle){offered=wp;handled=true;}return IntPtr.Zero;});
@@ -60,6 +65,6 @@ internal static partial class Program
             Call(window,"StopKeyBridge");
             Check(stopped&&Get(window,"keyBridgeTarget") is null&&!(bool)Get(window,"keyBridgeActive")!,"shutdown sends bounded stop before destroying the receiver and clears bridge ownership");
         }
-        finally{Call(window,"StopKeyBridge");Set(window,"keyBridgeMatchesPeer",verifier);settings.UseWindowsKey=enabled;}
+        finally{Call(window,"StopKeyBridge");Set(window,"keyBridgeMatchesPeer",verifier);Set(window,"keyBridgeResumeGraceUntilUtcTicks",0L);((SystemResumeGracePolicy)Get(window,"systemResume")!).CancelGrace();settings.UseWindowsKey=enabled;}
     }
 }

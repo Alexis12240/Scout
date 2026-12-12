@@ -17,12 +17,29 @@ internal static class PdfiumNative
     const int FpdfBitmapBgra = 4;
     const int FpdfAnnotFlag = 0x01;
     const long MaxPdfBytes = 256L * 1024 * 1024;
+    const long MaxCachedPdfBytes = 32L * 1024 * 1024;
+    const long MaxCachedTotalBytes = 64L * 1024 * 1024;
+    const int MaxCachedDocuments = 2;
     const int MaxManifestBytes = 32768;
+
+    sealed class CachedPdfDocument
+    {
+        public required string FullPath { get; init; }
+        public required long Length { get; init; }
+        public required long LastWriteTicks { get; init; }
+        public required byte[] Bytes { get; init; }
+        public GCHandle Pin;
+        public IntPtr Document;
+    }
+
+    static readonly List<CachedPdfDocument> documentCache = new();
+    static long cachedTotalBytes;
 
     static readonly object initLock = new();
     static readonly object renderLock = new();
     static bool initialized;
     static bool? available;
+    static bool verificationFailed;
     static IntPtr libraryHandle;
 
     static InitLibraryFn? initLibrary;
@@ -68,6 +85,146 @@ internal static class PdfiumNative
             if (libraryHandle == IntPtr.Zero)
             {
                 available = null;
+                verificationFailed = false;
+            }
+        }
+        ClearDocumentCache();
+    }
+
+    internal static void ClearDocumentCache()
+    {
+        lock (renderLock)
+        {
+            foreach (var entry in documentCache)
+            {
+                if (entry.Document != IntPtr.Zero && closeDocument is not null) closeDocument(entry.Document);
+                if (entry.Pin.IsAllocated) entry.Pin.Free();
+            }
+            documentCache.Clear();
+            cachedTotalBytes = 0;
+        }
+    }
+
+    static bool ExecuteWithDocument(string path, Func<IntPtr, bool> action)
+    {
+        string fullPath;
+        long length;
+        long ticks;
+        try
+        {
+            fullPath = Path.GetFullPath(path);
+            var info = new FileInfo(fullPath);
+            if (!info.Exists || info.Length <= 0 || info.Length > MaxPdfBytes)
+            {
+                return false;
+            }
+            length = info.Length;
+            ticks = info.LastWriteTimeUtc.Ticks;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+
+        lock (renderLock)
+        {
+            for (int i = 0; i < documentCache.Count; i++)
+            {
+                var cached = documentCache[i];
+                if (!string.Equals(cached.FullPath, fullPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (cached.Length == length && cached.LastWriteTicks == ticks && cached.Document != IntPtr.Zero)
+                {
+                    if (i != documentCache.Count - 1)
+                    {
+                        documentCache.RemoveAt(i);
+                        documentCache.Add(cached);
+                    }
+                    try { return action(cached.Document); }
+                    catch { return false; }
+                }
+                // File changed on disk: evict stale entry immediately.
+                if (cached.Document != IntPtr.Zero) closeDocument!(cached.Document);
+                if (cached.Pin.IsAllocated) cached.Pin.Free();
+                cachedTotalBytes -= cached.Bytes.Length;
+                documentCache.RemoveAt(i);
+                break;
+            }
+        }
+
+        byte[] pdfBytes;
+        try
+        {
+            var info = new FileInfo(fullPath);
+            if (!info.Exists || info.Length <= 0 || info.Length > MaxPdfBytes) return false;
+            length = info.Length;
+            ticks = info.LastWriteTimeUtc.Ticks;
+            pdfBytes = File.ReadAllBytes(fullPath);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+
+        lock (renderLock)
+        {
+            GCHandle pin = default;
+            IntPtr doc = IntPtr.Zero;
+            bool keepCached = false;
+            try
+            {
+                pin = GCHandle.Alloc(pdfBytes, GCHandleType.Pinned);
+                doc = loadMemDocument!(pin.AddrOfPinnedObject(), pdfBytes.Length, IntPtr.Zero);
+                if (doc == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                if (pdfBytes.Length <= MaxCachedPdfBytes)
+                {
+                    while (documentCache.Count >= MaxCachedDocuments || cachedTotalBytes + pdfBytes.Length > MaxCachedTotalBytes)
+                    {
+                        if (documentCache.Count == 0) break;
+                        var oldest = documentCache[0];
+                        documentCache.RemoveAt(0);
+                        cachedTotalBytes -= oldest.Bytes.Length;
+                        if (oldest.Document != IntPtr.Zero) closeDocument!(oldest.Document);
+                        if (oldest.Pin.IsAllocated) oldest.Pin.Free();
+                    }
+                    documentCache.Add(new CachedPdfDocument
+                    {
+                        FullPath = fullPath,
+                        Length = length,
+                        LastWriteTicks = ticks,
+                        Bytes = pdfBytes,
+                        Pin = pin,
+                        Document = doc
+                    });
+                    cachedTotalBytes += pdfBytes.Length;
+                    keepCached = true;
+                }
+
+                return action(doc);
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (!keepCached)
+                {
+                    if (doc != IntPtr.Zero) closeDocument!(doc);
+                    if (pin.IsAllocated) pin.Free();
+                }
             }
         }
     }
@@ -208,20 +365,39 @@ internal static class PdfiumNative
 
     static bool EnsureLoaded()
     {
-        if (available is bool cached)
+        if (available is true)
         {
-            return cached;
+            return true;
+        }
+
+        if (available is false && (verificationFailed || !CandidateDllPaths().Any(File.Exists)))
+        {
+            return false;
         }
 
         lock (initLock)
         {
-            if (available is bool rechecked)
+            if (available is true)
             {
-                return rechecked;
+                return true;
+            }
+
+            if (available is false && (verificationFailed || !CandidateDllPaths().Any(File.Exists)))
+            {
+                return false;
             }
 
             if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
             {
+                available = false;
+                verificationFailed = true;
+                return false;
+            }
+
+            string? existingCandidate = CandidateDllPaths().FirstOrDefault(File.Exists);
+            if (existingCandidate is null)
+            {
+                // pdfium.dll may still be downloading in background; allow re-probe once present.
                 available = false;
                 return false;
             }
@@ -230,12 +406,14 @@ internal static class PdfiumNative
             if (dllPath is null)
             {
                 available = false;
+                verificationFailed = true;
                 return false;
             }
 
             if (!NativeLibrary.TryLoad(dllPath, out IntPtr handle))
             {
                 available = false;
+                verificationFailed = true;
                 return false;
             }
 
@@ -271,6 +449,7 @@ internal static class PdfiumNative
             {
                 NativeLibrary.Free(handle);
                 available = false;
+                verificationFailed = true;
                 return false;
             }
         }
@@ -280,6 +459,58 @@ internal static class PdfiumNative
     {
         IntPtr export = NativeLibrary.GetExport(handle, name);
         return Marshal.GetDelegateForFunctionPointer<TDelegate>(export);
+    }
+
+    internal static bool TryGetPageAspects(string path, out List<double> aspects)
+    {
+        aspects = [];
+        if (!EnsureLoaded() || string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        List<double>? parsed = null;
+        bool ok = ExecuteWithDocument(path, doc =>
+        {
+            int totalPages = getPageCount!(doc);
+            if (totalPages is < 1 or > 20000)
+            {
+                return false;
+            }
+
+            var result = new List<double>(totalPages);
+            for (int i = 0; i < totalPages; i++)
+            {
+                IntPtr page = loadPage!(doc, i);
+                if (page == IntPtr.Zero)
+                {
+                    return false;
+                }
+                try
+                {
+                    double pageW = getPageWidth!(page);
+                    double pageH = getPageHeight!(page);
+                    if (!double.IsFinite(pageW) || !double.IsFinite(pageH) || pageW <= 0 || pageH <= 0)
+                    {
+                        return false;
+                    }
+                    result.Add(pageH / Math.Max(1.0, pageW));
+                }
+                finally
+                {
+                    closePage!(page);
+                }
+            }
+
+            parsed = result;
+            return true;
+        });
+        if (ok && parsed is not null)
+        {
+            aspects = parsed;
+            return true;
+        }
+        return false;
     }
 
     internal static bool TryRenderPage(
@@ -302,43 +533,17 @@ internal static class PdfiumNative
             return false;
         }
 
-        byte[] pdfBytes;
-        try
+        int capturedTotal = 0, capturedW = 0, capturedH = 0;
+        byte[] capturedPixels = Array.Empty<byte>();
+        bool ok = ExecuteWithDocument(path, doc =>
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length <= 0 || info.Length > MaxPdfBytes)
-            {
-                return false;
-            }
-            pdfBytes = File.ReadAllBytes(path);
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-
-        lock (renderLock)
-        {
-            GCHandle pdfHandle = default;
             GCHandle pixelHandle = default;
-            IntPtr doc = IntPtr.Zero;
             IntPtr page = IntPtr.Zero;
             IntPtr bitmap = IntPtr.Zero;
             try
             {
-                pdfHandle = GCHandle.Alloc(pdfBytes, GCHandleType.Pinned);
-                doc = loadMemDocument!(pdfHandle.AddrOfPinnedObject(), pdfBytes.Length, IntPtr.Zero);
-                if (doc == IntPtr.Zero)
-                {
-                    return false;
-                }
-
-                totalPages = getPageCount!(doc);
-                if (totalPages < 1 || pageIndex >= totalPages)
+                capturedTotal = getPageCount!(doc);
+                if (capturedTotal < 1 || pageIndex >= capturedTotal)
                 {
                     return false;
                 }
@@ -364,40 +569,48 @@ internal static class PdfiumNative
                     return false;
                 }
 
-                width = Math.Max(1, (int)(pageW * scale));
-                height = Math.Max(1, (int)(pageH * scale));
-                if ((long)width * height > maxPixels || width > 16384 || height > 16384)
+                capturedW = Math.Max(1, (int)(pageW * scale));
+                capturedH = Math.Max(1, (int)(pageH * scale));
+                if ((long)capturedW * capturedH > maxPixels || capturedW > 16384 || capturedH > 16384)
                 {
                     return false;
                 }
 
-                int stride = checked(width * 4);
-                bgraPixels = new byte[checked(stride * height)];
-                pixelHandle = GCHandle.Alloc(bgraPixels, GCHandleType.Pinned);
-                bitmap = bitmapCreateEx!(width, height, FpdfBitmapBgra, pixelHandle.AddrOfPinnedObject(), stride);
+                int stride = checked(capturedW * 4);
+                capturedPixels = new byte[checked(stride * capturedH)];
+                pixelHandle = GCHandle.Alloc(capturedPixels, GCHandleType.Pinned);
+                bitmap = bitmapCreateEx!(capturedW, capturedH, FpdfBitmapBgra, pixelHandle.AddrOfPinnedObject(), stride);
                 if (bitmap == IntPtr.Zero)
                 {
-                    bgraPixels = Array.Empty<byte>();
+                    capturedPixels = Array.Empty<byte>();
                     return false;
                 }
 
-                bitmapFillRect!(bitmap, 0, 0, width, height, 0xFFFFFFFFu);
-                renderPageBitmap!(bitmap, page, 0, 0, width, height, 0, FpdfAnnotFlag);
+                bitmapFillRect!(bitmap, 0, 0, capturedW, capturedH, 0xFFFFFFFFu);
+                renderPageBitmap!(bitmap, page, 0, 0, capturedW, capturedH, 0, FpdfAnnotFlag);
                 return true;
             }
             catch
             {
-                bgraPixels = Array.Empty<byte>();
+                capturedPixels = Array.Empty<byte>();
                 return false;
             }
             finally
             {
                 if (bitmap != IntPtr.Zero) bitmapDestroy!(bitmap);
                 if (page != IntPtr.Zero) closePage!(page);
-                if (doc != IntPtr.Zero) closeDocument!(doc);
                 if (pixelHandle.IsAllocated) pixelHandle.Free();
-                if (pdfHandle.IsAllocated) pdfHandle.Free();
             }
+        });
+
+        if (!ok)
+        {
+            return false;
         }
+        totalPages = capturedTotal;
+        width = capturedW;
+        height = capturedH;
+        bgraPixels = capturedPixels;
+        return true;
     }
 }

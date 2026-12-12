@@ -1019,6 +1019,27 @@ try
             "BackgroundBootGracePolicy defers heavy loops for 45 s after background start and cancels immediately on user action");
     }
 
+    // 8. System suspend/resume grace policy (defers background storms on resume and invalidates beats crossing power transitions).
+    {
+        var powerClock = new RegressionClock(DateTimeOffset.UtcNow);
+        var resumeGrace = new SystemResumeGracePolicy(powerClock);
+        long idleEpoch = resumeGrace.Epoch;
+        Check(!resumeGrace.IsSuspended && !resumeGrace.IsGraceActive && !resumeGrace.ShouldDeferBackgroundWork && resumeGrace.ShouldObserveBeat(idleEpoch),
+            "SystemResumeGracePolicy starts inactive and allows UI stall beats in the current epoch");
+        long suspendEpoch = resumeGrace.OnSuspend();
+        bool duringSuspend = resumeGrace.IsSuspended && !resumeGrace.IsGraceActive && resumeGrace.ShouldDeferBackgroundWork
+            && !resumeGrace.ShouldObserveBeat(idleEpoch) && !resumeGrace.ShouldObserveBeat(suspendEpoch);
+        long resumedEpoch = resumeGrace.OnResume();
+        bool atResume = !resumeGrace.IsSuspended && resumeGrace.IsGraceActive && resumeGrace.ShouldDeferBackgroundWork
+            && !resumeGrace.ShouldObserveBeat(idleEpoch) && !resumeGrace.ShouldObserveBeat(suspendEpoch) && resumeGrace.ShouldObserveBeat(resumedEpoch);
+        powerClock.Advance(TimeSpan.FromSeconds(14));
+        bool at14s = resumeGrace.IsGraceActive && resumeGrace.ShouldDeferBackgroundWork;
+        powerClock.Advance(TimeSpan.FromSeconds(1));
+        bool at15s = !resumeGrace.IsGraceActive && !resumeGrace.ShouldDeferBackgroundWork && resumeGrace.ShouldObserveBeat(resumedEpoch);
+        Check(duringSuspend && atResume && at14s && at15s,
+            "SystemResumeGracePolicy defers background work during suspend + 15 s after resume and drops beats spanning power transitions");
+    }
+
     Console.WriteLine($"{passed} checks passed");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(folder,true);}

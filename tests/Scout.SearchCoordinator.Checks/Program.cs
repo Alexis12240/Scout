@@ -44,6 +44,18 @@ using (var coordinator = new SearchCoordinator())
 
 using (var coordinator = new SearchCoordinator())
 {
+    using var active = coordinator.Begin();
+    long concurrentRevision = -1;
+    bool published = active.TryPublish(SearchPublicationStage.Complete, () =>
+    {
+        concurrentRevision = Task.Run(() => coordinator.Invalidate()).WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+    });
+    Check(published && concurrentRevision > active.Revision,
+        "Publish releases coordinator lock before invoking UI callbacks so Invalidate never deadlocks");
+}
+
+using (var coordinator = new SearchCoordinator())
+{
     using var old = coordinator.Begin();
     using var registration = old.Token.Register(() => throw new InvalidOperationException("old callback fixture"));
     using var next = coordinator.Begin();

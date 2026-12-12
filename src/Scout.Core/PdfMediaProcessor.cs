@@ -74,11 +74,18 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
         }
         var proof=await Task.Run(()=>sidecar.PrepareSourceProof(doc,token),token);Check();
         int first=revisit?repairPage-1:progress.Completed;int visited=0;
-        await foreach(var page in host.Read(first,total,quantum,token).WithCancellation(token))
+        using var readAheadCts=CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var pageReader=host.Read(first,total,quantum,readAheadCts.Token).GetAsyncEnumerator(readAheadCts.Token);
+        Task<bool>? nextPageTask=null;
+        try
         {
-            await Wait();
-            if(page.Page!=(revisit?repairPage:progress.Completed+1)||visited>=quantum||page.Page>total||page.Page>target||page.Bytes is null||page.Bytes.Length is <1 or >16*1024*1024)
-                throw new InvalidDataException("Página PDF fuera de secuencia o presupuesto.");
+            while(await (nextPageTask??pageReader.MoveNextAsync().AsTask()).ConfigureAwait(false))
+            {
+                var page=pageReader.Current;
+                nextPageTask=visited+1<quantum?pageReader.MoveNextAsync().AsTask():null;
+                await Wait();
+                if(page.Page!=(revisit?repairPage:progress.Completed+1)||visited>=quantum||page.Page>total||page.Page>target||page.Bytes is null||page.Bytes.Length is <1 or >16*1024*1024)
+                    throw new InvalidDataException("Página PDF fuera de secuencia o presupuesto.");
             host.Progress?.Invoke(new(page.Page,total,"visual"));
             var units=new List<MediaVectorUnit>();
             string key=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(page.Bytes)),token);
@@ -221,6 +228,17 @@ public sealed class PdfMediaProcessor(MultimodalStore sidecar,PdfPageTextStore p
                 catch(ArgumentException error){throw new InvalidDataException("Vector PDF inválido.",error);}
                 await Task.Run(()=>SaveCheckpoint(progress.Completed,()=>sidecar.Cache(cacheKey,profile,vector)),token);
                 host.Progress?.Invoke(new(page.Page,total,stage,Encoded:1,Milliseconds:result.Milliseconds));return vector;
+            }
+        }
+        nextPageTask=null;
+        }
+        finally
+        {
+            readAheadCts.Cancel();
+            if(nextPageTask is not null)
+            {
+                try{await nextPageTask.ConfigureAwait(false);}
+                catch(OperationCanceledException){}
             }
         }
         Check();if(visited==0)throw new InvalidDataException("El lector visual PDF no confirmó ninguna página.");

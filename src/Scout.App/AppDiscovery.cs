@@ -71,6 +71,10 @@ public partial class MainWindow
         }
         appTimer.Tick += async (_, _) =>
         {
+            if (systemResume.ShouldDeferBackgroundWork && apps.Count > 0)
+            {
+                return;
+            }
             if (!refreshingApps && ((appsDirty && DateTime.UtcNow - appChanged > TimeSpan.FromSeconds(2)) || (IsVisible && DateTime.UtcNow - lastAppScan > TimeSpan.FromMinutes(1))))
             {
                 await RefreshApps();
@@ -82,6 +86,10 @@ public partial class MainWindow
     async Task RefreshApps(bool force = false)
     {
         if (refreshingApps || exiting)
+        {
+            return;
+        }
+        if (!force && apps.Count > 0 && systemResume.ShouldDeferBackgroundWork)
         {
             return;
         }

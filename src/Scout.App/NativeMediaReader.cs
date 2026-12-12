@@ -75,7 +75,7 @@ internal sealed class NativeMediaReader
                                 if(status!=0)
                                 {
                                     string diagnostic=primary.Length==0?"":System.Text.Encoding.UTF8.GetString(primary).Trim();
-                                    throw new IOException("El lector multimedia terminó con error "+status+(string.IsNullOrWhiteSpace(diagnostic)?"":" · "+diagnostic));
+                                    throw new IOException($"media-exit:{status}: El lector multimedia terminó con error {status}"+(string.IsNullOrWhiteSpace(diagnostic)?"":" · "+diagnostic));
                                 }
                                 if(primary.Length is <2 or >4096)throw new InvalidDataException("Respuesta de render excesiva.");
                                 var parsed=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(primary)??throw new InvalidDataException("Render inválido.");
@@ -125,31 +125,67 @@ internal sealed class NativeMediaReader
             var streams=info.RootElement.GetProperty("streams").EnumerateArray().Select(x=>x.GetProperty("codec_type").GetString()).ToArray();
             double limit=Math.Min(duration,continueTimeline?firstSeconds+Math.Min(options.MaxSeconds,60):options.MaxSeconds);int audio=0,frames=0,silence=0;Duration=duration;HasVideo=streams.Contains("video");
             if(firstSeconds<0||firstSeconds>=duration)throw new InvalidDataException("Checkpoint temporal fuera del medio.");
-            if(streams.Contains("audio"))for(double start=firstSeconds;start<limit;start+=25)
+            if(streams.Contains("audio"))
             {
-                ct.ThrowIfCancellationRequested();string wave=Path.Combine(mediaTemp,"window.wav");
-                await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:a:0","-vn","-t",Number(Math.Min(30,limit-start)),"-ac","1","-ar","16000","-c:a","pcm_s16le","-fs","2000000","-y",wave}).ToArray(),mediaTemp,ct);
-                var bytes=await Bounded(wave,ct);File.Delete(wave);
-                // WAV is emitted by pinned FFmpeg. RMS is evaluated on the data
-                // chunk, not on headers (metadata must not make silence audible).
-                if(IsSilentWave(bytes)){silence++;continue;}
-                if(continueTimeline)
+                const double AudioChunkSpanSeconds = 120;
+                const double AudioHopSeconds = 25;
+                const double AudioWindowSeconds = 30;
+                double chunkStart = firstSeconds;
+                while(chunkStart < limit)
                 {
-                    var crop=NativeAudioWindow.Trim(bytes);if(crop.Bytes.Length==0){silence++;continue;}
-                    audio++;yield return new(crop.Bytes,NativeMediaKind.Audio,"audio_native",Start:start+crop.Start,End:Math.Min(start+crop.End,limit));
+                    ct.ThrowIfCancellationRequested();
+                    double chunkEnd = Math.Min(limit, chunkStart + AudioChunkSpanSeconds);
+                    string wave = Path.Combine(mediaTemp, "window.wav");
+                    await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(chunkStart),"-i",doc.Path,"-map","0:a:0","-vn","-t",Number(chunkEnd - chunkStart),"-ac","1","-ar","16000","-c:a","pcm_s16le","-fs","12000000","-y",wave}).ToArray(),mediaTemp,ct);
+                    var fullWave = await Bounded(wave, ct);
+                    File.Delete(wave);
+                    foreach(var slice in SliceWaveWindows(fullWave, chunkStart, limit, AudioHopSeconds, AudioWindowSeconds))
+                    {
+                        if(IsSilentWave(slice.Bytes)){silence++;continue;}
+                        if(continueTimeline)
+                        {
+                            var crop=NativeAudioWindow.Trim(slice.Bytes);if(crop.Bytes.Length==0){silence++;continue;}
+                            audio++;yield return new(crop.Bytes,NativeMediaKind.Audio,"audio_native",Start:slice.Start+crop.Start,End:Math.Min(slice.Start+crop.End,limit));
+                        }
+                        else{audio++;yield return new(slice.Bytes,NativeMediaKind.Audio,"audio_native",Start:slice.Start,End:slice.End);}
+                    }
+                    double coveredSteps = Math.Floor((chunkEnd - chunkStart - 1e-6) / AudioHopSeconds) + 1;
+                    chunkStart += Math.Max(1, coveredSteps) * AudioHopSeconds;
                 }
-                else{audio++;yield return new(bytes,NativeMediaKind.Audio,"audio_native",Start:start,End:Math.Min(start+30,limit));}
             }
             if(streams.Contains("video"))
             {
                 byte[]? previous=null;double step=continueTimeline?5:Math.Max(5,limit/120);
-                for(double start=firstSeconds;start<limit&&frames<120;start+=step)
+                int maxBatchFrames = (int)Math.Min(120 - frames, Math.Floor(Math.Max(0, limit - firstSeconds - 1e-6) / step) + 1);
+                bool batchProduced = false;
+                if(maxBatchFrames >= 2)
                 {
-                    string frame=Path.Combine(mediaTemp,"frame.png");
-                    await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:v:0","-frames:v","1","-an","-vf","scale=640:640:force_original_aspect_ratio=decrease","-fs","4000000","-y",frame}).ToArray(),mediaTemp,ct);
-                    var bytes=await Bounded(frame,ct);File.Delete(frame);var hash=SHA256.HashData(bytes);
-                    if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
-                    frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
+                    string pattern = Path.Combine(mediaTemp, "frame-%04d.png");
+                    string vf = string.Create(CultureInfo.InvariantCulture, $"fps=1/{step:0.###}:start_time=0,scale=640:640:force_original_aspect_ratio=decrease");
+                    await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(firstSeconds),"-t",Number(limit - firstSeconds),"-i",doc.Path,"-map","0:v:0","-vf",vf,"-frames:v",maxBatchFrames.ToString(CultureInfo.InvariantCulture),"-an","-y",pattern}).ToArray(),mediaTemp,ct);
+                    for(int i=0;i<maxBatchFrames&&frames<120;i++)
+                    {
+                        string frame = Path.Combine(mediaTemp, $"frame-{i+1:D4}.png");
+                        if(!File.Exists(frame))break;
+                        batchProduced = true;
+                        double start = firstSeconds + i * step;
+                        var bytes=await Bounded(frame,ct);File.Delete(frame);
+                        if(start >= limit)continue;
+                        var hash=SHA256.HashData(bytes);
+                        if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
+                        frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
+                    }
+                }
+                if(!batchProduced)
+                {
+                    for(double start=firstSeconds;start<limit&&frames<120;start+=step)
+                    {
+                        string frame=Path.Combine(mediaTemp,"frame.png");
+                        await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:v:0","-frames:v","1","-an","-vf","scale=640:640:force_original_aspect_ratio=decrease","-fs","4000000","-y",frame}).ToArray(),mediaTemp,ct);
+                        var bytes=await Bounded(frame,ct);File.Delete(frame);var hash=SHA256.HashData(bytes);
+                        if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
+                        frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
+                    }
                 }
             }
             CompletedSeconds=limit;
@@ -177,6 +213,26 @@ internal sealed class NativeMediaReader
             if(Path.GetFileName(library.Key)!=library.Key||library.Value.Length!=64||!library.Value.All(Uri.IsHexDigit))throw new IOException("Manifiesto PDF inválido.");
             await using var stream=File.OpenRead(Path.Combine(folder,library.Key));
             if(!Convert.ToHexString(await SHA256.HashDataAsync(stream,token)).Equals(library.Value,StringComparison.OrdinalIgnoreCase))throw new IOException("Biblioteca PDF no coincide con su hash: "+library.Key);
+        }
+    }
+    internal async Task<List<double>> ReadWindowsPdfGeometryAsync(string path,CancellationToken token)
+    {
+        string work=Path.Combine(Path.GetTempPath(),"Scout-pdf-geom-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            var file=new FileInfo(path);
+            string request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");
+            await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaVisualWorker.Request(path,file.Length,file.LastWriteTimeUtc.Ticks,0,1024,null,GeometryOnly:true)),token);
+            await Run(executable,new[]{"--media-visual-worker",request,response},work,token,interactive:true);
+            var reply=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(await File.ReadAllTextAsync(response,token))??throw new InvalidDataException("Missing PDF worker reply.");
+            if(reply.Aspects is null||reply.Aspects.Length<1)throw new InvalidDataException("Invalid PDF geometry reply.");
+            return [..reply.Aspects];
+        }
+        finally
+        {
+            foreach(string name in new[]{"request.json","response.json"})try{File.Delete(Path.Combine(work,name));}catch(IOException){}catch(UnauthorizedAccessException){}
+            try{Directory.Delete(work);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
     internal async Task<MediaVisualWorker.Reply> RenderWindowsPdfPreview(string path,int page,string work,int width,CancellationToken token)
@@ -211,6 +267,59 @@ internal sealed class NativeMediaReader
     static string Number(double n)=>n.ToString("0.###",CultureInfo.InvariantCulture);
     static async Task<byte[]> Bounded(string path,CancellationToken token)
     {var f=new FileInfo(path);if(!f.Exists||f.Length<12||f.Length>16*1024*1024)throw new IOException("Derivado ausente o excesivo.");return await File.ReadAllBytesAsync(path,token);}
+    internal static IEnumerable<(byte[] Bytes, double Start, double End)> SliceWaveWindows(byte[] wave, double chunkStart, double limit, double hopSeconds = 25, double windowSeconds = 30)
+    {
+        if (wave.Length < 12 || System.Text.Encoding.ASCII.GetString(wave, 0, 4) != "RIFF" || System.Text.Encoding.ASCII.GetString(wave, 8, 4) != "WAVE")
+            throw new InvalidDataException("WAV inválido.");
+        int dataOffset = -1;
+        int dataLength = 0;
+        for (int n = 12; n + 8 <= wave.Length;)
+        {
+            uint size = BitConverter.ToUInt32(wave, n + 4);
+            if (size > wave.Length - n - 8) throw new InvalidDataException("WAV truncado.");
+            if (System.Text.Encoding.ASCII.GetString(wave, n, 4) == "data")
+            {
+                dataOffset = n + 8;
+                dataLength = (int)size;
+                break;
+            }
+            n = checked(n + 8 + (int)size + ((int)size & 1));
+        }
+        if (dataOffset < 0) throw new InvalidDataException("WAV sin datos.");
+        if (dataLength == 0) yield break;
+        const int BytesPerSecond = 16000 * 2;
+        int hopBytes = Math.Max(2, ((int)Math.Round(hopSeconds * BytesPerSecond)) & ~1);
+        int winBytes = Math.Max(2, ((int)Math.Round(windowSeconds * BytesPerSecond)) & ~1);
+        for (int offset = 0; offset < dataLength; offset += hopBytes)
+        {
+            int sliceLen = Math.Min(winBytes, dataLength - offset) & ~1;
+            if (sliceLen <= 0) break;
+            double winStart = chunkStart + (double)offset / BytesPerSecond;
+            if (winStart >= limit) break;
+            double winEnd = Math.Min(limit, winStart + (double)sliceLen / BytesPerSecond);
+            var slice = new byte[44 + sliceLen];
+            WritePcm16MonoWaveHeader(slice, sliceLen, 16000);
+            Buffer.BlockCopy(wave, dataOffset + offset, slice, 44, sliceLen);
+            yield return (slice, winStart, winEnd);
+            if (offset + winBytes >= dataLength) break;
+        }
+    }
+    static void WritePcm16MonoWaveHeader(byte[] buffer, int dataBytes, int sampleRate)
+    {
+        buffer[0] = (byte)'R'; buffer[1] = (byte)'I'; buffer[2] = (byte)'F'; buffer[3] = (byte)'F';
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(4, 4), (uint)(36 + dataBytes));
+        buffer[8] = (byte)'W'; buffer[9] = (byte)'A'; buffer[10] = (byte)'V'; buffer[11] = (byte)'E';
+        buffer[12] = (byte)'f'; buffer[13] = (byte)'m'; buffer[14] = (byte)'t'; buffer[15] = (byte)' ';
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(16, 4), 16);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(20, 2), 1); // PCM
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(22, 2), 1); // mono
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(24, 4), (uint)sampleRate);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(28, 4), (uint)(sampleRate * 2));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(32, 2), 2); // block align
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(34, 2), 16); // bits/sample
+        buffer[36] = (byte)'d'; buffer[37] = (byte)'a'; buffer[38] = (byte)'t'; buffer[39] = (byte)'a';
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(40, 4), (uint)dataBytes);
+    }
     internal static bool IsSilentWave(byte[] bytes)
     {
         if(bytes.Length<12||System.Text.Encoding.ASCII.GetString(bytes,0,4)!="RIFF"||System.Text.Encoding.ASCII.GetString(bytes,8,4)!="WAVE")throw new InvalidDataException("WAV inválido.");
@@ -250,7 +359,7 @@ internal sealed class NativeMediaReader
             Task<string>? output=capture?ReadSmall(process.StandardOutput,token):null;Task? drain=capture?null:process.StandardOutput.BaseStream.CopyToAsync(Stream.Null,token);
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);timeout.CancelAfter(TimeSpan.FromSeconds(90));await process.WaitForExitAsync(timeout.Token);
             string diagnostic=await error;if(drain is not null)await drain;string result=output is null?"":await output;
-            if(process.ExitCode!=0)throw new IOException("El lector multimedia terminó con error "+process.ExitCode+(string.IsNullOrWhiteSpace(diagnostic)?"":" · "+diagnostic.Trim()));return result;
+            if(process.ExitCode!=0)throw new IOException($"media-exit:{process.ExitCode}: El lector multimedia terminó con error {process.ExitCode}"+(string.IsNullOrWhiteSpace(diagnostic)?"":" · "+diagnostic.Trim()));return result;
         }
         catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new TimeoutException("El lector multimedia superó 90 segundos.");}
         finally

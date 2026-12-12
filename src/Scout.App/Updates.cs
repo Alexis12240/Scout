@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -12,22 +13,53 @@ namespace Scout;
 public partial class MainWindow
 {
     ScoutUpdateChecker? releaseChecker;
-    ScoutHttpsUpdateFeed? releaseFeed;
+    readonly List<ScoutHttpsUpdateFeed> releaseFeeds=[];
     ScoutUpdateSource? releaseSource;UpdaterWindow? updater;
     readonly DispatcherTimer releaseTimer=new(){Interval=TimeSpan.FromMinutes(30)};
+    static readonly TimeSpan ReleaseCheckInterval=TimeSpan.FromHours(1);
     void InitializeReleaseUpdates()
     {
-        string version=typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion??"0.0.0";
-        var channel=ScoutUpdateVersion.Parse(version).IsPrerelease?ScoutUpdateChannel.Preview:ScoutUpdateChannel.Stable;
-        // Isolated test hosts do not make automatic network requests.
-        ScoutUpdateSource? source=App.SuppressAutomaticStartup?null:PublicUpdateChannel.Source(channel);
-        releaseSource=source;if(source is not null)releaseFeed=new(source,PublicUpdateChannel.PublisherKey);
-        releaseChecker=new(version,channel,source,releaseFeed);
-        releaseTimer.Tick+=async(_,_)=>await CheckReleaseUpdates(false);
+        BuildReleaseChecker();
+        releaseTimer.Tick+=async(_,_)=>{try{await CheckReleaseUpdates(false);}catch(Exception error){FailureLog.RecordTolerated(error,"updates-timer");}};
         releaseTimer.Start();
         // Do not put a network request on the launcher startup path.
-        Dispatcher.BeginInvoke(new Action(async()=>await CheckReleaseUpdates(false)),DispatcherPriority.ApplicationIdle);
+        Dispatcher.BeginInvoke(new Action(async()=>{try{await CheckReleaseUpdates(false);}catch(Exception error){FailureLog.RecordTolerated(error,"updates-startup");}}),DispatcherPriority.ApplicationIdle);
         tray.BalloonTipClicked+=(_,_)=>Dispatcher.BeginInvoke(new Action(()=>{ShowScout();ShowReleaseUpdates();}));
+    }
+    void BuildReleaseChecker()
+    {
+        string version=typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion??"0.0.0";
+        string preferredChannel=UpdateChannels.Normalize(settings.UpdateChannel);
+        ScoutUpdateChannel[] channels=preferredChannel==UpdateChannels.Stable
+            ?[ScoutUpdateChannel.Stable]
+            :[ScoutUpdateChannel.Stable,ScoutUpdateChannel.Preview];
+        var targets=new List<ScoutUpdateTarget>(channels.Length);
+        releaseSource=null;
+        if(!App.SuppressAutomaticStartup)
+        {
+            foreach(var channel in channels)
+            {
+                var source=PublicUpdateChannel.Source(channel);
+                var feed=new ScoutHttpsUpdateFeed(source,PublicUpdateChannel.PublisherKey);
+                releaseFeeds.Add(feed);
+                targets.Add(new(channel,source,feed));
+                releaseSource??=source;
+            }
+        }
+        releaseChecker=new(version,targets,checkInterval:ReleaseCheckInterval);
+    }
+    async Task ReconfigureReleaseUpdatesAsync()
+    {
+        await StopReleaseCheckerOnlyAsync();
+        BuildReleaseChecker();
+        await CheckReleaseUpdates(false);
+    }
+    async Task StopReleaseCheckerOnlyAsync()
+    {
+        if(releaseChecker is not null){await releaseChecker.DisposeAsync();releaseChecker=null;}
+        foreach(var feed in releaseFeeds)feed.Dispose();
+        releaseFeeds.Clear();
+        releaseSource=null;
     }
     async Task<ScoutUpdateSnapshot?> CheckReleaseUpdates(bool manual)
     {
@@ -50,7 +82,7 @@ public partial class MainWindow
     }
     async Task StopReleaseUpdates()
     {
-        releaseTimer.Stop();if(releaseChecker is not null)await releaseChecker.DisposeAsync();releaseFeed?.Dispose();
+        releaseTimer.Stop();await StopReleaseCheckerOnlyAsync();
     }
     void ShowReleaseUpdates()=>ShowReleaseUpdatesCore(false);
     void ShowReleaseUpdatesCore(bool checkNow)
@@ -62,11 +94,12 @@ public partial class MainWindow
         var install=new Button{Content=UiText.Get(UiStrings.UpdatesInstall),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};
         var detail=new TextBlock{Text=UiText.Get(UiStrings.UpdatesPolicy),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         panel.Children.Add(state);panel.Children.Add(check);panel.Children.Add(install);panel.Children.Add(open);panel.Children.Add(detail);
-        ScoutUpdateRelease? current=null;
+        ScoutUpdateRelease? current=null;ScoutUpdateSource? currentSource=null;
         void Render(ScoutUpdateSnapshot? snapshot)
         {
-            current=snapshot?.Release;open.Visibility=current is null?Visibility.Collapsed:Visibility.Visible;
-            install.Visibility=current is not null&&snapshot?.State==ScoutUpdateState.Available&&releaseSource is not null?Visibility.Visible:Visibility.Collapsed;
+            current=snapshot?.Release;currentSource=snapshot?.Source??releaseSource;
+            open.Visibility=current is null?Visibility.Collapsed:Visibility.Visible;
+            install.Visibility=current is not null&&snapshot?.State==ScoutUpdateState.Available&&currentSource is not null?Visibility.Visible:Visibility.Collapsed;
             state.Text=snapshot?.State switch
             {
                 ScoutUpdateState.SourceNotConfigured=>UiText.Get(UiStrings.UpdatesUnconfigured),
@@ -80,14 +113,16 @@ public partial class MainWindow
         check.Click+=async(_,_)=>
         {
             check.IsEnabled=false;state.Text=UiText.Get(UiStrings.UpdatesChecking);
-            try{Render(await CheckReleaseUpdates(true));}finally{check.IsEnabled=true;}
+            try{Render(await CheckReleaseUpdates(true));}
+            catch(Exception error){FailureLog.RecordTolerated(error,"updates-manual");state.Text=UiText.Get(UiStrings.UpdatesFailed);}
+            finally{check.IsEnabled=true;}
         };
         // Reading a public release page is a user action. No installer download
         // or execution is authorized by the notification or this button.
         open.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){state.Text=UiText.Get(UiStrings.UpdatesOpenFailed)+" "+error.Message;}};
         // The user's choice opens the updater; it downloads and verifies first and
         // asks again ("Restart and update") before anything is installed.
-        install.Click+=(_,_)=>{if(current is {} offer&&releaseSource is {} origin)OpenUpdater(offer,origin);};
+        install.Click+=(_,_)=>{if(current is {} offer&&currentSource is {} origin)OpenUpdater(offer,origin);};
         Render(releaseChecker?.Snapshot);
         ShowInternalPage(UiText.Get(UiStrings.UpdatesTitle),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         if(checkNow)check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

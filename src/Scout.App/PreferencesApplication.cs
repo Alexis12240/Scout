@@ -13,32 +13,51 @@ namespace Scout;
 public partial class MainWindow
 {
     WeakReference<PreferencesWindow>? activePreferencesDialog;
+    int enginePathResolveGeneration;
 
     void UpdatePreferencesEnginePaths(PreferencesWindow dialog)
     {
         activePreferencesDialog=new WeakReference<PreferencesWindow>(dialog);
-        try
+        int generation=Interlocked.Increment(ref enginePathResolveGeneration);
+        var options=new SemanticEngineOptions(dialog.Backend,dialog.Device,dialog.NativeDevice,dialog.NativeRuntimePath,dialog.NativeModelPath,dialog.SemanticMode);
+        string nativeModelPath=dialog.NativeModelPath;
+        _ = Task.Run(() =>
         {
-            var options=new SemanticEngineOptions(dialog.Backend,dialog.Device,dialog.NativeDevice,dialog.NativeRuntimePath,dialog.NativeModelPath,dialog.SemanticMode);
-            var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(options,AppContext.BaseDirectory);
-            string? validationError=null;
-            if(!string.IsNullOrWhiteSpace(dialog.NativeModelPath))
+            try
             {
-                if(!Path.IsPathFullyQualified(dialog.NativeModelPath))
-                    validationError="Selecciona una ruta local absoluta al archivo GGUF.";
-                else if(File.Exists(dialog.NativeModelPath))
+                var paths=NativeSemanticEngineAdapter.ResolveRuntimePaths(options,AppContext.BaseDirectory);
+                string? validationError=null;
+                if(!string.IsNullOrWhiteSpace(nativeModelPath))
                 {
-                    var store=new ModelStore(ScoutSettings.ModelsDirectory);
-                    bool knownCatalog=ModelCatalog.FindByStorePath(ModelCatalog.Embedding,dialog.NativeModelPath,store) is not null
-                        ||Path.GetFileName(dialog.NativeModelPath).Equals(ModelCatalog.BundledEmbedding.File,StringComparison.OrdinalIgnoreCase);
-                    if(!knownCatalog)
-                        _ = GgufInspector.Inspect(dialog.NativeModelPath);
+                    if(!Path.IsPathFullyQualified(nativeModelPath))
+                        validationError="Selecciona una ruta local absoluta al archivo GGUF.";
+                    else if(File.Exists(nativeModelPath))
+                    {
+                        var store=new ModelStore(ScoutSettings.ModelsDirectory);
+                        bool knownCatalog=ModelCatalog.FindByStorePath(ModelCatalog.Embedding,nativeModelPath,store) is not null
+                            ||Path.GetFileName(nativeModelPath).Equals(ModelCatalog.BundledEmbedding.File,StringComparison.OrdinalIgnoreCase);
+                        if(!knownCatalog)
+                            _ = GgufInspector.Inspect(nativeModelPath);
+                    }
                 }
+                return (paths.RuntimePath,paths.ModelPath,Error:validationError);
             }
-            dialog.SetResolvedEnginePaths(paths.RuntimePath,paths.ModelPath,validationError);
-        }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException)
-        {dialog.SetResolvedEnginePaths("","",error.Message);}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return ("","",Error:(string?)error.Message);
+            }
+        }).ContinueWith(t =>
+        {
+            if(exiting||t.IsFaulted||generation!=Volatile.Read(ref enginePathResolveGeneration))return;
+            var r=t.Result;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if(!exiting&&generation==Volatile.Read(ref enginePathResolveGeneration))
+                {
+                    dialog.SetResolvedEnginePaths(r.Item1,r.Item2,r.Error);
+                }
+            }));
+        },TaskScheduler.Default);
     }
 
     static bool IsKeyBridgeInstalledForCurrentApp()
@@ -353,6 +372,7 @@ public partial class MainWindow
             bool engineChanged=SemanticModes.Normalize(settings.SemanticMode)!=SemanticModes.Normalize(dialog.SemanticMode)||settings.SemanticDevice!=dialog.Device||nativeChanged;
             bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack||settings.ThemeMode!=dialog.SelectedTheme;
             bool languageChanged=ScoutLocalization.NormalizeLanguage(settings.UILanguage)!=dialog.UILanguage;
+            bool updateChannelChanged=UpdateChannels.Normalize(settings.UpdateChannel)!=UpdateChannels.Normalize(dialog.UpdateChannel);
             bool glassChanged=settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint;
             bool fontChanged=settings.Typeface!=dialog.Typeface;
             bool animationsChanged=settings.UseAnimations!=dialog.Animations;
@@ -383,6 +403,7 @@ public partial class MainWindow
             if(engineChanged&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();
             if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();}
             if(appearanceChanged)ApplyAppearance();
+            if(updateChannelChanged)ReconfigureReleaseUpdatesAsync().Observe("update-channel-reconfigure");
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
             dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());

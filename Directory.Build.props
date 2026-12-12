@@ -6,7 +6,9 @@
     publicacion siguen definidos solo en cada .csproj.
   -->
   <PropertyGroup>
+    <ScoutProductVersion Condition="'$(ScoutProductVersion)' == ''">0.13.54-alpha.20261212</ScoutProductVersion>
     <Deterministic>true</Deterministic>
+    <NuGetAudit Condition="'$(NuGetAudit)' == '' and '$(ContinuousIntegrationBuild)' != 'true'">false</NuGetAudit>
   </PropertyGroup>
 
   <!--

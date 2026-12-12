@@ -37,7 +37,7 @@ public sealed partial class SemanticStore
             var watch=System.Diagnostics.Stopwatch.StartNew();var generation=index.MoveGeneration();var access=index.MoveAccessIdentity;var semantic=SearchGeneration();
             var key=(generation.Identity,generation.Revision,semantic.Identity,semantic.Revision,profile,dimension,access);
             if(lastMoveCheck==key)return LastRelocation=new(0,0,0,true){Milliseconds=watch.Elapsed.TotalMilliseconds};
-            if(admit)graph??=new(index.WorkGraphPath);string source="text-relocation/"+Guid.NewGuid().ToString("N"),after="";
+            if(admit)graph??=index.WorkGraph;string source="text-relocation/"+Guid.NewGuid().ToString("N"),after="";
             int moved=0,chunks=0,skipped=0,pendingDocuments=0,pendingChunks=0,pages=0,examined=0,maxPage=0;bool retryNeeded=false;
             while(true)
             {

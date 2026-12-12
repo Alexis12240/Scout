@@ -14,7 +14,10 @@ public sealed record SearchDocumentRequest(string Query, string? Root, SearchQue
     // documents, but do not change the query representation within that prompt.
     public string QueryVectorKey(string verifiedProfile) => verifiedProfile + "\n" + EmbeddingKind + "\n" + Query;
 }
-public sealed record SearchDocumentOptions(bool SemanticEnabled, bool LauncherMatched, TimeSpan SemanticDelay);
+public sealed record SearchDocumentOptions(bool SemanticEnabled, bool LauncherMatched, TimeSpan SemanticDelay)
+{
+    public TimeSpan DocumentDelay { get; init; }
+}
 public sealed record SearchDocumentSnapshot(SearchPublicationStage Stage, IReadOnlyList<Hit> Documents, bool Semantic);
 public sealed record SearchDocumentResult(IReadOnlyList<Hit> Documents, bool Semantic, Exception? SemanticError = null);
 public sealed record SearchCoordinatorSnapshot(long Revision, int Active, long Completed, long Cancelled, long Failed,
@@ -130,8 +133,12 @@ public sealed partial class SearchCoordinator : IDisposable
             // The observer invokes this at the actual UI dispatch boundary. A
             // queued phrase callback cannot replace a newer lexical/final view.
             session.lastPublication = stage;
-            publish(); publications++; return true;
+            publications++;
         }
+        // Release sync before invoking WPF/UI callbacks so new typing (Begin/Invalidate)
+        // never blocks behind layout or collection updates.
+        publish();
+        return true;
     }
 
     async Task<T> RunSource<T>(SemaphoreSlim gate,ScoutComponent component, SearchSession session, Func<CancellationToken, Task<T>> run,CancellationToken additional=default)
@@ -232,6 +239,10 @@ public sealed partial class SearchCoordinator : IDisposable
             finally { Volatile.Write(ref lexicalFinished, 1); }
         }
         bool extensionQuery = IndexStore.IsExtensionQuery(request.Query);
+        if (!request.Background && options.DocumentDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(options.DocumentDelay, session.Token).ConfigureAwait(false);
+        }
         var namesTask = RunNamesAsync();
         var lexicalTask = extensionQuery ? Task.FromResult<Hit[]>([]) : RunLexicalAsync();
         Hit[] names;

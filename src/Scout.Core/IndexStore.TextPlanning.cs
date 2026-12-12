@@ -418,29 +418,51 @@ public sealed partial class IndexStore
                 var fragParam = ins.Parameters.Add("$fragments", SqliteType.Integer);
                 ins.Prepare();
 
-                using var clearNonUnavailable = db.CreateCommand();
-                clearNonUnavailable.Transaction = tx;
-                clearNonUnavailable.CommandText = "DELETE FROM text_planning_known WHERE plan_key=$key AND path=$path";
-                clearNonUnavailable.Parameters.AddWithValue("$key", planKey);
-                var clearPathParam = clearNonUnavailable.Parameters.Add("$path", SqliteType.Text);
-                clearNonUnavailable.Prepare();
-
-                foreach (var entry in upserts)
+                bool hasExistingUnavailable;
+                using (var chk = db.CreateCommand())
                 {
-                    if (entry.State == TextPlanningItemState.Unavailable)
+                    chk.Transaction = tx;
+                    chk.CommandText = "SELECT EXISTS(SELECT 1 FROM text_planning_known WHERE plan_key=$key AND state=$state LIMIT 1)";
+                    chk.Parameters.AddWithValue("$key", planKey);
+                    chk.Parameters.AddWithValue("$state", (int)TextPlanningItemState.Unavailable);
+                    hasExistingUnavailable = Convert.ToInt64(chk.ExecuteScalar()) != 0;
+                }
+
+                SqliteCommand? clearNonUnavailable = null;
+                Microsoft.Data.Sqlite.SqliteParameter? clearPathParam = null;
+                if (hasExistingUnavailable)
+                {
+                    clearNonUnavailable = db.CreateCommand();
+                    clearNonUnavailable.Transaction = tx;
+                    clearNonUnavailable.CommandText = "DELETE FROM text_planning_known WHERE plan_key=$key AND path=$path";
+                    clearNonUnavailable.Parameters.AddWithValue("$key", planKey);
+                    clearPathParam = clearNonUnavailable.Parameters.Add("$path", SqliteType.Text);
+                    clearNonUnavailable.Prepare();
+                }
+
+                try
+                {
+                    foreach (var entry in upserts)
                     {
-                        pathParam.Value = entry.Path;
-                        stateParam.Value = (int)entry.State;
-                        routeParam.Value = entry.Route;
-                        fragParam.Value = entry.Fragments;
-                        ins.ExecuteNonQuery();
+                        if (entry.State == TextPlanningItemState.Unavailable)
+                        {
+                            pathParam.Value = entry.Path;
+                            stateParam.Value = (int)entry.State;
+                            routeParam.Value = entry.Route;
+                            fragParam.Value = entry.Fragments;
+                            ins.ExecuteNonQuery();
+                        }
+                        else if (clearNonUnavailable is not null)
+                        {
+                            // Current is implicit and Pending lives in DurableWorkGraph: never duplicate 20k rows in text_planning_known.
+                            clearPathParam!.Value = entry.Path;
+                            clearNonUnavailable.ExecuteNonQuery();
+                        }
                     }
-                    else
-                    {
-                        // Current is implicit and Pending lives in DurableWorkGraph: never duplicate 20k rows in text_planning_known.
-                        clearPathParam.Value = entry.Path;
-                        clearNonUnavailable.ExecuteNonQuery();
-                    }
+                }
+                finally
+                {
+                    clearNonUnavailable?.Dispose();
                 }
             }
             if (recomputeCounts)

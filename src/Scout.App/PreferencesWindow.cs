@@ -12,13 +12,19 @@ using Scout.Core;
 namespace Scout;
 internal sealed class PreferencesWindow : InternalPageWindow
 {
-    internal Action? CaptureStarted,CaptureEnded,Changed;
-    internal Action? OpenNtfs,OpenModels,ForgetQueryPreferences,OpenUpdates;
-    internal Func<bool>? IsKeyBridgeInstalled,CanPrepareKeyBridge;
-    internal Func<Task<bool>>? ToggleKeyBridge;
-    internal Action<PreferenceSection>? SectionChanged;
+    internal Action? CaptureStarted { get; set; }
+    internal Action? CaptureEnded { get; set; }
+    internal Action? Changed { get; set; }
+    internal Action? OpenNtfs { get; set; }
+    internal Action? OpenModels { get; set; }
+    internal Action? ForgetQueryPreferences { get; set; }
+    internal Action? OpenUpdates { get; set; }
+    internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    internal Func<bool>? CanPrepareKeyBridge { get; set; }
+    internal Func<Task<bool>>? ToggleKeyBridge { get; set; }
+    internal Action<PreferenceSection>? SectionChanged { get; set; }
     internal uint Modifiers,VirtualKey;
-    internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor,SelectedTheme,UILanguage,UpdateMode;
+    internal string Typeface,Device,Scope,SemanticMode,MonitorMode,IconPack,BrandShape,BrandColor,SelectedTheme,UILanguage,UpdateMode,UpdateChannel;
     internal string Backend,NativeDevice,NativeRuntimePath,NativeModelPath;
     internal MediaOptions Media;
     readonly List<Control> engineControls=new();
@@ -67,7 +73,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // overwrite another section with an uninitialized field's default.
         Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
         Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=SemanticModes.Normalize(settings.SemanticMode);
-        MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;SelectedTheme=settings.ThemeMode;UILanguage=ScoutLocalization.NormalizeLanguage(settings.UILanguage);UpdateMode=settings.UpdateCheckMode;
+        MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;SelectedTheme=settings.ThemeMode;UILanguage=ScoutLocalization.NormalizeLanguage(settings.UILanguage);UpdateMode=settings.UpdateCheckMode;UpdateChannel=UpdateChannels.Normalize(settings.UpdateChannel);
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;UseWindowsKey=settings.UseWindowsKey;
@@ -101,6 +107,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"\uE774",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"\uE790",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);
         Choice(PreferenceSection.General,UiStrings.UpdatesTitle,UiStrings.UpdatesPreferenceHint,"\uE895",new[]{UpdateModes.Notify,UpdateModes.Manual},UpdateMode==UpdateModes.Manual?UpdateModes.Manual:UpdateModes.Notify,value=>UpdateMode=value,UpdateModes.Label);
+        Choice(PreferenceSection.General,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesChannelHint,"\uE895",new[]{UpdateChannels.All,UpdateChannels.Stable},UpdateChannels.Normalize(UpdateChannel),value=>UpdateChannel=value,UpdateChannels.Label);
         var updates=new Button{Content=UiText.Get(UiStrings.UpdatesNow),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.General,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"\uE895",updates);
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHint,"\uE790",Backdrop,value=>Backdrop=value,backdropFeedback);
@@ -364,7 +371,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void CopyTo(ScoutSettings settings)
     {
         settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;
-        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;
+        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
         settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;
         settings.SemanticScope=Scope;settings.SemanticDevice=Device;

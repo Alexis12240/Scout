@@ -1,5 +1,6 @@
 ﻿using Scout.Core;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Windows.Interop;
@@ -113,17 +114,42 @@ public partial class MainWindow
         var thread = new Thread(() =>
         {
             using var ran = new ManualResetEventSlim();
-            while (!dispatcher.HasShutdownStarted)
+            while (!dispatcher.HasShutdownStarted && !exiting)
             {
+                if (systemResume.IsSuspended)
+                {
+                    Thread.Sleep(500);
+                    continue;
+                }
                 ran.Reset();
-                var posted = DateTime.Now;
+                long beatEpoch = systemResume.Epoch;
+                long postedTicks = Stopwatch.GetTimestamp();
+                long ranTicks = postedTicks;
                 DateTime ranAt = default;
-                try { dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => { ranAt = DateTime.Now; ran.Set(); })); }
+                try
+                {
+                    dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                    {
+                        ranTicks = Stopwatch.GetTimestamp();
+                        ranAt = DateTime.Now;
+                        ran.Set();
+                    }));
+                }
                 catch (InvalidOperationException) { return; }
                 // Wait for this beat before the next, so one long freeze counts once.
-                while (!ran.Wait(1000)) if (dispatcher.HasShutdownStarted) return;
-                if (uiStalls.Observe(posted, ranAt) is { } stall)
-                    FailureLog.Record(new TimeoutException("ui-stall"), "ui-stall");
+                while (!ran.Wait(1000)) if (dispatcher.HasShutdownStarted || exiting) return;
+                if (!exiting && systemResume.ShouldObserveBeat(beatEpoch))
+                {
+                    var elapsed = Stopwatch.GetElapsedTime(postedTicks, ranTicks);
+                    searchTelemetry.RecordUiBeat(elapsed.TotalMilliseconds);
+                    if (uiStalls.Observe(ranAt - elapsed, ranAt) is { } stall)
+                        FailureLog.Record(
+                            new TimeoutException("ui-stall"),
+                            "ui-stall",
+                            component: "ui-loop",
+                            stateTransition: "stall-detected",
+                            elapsedMs: (long)Math.Round(stall.Duration.TotalMilliseconds));
+                }
                 Thread.Sleep(500);
             }
         }) { IsBackground = true, Name = "Scout UI responsiveness", Priority = ThreadPriority.BelowNormal };
@@ -162,9 +188,46 @@ public partial class MainWindow
 public partial class MainWindow
 {
     readonly BackgroundBootGracePolicy backgroundBootGrace=new();
+    readonly SystemResumeGracePolicy systemResume=new();
+    SuspendResumeNotification? systemPowerNotification;
+    int systemResumeUiQueued;
     bool initializationStarted,startedHidden;
     void ArmBackgroundBootGrace()=>backgroundBootGrace.Arm();
     void CancelBackgroundBootGrace()=>backgroundBootGrace.Cancel();
+    void RegisterSystemPowerNotification()
+    {
+        if(systemPowerNotification is not null||exiting)return;
+        systemPowerNotification=SuspendResumeNotification.Register(OnSystemPowerChanged);
+    }
+    void UnregisterSystemPowerNotification()
+    {
+        var registration=Interlocked.Exchange(ref systemPowerNotification,null);
+        registration?.Dispose();
+    }
+    void OnSystemPowerChanged(bool suspended)
+    {
+        if(exiting)return;
+        if(suspended)
+        {
+            systemResume.OnSuspend();
+            return;
+        }
+        systemResume.OnResume();
+        RefreshKeyBridgeWatchdogOnResume();
+        if(Interlocked.CompareExchange(ref systemResumeUiQueued,1,0)!=0)return;
+        var dispatcher=Dispatcher;
+        if(dispatcher.HasShutdownStarted)return;
+        try
+        {
+            dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>
+            {
+                Interlocked.Exchange(ref systemResumeUiQueued,0);
+                if(exiting)return;
+                RefreshKeyBridgeOnUiResume();
+            }));
+        }
+        catch(InvalidOperationException){Interlocked.Exchange(ref systemResumeUiQueued,0);}
+    }
     Task StartInitializationOnce()
     {
         if(initializationStarted)return Task.CompletedTask;

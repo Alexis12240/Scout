@@ -69,8 +69,64 @@ public partial class MainWindow
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsIntro), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 16) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
 
         var refreshers = new List<Action>();
+        var modelInventory = new Dictionary<string, (bool Installed, long PartialBytes)>(StringComparer.OrdinalIgnoreCase);
+        (string Path, bool Exists, GgufModelInfo? Info, string? Error)? asyncLocalGgufState = null;
+        int inventoryGeneration = 0;
+
         void Refresh() { foreach (var refresh in refreshers) refresh(); }
-        bool Available(CatalogModel model) => model.Bundled || store.Installed(model);
+        bool Available(CatalogModel model) => model.Bundled || (modelInventory.TryGetValue(model.Id, out var snap) && snap.Installed);
+        long CachedPartialBytes(CatalogModel model) => model.Bundled ? 0 : (modelInventory.TryGetValue(model.Id, out var snap) ? snap.PartialBytes : 0);
+
+        void ScheduleInventoryRefresh()
+        {
+            int gen = Interlocked.Increment(ref inventoryGeneration);
+            string configuredPath = settings.SemanticNativeModelPath.Trim();
+            _ = Task.Run(() =>
+            {
+                var snapshots = new Dictionary<string, (bool Installed, long PartialBytes)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var model in ModelCatalog.All)
+                {
+                    snapshots[model.Id] = (model.Bundled || store.Installed(model), model.Bundled ? 0 : store.PartialBytes(model));
+                }
+                (string Path, bool Exists, GgufModelInfo? Info, string? Error)? ggufState = null;
+                if (!string.IsNullOrWhiteSpace(configuredPath))
+                {
+                    CatalogModel? catalog = ModelCatalog.FindByStorePath(ModelCatalog.Embedding, configuredPath, store);
+                    if (catalog is null)
+                    {
+                        bool exists = File.Exists(configuredPath);
+                        if (!exists)
+                        {
+                            ggufState = (configuredPath, false, null, null);
+                        }
+                        else
+                        {
+                            try
+                            {
+                                var info = GgufInspector.Inspect(configuredPath);
+                                ggufState = (configuredPath, true, info, null);
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                            {
+                                ggufState = (configuredPath, true, null, ex.Message);
+                            }
+                        }
+                    }
+                }
+                return (snapshots, ggufState);
+            }).ContinueWith(t =>
+            {
+                if (exiting || t.IsFaulted || gen != Volatile.Read(ref inventoryGeneration)) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (exiting || gen != Volatile.Read(ref inventoryGeneration)) return;
+                    modelInventory.Clear();
+                    foreach (var kv in t.Result.snapshots) modelInventory[kv.Key] = kv.Value;
+                    asyncLocalGgufState = t.Result.ggufState;
+                    Refresh();
+                }));
+            }, TaskScheduler.Default);
+        }
 
         // --- Section 1: Semantic / Embedding GGUF Models ---
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsSemantic), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 6) });
@@ -120,6 +176,7 @@ public partial class MainWindow
         {
             bool busy = ApplySemanticModelSelection(modelPath);
             ShowSemanticNotice(UiText.Get(busy ? UiStrings.ModelsSemanticAppliedBusy : UiStrings.ModelsSemanticApplied));
+            ScheduleInventoryRefresh();
             Refresh();
         }
 
@@ -197,30 +254,34 @@ public partial class MainWindow
                 activeDisplay = Path.GetFileName(configured);
                 localCard.Visibility = Visibility.Visible;
                 localPathText.Text = configured;
-                if (!File.Exists(configured))
-                {
-                    localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufMissing, configured);
-                    localMetaText.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
-                }
-                else if (inspectedLocalGguf is { } cached && string.Equals(cached.Path, Path.GetFullPath(configured), StringComparison.OrdinalIgnoreCase))
+                if (inspectedLocalGguf is { } cached && string.Equals(cached.Path, Path.GetFullPath(configured), StringComparison.OrdinalIgnoreCase))
                 {
                     localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufDetails, Size(cached.Info.Bytes), cached.Info.Architecture, cached.Info.NativeDimension, cached.Info.Quantization, cached.Sha256[..12]);
                     localMetaText.ToolTip = "SHA-256: " + cached.Sha256;
                     localMetaText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
                 }
-                else
+                else if (asyncLocalGgufState is { } snap && string.Equals(snap.Path, configured, StringComparison.Ordinal))
                 {
-                    try
+                    if (!snap.Exists)
                     {
-                        var info = GgufInspector.Inspect(configured);
+                        localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufMissing, configured);
+                        localMetaText.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
+                    }
+                    else if (snap.Info is { } info)
+                    {
                         localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufDetails, Size(info.Bytes), info.Architecture, info.NativeDimension, info.Quantization, "—");
                         localMetaText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                    else
                     {
-                        localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufInvalid, ex.Message);
+                        localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufInvalid, snap.Error ?? "");
                         localMetaText.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
                     }
+                }
+                else
+                {
+                    localMetaText.Text = UiText.Get(UiStrings.ModelsLocalGgufValidating);
+                    localMetaText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 }
             }
 
@@ -254,7 +315,7 @@ public partial class MainWindow
             refreshers.Add(() =>
             {
                 bool running = modelDownloads.TryGetValue(model.Id, out var job), installed = Available(model), active = IsActiveEmbedding(model);
-                long partial = model.Bundled ? 0 : store.PartialBytes(model);
+                long partial = CachedPartialBytes(model);
                 status.Text = failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
                     : running ? UiText.Get(UiStrings.ModelsDownloading, Size(job.Done), Size(model.Bytes))
                     : active ? UiText.Get(UiStrings.ModelsActiveNow) + (model.Bundled ? " · " + UiText.Get(UiStrings.ModelsBundled) : " · " + UiText.Get(UiStrings.ModelsInstalled))
@@ -273,6 +334,7 @@ public partial class MainWindow
                 if (modelDownloads.TryGetValue(model.Id, out var running)) { running.Cancel.Cancel(); return; }
                 failure = null;
                 failure = await DownloadModelAsync(model, Refresh);
+                ScheduleInventoryRefresh();
             };
             use.Click += (_, _) => SelectEmbeddingPath(model.Bundled ? "" : store.PathOf(model));
             remove.Click += async (_, _) =>
@@ -289,8 +351,9 @@ public partial class MainWindow
                     ApplySemanticModelSelection("");
                     await semanticRelease;
                 }
-                try { store.Remove(model); failure = null; }
+                try { await Task.Run(() => store.Remove(model)); failure = null; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failure = error.Message; }
+                ScheduleInventoryRefresh();
                 Refresh();
             };
             panel.Children.Add(card);
@@ -455,7 +518,7 @@ public partial class MainWindow
             refreshers.Add(() =>
             {
                 bool running = modelDownloads.TryGetValue(model.Id, out var job), installed = Available(model);
-                long partial = model.Bundled ? 0 : store.PartialBytes(model);
+                long partial = CachedPartialBytes(model);
                 status.Text = failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
                     : running ? UiText.Get(UiStrings.ModelsDownloading, Size(job.Done), Size(model.Bytes))
                     : model.Bundled ? UiText.Get(UiStrings.ModelsBundled)
@@ -473,15 +536,16 @@ public partial class MainWindow
                 if (modelDownloads.TryGetValue(model.Id, out var running)) { running.Cancel.Cancel(); return; }
                 failure = null;
                 failure = await DownloadModelAsync(model, Refresh);
+                ScheduleInventoryRefresh();
             };
             use.Click += (_, _) => ChooseSpeech(model.Id);
-            remove.Click += (_, _) =>
+            remove.Click += async (_, _) =>
             {
                 // A model in use by a running transcription is read-locked; it stays until then.
-                try { store.Remove(model); failure = null; }
+                try { await Task.Run(() => store.Remove(model)); failure = null; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failure = error.Message; }
                 if (settings.SpeechModel == model.Id && !Available(model)) settings.SpeechModel = ModelCatalog.Automatic;
-                settings.Save(); ConfigureMediaExtraction(); Refresh();
+                settings.Save(); ConfigureMediaExtraction(); ScheduleInventoryRefresh(); Refresh();
             };
             panel.Children.Add(card);
         }
@@ -489,6 +553,7 @@ public partial class MainWindow
         var done = new Button { Content = UiText.Get(UiStrings.BackScout), HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 20, 0, 0) };
         done.Click += (_, _) => BackInternalPage(); panel.Children.Add(done);
         Refresh();
+        ScheduleInventoryRefresh();
         ShowInternalPage(UiText.Get(UiStrings.ModelsTitle), new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
     }
 }

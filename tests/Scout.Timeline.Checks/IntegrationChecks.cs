@@ -38,7 +38,7 @@ static class IntegrationChecks
                 Wait=(_,renew)=>{renew();return Task.CompletedTask;},GraphCheckpoint=work!.Checkpoint,
                 CheckBudget=ct=>{ct.ThrowIfCancellationRequested();return Task.CompletedTask;},
                 Encode=async(_,ct)=>{entered.TrySetResult();await release.Task.WaitAsync(ct);var vector=new float[256];vector[0]=1;return new(profile,vector,1);}
-            },work.Token);
+            },work!.Token);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await catalog.UpdatePathsAsync([path],[folder]).WaitAsync(TimeSpan.FromSeconds(10));
             check(!running.IsCompleted&&store.Count()==1,"metadata lane remains usable while temporal inference owns the shared turn");

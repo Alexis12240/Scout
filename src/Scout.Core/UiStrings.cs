@@ -1622,4 +1622,20 @@ public static partial class UiStrings
     public static readonly UiString ModelsCudaFailed=S("Models.CudaFailed","No se pudo preparar CUDA: {0}","Could not prepare CUDA: {0}");
     public static readonly UiString ModelsCudaInstallNow=S("Models.CudaInstallNow","Instalar CUDA ahora","Install CUDA now");
     public static readonly UiString ModelsCudaRetry=S("Models.CudaRetry","Reintentar instalación CUDA","Retry CUDA install");
+    public static readonly UiString PreviewShellLoading=S("Preview.ShellLoading","Cargando vista previa del Explorador…","Loading Explorer preview…");
+    public static readonly UiString PreviewShellLoadingNote=S("Preview.ShellLoadingNote","Cargando vista previa · ","Loading Explorer preview · ");
+    public static readonly UiString PreviewShellNotePrefix=S("Preview.ShellNotePrefix","Vista previa del Explorador · ","Explorer preview · ");
+    public static readonly UiString PreviewToggleToMatches=S("Preview.ToggleToMatches","Ver coincidencias","View matches");
+    public static readonly UiString PreviewToggleToVisual=S("Preview.ToggleToVisual","Vista visual","Visual view");
+    public static readonly UiString PreviewSlideJumpMatch=S("Preview.SlideJumpMatch","Diapositiva {0} · Ir a coincidencia","Slide {0} · Jump to match");
+    public static readonly UiString PreviewSheetJumpMatch=S("Preview.SheetJumpMatch","Hoja {0} · Ir a coincidencia","Sheet {0} · Jump to match");
+    public static readonly UiString PreviewJumpToMatches=S("Preview.JumpToMatches","Ir a coincidencias","Jump to matches");
+    public static readonly UiString PreviewViewMatchedExcerpt=S("Preview.ViewMatchedExcerpt","Ver fragmento","View matched excerpt");
+    public static readonly UiString PreviewLegacyOfficeFallback=S("Preview.LegacyOfficeFallback","No se pudo mostrar la vista previa nativa de este documento de Office.","This legacy Office document could not be rendered natively.");
+    public static readonly UiString PreviewOmittedPreviousLines=S("Preview.OmittedPreviousLines","… ({0:N0} líneas anteriores omitidas)","… ({0:N0} previous lines omitted)");
+    public static readonly UiString SetupShortcutDescription=S("Setup.Integration.ShortcutDescription","Scout — búsqueda local","Scout — local search");
+    public static readonly UiString UpdatesChannelTitle=S("Updates.ChannelTitle","Canal de actualizaciones","Update channel");
+    public static readonly UiString UpdatesChannelHint=S("Updates.ChannelHint","Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables.","Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only.");
+    public static readonly UiString UpdatesChannelAll=S("Updates.ChannelAll","Todos (alfa, beta y estable)","All (alpha, beta, and stable)");
+    public static readonly UiString UpdatesChannelStable=S("Updates.ChannelStable","Solo estable","Stable only");
 }

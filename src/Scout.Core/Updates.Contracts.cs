@@ -8,6 +8,14 @@ public enum ScoutUpdateChannel { Stable, Preview }
 public enum ScoutUpdateCheckMode { Notify, Manual }
 public enum ScoutUpdateState { SourceNotConfigured, Idle, Checking, UpToDate, Available, Failed }
 
+public static class ScoutPublicUpdateDefaults
+{
+    public const string PublisherKey = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtm0YY06Wc3+8ljl7/FqEB/J8ioNPgMasNRolOp4KBwkZVqBzuD/AYjTZz5toQmWIo4EDHE6Ttj7az7fvVh9ivEJxqWrxSgWphXyG0q+P/yPGl3MEUAXYRBS/1NsRr1fDwKovXx08CMzBjyTjx4CkXI5cekcl487fzKw+K4ByeqfPotOK9IhUl+pOjRQwHEAOQnORtcqgDiMRQAVHqqQcpelADEd2Jf5JkMfC/ScLd/LJsor7wdKSTHVtQ0qC80eNx2BPlvIuDpvsZUahUDLaIPLFz82+H4bvZS5s7/l12rSz0H6GcRlqncAC2PJmM7thv1ImN1zBAK+JtR/NTzEIEl2Resp2A7dkIFLWGVwQE9VrcqVK2M7Mu3NUZ2OkLlf5lgv+uGgjZTr/oJnPXRKxnAWxaJNXPThRv+Gcz2WLjjNoVZJCV48h6pNVi/9gR2VjVEz2dMoTlSWTHCqugYDCsOAXaaRt64/kL2Rb/8hMbvApGcPVttkkm+vp2WYPxqyhAgMBAAE=";
+    public static readonly string[] AllowedHosts = ["raw.githubusercontent.com", "github.com", "release-assets.githubusercontent.com"];
+    public static Uri ChannelUri(ScoutUpdateChannel channel) => new("https://raw.githubusercontent.com/Alexis12240/Scout-releases/main/channels/" + channel.ToString().ToLowerInvariant() + ".json");
+    public static ScoutUpdateSource Source(ScoutUpdateChannel channel) => new(ChannelUri(channel), AllowedHosts);
+}
+
 /// <summary>Metadata only. A feed response is never executable authority.</summary>
 public sealed record ScoutUpdateRelease(int SchemaVersion,string Product,string Platform,string Version,
     Uri ArchiveUri,long ArchiveBytes,string ArchiveSha256,string ManifestSha256,Uri ReleasePage,
@@ -50,8 +58,9 @@ public interface IScoutUpdateFeed
     /// <summary>Adapter must enforce bounded response/time, redirect origin and cancellation.</summary>
     Task<ScoutUpdateRelease?> LatestAsync(ScoutUpdateChannel channel,CancellationToken token);
 }
+public sealed record ScoutUpdateTarget(ScoutUpdateChannel Channel,ScoutUpdateSource Source,IScoutUpdateFeed Feed);
 public sealed record ScoutUpdateSnapshot(ScoutUpdateState State,DateTimeOffset? LastCheckedAt,
-    DateTimeOffset? NextAutomaticCheckAt,ScoutUpdateRelease? Release,string? FailureClass=null);
+    DateTimeOffset? NextAutomaticCheckAt,ScoutUpdateRelease? Release,string? FailureClass=null,ScoutUpdateSource? Source=null);
 
 public sealed record ScoutInstalledUpdateIdentity(string Product,string Platform,string Version,string InstallationId,string Directory,string ManifestSha256);
 /// <summary>Created by the adapter only after Setup.PackageManifest validation and full payload verification.</summary>

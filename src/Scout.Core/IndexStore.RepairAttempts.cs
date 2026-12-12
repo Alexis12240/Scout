@@ -109,36 +109,22 @@ public sealed partial class IndexStore
         int retained = 0;
         int unavailableBlocked = 0;
         var candidates = new List<(string Path, string Root, long Stamp, long Bytes, int Epoch, int ExpectedVersion)>();
-        SqliteCommand? pdfExtractionLookup = null;
-        try
+        int ExpectedVersionFor(string path, int hasText, string profile, string coverage)
         {
-            int ExpectedVersionFor(string path, int hasText)
+            int version = reader.Version(path);
+            if (version != 1
+                && Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                && ContentReader.PdfReaderVersionIsFinal(path, profile, coverage, hasText != 0))
             {
-                int version = reader.Version(path);
-                if (version != 1 && Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (pdfExtractionLookup is null)
-                    {
-                        pdfExtractionLookup = db.CreateCommand();
-                        pdfExtractionLookup.CommandText = "SELECT profile, coverage FROM catalog_extraction WHERE path = $p";
-                        pdfExtractionLookup.Parameters.Add("$p", SqliteType.Text);
-                        pdfExtractionLookup.Prepare();
-                    }
-                    pdfExtractionLookup.Parameters["$p"].Value = path;
-                    using var er = pdfExtractionLookup.ExecuteReader();
-                    string profile = "", coverage = "";
-                    if (er.Read()) { profile = er.GetString(0); coverage = er.GetString(1); }
-                    if (ContentReader.PdfReaderVersionIsFinal(path, profile, coverage, hasText != 0))
-                    {
-                        return 1;
-                    }
-                }
-                return version;
+                return 1;
             }
+            return version;
+        }
 
-            // Covered by files_extraction_state without touching inline body text in files.
-            using var c = db.CreateCommand();
-            c.CommandText = "SELECT path, root, stamp, bytes, content_epoch, body_stamp, body_version, body_has_text FROM files";
+        // Covered by files_extraction_state plus catalog_extraction join (no per-PDF N+1 queries).
+        using (var c = db.CreateCommand())
+        {
+            c.CommandText = "SELECT f.path, f.root, f.stamp, f.bytes, f.content_epoch, f.body_stamp, f.body_version, f.body_has_text, coalesce(e.profile, ''), coalesce(e.coverage, '') FROM files f LEFT JOIN catalog_extraction e ON e.path = f.path";
             using var r = c.ExecuteReader();
             while (r.Read())
             {
@@ -151,6 +137,8 @@ public sealed partial class IndexStore
                 long bodyStamp = r.GetInt64(5);
                 int bodyVersion = r.GetInt32(6);
                 int hasText = r.GetInt32(7);
+                string profile = r.GetString(8);
+                string coverage = r.GetString(9);
 
                 if (bodyStamp == stamp)
                 {
@@ -164,7 +152,7 @@ public sealed partial class IndexStore
 
                 if (hasRepair)
                 {
-                    int expected = ExpectedVersionFor(path, hasText);
+                    int expected = ExpectedVersionFor(path, hasText, profile, coverage);
                     if (repair.Version == expected)
                     {
                         retained++;
@@ -193,12 +181,12 @@ public sealed partial class IndexStore
                     }
                     else
                     {
-                        candidates.Add((path, root, stamp, bytes, epoch, ExpectedVersionFor(path, hasText)));
+                        candidates.Add((path, root, stamp, bytes, epoch, ExpectedVersionFor(path, hasText, profile, coverage)));
                     }
                     continue;
                 }
 
-                int expectedVersion = ExpectedVersionFor(path, hasText);
+                int expectedVersion = ExpectedVersionFor(path, hasText, profile, coverage);
                 if (bodyVersion != expectedVersion)
                 {
                     if (unavailablePaths.Contains(path))
@@ -211,10 +199,6 @@ public sealed partial class IndexStore
                     }
                 }
             }
-        }
-        finally
-        {
-            pdfExtractionLookup?.Dispose();
         }
 
         int candidateCount = candidates.Count;

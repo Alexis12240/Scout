@@ -99,6 +99,10 @@ internal static partial class Program
             && !queriedForNonOffice,
             "TryResolveHandlerClsid gates non-Office extensions before registry lookup");
 
+        var asyncUnsupported = await Scout.ShellPreviewHost.TryResolveHandlerClsidAsync("readme.txt");
+        Check(!asyncUnsupported.Found && asyncUnsupported.Clsid == Guid.Empty,
+            "TryResolveHandlerClsidAsync gates unsupported extensions without blocking UI");
+
         // 3. Out-of-proc activation fallback & disposal safety (no Office UI launched)
         Check(
             await Scout.ShellPreviewHost.TryActivateMarshaledAsync(Guid.Empty, CancellationToken.None) == IntPtr.Zero,

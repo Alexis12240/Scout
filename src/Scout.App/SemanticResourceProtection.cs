@@ -18,8 +18,7 @@ public partial class MainWindow
     const long NativeModelWorkingSetDefaultBytes = 2L * 1024 * 1024 * 1024;
     const long LegacyModelWorkingSetDefaultBytes = 4L * 1024 * 1024 * 1024;
     const double ResourcePressureRatio = 0.8;
-    static readonly TimeSpan ResourceSampleInterval = TimeSpan.FromSeconds(5);
-    static readonly TimeSpan ResourceSampleRetryPenalty = TimeSpan.FromSeconds(4);
+    static readonly TimeSpan ResourceSampleInterval = TimeSpan.FromSeconds(15);
     static readonly TimeSpan ResourceWmiQueryTimeout = TimeSpan.FromSeconds(3);
     static readonly TimeSpan ResourceWmiReadTimeout = TimeSpan.FromMilliseconds(50);
 
@@ -28,6 +27,7 @@ public partial class MainWindow
     DateTime resourceSampleAt = DateTime.MinValue;
     DateTime lastMemoryTrimAt = DateTime.MinValue;
     int? resourceSamplePid;
+    int consecutiveComputePressure;
     long resourceHostBytes;
     long? resourceModelBytes;
     long? resourceGpuDedicated, resourceGpuShared;
@@ -171,7 +171,7 @@ public partial class MainWindow
                         resourceGpuBaseline = null;
                         resourceGpuBaselinePid = null;
                     }
-                    resourceSampleAt = DateTime.UtcNow - ResourceSampleRetryPenalty;
+                    resourceSampleAt = DateTime.UtcNow;
                 }
                 budget = Calibrated(budget);
                 string? sampleError = sameProcess
@@ -234,10 +234,22 @@ public partial class MainWindow
 
             bool gpuPressure = resourceGpuSampleConfirmed
                 && budget.GpuPressure((resourceGpuDedicated ?? 0) + (resourceGpuShared ?? 0));
-            ResourceGovernor.Process.ObserveComputePressure(
-                resourceHostBytes > budget.HostPrivateBytes * ResourcePressureRatio ||
+            bool pressureNow = resourceHostBytes > budget.HostPrivateBytes * ResourcePressureRatio ||
                 gpuPressure ||
-                resourceModelBytes > budget.ModelWorkingSetBytes * ResourcePressureRatio);
+                resourceModelBytes > budget.ModelWorkingSetBytes * ResourcePressureRatio;
+            if (pressureNow)
+            {
+                consecutiveComputePressure++;
+                if (consecutiveComputePressure >= 2)
+                {
+                    ResourceGovernor.Process.ObserveComputePressure(true);
+                }
+            }
+            else
+            {
+                consecutiveComputePressure = 0;
+                ResourceGovernor.Process.ObserveComputePressure(false);
+            }
             long? checkedGpuDedicated = resourceGpuSampleConfirmed ? resourceGpuDedicated : null;
             long? checkedGpuShared = resourceGpuSampleConfirmed ? resourceGpuShared : null;
             string? reason = budget.Violation(resourceHostBytes, checkedGpuDedicated, checkedGpuShared, resourceModelBytes);
@@ -310,9 +322,7 @@ public partial class MainWindow
             }
             if (aggressive)
             {
-                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
-                GC.WaitForPendingFinalizers();
-                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
             }
             using var self = Process.GetCurrentProcess();
             return self.PrivateMemorySize64;

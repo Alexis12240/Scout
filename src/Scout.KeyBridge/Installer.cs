@@ -16,7 +16,7 @@ internal static class Installer
     {
         string? info=typeof(Installer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if(!string.IsNullOrWhiteSpace(info))return info.Split('+')[0];
-        return typeof(Installer).Assembly.GetName().Version?.ToString()??"0.13.12";
+        return typeof(Installer).Assembly.GetName().Version?.ToString()??"0.13.54";
     }
     static readonly XNamespace Ns="http://schemas.microsoft.com/windows/2004/02/mit/task";
     static string Entry=>@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Scout.Keyboard."+ScoutKeyBridgeProtocol.Scope(ScoutKeyBridgeProtocol.Sid);
@@ -150,7 +150,7 @@ internal static class Installer
         if(requestedClient is not null&&(!Path.IsPathFullyQualified(requestedClient)||!string.Equals(Path.GetFileName(client),"Scout.exe",StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException("Cliente Scout no valido.");
         NoLinks(client);
         if(!File.Exists(client)||!File.Exists(Path.Combine(Path.GetDirectoryName(client)!,".scout-installation.json")))throw new IOException("No se encuentra la instalación de Scout del usuario actual.");
-        if(Process.GetProcessesByName("Scout").Length>0)throw new IOException("Cierra Scout normalmente antes de actualizar el auxiliar.");
+        if(ScoutKeyBridgeProtocol.IsProcessRunningAt("Scout",client))throw new IOException("Cierra Scout normalmente antes de actualizar el auxiliar.");
         // Validate every incoming byte before stopping the installed helper.
         var manifest=ReadManifest(AppContext.BaseDirectory);NoLinks(destination);
         dynamic service=Scheduler();dynamic folder=service.GetFolder(@"\");dynamic? previous=Existing(folder);

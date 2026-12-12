@@ -25,7 +25,8 @@ static class ResultRefreshChecks
         await scheduler.RefreshAsync(true,()=>false,()=>null,Full,Fail);
         check(full==0&&scheduler.Pending&&!scheduler.Running,"refresh: a busy user keeps the request pending without refreshing");
         await scheduler.RefreshAsync(eligible:false,()=>true,()=>null,Full,Fail);
-        check(!scheduler.Pending,"refresh: leaving the refreshable view clears a pending request");
+        check(!scheduler.Pending&&scheduler.DirtyWhileIneligible,"refresh: leaving the refreshable view clears pending and retains hidden-dirty flag");
+        check(scheduler.ConsumeIneligibleRefresh()&&!scheduler.DirtyWhileIneligible&&!scheduler.ConsumeIneligibleRefresh(),"refresh: hidden-dirty flag is consumed once upon reopening");
 
         await scheduler.RefreshAsync(true,()=>true,()=>null,Full,Fail);
         check(full==1&&!scheduler.Pending&&!scheduler.Running,"refresh: an idle view refreshes once with a full background search");
@@ -84,5 +85,16 @@ static class ResultRefreshChecks
         check(!idle.RecentlyActive(false),"refresh: input older than 600 ms does not");
         idle.BeginForeground();
         check(idle.RecentlyActive(false),"refresh: a running foreground search counts as activity");
+
+        idle.BeginInitialDocuments(10);
+        check(idle.AwaitingInitialDocuments,"refresh: initial lexical phase marks preview deferral active");
+        idle.BeginInitialDocuments(11);
+        idle.CompleteInitialDocuments(10);
+        check(idle.AwaitingInitialDocuments,"refresh: completing an obsolete search revision does not clear a newer initial lexical wait");
+        idle.CompleteInitialDocuments(11);
+        check(!idle.AwaitingInitialDocuments,"refresh: completing the current initial lexical revision unblocks preview immediately even before semantic tail ends");
+        idle.BeginInitialDocuments(12);
+        idle.ClearInitialDocuments();
+        check(!idle.AwaitingInitialDocuments,"refresh: non-document search clears any pending initial lexical wait");
     }
 }

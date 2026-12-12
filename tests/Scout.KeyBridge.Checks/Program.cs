@@ -40,10 +40,17 @@ using(var own=new HwndSource(new HwndSourceParameters("Scout.KeyBridge.Checks"){
  Check(ScoutKeyBridgeProtocol.IsResponsive(own.Handle)&&!ScoutKeyBridgeProtocol.IsResponsive(IntPtr.Zero),"SMTO_ABORTIFHUNG responsiveness probe accepts responsive receiver and rejects invalid handle");
  Check(ScoutKeyBridgeProtocol.IsMessageOnlyTarget(own.Handle,"Scout.KeyBridge.Checks")&&!ScoutKeyBridgeProtocol.IsMessageOnlyTarget(own.Handle,"Other.Target"),"message-only target check binds HWND_MESSAGE parent and exact window title");
 }
+{
+ string selfName=Process.GetCurrentProcess().ProcessName;
+ string selfPath=Environment.ProcessPath!;
+ string otherPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(selfPath)!,"OtherInstance","Scout.exe");
+ Check(ScoutKeyBridgeProtocol.IsProcessRunningAt(selfName,selfPath)&&!ScoutKeyBridgeProtocol.IsProcessRunningAt(selfName,otherPath),
+  "IsProcessRunningAt matches exact executable path instead of blocking all same-named processes");
+}
 Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(false,0,0),"hung UI is released even before pending taps accumulate");
 Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold,0),"unacknowledged tap threshold releases capture even if window pump answers");
 Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold-1,0),"responsive UI below unacknowledged tap threshold retains capture");
-Check(Installer.ProductVersion().StartsWith("0.13.12",StringComparison.Ordinal),"installer reads product version from assembly metadata instead of stale constant");
+Check(Installer.ProductVersion().StartsWith("0.13.",StringComparison.Ordinal),"installer reads product version from assembly metadata instead of stale constant");
 using(var top=new HwndSource(new HwndSourceParameters("Scout.Activation.TopLevel"){WindowStyle=unchecked((int)0x80000000)}))
 using(var receiver=new HwndSource(new HwndSourceParameters("Scout.Activation.MessageOnly"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
 {

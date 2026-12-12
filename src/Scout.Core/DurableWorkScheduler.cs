@@ -63,6 +63,84 @@ public sealed class BackgroundBootGracePolicy(TimeProvider? timeProvider = null,
     }
 }
 
+/// <summary>Tracks system suspend/resume state and grants a short grace window after
+/// resume so heavy maintenance, app scanning, and automatic indexing defer cleanly
+/// while interactive search and UI wake settle.</summary>
+public sealed class SystemResumeGracePolicy(TimeProvider? timeProvider = null, TimeSpan? graceDuration = null)
+{
+    public static readonly TimeSpan DefaultGraceDuration = TimeSpan.FromSeconds(15);
+    readonly object gate = new();
+    readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+    readonly TimeSpan duration = graceDuration is { } d && d >= TimeSpan.Zero ? d : DefaultGraceDuration;
+    DateTimeOffset graceUntil = DateTimeOffset.MinValue;
+    bool suspended;
+    long epoch;
+
+    public bool IsSuspended { get { lock (gate) return suspended; } }
+
+    public bool IsGraceActive
+    {
+        get
+        {
+            lock (gate)
+            {
+                return !suspended && clock.GetUtcNow() < graceUntil;
+            }
+        }
+    }
+
+    public bool ShouldDeferBackgroundWork
+    {
+        get
+        {
+            lock (gate)
+            {
+                return suspended || clock.GetUtcNow() < graceUntil;
+            }
+        }
+    }
+
+    public long Epoch { get { lock (gate) return epoch; } }
+
+    public long OnSuspend()
+    {
+        lock (gate)
+        {
+            suspended = true;
+            graceUntil = DateTimeOffset.MinValue;
+            return ++epoch;
+        }
+    }
+
+    public long OnResume()
+    {
+        lock (gate)
+        {
+            suspended = false;
+            graceUntil = clock.GetUtcNow() + duration;
+            return ++epoch;
+        }
+    }
+
+    public void CancelGrace()
+    {
+        lock (gate)
+        {
+            suspended = false;
+            graceUntil = DateTimeOffset.MinValue;
+        }
+    }
+
+    /// <summary>Returns false if the process suspended or resumed while the UI probe beat was in flight.</summary>
+    public bool ShouldObserveBeat(long startedEpoch)
+    {
+        lock (gate)
+        {
+            return !suspended && epoch == startedEpoch;
+        }
+    }
+}
+
 /// <summary>Persisted priority, aging, cost learning and aggregate reservation admission.
 /// Side-store commits still belong to their owning stores and existing work fences.</summary>
 public sealed partial class DurableWorkGraph
@@ -71,7 +149,9 @@ public sealed partial class DurableWorkGraph
     const int PeriodicMaintenanceEveryCompletions = 256;
     const long PeriodicWalCheckpointBytes = 8L * 1024 * 1024;
     long completionCounter;
+    long periodicMaintenanceRuns;
     long scopedCandidateQueries;
+    internal long PeriodicMaintenanceRuns => Interlocked.Read(ref periodicMaintenanceRuns);
     /// <summary>Ordered candidate queries over a whole pass scope: the expensive
     /// selection that sorts every ready stage of the pass's sources.</summary>
     internal long ScopedCandidateQueries => Interlocked.Read(ref scopedCandidateQueries);
@@ -662,9 +742,15 @@ public sealed partial class DurableWorkGraph
             wal.ReclaimedPages);
     }
 
-    void MaybeRunPeriodicMaintenance()
+    void MaybeRunPeriodicMaintenance(int completedCount = 1)
     {
-        if (Interlocked.Increment(ref completionCounter) % PeriodicMaintenanceEveryCompletions != 0)
+        if (completedCount <= 0)
+        {
+            return;
+        }
+        long current = Interlocked.Add(ref completionCounter, completedCount);
+        long previous = current - completedCount;
+        if (current / PeriodicMaintenanceEveryCompletions <= previous / PeriodicMaintenanceEveryCompletions)
         {
             return;
         }
@@ -690,6 +776,7 @@ public sealed partial class DurableWorkGraph
         {
             try
             {
+                Interlocked.Increment(ref periodicMaintenanceRuns);
                 CompactBloatedWorkGraph(
                     nodeMinAge: TimeSpan.FromDays(7),
                     outboxMinAge: TimeSpan.FromHours(1),

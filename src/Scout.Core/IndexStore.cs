@@ -621,6 +621,25 @@ public sealed partial class IndexStore
         using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files WHERE body_has_text=1 ORDER BY root,name";
         var result=new List<IndexedDocument>();using var r=c.ExecuteReader();while(r.Read())result.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7)));return result;
     }
+    public (int TotalTextDocuments,IndexedDocument[] InScope) ReadScopeDocuments(bool documentsOnly,CancellationToken token=default)
+    {
+        token.ThrowIfCancellationRequested();
+        using var db=Open();using var c=db.CreateCommand();
+        c.CommandText="SELECT path,name,root,stamp,bytes,body_chars,body_version,content_epoch FROM files WHERE body_has_text=1";
+        using var cancel=token.Register(c.Cancel);
+        var inScope=new List<IndexedDocument>();
+        int total=0;
+        using var r=c.ExecuteReader();
+        while(r.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            total++;
+            string path=r.GetString(0);
+            if(!SemanticScopePolicy.Contains(path,documentsOnly))continue;
+            inScope.Add(new(path,r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7)));
+        }
+        return (total,inScope.ToArray());
+    }
     public string DocumentBody(string path)
     {if(!CanAccessPath(path)||!IsObservedPathCurrent(path))return "";using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT body FROM files WHERE path=$p";c.Parameters.AddWithValue("$p",path);return c.ExecuteScalar() as string??"";}
     public string? DocumentBodySnapshot(IndexedDocument document)
@@ -794,7 +813,11 @@ public sealed partial class IndexStore
                 while(pending.Count>0)
                 {
                     using var turn=await DomainWorkTurn.EnterAsync(graph,WorkDispatchRoute.Metadata,source,"catalog.metadata",token,BackendWorkKind.Catalog).ConfigureAwait(false);
-                    accessRoots=roots;using var db=Open();var quantum=System.Diagnostics.Stopwatch.StartNew();
+                    accessRoots=roots;
+                    using var batch=new MetadataBatch(this,token,
+                        committed:changed=>{if(changed>0)InvalidateNameIndex();},
+                        failed:(_,_,_)=>{});
+                    var quantum=System.Diagnostics.Stopwatch.StartNew();
                     for(int count=0;count<128&&pending.Count>0&&(count==0||quantum.ElapsedMilliseconds<50);count++)
                     {
                         token.ThrowIfCancellationRequested();string path;
@@ -814,12 +837,16 @@ public sealed partial class IndexStore
                             if(File.Exists(path))
                             {
                                 var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
-                                WriteMetadata(db,path,root,info.LastWriteTimeUtc.Ticks,info.Length,token);
+                                var observation=ObserveMetadata(batch.Connection,batch.Transaction,path,root,info.LastWriteTimeUtc.Ticks,info.Length);
+                                if(observation is not null)batch.Add(observation);
+                                else batch.FlushIfDue();
                             }
                             else if(Directory.Exists(path))
                             {
                                 if((File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
-                                WriteFolderMetadata(db,path,root,token);
+                                var observation=ObserveFolderMetadata(batch.Connection,batch.Transaction,path,root);
+                                if(observation is not null)batch.Add(observation);
+                                else batch.FlushIfDue();
                                 if(!descend)continue;
                                 // Keep only one live enumerator per depth, rather than
                                 // enqueueing an entire directory before yielding.
@@ -827,18 +854,19 @@ public sealed partial class IndexStore
                             }
                             else
                             {
+                                batch.Flush();
                                 if(!Directory.Exists(root)||!ConfirmedMissing(path,root))continue;
                                 // Single-path incremental verification (descend=false) does not descend into
                                 // a renamed directory's new path yet; leave non-empty subtrees intact and
                                 // unconfirmed so reconciliation can relocate identities and bodies safely.
-                                if(!descend&&HasIndexedDescendants(db,null,path))continue;
+                                if(!descend&&HasIndexedDescendants(batch.Connection,null,path))continue;
                                 writer.Wait(token);
                                 try
                                 {
-                                    using var tx=db.BeginTransaction();
-                                    if(!descend&&HasIndexedDescendants(db,tx,path))continue;
-                                    FileCatalog.MarkMissing(db,tx,path);
-                                    using var c=db.CreateCommand();
+                                    using var tx=batch.Connection.BeginTransaction();
+                                    if(!descend&&HasIndexedDescendants(batch.Connection,tx,path))continue;
+                                    FileCatalog.MarkMissing(batch.Connection,tx,path);
+                                    using var c=batch.Connection.CreateCommand();
                                     c.Transaction=tx;
                                     // Index ranges; see CatalogPathRange for the equivalence.
                                     c.CommandText=$"DELETE FROM files WHERE {CatalogPathRange.Predicate("path")}; DELETE FROM catalog_folders WHERE {CatalogPathRange.Predicate("path")}";
@@ -852,6 +880,7 @@ public sealed partial class IndexStore
                         }
                         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){ /* Durable event/reconciliation retains unverifiable paths. */ }
                     }
+                    batch.Flush();
                 }
             }
             catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
@@ -1130,23 +1159,32 @@ public sealed partial class IndexStore
                     }
                 }
                 if(pageCount==0)break;
-                writer.Wait(token);
-                try
+                var confirmedDeletes=new List<string>(stalePage.Count);
+                foreach(var path in stalePage)
                 {
-                    using var tx=db.BeginTransaction();
-                    foreach(var path in stalePage)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if(File.Exists(path)&&!Excluded(path,root))continue;
-                        FileCatalog.MarkMissing(db,tx,path);
-                        using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();
-                    }
-                    // An offline root cannot prove deletion, including a volume lost
-                    // between enumeration and this page's confirmation.
-                    if(!Directory.Exists(root)){rootLost=true;break;}
-                    token.ThrowIfCancellationRequested();tx.Commit();InvalidateNameIndex();
+                    token.ThrowIfCancellationRequested();
+                    if(!File.Exists(path)||Excluded(path,root))confirmedDeletes.Add(path);
                 }
-                finally{writer.Release();}
+                if(!Directory.Exists(root)){rootLost=true;break;}
+                if(confirmedDeletes.Count>0)
+                {
+                    writer.Wait(token);
+                    try
+                    {
+                        using var tx=db.BeginTransaction();
+                        foreach(var path in confirmedDeletes)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            FileCatalog.MarkMissing(db,tx,path);
+                            using var c=db.CreateCommand();c.Transaction=tx;c.CommandText="DELETE FROM files WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();
+                        }
+                        // An offline root cannot prove deletion, including a volume lost
+                        // between enumeration and this page's confirmation.
+                        if(!Directory.Exists(root)){rootLost=true;break;}
+                        token.ThrowIfCancellationRequested();tx.Commit();InvalidateNameIndex();
+                    }
+                    finally{writer.Release();}
+                }
                 if(pageCount<100)break;
             }
             if(rootLost)

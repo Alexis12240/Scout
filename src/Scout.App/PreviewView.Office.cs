@@ -27,17 +27,19 @@ public partial class PreviewView
         activeOfficeQuery = query;
         activeOfficeExt = ext;
 
-        if (ShellPreviewHost.TryResolveHandlerClsid(hit.Path, out Guid clsid))
+        var (hasShellHandler, clsid) = await ShellPreviewHost.TryResolveHandlerClsidAsync(hit.Path, cancellation.Token);
+        if (cancellation.IsCancellationRequested) return;
+        if (hasShellHandler)
         {
             var host = new ShellPreviewHost();
             host.EscapeRequested += () => CloseRequested?.Invoke();
             shellPreview = host;
             ShellHost.Children.Clear();
             ShellHost.Children.Add(host);
-            ShellLoadingText.Text = IsEnglishUi ? "Loading Explorer preview…" : "Cargando vista previa del Explorador…";
+            ShellLoadingText.Text = UiText.Get(UiStrings.PreviewShellLoading);
             ShellLoadingText.Visibility = Visibility.Visible;
             ShowSurface(PreviewSurface.Shell);
-            Note.Text = (IsEnglishUi ? "Loading Explorer preview · " : "Cargando vista previa · ") + hit.Path;
+            Note.Text = UiText.Get(UiStrings.PreviewShellLoadingNote) + hit.Path;
             ShellHost.UpdateLayout();
 
             bool attached = await host.ActivateAndPreviewAsync(clsid, hit.Path, cancellation.Token);
@@ -112,17 +114,17 @@ public partial class PreviewView
             return null;
 
         if (ext == ".pptx" && ParseSlideNumberHint(hit.Preview) is int slideNum)
-            return IsEnglishUi ? $"Slide {slideNum} · Jump to match" : $"Diapositiva {slideNum} · Ir a coincidencia";
+            return UiText.Get(UiStrings.PreviewSlideJumpMatch, slideNum);
 
         if (ext == ".xlsx" && ParseSheetNameHint(hit.Preview) is string sheetName)
         {
             string shortSheet = TruncateLabel(sheetName, 24);
-            return IsEnglishUi ? $"Sheet {shortSheet} · Jump to match" : $"Hoja {shortSheet} · Ir a coincidencia";
+            return UiText.Get(UiStrings.PreviewSheetJumpMatch, shortSheet);
         }
 
         return !string.IsNullOrWhiteSpace(query)
-            ? (IsEnglishUi ? "Jump to matches" : "Ir a coincidencias")
-            : (IsEnglishUi ? "View matched excerpt" : "Ver fragmento");
+            ? UiText.Get(UiStrings.PreviewJumpToMatches)
+            : UiText.Get(UiStrings.PreviewViewMatchedExcerpt);
     }
 
     async Task LoadStructuredOfficeFallbackAsync(Hit hit, IndexStore store, string query, string ext)
@@ -151,7 +153,7 @@ public partial class PreviewView
             ShowSurface(PreviewSurface.Text);
             if (!string.IsNullOrWhiteSpace(indexed))
             {
-                RenderRichTextDocument(indexed, hit, query);
+                await RenderRichTextDocumentAsync(indexed, hit, query, cancellation.Token);
             }
             else if (!string.IsNullOrWhiteSpace(hit.Preview))
             {
@@ -299,7 +301,7 @@ public partial class PreviewView
                 SetPlainText(UiText.Get(UiStrings.PreviewEmptyDocument));
                 return;
             }
-            RenderRichTextDocument(content, hit, query);
+            await RenderRichTextDocumentAsync(content, hit, query, cancellation.Token);
             return;
         }
 

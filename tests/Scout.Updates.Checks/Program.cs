@@ -98,6 +98,47 @@ using(var transport=new ScoutHttpsUpdateFeed(source,new HttpFixture((request,ct)
 using(var transport=new ScoutHttpsUpdateFeed(source,new HttpFixture(async(request,ct)=>{await Task.Delay(Timeout.InfiniteTimeSpan,ct);return new HttpResponseMessage();})))
 await using(var checker=new ScoutUpdateChecker("0.12.7",ScoutUpdateChannel.Stable,source,transport,timeout:TimeSpan.FromMilliseconds(30)))
     Check((await checker.CheckAsync(true,ScoutUpdateCheckMode.Notify)).FailureClass=="Timeout","checker timeout cancels the physical HTTP request");
+
+// Multi-channel tracking: All detects newer alpha/beta/rc/stable across Stable + Preview feeds and picks highest SemVer + origin.
+{
+    var stableSource=new ScoutUpdateSource(new("https://updates.example.test/stable.json"),["updates.example.test","downloads.example.test"]);
+    var previewSource=new ScoutUpdateSource(new("https://updates.example.test/preview.json"),["updates.example.test","downloads.example.test"]);
+    static ScoutUpdateRelease MakeRelease(string ver)=>new(1,"Scout","win-x64",ver,new($"https://downloads.example.test/Scout-{ver}.zip"),1024,new('a',64),new('b',64),new($"https://updates.example.test/tag/v{ver}"),DateTimeOffset.UtcNow,"notes");
+
+    var stableFeed=new Feed(_=>Task.FromResult<ScoutUpdateRelease?>(MakeRelease("0.14.0")));
+    var previewFeed=new Feed(_=>Task.FromResult<ScoutUpdateRelease?>(MakeRelease("0.14.1-beta.1")));
+    await using(var checker=new ScoutUpdateChecker("0.13.54-alpha.20261212",[new(ScoutUpdateChannel.Stable,stableSource,stableFeed),new(ScoutUpdateChannel.Preview,previewSource,previewFeed)]))
+    {
+        var snap=await checker.CheckAsync(true,ScoutUpdateCheckMode.Notify);
+        Check(snap.State==ScoutUpdateState.Available&&snap.Release?.Version=="0.14.1-beta.1"&&snap.Source==previewSource,
+            "multi-channel checker detects higher beta release from Preview while monitoring Stable+Preview");
+    }
+
+    var higherStable=new Feed(_=>Task.FromResult<ScoutUpdateRelease?>(MakeRelease("0.14.1")));
+    await using(var checker=new ScoutUpdateChecker("0.14.0",[new(ScoutUpdateChannel.Stable,stableSource,higherStable),new(ScoutUpdateChannel.Preview,previewSource,previewFeed)]))
+    {
+        var snap=await checker.CheckAsync(true,ScoutUpdateCheckMode.Notify);
+        Check(snap.State==ScoutUpdateState.Available&&snap.Release?.Version=="0.14.1"&&snap.Source==stableSource,
+            "multi-channel checker prefers 0.14.1 Stable over 0.14.1-beta.1 Preview by SemVer precedence");
+    }
+
+    var emptyStable=new Feed(_=>Task.FromResult<ScoutUpdateRelease?>(null));
+    var alphaPreview=new Feed(_=>Task.FromResult<ScoutUpdateRelease?>(MakeRelease("0.14.1-alpha.1")));
+    await using(var checker=new ScoutUpdateChecker("0.14.0",[new(ScoutUpdateChannel.Stable,stableSource,emptyStable),new(ScoutUpdateChannel.Preview,previewSource,alphaPreview)]))
+    {
+        var snap=await checker.CheckAsync(true,ScoutUpdateCheckMode.Notify);
+        Check(snap.State==ScoutUpdateState.Available&&snap.Release?.Version=="0.14.1-alpha.1"&&snap.Source==previewSource,
+            "Stable build configured for All channels detects alpha updates from Preview");
+    }
+
+    var brokenPreview=new Feed(_=>Task.FromException<ScoutUpdateRelease?>(new HttpRequestException("offline")));
+    await using(var checker=new ScoutUpdateChecker("0.14.0",[new(ScoutUpdateChannel.Stable,stableSource,emptyStable),new(ScoutUpdateChannel.Preview,previewSource,brokenPreview)]))
+    {
+        var snap=await checker.CheckAsync(true,ScoutUpdateCheckMode.Notify);
+        Check(snap.State==ScoutUpdateState.Failed&&snap.Release is null,
+            "multi-channel failure on Preview surfaces Failed rather than false UpToDate when no update was found");
+    }
+}
 await DownloadChecks.Run(Check);
 Console.WriteLine($"{checks} update contracts passed; only simulated HTTP handlers used; no network, archive download, process, registry or personal profile was used.");
 

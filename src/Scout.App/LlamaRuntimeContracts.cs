@@ -67,7 +67,7 @@ internal static class LlamaRuntimeContracts
             throw new ArgumentException("Selecciona un dispositivo enumerado explícito: none, VulkanN o CUDAN.");
         if (!Regex.IsMatch(o.ProjectorDevice, "\\A(?:none|Vulkan[0-9]+|CUDA[0-9]+)\\z"))
             throw new ArgumentException("Dispositivo de proyector inválido.");
-        if (o.NativeDimension < 256 || o.NativeDimension > 8192 || o.ContextTokens < 32 || o.ContextTokens > 65536 || o.BatchTokens < 32 || o.BatchTokens > 65536 || o.MaxSequences < 1 || o.MaxSequences > 64 || o.Threads < 1 || o.Threads > 128)
+        if (o.NativeDimension < SemanticModelContract.Dimension || o.NativeDimension > 8192 || o.ContextTokens < 32 || o.ContextTokens > 65536 || o.BatchTokens < 32 || o.BatchTokens > 65536 || o.MaxSequences < 1 || o.MaxSequences > 64 || o.Threads < 1 || o.Threads > 128)
             throw new ArgumentOutOfRangeException(nameof(o));
         if (o.StartupTimeout <= TimeSpan.Zero || o.StartupTimeout > TimeSpan.FromMinutes(10) || o.RequestTimeout <= TimeSpan.Zero || o.RequestTimeout > TimeSpan.FromMinutes(20) || !Regex.IsMatch(o.Quantization, "\\A[A-Za-z0-9_]+\\z"))
             throw new ArgumentOutOfRangeException(nameof(o));
@@ -82,7 +82,7 @@ internal static class LlamaRuntimeContracts
         string policy = $"text|document=title-text-v1|query=search-result-v1|code-query=code-retrieval-v1|first256-l2|native={options.NativeDimension}|pooling=mean|ctx={options.ContextTokens}|batch={options.BatchTokens}|http-batch=1|token-preflight=special-true-reserve8|chunk=3000-350|v2";
         return new EmbeddingProfile(
             $"llama.cpp-experimental|gguf:{options.Model.Sha256.ToLowerInvariant()}|runtime:{runtimeHash}|{options.Quantization}|{policy}",
-            256,
+            SemanticModelContract.Dimension,
             options.Model.Sha256.ToLowerInvariant(),
             runtimeHash,
             policy);
@@ -100,11 +100,12 @@ internal static class LlamaRuntimeContracts
 
     internal static string NativeProfileId(LlamaBackendOptions options) => BuildNativeProfile(options).Id;
 
-    internal static string MediaProfileId(string textProfile, string projectorSha256 = LlamaBackendOptions.PinnedProjectorSha256)
+    internal static string MediaProfileId(string textProfile, string? projectorSha256 = null)
     {
+        string effectiveProjector = projectorSha256 ?? LlamaBackendOptions.PinnedProjectorSha256;
         int suffix = textProfile.IndexOf("|ipc-b11671-", StringComparison.Ordinal);
         return (suffix < 0 ? textProfile : textProfile[..suffix])
-            + "|media-v1|mmproj:" + projectorSha256.ToLowerInvariant()
+            + "|media-v1|mmproj:" + effectiveProjector.ToLowerInvariant()
             + "|image-tokens=70-280|marker-only|first256-l2";
     }
 

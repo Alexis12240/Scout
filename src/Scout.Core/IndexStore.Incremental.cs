@@ -396,6 +396,22 @@ public sealed partial class IndexStore
                 }
             return(found,last,count,cachedBlocked);
         }
+        string? pendingScanCursor = null;
+        int visitedSinceCursorFlush = 0;
+        void FlushScanCursor()
+        {
+            if (pendingScanCursor is null) return;
+            c.Parameters.Clear(); c.Parameters.AddWithValue("$p", pendingScanCursor);
+            writer.Wait(token);
+            try
+            {
+                c.CommandText = "INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";
+                c.ExecuteNonQuery();
+            }
+            finally { writer.Release(); }
+            pendingScanCursor = null;
+            visitedSinceCursorFlush = 0;
+        }
         (string Path,bool Repair)? Next(out bool priority)
         {
             priority=true;
@@ -419,7 +435,9 @@ public sealed partial class IndexStore
                 }
             }
             priority=false;
-            c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1";string after=c.ExecuteScalar() as string??"";
+            string after;
+            if(pendingScanCursor is not null) after=pendingScanCursor;
+            else { c.CommandText="SELECT path FROM incremental_extraction_cursor WHERE id=1"; after=c.ExecuteScalar() as string??""; }
             for(int attempt=0;attempt<2;attempt++)
             {
                 while(true)
@@ -438,25 +456,45 @@ public sealed partial class IndexStore
         }
         void Consume(string? path,bool priority)
         {
-            if(path is null&&!priority)
+            if(priority)
             {
+                writer.Wait(token);
+                try
+                {
+                    c.Parameters.Clear();c.Parameters.AddWithValue("$p",path??"");
+                    c.CommandText="DELETE FROM extraction_priority WHERE path=$p";
+                    c.ExecuteNonQuery();
+                }
+                finally{writer.Release();}
+                return;
+            }
+            if(path is null)
+            {
+                pendingScanCursor = null;
+                visitedSinceCursorFlush = 0;
                 c.CommandText="SELECT EXISTS(SELECT 1 FROM incremental_extraction_cursor WHERE id=1 AND path!='')";
                 if(Convert.ToInt64(c.ExecuteScalar())==0)return;
+                writer.Wait(token);
+                try
+                {
+                    c.Parameters.Clear();c.Parameters.AddWithValue("$p","");
+                    c.CommandText="INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";
+                    c.ExecuteNonQuery();
+                }
+                finally{writer.Release();}
+                return;
             }
-            writer.Wait(token);
-            try
-            {
-                c.Parameters.Clear();c.Parameters.AddWithValue("$p",path??"");
-                c.CommandText=priority?"DELETE FROM extraction_priority WHERE path=$p":"INSERT INTO incremental_extraction_cursor VALUES(1,$p) ON CONFLICT(id) DO UPDATE SET path=excluded.path";
-                c.ExecuteNonQuery();
-            }
-            finally{writer.Release();}
+            pendingScanCursor = path;
+            visitedSinceCursorFlush++;
+            if (visitedSinceCursorFlush >= 16) FlushScanCursor();
         }
         // Files that are skipped, deferred by the work graph or already current are not
         // attempts, but they still spend the turn: the budget counts every visit.
         var watch=System.Diagnostics.Stopwatch.StartNew();int attempted=0,visited=0;ExtractionCoordinator? extractor=null;
         var finished=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var revisionRetries=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, List<WorkGraphExtractNode>>? cachedWorkNodes = null;
+        Dictionary<string, List<WorkGraphExtractNode>> GetWorkNodes() => cachedWorkNodes ??= ReadWorkGraphExtractStates();
         Exception? turnFailure=null;
         try
         {
@@ -486,7 +524,8 @@ public sealed partial class IndexStore
                     if(result.State==ExtractionCommitState.RepairFailed)
                     {
                         long nowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        var workNodes=ReadWorkGraphExtractStates();
+                        cachedWorkNodes = null; // RepairFailed just wrote the extract node; refresh cached graph state once.
+                        var workNodes=GetWorkNodes();
                         long retryUntilMs=TryFindActiveWorkGraphBlock(workNodes,candidate.Path,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,nowMs,out var failedNode)
                             ?(failedNode!.State=="dead_letter"?0:failedNode.RetryAtMs)
                             :checked(nowMs+(long)TimeSpan.FromMinutes(30).TotalMilliseconds);
@@ -509,7 +548,7 @@ public sealed partial class IndexStore
                     else if(result.State==ExtractionCommitState.Deferred&&result.Reason=="durable-work-not-admitted")
                     {
                         long nowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        var workNodes=ReadWorkGraphExtractStates();
+                        var workNodes=GetWorkNodes();
                         if(TryFindActiveWorkGraphBlock(workNodes,candidate.Path,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,nowMs,out var node))
                         {
                             if(node!.State=="dead_letter")
@@ -540,6 +579,10 @@ public sealed partial class IndexStore
         }
         finally
         {
+            if(!token.IsCancellationRequested)
+            {
+                try { FlushScanCursor(); } catch (OperationCanceledException) { } catch (SqliteException) { }
+            }
             if(extractor is not null)await extractor.DisposeAsync().ConfigureAwait(false);
             if(turnFailure is null&&(attempted>0||terminalSkips>0))
             {

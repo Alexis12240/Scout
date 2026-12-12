@@ -11,7 +11,7 @@ public sealed class MediaRelocationMaintenance(IndexStore index,string mediaData
 {
     readonly SemaphoreSlim gate=new(1,1);
     readonly TimeProvider clock=timeProvider??TimeProvider.System;
-    readonly DurableWorkGraph graph=new(index.WorkGraphPath);
+    readonly DurableWorkGraph graph=index.WorkGraph;
     string after="",access=""; (string Identity,long Revision) generation;
     DateTimeOffset retryAt;
     long examined,relocated,hashBytes,deferred,sweeps;

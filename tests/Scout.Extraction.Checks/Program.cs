@@ -235,6 +235,72 @@ try
                 $"Loop Fusion commits exact SHA-256 content proof for {Path.GetFileName(p)}");
         }
     }
+
+    // Legacy dead_letter unsupported formats recover cleanly via metadata verification without stream I/O, while supported dead_letter files remain blocked.
+    string legacyVsdx = Write("legacy-deadletter.vsdx", "binary visio fixture");
+    string legacyDocx = Write("legacy-deadletter.docx", "supported docx fixture");
+    await index.UpdatePathsAsync([legacyVsdx, legacyDocx], [root]);
+    await using (var owner = new ExtractionCoordinator(index, ContentReader.Capture()))
+    {
+        var initVsdx = index.CaptureExtractionRevision(legacyVsdx, 0, false)!;
+        var initDocx = index.CaptureExtractionRevision(legacyDocx, 0, false)!;
+        await owner.ExtractAsync(initVsdx);
+        await owner.ExtractAsync(initDocx);
+        using (var db = new SqliteConnection("Data Source=" + index.DatabasePath))
+        {
+            db.Open();
+            foreach (string p in new[] { legacyVsdx, legacyDocx })
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "DELETE FROM catalog_extraction WHERE path=$p; UPDATE files SET body_stamp=0, body='', body_has_text=0 WHERE path=$p;";
+                cmd.Parameters.AddWithValue("$p", p);
+                cmd.ExecuteNonQuery();
+            }
+        }
+        using (var wdb = new SqliteConnection("Data Source=" + index.WorkGraphPath))
+        {
+            wdb.Open();
+            foreach (string p in new[] { legacyVsdx, legacyDocx })
+            {
+                using var cmd = wdb.CreateCommand();
+                cmd.CommandText = """
+                    UPDATE work_node SET state='dead_letter', attempts=8, error='extraction-failed:IOException'
+                    WHERE stage='extract' AND source IN (SELECT source FROM work_source WHERE path=$p);
+                    UPDATE work_node SET state='ready'
+                    WHERE stage='publish' AND source IN (SELECT source FROM work_source WHERE path=$p);
+                    """;
+                cmd.Parameters.AddWithValue("$p", p);
+                cmd.ExecuteNonQuery();
+            }
+        }
+        var revVsdx = index.CaptureExtractionRevision(legacyVsdx, 0, false)!;
+        var revDocx = index.CaptureExtractionRevision(legacyDocx, 0, false)!;
+        using (var exclusiveLock = new FileStream(legacyVsdx, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var recovered = await owner.ExtractAsync(revVsdx);
+            var blockedDocx = await owner.ExtractAsync(revDocx);
+            using var wdb = new SqliteConnection("Data Source=" + index.WorkGraphPath);
+            wdb.Open();
+            string docxState;
+            using (var q = wdb.CreateCommand())
+            {
+                q.CommandText = "SELECT state FROM work_node WHERE stage='extract' AND source IN (SELECT source FROM work_source WHERE path=$p)";
+                q.Parameters.AddWithValue("$p", legacyDocx);
+                docxState = (string)q.ExecuteScalar()!;
+            }
+            string? vsdxState;
+            using (var q = wdb.CreateCommand())
+            {
+                q.CommandText = "SELECT state FROM work_node WHERE stage='publish' AND source IN (SELECT source FROM work_source WHERE path=$p)";
+                q.Parameters.AddWithValue("$p", legacyVsdx);
+                vsdxState = q.ExecuteScalar() as string;
+            }
+            Check(recovered.State == ExtractionCommitState.Published && vsdxState == "completed",
+                "ExtractionCoordinator re-arms legacy dead_letter on unsupported format (.vsdx) and publishes without opening stream");
+            Check(blockedDocx.State == ExtractionCommitState.Deferred && docxState == "dead_letter",
+                "ExtractionCoordinator preserves existing dead_letter isolation for supported formats (.docx)");
+        }
+    }
     Console.WriteLine($"{checks}/{checks} checks passed (synthetic corpus; no real-world relevance claim)");
 }
 finally

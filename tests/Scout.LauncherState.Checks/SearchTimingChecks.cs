@@ -50,5 +50,12 @@ static class SearchTimingChecks
             "isolated run retains its own debounce and pure execution marks when superseded");
         check(Near(secondRun.WorkLauncherMs, 2) && Near(secondRun.WorkCompleteMs, 30) && Near(timing.CompleteMs, 30) && Near(timing.LauncherMs, 2),
             "superseded timing reports the latest run without corrupting the cancelled run's telemetry");
+
+        // Regression (#20): LauncherPublished after FirstPublished must preserve the earlier FirstMs mark.
+        var orderRun = timing.BeginRun(t0 + Ms(20000));
+        orderRun.FirstPublished(t0 + Ms(20005));
+        orderRun.LauncherPublished(t0 + Ms(20025));
+        check(Near(orderRun.FirstMs, 5) && Near(orderRun.LauncherMs, 25),
+            "LauncherPublished preserves an earlier FirstMs mark instead of overwriting it");
     }
 }

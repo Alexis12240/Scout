@@ -21,7 +21,7 @@ internal static class BundledRuntimePolicy
         ["runtime/speech-models/ggml-silero-v6.2.0.bin"] = new("speech_vad", "ggml-silero-v6.2.0.bin", 885098)
     };
 
-    static readonly string[] NativeAssetKeys = ["llama", "poppler", "ffmpeg", "ffprobe", "whisper"];
+    static readonly string[] NativeAssetKeys = ["llama", "poppler", "ffmpeg", "ffprobe", "whisper", "pdfium"];
 
     static readonly Lazy<LockSnapshot> Snapshot = new(ReadLock);
 

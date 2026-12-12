@@ -103,6 +103,23 @@ try
     var nearEndProgress=nearEnd.Sidecar.TimelineProgress(nearEnd.Video,definition.Profile,MediaTimelineProcessor.Contract(timelineOptions));
     Check(nearEndResult.Complete&&Math.Abs(nearEndResult.Completed-60.1)<0.001&&Math.Abs(nearEndProgress.Completed-60.1)<0.001,"timeline processor treats < 0.5 s remaining (60.0/60.1) as complete");
 
+    // ReconcilePublished settles already-published PDFs whose observe/verify stages never completed.
+    using var unverified=await Fixture.Create(temporary,"reconcile-unverified-pdf",1);
+    var pdfDef=new MediaPlanDefinition("text","reconcile-profile",new MediaOptions(),10,true);
+    string pdfWorkProfile=pdfDef.WorkProfile(unverified.Pdf);
+    string pdfSource=DerivedWorkSession.Prepare(unverified.Store,unverified.Pdf,pdfWorkProfile,graph:unverified.Graph);
+    unverified.Sidecar.PublishPdfPage(State(unverified.Pdf,pdfDef.Profile,"complete"),1,1,[new("pdf","pdf_visual",1,null,null,Vector())],()=>true,pdfDef.PdfContract);
+    Check(unverified.Graph.ActivitySummary(DateTimeOffset.UtcNow.AddHours(-1),[pdfWorkProfile]).Pending==1,"unverified ready PDF media source counts as pending before reconciliation");
+    var unverifiedPlanner=new MediaWorkPlanner(unverified.Store,jobs:null,unverified.Sidecar,unverified.Graph,unverified.MediaPath);
+    var unverifiedPlan=await unverifiedPlanner.PrepareAsync(pdfDef,new DurableWorkDispatcher(unverified.Graph));
+    Check(unverifiedPlan.Current==1&&unverifiedPlan.Scheduled==0
+        &&unverified.Graph.Completed(pdfSource+"/observe")
+        &&unverified.Graph.Completed(pdfSource+"/verify")
+        &&unverified.Graph.Completed(pdfSource+"/media")
+        &&unverified.Graph.Completed(pdfSource+"/publish")
+        &&unverified.Graph.ActivitySummary(DateTimeOffset.UtcNow.AddHours(-1),[pdfWorkProfile]).Pending==0,
+        "MediaWorkPlanner reconciles already-published PDFs whose observe/verify/media/publish nodes were stranded in ready");
+
     Console.WriteLine($"{checks} media planning checks passed; no model/decoder execution or native filesystem acceptance is implied.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(temporary,true);}

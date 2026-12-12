@@ -364,7 +364,7 @@ public partial class PreviewView
         }
     }
 
-    void RenderRichTextDocument(string content, Hit hit, string query)
+    async Task RenderRichTextDocumentAsync(string content, Hit hit, string query, CancellationToken token = default)
     {
         textBarIsWordDocument = false;
         matchAnchors.Clear();
@@ -415,7 +415,7 @@ public partial class PreviewView
 
         if (windowStart > 1)
         {
-            var topNotice = new Paragraph(new Run($"… ({windowStart - 1:N0} líneas anteriores omitidas)")) { Margin = new Thickness(0, 0, 0, 6), FontSize = 11 };
+            var topNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewOmittedPreviousLines, windowStart - 1))) { Margin = new Thickness(0, 0, 0, 6), FontSize = 11 };
             topNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             doc.Blocks.Add(topNotice);
         }
@@ -486,6 +486,11 @@ public partial class PreviewView
                 matchAnchors.Add((paragraph, run, lineNumber, null));
 
             doc.Blocks.Add(paragraph);
+            if ((lineNumber - windowStart) % 120 == 119)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (token.IsCancellationRequested || cancellation.IsCancellationRequested) return;
+            }
         }
 
         if (windowEnd < totalLines)
@@ -513,7 +518,7 @@ public partial class PreviewView
             {
                 TextMatchPill.Visibility = Visibility.Collapsed;
             }
-            Dispatcher.BeginInvoke(new Action(() => JumpToTextMatch(0)), DispatcherPriority.Loaded);
+            _ = Dispatcher.BeginInvoke(new Action(() => JumpToTextMatch(0)), DispatcherPriority.Loaded);
         }
         else
         {

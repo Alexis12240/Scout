@@ -95,15 +95,25 @@ public partial class MainWindow
                     return (Store:next,Count:next.Count());
                 });
                 if(exiting)return;
+                var drainDeadline=Environment.TickCount64+1500;
+                while((resultRefresh.ForegroundSearches>0||searchCoordinator.Snapshot.Active>0)&&!exiting&&Environment.TickCount64<drainDeadline)
+                {
+                    await Task.Delay(15);
+                }
+                if(exiting)return;
                 store=opened.Store;indexCount=opened.Count;
-                previous.ClearMemoryCaches();
-                ClearSqlitePool(previous.DatabasePath);
+                _ = Task.Run(() =>
+                {
+                    previous.ClearMemoryCaches();
+                    ClearSqlitePool(previous.DatabasePath);
+                });
                 UpdateStatus();
+                if(IsVisible)_ = RefreshIndexedResults();
             }
             if(!string.IsNullOrEmpty(report.Failure))
             {
                 storageConversionReport="Migración de dominios aplazada: "+report.Failure;
-                FailureLog.Record(new InvalidOperationException(report.Failure),"storage-domain-migration");
+                _=FailureLog.Record(new InvalidOperationException(report.Failure),"storage-domain-migration");
             }
             else if(report.Changed)
             {
@@ -117,7 +127,7 @@ public partial class MainWindow
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
             storageConversionReport="Migración de dominios aplazada: "+ex.Message;
-            FailureLog.Record(ex,"storage-domain-migration");
+            _=FailureLog.Record(ex,"storage-domain-migration");
         }
     }
     string storageConversionReport="";

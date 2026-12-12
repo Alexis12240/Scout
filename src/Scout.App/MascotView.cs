@@ -40,7 +40,13 @@ public sealed class MascotView : FrameworkElement
     MascotPose pose=MascotPose.Neutral;
     bool reactionRendering;
     TimeSpan lastRenderingTime=TimeSpan.MinValue;
-    long lastRenderTimestamp;
+    long lastRenderTimestamp,lastPaintedTimestamp;
+    MascotPose lastPaintedPose=MascotPose.Neutral;
+    double lastPaintedBlink=1,lastPaintedGaze;
+    MascotPhase lastPaintedPhase=MascotPhase.Idle;
+    readonly ScaleTransform viewScale=new(),bodyScale=new(1,1,128,128);
+    readonly TranslateTransform bodyMove=new();
+    readonly RotateTransform bodyTilt=new(0,128,128);
     Window? hostWindow;
     bool CanAnimate=>IsVisible&&ScoutMotion.Enabled&&(hostWindow is null||hostWindow.IsVisible&&hostWindow.IsActive);
     public MascotView()
@@ -77,7 +83,7 @@ public sealed class MascotView : FrameworkElement
         ScheduleBlink();
         if(pose.Phase!=MascotPhase.Idle)StartReaction();
     }
-    void HostDeactivated(object? sender,EventArgs e)=>StopReaction();
+    void HostDeactivated(object? sender,EventArgs e){blinkTimer.Stop();idleTimer.Stop();StopReaction();}
     void StartReaction()
     {
         if(!IsVisible||!ScoutMotion.Enabled||(hostWindow is not null&&!hostWindow.IsVisible))return;
@@ -122,13 +128,50 @@ public sealed class MascotView : FrameworkElement
     void AdvanceReaction()
     {
         if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}
-        pose=reaction.Sample(Environment.TickCount64);InvalidateVisual();
-        if(pose.Phase==MascotPhase.Idle||(hostWindow is not null&&(!hostWindow.IsVisible||!hostWindow.IsActive)&&pose.Phase!=MascotPhase.Attention))StopReaction();
+        long nowTicks=Environment.TickCount64;
+        var next=reaction.Sample(nowTicks);
+        bool stopping=next.Phase==MascotPhase.Idle||(hostWindow is not null&&(!hostWindow.IsVisible||!hostWindow.IsActive)&&next.Phase!=MascotPhase.Attention);
+        // Pace active mascot animations smoothly (~30 Hz) and skip subpixel-identical frames so DWM Acrylic doesn't recompose at 60-165 Hz.
+        bool phaseChanged=next.Phase!=lastPaintedPhase;
+        bool frameDue=nowTicks-lastPaintedTimestamp>=33||stopping||phaseChanged;
+        if(frameDue)
+        {
+            bool visualChanged=phaseChanged
+                ||Math.Abs(next.BodyX-lastPaintedPose.BodyX)>0.04
+                ||Math.Abs(next.Bob-lastPaintedPose.Bob)>0.04
+                ||Math.Abs(next.Tilt-lastPaintedPose.Tilt)>0.04
+                ||Math.Abs(next.ScaleX-lastPaintedPose.ScaleX)>0.002
+                ||Math.Abs(next.ScaleY-lastPaintedPose.ScaleY)>0.002
+                ||Math.Abs(next.EyeX-lastPaintedPose.EyeX)>0.04
+                ||Math.Abs(next.EyeY-lastPaintedPose.EyeY)>0.04
+                ||Math.Abs(next.EyeHeight-lastPaintedPose.EyeHeight)>0.05
+                ||Math.Abs(next.Curious-lastPaintedPose.Curious)>0.005
+                ||Math.Abs(next.Happy-lastPaintedPose.Happy)>0.005
+                ||Math.Abs(Blink-lastPaintedBlink)>0.005
+                ||Math.Abs(Gaze-lastPaintedGaze)>0.005;
+            pose=next;
+            if(visualChanged)
+            {
+                lastPaintedTimestamp=nowTicks;
+                lastPaintedPose=next;
+                lastPaintedPhase=next.Phase;
+                lastPaintedBlink=Blink;
+                lastPaintedGaze=Gaze;
+                InvalidateVisual();
+            }
+        }
+        else pose=next;
+        if(stopping)StopReaction();
     }
     protected override void OnRender(DrawingContext dc)
     {
-        base.OnRender(dc);dc.PushTransform(new ScaleTransform(ActualWidth/256,ActualHeight/256));
-        dc.PushTransform(new TranslateTransform(pose.BodyX,pose.Bob));dc.PushTransform(new RotateTransform(pose.Tilt,128,128));dc.PushTransform(new ScaleTransform(pose.ScaleX,pose.ScaleY,128,128));dc.DrawGeometry(bodyBrush,null,body);
+        base.OnRender(dc);
+        viewScale.ScaleX=ActualWidth/256;viewScale.ScaleY=ActualHeight/256;
+        bodyMove.X=pose.BodyX;bodyMove.Y=pose.Bob;
+        bodyTilt.Angle=pose.Tilt;
+        bodyScale.ScaleX=pose.ScaleX;bodyScale.ScaleY=pose.ScaleY;
+        dc.PushTransform(viewScale);
+        dc.PushTransform(bodyMove);dc.PushTransform(bodyTilt);dc.PushTransform(bodyScale);dc.DrawGeometry(bodyBrush,null,body);
         dc.PushClip(body);
         var height=Math.Max(4,(ScoutMotion.Enabled?pose.EyeHeight*Blink:48));
         for(int i=0;i<2;i++)
