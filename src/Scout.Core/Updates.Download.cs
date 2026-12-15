@@ -121,14 +121,16 @@ public sealed class ScoutUpdateDownloader : IDisposable
         }
     }
 
-    /// <summary>The release archive holds the installer folder (setup/ and payload/),
-    /// either at its root or inside one top-level folder.</summary>
+    /// <summary>The release archive holds the installer (`setup/Scout.Setup.exe` or
+    /// `Scout.Setup.exe` beside `payload/`), either at its root or inside one top-level folder.</summary>
     static (string Root,string Setup,string Payload) Locate(string extracted)
     {
         foreach(string candidate in new[]{extracted}.Concat(Directory.EnumerateDirectories(extracted)))
         {
-            string setup=Path.Combine(candidate,"setup","Scout.Setup.exe"),payload=Path.Combine(candidate,"payload");
-            if(File.Exists(setup)&&File.Exists(Path.Combine(payload,"scout-package.json")))return(candidate,setup,payload);
+            string payload=Path.Combine(candidate,"payload");
+            if(!File.Exists(Path.Combine(payload,"scout-package.json")))continue;
+            foreach(string setup in new[]{Path.Combine(candidate,"setup","Scout.Setup.exe"),Path.Combine(candidate,"Scout.Setup.exe")})
+                if(File.Exists(setup))return(candidate,setup,payload);
         }
         throw new InvalidDataException("The update package does not contain Scout's installer.");
     }

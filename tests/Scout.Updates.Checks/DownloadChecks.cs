@@ -52,6 +52,17 @@ static class DownloadChecks
             check(!File.Exists(Path.Combine(escapeWork,"escaped.txt"))&&!File.Exists(Path.Combine(root,"escaped.txt")),"the escaping entry is never written");
             using(var downloader=Server(good))
                 await Refused(()=>downloader.PrepareAsync(Release(good,new string('C',64)),Work()),"a package manifest that differs from the signed manifest hash is refused");
+
+            byte[] rootSetup=Zip(("Scout.Setup.exe","setup"u8.ToArray()),("payload/scout-package.json",manifest),("payload/Scout.exe","app"u8.ToArray()));
+            using(var downloader=Server(rootSetup))
+            {
+                var prepared=await downloader.PrepareAsync(Release(rootSetup),Work());
+                check(Path.GetFileName(prepared.SetupExecutable)=="Scout.Setup.exe"&&File.Exists(prepared.SetupExecutable)&&File.Exists(Path.Combine(prepared.PayloadDirectory,"Scout.exe")),
+                    "a signed archive with Scout.Setup.exe at the root beside payload/ is also accepted");
+            }
+            byte[] missingSetup=Zip(("payload/scout-package.json",manifest),("payload/uninstall/Scout.Setup.exe","uninstall"u8.ToArray()));
+            using(var downloader=Server(missingSetup))
+                await Refused(()=>downloader.PrepareAsync(Release(missingSetup),Work()),"an archive without a top-level or setup/ installer is refused even when uninstall exists");
         }
         finally{try{Directory.Delete(root,true);}catch(IOException){}}
     }

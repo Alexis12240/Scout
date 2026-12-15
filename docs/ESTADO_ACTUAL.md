@@ -1,6 +1,6 @@
 # Estado actual de Scout
 
-**Corte:** 12 de diciembre de 2026.  
+**Corte:** 15 de diciembre de 2026.  
 Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situación real entre la instalación local, GitHub y las ramas de trabajo activas.
 
 ---
@@ -9,7 +9,8 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
 
 | Entorno / Rama | Versión / Commit | Fecha | Estado |
 |---|---|---|---|
-| **Rama principal `main`** (`0.13.54-alpha.20261212`) | `0.13.54-alpha.20261212` | 12-dic-2026 | Integra consolidación SQLite por dominio (`0.13.49`), estabilidad tras hibernación/UI (`0.13.50`–`0.13.52`), reconciliación de unidades PDF/extracción (`0.13.53`), resoluciones de las issues `#14–#28`, detección multicanal (`UpdateChannels.All`/`Stable`), CI en `.github/workflows/ci.yml` y apertura pública Apache 2.0. |
+| **Rama activa `fix/github-issues-14-15-16-17-21-28`** (`0.13.55-alpha.20261215`) | `0.13.55-alpha.20261215` | 15-dic-2026 | Parte de `main` (`61f9d84`, `0.13.54-alpha.20261212`) y corrige la resolución del instalador en `ScoutUpdateDownloader.Locate` (`Updates.Download.cs`) para aceptar paquetes ZIP con `Scout.Setup.exe` en `setup\` o directo en raíz junto a `payload\`. |
+| **Rama principal `main`** (`0.13.54-alpha.20261212`) | `61f9d84` (`0.13.54-alpha.20261212`) | 12-dic-2026 | Integra consolidación SQLite por dominio (`0.13.49`), estabilidad tras hibernación/UI (`0.13.50`–`0.13.52`), reconciliación de unidades PDF/extracción (`0.13.53`), resoluciones de las issues `#14–#28`, detección multicanal (`UpdateChannels.All`/`Stable`), CI en `.github/workflows/ci.yml` y apertura pública Apache 2.0. |
 | **Instalación verificada en Windows** (`%LOCALAPPDATA%\Programs\Scout`) | `0.13.53-alpha.20261208` → `0.13.54-alpha.20261212` | 08–12-dic-2026 | Validado en vivo del 8 al 12 de dic: `37,934/37,934` archivos al día (`0` bloqueados, `0` unidades `ready` atascadas). Listo para actualizar vía canal público (`0.13.54-alpha.20261212`). |
 | **Canal público (`Alexis12240/Scout-releases`)** | `v0.13.54-alpha.20261212` (`Preview`) + `Stable` (`null`) | 12-dic-2026 | Feeds `channels/preview.json` y `channels/stable.json` firmados RSA-PSS; el cliente `0.13.54+` detecta cualquier versión nueva en ambos canales según `settings.UpdateChannel` (sin descarga/instalación silenciosa). |
 
@@ -127,6 +128,10 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
       - `UpdateChannels` (`src/Scout.Core/UiIdentifiers.cs`, `Models.cs`), `ScoutUpdateTarget`/`ScoutUpdateSnapshot.Source` (`Updates.Contracts.cs`, `Updates.Checks.cs`), `Updates.cs` y `PreferencesWindow.cs`/`PreferencesApplication.cs`: por defecto (`UpdateChannels.All`) consulta ambos feeds firmados (`channels/stable.json` y `channels/preview.json`) con intervalo automático de `1 h` seleccionando la versión SemVer más alta (`alfa`, `beta`, `rc` o `estable`) y pasa el `ScoutUpdateSource` ganador a `UpdaterWindow` (manteniendo cero descargas/instalaciones silenciosas); permite elegir `"Solo estable"` en **Preferencias → General → Canal de actualizaciones**.
       - `Directory.Build.props`, `Installer.cs`, `Scout.KeyBridge.manifest` (`0.13.54-alpha.20261212`), `.github/workflows/ci.yml` y limpieza de ruta personal en `tests/Scout.Startup.Checks/PdfSelectionChecks.cs`. Verificado en `Scout.Updates.Checks` (`63/63`), `Scout.Localization.Checks` (`69/69`), `Scout.KeyBridge.Checks` (`49/49`) y `Scout.Preferences.Checks` (`53/53`), más corrida completa `Scout.ChecksRunner -- --include-desktop` (`71/71`).
       - **Estabilización CI en `windows-latest`:** `.gitattributes` fija `*.pdf` (y binarios) con `-text` para evitar conversión `autocrlf` en `tests/fixtures/evidence.pdf`; `ExtractionCoordinator.ResolveMaxConcurrency` evita que `WorkBudget.MaxConcurrent` supere `MaxBackgroundParallelism` en máquinas inactivas de 4 vCPU; `PersistentMediaWorkerClient.RequestAsync` clasifica correctamente `OperationCanceledException` y `TimeoutException` tras cerrar stdout al matar el hijo en `TryKill`; y `Scout.ChecksRunner` + `.github/workflows/ci.yml` imprimen/suben colas de log ante fallo (`Scout.ChecksRunner -- --include-desktop` `71/71` `OK`).
+    - **Compatibilidad del descargador de actualizaciones con paquetes raíz (`0.13.55-alpha.20261215`, 15 de diciembre de 2026):**
+      - **Cambio y conexión en producción (`src/Scout.Core/Updates.Download.cs` → `UpdaterWindow`):** `ScoutUpdateDownloader.Locate(...)` exige `payload\scout-package.json` en la raíz del paquete o su primer subdirectorio, pero ahora acepta tanto `setup\Scout.Setup.exe` como `Scout.Setup.exe` directo junto a `payload\` (sin confundirlo con `payload\uninstall\Scout.Setup.exe`), alineándolo con `Scout.Setup/Program.cs` (`ResolveDefaultPayload`).
+      - **Versión (`Directory.Build.props`, `src/Scout.KeyBridge/Installer.cs`, `src/Scout.KeyBridge/Scout.KeyBridge.manifest`):** bumped a `0.13.55-alpha.20261215`.
+      - **Verificación:** `dotnet build Scout.slnx -c Release` (`0` errores) y `tests/Scout.Updates.Checks/DownloadChecks.cs` (`65` contratos simulados HTTP sin red real, incluyendo ZIP con `Scout.Setup.exe` en raíz junto a `payload\` y rechazo cuando solo existe `payload\uninstall\Scout.Setup.exe`). Brecha abierta: instalaciones previas `< 0.13.55` conservan el binario anterior de `Locate(...)`, por lo que al publicar para ellas un ZIP en `Alexis12240/Scout-releases` se debe conservar la subcarpeta `setup\` (o instalar manualmente `0.13.55+` una vez).
 
 ---
 
