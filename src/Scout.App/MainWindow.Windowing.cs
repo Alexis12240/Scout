@@ -196,6 +196,7 @@ public partial class MainWindow
         resultsCollapseCompleted=null;
         if(ResultsIsland is null)return;
         ResultsIsland.Clip=null;
+        ResultsIsland.ClipToBounds=true;
         ResultsSurface.Opacity=1.0;
         if(!islandsTicking)ResultsGlass.Opacity=ResultsShadow.Opacity=1.0;
     }
@@ -294,7 +295,12 @@ public partial class MainWindow
             {
                 resultsRevealClip.Rect=panel.Visible?new Rect(panel.Box.X,panel.Box.Y-rest.Y,panel.Box.Width,panel.Box.Height):new Rect();
                 resultsRevealClip.RadiusX=resultsRevealClip.RadiusY=panel.Radius;
-                if(!ReferenceEquals(ResultsIsland.Clip,resultsRevealClip))ResultsIsland.Clip=resultsRevealClip;
+                if(!ReferenceEquals(ResultsIsland.Clip,resultsRevealClip))
+                {
+                    // With both clips WPF intersects two geometries again for every element it measures or reports.
+                    ResultsIsland.ClipToBounds=false;
+                    ResultsIsland.Clip=resultsRevealClip;
+                }
                 ResultsSurface.Opacity=panel.Content;
             }
         }
