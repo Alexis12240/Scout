@@ -58,20 +58,27 @@ public partial class MainWindow
     {
         if (savingSearchTelemetry || (!force && DateTime.UtcNow - lastSearchTelemetrySave < TimeSpan.FromSeconds(30))) return;
         await LoadSearchTelemetryAsync();
-        var snapshot = searchTelemetry.Snapshot();
-        if (snapshot.Stages.Length == 0 && (snapshot.History?.Length ?? 0) == 0) return;
+        if (savingSearchTelemetry) return;
         savingSearchTelemetry = true;
         lastSearchTelemetrySave = DateTime.UtcNow;
-        var save = PersistAsync(snapshot);
+        var save = PersistAsync();
         activeSearchTelemetrySave = save;
         await save;
 
-        async Task PersistAsync(SearchTelemetrySnapshot current)
+        async Task PersistAsync()
         {
             try
             {
-                await Task.Run(() => SearchTelemetry.SaveSnapshot(SearchTelemetryPath, current));
-                telemetryPersistence = UiStrings.TelemetryLocalSaved;
+                // Percentiles and serialization stay off the interface thread: this runs right
+                // after a search is published, while its rows are still appearing.
+                bool saved = await Task.Run(() =>
+                {
+                    var current = searchTelemetry.Snapshot();
+                    if (current.Stages.Length == 0 && (current.History?.Length ?? 0) == 0) return false;
+                    SearchTelemetry.SaveSnapshot(SearchTelemetryPath, current);
+                    return true;
+                });
+                if (saved) telemetryPersistence = UiStrings.TelemetryLocalSaved;
             }
             catch { telemetryPersistence = UiStrings.TelemetryLocalSaveFailed; }
             finally { savingSearchTelemetry = false; }

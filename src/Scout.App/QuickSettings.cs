@@ -19,8 +19,12 @@ internal static class QuickSettings
 {
     const string Personalize=@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
-    /// <summary>Current state text for a row, or null when Scout cannot know it.</summary>
-    internal static async Task<string?> StateAsync(string id)
+    /// <summary>Current state text for a row, or null when Scout cannot know it. Rows ask for it
+    /// while the list is being built, and Windows can take hundreds of milliseconds to answer
+    /// (the hotspot query is synchronous), so nothing here may run on the interface thread.</summary>
+    internal static Task<string?> StateAsync(string id)=>Task.Run(()=>ReadStateAsync(id));
+
+    static async Task<string?> ReadStateAsync(string id)
     {
         try
         {
