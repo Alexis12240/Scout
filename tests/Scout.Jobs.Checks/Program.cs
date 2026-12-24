@@ -320,6 +320,9 @@ try
             tx.Commit();
         }
         using var probe=new SqliteConnection("Data Source="+lockPath+";Default Timeout=60;Pooling=False");probe.Open();
+        // Microsoft.Data.Sqlite retries a busy lock every 150 ms, which would count any brief collision
+        // as a 150 ms hold; SQLite's own busy handler wakes up within milliseconds.
+        using(var busy=probe.CreateCommand()){busy.CommandText="PRAGMA busy_timeout=60000";busy.ExecuteNonQuery();}
         using var begin=probe.CreateCommand();long longest=0;var elapsed=System.Diagnostics.Stopwatch.StartNew();
         // Production path (idle retention). PruneTerminalJobs ends with a forced TRUNCATE
         // checkpoint, which legitimately holds the writer and is measured elsewhere.

@@ -53,6 +53,23 @@ Resultado de referencia (compilación completa actual `Scout.slnx -c Release --n
   existente. No hay `.gitattributes` para no renormalizar los archivos que hoy
   están en CRLF.
 
+## Vistas previas compiladas en la nube
+
+`.github/workflows/preview.yml` compila `Scout.App` en GitHub Actions con cada push a
+`feature/**` (o a mano desde la pestaña Actions), comprueba que arranca y cierra con un
+perfil aislado y guarda el resultado 7 días como artefacto. No incluye `runtime/`.
+
+```powershell
+.\tools\Get-ScoutPreview.ps1
+```
+
+Descarga la última con `gh` a `C:\ScoutBuilds\nube\<versión>` y enlaza (hard links) la copia
+única del runtime (`-Runtime`, por defecto `C:\ScoutBuilds\runtime-0.13.36`), de modo que los
+modelos no se duplican. Conserva las 2 últimas (`-Keep`) y solo borra carpetas creadas por él.
+
+No cubre: GPU, fluidez, voz, instalador ni firma. El canal se firma en el equipo local
+porque la clave privada no es exportable; ver [CANAL_PUBLICO_2026-11-13.md](CANAL_PUBLICO_2026-11-13.md).
+
 ## Textos de la interfaz
 
 Un solo mecanismo, basado en una única base de datos de traducción:
