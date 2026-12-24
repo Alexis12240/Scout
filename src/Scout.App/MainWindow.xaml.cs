@@ -388,7 +388,8 @@ public partial class MainWindow : Window
                 _ = formatted.WidthIncludingTrailingWhitespace;
                 _ = formatted.Height;
             }
-            _ = LauncherQueryPlan.Resolve("a",SearchModes.All);
+            // Compiling the query expressions needs no interface thread.
+            _ = System.Threading.Tasks.Task.Run(()=>LauncherQueryPlan.Resolve("a",SearchModes.All));
             double warmPos=0.0,warmVel=0.0;
             _ = LiquidSpring.Step(ref warmPos,ref warmVel,1.0,1.0/60.0);
         }
@@ -396,6 +397,26 @@ public partial class MainWindow : Window
         {
             FailureLog.RecordTolerated(error,"cold-start-prewarm");
         }
+        // A second idle turn, so a key pressed during the first one is answered in between.
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(PreWarmResultRows));
+    }
+    /// <summary>The compact launcher already holds its first rows, but the hidden results island never
+    /// lays them out. That first layout parses the row templates, seals their styles and loads the
+    /// text shaper; without this it all lands on one frame, right when the island starts to open.</summary>
+    void PreWarmResultRows()
+    {
+        if(exiting||!compact||actionPanelOpen||Results.Items.Count==0||!string.IsNullOrEmpty(QueryBox.Text))return;
+        try
+        {
+            // The collapsed ancestor never asks for this measure; opening the island repeats it.
+            var size=new Size(Math.Max(CompactBarHeight,ActualWidth-StageVerticalMargin*2),ExpandedMinHeight/2);
+            Results.Measure(size);Results.Arrange(new Rect(size));
+        }
+        catch(Exception error)
+        {
+            FailureLog.RecordTolerated(error,"cold-start-prewarm-rows");
+        }
+        finally{Results.InvalidateMeasure();}
     }
     void ApplyTypeface()
     {
