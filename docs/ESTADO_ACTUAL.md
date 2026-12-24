@@ -251,10 +251,25 @@ Para quien lleve el back-end (Antigravity). Las rutas son relativas al repositor
 1. **Bloqueos de la interfaz de 1,6 a 5,4 s.**
    - *Evidencia:* el registro de fallos de una instalación en uso los muestra en RC9 y también en RC10, con uno aislado de `15,8 s`; en `0.13.55` ya había de hasta `15,5 s`. Ocurren con una página interna abierta (`page-page`) o con resultados a la vista (`results-results`). La recolección de basura explica menos de `15 ms` en casi todos.
    - *Causa:* **sin comprobar.** Sospechas: llamadas síncronas al hilo de la interfaz o esperas de bloqueos de SQLite, y el controlador gráfico AMD (`atidxx64.dll`, ver la hoja de ruta).
+   - *Ya corregido:* una consulta síncrona a Windows al crear los accesos rápidos de los resultados (punto 4). Pudo contribuir a los bloqueos con resultados a la vista, pero **no está comprobado** que los explique.
    - *Por dónde empezar:* el detector está en `MainWindow.Lifecycle.cs` (cerca de la línea 151). Guarda el estado y la duración, pero no la pila; capturarla durante el bloqueo daría la causa.
 2. **`Scout.Startup.Checks` falla antes de llegar a la interfaz.** Ejecutada el 24-dic: pasa 4 comprobaciones y se detiene en `tests/Scout.Startup.Checks/Program.cs:48` con `TargetParameterCountException`. Invoca por reflexión `SemanticEngineSession.CreateAdapter` con dos argumentos y hoy tiene tres (`onNvidiaWithoutCuda`). La suite llama también a otros miembros internos por su nombre (`ShowActions`, entre ellos), así que pueden aparecer más fallos al corregir el primero.
 3. **Voz con micrófono real.** Solo se ha probado con voz sintética. Falta ajustar con voz y ruido reales el umbral de «Hey Scout» (`WakeWordOptions` en `src/Scout.Core/WakeWordContracts.cs`) y el fin automático del dictado por silencio (`DictationController.cs`). Requiere a una persona hablando.
-4. **Arranque en frío.** Medición en curso por parte del front-end. En dos pasadas preliminares, con el equipo ocupado, el arranque compiló entre 3.600 y 4.500 métodos en ejecución (unos `2,2 s` de CPU repartidos entre hilos) pese a publicarse con ReadyToRun; muchos son genéricos de `System.Text.Json`, colecciones y expresiones regulares. **Pendiente de confirmar** con el equipo en reposo. No conviene tocar `StartupIndex.cs` hasta que se publique el resultado aquí.
+4. **Arranque en frío y primera apertura del panel (medido el 24-dic).** RC10 contra la misma versión con tres arreglos, alternadas, con perfil aislado y pantalla de `144 Hz`. Cada valor es la mediana del fotograma más largo de cada pasada.
+
+   | Escenario | Pasadas por versión | RC10 | Con arreglos |
+   |---|---|---|---|
+   | Primera apertura, modo compacto | 5 | `124 ms` | `79 ms` |
+   | Primera apertura, modo expandido | 3 | `130 ms` | `80 ms` |
+   | Primera apertura, expandido y con semántica | 3 | `137 ms` | `95 ms` |
+   | Apertura tras 45 s sin uso, expandido | 3 | `71 ms` | `40 ms` |
+   | Arranque, modo compacto | 5 | `72 ms` | `85 ms` |
+
+   - *Qué cambió:* `QuickSettings.StateAsync` consulta Windows (zona Wi-Fi, radios, tema) fuera del hilo de la interfaz; `SaveSearchTelemetryAsync` (`SearchObservability.cs`) prepara y guarda la telemetría también fuera; `PreWarmResultRows` (`MainWindow.xaml.cs`) mide las primeras filas en reposo, solo en modo compacto; y la isla de resultados usa un único recorte mientras se abre (`MainWindow.Windowing.cs`). No cambian la captura, el fondo ni los efectos.
+   - *Verificación:* las mediciones anteriores y las suites afectadas en verde. No hay una prueba automática que impida volver a consultar Windows desde el hilo de la interfaz.
+   - *Coste:* preparar las filas alarga unos `13 ms` el peor fotograma del arranque en modo compacto.
+   - *Sigue abierto:* la primera apertura todavía pierde fotogramas (diseño inicial de las filas y avisos de accesibilidad de WPF). El arranque aún compila unos 5.000 métodos en ejecución pese a ReadyToRun, sobre todo genéricos. El arrastre no mejoró (peor fotograma de unos `30 ms`) y el hilo de la interfaz está casi libre mientras ocurre, así que su causa queda **sin comprobar**. Dos de las tres pasadas expandidas de la primera tanda con arreglos tardaron `1,6` y `2,0 s` en mostrar la ventana, frente a cerca de `1 s` en lo habitual; no se repitió en la tanda siguiente.
+   - `StartupIndex.cs` no se ha tocado y ya se puede modificar.
 
 ### 5.4 Para más adelante
 
