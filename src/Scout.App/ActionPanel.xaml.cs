@@ -9,13 +9,17 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Scout.Core;
+using Scout.Glass;
 namespace Scout;
 /// <param name="Gesture">Runs the action from the launcher or the open panel; only gestures with a modifier.</param>
 /// <param name="OnlyWhenSearching">A Scout-wide action listed under a result appears once the user filters for it.</param>
 internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false)
 {
-    public Geometry Icon=>(Geometry)Application.Current.FindResource(IconKey);
+    public override string ToString()=>Label;
+    public bool Filled=>UiIcons.IsMaterialSymbol(UiIcons.PreferredKey(IconKey));
+    public Geometry Icon=>UiIcons.Resolve(UiIcons.PreferredKey(IconKey));
     internal bool Matches(KeyEventArgs e)=>Gesture is not null&&Keyboard.Modifiers!=ModifierKeys.None&&Gesture.Matches(null,e);
 }
 public partial class ActionPanel : UserControl
@@ -26,7 +30,8 @@ public partial class ActionPanel : UserControl
     readonly string panelTitle;
     readonly MainWindow owner;
     readonly IInputElement? priorFocus;
-    bool open,resizeQueued;
+    bool open,overlaySurface;
+    SmoothScroll? motion;
     internal bool IsOpen=>open;
     internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
@@ -35,19 +40,65 @@ public partial class ActionPanel : UserControl
         HeadingDetail.Text=detail;HeadingDetail.Visibility=detail.Length>0?Visibility.Visible:Visibility.Collapsed;
         HeadingIcon.Source=icon;HeadingIcon.Visibility=icon is null?Visibility.Collapsed:Visibility.Visible;
         owner=(MainWindow)Window.GetWindow(target);priorFocus=Keyboard.FocusedElement;open=true;
+        ThemePalette.Changed+=OnThemeChanged;
         Refresh();owner.AttachActionPanel(this,below);
         owner.PreviewMouseDown+=OutsideClick;
         owner.Deactivated+=OwnerDeactivated;
-        Dispatcher.BeginInvoke(new Action(()=>{if(open){Search.Focus();Keyboard.Focus(Search);}}),System.Windows.Threading.DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(new Action(()=>{if(open){
+            if(SmoothScroll.Find<ScrollViewer>(Choices) is {} viewer)
+                motion=new SmoothScroll(viewer){Enabled=owner.ActionScrolling};
+            Search.Focus();Keyboard.Focus(Search);
+        }}),DispatcherPriority.Input);
         ScoutMotion.Reveal(this);
     }
     /// <summary>Heading, filter, footer and padding around the list.</summary>
-    const double ChromeHeight=146;
-    internal void LimitHeight(double height){MaxHeight=height;Choices.MaxHeight=Math.Max(1,height-ChromeHeight);}
+    const double ChromeHeight=118;
+    const double ChromeHeightWithDetail=136;
+    internal void LimitHeight(double height)
+    {
+        double clamped=Math.Max(1,height);
+        MaxHeight=clamped;
+        double chrome=HeadingDetail.Visibility==Visibility.Visible?ChromeHeightWithDetail:ChromeHeight;
+        Choices.MaxHeight=Math.Max(1,clamped-chrome);
+    }
     internal void UseOverlaySurface(bool overlay)
     {
-        if(overlay)PanelSurface.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");
-        else PanelSurface.Background=Brushes.Transparent;
+        overlaySurface=overlay;
+        ApplySurfaceMaterial();
+    }
+    void OnThemeChanged()
+    {
+        if(!open||Dispatcher.HasShutdownStarted)return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{if(open)ApplySurfaceMaterial();}));
+    }
+    void ApplySurfaceMaterial()
+    {
+        PanelSurface.Margin=new Thickness(0);
+        GlassReliefLayer.Visibility=Visibility.Collapsed;
+        GlassPolishLayer.Visibility=Visibility.Collapsed;
+        GlassShineLayer.Visibility=Visibility.Collapsed;
+        TopSpecularRim.Visibility=Visibility.Collapsed;
+
+        if(overlaySurface)
+        {
+            if(LiquidBrushes.IsHighContrast)
+            {
+                PanelSurface.SetResourceReference(Border.BackgroundProperty,"RaisedBrush");
+                PanelSurface.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
+                PanelSurface.BorderThickness=new Thickness(1);
+                return;
+            }
+            PanelSurface.Background=LiquidBrushes.CreatePanelTint(LiquidBrushes.IsDark,96);
+            PanelSurface.BorderBrush=LiquidBrushes.CreateGlassBorder();
+            PanelSurface.BorderThickness=new Thickness(1);
+            TopSpecularRim.Visibility=Visibility.Visible;
+        }
+        else
+        {
+            PanelSurface.Background=Brushes.Transparent;
+            PanelSurface.BorderBrush=Brushes.Transparent;
+            PanelSurface.BorderThickness=new Thickness(0);
+        }
     }
     void OutsideClick(object sender,MouseButtonEventArgs e)
     {
@@ -59,32 +110,30 @@ public partial class ActionPanel : UserControl
         }
     }
     void OwnerDeactivated(object? sender,EventArgs e)=>Close();
-    internal void Close(){if(!open)return;open=false;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
+    internal void Close(){if(!open)return;open=false;motion?.Dispose();motion=null;ThemePalette.Changed-=OnThemeChanged;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
     void Refresh()
     {
         if(Choices is null)return;
+        motion?.Stop();
         int previousCount=visibleActions.Count;
         var query=Search.Text.Trim();var filtered=actions.Where(a=>query.Length>0||!a.OnlyWhenSearching).Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
         var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
         bool changed=ResultReconciler.Apply(visibleActions,matches,a=>a.Group+"\0"+a.Label+"\0"+a.Shortcut,ReferenceEquals);
         if(!changed&&previousCount==matches.Count)return;
-        if(visibleActions.Count>0)Choices.SelectedIndex=0;
-        if(open)
+        if(visibleActions.Count>0)
         {
-            owner.ResizeActionPanel(this);
-            if(previousCount!=visibleActions.Count&&!resizeQueued)
-            {
-                resizeQueued=true;
-                // Group templates may invalidate measure during their first layout pass.
-                Dispatcher.BeginInvoke(new Action(()=>{resizeQueued=false;if(open)owner.ResizeActionPanel(this);}),System.Windows.Threading.DispatcherPriority.Loaded);
-            }
+            Choices.SelectedIndex=0;
+            if(SmoothScroll.Find<ScrollViewer>(Choices) is {} viewer)viewer.ScrollToTop();
+            else Choices.ScrollIntoView(Choices.SelectedItem);
         }
     }
     static int ActionScore(PanelAction action,string query)
     {
-        var score=Ranking.Score(action.Label,query,0,action.Group+" "+action.Shortcut);
+        string aliases=action.Label==UiText.Get(UiStrings.KindSettings)?" ajustes preferencias settings preferences":
+            action.Label==UiText.Get(UiStrings.SettingsWhatsNew)?" cambios changelog release notes":"";
+        var score=Ranking.Score(action.Label,query,0,action.Group+" "+action.Shortcut+aliases);
         if(score!=int.MinValue)return score;
-        var words=Ranking.Normalize(action.Label+" "+action.Group+" "+action.Shortcut).Split(new[]{' ','·','/','…','(',')'},StringSplitOptions.RemoveEmptyEntries);
+        var words=Ranking.Normalize(action.Label+" "+action.Group+" "+action.Shortcut+aliases).Split(new[]{' ','·','/','…','(',')'},StringSplitOptions.RemoveEmptyEntries);
         return Ranking.Normalize(query).Split(' ',StringSplitOptions.RemoveEmptyEntries).All(term=>words.Any(word=>word.StartsWith(term,StringComparison.Ordinal)))?350:int.MinValue;
     }
     void Search_Changed(object sender,TextChangedEventArgs e)=>Refresh();
@@ -93,13 +142,40 @@ public partial class ActionPanel : UserControl
     {
         DependencyObject? node=e.OriginalSource as DependencyObject;
         while(node is not null&&node is not ListBoxItem)node=node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
-        if(node is ListBoxItem)Execute();
+        if(node is ListBoxItem {DataContext:PanelAction clicked}){Close();clicked.Run();}
     }
     void Panel_KeyDown(object sender,KeyEventArgs e)
     {
+        motion?.Stop();
         if(e.Key==Key.Escape||(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control)){e.Handled=true;Close();return;}
         if(actions.FirstOrDefault(a=>a.Matches(e)) is { } shortcut){e.Handled=true;Close();shortcut.Run();return;}
         if(e.Key==Key.Enter){e.Handled=true;Execute();return;}
-        if(e.Key is Key.Down or Key.Up){e.Handled=true;if(Choices.Items.Count>0){Choices.SelectedIndex=Math.Clamp(Choices.SelectedIndex+(e.Key==Key.Down ? 1 : -1),0,Choices.Items.Count-1);Choices.ScrollIntoView(Choices.SelectedItem);}}
+        if(e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp)
+        {
+            e.Handled=true;
+            if(Choices.Items.Count>0)
+            {
+                int step=e.Key switch{Key.Down=>1,Key.Up=>-1,Key.PageDown=>5,_=>-5};
+                int current=Choices.SelectedIndex<0?0:Choices.SelectedIndex;
+                Choices.SelectedIndex=Math.Clamp(current+step,0,Choices.Items.Count-1);
+                Choices.ScrollIntoView(Choices.SelectedItem);
+            }
+            return;
+        }
+        if(e.Key is Key.Home or Key.End && (Choices.IsKeyboardFocusWithin || Search.Text.Length==0))
+        {
+            e.Handled=true;
+            if(Choices.Items.Count>0)
+            {
+                Choices.SelectedIndex=e.Key==Key.Home?0:Choices.Items.Count-1;
+                Choices.ScrollIntoView(Choices.SelectedItem);
+            }
+            return;
+        }
+        if(!Search.IsKeyboardFocusWithin&&Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift&&e.Key!=Key.Tab)
+        {
+            Search.Focus();
+            Keyboard.Focus(Search);
+        }
     }
 }

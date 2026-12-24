@@ -1,0 +1,1199 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Scout.Core;
+
+namespace Scout;
+
+/// <summary>Coordinates off-UI-thread microphone capture and the isolated --dictation-worker
+/// child process with ProcessResourceJob limits, idle retirement, crash cooldown, and
+/// revision-gated events. Never persists audio or transcripts and never executes actions.</summary>
+public sealed class DictationController : IDisposable, IAsyncDisposable
+{
+    const long WorkerMemoryLimitBytes = 2L * 1024 * 1024 * 1024;
+    const int WorkerCpuPercent = 60;
+    static readonly TimeSpan WorkerStartupTimeout = TimeSpan.FromSeconds(30);
+    static readonly TimeSpan TranscribeRequestTimeout = TimeSpan.FromSeconds(45);
+    static readonly TimeSpan DefaultCrashCooldown = TimeSpan.FromSeconds(15);
+    static readonly TimeSpan DefaultPartialInterval = TimeSpan.FromMilliseconds(600);
+    const int MinPartialNewSamples = 4000;   // ~250 ms of fresh 16 kHz audio
+    const int MinPartialTotalSamples = 6400; // ~400 ms minimum before first partial pass
+    const int CrashCooldownThreshold = 2;
+
+    readonly Func<DictationOptions, DictationWorkerInit?> assetResolver;
+    readonly string workerExecutable;
+    readonly Func<ProcessStartInfo, Process?> processStarter;
+    readonly DictationRevisionGate gate = new();
+    readonly ISpeechEnhancer? speechEnhancer;
+    readonly StreamingTapSpeechEnhancer streamingTap;
+    readonly AudioCaptureService capture;
+    readonly SemaphoreSlim workerGate = new(1, 1);
+    readonly object sessionSync = new();
+
+    Process? workerProcess;
+    ProcessResourceJob? workerJob;
+    Task? stderrDrain;
+    Timer? idleTimer;
+    DictationOptions activeOptions = new();
+    CancellationTokenSource? sessionCts;
+    CancellationTokenSource? partialCts;
+    float[] seedPcm = []; // guarded by sessionSync
+    int consecutiveCrashFailures;
+    long crashCooldownUntilTick;
+    bool disposed;
+
+    /// <summary>Interval between non-blocking streaming partial transcription passes while listening
+    /// (default 600 ms, clamped to 250–3000 ms).</summary>
+    public TimeSpan PartialTranscribeInterval { get; set; } = DefaultPartialInterval;
+
+    /// <summary>Enables progressive word-by-word partial transcription events while listening.</summary>
+    public bool EnableStreamingPartials { get; set; } = true;
+
+    public event Action<DictationEvent>? EventRaised;
+    public event Action<float>? AudioLevelChanged;
+
+    public DictationState State => gate.CurrentState;
+    public int? WorkerProcessId => workerProcess is { HasExited: false } active ? active.Id : null;
+    public SpeechEnhancerMetrics? SpeechEnhancerMetrics => speechEnhancer?.GetMetrics();
+    public bool IsCrashCooldownActive
+    {
+        get
+        {
+            long until = Volatile.Read(ref crashCooldownUntilTick);
+            return until != 0 && Environment.TickCount64 < until;
+        }
+    }
+
+    public DictationController(
+        Func<DictationOptions, DictationWorkerInit?>? assetResolver = null,
+        string? workerExecutable = null,
+        Func<ProcessStartInfo, Process?>? processStarter = null,
+        ISpeechEnhancer? speechEnhancer = null)
+    {
+        this.assetResolver = assetResolver ?? ResolveDefaultSpeechAssets;
+        this.workerExecutable = workerExecutable
+            ?? Environment.ProcessPath
+            ?? Path.Combine(AppContext.BaseDirectory, "Scout.exe");
+        this.processStarter = processStarter ?? Process.Start;
+        this.speechEnhancer = speechEnhancer;
+        this.streamingTap = new StreamingTapSpeechEnhancer(speechEnhancer);
+        this.capture = new AudioCaptureService(streamingTap);
+
+        capture.AudioLevelChanged += OnCaptureAudioLevelChanged;
+        capture.DeviceInterrupted += OnCaptureDeviceInterrupted;
+    }
+
+    public static IReadOnlyList<CaptureDeviceInfo> EnumerateMicrophones() =>
+        AudioCaptureService.EnumerateCaptureDevices();
+
+    /// <summary>Returns true when a verified local speech runtime and Whisper model are available
+    /// for <paramref name="options"/> (or a live worker is already running).</summary>
+    public bool AreSpeechAssetsAvailable(DictationOptions? options = null)
+    {
+        if (disposed)
+        {
+            return false;
+        }
+
+        if (workerProcess is { HasExited: false })
+        {
+            return true;
+        }
+
+        try
+        {
+            return assetResolver(options ?? new DictationOptions()) is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Explicitly starts microphone capture and warms the isolated dictation worker.
+    /// Safe to call from UI handlers; all audio/process work runs off the UI thread.
+    /// <paramref name="precedingAudio"/> is read once the microphone is open and transcribed ahead of it, so a
+    /// command spoken right after the wake phrase is not lost.</summary>
+    public async Task StartListeningAsync(
+        DictationOptions options,
+        CancellationToken token = default,
+        Func<float[]>? precedingAudio = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        Cancel();
+
+        if (IsCrashCooldownActive)
+        {
+            var (coolSession, coolRev) = gate.BeginSession();
+            var coolEvt = new DictationEvent(coolSession, coolRev, DictationState.Error, string.Empty, IsFinal: true, ErrorCode: "worker_cooldown");
+            gate.TryAccept(coolEvt);
+            EventRaised?.Invoke(coolEvt);
+            return;
+        }
+
+        // Fail fast before opening the microphone if speech assets are missing so the user
+        // receives immediate feedback instead of speaking and failing only after Stop.
+        if (workerProcess is not { HasExited: false })
+        {
+            DictationWorkerInit? resolvedAssets;
+            try
+            {
+                resolvedAssets = assetResolver(options);
+            }
+            catch
+            {
+                resolvedAssets = null;
+            }
+
+            if (resolvedAssets is null)
+            {
+                var (errSession, errRev) = gate.BeginSession();
+                var errEvt = new DictationEvent(errSession, errRev, DictationState.Error, string.Empty, IsFinal: true, ErrorCode: "speech_runtime_unavailable");
+                gate.TryAccept(errEvt);
+                EventRaised?.Invoke(errEvt);
+                return;
+            }
+        }
+
+        CancellationTokenSource localCts;
+        CancellationTokenSource localPartialCts;
+        long sessionId;
+        long startRev;
+        lock (sessionSync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            activeOptions = options;
+            (sessionId, startRev) = gate.BeginSession();
+            sessionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            partialCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
+            localCts = sessionCts;
+            localPartialCts = partialCts;
+        }
+
+        streamingTap.Configure(options.EffectiveMaxUtteranceSeconds * PcmAudioResampler.TargetSampleRate);
+        EventRaised?.Invoke(new DictationEvent(sessionId, startRev, DictationState.Starting, string.Empty, IsFinal: false));
+
+        try
+        {
+            // Start microphone capture off the calling/UI thread.
+            await Task.Run(() => capture.Start(options.DeviceId, options.EffectiveMaxUtteranceSeconds), localCts.Token).ConfigureAwait(false);
+
+            if (localCts.IsCancellationRequested || !gate.TryAdvance(sessionId, DictationState.Listening, out long listenRev))
+            {
+                capture.Cancel();
+                return;
+            }
+
+            if (precedingAudio is not null)
+            {
+                float[] preceding = precedingAudio() ?? [];
+                lock (sessionSync)
+                {
+                    if (ReferenceEquals(sessionCts, localCts))
+                    {
+                        seedPcm = preceding;
+                    }
+                }
+            }
+
+            EventRaised?.Invoke(new DictationEvent(sessionId, listenRev, DictationState.Listening, string.Empty, IsFinal: false));
+
+            // Pre-warm the isolated Whisper worker and run non-blocking word-by-word partial
+            // transcription while the user speaks without blocking mic capture.
+            _ = Task.Run(
+                () => RunStreamingPartialLoopAsync(sessionId, options, localPartialCts.Token, localCts.Token),
+                CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            capture.Cancel();
+            Cancel();
+        }
+        catch (Exception ex)
+        {
+            capture.Cancel();
+            string errorCode = ex is InvalidOperationException ioe && ioe.Message.StartsWith("mic_", StringComparison.Ordinal)
+                ? ioe.Message
+                : "mic_start_failed";
+            PublishError(sessionId, errorCode);
+        }
+    }
+
+    /// <summary>Stops microphone capture, zeroes the capture ring buffer, transcribes the
+    /// captured audio in the isolated worker, and publishes a revision-gated final event.</summary>
+    public async Task<DictationEvent?> StopAndFinalizeAsync(CancellationToken token = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        long sessionId;
+        DictationOptions options;
+        CancellationTokenSource? activeCts;
+        CancellationTokenSource? activePartialCts;
+        lock (sessionSync)
+        {
+            sessionId = gate.CurrentSessionId;
+            options = activeOptions;
+            activeCts = sessionCts;
+            activePartialCts = partialCts;
+            partialCts = null;
+        }
+
+        // Immediately stop scheduling any further partial passes before draining audio.
+        try
+        {
+            activePartialCts?.Cancel();
+            activePartialCts?.Dispose();
+        }
+        catch
+        {
+        }
+
+        if (sessionId == 0 || !gate.IsActive)
+        {
+            streamingTap.Reset();
+            return null;
+        }
+
+        float[] pcm = PrependSeed(await Task.Run(() => capture.StopAndDrain(), CancellationToken.None).ConfigureAwait(false), consume: true);
+        streamingTap.Reset();
+        try
+        {
+            if (token.IsCancellationRequested || (activeCts?.IsCancellationRequested ?? false))
+            {
+                Cancel();
+                return null;
+            }
+
+            if (pcm.Length == 0 || !PcmAudioResampler.HasSpeechActivity(pcm))
+            {
+                if (!gate.TryAdvance(sessionId, DictationState.Finalized, out long emptyRev))
+                {
+                    return null;
+                }
+
+                var emptyEvent = new DictationEvent(sessionId, emptyRev, DictationState.Finalized, string.Empty, IsFinal: true);
+                EventRaised?.Invoke(emptyEvent);
+                return emptyEvent;
+            }
+
+            if (!gate.TryAdvance(sessionId, DictationState.Transcribing, out long transcribingRev))
+            {
+                return null;
+            }
+
+            EventRaised?.Invoke(new DictationEvent(sessionId, transcribingRev, DictationState.Transcribing, string.Empty, IsFinal: false));
+
+            using var linkedCts = activeCts is not null
+                ? CancellationTokenSource.CreateLinkedTokenSource(token, activeCts.Token)
+                : CancellationTokenSource.CreateLinkedTokenSource(token);
+
+            string transcript = await TranscribeInWorkerAsync(options, pcm, linkedCts.Token).ConfigureAwait(false);
+
+            if (linkedCts.IsCancellationRequested)
+            {
+                return null;
+            }
+
+            if (!gate.TryAdvance(sessionId, DictationState.Finalized, out long finalRev))
+            {
+                // Stale result after Escape/hide/new session: discard silently.
+                return null;
+            }
+
+            var finalEvent = new DictationEvent(sessionId, finalRev, DictationState.Finalized, transcript, IsFinal: true);
+            EventRaised?.Invoke(finalEvent);
+            return finalEvent;
+        }
+        catch (OperationCanceledException)
+        {
+            Cancel();
+            return null;
+        }
+        catch (TimeoutException)
+        {
+            return PublishError(sessionId, "transcription_timeout");
+        }
+        catch (Exception ex)
+        {
+            string code = ex is InvalidOperationException ioe && !string.IsNullOrWhiteSpace(ioe.Message)
+                ? ioe.Message
+                : "transcription_failed";
+            return PublishError(sessionId, code);
+        }
+        finally
+        {
+            if (pcm.Length > 0)
+            {
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(pcm.AsSpan()));
+            }
+        }
+    }
+
+    /// <summary>Immediately cancels active listening or transcription (Escape, hide, exit),
+    /// releases the microphone, zeroes audio buffers, and invalidates pending callbacks.</summary>
+    public void Cancel()
+    {
+        CancellationTokenSource? toCancel;
+        CancellationTokenSource? toCancelPartial;
+        lock (sessionSync)
+        {
+            toCancel = sessionCts;
+            sessionCts = null;
+            toCancelPartial = partialCts;
+            partialCts = null;
+        }
+
+        try
+        {
+            toCancelPartial?.Cancel();
+            toCancelPartial?.Dispose();
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            toCancel?.Cancel();
+            toCancel?.Dispose();
+        }
+        catch
+        {
+        }
+
+        capture.Cancel();
+        streamingTap.Reset();
+        PrependSeed([], consume: true);
+
+        DictationEvent? cancelled = gate.Cancel();
+        if (cancelled is not null)
+        {
+            EventRaised?.Invoke(cancelled);
+        }
+    }
+
+    /// <summary>Returns seed + <paramref name="pcm"/>, zeroing the buffers it replaces.</summary>
+    float[] PrependSeed(float[] pcm, bool consume)
+    {
+        lock (sessionSync)
+        {
+            if (seedPcm.Length == 0)
+            {
+                return pcm;
+            }
+
+            float[] joined = new float[seedPcm.Length + pcm.Length];
+            seedPcm.CopyTo(joined, 0);
+            pcm.CopyTo(joined, seedPcm.Length);
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(pcm.AsSpan()));
+            if (consume)
+            {
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(seedPcm.AsSpan()));
+                seedPcm = [];
+            }
+
+            return joined;
+        }
+    }
+
+    async Task RunStreamingPartialLoopAsync(
+        long sessionId,
+        DictationOptions options,
+        CancellationToken partialToken,
+        CancellationToken sessionToken)
+    {
+        // Always warm the worker first so StopAndFinalizeAsync is instant even if partials are skipped.
+        await WarmWorkerAsync(options, sessionToken).ConfigureAwait(false);
+
+        if (!EnableStreamingPartials)
+        {
+            return;
+        }
+
+        TimeSpan interval = TimeSpan.FromMilliseconds(
+            Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 250, 3000));
+        long lastSamplePosition = 0;
+        string lastEmittedText = string.Empty;
+
+        while (!partialToken.IsCancellationRequested && !sessionToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(interval, partialToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            if (partialToken.IsCancellationRequested
+                || sessionToken.IsCancellationRequested
+                || gate.CurrentSessionId != sessionId
+                || gate.CurrentState != DictationState.Listening)
+            {
+                break;
+            }
+
+            float[] snapshot = PrependSeed(streamingTap.Snapshot(out long currentSamplePosition), consume: false);
+            try
+            {
+                if (currentSamplePosition - lastSamplePosition < MinPartialNewSamples
+                    || snapshot.Length < MinPartialTotalSamples
+                    || !PcmAudioResampler.HasSpeechActivity(snapshot))
+                {
+                    continue;
+                }
+
+                // Pass sessionToken (not partialToken) so StopAndFinalizeAsync never kills a warm
+                // worker mid-frame; workerGate serializes the final pass cleanly right after.
+                string rawTranscript = await TranscribeInWorkerAsync(options, snapshot, sessionToken).ConfigureAwait(false);
+                lastSamplePosition = currentSamplePosition;
+
+                if (partialToken.IsCancellationRequested
+                    || sessionToken.IsCancellationRequested
+                    || gate.CurrentSessionId != sessionId
+                    || gate.CurrentState != DictationState.Listening)
+                {
+                    break;
+                }
+
+                string cleaned = (rawTranscript ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(cleaned)
+                    || string.Equals(cleaned, lastEmittedText, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                IReadOnlyList<string> wordSteps = ComputeProgressiveWordSteps(lastEmittedText, cleaned);
+                for (int i = 0; i < wordSteps.Count; i++)
+                {
+                    if (partialToken.IsCancellationRequested
+                        || sessionToken.IsCancellationRequested
+                        || gate.CurrentSessionId != sessionId
+                        || gate.CurrentState != DictationState.Listening)
+                    {
+                        return;
+                    }
+
+                    string stepText = wordSteps[i];
+                    if (!gate.TryAdvance(sessionId, DictationState.Listening, out long partialRev))
+                    {
+                        return;
+                    }
+
+                    lastEmittedText = stepText;
+                    EventRaised?.Invoke(new DictationEvent(
+                        sessionId,
+                        partialRev,
+                        DictationState.Listening,
+                        stepText,
+                        IsFinal: false));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                // Transient partial failure must never abort active mic capture;
+                // StopAndFinalizeAsync will surface any real worker error cleanly.
+            }
+            finally
+            {
+                if (snapshot.Length > 0)
+                {
+                    CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(snapshot.AsSpan()));
+                }
+            }
+        }
+    }
+
+    internal static IReadOnlyList<string> ComputeProgressiveWordSteps(string previousText, string nextText)
+    {
+        string trimmedNext = (nextText ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmedNext))
+        {
+            return Array.Empty<string>();
+        }
+
+        string trimmedPrev = (previousText ?? string.Empty).Trim();
+        if (string.Equals(trimmedPrev, trimmedNext, StringComparison.Ordinal))
+        {
+            return Array.Empty<string>();
+        }
+
+        string[] nextWords = trimmedNext.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] prevWords = string.IsNullOrEmpty(trimmedPrev)
+            ? Array.Empty<string>()
+            : trimmedPrev.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        int commonPrefix = 0;
+        int minLen = Math.Min(prevWords.Length, nextWords.Length);
+        while (commonPrefix < minLen
+            && string.Equals(prevWords[commonPrefix], nextWords[commonPrefix], StringComparison.OrdinalIgnoreCase))
+        {
+            commonPrefix++;
+        }
+
+        // If Whisper revised an earlier word or shortened the text, emit the corrected transcript directly.
+        if (commonPrefix < prevWords.Length || nextWords.Length <= prevWords.Length)
+        {
+            return [trimmedNext];
+        }
+
+        var steps = new List<string>(nextWords.Length - commonPrefix);
+        for (int end = commonPrefix + 1; end <= nextWords.Length; end++)
+        {
+            steps.Add(string.Join(' ', nextWords, 0, end));
+        }
+
+        return steps;
+    }
+
+    async Task WarmWorkerAsync(DictationOptions options, CancellationToken token)
+    {
+        try
+        {
+            await workerGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                await EnsureWorkerLockedAsync(options, token).ConfigureAwait(false);
+                ResetIdleTimer(options.EffectiveIdleTimeout);
+            }
+            finally
+            {
+                workerGate.Release();
+            }
+        }
+        catch
+        {
+            // Warmup failure will be surfaced cleanly on StopAndFinalizeAsync if still active.
+        }
+    }
+
+    async Task<string> TranscribeInWorkerAsync(DictationOptions options, float[] pcm16kMono, CancellationToken token)
+    {
+        await workerGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            StopIdleTimer();
+            await EnsureWorkerLockedAsync(options, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+
+            Process proc = workerProcess ?? throw new InvalidOperationException("worker_not_running");
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TranscribeRequestTimeout);
+
+            byte[] requestBody = DictationFraming.EncodeTranscribe(options.NormalizedLanguage(), pcm16kMono);
+            try
+            {
+                await DictationFraming.WriteFrameAsync(
+                    proc.StandardInput.BaseStream,
+                    DictationMessageKind.Transcribe,
+                    requestBody,
+                    DictationFraming.MaxTranscribeFrameBytes,
+                    deadline.Token).ConfigureAwait(false);
+
+                var response = await DictationFraming.ReadFrameAsync(
+                    proc.StandardOutput.BaseStream,
+                    DictationFraming.MaxResponseFrameBytes,
+                    deadline.Token).ConfigureAwait(false);
+
+                if (response is null)
+                {
+                    RecordWorkerCrash();
+                    StopWorkerLocked();
+                    throw new InvalidOperationException("worker_exited");
+                }
+
+                Interlocked.Exchange(ref consecutiveCrashFailures, 0);
+                ResetIdleTimer(options.EffectiveIdleTimeout);
+
+                return response.Value.Kind switch
+                {
+                    DictationMessageKind.Transcript => DictationFraming.DecodeTranscript(response.Value.Body),
+                    DictationMessageKind.Error => throw new InvalidOperationException(DictationFraming.DecodeError(response.Value.Body)),
+                    _ => throw new InvalidDataException("unexpected_worker_response")
+                };
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                StopWorkerLocked();
+                throw new TimeoutException("transcription_timeout");
+            }
+            catch (OperationCanceledException)
+            {
+                // Abandoning an in-flight native call requires recycling the worker so
+                // the pipe stays synchronized for the next dictation session.
+                StopWorkerLocked();
+                throw;
+            }
+            catch (IOException)
+            {
+                RecordWorkerCrash();
+                StopWorkerLocked();
+                throw new InvalidOperationException("worker_io_failed");
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(requestBody);
+            }
+        }
+        finally
+        {
+            workerGate.Release();
+        }
+    }
+
+    async Task EnsureWorkerLockedAsync(DictationOptions options, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (workerProcess is { HasExited: false })
+        {
+            return;
+        }
+
+        if (IsCrashCooldownActive)
+        {
+            throw new InvalidOperationException("worker_cooldown");
+        }
+
+        StopWorkerLocked();
+
+        DictationWorkerInit init = assetResolver(options)
+            ?? throw new InvalidOperationException("speech_runtime_unavailable");
+
+        var startInfo = new ProcessStartInfo(workerExecutable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(workerExecutable) ?? AppContext.BaseDirectory
+        };
+        startInfo.ArgumentList.Add("--dictation-worker");
+
+        workerProcess = processStarter(startInfo)
+            ?? throw new InvalidOperationException("worker_start_failed");
+
+        try
+        {
+            workerJob = new ProcessResourceJob(WorkerMemoryLimitBytes, WorkerCpuPercent);
+            workerJob.Assign(workerProcess);
+            stderrDrain = DrainStreamAsync(workerProcess.StandardError);
+
+            using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            startupCts.CancelAfter(WorkerStartupTimeout);
+
+            byte[] initPayload = DictationFraming.EncodeInit(init);
+            await DictationFraming.WriteFrameAsync(
+                workerProcess.StandardInput.BaseStream,
+                DictationMessageKind.Init,
+                initPayload,
+                DictationFraming.MaxControlFrameBytes,
+                startupCts.Token).ConfigureAwait(false);
+
+            var reply = await DictationFraming.ReadFrameAsync(
+                workerProcess.StandardOutput.BaseStream,
+                DictationFraming.MaxResponseFrameBytes,
+                startupCts.Token).ConfigureAwait(false);
+
+            if (reply is null)
+            {
+                RecordWorkerCrash();
+                throw new InvalidOperationException("worker_exited_during_init");
+            }
+
+            if (reply.Value.Kind == DictationMessageKind.Error)
+            {
+                throw new InvalidOperationException(DictationFraming.DecodeError(reply.Value.Body));
+            }
+
+            if (reply.Value.Kind != DictationMessageKind.Ready)
+            {
+                throw new InvalidOperationException("worker_unexpected_init_reply");
+            }
+
+            Interlocked.Exchange(ref consecutiveCrashFailures, 0);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            StopWorkerLocked();
+            throw new TimeoutException("worker_startup_timeout");
+        }
+        catch
+        {
+            StopWorkerLocked();
+            throw;
+        }
+    }
+
+    void RecordWorkerCrash()
+    {
+        int count = Interlocked.Increment(ref consecutiveCrashFailures);
+        if (count >= CrashCooldownThreshold)
+        {
+            Volatile.Write(ref crashCooldownUntilTick, Environment.TickCount64 + (long)DefaultCrashCooldown.TotalMilliseconds);
+        }
+    }
+
+    void ResetIdleTimer(TimeSpan timeout)
+    {
+        StopIdleTimer();
+        if (disposed)
+        {
+            return;
+        }
+
+        idleTimer = new Timer(_ => _ = RetireIdleWorkerAsync(), null, timeout, Timeout.InfiniteTimeSpan);
+    }
+
+    void StopIdleTimer()
+    {
+        Timer? existing = Interlocked.Exchange(ref idleTimer, null);
+        existing?.Dispose();
+    }
+
+    async Task RetireIdleWorkerAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        if (!await workerGate.WaitAsync(0).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            if (gate.IsActive)
+            {
+                return;
+            }
+
+            if (workerProcess is { HasExited: false } active)
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    await DictationFraming.WriteFrameAsync(
+                        active.StandardInput.BaseStream,
+                        DictationMessageKind.Shutdown,
+                        ReadOnlyMemory<byte>.Empty,
+                        DictationFraming.MaxControlFrameBytes,
+                        cts.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
+            StopWorkerLocked();
+        }
+        finally
+        {
+            workerGate.Release();
+        }
+    }
+
+    void StopWorkerLocked()
+    {
+        StopIdleTimer();
+        if (workerProcess is not null)
+        {
+            try
+            {
+                if (!workerProcess.HasExited)
+                {
+                    workerProcess.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                workerProcess.Dispose();
+            }
+            catch
+            {
+            }
+
+            workerProcess = null;
+        }
+
+        workerJob?.Dispose();
+        workerJob = null;
+        stderrDrain = null;
+    }
+
+    DictationEvent? PublishError(long sessionId, string errorCode)
+    {
+        if (!gate.TryAdvance(sessionId, DictationState.Error, out long rev))
+        {
+            return null;
+        }
+
+        var evt = new DictationEvent(sessionId, rev, DictationState.Error, string.Empty, IsFinal: true, ErrorCode: errorCode);
+        EventRaised?.Invoke(evt);
+        return evt;
+    }
+
+    void OnCaptureAudioLevelChanged(float rms)
+    {
+        if (gate.CurrentState == DictationState.Listening)
+        {
+            AudioLevelChanged?.Invoke(rms);
+        }
+    }
+
+    void OnCaptureDeviceInterrupted(string errorCode)
+    {
+        long sessionId = gate.CurrentSessionId;
+        if (sessionId == 0 || !gate.IsActive)
+        {
+            return;
+        }
+
+        PublishError(sessionId, errorCode);
+    }
+
+    static DictationWorkerInit? ResolveDefaultSpeechAssets(DictationOptions options)
+    {
+        string? speechModelChoice = null;
+        try
+        {
+            speechModelChoice = ScoutSettings.Load().SpeechModel;
+        }
+        catch
+        {
+            speechModelChoice = ModelCatalog.Automatic;
+        }
+
+        return ResolveSpeechAssets(
+            options,
+            appBase: AppContext.BaseDirectory,
+            localAppData: Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            modelsDirectory: ScoutSettings.ModelsDirectory,
+            speechModelChoice: speechModelChoice,
+            dataDirectory: ScoutSettings.DataDirectory);
+    }
+
+    internal static DictationWorkerInit? ResolveSpeechAssets(
+        DictationOptions options,
+        string? appBase = null,
+        string? localAppData = null,
+        string? modelsDirectory = null,
+        string? speechModelChoice = null,
+        string? dataDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        string resolvedAppBase = string.IsNullOrWhiteSpace(appBase) ? AppContext.BaseDirectory : appBase;
+        string resolvedLocalAppData = string.IsNullOrWhiteSpace(localAppData)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : localAppData;
+        string resolvedModelsDir = string.IsNullOrWhiteSpace(modelsDirectory)
+            ? ScoutSettings.ModelsDirectory
+            : modelsDirectory;
+        string effectiveChoice = string.IsNullOrWhiteSpace(speechModelChoice)
+            ? ModelCatalog.Automatic
+            : speechModelChoice;
+
+        var manifestCandidates = new List<string>(3)
+        {
+            Path.Combine(resolvedAppBase, "runtime", "speech-tools.json")
+        };
+
+        if (!string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            string dataManifest = Path.Combine(dataDirectory, "runtime", "speech-tools.json");
+            if (!manifestCandidates.Exists(p => string.Equals(p, dataManifest, StringComparison.OrdinalIgnoreCase)))
+            {
+                manifestCandidates.Add(dataManifest);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(resolvedLocalAppData))
+        {
+            string localManifest = Path.Combine(resolvedLocalAppData, "Scout", "runtime", "speech-tools.json");
+            if (!manifestCandidates.Exists(p => string.Equals(p, localManifest, StringComparison.OrdinalIgnoreCase)))
+            {
+                manifestCandidates.Add(localManifest);
+            }
+        }
+
+        var store = new ModelStore(resolvedModelsDir);
+
+        foreach (string manifest in manifestCandidates)
+        {
+            if (!File.Exists(manifest))
+            {
+                continue;
+            }
+
+            try
+            {
+                var tools = RuntimeAssetPaths.ReadManifest<SpeechTools>(manifest);
+                RuntimeAssetPaths.ValidateDependencies(tools.Dependencies);
+                var whisperCli = RuntimeAssetPaths.Resolve(manifest, tools.Whisper);
+                var bundledModel = RuntimeAssetPaths.Resolve(manifest, tools.Model);
+                MediaArtifact? vad = tools.Vad is not null ? RuntimeAssetPaths.Resolve(manifest, tools.Vad) : null;
+
+                if (!tools.Dependencies.TryGetValue("whisper.dll", out string? whisperDllSha256)
+                    || string.IsNullOrWhiteSpace(whisperDllSha256))
+                {
+                    continue;
+                }
+
+                string? whisperDllPath = FindWhisperDll(manifest, whisperCli.Path, resolvedAppBase);
+                if (string.IsNullOrWhiteSpace(whisperDllPath))
+                {
+                    continue;
+                }
+
+                bool canUseGpu = options.UseGpu && tools.Dependencies.ContainsKey("ggml-vulkan.dll");
+                var (modelPath, modelSha256) = ResolveWhisperModel(bundledModel, effectiveChoice, canUseGpu, store);
+                if (string.IsNullOrWhiteSpace(modelPath) || string.IsNullOrWhiteSpace(modelSha256))
+                {
+                    continue;
+                }
+
+                return new DictationWorkerInit(
+                    WhisperDllPath: whisperDllPath,
+                    WhisperDllSha256: whisperDllSha256,
+                    ModelPath: modelPath,
+                    ModelSha256: modelSha256,
+                    VadModelPath: vad is { IsConfigured: true } && File.Exists(vad.Path) ? vad.Path : null,
+                    VadModelSha256: vad is { IsConfigured: true } && File.Exists(vad.Path) ? vad.Sha256 : null,
+                    Dependencies: new Dictionary<string, string>(tools.Dependencies, StringComparer.OrdinalIgnoreCase),
+                    UseGpu: canUseGpu,
+                    GpuDevice: options.GpuDevice,
+                    Threads: options.EffectiveThreads,
+                    IdleTimeoutSeconds: (int)Math.Clamp(options.EffectiveIdleTimeout.TotalSeconds, 15, 600));
+            }
+            catch
+            {
+                // Try the next manifest location if this one is incomplete or corrupt.
+            }
+        }
+
+        return null;
+    }
+
+    static string? FindWhisperDll(string manifestPath, string whisperCliPath, string appBase)
+    {
+        string manifestDir = Path.GetDirectoryName(manifestPath) ?? "";
+        string whisperDir = Path.GetDirectoryName(whisperCliPath) ?? "";
+        string[] candidates =
+        [
+            Path.Combine(whisperDir, "whisper.dll"),
+            Path.Combine(manifestDir, "speech", "Release", "whisper.dll"),
+            Path.Combine(manifestDir, "speech", "whisper.dll"),
+            Path.Combine(manifestDir, "whisper.dll"),
+            Path.Combine(appBase, "runtime", "speech", "Release", "whisper.dll"),
+            Path.Combine(appBase, "runtime", "speech", "whisper.dll"),
+            Path.Combine(appBase, "whisper.dll")
+        ];
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(candidates[i]) && File.Exists(candidates[i]))
+            {
+                return Path.GetFullPath(candidates[i]);
+            }
+        }
+
+        return null;
+    }
+
+    static (string? Path, string? Sha256) ResolveWhisperModel(
+        MediaArtifact bundledModel,
+        string speechModelChoice,
+        bool canUseGpu,
+        ModelStore store)
+    {
+        bool bundledExists = bundledModel.IsConfigured && File.Exists(bundledModel.Path);
+
+        bool Available(CatalogModel model) =>
+            model.Bundled
+                ? bundledExists && string.Equals(model.Sha256, bundledModel.Sha256, StringComparison.OrdinalIgnoreCase)
+                : store.Installed(model);
+
+        CatalogModel? chosen = ModelCatalog.Choose(ModelCatalog.Speech, speechModelChoice, canUseGpu, Available);
+        if (chosen is not null)
+        {
+            if (!chosen.Bundled)
+            {
+                string storePath = store.PathOf(chosen);
+                if (File.Exists(storePath))
+                {
+                    return (Path.GetFullPath(storePath), chosen.Sha256);
+                }
+            }
+            else if (bundledExists)
+            {
+                return (Path.GetFullPath(bundledModel.Path), bundledModel.Sha256);
+            }
+        }
+
+        if (bundledExists)
+        {
+            return (Path.GetFullPath(bundledModel.Path), bundledModel.Sha256);
+        }
+
+        foreach (CatalogModel model in ModelCatalog.All)
+        {
+            if (model.Kind == ModelCatalog.Speech && store.Installed(model))
+            {
+                string storePath = store.PathOf(model);
+                if (File.Exists(storePath))
+                {
+                    return (Path.GetFullPath(storePath), model.Sha256);
+                }
+            }
+        }
+
+        return (null, null);
+    }
+
+    static async Task DrainStreamAsync(StreamReader reader)
+    {
+        char[] buffer = new char[1024];
+        try
+        {
+            while (await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false) > 0)
+            {
+                // Discard without logging to avoid any accidental leak.
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+        Cancel();
+        capture.AudioLevelChanged -= OnCaptureAudioLevelChanged;
+        capture.DeviceInterrupted -= OnCaptureDeviceInterrupted;
+        capture.Dispose();
+        streamingTap.Dispose();
+
+        workerGate.Wait();
+        try
+        {
+            StopWorkerLocked();
+        }
+        finally
+        {
+            workerGate.Release();
+            workerGate.Dispose();
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Transparent <see cref="ISpeechEnhancer"/> decorator that forwards enhancement to
+    /// any caller-supplied enhancer while tapping 16 kHz mono audio into a bounded ring buffer for
+    /// non-blocking streaming partial transcription. Zeroes all buffered audio on Reset/Dispose.</summary>
+    sealed class StreamingTapSpeechEnhancer : ISpeechEnhancer
+    {
+        readonly object tapSync = new();
+        readonly ISpeechEnhancer? inner;
+        BoundedPcmRingBuffer? tapBuffer;
+        long totalSamplesWritten;
+
+        internal StreamingTapSpeechEnhancer(ISpeechEnhancer? inner)
+        {
+            this.inner = inner;
+        }
+
+        public string EnhancerId => inner?.EnhancerId ?? "dictation-streaming-tap";
+        public bool IsActive => true;
+
+        internal void Configure(int capacitySamples)
+        {
+            int bounded = Math.Clamp(capacitySamples, PcmAudioResampler.TargetSampleRate, 120 * PcmAudioResampler.TargetSampleRate);
+            lock (tapSync)
+            {
+                tapBuffer?.ClearAndZero();
+                tapBuffer = new BoundedPcmRingBuffer(bounded);
+                Interlocked.Exchange(ref totalSamplesWritten, 0);
+            }
+        }
+
+        internal float[] Snapshot(out long samplePosition)
+        {
+            lock (tapSync)
+            {
+                samplePosition = Interlocked.Read(ref totalSamplesWritten);
+                return tapBuffer?.Snapshot() ?? [];
+            }
+        }
+
+        public int ProcessInPlace(Span<float> pcm16kMono)
+        {
+            int processed = inner is { IsActive: true }
+                ? inner.ProcessInPlace(pcm16kMono)
+                : pcm16kMono.Length;
+
+            if (!pcm16kMono.IsEmpty)
+            {
+                lock (tapSync)
+                {
+                    tapBuffer?.Write(pcm16kMono);
+                }
+
+                Interlocked.Add(ref totalSamplesWritten, pcm16kMono.Length);
+            }
+
+            return processed;
+        }
+
+        public void Reset()
+        {
+            lock (tapSync)
+            {
+                tapBuffer?.ClearAndZero();
+                Interlocked.Exchange(ref totalSamplesWritten, 0);
+            }
+
+            inner?.Reset();
+        }
+
+        public SpeechEnhancerMetrics GetMetrics() =>
+            inner?.GetMetrics() ?? new SpeechEnhancerMetrics("none", IsActive: false, BypassedByRtf: false, 0, 0, 0, 0d, 0d, 0d, 0f);
+
+        public void Dispose()
+        {
+            lock (tapSync)
+            {
+                tapBuffer?.ClearAndZero();
+                tapBuffer = null;
+                Interlocked.Exchange(ref totalSamplesWritten, 0);
+            }
+        }
+    }
+}

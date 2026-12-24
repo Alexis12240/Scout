@@ -1,0 +1,105 @@
+name: Vista previa
+
+# Publica la app lista para abrir, sin modelos ni motores (runtime/), para no
+# compilar ni acumular salidas en el equipo local. tools/Get-ScoutPreview.ps1 la
+# descarga y le enlaza la única copia local del runtime.
+on:
+  push:
+    branches: [ 'feature/**' ]
+  pull_request:
+    paths:
+      - .github/workflows/preview.yml
+      - tools/Get-ScoutPreview.ps1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Fetch pinned Rust dependencies
+        run: cargo fetch --locked --manifest-path native/scout_identity/Cargo.toml
+
+      - name: Publish Scout.App
+        shell: pwsh
+        run: |
+          dotnet publish src/Scout.App/Scout.App.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishReadyToRun=true -p:SourceRevisionId=$env:GITHUB_SHA -o out/preview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in 'Scout.exe', 'Scout.dll', 'Scout.Core.dll', 'scout_identity.dll') {
+            if (-not (Test-Path "out/preview/$file")) { throw "Falta $file en la vista previa." }
+          }
+
+      - name: Describe preview
+        id: describe
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).SelectSingleNode('//ScoutProductVersion').InnerText
+          $commit = (git rev-parse HEAD).Trim()
+          $name = "scout-$version-$($commit.Substring(0, 7))"
+          [ordered]@{ Name = $name; Version = $version; Commit = $commit; Run = $env:GITHUB_RUN_ID } |
+            ConvertTo-Json | Set-Content out/preview/scout-preview.json -Encoding utf8
+          "name=$name" >> $env:GITHUB_OUTPUT
+
+      - name: Start and close with an isolated profile
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'scout-profile'
+          $exe = Resolve-Path out/preview/Scout.exe
+          $scout = Start-Process $exe -ArgumentList '--data-directory', $data -PassThru
+          if ($scout.WaitForExit(20000)) { throw "Scout se cerró al arrancar (código $($scout.ExitCode))." }
+          Start-Process $exe -ArgumentList '--data-directory', $data, '--exit' -Wait
+          if (-not $scout.WaitForExit(60000)) { $scout.Kill($true); throw 'Scout no atendió --exit.' }
+          if ($scout.ExitCode -ne 0) { throw "Scout terminó con código $($scout.ExitCode)." }
+
+      - name: Exercise the download script (Windows PowerShell)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'ScoutBuilds'
+          $runtime = Join-Path $root 'runtime'
+          New-Item -ItemType Directory -Force (Join-Path $runtime 'speech') | Out-Null
+          Set-Content (Join-Path $runtime 'scout-runtime.json') '{}'
+          Set-Content (Join-Path $runtime 'speech\model.bin') 'model'
+          $ajena = Join-Path $root 'nube\ajena'
+          New-Item -ItemType Directory -Force $ajena | Out-Null
+          foreach ($n in 1..3) {
+            $source = Join-Path $env:RUNNER_TEMP "preview-$n"
+            Copy-Item out/preview $source -Recurse
+            Set-Content (Join-Path $source 'scout-preview.json') "{`"Name`":`"scout-prueba-$n`"}"
+            ./tools/Get-ScoutPreview.ps1 -Source $source -Root $root -Runtime $runtime -Keep 2
+            Start-Sleep -Seconds 1
+          }
+          $left = (Get-ChildItem (Join-Path $root 'nube') -Directory | Sort-Object Name).Name -join ','
+          if ($left -ne 'ajena,scout-prueba-2,scout-prueba-3') { throw "Limpieza inesperada: $left" }
+          $linked = Get-Item (Join-Path $root 'nube\scout-prueba-3\runtime\speech\model.bin')
+          if ($linked.LinkType -ne 'HardLink') { throw 'El runtime se copió en vez de enlazarse.' }
+          if (-not (Test-Path (Join-Path $runtime 'speech\model.bin'))) { throw 'La limpieza borró el runtime compartido.' }
+
+      - name: Upload preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.describe.outputs.name }}
+          path: out/preview
+          if-no-files-found: error
+          retention-days: 7

@@ -9,12 +9,15 @@ using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Scout.Core;
+using Scout.Glass;
 namespace Scout;
 internal sealed class HtmlPreview : UserControl,IDisposable
 {
     internal static Func<string,Task<CoreWebView2Environment>>? EnvironmentProvider { get; set; }
     internal event Action? CloseRequested;
     internal readonly WebView2 Browser=new();
+    readonly Grid browserSlot=new();
+    HwndOverlayWindow? overlay;
     readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0)};
     readonly TextBox source=new(){IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
     readonly Button back=new(){Content=UiText.Get(UiStrings.BrowserBack),IsEnabled=false};
@@ -35,8 +38,10 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         tools.Children.Add(back);tools.Children.Add(forward);
         var home=new Button{Content=UiText.Get(UiStrings.Document)};var reload=new Button{Content=UiText.Get(UiStrings.BrowserReload)};
         tools.Children.Add(home);tools.Children.Add(reload);tools.Children.Add(sourceToggle);
-        var body=new Grid();Grid.SetRow(body,1);panel.Children.Add(body);body.Children.Add(Browser);body.Children.Add(source);
+        var body=new Grid();Grid.SetRow(body,1);panel.Children.Add(body);body.Children.Add(browserSlot);body.Children.Add(source);
         Grid.SetRow(status,2);panel.Children.Add(status);status.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        Loaded+=(_,_)=>AttachBrowserToHost();
+        Unloaded+=(_,_)=>overlay?.DetachAndHide();
         back.Click+=(_,_)=>{if(Browser.CanGoBack)Browser.GoBack();};forward.Click+=(_,_)=>{if(Browser.CanGoForward)Browser.GoForward();};
         home.Click+=(_,_)=>{if(document is not null&&Browser.CoreWebView2 is not null){ShowPage();Browser.CoreWebView2.Navigate(document.Address.AbsoluteUri);}};
         reload.Click+=(_,_)=>{if(Browser.CoreWebView2 is not null)Browser.Reload();};
@@ -77,7 +82,23 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         core.ProcessFailed+=(_,_)=>status.Text=UiText.Get(UiStrings.ViewerStoppedReturnResults);
         core.Navigate(document.Address.AbsoluteUri);
     }
-    void ShowPage(){showingSource=false;source.Visibility=Visibility.Collapsed;Browser.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewSource);}
+    void AttachBrowserToHost()
+    {
+        if(disposed||showingSource||paused)return;
+        var owner=Window.GetWindow(this);
+        if(owner is not null&&PerPixelAlpha.Owns(owner))
+        {
+            if(browserSlot.Children.Contains(Browser))browserSlot.Children.Remove(Browser);
+            overlay??=new HwndOverlayWindow(owner);
+            overlay.AttachTarget(browserSlot,Browser);
+        }
+        else if(!browserSlot.Children.Contains(Browser))
+        {
+            overlay?.DetachAndHide();
+            browserSlot.Children.Add(Browser);
+        }
+    }
+    void ShowPage(){showingSource=false;source.Visibility=Visibility.Collapsed;Browser.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewSource);AttachBrowserToHost();}
     async Task ToggleSource()
     {
         if(document is null||disposed)return;
@@ -86,17 +107,17 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         {
             var path=document.LocalPath(Browser.CoreWebView2?.Source??document.Address.AbsoluteUri);if(path is null)return;
             var text=await Task.Run(()=>{using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(file);var chars=new char[60001];int count=reader.ReadBlock(chars,0,chars.Length);return new string(chars,0,Math.Min(count,60000))+(count>60000?UiText.Get(UiStrings.SourceViewLimited):"");});
-            if(disposed)return;source.Text=text;showingSource=true;Browser.Visibility=Visibility.Collapsed;source.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewPage);
+            if(disposed)return;source.Text=text;showingSource=true;overlay?.DetachAndHide();Browser.Visibility=Visibility.Collapsed;source.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewPage);
         }
         catch(Exception ex){if(!disposed)status.Text=UiText.Get(UiStrings.CouldNotReadSource)+ex.Message;}
     }
     internal void Pause()
     {
         if(disposed||paused||Browser.CoreWebView2 is null)return;
-        paused=true;mutedBeforePause=Browser.CoreWebView2.IsMuted;Browser.CoreWebView2.IsMuted=true;Browser.Visibility=Visibility.Collapsed;
+        paused=true;mutedBeforePause=Browser.CoreWebView2.IsMuted;Browser.CoreWebView2.IsMuted=true;overlay?.DetachAndHide();Browser.Visibility=Visibility.Collapsed;
         _ = SuspendAsync(Browser.CoreWebView2);
     }
     async Task SuspendAsync(CoreWebView2 core){try{await core.TrySuspendAsync();if(!disposed&&!paused)core.Resume();}catch(System.Runtime.InteropServices.COMException){}catch(ObjectDisposedException){}catch(InvalidOperationException){}}
-    internal void Resume(){if(!disposed&&Browser.CoreWebView2 is not null){Browser.CoreWebView2.Resume();if(paused)Browser.CoreWebView2.IsMuted=mutedBeforePause;paused=false;if(!showingSource)Browser.Visibility=Visibility.Visible;}}
-    public void Dispose(){if(disposed)return;disposed=true;ThemePalette.Changed-=UpdateTheme;lifetime.Cancel();Browser.Dispose();lifetime.Dispose();}
+    internal void Resume(){if(!disposed&&Browser.CoreWebView2 is not null){Browser.CoreWebView2.Resume();if(paused)Browser.CoreWebView2.IsMuted=mutedBeforePause;paused=false;if(!showingSource){Browser.Visibility=Visibility.Visible;AttachBrowserToHost();}}}
+    public void Dispose(){if(disposed)return;disposed=true;ThemePalette.Changed-=UpdateTheme;lifetime.Cancel();overlay?.Dispose();overlay=null;Browser.Dispose();lifetime.Dispose();}
 }

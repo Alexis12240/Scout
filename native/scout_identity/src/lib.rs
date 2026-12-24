@@ -3,10 +3,15 @@
 #![cfg_attr(not(test), no_std)]
 use core::ffi::c_void;
 mod hashing;
+mod lens;
 mod ntfs;
 mod scoring;
 pub use hashing::scout_xxh3_128_hash;
-pub use scoring::{scout_score_block_f32, scout_score_block_i8, scout_scoring_simd_level};
+pub use lens::{
+    scout_lens_offsets7, scout_lens_render6, scout_lens_steady7, scout_lens_tile11,
+    scout_lens_tile_map9, scout_lens_warp14,
+};
+pub use scoring::{scout_rms_f32, scout_score_block_f32, scout_score_block_i8, scout_scoring_simd_level};
 
 #[repr(C)]
 #[derive(Default, Debug, PartialEq)]

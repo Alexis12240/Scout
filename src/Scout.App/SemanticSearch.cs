@@ -158,11 +158,11 @@ public partial class MainWindow
         if(modelHeld&&modelSessions is not null)
         {
             if(semanticWorker is {} current)lastWorkerReport=current.DeviceDescription+"\n"+current.Telemetry;
-            bool recentQuery=DateTime.UtcNow-lastInteractiveSemanticUse<=TimeSpan.FromMinutes(2);
+            bool recentQuery=DateTime.UtcNow-lastInteractiveSemanticUse<=WorkerIdlePolicy.InteractiveGrace;
             bool onBattery=workerPowerGate.Resolve(SemanticPower.OnBattery(),DateTimeOffset.UtcNow);
             var memInfo=GC.GetGCMemoryInfo();
             bool highMemory=memInfo.HighMemoryLoadThresholdBytes>0&&memInfo.MemoryLoadBytes>=memInfo.HighMemoryLoadThresholdBytes*0.85;
-            var idleTimeout=semanticPaused?WorkerIdlePolicy.BackgroundOrConstrainedGrace:WorkerIdlePolicy.ComputeTimeout(recentQuery,onBattery,highMemory);
+            var idleTimeout=semanticPaused?WorkerIdlePolicy.CriticalOrPausedGrace:WorkerIdlePolicy.ComputeTimeout(recentQuery,onBattery,highMemory);
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy){IdleTimeoutOverride=idleTimeout},session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
@@ -519,13 +519,24 @@ public partial class MainWindow
         try
         {
             if(!await EnsureIndexReady()||!session.IsCurrent)return;
-            var hits=await MeasureSearch(SearchStage.Semantic,()=>FindSemanticHitsForView(query,root,callerToken,queryPlan,session,documentResultLimit));
+            bool firstPublished=false;
+            var hits=await MeasureSearch(SearchStage.Semantic,()=>FindSemanticHitsForView(query,root,callerToken,queryPlan,session,documentResultLimit,textReady:partial=>
+            {
+                if(exiting||partial.Count==0)return;
+                if(session.TryPublish(SearchPublicationStage.SemanticText,()=>
+                {
+                    BrandMascot.SearchPublished(session.Revision,partial.Count,true,false);semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(partial.Select(h=>new ResultItem(h.Hit,ResultGroups.ByMeaning)).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(partial.Count>0)Results.SelectedIndex=0;UpdateMoreResults(partial.Count,true);EmptyState.Visibility=Visibility.Collapsed;
+                }))
+                {
+                    if(!firstPublished){firstPublished=true;timingRun.FirstPublished(Now());}
+                }
+            }));
             var personalized=await ApplyQueryAffinityAsync(query,hits.Select(h=>h.Hit).ToArray(),callerToken);
             if(exiting||!session.TryPublish(SearchPublicationStage.Complete,()=>
             {
                 BrandMascot.SearchPublished(session.Revision,hits.Count,true,true);semanticResultsVisible=true;scroller?.Stop();var view=new ListCollectionView(personalized.Select(h=>new ResultItem(h,ResultGroups.ByMeaning)).ToList());view.GroupDescriptions.Add(new PropertyGroupDescription("Group"));Results.ItemsSource=view;if(hits.Count>0)Results.SelectedIndex=0;UpdateMoreResults(hits.Count,true);EmptyState.Visibility=hits.Count==0?Visibility.Visible:Visibility.Collapsed;
             }))return;
-            timingRun.FirstPublished(Now());
+            if(!firstPublished)timingRun.FirstPublished(Now());
             timingRun.Completed(Now());
             candidates=hits.Count;
             outcome=SearchOutcome.Completed;
@@ -543,6 +554,7 @@ public partial class MainWindow
         catch(Exception ex){outcome=SearchOutcome.Failed;if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);BrandMascot.SearchFailed(session.Revision);semanticError=ex.Message;Notify(ex.Message);}
         finally
         {
+            BrandMascot.FinishSearchAnimation(session.Revision);
             session.Complete(outcome);
             searchTelemetry.Record(SearchStage.Interactive,timingRun.DebounceMs+watch.Elapsed.TotalMilliseconds,candidates,outcome);
             searchTelemetry.RecordTiming(
@@ -561,7 +573,7 @@ public partial class MainWindow
     // not acquire ownership of the visible query or retain a view continuation.
     Task<List<SemanticHit>> FindSemanticHits(string query,string? root,CancellationToken caller)
     {var plan=SearchQuery.Parse(query);return backendActivities.RunAsync(()=>FindSemanticHitsCore(plan.Text,root,caller,plan,null));}
-    Task<List<SemanticHit>> FindSemanticHitsForView(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession session,int resultLimit=100)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session,resultLimit:resultLimit));
+    Task<List<SemanticHit>> FindSemanticHitsForView(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession session,int resultLimit=100,Action<IReadOnlyList<SemanticHit>>? textReady=null)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session,textReady,resultLimit));
     Task<List<SemanticHit>> FindSemanticHitsProgressive(string query,string? root,CancellationToken caller,SearchQuery queryPlan,Action<IReadOnlyList<SemanticHit>> textReady,SearchCoordinator.SearchSession session,int resultLimit=100)=>backendActivities.RunAsync(()=>FindSemanticHitsCore(query,root,caller,queryPlan,session,textReady,resultLimit));
     async Task<List<SemanticHit>> FindSemanticHitsCore(string query,string? root,CancellationToken caller,SearchQuery queryPlan,SearchCoordinator.SearchSession? session,Action<IReadOnlyList<SemanticHit>>? textReady=null,int resultLimit=100)
     {
@@ -581,7 +593,7 @@ public partial class MainWindow
             void Stage(string name){semanticQueryStages[name]=stageWatch.Elapsed.TotalMilliseconds;stageWatch.Restart();}
             var querySession=await ReadyWorker(token);
             var info=await querySession.Info(token);Stage("engine_ready");
-            await CheckResourceBudget(token);Stage("resource_check");var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);
+            var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);
             int ipcMarker=profile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
             string? legacyProfile=ipcMarker>=0?profile[..ipcMarker]:null;
             string? legacyPath=legacyProfile is null?null:SemanticEngineSession.NativeStorePath(ScoutSettings.DataDirectory,legacyProfile);
@@ -659,7 +671,18 @@ public partial class MainWindow
             {
                 semanticQueryStages["snapshot_count"]=snapshotTiming.VectorCountMs;semanticQueryStages["snapshot_read"]=snapshotTiming.VectorsMs;
             }
-            hits=await Task.Run(()=>hits.Where(h=>eligibility.TryGetDocument(h.Hit.Path,out var doc)&&doc is not null&&(!needsFilter||(queryPlan.Matches(doc)&&InSemanticScope(doc.Path,queryScope)))&&store.IsCurrent(doc)).ToList(),token);
+            hits=await Task.Run(()=>
+            {
+                var candidates=new List<(SemanticHit Hit,IndexedDocument Doc)>(hits.Count);
+                foreach(var h in hits)
+                {
+                    if(eligibility.TryGetDocument(h.Hit.Path,out var doc)&&doc is not null&&(!needsFilter||(queryPlan.Matches(doc)&&InSemanticScope(doc.Path,queryScope))))
+                        candidates.Add((h,doc));
+                }
+                if(candidates.Count==0)return new List<SemanticHit>();
+                var current=SemanticStore.FilterCurrentBatch(store,candidates.Select(c=>c.Doc).ToArray(),token);
+                return candidates.Where(c=>current.Contains(c.Doc.Path)).Select(c=>c.Hit).ToList();
+            },token);
             Stage("text_revalidation");
             token.ThrowIfCancellationRequested();textReady?.Invoke(hits);
             // Cross-modal similarity uses unprefixed text, as in the model's

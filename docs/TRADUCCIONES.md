@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1632 (`es-MX` / `en-US`)  
-- `Scout.App`: 1178 claves
+**Total de claves sincronizadas:** 1690 (`es-MX` / `en-US`)  
+- `Scout.App`: 1236 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1687,4 +1687,62 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Updates.ChannelHint` | `Scout.Core` | `UpdatesChannelHint` | Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables. | Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only. |
 | `Updates.ChannelAll` | `Scout.Core` | `UpdatesChannelAll` | Todos (alfa, beta y estable) | All (alpha, beta, and stable) |
 | `Updates.ChannelStable` | `Scout.Core` | `UpdatesChannelStable` | Solo estable | Stable only |
+| `Voice.Dictate` | `Scout.App` | `VoiceDictate` | Dictar | Dictate |
+| `Voice.DictateHint` | `Scout.App` | `VoiceDictateHint` | Dictar búsqueda por voz | Dictate search by voice |
+| `Voice.DictateStopHint` | `Scout.App` | `VoiceDictateStopHint` | Detener dictado y transcribir (Esc cancela) | Stop dictation and transcribe (Esc cancels) |
+| `Voice.Transcribing` | `Scout.App` | `VoiceTranscribing` | Transcribiendo dictado… | Transcribing dictation… |
+| `Voice.ErrorMicDenied` | `Scout.App` | `VoiceErrorMicDenied` | Sin permiso para usar el micrófono. Revisa la privacidad de Windows. | No permission to use the microphone. Check Windows privacy settings. |
+| `Voice.ErrorMicUnavailable` | `Scout.App` | `VoiceErrorMicUnavailable` | No se encontró un micrófono activo disponible. | No active microphone is available. |
+| `Voice.ErrorRuntimeUnavailable` | `Scout.App` | `VoiceErrorRuntimeUnavailable` | El motor local de voz (Whisper) no está disponible. | The local speech engine (Whisper) is not available. |
+| `Voice.ErrorGeneric` | `Scout.App` | `VoiceErrorGeneric` | No se pudo completar el dictado ({0}). | Dictation could not be completed ({0}). |
+| `Voice.EnrollmentTitle` | `Scout.App` | `VoiceEnrollmentTitle` | Configurar «Hey Scout» | Set up "Hey Scout" |
+| `Voice.EnrollmentSaved` | `Scout.App` | `VoiceEnrollmentSaved` | Perfil de voz «Hey Scout» guardado. | "Hey Scout" voice profile saved. |
+| `Settings.LiquidRefraction` | `Scout.App` | `SettingsLiquidRefraction` | Cristal líquido | Liquid glass |
+| `Settings.LiquidRefractionHint` | `Scout.App` | `SettingsLiquidRefractionHint` | Refracta el fondo detrás de Scout. Mientras esté activo, excluye a Scout de capturas de pantalla. | Refracts the backdrop behind Scout. While active, excludes Scout from screen capture. |
+| `Settings.WakeWord` | `Scout.App` | `SettingsWakeWord` | Escucha local «Hey Scout» | "Hey Scout" local wake word |
+| `Settings.WakeWordHint` | `Scout.App` | `SettingsWakeWordHint` | Activa el dictado local al decir «Hey Scout». Requiere configurar tu perfil de 3 muestras y se pausa en ahorro de batería. | Starts local dictation when you say "Hey Scout". Requires a 3-sample voice profile and pauses on Battery Saver. |
+| `Settings.SpeechEnhancer` | `Scout.App` | `SettingsSpeechEnhancer` | Supresión de ruido de voz | Speech noise suppression |
+| `Settings.SpeechEnhancerHint` | `Scout.App` | `SettingsSpeechEnhancerHint` | Filtra ruido ambiental en tiempo real antes de transcribir o detectar «Hey Scout». | Filters background noise in real time before transcribing or detecting "Hey Scout". |
+| `Settings.SpeechLanguage` | `Scout.App` | `SettingsSpeechLanguage` | Idioma del dictado | Dictation language |
+| `Settings.SpeechLanguageHint` | `Scout.App` | `SettingsSpeechLanguageHint` | Idioma preferido para el reconocimiento de voz local. | Preferred language for local speech recognition. |
+| `Settings.VoiceEnrollment` | `Scout.App` | `SettingsVoiceEnrollment` | Perfil de voz «Hey Scout» | "Hey Scout" voice profile |
+| `Settings.VoiceEnrollmentHint` | `Scout.App` | `SettingsVoiceEnrollmentHint` | Graba 3 muestras locales de tu voz; nunca se guarda audio sin procesar. | Record 3 local voice samples; raw audio is never saved. |
+| `Settings.VoiceEnrollmentConfigure` | `Scout.App` | `SettingsVoiceEnrollmentConfigure` | Entrenar voz… | Enroll voice… |
+| `Settings.VoiceEnrollmentReady` | `Scout.App` | `SettingsVoiceEnrollmentReady` | Perfil listo · volver a grabar | Profile ready · re-enroll |
+| `Settings.WindowsSearch` | `Scout.App` | `SettingsWindowsSearch` | Búsqueda de Windows (WSearch) | Windows Search (WSearch) |
+| `Settings.WindowsSearchHint` | `Scout.App` | `SettingsWindowsSearchHint` | Estado de coexistencia con el indexador de Windows. Cualquier cambio es opcional y reversible. | Coexistence status with the Windows indexer. Any change is optional and reversible. |
+| `Settings.WindowsSearchDisable` | `Scout.App` | `SettingsWindowsSearchDisable` | Desactivar WSearch… | Disable WSearch… |
+| `Settings.WindowsSearchRestore` | `Scout.App` | `SettingsWindowsSearchRestore` | Restaurar WSearch… | Restore WSearch… |
+| `Settings.WindowsSearchConfirmDisable` | `Scout.App` | `SettingsWindowsSearchConfirmDisable` | ¿Desactivar el servicio Windows Search (WSearch)? Esto requiere confirmación de administrador (UAC) y puede revertirse en cualquier momento.<br><br>Comandos:<br>{0} | Disable the Windows Search (WSearch) service? This requires administrator confirmation (UAC) and can be reversed at any time.<br><br>Commands:<br>{0} |
+| `Settings.WindowsSearchConfirmRestore` | `Scout.App` | `SettingsWindowsSearchConfirmRestore` | ¿Restaurar el servicio Windows Search (WSearch) a inicio automático retrasado? Esto requiere confirmación de administrador (UAC).<br><br>Comandos:<br>{0} | Restore the Windows Search (WSearch) service to Automatic (Delayed Start)? This requires administrator confirmation (UAC).<br><br>Commands:<br>{0} |
+| `Settings.WindowsSearchUnavailable` | `Scout.App` | `SettingsWindowsSearchUnavailable` | No instalado | Not installed |
+| `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Widgets web opcionales | Optional web widgets |
+| `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Habilita accesos rápidos en un perfil WebView2 aislado; nunca se precargan al iniciar. | Enable quick drawers in an isolated WebView2 profile; never pre-warmed at startup. |
+| `Menu.WebWidgets` | `Scout.App` | `MenuWebWidgets` | Widgets web | Web widgets |
+| `Settings.MascotWizard` | `Scout.App` | `SettingsMascotWizard` | Asistente de configuración (Mascota) | Setup wizard (Mascot) |
+| `Settings.MascotWizardHint` | `Scout.App` | `SettingsMascotWizardHint` | Configura tema, atajo, voz y widgets en cuatro pasos guiados. | Configure theme, shortcut, voice, and widgets in four guided steps. |
+| `Settings.MascotWizardOpen` | `Scout.App` | `SettingsMascotWizardOpen` | Abrir asistente | Open wizard |
+| `Settings.WhatsNew` | `Scout.App` | `SettingsWhatsNew` | Novedades de la versión | What's new in this version |
+| `Settings.WhatsNewHint` | `Scout.App` | `SettingsWhatsNewHint` | Consulta los cambios destacados de esta versión de Scout. | Review the highlighted changes in this version of Scout. |
+| `Settings.WhatsNewOpen` | `Scout.App` | `SettingsWhatsNewOpen` | Ver novedades de la versión | View release highlights |
+| `Wizard.Title` | `Scout.App` | `WizardTitle` | Asistente de Scout | Scout setup wizard |
+| `WhatsNew.Title` | `Scout.App` | `WhatsNewTitle` | Novedades de Scout | What's new in Scout |
+| `NowPlaying.Toggle` | `Scout.App` | `NowPlayingToggle` | Mostrar u ocultar Reproduciendo ahora (F4) | Show or hide Now Playing (F4) |
+| `NowPlaying.Title` | `Scout.App` | `NowPlayingTitle` | Reproduciendo ahora | Now Playing |
+| `NowPlaying.PlayPause` | `Scout.App` | `NowPlayingPlayPause` | Reproducir o pausar | Play or pause |
+| `NowPlaying.Previous` | `Scout.App` | `NowPlayingPrevious` | Pista anterior | Previous track |
+| `NowPlaying.Next` | `Scout.App` | `NowPlayingNext` | Pista siguiente | Next track |
+| `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
+| `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
+| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | Nota: mientras el cristal líquido esté activo, Scout no aparece en capturas de pantalla ni grabaciones. Bájalo a 0 % (esmerilado) si necesitas capturar la ventana. | Note: while Liquid Glass is active, Scout is hidden from screenshots and screen recordings. Lower it to 0% (frosted) if you need to capture the window. |
+| `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |
+| `Settings.GlassIntensity` | `Scout.App` | `SettingsGlassIntensity` | Intensidad del cristal | Glass intensity |
+| `Settings.GlassIntensityHint` | `Scout.App` | `SettingsGlassIntensityHint` | 0 % usa cristal esmerilado (compatible con capturas de pantalla); de 15 % a 100 % activa el cristal líquido con refracción progresiva. | 0% uses frosted glass (visible in screenshots); 15% to 100% enables Liquid Glass with progressive refraction. |
+| `Settings.FrostedGlass` | `Scout.App` | `SettingsFrostedGlass` | Cristal esmerilado | Frosted glass |
+| `Settings.LiquidGlass` | `Scout.App` | `SettingsLiquidGlass` | Cristal líquido | Liquid glass |
+| `Settings.GlassIntensityValue` | `Scout.App` | `SettingsGlassIntensityValue` | {0} % · Cristal esmerilado | {0}% · Frosted glass |
+| `Settings.LiquidGlassIntensityValue` | `Scout.App` | `SettingsLiquidGlassIntensityValue` | {0} % · Cristal líquido | {0}% · Liquid glass |
+| `Settings.IconPackMaterial` | `Scout.App` | `SettingsIconPackMaterial` | Material Symbols (relleno) | Material Symbols (filled) |
+| `Settings.IconPackOpenMoji` | `Scout.App` | `SettingsIconPackOpenMoji` | OpenMoji (categorías) | OpenMoji (categories) |
+| `Settings.IconPackHint` | `Scout.App` | `SettingsIconPackHint` | Elige el estilo de iconos vectoriales para controles y categorías (Lucide, Tabler, Material Symbols y OpenMoji). | Choose the vector icon style for controls and categories (Lucide, Tabler, Material Symbols, and OpenMoji). |
 <!-- END_TRANSLATION_INDEX -->

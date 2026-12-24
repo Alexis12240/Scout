@@ -101,7 +101,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         await gate.WaitAsync(token).ConfigureAwait(false);
         try { await Ensure(token).ConfigureAwait(false); } finally { gate.Release(); }
     }
-    async Task Ensure(CancellationToken token)
+    async Task Ensure(CancellationToken token, bool interactiveQuery = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this); if (process is { HasExited: false }) return;
         Stop(); var watch = Stopwatch.StartNew();
@@ -113,7 +113,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         process = start(info) ?? throw new IOException("No se pudo iniciar el worker nativo.");
         try
         {
-            int initialCpu = ResolveTargetCpuPercent();
+            int initialCpu = interactiveQuery ? 100 : ResolveTargetCpuPercent();
             job = new ProcessResourceJob(CommitBudgetBytes, initialCpu); job.Assign(process);
             LastSyncedCpuPercent = initialCpu;
             diagnostics = Drain(process.StandardError);
@@ -133,7 +133,8 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     {
         if (inputs is null || inputs.Count is < 1 or > MaxBatchSize || inputs.Any(t => t is null || t.Length > MaximumTextCharacters)) throw new ArgumentException("Lote de textos inválido.");
         var prepared = inputs.Select(t => EmbeddingText.Prepare(t, kind)).ToArray();
-        return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteTextRequestAsync(stream, prepared, ct), Profile.Id, prepared.Length, token);
+        bool interactiveQuery = kind is EmbeddingInputKind.SearchQuery or EmbeddingInputKind.CodeQuery or EmbeddingInputKind.MultimodalQuery;
+        return RequestBinary((stream, ct) => NativeWorkerProtocol.WriteTextRequestAsync(stream, prepared, ct), Profile.Id, prepared.Length, token, interactiveQuery);
     }
     public Task<EmbeddingBatch> EmbedMediaAsync(byte[] bytes, NativeMediaKind kind, CancellationToken token)
     {
@@ -151,24 +152,24 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         }
         return Math.Clamp(target, 1, 100);
     }
-    void SyncJobCpuPercent()
+    void SyncJobCpuPercent(bool interactiveQuery = false)
     {
         if (job is null) return;
-        int target = ResolveTargetCpuPercent();
+        int target = interactiveQuery ? 100 : ResolveTargetCpuPercent();
         if (target != job.CurrentCpuPercent)
         {
             job.SetCpuPercent(target);
         }
         LastSyncedCpuPercent = target;
     }
-    async Task<EmbeddingBatch> RequestBinary(Func<Stream, CancellationToken, Task> writeRequest, string profile, int count, CancellationToken token)
+    async Task<EmbeddingBatch> RequestBinary(Func<Stream, CancellationToken, Task> writeRequest, string profile, int count, CancellationToken token, bool interactiveQuery = false)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         bool drained = false;
         try
         {
-            await Ensure(token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
-            SyncJobCpuPercent();
+            await Ensure(token, interactiveQuery).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+            SyncJobCpuPercent(interactiveQuery);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token); deadline.CancelAfter(options.RequestTimeout);
             var watch = Stopwatch.StartNew();
             // Once written, caller cancellation cannot abandon a frame and corrupt the next reply.
@@ -187,7 +188,14 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             throw new TimeoutException($"El motor nativo no respondió a la petición en {options.RequestTimeout.TotalSeconds:0.#} s.");
         }
         catch { Stop(); throw; }
-        finally { gate.Release(); }
+        finally
+        {
+            if (interactiveQuery && job is not null)
+            {
+                try { SyncJobCpuPercent(interactiveQuery: false); } catch { }
+            }
+            gate.Release();
+        }
     }
     static void Validate(NativeWorkerResponse response)
     { if (response.Version != 1) throw new InvalidDataException("Versión IPC incompatible."); if (response.Error is not null) throw new InvalidOperationException("Worker nativo: " + response.Error); }

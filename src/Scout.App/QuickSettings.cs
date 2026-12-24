@@ -37,8 +37,12 @@ internal static class QuickSettings
         catch(Exception error) when(IsWindowsRefusal(error)){return null;}
     }
 
-    /// <summary>Changes the setting and returns the text for its row.</summary>
-    internal static async Task<string> ToggleAsync(string id)
+    /// <summary>Changes the setting (idempotently when <paramref name="desiredState"/> or
+    /// <paramref name="targetValue"/> specifies a target) and returns the text for its row.</summary>
+    internal static async Task<string> ToggleAsync(
+        string id,
+        DesiredToggleState desiredState = DesiredToggleState.Toggle,
+        string? targetValue = null)
     {
         if(QuickToggles.ProjectionArgument(id) is { } mode)
         {
@@ -52,10 +56,10 @@ internal static class QuickSettings
         {
             switch(id)
             {
-                case QuickToggles.Wifi:return await ToggleRadio(RadioKind.WiFi,"ms-settings:network-wifi");
-                case QuickToggles.Bluetooth:return await ToggleRadio(RadioKind.Bluetooth,"ms-settings:bluetooth");
-                case QuickToggles.Hotspot:return await ToggleHotspot();
-                case QuickToggles.Theme:return ToggleTheme();
+                case QuickToggles.Wifi:return await SetRadioAsync(RadioKind.WiFi,"ms-settings:network-wifi",desiredState);
+                case QuickToggles.Bluetooth:return await SetRadioAsync(RadioKind.Bluetooth,"ms-settings:bluetooth",desiredState);
+                case QuickToggles.Hotspot:return await SetHotspotAsync(desiredState);
+                case QuickToggles.Theme:return SetTheme(desiredState,targetValue);
             }
         }
         catch(Exception error) when(IsWindowsRefusal(error))
@@ -82,14 +86,22 @@ internal static class QuickSettings
 
     static async Task<bool?> RadioIsOn(RadioKind kind)=>await FindRadio(kind) is { } radio?radio.State==RadioState.On:null;
 
-    static async Task<string> ToggleRadio(RadioKind kind,string page)
+    static async Task<string> SetRadioAsync(RadioKind kind,string page,DesiredToggleState desiredState)
     {
         if(await Radio.RequestAccessAsync()!=RadioAccessStatus.Allowed){await SystemSettingsLauncher.Open(page);return UiText.Get(UiStrings.QuickToggleDenied);}
         var radio=await FindRadio(kind);
         if(radio is null)return UiText.Get(UiStrings.QuickToggleUnavailable);
-        var target=radio.State==RadioState.On?RadioState.Off:RadioState.On;
+        bool currentlyOn=radio.State==RadioState.On;
+        bool targetOn=desiredState switch
+        {
+            DesiredToggleState.On=>true,
+            DesiredToggleState.Off=>false,
+            _=>!currentlyOn
+        };
+        if(currentlyOn==targetOn)return Describe(targetOn);
+        var target=targetOn?RadioState.On:RadioState.Off;
         if(await radio.SetStateAsync(target)!=RadioAccessStatus.Allowed){await SystemSettingsLauncher.Open(page);return UiText.Get(UiStrings.QuickToggleDenied);}
-        return Describe(target==RadioState.On);
+        return Describe(targetOn);
     }
 
     static NetworkOperatorTetheringManager? Tethering()
@@ -102,14 +114,21 @@ internal static class QuickSettings
 
     static bool? HotspotState()=>Tethering() is { } manager?manager.TetheringOperationalState==TetheringOperationalState.On:null;
 
-    static async Task<string> ToggleHotspot()
+    static async Task<string> SetHotspotAsync(DesiredToggleState desiredState)
     {
         var manager=Tethering();
         if(manager is null){await SystemSettingsLauncher.Open("ms-settings:network-mobilehotspot");return UiText.Get(UiStrings.QuickToggleDenied);}
-        bool on=manager.TetheringOperationalState==TetheringOperationalState.On;
-        var result=on?await manager.StopTetheringAsync():await manager.StartTetheringAsync();
+        bool currentlyOn=manager.TetheringOperationalState==TetheringOperationalState.On;
+        bool targetOn=desiredState switch
+        {
+            DesiredToggleState.On=>true,
+            DesiredToggleState.Off=>false,
+            _=>!currentlyOn
+        };
+        if(currentlyOn==targetOn)return Describe(targetOn);
+        var result=targetOn?await manager.StartTetheringAsync():await manager.StopTetheringAsync();
         if(result.Status!=TetheringOperationStatus.Success){await SystemSettingsLauncher.Open("ms-settings:network-mobilehotspot");return UiText.Get(UiStrings.QuickToggleDenied);}
-        return Describe(!on);
+        return Describe(targetOn);
     }
 
     static bool LightTheme()
@@ -120,16 +139,18 @@ internal static class QuickSettings
 
     /// <summary>Same keys the Windows Colors page writes; the broadcast lets the shell
     /// and running apps repaint now instead of at the next sign-in.</summary>
-    static string ToggleTheme()
+    static string SetTheme(DesiredToggleState desiredState,string? targetValue)
     {
-        bool light=!LightTheme();
+        bool currentlyLight=LightTheme();
+        bool targetLight=AssistantIntentResolver.ResolveDesiredLightTheme(desiredState,targetValue,currentlyLight);
+        if(currentlyLight==targetLight)return UiText.Get(targetLight?UiStrings.QuickToggleLight:UiStrings.QuickToggleDark);
         using(var key=Registry.CurrentUser.CreateSubKey(Personalize))
         {
-            key.SetValue("AppsUseLightTheme",light?1:0,RegistryValueKind.DWord);
-            key.SetValue("SystemUsesLightTheme",light?1:0,RegistryValueKind.DWord);
+            key.SetValue("AppsUseLightTheme",targetLight?1:0,RegistryValueKind.DWord);
+            key.SetValue("SystemUsesLightTheme",targetLight?1:0,RegistryValueKind.DWord);
         }
         SendMessageTimeout((IntPtr)0xFFFF,0x001A,IntPtr.Zero,"ImmersiveColorSet",0x0002,1000,out _);
-        return UiText.Get(light?UiStrings.QuickToggleLight:UiStrings.QuickToggleDark);
+        return UiText.Get(targetLight?UiStrings.QuickToggleLight:UiStrings.QuickToggleDark);
     }
 
     static bool IsWindowsRefusal(Exception error)=>error is UnauthorizedAccessException or COMException or InvalidOperationException

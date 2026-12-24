@@ -1,0 +1,312 @@
+using Scout.Core;
+
+int checks = 0;
+void Check(bool condition, string message)
+{
+    if (!condition)
+        throw new Exception("FAIL: " + message);
+    checks++;
+    Console.WriteLine("PASS " + message);
+}
+
+// 1. WidgetMath.ClampPercent (int & double)
+Check(WidgetMath.ClampPercent(-25) == 0, "ClampPercent(int) clamps negative to 0");
+Check(WidgetMath.ClampPercent(0) == 0, "ClampPercent(int) preserves 0");
+Check(WidgetMath.ClampPercent(42) == 42, "ClampPercent(int) preserves mid-range");
+Check(WidgetMath.ClampPercent(100) == 100, "ClampPercent(int) preserves 100");
+Check(WidgetMath.ClampPercent(145) == 100, "ClampPercent(int) clamps >100 to 100");
+
+Check(WidgetMath.ClampPercent(-0.5) == 0, "ClampPercent(double) clamps negative to 0");
+Check(WidgetMath.ClampPercent(49.5) == 50, "ClampPercent(double) rounds midpoint away from zero");
+Check(WidgetMath.ClampPercent(100.4) == 100, "ClampPercent(double) clamps >100 to 100");
+Check(WidgetMath.ClampPercent(double.NaN) == 0, "ClampPercent(double) maps NaN to 0");
+Check(WidgetMath.ClampPercent(double.NegativeInfinity) == 0, "ClampPercent(double) maps -Infinity to 0");
+Check(WidgetMath.ClampPercent(double.PositiveInfinity) == 100, "ClampPercent(double) maps +Infinity to 100");
+
+// 2. Scalar <-> Percent conversions
+Check(Math.Abs(WidgetMath.PercentToScalar(-10) - 0f) < 0.0001f, "PercentToScalar clamps below 0");
+Check(Math.Abs(WidgetMath.PercentToScalar(50) - 0.5f) < 0.0001f, "PercentToScalar converts 50 to 0.5");
+Check(Math.Abs(WidgetMath.PercentToScalar(150) - 1f) < 0.0001f, "PercentToScalar clamps above 100");
+Check(WidgetMath.ScalarToPercent(0.75f) == 75, "ScalarToPercent converts 0.75 to 75");
+Check(WidgetMath.ScalarToPercent(-0.2f) == 0, "ScalarToPercent clamps negative scalar");
+Check(WidgetMath.ScalarToPercent(1.5f) == 100, "ScalarToPercent clamps >1 scalar");
+Check(WidgetMath.ScalarToPercent(float.NaN) == 0, "ScalarToPercent maps NaN to 0");
+
+// 3. WidgetMath.FormatMediaTime
+Check(WidgetMath.FormatMediaTime(TimeSpan.FromSeconds(-5)) == "0:00", "FormatMediaTime clamps negative duration to 0:00");
+Check(WidgetMath.FormatMediaTime(TimeSpan.Zero) == "0:00", "FormatMediaTime formats zero as 0:00");
+Check(WidgetMath.FormatMediaTime(TimeSpan.FromSeconds(9)) == "0:09", "FormatMediaTime zero-pads seconds");
+Check(WidgetMath.FormatMediaTime(TimeSpan.FromSeconds(222)) == "3:42", "FormatMediaTime formats minutes:seconds");
+Check(WidgetMath.FormatMediaTime(new TimeSpan(0, 59, 59)) == "59:59", "FormatMediaTime formats 59:59 without hours");
+Check(WidgetMath.FormatMediaTime(new TimeSpan(1, 0, 0)) == "1:00:00", "FormatMediaTime switches to h:mm:ss at 1 hour");
+Check(WidgetMath.FormatMediaTime(new TimeSpan(2, 5, 9)) == "2:05:09", "FormatMediaTime zero-pads minutes and seconds with hours");
+Check(WidgetMath.FormatMediaTime(TimeSpan.FromHours(25) + TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(4)) == "25:03:04",
+    "FormatMediaTime preserves total hours >= 24h");
+
+// 4. WidgetMath.FriendlyMediaAppName
+foreach (var (raw, expected) in new (string?, string)[]
+{
+    ("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", "Apple Music"),
+    ("AppleMusic.exe", "Apple Music"),
+    ("iTunes.exe", "iTunes"),
+    ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify"),
+    ("Spotify.exe", "Spotify"),
+    ("chrome.exe", "Google Chrome"),
+    ("Google.Chrome.12345", "Google Chrome"),
+    ("MSEdge", "Microsoft Edge"),
+    ("Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App", "Microsoft Edge"),
+    ("firefox.exe", "Firefox"),
+    ("308046B0AF4A39CB", "Firefox"),
+    ("vlc.exe", "VLC"),
+    ("VideoLAN.VLC_abc123!App", "VLC"),
+    ("brave.exe", "Brave"),
+    ("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "Media Player"),
+    ("foobar2000.exe", "foobar2000"),
+    ("TIDAL.exe", "TIDAL"),
+    ("music.youtube.com-1234", "YouTube Music"),
+    ("C:\\Apps\\CustomPlayer.exe", "CustomPlayer"),
+    ("Vendor.MyAudioPlayer_hash123!App", "MyAudioPlayer"),
+    ("", ""),
+    ("   ", ""),
+    (null, "")
+})
+{
+    var actual = WidgetMath.FriendlyMediaAppName(raw);
+    Check(actual == expected, $"FriendlyMediaAppName('{raw ?? "<null>"}') -> '{expected}' (got '{actual}')");
+}
+
+// 5. WebWidgetCatalog opt-in & idle teardown invariants
+Check(WebWidgetCatalog.Presets.Count >= 4, "WebWidgetCatalog exposes curated web widget presets");
+Check(WebWidgetCatalog.Presets.All(p => p.IsOptIn), "All curated web widgets are strictly opt-in");
+Check(WebWidgetCatalog.Presets.All(p => p.UnloadAfterIdleSeconds == WebWidgetCatalog.DefaultUnloadAfterIdleSeconds),
+    "All curated web widgets default to 180s idle teardown");
+Check(WebWidgetCatalog.Presets.All(p => p.UnloadAfterIdleSeconds >= WebWidgetCatalog.MinUnloadAfterIdleSeconds),
+    "All curated web widgets respect minimum idle teardown threshold");
+Check(WebWidgetCatalog.Presets.All(p => WebWidgetCatalog.IsAllowedWidgetUrl(p.Url)),
+    "All curated web widget URLs are valid HTTPS origins");
+Check(WebWidgetCatalog.Presets.Select(p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == WebWidgetCatalog.Presets.Count,
+    "All curated web widget IDs are unique");
+
+Check(WebWidgetCatalog.FindById("whatsapp-web")?.Url == "https://web.whatsapp.com/", "WhatsApp Web preset registered");
+Check(WebWidgetCatalog.FindById("apple-music-web")?.Url == "https://music.apple.com/", "Apple Music Web preset registered");
+Check(WebWidgetCatalog.FindById("spotify-web")?.Url == "https://open.spotify.com/", "Spotify Web preset registered");
+Check(WebWidgetCatalog.FindById("google-calendar") is not null, "Google Calendar preset registered");
+Check(WebWidgetCatalog.FindById("WHATSAPP-WEB")?.Id == "whatsapp-web", "FindById is case-insensitive");
+Check(WebWidgetCatalog.FindById("nonexistent") is null, "FindById returns null for unknown widget");
+
+Check(WebWidgetCatalog.ResolveEnabled(null).Count == 0, "ResolveEnabled(null) enables zero widgets by default");
+Check(WebWidgetCatalog.ResolveEnabled([]).Count == 0, "ResolveEnabled([]) enables zero widgets by default");
+var resolved = WebWidgetCatalog.ResolveEnabled(["whatsapp-web", "unknown-id", "WHATSAPP-WEB", "spotify-web"]);
+Check(resolved.Count == 2 && resolved[0].Id == "whatsapp-web" && resolved[1].Id == "spotify-web",
+    "ResolveEnabled deduplicates, ignores unknown IDs, and preserves user order");
+
+Check(WebWidgetCatalog.IsAllowedWidgetUrl("https://web.whatsapp.com/"), "IsAllowedWidgetUrl accepts HTTPS");
+Check(!WebWidgetCatalog.IsAllowedWidgetUrl("http://web.whatsapp.com/"), "IsAllowedWidgetUrl rejects insecure HTTP");
+Check(!WebWidgetCatalog.IsAllowedWidgetUrl("file:///C:/Windows/win.ini"), "IsAllowedWidgetUrl rejects file://");
+Check(!WebWidgetCatalog.IsAllowedWidgetUrl("javascript:alert(1)"), "IsAllowedWidgetUrl rejects javascript:");
+Check(!WebWidgetCatalog.IsAllowedWidgetUrl(""), "IsAllowedWidgetUrl rejects empty string");
+
+var customDescriptor = new WebWidgetDescriptor("custom", "Custom", "https://example.com/", "globe");
+Check(customDescriptor.IsOptIn && customDescriptor.UnloadAfterIdleSeconds == 180,
+    "WebWidgetDescriptor defaults to IsOptIn=true and UnloadAfterIdleSeconds=180");
+
+// 6. NowPlayingSnapshot equality & state transitions
+Check(!NowPlayingSnapshot.Empty.IsAvailable && !NowPlayingSnapshot.Empty.IsPlaying && !NowPlayingSnapshot.Empty.HasTrackMetadata,
+    "NowPlayingSnapshot.Empty represents unavailable idle state");
+
+var trackA1 = new NowPlayingSnapshot(
+    IsAvailable: true,
+    SourceAppId: "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App",
+    SourceDisplayName: "Apple Music",
+    Title: "Instant Crush",
+    Artist: "Daft Punk",
+    Album: "Random Access Memories",
+    PlaybackState: MediaPlaybackState.Playing,
+    CanPlayPause: true,
+    CanNext: true,
+    CanPrevious: true,
+    Position: TimeSpan.FromSeconds(45),
+    Duration: TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(37),
+    ThumbnailBytes: [1, 2, 3, 4]);
+
+var trackA2 = new NowPlayingSnapshot(
+    IsAvailable: true,
+    SourceAppId: "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App",
+    SourceDisplayName: "Apple Music",
+    Title: "Instant Crush",
+    Artist: "Daft Punk",
+    Album: "Random Access Memories",
+    PlaybackState: MediaPlaybackState.Playing,
+    CanPlayPause: true,
+    CanNext: true,
+    CanPrevious: true,
+    Position: TimeSpan.FromSeconds(45),
+    Duration: TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(37),
+    ThumbnailBytes: [1, 2, 3, 4]);
+
+var trackDifferentThumb = trackA1 with { ThumbnailBytes = [1, 2, 3, 9] };
+var trackPaused = trackA1 with { PlaybackState = MediaPlaybackState.Paused };
+var trackStopped = trackA1 with { PlaybackState = MediaPlaybackState.Stopped };
+var trackUnavailable = trackA1 with { IsAvailable = false };
+
+Check(trackA1.Equals(trackA2) && trackA1 == trackA2, "NowPlayingSnapshot value equality compares ThumbnailBytes by content");
+Check(trackA1.GetHashCode() == trackA2.GetHashCode(), "Equal NowPlayingSnapshot instances share identical hash code");
+Check(!trackA1.Equals(trackDifferentThumb), "NowPlayingSnapshot detects ThumbnailBytes changes");
+Check(!trackA1.Equals(trackA1 with { ThumbnailBytes = null }), "NowPlayingSnapshot distinguishes null vs non-null ThumbnailBytes");
+Check(trackA1.IsPlaying && trackA1.HasTrackMetadata, "Playing snapshot reports IsPlaying and HasTrackMetadata");
+Check(!trackPaused.IsPlaying && trackPaused.PlaybackState == MediaPlaybackState.Paused, "Paused transition clears IsPlaying");
+Check(!trackStopped.IsPlaying && trackStopped.PlaybackState == MediaPlaybackState.Stopped, "Stopped transition clears IsPlaying");
+Check(!trackUnavailable.IsPlaying && !trackUnavailable.HasTrackMetadata, "Unavailable snapshot clears IsPlaying and HasTrackMetadata");
+
+// 7. HardwareLevelsSnapshot clamping & equality
+Check(!HardwareLevelsSnapshot.Unavailable.VolumeAvailable && !HardwareLevelsSnapshot.Unavailable.BrightnessAvailable
+    && HardwareLevelsSnapshot.Unavailable.VolumePercent == 0 && HardwareLevelsSnapshot.Unavailable.BrightnessPercent == 0,
+    "HardwareLevelsSnapshot.Unavailable defaults to unavailable and 0%");
+
+var clampedHigh = new HardwareLevelsSnapshot(140, false, true, 250, true);
+Check(clampedHigh.VolumePercent == 100 && clampedHigh.BrightnessPercent == 100,
+    "HardwareLevelsSnapshot constructor clamps >100 values to 100");
+
+var clampedLow = new HardwareLevelsSnapshot(-20, true, true, -5, false);
+Check(clampedLow.VolumePercent == 0 && clampedLow.BrightnessPercent == 0 && clampedLow.IsMuted && !clampedLow.BrightnessAvailable,
+    "HardwareLevelsSnapshot constructor clamps <0 values to 0 and preserves flags");
+
+var mutatedHigh = clampedLow with { VolumePercent = 135, BrightnessPercent = 999, BrightnessAvailable = true };
+Check(mutatedHigh.VolumePercent == 100 && mutatedHigh.BrightnessPercent == 100 && mutatedHigh.BrightnessAvailable,
+    "HardwareLevelsSnapshot with-expression clamps updated percentages to 0..100");
+
+var mutatedLow = mutatedHigh with { VolumePercent = -1, BrightnessPercent = -99 };
+Check(mutatedLow.VolumePercent == 0 && mutatedLow.BrightnessPercent == 0,
+    "HardwareLevelsSnapshot with-expression clamps negative percentages to 0");
+
+var hw1 = new HardwareLevelsSnapshot(65, false, true, 80, true);
+var hw2 = new HardwareLevelsSnapshot(65, false, true, 80, true);
+Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapshot supports record value equality");
+
+// 8. QuickLevels Volume mute/restore and Brightness dim/restore state logic
+{
+    var state = new QuickLevelToggleHarness();
+
+    // Volume: non-zero -> mute saves previous -> unmute restores previous
+    var muteStep = state.ToggleVolume(currentVolume: 68, isMuted: false);
+    Check(muteStep.Mute && muteStep.RestorePercent is null && state.LastNonZeroVolume == 68,
+        "Volume toggle from 68% mutes and saves lastNonZeroVolume=68");
+
+    var unmuteStep = state.ToggleVolume(currentVolume: 68, isMuted: true);
+    Check(!unmuteStep.Mute && unmuteStep.RestorePercent == 68,
+        "Volume toggle while muted unmutes and restores saved 68%");
+
+    // Volume: zero/muted with no saved non-zero volume restores default 50%
+    var freshVol = new QuickLevelToggleHarness();
+    var defaultFromMuted = freshVol.ToggleVolume(currentVolume: 0, isMuted: true);
+    Check(!defaultFromMuted.Mute && defaultFromMuted.RestorePercent == 50,
+        "Volume toggle while muted with no saved level restores default 50%");
+
+    var defaultFromZero = new QuickLevelToggleHarness().ToggleVolume(currentVolume: 0, isMuted: false);
+    Check(!defaultFromZero.Mute && defaultFromZero.RestorePercent == 50,
+        "Volume toggle from 0% unmuted with no saved level restores default 50%");
+
+    // Volume: user slider drag updates lastNonZeroVolume
+    state.RecordUserLevel(brightnessMode: false, value: 35);
+    Check(state.LastNonZeroVolume == 35, "User volume slider drag >0 updates lastNonZeroVolume");
+    var restoreDragged = state.ToggleVolume(currentVolume: 0, isMuted: true);
+    Check(!restoreDragged.Mute && restoreDragged.RestorePercent == 35,
+        "Volume restore after slider drag uses updated lastNonZeroVolume=35");
+
+    // Brightness: non-zero -> dim saves previous & sets isDimmed -> restore brings back previous
+    var dimTarget = state.ToggleBrightness(currentBrightness: 80);
+    Check(dimTarget == 0 && state.IsDimmed && state.LastNonZeroBrightness == 80,
+        "Brightness toggle from 80% dims to 0%, sets isDimmed, and saves lastNonZeroBrightness=80");
+
+    var restoreBright = state.ToggleBrightness(currentBrightness: 0);
+    Check(restoreBright == 80 && !state.IsDimmed,
+        "Brightness toggle while dimmed restores saved 80% and clears isDimmed");
+
+    // Brightness: already at 0 with no saved brightness restores default 50%
+    var freshBright = new QuickLevelToggleHarness();
+    var defaultBright = freshBright.ToggleBrightness(currentBrightness: 0);
+    Check(defaultBright == 50 && !freshBright.IsDimmed,
+        "Brightness toggle from 0% with no saved level restores default 50%");
+
+    // Brightness: user slider drag >0 updates lastNonZeroBrightness and clears isDimmed
+    _ = state.ToggleBrightness(currentBrightness: 80);
+    Check(state.IsDimmed, "Brightness enters dimmed state before drag");
+    state.RecordUserLevel(brightnessMode: true, value: 64);
+    Check(!state.IsDimmed && state.LastNonZeroBrightness == 64,
+        "User brightness slider drag >0 updates lastNonZeroBrightness=64 and clears isDimmed");
+    Check(state.ToggleBrightness(currentBrightness: 64) == 0 && state.IsDimmed,
+        "Subsequent brightness toggle dims to 0%");
+    Check(state.ToggleBrightness(currentBrightness: 0) == 64 && !state.IsDimmed,
+        "Subsequent brightness restore returns dragged 64%");
+
+    // Source-contract guards for QuickLevels.cs and HardwareSliderService.cs
+    var appRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App"));
+    var quickLevelsSource = File.ReadAllText(Path.Combine(appRoot, "QuickLevels.cs"));
+    Check(quickLevelsSource.Contains("LastNonZeroVolume", StringComparison.Ordinal)
+        && quickLevelsSource.Contains("LastNonZeroBrightness", StringComparison.Ordinal)
+        && quickLevelsSource.Contains("IsDimmed", StringComparison.Ordinal)
+        && quickLevelsSource.Contains("DefaultRestorePercent = 50", StringComparison.Ordinal)
+        && quickLevelsSource.Contains("ToggleLevelIcon()", StringComparison.Ordinal),
+        "QuickLevels.cs implements Volume mute/restore and Brightness dim/restore with default 50%");
+
+    var hwSource = File.ReadAllText(Path.Combine(appRoot, "HardwareSliderService.cs"));
+    Check(hwSource.Contains("volatile HardwareLevelsSnapshot _currentLevels", StringComparison.Ordinal)
+        && hwSource.Contains("CurrentLevels => _currentLevels;", StringComparison.Ordinal)
+        && hwSource.Contains("TrySetVolumeAndMuteAsync", StringComparison.Ordinal),
+        "HardwareSliderService.cs exposes lock-free cached CurrentLevels and atomic TrySetVolumeAndMuteAsync");
+}
+
+Console.WriteLine($"OK {checks} checks passed.");
+
+sealed class QuickLevelToggleHarness
+{
+    public const int DefaultRestorePercent = 50;
+    public int LastNonZeroVolume { get; private set; }
+    public int LastNonZeroBrightness { get; private set; }
+    public bool IsDimmed { get; private set; }
+
+    public void RecordUserLevel(bool brightnessMode, int value)
+    {
+        int clamped = WidgetMath.ClampPercent(value);
+        if (brightnessMode)
+        {
+            if (clamped > 0)
+            {
+                LastNonZeroBrightness = clamped;
+                IsDimmed = false;
+            }
+            else
+            {
+                IsDimmed = true;
+            }
+        }
+        else if (clamped > 0)
+        {
+            LastNonZeroVolume = clamped;
+        }
+    }
+
+    public (bool Mute, int? RestorePercent) ToggleVolume(int currentVolume, bool isMuted)
+    {
+        int clamped = WidgetMath.ClampPercent(currentVolume);
+        if (isMuted || clamped <= 0)
+            return (false, LastNonZeroVolume > 0 ? LastNonZeroVolume : DefaultRestorePercent);
+
+        LastNonZeroVolume = clamped;
+        return (true, null);
+    }
+
+    public int ToggleBrightness(int currentBrightness)
+    {
+        int clamped = WidgetMath.ClampPercent(currentBrightness);
+        if (clamped <= 0 || IsDimmed)
+        {
+            IsDimmed = false;
+            return LastNonZeroBrightness > 0 ? LastNonZeroBrightness : DefaultRestorePercent;
+        }
+
+        LastNonZeroBrightness = clamped;
+        IsDimmed = true;
+        return 0;
+    }
+}

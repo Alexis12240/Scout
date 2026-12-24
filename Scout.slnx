@@ -21,6 +21,7 @@
     <Project Path="tests/Scout.Checks/Scout.Checks.csproj" />
     <Project Path="tests/Scout.Core01.Checks/Scout.Core01.Checks.csproj" />
     <Project Path="tests/Scout.Device.Checks/Scout.Device.Checks.csproj" />
+    <Project Path="tests/Scout.Dictation.Checks/Scout.Dictation.Checks.csproj" />
     <Project Path="tests/Scout.Distribution.Checks/Scout.Distribution.Checks.csproj" />
     <Project Path="tests/Scout.DocumentInspection.Checks/Scout.DocumentInspection.Checks.csproj" />
     <Project Path="tests/Scout.Documents.Checks/Scout.Documents.Checks.csproj" />
@@ -35,10 +36,12 @@
     <Project Path="tests/Scout.IconCache.Checks/Scout.IconCache.Checks.csproj" />
     <Project Path="tests/Scout.Identity.Checks/Scout.Identity.Checks.csproj" />
     <Project Path="tests/Scout.Index.Checks/Scout.Index.Checks.csproj" />
+    <Project Path="tests/Scout.Intents.Checks/Scout.Intents.Checks.csproj" />
     <Project Path="tests/Scout.Jobs.Checks/Scout.Jobs.Checks.csproj" />
     <Project Path="tests/Scout.KeyBridge.Checks/Scout.KeyBridge.Checks.csproj" />
     <Project Path="tests/Scout.KeyBridge.LauncherFixture/Scout.KeyBridge.LauncherFixture.csproj" />
     <Project Path="tests/Scout.Layout.Checks/Scout.Layout.Checks.csproj" />
+    <Project Path="tests/Scout.LauncherQol.Checks/Scout.LauncherQol.Checks.csproj" />
     <Project Path="tests/Scout.LauncherState.Checks/Scout.LauncherState.Checks.csproj" />
     <Project Path="tests/Scout.Llama.Checks/Scout.Llama.Checks.csproj" />
     <Project Path="tests/Scout.Localization.Checks/Scout.Localization.Checks.csproj" />
@@ -70,6 +73,7 @@
     <Project Path="tests/Scout.Quality.Checks/Scout.Quality.Checks.csproj" />
     <Project Path="tests/Scout.QueryAffinity.Checks/Scout.QueryAffinity.Checks.csproj" />
     <Project Path="tests/Scout.Recovery.Checks/Scout.Recovery.Checks.csproj" />
+    <Project Path="tests/Scout.ReleaseNotes.Checks/Scout.ReleaseNotes.Checks.csproj" />
     <Project Path="tests/Scout.Relocation.Checks/Scout.Relocation.Checks.csproj" />
     <Project Path="tests/Scout.Requirements.Checks/Scout.Requirements.Checks.csproj" />
     <Project Path="tests/Scout.Retention.Checks/Scout.Retention.Checks.csproj" />
@@ -82,6 +86,7 @@
     <Project Path="tests/Scout.Setup.Checks/Scout.Setup.Checks.csproj" />
     <Project Path="tests/Scout.Shortcut.Checks/Scout.Shortcut.Checks.csproj" />
     <Project Path="tests/Scout.Setup.Ui.Checks/Scout.Setup.Ui.Checks.csproj" />
+    <Project Path="tests/Scout.SpeechEnhancer.Checks/Scout.SpeechEnhancer.Checks.csproj" />
     <Project Path="tests/Scout.Startup.Checks/Scout.Startup.Checks.csproj" />
     <Project Path="tests/Scout.StartupRegistration.Checks/Scout.StartupRegistration.Checks.csproj" />
     <Project Path="tests/Scout.Storage.Checks/Scout.Storage.Checks.csproj" />
@@ -90,6 +95,9 @@
     <Project Path="tests/Scout.Timeline.Checks/Scout.Timeline.Checks.csproj" />
     <Project Path="tests/Scout.UiData.Checks/Scout.UiData.Checks.csproj" />
     <Project Path="tests/Scout.Updates.Checks/Scout.Updates.Checks.csproj" />
+    <Project Path="tests/Scout.WakeWord.Checks/Scout.WakeWord.Checks.csproj" />
+    <Project Path="tests/Scout.Widgets.Checks/Scout.Widgets.Checks.csproj" />
+    <Project Path="tests/Scout.WindowsSearch.Checks/Scout.WindowsSearch.Checks.csproj" />
     <Project Path="tests/Scout.Worker.Checks/Scout.Worker.Checks.csproj" />
   </Folder>
   <Folder Name="/tools/">

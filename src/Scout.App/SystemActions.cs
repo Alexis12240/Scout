@@ -10,9 +10,15 @@ using Scout.Core;
 namespace Scout;
 internal static class SystemActions
 {
-    internal static async Task<string?> Execute(CommandSpec command,Window owner,WindowTarget previous)
+    internal static async Task<string?> Execute(CommandSpec command,Window owner,WindowTarget previous,AssistantIntent? intent=null)
     {
         var id=command.Id;
+        DesiredToggleState desiredState=intent is not null&&string.Equals(intent.CommandId,id,StringComparison.Ordinal)
+            ?intent.DesiredState
+            :DesiredToggleState.Toggle;
+        string? targetValue=intent is not null&&string.Equals(intent.CommandId,id,StringComparison.Ordinal)
+            ?intent.TargetValue
+            :null;
         if(WindowsSystemCommands.TryCreateLaunch(id,Environment.GetFolderPath(Environment.SpecialFolder.System),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),out var tool))
         {
@@ -27,7 +33,7 @@ internal static class SystemActions
             using var process=Launcher.Start(start);
             return "";
         }
-        if(QuickToggles.ReportsInRow(id))return await QuickSettings.ToggleAsync(id);
+        if(QuickToggles.ReportsInRow(id))return await QuickSettings.ToggleAsync(id,desiredState,targetValue);
         if(id==QuickToggles.Cast){Native.KeyChord(0x5B,0x4B);return "";}
         if(id.StartsWith("win:",StringComparison.Ordinal)){await SystemSettingsLauncher.Open(SettingsCatalog.Target(id),id,owner);return "";}
         if(id=="close-active")
@@ -75,7 +81,7 @@ internal static class SystemActions
             using var enumerator=new MMDeviceEnumerator();
             using var device=enumerator.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia);
             var endpoint=device.AudioEndpointVolume;
-            if(id=="mute")endpoint.Mute=!endpoint.Mute;
+            if(id=="mute")endpoint.Mute=AssistantIntentResolver.ResolveDesiredBooleanState(intent,"mute",endpoint.Mute);
             else
             {
                 var level=id=="volume-up" ? endpoint.MasterVolumeLevelScalar+.1f : id=="volume-down" ? endpoint.MasterVolumeLevelScalar-.1f : int.Parse(id[7..])/100f;

@@ -459,6 +459,96 @@ using (var coordinator = new SearchCoordinator())
         "extension query refresh also skips duplicate LexicalAsync");
 }
 
+// Parallel semantic + lexical execution when SemanticDelay == 0, preserving monotonic publication stages.
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    var lexicalEntered = Signal();
+    var semanticEntered = Signal();
+    var releaseLexical = Signal();
+    var stages = new List<SearchPublicationStage>();
+    var lexicalHit = H("parallel-lex", "control de recursos");
+    var semanticHit = H("parallel-sem", "control de recursos");
+    var source = new Sources
+    {
+        Lexical = async (_, _, _) =>
+        {
+            lexicalEntered.TrySetResult();
+            await releaseLexical.Task;
+            return [lexicalHit];
+        },
+        Semantic = async (_, ready, _) =>
+        {
+            semanticEntered.TrySetResult();
+            await lexicalEntered.Task;
+            ready([new(semanticHit, 0.9f)]);
+            return [new(semanticHit, 0.95f)];
+        }
+    };
+    var run = coordinator.SearchDocumentsAsync(session, Request(), source, Options(semantic: true), snapshot =>
+    {
+        session.TryPublish(snapshot.Stage, () => stages.Add(snapshot.Stage));
+    });
+    await Task.WhenAll(lexicalEntered.Task, semanticEntered.Task).WaitAsync(TimeSpan.FromSeconds(5));
+    releaseLexical.SetResult();
+    var result = await run.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(stages.SequenceEqual(new[] { SearchPublicationStage.Lexical, SearchPublicationStage.SemanticText, SearchPublicationStage.Semantic })
+        && coordinator.Snapshot.RejectedPublications == 0
+        && result.Semantic
+        && result.Documents.Any(h => h.Path == lexicalHit.Path)
+        && result.Documents.Any(h => h.Path == semanticHit.Path),
+        "semantic runs in parallel with lexical when SemanticDelay is zero while keeping monotonic publication stages");
+    session.Complete(SearchOutcome.Completed);
+}
+
+// Zero lexical hits wakes delayed semantic immediately without waiting the full SemanticDelay.
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    var semanticHit = H("early-wake-sem", "control de recursos");
+    var source = new Sources
+    {
+        Semantic = (_, _, _) => Task.FromResult<IReadOnlyList<SemanticHit>>([new(semanticHit, 0.9f)])
+    };
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    var result = await coordinator.SearchDocumentsAsync(session, Request(), source,
+        new SearchDocumentOptions(true, false, TimeSpan.FromSeconds(5)), _ => { });
+    sw.Stop();
+    Check(result.Semantic && result.Documents.Single().Path == semanticHit.Path && sw.Elapsed < TimeSpan.FromSeconds(2),
+        "zero local hits wakes delayed semantic immediately without sleeping full SemanticDelay");
+    session.Complete(SearchOutcome.Completed);
+}
+
+// Local lexical fault cancels concurrent semantic lane cleanly and propagates the real fault.
+using (var coordinator = new SearchCoordinator())
+{
+    using var session = coordinator.Begin();
+    var semanticEntered = Signal();
+    var semanticCancelled = Signal();
+    var source = new Sources
+    {
+        Lexical = async (_, _, _) =>
+        {
+            await semanticEntered.Task;
+            throw new IOException("lexical failure with parallel semantic");
+        },
+        Semantic = async (_, _, token) =>
+        {
+            semanticEntered.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, token); }
+            catch (OperationCanceledException) { semanticCancelled.TrySetResult(); throw; }
+            return [];
+        }
+    };
+    bool threwIo = false;
+    try { await coordinator.SearchDocumentsAsync(session, Request(), source, Options(semantic: true), _ => { }); }
+    catch (IOException) { threwIo = true; }
+    Check(threwIo && semanticCancelled.Task.IsCompletedSuccessfully
+        && coordinator.Health.Snapshot.Components.Single(c => c.Component == ScoutComponent.SearchSemantic) is { Cancelled: 1, Failed: 0, Active: 0 },
+        "lexical fault cancels parallel semantic lane cleanly and propagates the real fault");
+    session.Complete(SearchOutcome.Failed);
+}
+
 Console.WriteLine($"{checks}/{checks} search coordinator checks passed; synthetic sources only, no Windows or model acceptance.");
 
 sealed class Sources : ISearchDocumentSources

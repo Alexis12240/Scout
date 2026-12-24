@@ -335,7 +335,21 @@ public partial class PreviewView : UserControl, IDisposable
             }
             if (ShellPreviewHost.IsSupportedExtension(ext))
             {
-                await LoadOfficePreviewAsync(hit, store, query, ext);
+                if (Window.GetWindow(this) is { } host && Glass.PerPixelAlpha.Owns(host))
+                {
+                    // Inside layered AllowsTransparency MainWindow, use Scout's rich WPF structured
+                    // Office viewer (WordDocumentModel/PresentationModel/WorkbookModel) so there is
+                    // zero Win32 COM airspace glitch or blank rectangle.
+                    activeOfficeHit = hit;
+                    activeOfficeStore = store;
+                    activeOfficeQuery = query;
+                    activeOfficeExt = ext;
+                    await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                }
+                else
+                {
+                    await LoadOfficePreviewAsync(hit, store, query, ext);
+                }
                 return;
             }
             if (SearchQuery.IsCode(hit.Path) || PreviewTextExtensions.Contains(ext))

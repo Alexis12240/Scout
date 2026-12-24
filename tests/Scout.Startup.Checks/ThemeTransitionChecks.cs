@@ -32,7 +32,7 @@ internal static partial class Program
                 Check(settings.ThemeMode==mode&&ReferenceEquals(page,((Border)Get(window,"InternalPageHost")!).Child),"actual theme selector changes existing preferences without rebuilding page: "+mode);
                 Check(((SolidColorBrush)heldIcon.Background).Color==Scout.ThemePalette.Brush("IconSurfaceBrush").Color,"existing icon background follows current theme: "+mode);
                 Check(((SolidColorBrush)retainedText.Foreground).Color==Scout.ThemePalette.Brush("Ink").Color,"sealed style foreground follows current theme: "+mode);
-                var mainTint=((SolidColorBrush)((Border)Get(window,"Surface")!).Background).Color;
+                var mainTint=((SolidColorBrush)((Border)Get(window,"BarTint")!).Background).Color;
                 var popupTint=((SolidColorBrush)popup.Surface.Background).Color;
                 ReadThemeDwm(popupHandle,20,out int dark,4);ReadThemeDwm(popupHandle,38,out int material,4);
                 Check(mainTint==popupTint&&mainTint.A==76&&dark==(mode=="Oscuro"?1:0)&&material==3,"main and already-open popup use matching 30% material and DWM theme: "+mode);

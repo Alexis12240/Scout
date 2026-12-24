@@ -243,8 +243,97 @@ public sealed partial class SearchCoordinator : IDisposable
         {
             await Task.Delay(options.DocumentDelay, session.Token).ConfigureAwait(false);
         }
+        bool phrase = HasMultipleWords(request.Query);
+        SearchQuery? reusableFilter = request.Filter.Text.Length > 0 || request.Filter.HasFilters ? request.Filter : null;
+        bool shouldUseSemantic = request.ShouldUseSemantic ?? HybridSearch.ShouldUseSemantic(request.Query, reusableFilter);
+        bool semantic = !request.Background && options.SemanticEnabled && shouldUseSemantic
+            && (!options.LauncherMatched || phrase);
+
+        using var semanticPhaseCts = semantic ? CancellationTokenSource.CreateLinkedTokenSource(session.Token) : null;
+        using var semanticDelayCts = semantic ? CancellationTokenSource.CreateLinkedTokenSource(semanticPhaseCts!.Token) : null;
+        var semanticProgressSync = new object();
+        Hit[]? completedLocalNames = null;
+        Hit[]? completedLocalLexical = null;
+        bool localPhaseReady = false;
+        SemanticHit[]? pendingSemanticText = null;
+        IReadOnlyList<Hit>? semanticTextDocuments = null;
+        bool semanticFinished = false;
+
+        async Task<(IReadOnlyList<SemanticHit>? Meaning, Exception? Error, bool SessionCancelled)> RunSemanticAsync(TimeSpan initialDelay)
+        {
+            try
+            {
+                if (initialDelay > TimeSpan.Zero)
+                {
+                    try
+                    {
+                        await Task.Delay(initialDelay, semanticDelayCts!.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!semanticPhaseCts!.Token.IsCancellationRequested && session.IsCurrent)
+                    {
+                        // Local search finished with zero documents; start semantic immediately.
+                    }
+                }
+
+                IReadOnlyList<SemanticHit> meaning;
+                try
+                {
+                    meaning = await RunSource(semanticGate, ScoutComponent.SearchSemantic, session, token => sources.SemanticAsync(request, text =>
+                    {
+                        if (Volatile.Read(ref semanticFinished) || text.Count == 0 || !session.IsCurrent) return;
+                        var boundedText = ToBoundedArray(text, request.ResultLimit);
+                        Hit[]? localNames;
+                        Hit[]? localLexical;
+                        lock (semanticProgressSync)
+                        {
+                            if (semanticFinished) return;
+                            if (!localPhaseReady)
+                            {
+                                pendingSemanticText = boundedText;
+                                return;
+                            }
+                            localNames = completedLocalNames;
+                            localLexical = completedLocalLexical;
+                        }
+                        var enriched = ExtractHits(HybridSearch.Fuse(request.Query, localLexical!, localNames!,
+                            boundedText, limit: request.ResultLimit));
+                        // A source may finish while its earlier callback is still
+                        // enumerating. Commit only before phase closure; never share
+                        // a variable with the immutable final result.
+                        lock (semanticProgressSync)
+                        {
+                            if (semanticFinished) return;
+                            semanticTextDocuments = enriched;
+                        }
+                        PublishBounded(SearchPublicationStage.SemanticText, enriched, true);
+                    }, token), semanticPhaseCts!.Token).ConfigureAwait(false);
+                }
+                finally { lock (semanticProgressSync) Volatile.Write(ref semanticFinished, true); }
+                return (meaning, null, false);
+            }
+            catch (OperationCanceledException) when (session.Token.IsCancellationRequested || !session.IsCurrent)
+            {
+                return (null, null, true);
+            }
+            catch (OperationCanceledException) when (semanticPhaseCts!.Token.IsCancellationRequested)
+            {
+                return (null, null, false);
+            }
+            catch (Exception error)
+            {
+                return (null, error, false);
+            }
+        }
+
         var namesTask = RunNamesAsync();
         var lexicalTask = extensionQuery ? Task.FromResult<Hit[]>([]) : RunLexicalAsync();
+        Task<(IReadOnlyList<SemanticHit>? Meaning, Exception? Error, bool SessionCancelled)>? semanticTask = null;
+        if (semantic)
+        {
+            var initialDelay = searchClock is not null ? options.SemanticDelay - searchClock.Elapsed : TimeSpan.Zero;
+            semanticTask = RunSemanticAsync(initialDelay);
+        }
+
         Hit[] names;
         Hit[] lexical;
         try
@@ -255,6 +344,16 @@ public sealed partial class SearchCoordinator : IDisposable
         }
         catch
         {
+            if (semanticPhaseCts is not null)
+            {
+                try { semanticPhaseCts.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+            if (semanticTask is not null)
+            {
+                try { await semanticTask.ConfigureAwait(false); }
+                catch { }
+            }
             if (!session.Token.IsCancellationRequested && session.IsCurrent)
             {
                 if (namesTask.IsFaulted && namesTask.Exception?.InnerException is { } namesError && namesError is not OperationCanceledException)
@@ -274,60 +373,52 @@ public sealed partial class SearchCoordinator : IDisposable
         }
         Hit[] documents = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, limit: request.ResultLimit));
         PublishBounded(SearchPublicationStage.Lexical, documents);
-        bool phrase = HasMultipleWords(request.Query);
-        SearchQuery? reusableFilter = request.Filter.Text.Length > 0 || request.Filter.HasFilters ? request.Filter : null;
-        bool shouldUseSemantic = request.ShouldUseSemantic ?? HybridSearch.ShouldUseSemantic(request.Query, reusableFilter);
-        bool semantic = !request.Background && options.SemanticEnabled && shouldUseSemantic
-            && (!options.LauncherMatched || phrase);
         if (!semantic) return new(documents, false);
-        if (searchClock is not null && documents.Length > 0)
+
+        if (documents.Length == 0 && semanticDelayCts is not null)
         {
-            var remainingDelay = options.SemanticDelay - searchClock.Elapsed;
-            if (remainingDelay > TimeSpan.Zero)
-            {
-                await Task.Delay(remainingDelay, session.Token).ConfigureAwait(false);
-            }
+            try { semanticDelayCts.Cancel(); }
+            catch (ObjectDisposedException) { }
         }
-        var semanticProgressSync = new object();
-        IReadOnlyList<Hit>? semanticTextDocuments = null;
-        bool semanticFinished = false;
-        try
+
+        SemanticHit[]? deferredText;
+        lock (semanticProgressSync)
         {
-            IReadOnlyList<SemanticHit> meaning;
-            try
-            {
-                meaning = await RunSource(semanticGate, ScoutComponent.SearchSemantic, session, token => sources.SemanticAsync(request, text =>
-                {
-                    if (Volatile.Read(ref semanticFinished) || text.Count == 0 || !session.IsCurrent) return;
-                    var enriched = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names,
-                        ToBoundedArray(text, request.ResultLimit), limit: request.ResultLimit));
-                    // A source may finish while its earlier callback is still
-                    // enumerating. Commit only before phase closure; never share
-                    // a variable with the immutable final result.
-                    lock (semanticProgressSync)
-                    {
-                        if (semanticFinished) return;
-                        semanticTextDocuments = enriched;
-                    }
-                    PublishBounded(SearchPublicationStage.SemanticText, enriched, true);
-                }, token)).ConfigureAwait(false);
-            }
-            finally { lock (semanticProgressSync) Volatile.Write(ref semanticFinished, true); }
-            var finalDocuments = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names,
-                ToBoundedArray(meaning, request.ResultLimit), limit: request.ResultLimit));
-            PublishBounded(SearchPublicationStage.Semantic, finalDocuments, true);
-            return new(finalDocuments, true);
+            completedLocalNames = names;
+            completedLocalLexical = lexical;
+            localPhaseReady = true;
+            deferredText = pendingSemanticText;
+            pendingSemanticText = null;
         }
-        catch (OperationCanceledException) when (session.Token.IsCancellationRequested || !session.IsCurrent) { throw; }
-        catch (Exception error)
+        if (deferredText is not null)
+        {
+            var enriched = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, deferredText, limit: request.ResultLimit));
+            lock (semanticProgressSync)
+            {
+                semanticTextDocuments ??= enriched;
+            }
+            PublishBounded(SearchPublicationStage.SemanticText, enriched, true);
+        }
+
+        var semanticOutcome = await semanticTask!.ConfigureAwait(false);
+        if (semanticOutcome.SessionCancelled)
+        {
+            session.Token.ThrowIfCancellationRequested();
+            throw new OperationCanceledException(session.Token);
+        }
+        if (semanticOutcome.Error is not null)
         {
             session.ThrowIfObsolete();
             // Model failure preserves the verified lexical view. It is surfaced
             // separately so the UI can show a cause without discarding useful results.
             IReadOnlyList<Hit>? accepted;
             lock (semanticProgressSync) accepted = semanticTextDocuments;
-            return new(accepted ?? documents, accepted is not null, error);
+            return new(accepted ?? documents, accepted is not null, semanticOutcome.Error);
         }
+        var finalDocuments = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names,
+            ToBoundedArray(semanticOutcome.Meaning!, request.ResultLimit), limit: request.ResultLimit));
+        PublishBounded(SearchPublicationStage.Semantic, finalDocuments, true);
+        return new(finalDocuments, true);
     }
 
     static T[] ToBoundedArray<T>(IReadOnlyList<T> source, int limit)

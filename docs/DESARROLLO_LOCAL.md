@@ -20,7 +20,7 @@ ni procesos de Scout en ejecución.
 dotnet build Scout.slnx -c Release
 ```
 
-`Scout.slnx` contiene los 92 proyectos en carpetas `src` (6), `tests` (81) y `tools` (5) y se
+`Scout.slnx` contiene los 100 proyectos en carpetas `src` (6), `tests` (89, incluyendo `Scout.Dictation.Checks`, `Scout.Intents.Checks`, `Scout.LauncherQol.Checks`, `Scout.ReleaseNotes.Checks`, `Scout.SpeechEnhancer.Checks`, `Scout.WakeWord.Checks`, `Scout.Widgets.Checks` y `Scout.WindowsSearch.Checks`) y `tools` (5) y se
 abre en Visual Studio 2022 17.13+ o Rider. Compila todos.
 
 `Scout.Native.Checks` copia `native/scout_identity/target/release/scout_identity.dll`
@@ -29,8 +29,8 @@ la DLL exista antes. Con `-p:ScoutNativeEnabled=false` esa DLL debe existir de
 una compilación anterior o `Scout.Native.Checks` (y `tools/Scout.Maintenance`)
 fallan al copiarla.
 
-Resultado de referencia (compilación completa actual `Scout.slnx -c Release --no-restore`):
-`0` errores y `86` avisos en compilación completa (`74 × NU1900` por auditoría NuGet sin acceso a `api.nuget.org` en entornos offline, `6 × CS4014` en llamadas `async` sin await explícito en `Scout.App`, `5 × CS0649` en `PreferencesWindow.cs`/`HtmlPreview.cs` al compilarse aislados en `Scout.Preferences.Checks`/`Scout.Html.Checks`, y `1 × CS8602` en `Scout.Timeline.Checks`). En builds incrementales sin cambios C# solo aparecen los `74 × NU1900`.
+Resultado de referencia (compilación completa actual `Scout.slnx -c Release` en `0.14.0`):
+`0 Warning(s), 0 Error(s)` sobre los `100` proyectos (`Directory.Build.props` centraliza `ScoutProductVersion=0.14.0` y desactiva `NuGetAudit` en compilación local cuando `ContinuousIntegrationBuild != 'true'`, manteniendo auditoría activa en CI).
 
 ### Ajustes comunes
 

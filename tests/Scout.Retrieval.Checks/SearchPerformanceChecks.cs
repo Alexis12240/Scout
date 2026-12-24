@@ -1256,18 +1256,66 @@ internal static class SearchPerformanceChecks
             && sq8Denied.SequenceEqual(exactDenied),
             "SQ8 mmap search replenishes across multiple candidate batches when >256 top candidates are denied");
 
-        // Verify revision invalidation rebuilds .sq8.cache cleanly.
+        // Verify bounded incremental delta reuses .sq8.cache without rebuilding on Put/update/delete.
+        long hitsBeforeDelta = sq8Store.QuantizedCacheState.QuantizedHits;
         var newDoc = new IndexedDocument(Path.Combine(directory, "sq8-new.txt"), "sq8-new.txt", directory, 99, 100);
         sq8Store.Put(newDoc, profile, ["sq8-new-exact"], [(float[])query.Clone()], dim);
-        var afterPut = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 10);
+        var updatedDoc = new IndexedDocument(Path.Combine(directory, "sq8-0003.txt"), "sq8-0003.txt", directory, 100, 100);
+        var oppositeVec = query.Select(v => -v).ToArray();
+        sq8Store.Put(updatedDoc, profile, ["sq8-0003-demoted"], [oppositeVec], dim);
+        string deletedPath = Path.Combine(directory, "sq8-0199.txt");
+        using (var delDb = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            delDb.Open();
+            using var delCmd = delDb.CreateCommand();
+            delCmd.CommandText = "DELETE FROM semantic_documents WHERE path=$p";
+            delCmd.Parameters.AddWithValue("$p", deletedPath);
+            delCmd.ExecuteNonQuery();
+        }
+        var afterDelta = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 25);
+        var exactAfterDelta = exactStore.Search(query, profile, dim, directory, CancellationToken.None, limit: 25);
         check(
-            sq8Store.QuantizedCacheState.QuantizedBuilds == 2
-            && afterPut.Any(h => h.Hit.Path == newDoc.Path && h.Hit.Preview == "sq8-new-exact"),
-            "SQ8 mmap cache detects Put revision increment and rebuilds sidecar atomically");
+            sq8Store.QuantizedCacheState.QuantizedBuilds == 1
+            && sq8Store.QuantizedCacheState.QuantizedHits == hitsBeforeDelta + 1
+            && sq8Store.LastSearchTiming is { SnapshotReused: true }
+            && afterDelta.SequenceEqual(exactAfterDelta)
+            && afterDelta.Any(h => h.Hit.Path == newDoc.Path && h.Hit.Preview == "sq8-new-exact")
+            && !afterDelta.Any(h => h.Hit.Path == deletedPath)
+            && !afterDelta.Any(h => h.Hit.Path == updatedDoc.Path),
+            "SQ8 mmap cache reuses sidecar across bounded Put/update/delete delta and matches exact float32 bit-for-bit");
 
+        // Verify ClearSearchCache + cold reopen still reuses on-disk .sq8.cache with bounded delta.
         sq8Store.ClearSearchCache();
         check(!sq8Store.QuantizedCacheState.HasQuantizedHeader && sq8Store.SearchCacheState.SnapshotBytes == 0,
             "SemanticStore.ClearSearchCache releases SQ8 header state cleanly");
+        var reopenedDelta = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 25);
+        check(
+            sq8Store.QuantizedCacheState.QuantizedBuilds == 1
+            && reopenedDelta.SequenceEqual(exactAfterDelta),
+            "SQ8 mmap cache reopens older-revision sidecar on disk with bounded delta without rebuilding");
+
+        // Verify wrapped durable change log forces atomic .sq8.cache rebuild.
+        using (var wrapDb = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            wrapDb.Open();
+            using var tx = wrapDb.BeginTransaction();
+            using var cmd = wrapDb.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE semantic_chunks SET text=text WHERE path=$p";
+            cmd.Parameters.AddWithValue("$p", newDoc.Path);
+            for (int i = 0; i < 8200; i++)
+            {
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        var afterWrap = sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 10);
+        var exactAfterWrap = exactStore.Search(query, profile, dim, directory, CancellationToken.None, limit: 10);
+        check(
+            sq8Store.QuantizedCacheState.QuantizedBuilds == 2
+            && afterWrap.SequenceEqual(exactAfterWrap)
+            && afterWrap.Any(h => h.Hit.Path == newDoc.Path && h.Hit.Preview == "sq8-new-exact"),
+            "SQ8 mmap cache detects wrapped change log and rebuilds sidecar atomically");
 
         // Verify searchCacheBytes == 0 stays strictly streaming with no .sq8.cache created.
         string streamOnlyPath = Path.Combine(directory, "perf-stream-only.sqlite");

@@ -1,13 +1,16 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32.SafeHandles;
 using Scout.Core;
 
 namespace Scout;
@@ -135,7 +138,7 @@ internal static class FileIcons
                 {
                     return iconBitmap;
                 }
-                if (!string.Equals(metadata.Target, metadata.Icon, StringComparison.OrdinalIgnoreCase)
+                if ((!string.Equals(metadata.Target, metadata.Icon, StringComparison.OrdinalIgnoreCase) || metadata.Index != 0)
                     && TryExtractBitmap(metadata.Target, 0, out var targetBitmap))
                 {
                     return targetBitmap;
@@ -144,12 +147,12 @@ internal static class FileIcons
             // Image list returns the base icon, without the .lnk shortcut badge.
             if (SHGetFileInfo(path, 0, out var info, (uint)Marshal.SizeOf<ShellInfo>(), 0x4000) == IntPtr.Zero)
             {
-                return null;
+                return ShellIcon(path);
             }
             var iid = typeof(IImageList).GUID;
             if (SHGetImageList(2, ref iid, out images) != 0 || images.GetIcon(info.Index, 1, out icon) != 0 || icon == IntPtr.Zero)
             {
-                return null;
+                return ShellIcon(path);
             }
             var bitmap = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             bitmap.Freeze();
@@ -179,6 +182,16 @@ internal static class FileIcons
         {
             return false;
         }
+        if (TryExtractBitmapDirect(normalizedPath, index, out bitmap))
+        {
+            return true;
+        }
+        return TryExtractAppExecutionAliasBitmap(normalizedPath, index, out bitmap);
+    }
+
+    static bool TryExtractBitmapDirect(string normalizedPath, int index, out ImageSource? bitmap)
+    {
+        bitmap = null;
         var handles = new IntPtr[1];
         var ids = new uint[1];
         PrivateExtractIcons(normalizedPath, index, 64, 64, handles, ids, 1, 0);
@@ -198,6 +211,141 @@ internal static class FileIcons
         {
             Native.DestroyIcon(extracted);
         }
+    }
+
+    const uint FileShareAll = 0x00000001 | 0x00000002 | 0x00000004;
+    const uint OpenExisting = 3;
+    const uint FileFlagOpenReparsePoint = 0x00200000;
+    const uint FileFlagBackupSemantics = 0x02000000;
+    const uint FsctlGetReparsePoint = 0x000900A8;
+    const uint IoReparseTagAppExecLink = 0x8000001B;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFile(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool DeviceIoControl(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        byte[] lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    /// <summary>
+    /// Resolves MSIX App Execution Alias reparse points (such as %LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe)
+    /// to their real package executable or AppsFolder AUMID so they do not fall back to the generic .exe icon.
+    /// </summary>
+    static bool TryExtractAppExecutionAliasBitmap(string normalizedPath, int index, out ImageSource? bitmap)
+    {
+        bitmap = null;
+        if (!TryResolveAppExecutionAlias(normalizedPath, out string targetPath, out string appUserModelId))
+        {
+            return false;
+        }
+        if (TryGetExistingLocalFile(targetPath, out string resolvedTarget))
+        {
+            if (TryExtractBitmapDirect(resolvedTarget, index, out bitmap))
+            {
+                return true;
+            }
+            if (index != 0 && TryExtractBitmapDirect(resolvedTarget, 0, out bitmap))
+            {
+                return true;
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(appUserModelId)
+            && ShellIcon("shell:AppsFolder\\" + appUserModelId) is { } shellBitmap)
+        {
+            bitmap = shellBitmap;
+            return true;
+        }
+        return false;
+    }
+
+    static bool TryResolveAppExecutionAlias(string normalizedPath, out string targetPath, out string appUserModelId)
+    {
+        targetPath = "";
+        appUserModelId = "";
+        try
+        {
+            if ((File.GetAttributes(normalizedPath) & FileAttributes.ReparsePoint) == 0)
+            {
+                return false;
+            }
+            using SafeFileHandle handle = CreateFile(
+                normalizedPath,
+                0,
+                FileShareAll,
+                IntPtr.Zero,
+                OpenExisting,
+                FileFlagOpenReparsePoint | FileFlagBackupSemantics,
+                IntPtr.Zero);
+            if (handle.IsInvalid)
+            {
+                return false;
+            }
+            var buffer = new byte[16384];
+            if (!DeviceIoControl(handle, FsctlGetReparsePoint, IntPtr.Zero, 0, buffer, (uint)buffer.Length, out uint bytesReturned, IntPtr.Zero)
+                || bytesReturned < 12)
+            {
+                return false;
+            }
+            return TryParseAppExecLinkReparseData(buffer.AsSpan(0, (int)bytesReturned), out targetPath, out appUserModelId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryParseAppExecLinkReparseData(ReadOnlySpan<byte> buffer, out string targetPath, out string appUserModelId)
+    {
+        targetPath = "";
+        appUserModelId = "";
+        if (buffer.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(buffer) != IoReparseTagAppExecLink)
+        {
+            return false;
+        }
+        ushort dataLength = BinaryPrimitives.ReadUInt16LittleEndian(buffer.Slice(4, 2));
+        int end = Math.Min(buffer.Length, 8 + dataLength);
+        int pos = 12; // 4-byte tag + 2-byte length + 2-byte reserved + 4-byte version
+        string? packageId = ReadNullTerminatedUtf16(buffer, ref pos, end);
+        string? aumid = ReadNullTerminatedUtf16(buffer, ref pos, end);
+        string? target = ReadNullTerminatedUtf16(buffer, ref pos, end);
+        _ = packageId;
+        appUserModelId = aumid ?? "";
+        targetPath = target ?? "";
+        return !string.IsNullOrWhiteSpace(targetPath) || !string.IsNullOrWhiteSpace(appUserModelId);
+    }
+
+    static string? ReadNullTerminatedUtf16(ReadOnlySpan<byte> buffer, ref int pos, int end)
+    {
+        if (pos + 2 > end)
+        {
+            return null;
+        }
+        int start = pos;
+        while (pos + 2 <= end && (buffer[pos] != 0 || buffer[pos + 1] != 0))
+        {
+            pos += 2;
+        }
+        string value = Encoding.Unicode.GetString(buffer.Slice(start, pos - start));
+        if (pos + 2 <= end)
+        {
+            pos += 2;
+        }
+        return value;
     }
 
     static bool TryGetExistingLocalFile(string? path, out string normalizedPath)

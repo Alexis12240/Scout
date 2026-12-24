@@ -597,12 +597,18 @@ public sealed partial class IndexStore
             if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
             matches.Add((i,string.Equals(entry.Extension,extLower,StringComparison.Ordinal)));
         }
+        bool sortNewestFirst=extLower.Length==0&&filter is not null&&(filter.HasDateFilters||filter.RecentOnly);
         matches.Sort((a,b)=>
         {
             int cmp=b.Exact.CompareTo(a.Exact);
             if(cmp!=0)return cmp;
             ref readonly var ea=ref entries[a.Index];
             ref readonly var eb=ref entries[b.Index];
+            if(sortNewestFirst)
+            {
+                cmp=eb.Stamp.CompareTo(ea.Stamp);
+                if(cmp!=0)return cmp;
+            }
             cmp=StringComparer.Ordinal.Compare(ea.Name,eb.Name);
             return cmp!=0?cmp:StringComparer.Ordinal.Compare(ea.Path,eb.Path);
         });

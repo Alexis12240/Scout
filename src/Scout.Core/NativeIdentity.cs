@@ -11,6 +11,8 @@ public static class NativeIdentity
 {
     static readonly Lazy<int> simdLevel = new(DetectScoringSimdLevel);
     static readonly Lazy<bool> int8ScoringAvailable = new(DetectInt8ScoringAvailable);
+    static readonly Lazy<bool> rmsAvailable = new(DetectRmsAvailable);
+    static readonly Lazy<bool> lensAvailable = new(DetectLensAvailable);
     static long nativeScoredBlocks;
     static long nativeScoredVectors;
 
@@ -19,6 +21,12 @@ public static class NativeIdentity
 
     /// <summary>True when scout_score_block_i8 is loaded and verified for dispatch.</summary>
     public static bool IsInt8ScoringAvailable => int8ScoringAvailable.Value;
+
+    /// <summary>True when scout_rms_f32 is loaded and verified for dispatch.</summary>
+    public static bool IsRmsAvailable => rmsAvailable.Value;
+
+    /// <summary>True when scout_lens_* functions are loaded and verified for dispatch.</summary>
+    public static bool IsLensAvailable => lensAvailable.Value;
 
     /// <summary>Detected Rust SIMD tier (0=scalar, 1=SSE2, 2=AVX2, 3=AVX2+FMA), or -1 when using managed fallback.</summary>
     public static int ScoringSimdLevel => simdLevel.Value;
@@ -92,6 +100,327 @@ public static class NativeIdentity
         {
             return false;
         }
+    }
+
+    static bool DetectRmsAvailable()
+    {
+        if (!IsScoringAvailable)
+        {
+            return false;
+        }
+        try
+        {
+            float probeSample = 2.0f;
+            return ComputeRmsNative(in probeSample, 1, out float rms) == 0 && rms == 2.0f;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    static bool DetectLensAvailable()
+    {
+        if (!IsScoringAvailable)
+        {
+            return false;
+        }
+        try
+        {
+            const int w = 4;
+            const int h = 4;
+            const int len = w * h;
+            Span<int> src = stackalloc int[len];
+            Span<int> dst = stackalloc int[len];
+            Span<int> map = stackalloc int[len];
+            Span<int> offsets = stackalloc int[len];
+            Span<int> table = stackalloc int[len * 2];
+            for (int i = 0; i < len; i++)
+            {
+                src[i] = 0x00102030;
+            }
+            LensWarp14Native(IntPtr.Zero, ref MemoryMarshal.GetReference(map), w, h, 0.0);
+            for (int i = 0; i < len; i++)
+            {
+                if (map[i] != (i << 8))
+                {
+                    return false;
+                }
+            }
+            LensOffsets7Native(in MemoryMarshal.GetReference(map), ref MemoryMarshal.GetReference(offsets), (nuint)w, (nuint)h, 2);
+            LensSteady7Native(in MemoryMarshal.GetReference(src), ref MemoryMarshal.GetReference(dst), in MemoryMarshal.GetReference(map), in MemoryMarshal.GetReference(offsets), (nuint)w, (nuint)h, 0);
+            LensRender6Native(in MemoryMarshal.GetReference(src), ref MemoryMarshal.GetReference(dst), in MemoryMarshal.GetReference(map), (nuint)w, (nuint)h, 0, 0);
+            LensTileMap9Native(in MemoryMarshal.GetReference(map), in MemoryMarshal.GetReference(offsets), ref MemoryMarshal.GetReference(table), (nuint)w, (nuint)h, (nuint)w);
+            LensTile11Native(in MemoryMarshal.GetReference(src), ref MemoryMarshal.GetReference(dst), in MemoryMarshal.GetReference(map), in MemoryMarshal.GetReference(table), (nuint)len, (nuint)len, 0, (nuint)w, 0, (nuint)w);
+            return dst[0] == src[0];
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Computes the packed Q4 subpixel refraction displacement map for a <paramref name="width"/>×<paramref name="height"/> BGRA surface.
+    /// Returns false when the native lens kernel is unavailable or arguments are invalid.
+    /// </summary>
+    public static bool TryLensWarp14(ReadOnlySpan<int> source, Span<int> destination, int width, int height, double gain)
+    {
+        return TryLensWarp14(destination, width, height, gain);
+    }
+
+    /// <summary>
+    /// Computes the packed Q4 subpixel refraction displacement map into <paramref name="destination"/>.
+    /// Returns false when the native lens kernel is unavailable or arguments are invalid.
+    /// </summary>
+    public static bool TryLensWarp14(Span<int> destination, int width, int height, double gain)
+    {
+        if (!IsLensAvailable || width <= 0 || height <= 0)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        if (len > destination.Length || len > int.MaxValue)
+        {
+            return false;
+        }
+        LensWarp14Native(IntPtr.Zero, ref MemoryMarshal.GetReference(destination), width, height, gain);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the animated fixed-point subpixel refraction pass (<c>scout_lens_render6</c>).
+    /// Returns false when the native lens kernel is unavailable or arguments are invalid.
+    /// </summary>
+    public static bool TryLensRender6(
+        ReadOnlySpan<int> source,
+        Span<int> output,
+        ReadOnlySpan<int> field,
+        int width,
+        int height,
+        int blend,
+        int dispersion)
+    {
+        if (!IsLensAvailable || width <= 0 || height <= 0)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        if (len > source.Length || len > output.Length || len > field.Length)
+        {
+            return false;
+        }
+        LensRender6Native(
+            in MemoryMarshal.GetReference(source),
+            ref MemoryMarshal.GetReference(output),
+            in MemoryMarshal.GetReference(field),
+            (nuint)width,
+            (nuint)height,
+            blend,
+            dispersion);
+        return true;
+    }
+
+    /// <summary>
+    /// Precomputes chromatic dispersion offsets (<c>scout_lens_offsets7</c>) for steady-state rendering.
+    /// </summary>
+    public static bool TryLensOffsets7(
+        ReadOnlySpan<int> field,
+        Span<int> offsets,
+        int width,
+        int height,
+        int spread)
+    {
+        if (!IsLensAvailable || width <= 0 || height <= 0)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        if (len > field.Length || len > offsets.Length)
+        {
+            return false;
+        }
+        LensOffsets7Native(
+            in MemoryMarshal.GetReference(field),
+            ref MemoryMarshal.GetReference(offsets),
+            (nuint)width,
+            (nuint)height,
+            spread);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the steady-state refraction pass (<c>scout_lens_steady7</c>) with precomputed chromatic offsets.
+    /// </summary>
+    public static bool TryLensSteady7(
+        ReadOnlySpan<int> source,
+        Span<int> output,
+        ReadOnlySpan<int> field,
+        ReadOnlySpan<int> offsets,
+        int width,
+        int height,
+        int prism)
+    {
+        if (!IsLensAvailable || width <= 0 || height <= 0)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        if (len > source.Length || len > output.Length || len > field.Length)
+        {
+            return false;
+        }
+        if (prism != 0 && len > offsets.Length)
+        {
+            return false;
+        }
+        if (prism != 0)
+        {
+            LensSteady7Native(
+                in MemoryMarshal.GetReference(source),
+                ref MemoryMarshal.GetReference(output),
+                in MemoryMarshal.GetReference(field),
+                in MemoryMarshal.GetReference(offsets),
+                (nuint)width,
+                (nuint)height,
+                prism);
+        }
+        else
+        {
+            LensSteady7NoOffsetsNative(
+                in MemoryMarshal.GetReference(source),
+                ref MemoryMarshal.GetReference(output),
+                in MemoryMarshal.GetReference(field),
+                IntPtr.Zero,
+                (nuint)width,
+                (nuint)height,
+                0);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Converts a dense displacement field and chromatic offsets into a strided padded-tile lookup table (<c>scout_lens_tile_map9</c>).
+    /// </summary>
+    public static bool TryLensTileMap9(
+        ReadOnlySpan<int> field,
+        ReadOnlySpan<int> offsets,
+        Span<int> table,
+        int width,
+        int height,
+        int stride)
+    {
+        if (!IsLensAvailable || width <= 0 || height <= 0 || stride < width)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        if (len > field.Length || len > offsets.Length || len * 2 > table.Length)
+        {
+            return false;
+        }
+        LensTileMap9Native(
+            in MemoryMarshal.GetReference(field),
+            in MemoryMarshal.GetReference(offsets),
+            ref MemoryMarshal.GetReference(table),
+            (nuint)width,
+            (nuint)height,
+            (nuint)stride);
+        return true;
+    }
+
+    /// <summary>
+    /// Renders a visible lens from a padded capture tile into <paramref name="output"/> (<c>scout_lens_tile11</c>).
+    /// </summary>
+    public static bool TryLensTile11(
+        ReadOnlySpan<int> source,
+        Span<int> output,
+        ReadOnlySpan<int> field,
+        ReadOnlySpan<int> table,
+        int width,
+        int height,
+        int start,
+        int stride,
+        int prism)
+    {
+        if (!IsLensAvailable || width <= 0 || height <= 0 || stride < width || start < 0)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        long lastRowEnd = start + (long)(height - 1) * stride + width;
+        if (len > output.Length || len > field.Length || len * 2 > table.Length || lastRowEnd > source.Length)
+        {
+            return false;
+        }
+        LensTile11Native(
+            in MemoryMarshal.GetReference(source),
+            ref MemoryMarshal.GetReference(output),
+            in MemoryMarshal.GetReference(field),
+            in MemoryMarshal.GetReference(table),
+            (nuint)len,
+            (nuint)source.Length,
+            (nuint)start,
+            (nuint)stride,
+            prism,
+            (nuint)width);
+        return true;
+    }
+
+    /// <summary>
+    /// Renders a visible lens from a padded capture tile directly into a pinned/locked BGRA back buffer (<c>scout_lens_tile11</c>).
+    /// </summary>
+    public static bool TryLensTile11Direct(
+        ReadOnlySpan<int> source,
+        IntPtr outputBackBuffer,
+        ReadOnlySpan<int> field,
+        ReadOnlySpan<int> table,
+        int width,
+        int height,
+        int start,
+        int stride,
+        int prism)
+    {
+        if (!IsLensAvailable || outputBackBuffer == IntPtr.Zero || width <= 0 || height <= 0 || stride < width || start < 0)
+        {
+            return false;
+        }
+        long len = (long)width * height;
+        long lastRowEnd = start + (long)(height - 1) * stride + width;
+        if (len > field.Length || len * 2 > table.Length || lastRowEnd > source.Length)
+        {
+            return false;
+        }
+        LensTile11DirectNative(
+            in MemoryMarshal.GetReference(source),
+            outputBackBuffer,
+            in MemoryMarshal.GetReference(field),
+            in MemoryMarshal.GetReference(table),
+            (nuint)len,
+            (nuint)source.Length,
+            (nuint)start,
+            (nuint)stride,
+            prism,
+            (nuint)width);
+        return true;
+    }
+
+    /// <summary>
+    /// Computes the root-mean-square (RMS) energy of <paramref name="samples"/> using native Rust SIMD.
+    /// Returns false when the native kernel is unavailable.
+    /// </summary>
+    public static bool TryComputeRms(ReadOnlySpan<float> samples, out float rms)
+    {
+        rms = 0.0f;
+        if (!IsRmsAvailable)
+        {
+            return false;
+        }
+        if (samples.IsEmpty)
+        {
+            return true;
+        }
+        return ComputeRmsNative(in MemoryMarshal.GetReference(samples), (uint)samples.Length, out rms) == 0;
     }
 
     /// <summary>
@@ -560,4 +889,100 @@ public static class NativeIdentity
         uint rowCount,
         uint dim,
         ref float outScores);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_rms_f32", CallingConvention = CallingConvention.Cdecl)]
+    static extern int ComputeRmsNative(
+        in float samples,
+        uint count,
+        out float outRms);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_warp14", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensWarp14Native(
+        IntPtr source,
+        ref int destination,
+        int width,
+        int height,
+        double gain);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_render6", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensRender6Native(
+        in int source,
+        ref int output,
+        in int field,
+        nuint width,
+        nuint height,
+        int blend,
+        int dispersion);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_offsets7", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensOffsets7Native(
+        in int field,
+        ref int offsets,
+        nuint width,
+        nuint height,
+        int spread);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_steady7", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensSteady7Native(
+        in int source,
+        ref int output,
+        in int field,
+        in int offsets,
+        nuint width,
+        nuint height,
+        int prism);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_steady7", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensSteady7NoOffsetsNative(
+        in int source,
+        ref int output,
+        in int field,
+        IntPtr offsets,
+        nuint width,
+        nuint height,
+        int prism);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_tile_map9", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensTileMap9Native(
+        in int field,
+        in int offsets,
+        ref int table,
+        nuint width,
+        nuint height,
+        nuint stride);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_tile11", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensTile11Native(
+        in int source,
+        ref int output,
+        in int field,
+        in int table,
+        nuint len,
+        nuint capacity,
+        nuint start,
+        nuint stride,
+        int prism,
+        nuint width);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_tile11", CallingConvention = CallingConvention.Cdecl)]
+    static extern void LensTile11DirectNative(
+        in int source,
+        IntPtr output,
+        in int field,
+        in int table,
+        nuint len,
+        nuint capacity,
+        nuint start,
+        nuint stride,
+        int prism,
+        nuint width);
 }

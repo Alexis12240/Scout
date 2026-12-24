@@ -128,6 +128,19 @@ public static partial class WindowsSystemCommands
         preparedSubjects = subjects.ToArray();
     }
 
+    [GeneratedRegex(@"^(?:inicia|iniciar|iniciame|lanzame|ejecutame|arranca|arrancar|start)\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex ExtraLaunchPrefixRegex();
+
+    static string ExtractToolSubject(string query)
+    {
+        string raw = ActionLanguageCatalog.Subject(query);
+        if (raw.Length == 0)
+        {
+            return raw;
+        }
+        return ExtraLaunchPrefixRegex().Replace(raw, string.Empty);
+    }
+
     /// <summary>Only explicit tool phrases suppress unnecessary inference. This
     /// is an intent hint, never permission to execute or hide file/FTS matches.</summary>
     public static string? ExactIntent(string query)
@@ -138,7 +151,7 @@ public static partial class WindowsSystemCommands
         {
             return null;
         }
-        string subject = Ranking.Normalize(ActionLanguageCatalog.Subject(query)).Trim();
+        string subject = Ranking.Normalize(ExtractToolSubject(query)).Trim();
         return subject.Length > 0 && exactSubjectToId.TryGetValue(subject, out var id) ? id : null;
     }
 
@@ -154,7 +167,7 @@ public static partial class WindowsSystemCommands
         {
             return null;
         }
-        string rawSubject = ActionLanguageCatalog.Subject(query);
+        string rawSubject = ExtractToolSubject(query);
         string subject = Ranking.Normalize(rawSubject).Trim();
         return SuggestedIntentCore(rawSubject, subject);
     }
@@ -244,7 +257,7 @@ public static partial class WindowsSystemCommands
         {
             return false;
         }
-        string rawSubject = ActionLanguageCatalog.Subject(query);
+        string rawSubject = ExtractToolSubject(query);
         string subject = Ranking.Normalize(rawSubject).Trim();
         if (query.Length <= 120)
         {

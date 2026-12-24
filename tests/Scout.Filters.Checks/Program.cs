@@ -255,4 +255,102 @@ foreach (string literalQuery in new[]
     var parsedLiteral = FixedQ(literalQuery);
     Check(parsedLiteral.Filters.Count == 0 && parsedLiteral.Text == literalQuery, "quoted or ambiguous query remains literal: " + literalQuery);
 }
+
+var wordThisWeek = FixedQ("documentos de Word de esta semana");
+Check(
+    wordThisWeek.Text == ""
+    && wordThisWeek.Matches("/fixture/contrato.docx", At(2026, 10, 27, 12), 10)
+    && wordThisWeek.Matches("/fixture/carta.doc", At(2026, 10, 26, 0), 10)
+    && !wordThisWeek.Matches("/fixture/contrato.pdf", At(2026, 10, 27, 12), 10)
+    && !wordThisWeek.Matches("/fixture/contrato.docx", At(2026, 10, 25, 23, 59, 59), 10),
+    "Spotlight ES 'documentos de Word de esta semana' parses type:word and this-week window");
+
+var excelYesterday = FixedQ("hojas de cálculo de ayer");
+Check(
+    excelYesterday.Text == ""
+    && excelYesterday.Matches("/fixture/presupuesto.xlsx", At(2026, 10, 27, 10), 10)
+    && !excelYesterday.Matches("/fixture/presupuesto.docx", At(2026, 10, 27, 10), 10),
+    "Spotlight ES 'hojas de cálculo de ayer' parses type:excel and yesterday");
+
+var pptToday = FixedQ("presentaciones de hoy");
+Check(
+    pptToday.Text == ""
+    && pptToday.Matches("/fixture/pitch.pptx", At(2026, 10, 28, 9), 10)
+    && !pptToday.Matches("/fixture/pitch.pdf", At(2026, 10, 28, 9), 10),
+    "Spotlight ES 'presentaciones de hoy' parses type:powerpoint and today");
+
+var recentOpenedEs = FixedQ("¿Cuáles fueron los últimos archivos que abrí?");
+Check(
+    recentOpenedEs.Text == ""
+    && recentOpenedEs.RecentOnly
+    && recentOpenedEs.Target == "files"
+    && recentOpenedEs.Matches("/fixture/cualquiera.docx", At(2026, 10, 28, 9), 10),
+    "Conversational ES '¿Cuáles fueron los últimos archivos que abrí?' resolves recent files intent");
+
+var recentPdfsEs = FixedQ("últimos PDFs que abrí");
+Check(
+    recentPdfsEs.Text == ""
+    && recentPdfsEs.RecentOnly
+    && recentPdfsEs.Matches("/fixture/factura.pdf", At(2026, 10, 28, 9), 10)
+    && !recentPdfsEs.Matches("/fixture/factura.docx", At(2026, 10, 28, 9), 10),
+    "Natural ES 'últimos PDFs que abrí' composes recent with type:pdf");
+
+var recentWordEn = FixedQ("recent word documents");
+Check(
+    recentWordEn.Text == ""
+    && recentWordEn.RecentOnly
+    && recentWordEn.Matches("/fixture/notes.docx", At(2026, 10, 28, 9), 10)
+    && !recentWordEn.Matches("/fixture/notes.pdf", At(2026, 10, 28, 9), 10),
+    "Natural EN 'recent word documents' composes recent with type:word");
+
+var recentThisWeekEs = FixedQ("últimos archivos que abrí esta semana");
+Check(
+    recentThisWeekEs.Text == ""
+    && recentThisWeekEs.RecentOnly
+    && recentThisWeekEs.Matches("/fixture/a.txt", At(2026, 10, 27, 9), 10)
+    && !recentThisWeekEs.Matches("/fixture/a.txt", At(2026, 10, 20, 9), 10),
+    "Natural ES 'últimos archivos que abrí esta semana' composes recent with this-week date bounds");
+
+string orderFolder = Path.Combine(Path.GetTempPath(), "scout-filter-order-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(orderFolder);
+try
+{
+    var orderIndex = new IndexStore(Path.Combine(orderFolder, "index.sqlite"));
+    orderIndex.ConfigureAccess([orderFolder]);
+    using (var database = new SqliteConnection("Data Source=" + orderIndex.DatabasePath))
+    {
+        database.Open();
+        using var tx = database.BeginTransaction();
+        using var insert = database.CreateCommand();
+        insert.Transaction = tx;
+        insert.CommandText = "INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,body_version,extension) VALUES($path,$name,$root,$stamp,128,'',$stamp,1,'.pdf')";
+        insert.Parameters.Add("$path", SqliteType.Text);
+        insert.Parameters.Add("$name", SqliteType.Text);
+        insert.Parameters.AddWithValue("$root", orderFolder);
+        insert.Parameters.Add("$stamp", SqliteType.Integer);
+        void AddPdf(string name, long stamp)
+        {
+            string p = Path.Combine(orderFolder, name);
+            File.WriteAllText(p, "pdf");
+            File.SetLastWriteTimeUtc(p, new DateTime(stamp, DateTimeKind.Utc));
+            insert.Parameters["$path"].Value = p;
+            insert.Parameters["$name"].Value = name;
+            insert.Parameters["$stamp"].Value = stamp;
+            insert.ExecuteNonQuery();
+        }
+        AddPdf("aaa-older.pdf", At(2026, 10, 26, 10));
+        AddPdf("zzz-newest.pdf", At(2026, 10, 28, 15));
+        AddPdf("mmm-middle.pdf", At(2026, 10, 27, 12));
+        tx.Commit();
+    }
+    var ordered = orderIndex.SearchNames("", filter: FixedQ("PDFs de esta semana"));
+    Check(
+        ordered.Count == 3
+        && ordered[0].Title == "zzz-newest.pdf"
+        && ordered[1].Title == "mmm-middle.pdf"
+        && ordered[2].Title == "aaa-older.pdf",
+        "filter-only date queries sort newest-first instead of alphabetically");
+}
+finally { SqliteConnection.ClearAllPools(); Directory.Delete(orderFolder, true); }
+
 Console.WriteLine($"{checks} structured filter checks passed; temporary catalogue only, no model or Windows acceptance.");

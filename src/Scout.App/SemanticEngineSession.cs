@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -271,6 +272,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         if(fileName.Equals(ModelCatalog.BundledEmbedding.File,StringComparison.OrdinalIgnoreCase))return true;
         return ModelCatalog.All.Any(m=>m.Kind==ModelCatalog.Embedding&&m.SupportsMultimodal&&m.File.Equals(fileName,StringComparison.OrdinalIgnoreCase));
     }
+    static readonly ConcurrentDictionary<string,(long Length,long LastWriteUtcTicks,LlamaModelSpec Spec)> customModelSpecCache=new(StringComparer.OrdinalIgnoreCase);
     static async Task<LlamaModelSpec> ResolveModelSpecAsync(string modelPath,CancellationToken token)
     {
         if(!Path.IsPathFullyQualified(modelPath))
@@ -290,15 +292,30 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
             return new LlamaModelSpec(LlamaBackendOptions.PinnedModelSha256,768,"Q8_0",true);
         }
         // User-selected local GGUF: validate GGUF v2/v3 header + embedding dimension and bind its SHA-256.
+        FileInfo? fileInfo=File.Exists(full)?new FileInfo(full):null;
+        if(fileInfo is not null&&customModelSpecCache.TryGetValue(full,out var cachedSpec)
+            &&cachedSpec.Length==fileInfo.Length&&cachedSpec.LastWriteUtcTicks==fileInfo.LastWriteTimeUtc.Ticks)
+        {
+            return cachedSpec.Spec;
+        }
         var info=GgufInspector.Inspect(full);
         string sha256=await GgufInspector.ComputeSha256Async(full,token).ConfigureAwait(false);
+        LlamaModelSpec resolved;
         if(ModelCatalog.FindBySha256(ModelCatalog.Embedding,sha256) is {} matched)
         {
             int dim=matched.NativeDimension>=SemanticModelContract.Dimension?matched.NativeDimension:info.NativeDimension;
             string quant=string.IsNullOrWhiteSpace(matched.Quantization)?info.Quantization:matched.Quantization;
-            return new LlamaModelSpec(matched.Sha256,dim,quant,matched.SupportsMultimodal);
+            resolved=new LlamaModelSpec(matched.Sha256,dim,quant,matched.SupportsMultimodal);
         }
-        return new LlamaModelSpec(sha256,info.NativeDimension,info.Quantization,false);
+        else
+        {
+            resolved=new LlamaModelSpec(sha256,info.NativeDimension,info.Quantization,false);
+        }
+        if(fileInfo is not null)
+        {
+            customModelSpecCache[full]=(fileInfo.Length,fileInfo.LastWriteTimeUtc.Ticks,resolved);
+        }
+        return resolved;
     }
     internal static (string RuntimePath,string ModelPath) ResolveRuntimePaths(SemanticEngineOptions options,string appBase)
     {

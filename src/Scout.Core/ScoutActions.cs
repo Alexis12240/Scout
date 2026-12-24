@@ -66,6 +66,7 @@ public static partial class ScoutActions
     public static string? Intent(string query)
     {
         string normalized = Ranking.Normalize(query);
+        if(normalized is "cambios" or "cambios de version" or "cambios de la version" or "novedades" or "novedades de la version" or "novedades de scout" or "changelog" or "release notes" or "what s new")return "scout-news";
         // Keep unknown subjects and negation: they must not become a request to
         // configure Scout simply because a familiar word appears in the sentence.
         var meaningful = new List<string>();
@@ -187,6 +188,7 @@ public static partial class ScoutActions
     }
     public static IReadOnlyList<CommandSpec> All {get;} = new CommandSpec[]
     {
+        new("scout-news",UiStrings.SettingsWhatsNew,CommandCategories.Scout,"\uE946",UiStrings.SettingsWhatsNewHint,"novedades cambios version historial changelog release notes whats new scout"),
         new("scout-updates",UiStrings.CommandScoutUpdatesTitle,CommandCategories.Scout,"\uE895",UiStrings.CommandScoutUpdatesDetail,"actualizar actualiza actualizaciones comprobar buscar version update updates check scout"),
         new("scout-about",UiStrings.CommandScoutAboutTitle,CommandCategories.Scout,"\uE946",UiStrings.CommandScoutAboutDetail,"acerca sobre informacion info version creditos about scout"),
         new("scout-status",UiStrings.CommandScoutStatusTitle,CommandCategories.Scout,"\uE946",UiStrings.CommandScoutStatusDetail,"estado diagnostico progreso scout"),

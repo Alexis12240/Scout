@@ -1,0 +1,895 @@
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Scout.Core;
+
+public enum DictationState
+{
+    Idle = 0,
+    Starting = 1,
+    Listening = 2,
+    Transcribing = 3,
+    Finalized = 4,
+    Cancelled = 5,
+    Error = 6
+}
+
+public sealed record DictationOptions(
+    string Language = "auto",
+    string? DeviceId = null,
+    TimeSpan IdleTimeout = default,
+    int MaxUtteranceSeconds = 60,
+    bool UseGpu = true,
+    int GpuDevice = DictationOptions.AutoGpuDevice,
+    int Threads = 4)
+{
+    /// <summary>Let the worker choose, preferring a discrete GPU. Vulkan lists integrated GPUs first on many
+    /// laptops, where large Whisper models run ~20x slower.</summary>
+    public const int AutoGpuDevice = -1;
+
+    public TimeSpan EffectiveIdleTimeout =>
+        IdleTimeout > TimeSpan.Zero ? IdleTimeout : TimeSpan.FromSeconds(90);
+
+    public int EffectiveMaxUtteranceSeconds =>
+        Math.Clamp(MaxUtteranceSeconds <= 0 ? 60 : MaxUtteranceSeconds, 1, 120);
+
+    public int EffectiveThreads =>
+        Math.Clamp(Threads <= 0 ? 4 : Threads, 1, Math.Max(1, Environment.ProcessorCount));
+
+    public string NormalizedLanguage()
+    {
+        if (string.IsNullOrWhiteSpace(Language))
+        {
+            return "auto";
+        }
+
+        string trimmed = Language.Trim().ToLowerInvariant();
+        if (trimmed is "auto" or "es" or "en")
+        {
+            return trimmed;
+        }
+
+        if (trimmed.Length is >= 2 and <= 8 && trimmed.All(char.IsAsciiLetter))
+        {
+            return trimmed;
+        }
+
+        return "auto";
+    }
+}
+
+public sealed record DictationEvent(
+    long SessionId,
+    long Revision,
+    DictationState State,
+    string Text,
+    bool IsFinal,
+    string? ErrorCode = null);
+
+/// <summary>Thread-safe monotonic session and revision gate that discards stale
+/// callbacks after Escape, window hide, cancellation, or session replacement.</summary>
+public sealed class DictationRevisionGate
+{
+    readonly object sync = new();
+    long currentSessionId;
+    long currentRevision;
+    DictationState currentState = DictationState.Idle;
+
+    public long CurrentSessionId { get { lock (sync) return currentSessionId; } }
+    public long CurrentRevision { get { lock (sync) return currentRevision; } }
+    public DictationState CurrentState { get { lock (sync) return currentState; } }
+
+    public bool IsActive
+    {
+        get
+        {
+            lock (sync)
+            {
+                return IsActiveState(currentState);
+            }
+        }
+    }
+
+    public (long SessionId, long Revision) BeginSession()
+    {
+        lock (sync)
+        {
+            currentSessionId++;
+            currentRevision = 1;
+            currentState = DictationState.Starting;
+            return (currentSessionId, currentRevision);
+        }
+    }
+
+    public bool TryAdvance(long sessionId, DictationState nextState, out long revision)
+    {
+        lock (sync)
+        {
+            if (sessionId != currentSessionId || !IsActiveState(currentState))
+            {
+                revision = 0;
+                return false;
+            }
+
+            currentRevision++;
+            currentState = nextState;
+            revision = currentRevision;
+            return true;
+        }
+    }
+
+    public bool TryAccept(DictationEvent candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        lock (sync)
+        {
+            if (candidate.SessionId != currentSessionId)
+            {
+                return false;
+            }
+
+            if (!IsActiveState(currentState))
+            {
+                return false;
+            }
+
+            if (candidate.Revision < currentRevision)
+            {
+                return false;
+            }
+
+            currentRevision = candidate.Revision;
+            currentState = candidate.State;
+            return true;
+        }
+    }
+
+    public DictationEvent? Cancel()
+    {
+        lock (sync)
+        {
+            if (!IsActiveState(currentState))
+            {
+                return null;
+            }
+
+            currentRevision++;
+            currentState = DictationState.Cancelled;
+            return new DictationEvent(currentSessionId, currentRevision, DictationState.Cancelled, string.Empty, IsFinal: true);
+        }
+    }
+
+    public void Reset()
+    {
+        lock (sync)
+        {
+            currentState = DictationState.Idle;
+        }
+    }
+
+    static bool IsActiveState(DictationState state) =>
+        state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
+}
+
+/// <summary>Pure managed PCM resampler to 16 kHz mono float32 plus RMS energy helper.</summary>
+public static class PcmAudioResampler
+{
+    public const int TargetSampleRate = 16000;
+
+    /// <summary>Zero-allocation span delegate for native RMS acceleration (e.g. <c>NativeIdentity.TryComputeRms</c>).</summary>
+    public delegate bool NativeRmsSpanDelegate(ReadOnlySpan<float> samples, out float rms);
+
+    /// <summary>Optional array-based RMS accelerator hook (checked before <see cref="NativeRmsSpanAccelerator"/>).</summary>
+    public static Func<float[], float?>? NativeRmsAccelerator { get; set; }
+
+    /// <summary>Optional zero-allocation span RMS accelerator hook (wired to Rust <c>scout_rms_f32</c> in production).</summary>
+    public static NativeRmsSpanDelegate? NativeRmsSpanAccelerator { get; set; }
+
+    public static float[] ResampleFloat32To16kMono(ReadOnlySpan<float> interleaved, int sourceSampleRate, int channels)
+    {
+        if (sourceSampleRate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceSampleRate));
+        }
+
+        if (channels <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channels));
+        }
+
+        int frameCount = interleaved.Length / channels;
+        if (frameCount == 0)
+        {
+            return [];
+        }
+
+        if (sourceSampleRate == TargetSampleRate && channels == 1)
+        {
+            float[] direct = new float[frameCount];
+            for (int i = 0; i < frameCount; i++)
+            {
+                direct[i] = SanitizeSample(interleaved[i]);
+            }
+
+            return direct;
+        }
+
+        float[] mono = ArrayPool<float>.Shared.Rent(frameCount);
+        try
+        {
+            float invChannels = 1f / channels;
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                float sum = 0f;
+                int baseIndex = frame * channels;
+                for (int ch = 0; ch < channels; ch++)
+                {
+                    sum += SanitizeSample(interleaved[baseIndex + ch]);
+                }
+
+                mono[frame] = sum * invChannels;
+            }
+
+            if (sourceSampleRate == TargetSampleRate)
+            {
+                float[] exact = new float[frameCount];
+                Array.Copy(mono, 0, exact, 0, frameCount);
+                return exact;
+            }
+
+            return ResampleMonoSpan(mono.AsSpan(0, frameCount), sourceSampleRate, TargetSampleRate);
+        }
+        finally
+        {
+            Array.Clear(mono, 0, frameCount);
+            ArrayPool<float>.Shared.Return(mono);
+        }
+    }
+
+    public static float[] ResampleFloat32BytesTo16kMono(ReadOnlySpan<byte> ieeeFloatBytes, int sourceSampleRate, int channels)
+    {
+        if (sourceSampleRate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceSampleRate));
+        }
+
+        if (channels <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channels));
+        }
+
+        int sampleCount = ieeeFloatBytes.Length / sizeof(float);
+        int frameCount = sampleCount / channels;
+        if (frameCount == 0)
+        {
+            return [];
+        }
+
+        int usableSamples = frameCount * channels;
+        if (BitConverter.IsLittleEndian)
+        {
+            ReadOnlySpan<float> floatSpan = MemoryMarshal.Cast<byte, float>(ieeeFloatBytes.Slice(0, usableSamples * sizeof(float)));
+            return ResampleFloat32To16kMono(floatSpan, sourceSampleRate, channels);
+        }
+
+        float[] temp = ArrayPool<float>.Shared.Rent(usableSamples);
+        try
+        {
+            for (int i = 0; i < usableSamples; i++)
+            {
+                temp[i] = BinaryPrimitives.ReadSingleLittleEndian(ieeeFloatBytes.Slice(i * sizeof(float), sizeof(float)));
+            }
+
+            return ResampleFloat32To16kMono(temp.AsSpan(0, usableSamples), sourceSampleRate, channels);
+        }
+        finally
+        {
+            Array.Clear(temp, 0, usableSamples);
+            ArrayPool<float>.Shared.Return(temp);
+        }
+    }
+
+    public static float[] ResampleInt16To16kMono(ReadOnlySpan<byte> pcmBytes, int sourceSampleRate, int channels)
+    {
+        if (sourceSampleRate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceSampleRate));
+        }
+
+        if (channels <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channels));
+        }
+
+        int sampleCount = pcmBytes.Length / sizeof(short);
+        int frameCount = sampleCount / channels;
+        if (frameCount == 0)
+        {
+            return [];
+        }
+
+        float[] mono = ArrayPool<float>.Shared.Rent(frameCount);
+        try
+        {
+            float scale = 1f / (32768f * channels);
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                int sum = 0;
+                int byteBase = frame * channels * sizeof(short);
+                for (int ch = 0; ch < channels; ch++)
+                {
+                    sum += BinaryPrimitives.ReadInt16LittleEndian(pcmBytes.Slice(byteBase + (ch * sizeof(short)), sizeof(short)));
+                }
+
+                mono[frame] = Math.Clamp(sum * scale, -1f, 1f);
+            }
+
+            if (sourceSampleRate == TargetSampleRate)
+            {
+                float[] exact = new float[frameCount];
+                Array.Copy(mono, 0, exact, 0, frameCount);
+                return exact;
+            }
+
+            return ResampleMonoSpan(mono.AsSpan(0, frameCount), sourceSampleRate, TargetSampleRate);
+        }
+        finally
+        {
+            Array.Clear(mono, 0, frameCount);
+            ArrayPool<float>.Shared.Return(mono);
+        }
+    }
+
+    public static float[] ResampleInt16To16kMono(ReadOnlySpan<short> interleaved, int sourceSampleRate, int channels)
+    {
+        if (sourceSampleRate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceSampleRate));
+        }
+
+        if (channels <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channels));
+        }
+
+        int frameCount = interleaved.Length / channels;
+        if (frameCount == 0)
+        {
+            return [];
+        }
+
+        float[] mono = ArrayPool<float>.Shared.Rent(frameCount);
+        try
+        {
+            float scale = 1f / (32768f * channels);
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                int sum = 0;
+                int baseIndex = frame * channels;
+                for (int ch = 0; ch < channels; ch++)
+                {
+                    sum += interleaved[baseIndex + ch];
+                }
+
+                mono[frame] = Math.Clamp(sum * scale, -1f, 1f);
+            }
+
+            if (sourceSampleRate == TargetSampleRate)
+            {
+                float[] exact = new float[frameCount];
+                Array.Copy(mono, 0, exact, 0, frameCount);
+                return exact;
+            }
+
+            return ResampleMonoSpan(mono.AsSpan(0, frameCount), sourceSampleRate, TargetSampleRate);
+        }
+        finally
+        {
+            Array.Clear(mono, 0, frameCount);
+            ArrayPool<float>.Shared.Return(mono);
+        }
+    }
+
+    public static float ComputeRms(ReadOnlySpan<float> samples)
+    {
+        if (samples.Length == 0)
+        {
+            return 0f;
+        }
+
+        var arrayAccelerator = NativeRmsAccelerator;
+        if (arrayAccelerator is not null)
+        {
+            float? accelerated = arrayAccelerator(samples.ToArray());
+            if (accelerated.HasValue && float.IsFinite(accelerated.Value) && accelerated.Value >= 0f)
+            {
+                return Math.Min(1f, accelerated.Value);
+            }
+        }
+        else
+        {
+            var spanAccelerator = NativeRmsSpanAccelerator;
+            if (spanAccelerator is not null
+                && spanAccelerator(samples, out float nativeRms)
+                && float.IsFinite(nativeRms)
+                && nativeRms >= 0f)
+            {
+                return Math.Min(1f, nativeRms);
+            }
+        }
+
+        double sumSquares = 0d;
+        int valid = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float s = samples[i];
+            if (!float.IsFinite(s))
+            {
+                continue;
+            }
+
+            sumSquares += (double)s * s;
+            valid++;
+        }
+
+        if (valid == 0)
+        {
+            return 0f;
+        }
+
+        return (float)Math.Min(1d, Math.Sqrt(sumSquares / valid));
+    }
+
+    public static bool HasSpeechActivity(ReadOnlySpan<float> samples, float rmsThreshold = 0.008f) =>
+        ComputeRms(samples) >= rmsThreshold;
+
+    static float[] ResampleMonoSpan(ReadOnlySpan<float> mono, int sourceRate, int targetRate)
+    {
+        int outputLength = (int)Math.Max(1, Math.Round((double)mono.Length * targetRate / sourceRate));
+        float[] output = new float[outputLength];
+        double ratio = (double)sourceRate / targetRate;
+
+        if (ratio >= 1.5)
+        {
+            // Area-averaging (box filter) when downsampling to reduce aliasing.
+            for (int i = 0; i < outputLength; i++)
+            {
+                double start = i * ratio;
+                double end = Math.Min(mono.Length, (i + 1) * ratio);
+                int first = Math.Clamp((int)Math.Floor(start), 0, mono.Length - 1);
+                int last = Math.Clamp((int)Math.Ceiling(end) - 1, first, mono.Length - 1);
+                double acc = 0d;
+                int count = 0;
+                for (int j = first; j <= last; j++)
+                {
+                    acc += mono[j];
+                    count++;
+                }
+
+                output[i] = count > 0 ? (float)(acc / count) : 0f;
+            }
+
+            return output;
+        }
+
+        // Linear interpolation for upsampling or near-1:1 ratios.
+        for (int i = 0; i < outputLength; i++)
+        {
+            double pos = i * ratio;
+            int idx0 = Math.Clamp((int)Math.Floor(pos), 0, mono.Length - 1);
+            int idx1 = Math.Min(idx0 + 1, mono.Length - 1);
+            float frac = (float)(pos - idx0);
+            output[i] = mono[idx0] + ((mono[idx1] - mono[idx0]) * frac);
+        }
+
+        return output;
+    }
+
+    static float SanitizeSample(float value) =>
+        float.IsFinite(value) ? Math.Clamp(value, -1f, 1f) : 0f;
+}
+
+/// <summary>Fixed-capacity thread-safe float32 PCM ring buffer that drops oldest samples
+/// on overflow and securely zeroes memory on cancel/stop.</summary>
+public sealed class BoundedPcmRingBuffer
+{
+    readonly object sync = new();
+    readonly float[] buffer;
+    int head;
+    int count;
+    long droppedSamples;
+
+    public BoundedPcmRingBuffer(int capacitySamples = 60 * PcmAudioResampler.TargetSampleRate)
+    {
+        if (capacitySamples <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacitySamples));
+        }
+
+        buffer = new float[capacitySamples];
+    }
+
+    public int Capacity => buffer.Length;
+    public int Count { get { lock (sync) return count; } }
+    public long DroppedSamples { get { lock (sync) return droppedSamples; } }
+
+    public void Write(ReadOnlySpan<float> samples)
+    {
+        if (samples.Length == 0)
+        {
+            return;
+        }
+
+        lock (sync)
+        {
+            int cap = buffer.Length;
+            if (samples.Length >= cap)
+            {
+                droppedSamples += count + (samples.Length - cap);
+                samples.Slice(samples.Length - cap, cap).CopyTo(buffer);
+                head = 0;
+                count = cap;
+                return;
+            }
+
+            int overflow = (count + samples.Length) - cap;
+            if (overflow > 0)
+            {
+                head = (head + overflow) % cap;
+                count -= overflow;
+                droppedSamples += overflow;
+            }
+
+            int tail = (head + count) % cap;
+            int firstPart = Math.Min(samples.Length, cap - tail);
+            samples.Slice(0, firstPart).CopyTo(buffer.AsSpan(tail, firstPart));
+            int remaining = samples.Length - firstPart;
+            if (remaining > 0)
+            {
+                samples.Slice(firstPart, remaining).CopyTo(buffer.AsSpan(0, remaining));
+            }
+
+            count += samples.Length;
+        }
+    }
+
+    public float[] Snapshot()
+    {
+        lock (sync)
+        {
+            return CopyChronologicalLocked();
+        }
+    }
+
+    public float[] DrainAndZero()
+    {
+        lock (sync)
+        {
+            float[] result = CopyChronologicalLocked();
+            ZeroBufferLocked();
+            return result;
+        }
+    }
+
+    public void ClearAndZero()
+    {
+        lock (sync)
+        {
+            ZeroBufferLocked();
+        }
+    }
+
+    float[] CopyChronologicalLocked()
+    {
+        if (count == 0)
+        {
+            return [];
+        }
+
+        float[] result = new float[count];
+        int firstPart = Math.Min(count, buffer.Length - head);
+        Array.Copy(buffer, head, result, 0, firstPart);
+        int remaining = count - firstPart;
+        if (remaining > 0)
+        {
+            Array.Copy(buffer, 0, result, firstPart, remaining);
+        }
+
+        return result;
+    }
+
+    void ZeroBufferLocked()
+    {
+        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buffer.AsSpan()));
+        head = 0;
+        count = 0;
+    }
+}
+
+public enum DictationMessageKind : byte
+{
+    Init = 1,
+    Transcribe = 2,
+    Shutdown = 3,
+    Ready = 10,
+    Transcript = 11,
+    Error = 12
+}
+
+public sealed record DictationWorkerInit(
+    string WhisperDllPath,
+    string WhisperDllSha256,
+    string ModelPath,
+    string ModelSha256,
+    string? VadModelPath,
+    string? VadModelSha256,
+    Dictionary<string, string> Dependencies,
+    bool UseGpu,
+    int GpuDevice,
+    int Threads,
+    int IdleTimeoutSeconds,
+    string? InitialPrompt = null);
+
+/// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
+public static class DictationFraming
+{
+    public const int MaxControlFrameBytes = 64 * 1024;
+    public const int MaxTranscribeFrameBytes = 8 * 1024 * 1024;
+    public const int MaxResponseFrameBytes = 256 * 1024;
+    public const int MaxLanguageUtf8Bytes = 32;
+    public const int MaxErrorCodeUtf8Bytes = 256;
+
+    public static async Task WriteFrameAsync(
+        Stream stream,
+        DictationMessageKind kind,
+        ReadOnlyMemory<byte> body,
+        int maxBytes,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (maxBytes < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        }
+
+        int payloadLength = checked(1 + body.Length);
+        if (payloadLength > maxBytes)
+        {
+            throw new InvalidDataException("Dictation IPC frame exceeds maximum size.");
+        }
+
+        byte[] header = new byte[5];
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), payloadLength);
+        header[4] = (byte)kind;
+        await stream.WriteAsync(header, token).ConfigureAwait(false);
+        if (!body.IsEmpty)
+        {
+            await stream.WriteAsync(body, token).ConfigureAwait(false);
+        }
+
+        await stream.FlushAsync(token).ConfigureAwait(false);
+    }
+
+    public static async Task<(DictationMessageKind Kind, byte[] Body)?> ReadFrameAsync(
+        Stream stream,
+        int maxBytes,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (maxBytes < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        }
+
+        byte[] header = new byte[4];
+        int first = await stream.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false);
+        if (first == 0)
+        {
+            return null;
+        }
+
+        await stream.ReadExactlyAsync(header.AsMemory(1, 3), token).ConfigureAwait(false);
+        int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (payloadLength < 1 || payloadLength > maxBytes)
+        {
+            throw new InvalidDataException("Invalid dictation IPC frame length.");
+        }
+
+        byte[] payload = new byte[payloadLength];
+        await stream.ReadExactlyAsync(payload, token).ConfigureAwait(false);
+        var kind = (DictationMessageKind)payload[0];
+        if (!Enum.IsDefined(kind))
+        {
+            throw new InvalidDataException("Unknown dictation IPC message kind.");
+        }
+
+        byte[] body = payloadLength == 1 ? [] : payload.AsSpan(1).ToArray();
+        return (kind, body);
+    }
+
+    public static byte[] EncodeInit(DictationWorkerInit init)
+    {
+        ArgumentNullException.ThrowIfNull(init);
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(init);
+        if (json.Length + 1 > MaxControlFrameBytes)
+        {
+            throw new InvalidDataException("Dictation init payload exceeds maximum size.");
+        }
+
+        return json;
+    }
+
+    public static DictationWorkerInit DecodeInit(ReadOnlySpan<byte> body)
+    {
+        if (body.Length == 0 || body.Length + 1 > MaxControlFrameBytes)
+        {
+            throw new InvalidDataException("Invalid dictation init payload.");
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<DictationWorkerInit>(body)
+                ?? throw new InvalidDataException("Empty dictation init payload.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Malformed dictation init JSON.", ex);
+        }
+    }
+
+    public static byte[] EncodeTranscribe(string language, ReadOnlySpan<float> pcm16kMono)
+    {
+        string normalized = string.IsNullOrWhiteSpace(language) ? "auto" : language.Trim();
+        byte[] langBytes = Encoding.UTF8.GetBytes(normalized);
+        if (langBytes.Length == 0 || langBytes.Length > MaxLanguageUtf8Bytes)
+        {
+            throw new InvalidDataException("Invalid dictation language.");
+        }
+
+        int pcmBytesLength = checked(pcm16kMono.Length * sizeof(float));
+        int totalBody = checked(4 + langBytes.Length + 4 + pcmBytesLength);
+        if (totalBody + 1 > MaxTranscribeFrameBytes)
+        {
+            throw new InvalidDataException("Dictation audio payload exceeds maximum frame size.");
+        }
+
+        byte[] body = new byte[totalBody];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(0, 4), langBytes.Length);
+        langBytes.CopyTo(body.AsSpan(4));
+        int sampleCountOffset = 4 + langBytes.Length;
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(sampleCountOffset, 4), pcm16kMono.Length);
+        if (!pcm16kMono.IsEmpty)
+        {
+            if (BitConverter.IsLittleEndian)
+            {
+                MemoryMarshal.AsBytes(pcm16kMono).CopyTo(body.AsSpan(sampleCountOffset + 4));
+            }
+            else
+            {
+                int dst = sampleCountOffset + 4;
+                for (int i = 0; i < pcm16kMono.Length; i++)
+                {
+                    BinaryPrimitives.WriteSingleLittleEndian(body.AsSpan(dst + (i * sizeof(float)), sizeof(float)), pcm16kMono[i]);
+                }
+            }
+        }
+
+        return body;
+    }
+
+    public static (string Language, float[] Samples) DecodeTranscribe(ReadOnlySpan<byte> body)
+    {
+        if (body.Length < 8 || body.Length + 1 > MaxTranscribeFrameBytes)
+        {
+            throw new InvalidDataException("Invalid dictation transcribe payload.");
+        }
+
+        int langLen = BinaryPrimitives.ReadInt32LittleEndian(body.Slice(0, 4));
+        if (langLen < 1 || langLen > MaxLanguageUtf8Bytes || 4 + langLen + 4 > body.Length)
+        {
+            throw new InvalidDataException("Invalid dictation language length.");
+        }
+
+        string language = Encoding.UTF8.GetString(body.Slice(4, langLen));
+        int sampleCountOffset = 4 + langLen;
+        int sampleCount = BinaryPrimitives.ReadInt32LittleEndian(body.Slice(sampleCountOffset, 4));
+        if (sampleCount < 0)
+        {
+            throw new InvalidDataException("Negative dictation sample count.");
+        }
+
+        long expectedPcmBytes = (long)sampleCount * sizeof(float);
+        int actualPcmBytes = body.Length - (sampleCountOffset + 4);
+        if (expectedPcmBytes != actualPcmBytes)
+        {
+            throw new InvalidDataException("Dictation PCM payload length mismatch.");
+        }
+
+        if (sampleCount == 0)
+        {
+            return (language, []);
+        }
+
+        float[] samples = new float[sampleCount];
+        ReadOnlySpan<byte> pcmSpan = body.Slice(sampleCountOffset + 4, actualPcmBytes);
+        if (BitConverter.IsLittleEndian)
+        {
+            pcmSpan.CopyTo(MemoryMarshal.AsBytes(samples.AsSpan()));
+        }
+        else
+        {
+            for (int i = 0; i < sampleCount; i++)
+            {
+                samples[i] = BinaryPrimitives.ReadSingleLittleEndian(pcmSpan.Slice(i * sizeof(float), sizeof(float)));
+            }
+        }
+
+        return (language, samples);
+    }
+
+    public static byte[] EncodeTranscript(string text)
+    {
+        string value = text ?? string.Empty;
+        byte[] utf8 = Encoding.UTF8.GetBytes(value);
+        if (utf8.Length + 5 > MaxResponseFrameBytes)
+        {
+            throw new InvalidDataException("Transcript response exceeds maximum frame size.");
+        }
+
+        byte[] body = new byte[4 + utf8.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(0, 4), utf8.Length);
+        utf8.CopyTo(body.AsSpan(4));
+        return body;
+    }
+
+    public static string DecodeTranscript(ReadOnlySpan<byte> body)
+    {
+        if (body.Length < 4 || body.Length + 1 > MaxResponseFrameBytes)
+        {
+            throw new InvalidDataException("Invalid transcript response payload.");
+        }
+
+        int len = BinaryPrimitives.ReadInt32LittleEndian(body.Slice(0, 4));
+        if (len < 0 || 4 + len != body.Length)
+        {
+            throw new InvalidDataException("Invalid transcript UTF-8 length.");
+        }
+
+        return len == 0 ? string.Empty : Encoding.UTF8.GetString(body.Slice(4, len));
+    }
+
+    public static byte[] EncodeError(string errorCode)
+    {
+        string code = string.IsNullOrWhiteSpace(errorCode) ? "dictation_error" : errorCode.Trim();
+        byte[] utf8 = Encoding.UTF8.GetBytes(code);
+        if (utf8.Length > MaxErrorCodeUtf8Bytes)
+        {
+            utf8 = utf8[..MaxErrorCodeUtf8Bytes];
+        }
+
+        byte[] body = new byte[4 + utf8.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(0, 4), utf8.Length);
+        utf8.CopyTo(body.AsSpan(4));
+        return body;
+    }
+
+    public static string DecodeError(ReadOnlySpan<byte> body)
+    {
+        if (body.Length < 4 || body.Length > 4 + MaxErrorCodeUtf8Bytes)
+        {
+            throw new InvalidDataException("Invalid error response payload.");
+        }
+
+        int len = BinaryPrimitives.ReadInt32LittleEndian(body.Slice(0, 4));
+        if (len < 0 || 4 + len != body.Length)
+        {
+            throw new InvalidDataException("Invalid error code length.");
+        }
+
+        return len == 0 ? "dictation_error" : Encoding.UTF8.GetString(body.Slice(4, len));
+    }
+}

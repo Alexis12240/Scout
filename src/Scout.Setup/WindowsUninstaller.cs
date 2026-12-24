@@ -468,7 +468,7 @@ internal static class WindowsUninstaller
             using var assets = new AssetLifetime();
             assets.Prepare();
             Window window = Program.LoadWindow("ScoutUninstaller.xaml");
-            window.FontFamily = assets.LoadInter();
+            window.FontFamily = assets.LoadScoutFont();
             string installedVersion = InstalledVersion(destination);
             bool resumableEntry = args.Length == 4;
             string capturedIdentity = identity;

@@ -313,6 +313,7 @@ unsafe fn score_block_sse2(
 // ---------- x86_64 AVX2 (no FMA) kernel ----------
 
 #[cfg(target_arch = "x86_64")]
+#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hsum_avx(v: core::arch::x86_64::__m256) -> core::arch::x86_64::__m128 {
     use core::arch::x86_64::*;
@@ -322,6 +323,7 @@ unsafe fn hsum_avx(v: core::arch::x86_64::__m256) -> core::arch::x86_64::__m128 
 }
 
 #[cfg(target_arch = "x86_64")]
+#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hsum128_sse3(v: core::arch::x86_64::__m128) -> f32 {
     use core::arch::x86_64::*;
@@ -491,6 +493,7 @@ unsafe fn score_block_avx2(
 // ---------- x86_64 AVX2 + FMA kernel ----------
 
 #[cfg(target_arch = "x86_64")]
+#[inline]
 #[target_feature(enable = "avx2,fma")]
 unsafe fn dot_avx2_fma(query: *const f32, vec: *const f32, dim: usize) -> f32 {
     use core::arch::x86_64::*;
@@ -530,6 +533,7 @@ unsafe fn dot_avx2_fma(query: *const f32, vec: *const f32, dim: usize) -> f32 {
 }
 
 #[cfg(target_arch = "x86_64")]
+#[inline]
 #[target_feature(enable = "avx2,fma")]
 unsafe fn dot2_avx2_fma(query: *const f32, v0: *const f32, v1: *const f32, dim: usize) -> (f32, f32) {
     use core::arch::x86_64::*;
@@ -609,40 +613,44 @@ unsafe fn score_block_avx2_fma(
     out_scores: *mut f32,
 ) {
     let mut row = 0usize;
+    let mut v_ptr = vectors;
+    let stride2 = dim * 2;
     if documents.is_null() {
         while row + 2 <= count {
-            let v0 = unsafe { vectors.add(row * dim) };
-            let v1 = unsafe { vectors.add((row + 1) * dim) };
-            let (s0, s1) = unsafe { dot2_avx2_fma(query, v0, v1, dim) };
             unsafe {
+                let (s0, s1) = dot2_avx2_fma(query, v_ptr, v_ptr.add(dim), dim);
                 *out_scores.add(row) = s0;
                 *out_scores.add(row + 1) = s1;
+                v_ptr = v_ptr.add(stride2);
             }
             row += 2;
         }
         if row < count {
-            let v = unsafe { vectors.add(row * dim) };
-            unsafe { *out_scores.add(row) = dot_avx2_fma(query, v, dim) };
+            unsafe { *out_scores.add(row) = dot_avx2_fma(query, v_ptr, dim) };
         }
     } else {
         while row < count {
             if !unsafe { is_row_allowed(documents, doc_allowed, doc_count, row) } {
-                unsafe { *out_scores.add(row) = f32::NEG_INFINITY };
+                unsafe {
+                    *out_scores.add(row) = f32::NEG_INFINITY;
+                    v_ptr = v_ptr.add(dim);
+                }
                 row += 1;
                 continue;
             }
             if row + 1 < count && unsafe { is_row_allowed(documents, doc_allowed, doc_count, row + 1) } {
-                let v0 = unsafe { vectors.add(row * dim) };
-                let v1 = unsafe { vectors.add((row + 1) * dim) };
-                let (s0, s1) = unsafe { dot2_avx2_fma(query, v0, v1, dim) };
                 unsafe {
+                    let (s0, s1) = dot2_avx2_fma(query, v_ptr, v_ptr.add(dim), dim);
                     *out_scores.add(row) = s0;
                     *out_scores.add(row + 1) = s1;
+                    v_ptr = v_ptr.add(stride2);
                 }
                 row += 2;
             } else {
-                let v = unsafe { vectors.add(row * dim) };
-                unsafe { *out_scores.add(row) = dot_avx2_fma(query, v, dim) };
+                unsafe {
+                    *out_scores.add(row) = dot_avx2_fma(query, v_ptr, dim);
+                    v_ptr = v_ptr.add(dim);
+                }
                 row += 1;
             }
         }
@@ -981,6 +989,7 @@ unsafe fn score_block_i8_sse2(
 }
 
 #[cfg(target_arch = "x86_64")]
+#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hsum_i32_avx2(v: core::arch::x86_64::__m256i) -> i32 {
     use core::arch::x86_64::*;
@@ -1072,6 +1081,244 @@ unsafe fn dot2_i8_avx2(query: *const i8, v0: *const i8, v1: *const i8, dim: usiz
 }
 
 #[cfg(target_arch = "x86_64")]
+const PREWIDENED_QUERY_MAX_DIM: usize = 512;
+
+#[cfg(target_arch = "x86_64")]
+#[repr(C, align(32))]
+struct AlignedQueryI16([core::mem::MaybeUninit<i16>; PREWIDENED_QUERY_MAX_DIM]);
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn hsum4_i32_avx2(
+    a: core::arch::x86_64::__m256i,
+    b: core::arch::x86_64::__m256i,
+    c: core::arch::x86_64::__m256i,
+    d: core::arch::x86_64::__m256i,
+) -> core::arch::x86_64::__m128i {
+    use core::arch::x86_64::*;
+    let ab = _mm256_hadd_epi32(a, b);
+    let cd = _mm256_hadd_epi32(c, d);
+    let abcd = _mm256_hadd_epi32(ab, cd);
+    let lo = _mm256_castsi256_si128(abcd);
+    let hi = _mm256_extracti128_si256::<1>(abcd);
+    _mm_add_epi32(lo, hi)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn dot4_i8_prewidened_avx2(
+    q16: *const i16,
+    v0: *const i8,
+    v1: *const i8,
+    v2: *const i8,
+    v3: *const i8,
+    dim: usize,
+) -> core::arch::x86_64::__m128i {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut a0 = _mm256_setzero_si256();
+        let mut a1 = _mm256_setzero_si256();
+        let mut b0 = _mm256_setzero_si256();
+        let mut b1 = _mm256_setzero_si256();
+        let mut c0 = _mm256_setzero_si256();
+        let mut c1 = _mm256_setzero_si256();
+        let mut d0 = _mm256_setzero_si256();
+        let mut d1 = _mm256_setzero_si256();
+        let mut i = 0usize;
+        while i + 32 <= dim {
+            let q0 = _mm256_load_si256(q16.add(i) as *const __m256i);
+            a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v0.add(i) as *const __m128i))));
+            b0 = _mm256_add_epi32(b0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v1.add(i) as *const __m128i))));
+            c0 = _mm256_add_epi32(c0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v2.add(i) as *const __m128i))));
+            d0 = _mm256_add_epi32(d0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v3.add(i) as *const __m128i))));
+
+            let q1 = _mm256_load_si256(q16.add(i + 16) as *const __m256i);
+            a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(v0.add(i + 16) as *const __m128i))));
+            b1 = _mm256_add_epi32(b1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(v1.add(i + 16) as *const __m128i))));
+            c1 = _mm256_add_epi32(c1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(v2.add(i + 16) as *const __m128i))));
+            d1 = _mm256_add_epi32(d1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(v3.add(i + 16) as *const __m128i))));
+
+            i += 32;
+        }
+        a0 = _mm256_add_epi32(a0, a1);
+        b0 = _mm256_add_epi32(b0, b1);
+        c0 = _mm256_add_epi32(c0, c1);
+        d0 = _mm256_add_epi32(d0, d1);
+        if i + 16 <= dim {
+            let q0 = _mm256_load_si256(q16.add(i) as *const __m256i);
+            a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v0.add(i) as *const __m128i))));
+            b0 = _mm256_add_epi32(b0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v1.add(i) as *const __m128i))));
+            c0 = _mm256_add_epi32(c0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v2.add(i) as *const __m128i))));
+            d0 = _mm256_add_epi32(d0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v3.add(i) as *const __m128i))));
+            i += 16;
+        }
+        let mut dots4 = hsum4_i32_avx2(a0, b0, c0, d0);
+        if i < dim {
+            let mut ta = 0i32;
+            let mut tb = 0i32;
+            let mut tc = 0i32;
+            let mut td = 0i32;
+            while i < dim {
+                let q = *q16.add(i) as i32;
+                ta += q * (*v0.add(i) as i32);
+                tb += q * (*v1.add(i) as i32);
+                tc += q * (*v2.add(i) as i32);
+                td += q * (*v3.add(i) as i32);
+                i += 1;
+            }
+            dots4 = _mm_add_epi32(dots4, _mm_set_epi32(td, tc, tb, ta));
+        }
+        dots4
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn dot2_i8_prewidened_avx2(q16: *const i16, v0: *const i8, v1: *const i8, dim: usize) -> (i32, i32) {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut a0 = _mm256_setzero_si256();
+        let mut a1 = _mm256_setzero_si256();
+        let mut b0 = _mm256_setzero_si256();
+        let mut b1 = _mm256_setzero_si256();
+        let mut i = 0usize;
+        while i + 32 <= dim {
+            let q0 = _mm256_load_si256(q16.add(i) as *const __m256i);
+            a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v0.add(i) as *const __m128i))));
+            b0 = _mm256_add_epi32(b0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v1.add(i) as *const __m128i))));
+
+            let q1 = _mm256_load_si256(q16.add(i + 16) as *const __m256i);
+            a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(v0.add(i + 16) as *const __m128i))));
+            b1 = _mm256_add_epi32(b1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(v1.add(i + 16) as *const __m128i))));
+
+            i += 32;
+        }
+        a0 = _mm256_add_epi32(a0, a1);
+        b0 = _mm256_add_epi32(b0, b1);
+        if i + 16 <= dim {
+            let q0 = _mm256_load_si256(q16.add(i) as *const __m256i);
+            a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v0.add(i) as *const __m128i))));
+            b0 = _mm256_add_epi32(b0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(v1.add(i) as *const __m128i))));
+            i += 16;
+        }
+        let mut ta = hsum_i32_avx2(a0);
+        let mut tb = hsum_i32_avx2(b0);
+        while i < dim {
+            let q = *q16.add(i) as i32;
+            ta += q * (*v0.add(i) as i32);
+            tb += q * (*v1.add(i) as i32);
+            i += 1;
+        }
+        (ta, tb)
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn dot_i8_prewidened_avx2(q16: *const i16, vec: *const i8, dim: usize) -> i32 {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut acc0 = _mm256_setzero_si256();
+        let mut acc1 = _mm256_setzero_si256();
+        let mut i = 0usize;
+        while i + 32 <= dim {
+            let q0 = _mm256_load_si256(q16.add(i) as *const __m256i);
+            acc0 = _mm256_add_epi32(acc0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(vec.add(i) as *const __m128i))));
+            let q1 = _mm256_load_si256(q16.add(i + 16) as *const __m256i);
+            acc1 = _mm256_add_epi32(acc1, _mm256_madd_epi16(q1, _mm256_cvtepi8_epi16(_mm_loadu_si128(vec.add(i + 16) as *const __m128i))));
+            i += 32;
+        }
+        acc0 = _mm256_add_epi32(acc0, acc1);
+        if i + 16 <= dim {
+            let q0 = _mm256_load_si256(q16.add(i) as *const __m256i);
+            acc0 = _mm256_add_epi32(acc0, _mm256_madd_epi16(q0, _mm256_cvtepi8_epi16(_mm_loadu_si128(vec.add(i) as *const __m128i))));
+            i += 16;
+        }
+        let mut total = hsum_i32_avx2(acc0);
+        while i < dim {
+            total += (*q16.add(i) as i32) * (*vec.add(i) as i32);
+            i += 1;
+        }
+        total
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[repr(C, align(32))]
+struct AlignedQueryI8([core::mem::MaybeUninit<i8>; PREWIDENED_QUERY_MAX_DIM]);
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn dot4_i8_maddubs_avx2(
+    q_raw: *const i8,
+    q_abs: *const u8,
+    v0: *const i8,
+    v1: *const i8,
+    v2: *const i8,
+    v3: *const i8,
+    dim: usize,
+) -> (core::arch::x86_64::__m128i, bool) {
+    use core::arch::x86_64::*;
+    unsafe {
+        let ones = _mm256_set1_epi16(1);
+        let mut min_v = _mm256_set1_epi8(127);
+        let mut a = _mm256_setzero_si256();
+        let mut b = _mm256_setzero_si256();
+        let mut c = _mm256_setzero_si256();
+        let mut d = _mm256_setzero_si256();
+        let mut i = 0usize;
+        while i + 32 <= dim {
+            let q = _mm256_loadu_si256(q_raw.add(i) as *const __m256i);
+            let aq = _mm256_load_si256(q_abs.add(i) as *const __m256i);
+
+            let r0 = _mm256_loadu_si256(v0.add(i) as *const __m256i);
+            let r1 = _mm256_loadu_si256(v1.add(i) as *const __m256i);
+            let r2 = _mm256_loadu_si256(v2.add(i) as *const __m256i);
+            let r3 = _mm256_loadu_si256(v3.add(i) as *const __m256i);
+            let min01 = _mm256_min_epi8(r0, r1);
+            let min23 = _mm256_min_epi8(r2, r3);
+            min_v = _mm256_min_epi8(min_v, _mm256_min_epi8(min01, min23));
+
+            a = _mm256_add_epi32(a, _mm256_madd_epi16(_mm256_maddubs_epi16(aq, _mm256_sign_epi8(r0, q)), ones));
+            b = _mm256_add_epi32(b, _mm256_madd_epi16(_mm256_maddubs_epi16(aq, _mm256_sign_epi8(r1, q)), ones));
+            c = _mm256_add_epi32(c, _mm256_madd_epi16(_mm256_maddubs_epi16(aq, _mm256_sign_epi8(r2, q)), ones));
+            d = _mm256_add_epi32(d, _mm256_madd_epi16(_mm256_maddubs_epi16(aq, _mm256_sign_epi8(r3, q)), ones));
+
+            i += 32;
+        }
+        // Check if any lane across all 4 rows hit -128 (which would wrap in vpsignb).
+        let neg128 = _mm256_set1_epi8(-128);
+        let hit_neg128 = _mm256_movemask_epi8(_mm256_cmpeq_epi8(min_v, neg128)) != 0;
+        if hit_neg128 {
+            return (_mm_setzero_si128(), false);
+        }
+
+        let mut dots4 = hsum4_i32_avx2(a, b, c, d);
+        if i < dim {
+            let mut ta = 0i32;
+            let mut tb = 0i32;
+            let mut tc = 0i32;
+            let mut td = 0i32;
+            while i < dim {
+                let q = *q_raw.add(i) as i32;
+                ta += q * (*v0.add(i) as i32);
+                tb += q * (*v1.add(i) as i32);
+                tc += q * (*v2.add(i) as i32);
+                td += q * (*v3.add(i) as i32);
+                i += 1;
+            }
+            dots4 = _mm_add_epi32(dots4, _mm_set_epi32(td, tc, tb, ta));
+        }
+        (dots4, true)
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
 unsafe fn score_block_i8_avx2(
     query_i8: *const i8,
@@ -1085,6 +1332,194 @@ unsafe fn score_block_i8_avx2(
     dim: usize,
     out_scores: *mut f32,
 ) {
+    use core::arch::x86_64::*;
+    if dim <= PREWIDENED_QUERY_MAX_DIM {
+        // Pre-widen query_i8 -> i16 once per block into a 32-byte aligned 1 KiB stack buffer,
+        // and when dim >= 32 and query has no -128 entries, also prepare 32-byte aligned
+        // q_raw / q_abs buffers for the 32B/step vpmaddubsw fast path.
+        let mut q16_buf = core::mem::MaybeUninit::<AlignedQueryI16>::uninit();
+        let q16_ptr = q16_buf.as_mut_ptr().cast::<i16>();
+        let mut q_abs_buf = core::mem::MaybeUninit::<AlignedQueryI8>::uninit();
+        let q_abs_ptr = q_abs_buf.as_mut_ptr().cast::<u8>();
+        let mut use_maddubs = dim >= 32;
+        unsafe {
+            let mut j = 0usize;
+            if use_maddubs {
+                let mut q_min = _mm256_set1_epi8(127);
+                while j + 32 <= dim {
+                    let qv = _mm256_loadu_si256(query_i8.add(j) as *const __m256i);
+                    q_min = _mm256_min_epi8(q_min, qv);
+                    _mm256_store_si256(q_abs_ptr.add(j) as *mut __m256i, _mm256_abs_epi8(qv));
+                    let qw0 = _mm256_cvtepi8_epi16(_mm256_castsi256_si128(qv));
+                    let qw1 = _mm256_cvtepi8_epi16(_mm256_extracti128_si256::<1>(qv));
+                    _mm256_store_si256(q16_ptr.add(j) as *mut __m256i, qw0);
+                    _mm256_store_si256(q16_ptr.add(j + 16) as *mut __m256i, qw1);
+                    j += 32;
+                }
+                if _mm256_movemask_epi8(_mm256_cmpeq_epi8(q_min, _mm256_set1_epi8(-128))) != 0 {
+                    use_maddubs = false;
+                }
+            }
+            while j + 16 <= dim {
+                let q128 = _mm_loadu_si128(query_i8.add(j) as *const __m128i);
+                let qw = _mm256_cvtepi8_epi16(q128);
+                _mm256_store_si256(q16_ptr.add(j) as *mut __m256i, qw);
+                j += 16;
+            }
+            while j < dim {
+                *q16_ptr.add(j) = *query_i8.add(j) as i16;
+                j += 1;
+            }
+        }
+
+        let q_scale_v = _mm_set1_ps(query_scale);
+        let mut row = 0usize;
+        let mut v_ptr = vectors_i8;
+        let stride2 = dim * 2;
+        let stride3 = dim * 3;
+        let stride4 = dim * 4;
+        if documents.is_null() {
+            if use_maddubs {
+                while row + 4 <= row_count {
+                    unsafe {
+                        let (mut dots4, exact) = dot4_i8_maddubs_avx2(
+                            query_i8,
+                            q_abs_ptr,
+                            v_ptr,
+                            v_ptr.add(dim),
+                            v_ptr.add(stride2),
+                            v_ptr.add(stride3),
+                            dim,
+                        );
+                        if !exact {
+                            dots4 = dot4_i8_prewidened_avx2(
+                                q16_ptr,
+                                v_ptr,
+                                v_ptr.add(dim),
+                                v_ptr.add(stride2),
+                                v_ptr.add(stride3),
+                                dim,
+                            );
+                        }
+                        let fdots = _mm_cvtepi32_ps(dots4);
+                        let scales = _mm_loadu_ps(vector_scales_f32.add(row));
+                        let scaled = _mm_mul_ps(_mm_mul_ps(fdots, q_scale_v), scales);
+                        _mm_storeu_ps(out_scores.add(row), scaled);
+                        v_ptr = v_ptr.add(stride4);
+                    }
+                    row += 4;
+                }
+            } else {
+                while row + 4 <= row_count {
+                    unsafe {
+                        let dots4 = dot4_i8_prewidened_avx2(
+                            q16_ptr,
+                            v_ptr,
+                            v_ptr.add(dim),
+                            v_ptr.add(stride2),
+                            v_ptr.add(stride3),
+                            dim,
+                        );
+                        let fdots = _mm_cvtepi32_ps(dots4);
+                        let scales = _mm_loadu_ps(vector_scales_f32.add(row));
+                        let scaled = _mm_mul_ps(_mm_mul_ps(fdots, q_scale_v), scales);
+                        _mm_storeu_ps(out_scores.add(row), scaled);
+                        v_ptr = v_ptr.add(stride4);
+                    }
+                    row += 4;
+                }
+            }
+            if row + 2 <= row_count {
+                unsafe {
+                    let (d0, d1) = dot2_i8_prewidened_avx2(q16_ptr, v_ptr, v_ptr.add(dim), dim);
+                    *out_scores.add(row) = (d0 as f32) * query_scale * *vector_scales_f32.add(row);
+                    *out_scores.add(row + 1) = (d1 as f32) * query_scale * *vector_scales_f32.add(row + 1);
+                    v_ptr = v_ptr.add(stride2);
+                }
+                row += 2;
+            }
+            if row < row_count {
+                unsafe {
+                    let d = dot_i8_prewidened_avx2(q16_ptr, v_ptr, dim);
+                    *out_scores.add(row) = (d as f32) * query_scale * *vector_scales_f32.add(row);
+                }
+            }
+        } else {
+            while row < row_count {
+                if !unsafe { is_row_allowed(documents, doc_allowed, doc_count, row) } {
+                    unsafe {
+                        *out_scores.add(row) = f32::NEG_INFINITY;
+                        v_ptr = v_ptr.add(dim);
+                    }
+                    row += 1;
+                    continue;
+                }
+                if row + 3 < row_count
+                    && unsafe { is_row_allowed(documents, doc_allowed, doc_count, row + 1) }
+                    && unsafe { is_row_allowed(documents, doc_allowed, doc_count, row + 2) }
+                    && unsafe { is_row_allowed(documents, doc_allowed, doc_count, row + 3) }
+                {
+                    unsafe {
+                        let dots4 = if use_maddubs {
+                            let (d4, exact) = dot4_i8_maddubs_avx2(
+                                query_i8,
+                                q_abs_ptr,
+                                v_ptr,
+                                v_ptr.add(dim),
+                                v_ptr.add(stride2),
+                                v_ptr.add(stride3),
+                                dim,
+                            );
+                            if exact {
+                                d4
+                            } else {
+                                dot4_i8_prewidened_avx2(
+                                    q16_ptr,
+                                    v_ptr,
+                                    v_ptr.add(dim),
+                                    v_ptr.add(stride2),
+                                    v_ptr.add(stride3),
+                                    dim,
+                                )
+                            }
+                        } else {
+                            dot4_i8_prewidened_avx2(
+                                q16_ptr,
+                                v_ptr,
+                                v_ptr.add(dim),
+                                v_ptr.add(stride2),
+                                v_ptr.add(stride3),
+                                dim,
+                            )
+                        };
+                        let fdots = _mm_cvtepi32_ps(dots4);
+                        let scales = _mm_loadu_ps(vector_scales_f32.add(row));
+                        let scaled = _mm_mul_ps(_mm_mul_ps(fdots, q_scale_v), scales);
+                        _mm_storeu_ps(out_scores.add(row), scaled);
+                        v_ptr = v_ptr.add(stride4);
+                    }
+                    row += 4;
+                } else if row + 1 < row_count && unsafe { is_row_allowed(documents, doc_allowed, doc_count, row + 1) } {
+                    unsafe {
+                        let (d0, d1) = dot2_i8_prewidened_avx2(q16_ptr, v_ptr, v_ptr.add(dim), dim);
+                        *out_scores.add(row) = (d0 as f32) * query_scale * *vector_scales_f32.add(row);
+                        *out_scores.add(row + 1) = (d1 as f32) * query_scale * *vector_scales_f32.add(row + 1);
+                        v_ptr = v_ptr.add(stride2);
+                    }
+                    row += 2;
+                } else {
+                    unsafe {
+                        let d = dot_i8_prewidened_avx2(q16_ptr, v_ptr, dim);
+                        *out_scores.add(row) = (d as f32) * query_scale * *vector_scales_f32.add(row);
+                        v_ptr = v_ptr.add(dim);
+                    }
+                    row += 1;
+                }
+            }
+        }
+        return;
+    }
+
     let mut row = 0usize;
     if documents.is_null() {
         while row + 2 <= row_count {
@@ -1258,6 +1693,201 @@ pub unsafe extern "C" fn scout_score_block_i8(
     0
 }
 
+// ---------- Audio DSP: SIMD RMS energy kernel ----------
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn sum_sq_avx2_fma(samples: *const f32, count: usize) -> f32 {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut i = 0usize;
+        let mut acc0 = _mm256_setzero_ps();
+        let mut acc1 = _mm256_setzero_ps();
+        let mut acc2 = _mm256_setzero_ps();
+        let mut acc3 = _mm256_setzero_ps();
+        while i + 32 <= count {
+            let x0 = _mm256_loadu_ps(samples.add(i));
+            let x1 = _mm256_loadu_ps(samples.add(i + 8));
+            let x2 = _mm256_loadu_ps(samples.add(i + 16));
+            let x3 = _mm256_loadu_ps(samples.add(i + 24));
+            acc0 = _mm256_fmadd_ps(x0, x0, acc0);
+            acc1 = _mm256_fmadd_ps(x1, x1, acc1);
+            acc2 = _mm256_fmadd_ps(x2, x2, acc2);
+            acc3 = _mm256_fmadd_ps(x3, x3, acc3);
+            i += 32;
+        }
+        acc0 = _mm256_add_ps(_mm256_add_ps(acc0, acc1), _mm256_add_ps(acc2, acc3));
+        while i + 8 <= count {
+            let x = _mm256_loadu_ps(samples.add(i));
+            acc0 = _mm256_fmadd_ps(x, x, acc0);
+            i += 8;
+        }
+        let mut sum128 = hsum_avx(acc0);
+        if i + 4 <= count {
+            let x = _mm_loadu_ps(samples.add(i));
+            sum128 = _mm_fmadd_ps(x, x, sum128);
+            i += 4;
+        }
+        let mut total = hsum128_sse3(sum128);
+        while i < count {
+            let x = *samples.add(i);
+            total += x * x;
+            i += 1;
+        }
+        total
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn sum_sq_avx2(samples: *const f32, count: usize) -> f32 {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut i = 0usize;
+        let mut acc0 = _mm256_setzero_ps();
+        let mut acc1 = _mm256_setzero_ps();
+        let mut acc2 = _mm256_setzero_ps();
+        let mut acc3 = _mm256_setzero_ps();
+        while i + 32 <= count {
+            let x0 = _mm256_loadu_ps(samples.add(i));
+            let x1 = _mm256_loadu_ps(samples.add(i + 8));
+            let x2 = _mm256_loadu_ps(samples.add(i + 16));
+            let x3 = _mm256_loadu_ps(samples.add(i + 24));
+            acc0 = _mm256_add_ps(acc0, _mm256_mul_ps(x0, x0));
+            acc1 = _mm256_add_ps(acc1, _mm256_mul_ps(x1, x1));
+            acc2 = _mm256_add_ps(acc2, _mm256_mul_ps(x2, x2));
+            acc3 = _mm256_add_ps(acc3, _mm256_mul_ps(x3, x3));
+            i += 32;
+        }
+        acc0 = _mm256_add_ps(_mm256_add_ps(acc0, acc1), _mm256_add_ps(acc2, acc3));
+        while i + 8 <= count {
+            let x = _mm256_loadu_ps(samples.add(i));
+            acc0 = _mm256_add_ps(acc0, _mm256_mul_ps(x, x));
+            i += 8;
+        }
+        let mut sum128 = hsum_avx(acc0);
+        if i + 4 <= count {
+            let x = _mm_loadu_ps(samples.add(i));
+            sum128 = _mm_add_ps(sum128, _mm_mul_ps(x, x));
+            i += 4;
+        }
+        let mut total = hsum128_sse3(sum128);
+        while i < count {
+            let x = *samples.add(i);
+            total += x * x;
+            i += 1;
+        }
+        total
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+unsafe fn sum_sq_sse2(samples: *const f32, count: usize) -> f32 {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut i = 0usize;
+        let mut acc0 = _mm_setzero_ps();
+        let mut acc1 = _mm_setzero_ps();
+        let mut acc2 = _mm_setzero_ps();
+        let mut acc3 = _mm_setzero_ps();
+        while i + 16 <= count {
+            let x0 = _mm_loadu_ps(samples.add(i));
+            let x1 = _mm_loadu_ps(samples.add(i + 4));
+            let x2 = _mm_loadu_ps(samples.add(i + 8));
+            let x3 = _mm_loadu_ps(samples.add(i + 12));
+            acc0 = _mm_add_ps(acc0, _mm_mul_ps(x0, x0));
+            acc1 = _mm_add_ps(acc1, _mm_mul_ps(x1, x1));
+            acc2 = _mm_add_ps(acc2, _mm_mul_ps(x2, x2));
+            acc3 = _mm_add_ps(acc3, _mm_mul_ps(x3, x3));
+            i += 16;
+        }
+        acc0 = _mm_add_ps(_mm_add_ps(acc0, acc1), _mm_add_ps(acc2, acc3));
+        while i + 4 <= count {
+            let x = _mm_loadu_ps(samples.add(i));
+            acc0 = _mm_add_ps(acc0, _mm_mul_ps(x, x));
+            i += 4;
+        }
+        let mut total = hsum_sse2(acc0);
+        while i < count {
+            let x = *samples.add(i);
+            total += x * x;
+            i += 1;
+        }
+        total
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn sqrt_f32_no_std(x: f32) -> f32 {
+    use core::arch::x86_64::*;
+    unsafe { _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(x))) }
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn sqrt_f32_no_std(x: f32) -> f32 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let mut g = f32::from_bits((x.to_bits() >> 1) + 0x1fc0_0000);
+    g = 0.5 * (g + x / g);
+    g = 0.5 * (g + x / g);
+    g = 0.5 * (g + x / g);
+    g
+}
+
+/// Computes the root-mean-square (RMS) energy of `count` contiguous `f32` audio samples
+/// using runtime-dispatched AVX2+FMA / AVX2 / SSE2 and hardware `sqrtss` (zero CRT libm).
+/// Returns `0` on success, `1` on invalid arguments.
+///
+/// # Safety
+/// - `out_rms` must be non-null, aligned, and writable for one `f32`.
+/// - When `count > 0`, `samples` must be non-null, aligned, and readable for `count` `f32` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn scout_rms_f32(samples: *const f32, count: u32, out_rms: *mut f32) -> i32 {
+    if out_rms.is_null() || !out_rms.is_aligned() {
+        return 1;
+    }
+    let n = count as usize;
+    if n == 0 {
+        unsafe { *out_rms = 0.0f32 };
+        return 0;
+    }
+    if samples.is_null() || !samples.is_aligned() {
+        return 1;
+    }
+    if n.checked_mul(size_of::<f32>())
+        .is_none_or(|bytes| bytes > isize::MAX as usize)
+    {
+        return 1;
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    let sum_sq = match simd_level() {
+        LEVEL_AVX2_FMA => unsafe { sum_sq_avx2_fma(samples, n) },
+        LEVEL_AVX2 => unsafe { sum_sq_avx2(samples, n) },
+        _ => unsafe { sum_sq_sse2(samples, n) },
+    };
+
+    #[cfg(not(target_arch = "x86_64"))]
+    let sum_sq = {
+        let mut s = 0.0f32;
+        let mut i = 0usize;
+        while i < n {
+            let x = unsafe { *samples.add(i) };
+            s += x * x;
+            i += 1;
+        }
+        s
+    };
+
+    unsafe { *out_rms = sqrt_f32_no_std(sum_sq / (n as f32)) };
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1317,6 +1947,27 @@ mod tests {
         let mut out2 = [99.0f32; 4];
         assert_eq!(unsafe { scout_score_block_f32(core::ptr::null(), core::ptr::null(), 4, 0, docs2.as_ptr(), allowed2.as_ptr(), 2, out2.as_mut_ptr()) }, 0);
         assert_eq!(out2, [0.0, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY]);
+    }
+
+    #[test]
+    fn rms_f32_matches_f64_oracle_across_sizes() {
+        let mut rng = 0xA0D1_0909_5555_1234u64;
+        let mut out = 99.0f32;
+        assert_eq!(unsafe { scout_rms_f32(core::ptr::null(), 0, &mut out) }, 0);
+        assert_eq!(out, 0.0f32);
+        assert_eq!(unsafe { scout_rms_f32(core::ptr::null(), 4, &mut out) }, 1);
+        assert_eq!(unsafe { scout_rms_f32(&out, 1, core::ptr::null_mut()) }, 1);
+
+        for &len in &[1usize, 3, 4, 7, 8, 15, 16, 31, 32, 33, 255, 256, 16000] {
+            let samples: std::vec::Vec<f32> = (0..len).map(|_| next_f32(&mut rng)).collect();
+            let expected = (samples.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / (len as f64)).sqrt() as f32;
+            let mut actual = -1.0f32;
+            assert_eq!(unsafe { scout_rms_f32(samples.as_ptr(), len as u32, &mut actual) }, 0);
+            assert!(
+                (actual - expected).abs() <= 1e-6,
+                "rms len={len} actual={actual} expected={expected}"
+            );
+        }
     }
 
     #[test]
@@ -1530,5 +2181,99 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_simd_kernels() {
+        use std::time::Instant;
+        let mut rng = 0xBEEF_CAFE_1234_5678u64;
+        let dim = 256usize;
+        let count = 24576usize;
+        let iters = 80usize;
+
+        let q_f32 = make_unit(dim, &mut rng);
+        let mut v_f32 = std::vec::Vec::with_capacity(count * dim);
+        for _ in 0..count {
+            v_f32.extend_from_slice(&make_unit(dim, &mut rng));
+        }
+        let mut out_f32 = std::vec![0.0f32; count];
+
+        let q_i8: std::vec::Vec<i8> = (0..dim).map(|_| ((next_f32(&mut rng) * 127.0) as i32).clamp(-128, 127) as i8).collect();
+        let v_i8: std::vec::Vec<i8> = (0..count * dim).map(|_| ((next_f32(&mut rng) * 127.0) as i32).clamp(-128, 127) as i8).collect();
+        let scales: std::vec::Vec<f32> = (0..count).map(|i| 0.005f32 + (i as f32) * 1e-6).collect();
+        let mut out_i8 = std::vec![0.0f32; count];
+
+        let docs: std::vec::Vec<i32> = (0..count).map(|i| (i % 1024) as i32).collect();
+        let allowed: std::vec::Vec<u8> = (0..1024).map(|d| if d % 4 == 0 { 0 } else { 1 }).collect();
+
+        // Warmup
+        for _ in 0..5 {
+            unsafe {
+                scout_score_block_f32(v_f32.as_ptr(), q_f32.as_ptr(), count as u32, dim as u32, core::ptr::null(), core::ptr::null(), 0, out_f32.as_mut_ptr());
+                scout_score_block_i8(q_i8.as_ptr(), 0.01f32, v_i8.as_ptr(), scales.as_ptr(), core::ptr::null(), core::ptr::null(), 0, count as u32, dim as u32, out_i8.as_mut_ptr());
+            }
+        }
+
+        let t0 = Instant::now();
+        for _ in 0..iters {
+            unsafe {
+                scout_score_block_f32(v_f32.as_ptr(), q_f32.as_ptr(), count as u32, dim as u32, core::ptr::null(), core::ptr::null(), 0, out_f32.as_mut_ptr());
+            }
+            core::hint::black_box(&out_f32);
+        }
+        let f32_unmasked_ms = t0.elapsed().as_secs_f64() * 1000.0 / (iters as f64);
+
+        let t1 = Instant::now();
+        for _ in 0..iters {
+            unsafe {
+                scout_score_block_f32(v_f32.as_ptr(), q_f32.as_ptr(), count as u32, dim as u32, docs.as_ptr(), allowed.as_ptr(), 1024, out_f32.as_mut_ptr());
+            }
+            core::hint::black_box(&out_f32);
+        }
+        let f32_masked_ms = t1.elapsed().as_secs_f64() * 1000.0 / (iters as f64);
+
+        let t2 = Instant::now();
+        for _ in 0..iters {
+            unsafe {
+                scout_score_block_i8(q_i8.as_ptr(), 0.01f32, v_i8.as_ptr(), scales.as_ptr(), core::ptr::null(), core::ptr::null(), 0, count as u32, dim as u32, out_i8.as_mut_ptr());
+            }
+            core::hint::black_box(&out_i8);
+        }
+        let i8_unmasked_ms = t2.elapsed().as_secs_f64() * 1000.0 / (iters as f64);
+
+        let t3 = Instant::now();
+        for _ in 0..iters {
+            unsafe {
+                scout_score_block_i8(q_i8.as_ptr(), 0.01f32, v_i8.as_ptr(), scales.as_ptr(), docs.as_ptr(), allowed.as_ptr(), 1024, count as u32, dim as u32, out_i8.as_mut_ptr());
+            }
+            core::hint::black_box(&out_i8);
+        }
+        let i8_masked_ms = t3.elapsed().as_secs_f64() * 1000.0 / (iters as f64);
+
+        // XXH3-128 1 MiB benchmark
+        let hash_buf: std::vec::Vec<u8> = (0..(1024 * 1024)).map(|i| (i % 251) as u8).collect();
+        let mut out_hash = [0u8; 16];
+        let hash_iters = 200usize;
+        let t4 = Instant::now();
+        for _ in 0..hash_iters {
+            unsafe { crate::hashing::scout_xxh3_128_hash(hash_buf.as_ptr(), hash_buf.len(), out_hash.as_mut_ptr()); }
+            core::hint::black_box(&out_hash);
+        }
+        let xxh3_1m_us = t4.elapsed().as_secs_f64() * 1_000_000.0 / (hash_iters as f64);
+        let xxh3_gbps = (1.0 / (xxh3_1m_us / 1_000_000.0)) / 1024.0;
+
+        let f32_gbps = ((count * dim * 4) as f64 / 1e9) / (f32_unmasked_ms / 1000.0);
+        let i8_gbps = ((count * dim) as f64 / 1e9) / (i8_unmasked_ms / 1000.0);
+
+        std::println!(
+            "BENCH tier={} | f32_unmasked={:.3}ms ({:.1} GB/s) | f32_masked={:.3}ms | i8_unmasked={:.3}ms ({:.1} GB/s) | i8_masked={:.3}ms | xxh3_1MiB={:.1}us ({:.2} GB/s)",
+            simd_level(),
+            f32_unmasked_ms, f32_gbps,
+            f32_masked_ms,
+            i8_unmasked_ms, i8_gbps,
+            i8_masked_ms,
+            xxh3_1m_us, xxh3_gbps
+        );
     }
 }

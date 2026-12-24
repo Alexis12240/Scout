@@ -122,6 +122,33 @@ public partial class MainWindow
         return true;
     }
 
+    async Task<bool> ApplyWindowsSearchPlanAsync(WindowsSearchPlanKind kind)
+    {
+        var plan=kind==WindowsSearchPlanKind.Disable?WindowsSearchAdvisor.BuildDisablePlan():WindowsSearchAdvisor.BuildRestorePlan();
+        string commandList=string.Join("\n",plan.Commands.Select(c=>c.CommandLine));
+        string prompt=UiText.Get(kind==WindowsSearchPlanKind.Disable?UiStrings.SettingsWindowsSearchConfirmDisable:UiStrings.SettingsWindowsSearchConfirmRestore,commandList);
+        if(!ConfirmDialog.Ask(this,prompt))return false;
+        string joined=string.Join(" & ",plan.Commands.Select(c=>c.CommandLine));
+        var start=new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            Arguments=$"/d /c {joined}",
+            UseShellExecute=true,
+            Verb="runas",
+            WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden
+        };
+        try
+        {
+            using var process=await Task.Run(()=>System.Diagnostics.Process.Start(start));
+            if(process is null)return false;
+            await process.WaitForExitAsync();
+            return process.ExitCode==0;
+        }
+        catch(System.ComponentModel.Win32Exception error) when(error.NativeErrorCode==1223)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Persists a semantic GGUF model choice from ModelsSettings, keeps an open
     /// Preferences dialog synchronized, and retires an idle worker cleanly.</summary>
     internal bool ApplySemanticModelSelection(string modelPath)
@@ -370,10 +397,12 @@ public partial class MainWindow
             bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
             bool startupChanged=settings.StartWithWindows!=dialog.Startup;
             bool engineChanged=SemanticModes.Normalize(settings.SemanticMode)!=SemanticModes.Normalize(dialog.SemanticMode)||settings.SemanticDevice!=dialog.Device||nativeChanged;
-            bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack||settings.ThemeMode!=dialog.SelectedTheme;
+            bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack;
+            bool paletteChanged=settings.ThemeMode!=dialog.SelectedTheme;
             bool languageChanged=ScoutLocalization.NormalizeLanguage(settings.UILanguage)!=dialog.UILanguage;
             bool updateChannelChanged=UpdateChannels.Normalize(settings.UpdateChannel)!=UpdateChannels.Normalize(dialog.UpdateChannel);
-            bool glassChanged=settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint;
+            bool glassChanged=settings.GlassRelief!=dialog.GlassRelief||settings.FrostFromDesktop!=dialog.FrostFromDesktop||settings.UseBackdrop!=dialog.Backdrop||settings.BackdropTint!=dialog.Tint||settings.LiquidRefraction!=dialog.LiquidRefraction||settings.LiquidGlassIntensity!=dialog.LiquidGlassIntensity;
+            bool voiceChanged=settings.WakeWordEnabled!=dialog.WakeWordEnabled||settings.SpeechEnhancerEnabled!=dialog.SpeechEnhancerEnabled||settings.SpeechLanguage!=dialog.SpeechLanguage;
             bool fontChanged=settings.Typeface!=dialog.Typeface;
             bool animationsChanged=settings.UseAnimations!=dialog.Animations;
             bool disablingSemantics=settings.SemanticEnabled&&!dialog.Semantic;
@@ -403,9 +432,11 @@ public partial class MainWindow
             if(engineChanged&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();
             if(disablingSemantics){semanticCancellation?.Cancel();queryCancellation?.Cancel();if(!semanticBusy&&!queryBusy&&!checkingSemanticProfile)ReleaseWorker();}
             if(appearanceChanged)ApplyAppearance();
+            else if(paletteChanged)ApplyTheme();
             if(updateChannelChanged)ReconfigureReleaseUpdatesAsync().Observe("update-channel-reconfigure");
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
+            if(voiceChanged)ConfigureWakeWordService();
             dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}

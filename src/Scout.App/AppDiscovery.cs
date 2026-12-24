@@ -75,6 +75,8 @@ public partial class MainWindow
             {
                 return;
             }
+            // A periodic catalogue pass can wait until input and the island transition settle.
+            if (IslandsInMotion || searchTimer.IsEnabled || queryBusy || actionPanelOpen || internalPageOpen) return;
             if (!refreshingApps && ((appsDirty && DateTime.UtcNow - appChanged > TimeSpan.FromSeconds(2)) || (IsVisible && DateTime.UtcNow - lastAppScan > TimeSpan.FromMinutes(1))))
             {
                 await RefreshApps();

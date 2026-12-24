@@ -32,4 +32,41 @@ public partial class MainWindow
         return Personalization.Suggest(candidates,settings.Favorites.Select(ResolveFavoriteTarget),settings.HiddenSuggestions,DateTime.UtcNow,limit)
             .ToArray();
     }
+    IReadOnlyList<ResultItem> RecentOpenedItems(SearchQuery filter,string query,int limit=30)
+    {
+        if(!filter.RecentOnly||limit<=0)return Array.Empty<ResultItem>();
+        var items=new List<ResultItem>();
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool hasSizeFilter=filter.Filters.Any(f=>f.Kind.StartsWith("size-",StringComparison.Ordinal));
+        bool MatchesQuery(string title,string path)=>query.Length==0||Ranking.Score(title,query)>0||Ranking.Score(Path.GetFileName(path),query)>0;
+        foreach(var usage in settings.UsageHistory.OrderByDescending(u=>u.LastUsed))
+        {
+            if(items.Count>=limit)break;
+            if(usage.Kind is not (HitKinds.File or HitKinds.Folder))continue;
+            if(string.IsNullOrWhiteSpace(usage.Target)||!seen.Add(usage.Target))continue;
+            if(!filter.Matches(usage.Target))continue;
+            if(!hasSizeFilter&&filter.HasMetadataFilters&&!filter.MatchesMetadata(usage.LastUsed.Ticks,0))continue;
+            if(!MatchesQuery(usage.Title,usage.Target))continue;
+            string detail=string.IsNullOrWhiteSpace(usage.Project)?Path.GetFileName(Path.GetDirectoryName(usage.Target))??"":usage.Project;
+            items.Add(new(new(usage.Title,usage.Target,detail,"",usage.Kind),ResultGroups.Frequent));
+        }
+        foreach(var target in settings.RecentPaths)
+        {
+            if(items.Count>=limit)break;
+            if(string.IsNullOrWhiteSpace(target)||!seen.Add(target))continue;
+            if(target.StartsWith("cmd:",StringComparison.OrdinalIgnoreCase)||Queries.IsWeb(target)||Path.GetExtension(target).Equals(".lnk",StringComparison.OrdinalIgnoreCase))continue;
+            if(!filter.Matches(target))continue;
+            if(filter.HasMetadataFilters)continue;
+            try
+            {
+                var name=Path.GetFileName(target.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar));
+                if(string.IsNullOrWhiteSpace(name)||!MatchesQuery(name,target))continue;
+                var kind=Path.HasExtension(target)?HitKinds.File:HitKinds.Folder;
+                var parent=Path.GetFileName(Path.GetDirectoryName(target))??"";
+                items.Add(new(new(name,target,parent,"",kind),ResultGroups.Frequent));
+            }
+            catch(ArgumentException){ /* Ignore malformed legacy history. */ }
+        }
+        return items;
+    }
 }

@@ -1127,8 +1127,8 @@ K	MediaReport.TranscriptionOff	es-MX	Transcripción literal desactivada
 K	MediaReport.TranscriptionOff	en-US	Literal transcription disabled
 K	MediaReport.TranscriptionReady	es-MX	motores locales configurados; pendientes de verificación al procesar
 K	MediaReport.TranscriptionReady	en-US	local engines configured; verified when processing
-K	Menu.ActionsTitle	es-MX	Scout · Acciones
-K	Menu.ActionsTitle	en-US	Scout · Actions
+K	Menu.ActionsTitle	es-MX	Acciones rápidas
+K	Menu.ActionsTitle	en-US	Quick actions
 K	Menu.Center	es-MX	Centrar ventana
 K	Menu.Center	en-US	Center window
 K	Menu.Copy	es-MX	Copiar
@@ -1207,6 +1207,8 @@ K	Menu.SearchInside	es-MX	Buscar en esta carpeta
 K	Menu.SearchInside	en-US	Search in this folder
 K	Menu.Storage	es-MX	Almacenamiento…
 K	Menu.Storage	en-US	Storage…
+K	Menu.WebWidgets	es-MX	Widgets web
+K	Menu.WebWidgets	en-US	Web widgets
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
 K	Mode.Apps	es-MX	Apps
@@ -1337,6 +1339,20 @@ K	Models.Use	es-MX	Usar
 K	Models.Use	en-US	Use
 K	Models.UseBundled	es-MX	Usar modelo incluido
 K	Models.UseBundled	en-US	Use bundled model
+K	NowPlaying.Next	es-MX	Pista siguiente
+K	NowPlaying.Next	en-US	Next track
+K	NowPlaying.NothingPlaying	es-MX	Nada en reproducción
+K	NowPlaying.NothingPlaying	en-US	Nothing playing
+K	NowPlaying.PlayPause	es-MX	Reproducir o pausar
+K	NowPlaying.PlayPause	en-US	Play or pause
+K	NowPlaying.Previous	es-MX	Pista anterior
+K	NowPlaying.Previous	en-US	Previous track
+K	NowPlaying.ShortcutHint	es-MX	F4 · Reproduciendo ahora
+K	NowPlaying.ShortcutHint	en-US	F4 · Now Playing
+K	NowPlaying.Title	es-MX	Reproduciendo ahora
+K	NowPlaying.Title	en-US	Now Playing
+K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
+K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
 K	Pdf.Changed	es-MX	El PDF cambió; vuelve a abrir su vista previa.
 K	Pdf.Changed	en-US	The PDF changed; reopen its preview.
 K	Pdf.Copied	es-MX	Texto seleccionado copiado.
@@ -1507,12 +1523,18 @@ K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
 K	Preview.JumpToMatch	en-US	Jump to match
+K	Preview.JumpToMatches	es-MX	Ir a coincidencias
+K	Preview.JumpToMatches	en-US	Jump to matches
+K	Preview.LegacyOfficeFallback	es-MX	No se pudo mostrar la vista previa nativa de este documento de Office.
+K	Preview.LegacyOfficeFallback	en-US	This legacy Office document could not be rendered natively.
 K	Preview.MatchCount	es-MX	{0} coincidencias
 K	Preview.MatchCount	en-US	{0} matches
 K	Preview.MatchedMoments	es-MX	Momentos coincidentes:
 K	Preview.MatchedMoments	en-US	Matched moments:
 K	Preview.NextSlide	es-MX	Siguiente
 K	Preview.NextSlide	en-US	Next
+K	Preview.OmittedPreviousLines	es-MX	… ({0:N0} líneas anteriores omitidas)
+K	Preview.OmittedPreviousLines	en-US	… ({0:N0} previous lines omitted)
 K	Preview.OpenDefaultAppHint	es-MX	Abrir en aplicación predeterminada
 K	Preview.OpenDefaultAppHint	en-US	Open in default app
 K	Preview.PillAudioMoment	es-MX	Audio en {0}
@@ -1553,20 +1575,36 @@ K	Preview.SheetCount	es-MX	{0} hojas
 K	Preview.SheetCount	en-US	{0} sheets
 K	Preview.SheetEmpty	es-MX	Hoja sin celdas con datos.
 K	Preview.SheetEmpty	en-US	Sheet has no data cells.
+K	Preview.SheetJumpMatch	es-MX	Hoja {0} · Ir a coincidencia
+K	Preview.SheetJumpMatch	en-US	Sheet {0} · Jump to match
 K	Preview.SheetRowLabel	es-MX	Fila {0}
 K	Preview.SheetRowLabel	en-US	Row {0}
+K	Preview.ShellLoading	es-MX	Cargando vista previa del Explorador…
+K	Preview.ShellLoading	en-US	Loading Explorer preview…
+K	Preview.ShellLoadingNote	es-MX	Cargando vista previa · 
+K	Preview.ShellLoadingNote	en-US	Loading Explorer preview · 
+K	Preview.ShellNotePrefix	es-MX	Vista previa del Explorador · 
+K	Preview.ShellNotePrefix	en-US	Explorer preview · 
 K	Preview.ShowSidebar	es-MX	Mostrar panel
 K	Preview.ShowSidebar	en-US	Show panel
 K	Preview.SlideCount	es-MX	{0} diapositivas
 K	Preview.SlideCount	en-US	{0} slides
 K	Preview.SlideHeader	es-MX	Diapositiva {0}
 K	Preview.SlideHeader	en-US	Slide {0}
+K	Preview.SlideJumpMatch	es-MX	Diapositiva {0} · Ir a coincidencia
+K	Preview.SlideJumpMatch	en-US	Slide {0} · Jump to match
 K	Preview.SlideSpeakerNotes	es-MX	Notas del orador
 K	Preview.SlideSpeakerNotes	en-US	Speaker notes
 K	Preview.ThumbnailMatchedPage	es-MX	Vista previa · pág. {0}
 K	Preview.ThumbnailMatchedPage	en-US	Preview · page {0}
 K	Preview.ThumbnailVideoFrame	es-MX	Fotograma · {0}
 K	Preview.ThumbnailVideoFrame	en-US	Frame · {0}
+K	Preview.ToggleToMatches	es-MX	Ver coincidencias
+K	Preview.ToggleToMatches	en-US	View matches
+K	Preview.ToggleToVisual	es-MX	Vista visual
+K	Preview.ToggleToVisual	en-US	Visual view
+K	Preview.ViewMatchedExcerpt	es-MX	Ver fragmento
+K	Preview.ViewMatchedExcerpt	en-US	View matched excerpt
 K	Preview.WordHeadingCount	es-MX	{0} secciones
 K	Preview.WordHeadingCount	en-US	{0} sections
 K	PreviewExtra.0	es-MX	Buscar en ajustes
@@ -2021,6 +2059,18 @@ K	Semantic.Summary.Paused	es-MX	Semántica pausada
 K	Semantic.Summary.Paused	en-US	Semantic indexing paused
 K	Semantic.Summary.Searching	es-MX	Buscando por significado · los resultados de texto siguen disponibles
 K	Semantic.Summary.Searching	en-US	Searching by meaning · text results remain available
+K	Settings.Accent.Amber	es-MX	Ámbar
+K	Settings.Accent.Amber	en-US	Amber
+K	Settings.Accent.Coral	es-MX	Coral
+K	Settings.Accent.Coral	en-US	Coral
+K	Settings.Accent.Cyan	es-MX	Turquesa
+K	Settings.Accent.Cyan	en-US	Turquoise
+K	Settings.Accent.ShellCyan	es-MX	Azul Scout
+K	Settings.Accent.ShellCyan	en-US	Scout blue
+K	Settings.Accent.ShellViolet	es-MX	Índigo
+K	Settings.Accent.ShellViolet	en-US	Indigo
+K	Settings.Accent.Violet	es-MX	Lavanda
+K	Settings.Accent.Violet	en-US	Lavender
 K	Settings.All	es-MX	Todo
 K	Settings.All	en-US	All
 K	Settings.Appearance	es-MX	Apariencia
@@ -2055,6 +2105,10 @@ K	Settings.BackdropUnavailable	es-MX	Windows está usando un fondo sólido. Revi
 K	Settings.BackdropUnavailable	en-US	Windows is using a solid background. Check its transparency effects and high contrast settings.
 K	Settings.Balanced	es-MX	Automático
 K	Settings.Balanced	en-US	Automatic
+K	Settings.CapturePrompt	es-MX	Pulsa una combinación · Esc para cancelar
+K	Settings.CapturePrompt	en-US	Press a shortcut · Esc to cancel
+K	Settings.ChooseShortcut	es-MX	Personalizar…
+K	Settings.ChooseShortcut	en-US	Customize…
 K	Settings.Color	es-MX	Color de Scout
 K	Settings.Color	en-US	Scout color
 K	Settings.ColorHint	es-MX	Se aplica a la mascota, las ventanas, la bandeja y los accesos.
@@ -2073,6 +2127,8 @@ K	Settings.Done	es-MX	Listo  ↵
 K	Settings.Done	en-US	Done  ↵
 K	Settings.Economy	es-MX	Ligero
 K	Settings.Economy	en-US	Light
+K	Settings.EditShortcut	es-MX	Cambiar atajo
+K	Settings.EditShortcut	en-US	Change shortcut
 K	Settings.Empty	es-MX	No hay ajustes que coincidan.
 K	Settings.Empty	en-US	No matching settings.
 K	Settings.Engine	es-MX	Motor
@@ -2115,8 +2171,26 @@ K	Settings.FontHint	es-MX	Fuente para la interfaz de Scout.
 K	Settings.FontHint	en-US	Font for the Scout interface.
 K	Settings.Forget	es-MX	Olvidar aprendizaje
 K	Settings.Forget	en-US	Forget learning
+K	Settings.FrostedGlass	es-MX	Cristal esmerilado
+K	Settings.FrostedGlass	en-US	Frosted glass
+K	Settings.GlassIntensity	es-MX	Intensidad del cristal
+K	Settings.GlassIntensity	en-US	Glass intensity
+K	Settings.GlassIntensityHint	es-MX	Al bajar de 15 % se difumina el fondo sin deformarlo. Usa F8 para capturar Scout.
+K	Settings.GlassIntensityHint	en-US	Below 15%, the background blurs without distortion. Use F8 to capture Scout.
+K	Settings.GlassIntensityValue	es-MX	{0} % · Cristal esmerilado
+K	Settings.GlassIntensityValue	en-US	{0}% · Frosted glass
+K	Settings.GlassRelief	es-MX	Relieve del cristal
+K	Settings.GlassRelief	en-US	Glass relief
+K	Settings.GlassReliefHint	es-MX	Luz y profundidad en los bordes.
+K	Settings.GlassReliefHint	en-US	Light and depth at the edges.
 K	Settings.IconHint	es-MX	Estilo de los botones y las acciones.
 K	Settings.IconHint	en-US	Style of buttons and actions.
+K	Settings.IconPackHint	es-MX	Elige el estilo de iconos vectoriales para controles y categorías (Lucide, Tabler, Material Symbols y OpenMoji).
+K	Settings.IconPackHint	en-US	Choose the vector icon style for controls and categories (Lucide, Tabler, Material Symbols, and OpenMoji).
+K	Settings.IconPackMaterial	es-MX	Material Symbols (relleno)
+K	Settings.IconPackMaterial	en-US	Material Symbols (filled)
+K	Settings.IconPackOpenMoji	es-MX	OpenMoji (categorías)
+K	Settings.IconPackOpenMoji	en-US	OpenMoji (categories)
 K	Settings.Icons	es-MX	Iconos de controles
 K	Settings.Icons	en-US	Control icons
 K	Settings.Identity	es-MX	Identidad
@@ -2151,6 +2225,18 @@ K	Settings.LearningHint.Brief	es-MX	Sólo en este equipo, hasta 90 días. Al des
 K	Settings.LearningHint.Brief	en-US	Only on this PC, for up to 90 days. Turning it off erases it.
 K	Settings.Light	es-MX	Claro
 K	Settings.Light	en-US	Light
+K	Settings.LiquidGlass	es-MX	Cristal líquido
+K	Settings.LiquidGlass	en-US	Liquid glass
+K	Settings.LiquidGlassIntensityValue	es-MX	{0} % · Cristal líquido
+K	Settings.LiquidGlassIntensityValue	en-US	{0}% · Liquid glass
+K	Settings.LiquidGlassSection	es-MX	Cristal líquido
+K	Settings.LiquidGlassSection	en-US	Liquid Glass
+K	Settings.LiquidRefraction	es-MX	Cristal líquido
+K	Settings.LiquidRefraction	en-US	Liquid glass
+K	Settings.LiquidRefractionCaptureNote	es-MX	F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG
+K	Settings.LiquidRefractionCaptureNote	en-US	F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG
+K	Settings.LiquidRefractionHint	es-MX	Refracta el fondo detrás de Scout. Mientras esté activo, excluye a Scout de capturas de pantalla.
+K	Settings.LiquidRefractionHint	en-US	Refracts the backdrop behind Scout. While active, excludes Scout from screen capture.
 K	Settings.LocalSearch	es-MX	Preferencias de búsqueda locales
 K	Settings.LocalSearch	en-US	Local search preferences
 K	Settings.LocalSearchHint	es-MX	Elimina las asociaciones guardadas entre consultas y archivos.
@@ -2163,6 +2249,12 @@ K	Settings.Mascot	es-MX	Mascota de Scout
 K	Settings.Mascot	en-US	Scout mascot
 K	Settings.MascotHint	es-MX	El mismo símbolo en toda la aplicación.
 K	Settings.MascotHint	en-US	The same symbol throughout the application.
+K	Settings.MascotWizard	es-MX	Asistente de configuración (Mascota)
+K	Settings.MascotWizard	en-US	Setup wizard (Mascot)
+K	Settings.MascotWizardHint	es-MX	Configura tema, atajo, voz y widgets en cuatro pasos guiados.
+K	Settings.MascotWizardHint	en-US	Configure theme, shortcut, voice, and widgets in four guided steps.
+K	Settings.MascotWizardOpen	es-MX	Abrir asistente
+K	Settings.MascotWizardOpen	en-US	Open wizard
 K	Settings.Meaning	es-MX	Búsqueda por significado
 K	Settings.Meaning	en-US	Search by meaning
 K	Settings.MeaningHint	es-MX	Procesar los documentos localmente en tu PC.
@@ -2173,6 +2265,12 @@ K	Settings.MediaHint	es-MX	Buscar imágenes, páginas PDF, audio y frames de vid
 K	Settings.MediaHint	en-US	Search images, PDF pages, audio, and video frames with EmbeddingGemma 2. Requires the native engine and its installed components; semantic indexing incorporates media.
 K	Settings.MediaHint.Brief	es-MX	Busca imágenes, páginas PDF, audio y video con el motor nativo.
 K	Settings.MediaHint.Brief	en-US	Finds images, PDF pages, audio and video with the native engine.
+K	Settings.Microphone	es-MX	Micrófono
+K	Settings.Microphone	en-US	Microphone
+K	Settings.MicrophoneDefault	es-MX	Predeterminado del sistema
+K	Settings.MicrophoneDefault	en-US	System default
+K	Settings.MicrophoneHint	es-MX	Dispositivo de entrada de audio para dictado y «Hey Scout».
+K	Settings.MicrophoneHint	en-US	Audio input device for dictation and "Hey Scout".
 K	Settings.Model	es-MX	Modelo nativo
 K	Settings.Model	en-US	Native model
 K	Settings.ModelHint	es-MX	Vacío: detectar el modelo GGUF Q8 instalado. No se descarga automáticamente; no es necesario para buscar nombres y texto.
@@ -2265,6 +2363,8 @@ K	Settings.Scroll	es-MX	Desplazamiento suavizado
 K	Settings.Scroll	en-US	Smooth scrolling
 K	Settings.ScrollHint	es-MX	Suavizar el recorrido de listas y paneles.
 K	Settings.ScrollHint	en-US	Smooth scrolling in lists and panels.
+K	Settings.SearchPage	es-MX	Búsqueda
+K	Settings.SearchPage	en-US	Search
 K	Settings.Semantic	es-MX	Semántica
 K	Settings.Semantic	en-US	Semantic
 K	Settings.Shortcut	es-MX	Atajo alternativo
@@ -2273,6 +2373,20 @@ K	Settings.ShortcutHint	es-MX	Pulsa modificadores y una tecla para cambiarlo.
 K	Settings.ShortcutHint	en-US	Press modifiers and a key to change it.
 K	Settings.ShortcutInvalid	es-MX	Usa modificadores + letra, número, Espacio o F1–F11.
 K	Settings.ShortcutInvalid	en-US	Use modifiers plus a letter, number, Space or F1–F11.
+K	Settings.ShortcutPage	es-MX	Atajos
+K	Settings.ShortcutPage	en-US	Shortcuts
+K	Settings.SpeechEnglish	es-MX	Inglés
+K	Settings.SpeechEnglish	en-US	English
+K	Settings.SpeechEnhancer	es-MX	Supresión de ruido de voz
+K	Settings.SpeechEnhancer	en-US	Speech noise suppression
+K	Settings.SpeechEnhancerHint	es-MX	Filtra ruido ambiental en tiempo real antes de transcribir o detectar «Hey Scout».
+K	Settings.SpeechEnhancerHint	en-US	Filters background noise in real time before transcribing or detecting "Hey Scout".
+K	Settings.SpeechLanguage	es-MX	Idioma del dictado
+K	Settings.SpeechLanguage	en-US	Dictation language
+K	Settings.SpeechLanguageHint	es-MX	Idioma preferido para el reconocimiento de voz local.
+K	Settings.SpeechLanguageHint	en-US	Preferred language for local speech recognition.
+K	Settings.SpeechSpanish	es-MX	Español
+K	Settings.SpeechSpanish	en-US	Spanish
 K	Settings.Startup	es-MX	Inicio automático
 K	Settings.Startup	en-US	Start with Windows
 K	Settings.StartupHint	es-MX	Iniciar Scout al entrar en Windows.
@@ -2293,10 +2407,50 @@ K	Settings.Transparency	es-MX	Transparencia
 K	Settings.Transparency	en-US	Transparency
 K	Settings.TransparencyHint	es-MX	Cristal y efectos de transparencia en Windows 11.
 K	Settings.TransparencyHint	en-US	Glass and transparency effects in Windows 11.
+K	Settings.VoiceEnrollment	es-MX	Perfil de voz «Hey Scout»
+K	Settings.VoiceEnrollment	en-US	"Hey Scout" voice profile
+K	Settings.VoiceEnrollmentConfigure	es-MX	Entrenar voz…
+K	Settings.VoiceEnrollmentConfigure	en-US	Enroll voice…
+K	Settings.VoiceEnrollmentHint	es-MX	Di «Hey Scout» tres veces para crear tu perfil local.
+K	Settings.VoiceEnrollmentHint	en-US	Say “Hey Scout” three times to create your local profile.
+K	Settings.VoiceEnrollmentReady	es-MX	Perfil listo · volver a grabar
+K	Settings.VoiceEnrollmentReady	en-US	Profile ready · re-enroll
+K	Settings.VoicePage	es-MX	Voz
+K	Settings.VoicePage	en-US	Voice
+K	Settings.WakeWord	es-MX	Escucha local «Hey Scout»
+K	Settings.WakeWord	en-US	"Hey Scout" local wake word
+K	Settings.WakeWordHint	es-MX	Activa el dictado local al decir «Hey Scout». Requiere configurar tu perfil de 3 muestras, se pausa en ahorro de batería y Windows mostrará el ícono de micrófono en la barra de tareas mientras escucha.
+K	Settings.WakeWordHint	en-US	Starts local dictation when you say "Hey Scout". Requires a 3-sample voice profile, pauses on Battery Saver, and Windows will show the taskbar microphone icon while listening.
+K	Settings.WebPage	es-MX	Widgets
+K	Settings.WebPage	en-US	Widgets
+K	Settings.WebWidgets	es-MX	Accesos web
+K	Settings.WebWidgets	en-US	Web shortcuts
+K	Settings.WebWidgetsHint	es-MX	Elige los accesos que aparecerán en Acciones (Ctrl+K).
+K	Settings.WebWidgetsHint	en-US	Choose which shortcuts appear in Actions (Ctrl+K).
+K	Settings.WhatsNew	es-MX	Novedades de la versión
+K	Settings.WhatsNew	en-US	What's new in this version
+K	Settings.WhatsNewHint	es-MX	Consulta los cambios destacados de esta versión de Scout.
+K	Settings.WhatsNewHint	en-US	Review the highlighted changes in this version of Scout.
+K	Settings.WhatsNewOpen	es-MX	Ver novedades de la versión
+K	Settings.WhatsNewOpen	en-US	View release highlights
 K	Settings.WindowsKey	es-MX	Tecla Windows
 K	Settings.WindowsKey	en-US	Windows key
 K	Settings.WindowsKeyHint	es-MX	Usar Windows sola para mostrar Scout.
 K	Settings.WindowsKeyHint	en-US	Press the Windows key alone to show Scout.
+K	Settings.WindowsSearch	es-MX	Búsqueda de Windows (WSearch)
+K	Settings.WindowsSearch	en-US	Windows Search (WSearch)
+K	Settings.WindowsSearchConfirmDisable	es-MX	¿Desactivar el servicio Windows Search (WSearch)? Esto requiere confirmación de administrador (UAC) y puede revertirse en cualquier momento.\n\nComandos:\n{0}
+K	Settings.WindowsSearchConfirmDisable	en-US	Disable the Windows Search (WSearch) service? This requires administrator confirmation (UAC) and can be reversed at any time.\n\nCommands:\n{0}
+K	Settings.WindowsSearchConfirmRestore	es-MX	¿Restaurar el servicio Windows Search (WSearch) a inicio automático retrasado? Esto requiere confirmación de administrador (UAC).\n\nComandos:\n{0}
+K	Settings.WindowsSearchConfirmRestore	en-US	Restore the Windows Search (WSearch) service to Automatic (Delayed Start)? This requires administrator confirmation (UAC).\n\nCommands:\n{0}
+K	Settings.WindowsSearchDisable	es-MX	Desactivar WSearch…
+K	Settings.WindowsSearchDisable	en-US	Disable WSearch…
+K	Settings.WindowsSearchHint	es-MX	Estado de coexistencia con el indexador de Windows. Cualquier cambio es opcional y reversible.
+K	Settings.WindowsSearchHint	en-US	Coexistence status with the Windows indexer. Any change is optional and reversible.
+K	Settings.WindowsSearchRestore	es-MX	Restaurar WSearch…
+K	Settings.WindowsSearchRestore	en-US	Restore WSearch…
+K	Settings.WindowsSearchUnavailable	es-MX	No instalado
+K	Settings.WindowsSearchUnavailable	en-US	Not installed
 K	Setup.Color.Amber	es-MX	Ámbar
 K	Setup.Color.Amber	en-US	Amber
 K	Setup.Color.Coral	es-MX	Coral
@@ -2459,6 +2613,8 @@ K	Setup.Integration.SeparateDataFolder	es-MX	La aplicación debe instalarse sepa
 K	Setup.Integration.SeparateDataFolder	en-US	Install the application separately from Scout's data folder.
 K	Setup.Integration.ShortcutCreatorUnavailable	es-MX	Windows no ofrece el creador de accesos directos.
 K	Setup.Integration.ShortcutCreatorUnavailable	en-US	The Windows shortcut creator is unavailable.
+K	Setup.Integration.ShortcutDescription	es-MX	Scout — búsqueda local
+K	Setup.Integration.ShortcutDescription	en-US	Scout — local search
 K	Setup.Integration.ShortcutPending	es-MX	Acceso directo pendiente: 
 K	Setup.Integration.ShortcutPending	en-US	Shortcut pending: 
 K	Setup.Integration.StartupErrorPrefix	es-MX	No se pudo iniciar Scout Setup.\n\n
@@ -3181,6 +3337,14 @@ K	Updater.Verifying	es-MX	Verificando el paquete…
 K	Updater.Verifying	en-US	Verifying the package…
 K	Updates.Available	es-MX	Scout {0} está disponible. Puedes revisar los detalles de la versión.
 K	Updates.Available	en-US	Scout {0} is available. You can review the release details.
+K	Updates.ChannelAll	es-MX	Todos (alfa, beta y estable)
+K	Updates.ChannelAll	en-US	All (alpha, beta, and stable)
+K	Updates.ChannelHint	es-MX	Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables.
+K	Updates.ChannelHint	en-US	Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only.
+K	Updates.ChannelStable	es-MX	Solo estable
+K	Updates.ChannelStable	en-US	Stable only
+K	Updates.ChannelTitle	es-MX	Canal de actualizaciones
+K	Updates.ChannelTitle	en-US	Update channel
 K	Updates.Check	es-MX	Buscar actualizaciones
 K	Updates.Check	en-US	Check for updates
 K	Updates.CheckHint	es-MX	Consulta si hay una versión nueva.
@@ -3215,6 +3379,68 @@ K	Updates.Title	es-MX	Actualizaciones
 K	Updates.Title	en-US	Updates
 K	Updates.Unconfigured	es-MX	El canal público todavía no está configurado. Scout no puede comprobar nuevas versiones hasta que se publique y verifique la fuente de distribución.
 K	Updates.Unconfigured	en-US	The public channel is not configured yet. Scout cannot check for new versions until the distribution source is published and verified.
+K	Voice.Dictate	es-MX	Dictar
+K	Voice.Dictate	en-US	Dictate
+K	Voice.DictateHint	es-MX	Dictar búsqueda por voz
+K	Voice.DictateHint	en-US	Dictate search by voice
+K	Voice.DictateStopHint	es-MX	Detener dictado y transcribir (Esc cancela)
+K	Voice.DictateStopHint	en-US	Stop dictation and transcribe (Esc cancels)
+K	Voice.EnrollmentSaved	es-MX	Perfil de voz «Hey Scout» guardado.
+K	Voice.EnrollmentSaved	en-US	"Hey Scout" voice profile saved.
+K	Voice.EnrollmentTitle	es-MX	Configurar «Hey Scout»
+K	Voice.EnrollmentTitle	en-US	Set up "Hey Scout"
+K	Voice.ErrorGeneric	es-MX	No se pudo completar el dictado ({0}).
+K	Voice.ErrorGeneric	en-US	Dictation could not be completed ({0}).
+K	Voice.ErrorMicDenied	es-MX	Sin permiso para usar el micrófono. Revisa la privacidad de Windows.
+K	Voice.ErrorMicDenied	en-US	No permission to use the microphone. Check Windows privacy settings.
+K	Voice.ErrorMicUnavailable	es-MX	No se encontró un micrófono activo disponible.
+K	Voice.ErrorMicUnavailable	en-US	No active microphone is available.
+K	Voice.ErrorRuntimeUnavailable	es-MX	El motor local de voz (Whisper) no está disponible.
+K	Voice.ErrorRuntimeUnavailable	en-US	The local speech engine (Whisper) is not available.
+K	Voice.StudioAllCaptured	es-MX	¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout».
+K	Voice.StudioAllCaptured	en-US	Profile 100% complete! Press Save profile to enable "Hey Scout".
+K	Voice.StudioListening	es-MX	Escuchando… di {0} ({1}).
+K	Voice.StudioListening	en-US	Listening… say {0} ({1}).
+K	Voice.StudioMemoryLabel	es-MX	Memoria de huella vocal
+K	Voice.StudioMemoryLabel	en-US	Voiceprint memory
+K	Voice.StudioMicNoSignal	es-MX	Sin señal de audio
+K	Voice.StudioMicNoSignal	en-US	No audio signal
+K	Voice.StudioPromptReady	es-MX	Paso {0}/3 · Pulsa Grabar y di {1} ({2}).
+K	Voice.StudioPromptReady	en-US	Step {0}/3 · Press Record and say {1} ({2}).
+K	Voice.StudioRecord	es-MX	Grabar
+K	Voice.StudioRecord	en-US	Record
+K	Voice.StudioRetry	es-MX	Reintentar
+K	Voice.StudioRetry	en-US	Retry
+K	Voice.StudioSampleCaptured	es-MX	Muestra {0}/3 guardada en memoria. Siguiente: {1}.
+K	Voice.StudioSampleCaptured	en-US	Sample {0}/3 saved to memory. Next: {1}.
+K	Voice.StudioSave	es-MX	Guardar perfil
+K	Voice.StudioSave	en-US	Save profile
+K	Voice.StudioStep1Prompt	es-MX	«Hey Scout»
+K	Voice.StudioStep1Prompt	en-US	"Hey Scout"
+K	Voice.StudioStep1Tone	es-MX	Voz normal
+K	Voice.StudioStep1Tone	en-US	Normal voice
+K	Voice.StudioStep2Prompt	es-MX	«Oye Scout»
+K	Voice.StudioStep2Prompt	en-US	"Hey Scout" (softly)
+K	Voice.StudioStep2Tone	es-MX	Voz suave / baja
+K	Voice.StudioStep2Tone	en-US	Soft / quiet voice
+K	Voice.StudioStep3Prompt	es-MX	«Hey Scout, abre mis archivos»
+K	Voice.StudioStep3Prompt	en-US	"Hey Scout, open my files"
+K	Voice.StudioStep3Tone	es-MX	Tono natural
+K	Voice.StudioStep3Tone	en-US	Natural tone
+K	Voice.StudioStop	es-MX	Detener
+K	Voice.StudioStop	en-US	Stop
+K	Voice.StudioSubtitle	es-MX	Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio.
+K	Voice.StudioSubtitle	en-US	Record 3 quick tones so Scout learns your voice. Raw audio is never saved.
+K	Voice.StudioTranscriptOffline	es-MX	Captura acústica activa · di la frase del paso actual
+K	Voice.StudioTranscriptOffline	en-US	Acoustic capture active · say the phrase for the current step
+K	Voice.StudioTranscriptPlaceholder	es-MX	Transcripción en vivo: tus palabras aparecerán aquí al hablar…
+K	Voice.StudioTranscriptPlaceholder	en-US	Live transcript: your words will appear here as you speak…
+K	Voice.StudioZeroSignalWarning	es-MX	Sin señal del micrófono… verifica que no esté silenciado.
+K	Voice.StudioZeroSignalWarning	en-US	No microphone signal… check that it is not muted.
+K	Voice.Transcribing	es-MX	Transcribiendo dictado…
+K	Voice.Transcribing	en-US	Transcribing dictation…
+K	WhatsNew.Title	es-MX	Novedades de Scout
+K	WhatsNew.Title	en-US	What's new in Scout
 K	Window.Back	es-MX	Volver
 K	Window.Back	en-US	Back
 K	Window.BackHint	es-MX	Volver · Escape
@@ -3231,6 +3457,8 @@ K	Window.Restore	es-MX	Restaurar
 K	Window.Restore	en-US	Restore
 K	Window.SettingsOpenedHint	es-MX	Scout: página abierta. Windows no expuso un control único para resaltar.
 K	Window.SettingsOpenedHint	en-US	Scout: page opened. Windows did not expose a unique control to highlight.
+K	Wizard.Title	es-MX	Asistente de Scout
+K	Wizard.Title	en-US	Scout setup wizard
 L	\n\nExcluidas de la comprobación: 	es-MX	\n\nExcluidas de la comprobación: 
 L	\n\nExcluidas de la comprobación: 	en-US	\n\nExcluded from checking: 
 L	\n\nMULTIMEDIA Y TEXTO APLAZADOS\n	es-MX	\n\nMULTIMEDIA Y TEXTO APLAZADOS\n
@@ -4513,8 +4741,8 @@ L	Scout {0} está disponible. Puedes revisar los detalles de la versión.	es-MX	
 L	Scout {0} está disponible. Puedes revisar los detalles de la versión.	en-US	Scout {0} is available. You can review the release details.
 L	Scout {0} · {1:N0} archivos	es-MX	Scout {0} · {1:N0} archivos
 L	Scout {0} · {1:N0} archivos	en-US	Scout {0} · {1:N0} files
-L	Scout · Acciones	es-MX	Scout · Acciones
-L	Scout · Acciones	en-US	Scout · Actions
+L	Acciones rápidas	es-MX	Acciones rápidas
+L	Acciones rápidas	en-US	Quick actions
 L	Scout · Bandeja	es-MX	Scout · Bandeja
 L	Scout · Bandeja	en-US	Scout · Tray
 L	Scout · Carpetas de proyectos	es-MX	Scout · Carpetas de proyectos
@@ -5240,6 +5468,13 @@ C	scout-mode-maximum	Category	en-US	Scout
 C	scout-mode-maximum	Detail	es-MX	Rampa rápida y máximo rendimiento de lotes e I/O en llama.cpp.
 C	scout-mode-maximum	Detail	en-US	Fast ramp and full batch and I/O throughput in llama.cpp.
 C	scout-mode-maximum	Aliases	*	maximo rendimiento rapido turbo scout  Enable Maximum performance
+C	scout-news	Title	es-MX	Novedades de la versión
+C	scout-news	Title	en-US	What's new in this version
+C	scout-news	Category	es-MX	Scout
+C	scout-news	Category	en-US	Scout
+C	scout-news	Detail	es-MX	Consulta los cambios destacados de esta versión de Scout.
+C	scout-news	Detail	en-US	Review the highlighted changes in this version of Scout.
+C	scout-news	Aliases	*	novedades cambios version historial changelog release notes whats new scout  What's new in this version
 C	scout-ntfs	Title	es-MX	Núcleo de indexación NTFS
 C	scout-ntfs	Title	en-US	NTFS indexing core
 C	scout-ntfs	Category	es-MX	Scout

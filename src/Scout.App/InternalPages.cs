@@ -16,6 +16,7 @@ internal class InternalPageWindow : Window
 }
 public partial class MainWindow
 {
+    internal bool ActionScrolling=>settings.SmoothScrolling&&settings.UseAnimations;
     bool actionPanelOpen,actionPanelWasCompact;
     Rect actionPanelBounds;
     internal void AttachActionPanel(ActionPanel panel,bool top)
@@ -31,22 +32,23 @@ public partial class MainWindow
         ActionHost.HorizontalAlignment=overCard?HorizontalAlignment.Stretch:HorizontalAlignment.Right;
         ActionHost.Children.Clear();ActionHost.VerticalAlignment=overCard?VerticalAlignment.Stretch:top||actionPanelWasCompact?VerticalAlignment.Top:VerticalAlignment.Bottom;ActionHost.Children.Add(panel);
         // Fill the compact bar's body instead of leaving a blank column to the left.
-        if(actionPanelWasCompact)panel.Width=Math.Max(1,ActualWidth-18);
+        if(actionPanelWasCompact){panel.Width=double.NaN;ActionHost.HorizontalAlignment=HorizontalAlignment.Stretch;}
         else if(overCard)panel.Width=double.NaN;
-        var available=actionPanelWasCompact?Math.Min(360,CurrentWorkArea().Height-80):overCard?PreviewHost.ActualHeight-16:ActualHeight-82;
+        var available=actionPanelWasCompact?Math.Min(394,CurrentWorkArea().Height-CompactHeight-48):overCard?PreviewHost.ActualHeight-16:ActualHeight-82;
         panel.LimitHeight(Math.Max(100,available));
         ResizeActionPanel(panel);
     }
-    internal void ResizeActionPanel(ActionPanel panel)
+    void ResizeActionPanel(ActionPanel panel)
     {
         if(!actionPanelOpen||!actionPanelWasCompact||!ActionHost.Children.Contains(panel))return;
-        panel.InvalidateMeasure();panel.Measure(new Size(panel.Width,panel.MaxHeight));
-        Height=62+panel.DesiredSize.Height+16;ClampWindow();
+        // Keep the search field and the window stationary while filtering.
+        double height=CompactHeight+Glass.NowPlayingBar.IslandGap+ResultsSurface.Padding.Top+ResultsSurface.Padding.Bottom+panel.MaxHeight;
+        if(Math.Abs(Height-height)>0.5){Height=height;ClampWindow();}
     }
     internal void DetachActionPanel(ActionPanel panel)
     {
         ActionHost.Children.Remove(panel);
-        if(actionPanelWasCompact){Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
+        if(actionPanelWasCompact){StopResultsIslandReveal();Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
         actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();
     }
     void PageBack_Click(object sender,RoutedEventArgs e)=>BackInternalPage();
@@ -64,18 +66,25 @@ public partial class MainWindow
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
     }
+    double? previousPageHeight;
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
         CloseInternalPage(false);actionPanel?.Close();
         internalPageOpen=true;internalPageClosed=closed;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
+        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView})
+        {
+            previousPageHeight=Height;
+            Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
+            ClampWindow();
+        }
         pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
         var root=new DockPanel{Margin=new Thickness(12,4,12,12)};
         SearchHeader.Visibility=Visibility.Collapsed;QueryBox.IsEnabled=false;
         PageTitle.Text=title;PageHeader.Visibility=Visibility.Visible;
         root.Children.Add(content);InternalPageHost.Child=root;InternalPageHost.Visibility=Visibility.Visible;ScoutMotion.Reveal(root);
-        Dispatcher.BeginInvoke(new Action(()=>{if(!ReferenceEquals(InternalPageHost.Child,root))return;AttachPageScrollers(root);root.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}),System.Windows.Threading.DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(new Action(()=>{if(!ReferenceEquals(InternalPageHost.Child,root))return;AttachPageScrollers(root);if(content is ScrollViewer {Content:Glass.WhatsNewView} notes){notes.Focus();notes.ScrollToTop();return;}root.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}),System.Windows.Threading.DispatcherPriority.Input);
     }
     void ShowInternalWindow(InternalPageWindow editor,Action<bool> completed)
     {
@@ -90,6 +99,7 @@ public partial class MainWindow
         if(!internalPageOpen)return;
         foreach(var scroll in pageScrollers)scroll.Dispose();pageScrollers.Clear();
         internalPageOpen=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
+        if(previousPageHeight is double previous){previousPageHeight=null;Height=previous;ClampWindow();}
         var closed=internalPageClosed;internalPageClosed=null;closed?.Invoke();
         if(restore){UpdateLauncherLayout();if(previewOpen&&!webVisible&&PreviewHost.Visibility==Visibility.Visible)preview?.ResumePlayback();QueryBox.Focus();if(!compact&&!webVisible&&!previewOpen)RefreshSelectionPreview();}
     }

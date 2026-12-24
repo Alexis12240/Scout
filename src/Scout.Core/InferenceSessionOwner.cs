@@ -7,12 +7,17 @@ public sealed record InferenceSessionActivity(TimeSpan Idle,bool Indexing,bool P
 
 public static class WorkerIdlePolicy
 {
-    public static readonly TimeSpan InteractiveGrace = TimeSpan.FromSeconds(45);
-    public static readonly TimeSpan BackgroundOrConstrainedGrace = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan InteractiveGrace = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan BackgroundOrConstrainedGrace = TimeSpan.FromSeconds(90);
+    public static readonly TimeSpan CriticalOrPausedGrace = TimeSpan.Zero;
 
     public static TimeSpan ComputeTimeout(bool recentInteractiveQuery, bool onBattery, bool highMemoryPressure)
     {
-        if (highMemoryPressure || onBattery || !recentInteractiveQuery)
+        if (highMemoryPressure)
+        {
+            return CriticalOrPausedGrace;
+        }
+        if (onBattery || !recentInteractiveQuery)
         {
             return BackgroundOrConstrainedGrace;
         }

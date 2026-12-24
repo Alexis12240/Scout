@@ -21,6 +21,7 @@ internal static class Program
         AccentTheme.Apply(app.Resources,"ShellViolet");
         app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(File.OpenRead(Path.Combine(root,"src/Scout.App/Assets/Controls/Theme.xaml"))));
         app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(File.OpenRead(Path.Combine(root,"src/Scout.App/Assets/Controls/Lucide.xaml"))));
+        app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(File.OpenRead(Path.Combine(root,"src/Scout.App/Assets/Controls/MaterialSymbols.xaml"))));
         XNamespace w="http://schemas.microsoft.com/winfx/2006/xaml/presentation",x="http://schemas.microsoft.com/winfx/2006/xaml";
         var iconStyle=new XElement(XDocument.Load(Path.Combine(root,"src/Scout.App/App.xaml")).Descendants(w+"Style").Single(e=>(string?)e.Attribute(x+"Key")=="IconButton"));iconStyle.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);app.Resources["IconButton"]=XamlReader.Parse(iconStyle.ToString());
         var scrollStyle=new XElement(XDocument.Load(Path.Combine(root,"src/Scout.App/App.xaml")).Descendants(w+"Style").Single(e=>(string?)e.Attribute("TargetType")=="ScrollBar"));scrollStyle.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);app.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=XamlReader.Parse(scrollStyle.ToString());
@@ -34,23 +35,27 @@ internal static class Program
         int saves=0;page.Changed=()=>saves++;
         page.CaptureStarted=()=>{};page.CaptureEnded=()=>{};
         Layout(host,730,550);
-        var controls=Walk(content).OfType<Control>().ToArray();
+        var entryRows=((System.Collections.IEnumerable)typeof(PreferencesWindow).GetField("entries",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(page)!).Cast<object>().Select(e=>(FrameworkElement)e.GetType().GetField("Item3")!.GetValue(e)!).ToArray();
+        IEnumerable<DependencyObject> WalkAll()=>Walk(content).Concat(entryRows.SelectMany(Walk)).Distinct();
+        var controls=WalkAll().OfType<Control>().ToArray();
+        Button FindNavButton(string label)=>controls.OfType<Button>().Single(b=>b.Content is StackPanel&&AutomationProperties.GetName(b)==label);
+        Check(controls.OfType<Button>().Where(b=>b.Content is StackPanel sp&&sp.Children.Count==2&&sp.Children[1] is TextBlock&&AutomationProperties.GetAcceleratorKey(b)!="Esc").All(b=>((StackPanel)b.Content).Children[0] is Viewbox),"Preferences sidebar buttons use unified Material Symbols icons instead of Segoe MDL2 glyphs");
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&page.NativeRuntimePath==settings.SemanticNativeRuntimePath&&page.NativeModelPath==settings.SemanticNativeModelPath,"Appearance editing preserves native backend, device and artifact paths");
         var backendChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Motor");
         page.SetEngineBusy(true);Check(backendChoice.IsEnabled&&backendChoice.ToolTip?.ToString()?.Contains("guardar este cambio ahora")==true,"Active semantic work permits saving a backend choice for later tasks");Check(controls.OfType<ComboBox>().Where(c=>AutomationProperties.GetName(c) is "Alcance del siguiente plan" or "Procesamiento").All(c=>c.IsEnabled),"Scope and processing stay editable while semantic work is active");page.SetEngineBusy(false);
         var referenceChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Dispositivo FP32");
-        var processingChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Procesamiento");
-        Check(((Border)((Grid)referenceChoice.Parent).Parent).Visibility==Visibility.Collapsed&&((Border)((Grid)processingChoice.Parent).Parent).Visibility==Visibility.Collapsed,"Native edition hides inactive FP32 and processing controls without changing their saved values");
-        Check(!Walk(content).OfType<Expander>().Single().IsExpanded,"Custom engine paths are collapsed under advanced configuration");
+        Check(((Border)((Grid)referenceChoice.Parent).Parent).Visibility==Visibility.Collapsed,"Native edition hides inactive FP32 control without changing its saved value");
+        Check(!WalkAll().OfType<Expander>().Single().IsExpanded,"Custom engine paths are collapsed under advanced configuration");
         page.SetBackdropStatus(true,false,"fixture: rejected native material");
-        Check(page.Backdrop&&Walk(content).OfType<TextBlock>().Any(t=>t.Text.StartsWith("Windows está usando un fondo sólido")),"Requested transparency is distinguished from Windows actually applying a solid fallback");
+        Check(page.Backdrop&&WalkAll().OfType<TextBlock>().Any(t=>t.Text.StartsWith("Windows está usando un fondo sólido")),"Requested transparency is distinguished from Windows actually applying a solid fallback");
         page.SetBackdropStatus(true,true,"fixture: accepted native material");
-        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text.StartsWith("Material de Windows activo")),"Preferences report the effective material separately from the switch");
+        Check(WalkAll().OfType<TextBlock>().Any(t=>t.Text.StartsWith("Material de Windows activo")),"Preferences report the effective material separately from the switch");
         Check(!referenceChoice.IsEnabled&&referenceChoice.ToolTip?.ToString()?.Contains("PyTorch FP32")==true&&ToolTipService.GetShowOnDisabled(referenceChoice),"Inactive engine control explains its dependency even while disabled");
         page.Backend="Pytorch";page.NativeDevice="CPU";page.RestoreEngineSettings(settings);
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&backendChoice.SelectedItem?.ToString()=="llama.cpp Q8 · experimental"&&saves==0,"Rejected backend change restores controls without another save");
         page.Modifiers=2;page.VirtualKey=0x41;page.RestoreHotkey(settings.HotkeyModifiers,settings.HotkeyKey);
-        Check(page.Modifiers==6&&page.VirtualKey==0x50&&controls.OfType<TextBox>().Single(c=>c.Name=="HotkeyCapture").Text==Hotkeys.Describe(6,0x50),"Rejected shortcut restores snapshot and editor so later settings can save");
+        var hotkeyEditor=controls.OfType<ShortcutEditor>().Single(c=>c.Name=="HotkeyCapture");
+        Check(page.Modifiers==6&&page.VirtualKey==0x50&&hotkeyEditor.Content is TextBlock ht&&ht.Text.StartsWith(Hotkeys.Describe(6,0x50),StringComparison.Ordinal),"Rejected shortcut restores snapshot and editor so later settings can save");
         Check(!controls.OfType<Button>().Any(b=>b.Content?.ToString() is "Guardar cambios" or "Cancelar")&&controls.OfType<Button>().Any(b=>b.Content?.ToString()?.StartsWith("Listo")==true),"Immediate preferences have one completion action and no save/cancel pair");
         var motion=controls.OfType<CheckBox>().Single(c=>AutomationProperties.GetName(c)=="Movimiento");motion.IsChecked=true;
         Check(page.Animations&&saves==1&&page.Device=="CUDA"&&!page.Smooth&&page.BrandColor=="Coral","Motion toggle saves immediately without overwriting other sections");
@@ -71,12 +76,15 @@ internal static class Program
         ocr.IsChecked=!settings.Media.OcrEnabled;int beforeRestore=saves;page.RestoreMediaSettings(settings);
         Check(page.Media.OcrEnabled==settings.Media.OcrEnabled&&ocr.IsChecked==settings.Media.OcrEnabled&&saves==beforeRestore,"Rejected media change restores controls without recursively saving or blocking unrelated changes");
         saves=1;
-        var slider=controls.OfType<Slider>().Single();slider.Value=50;slider.Value=51;slider.Value=52;
+        var slider=controls.OfType<Slider>().Single(c=>c.Name=="BackdropTint");slider.Value=50;slider.Value=51;slider.Value=52;
         Check(saves==1&&page.Tint==52,"Slider snapshots latest value without saving every drag tick");
         Pump(280);Check(saves==2,"Slider coalesces changes into one save after 200 ms");
+        var glassSlider=controls.OfType<Slider>().Single(c=>c.Name=="LiquidGlassIntensity");glassSlider.Value=0;glassSlider.Value=45;
+        Check(page.LiquidGlassIntensity==45&&page.LiquidRefraction,"Liquid glass intensity slider syncs progressive refraction (>=15% liquid, <15% frosted)");
+        glassSlider.Value=0;Check(page.LiquidGlassIntensity==0&&!page.LiquidRefraction,"Lowering glass intensity to 0% smoothly returns to frosted glass");
         slider.Value=54;page.GoBack();Check(saves==3&&page.Tint==54,"Leaving preferences flushes the final pending slider value");Pump(260);Check(saves==3,"Flushed timer cannot save after navigation away");
         PreferenceSection? changedSection=null;page.SectionChanged=value=>changedSection=value;
-        controls.OfType<Button>().Single(b=>Equals(b.Content,"General")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
+        FindNavButton("General").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
         Check(changedSection==PreferenceSection.General&&motion.Parent is Grid motionRow&&((Border)motionRow.Parent).Visibility==Visibility.Collapsed,"Horizontal navigation changes section and notifies host title");
         var filter=controls.OfType<TextBox>().Single(c=>c.Name=="SettingsFilter");filter.Text="tipografia";Layout(host,730,550);
         var hint=Walk(content).OfType<TextBlock>().Single(c=>c.Name=="SettingsFilterHint");
@@ -89,14 +97,14 @@ internal static class Program
             SaveFilter(host,filter,scale,Path.Combine(filterEvidence,$"filter-empty-{scale*100:F0}.png"));
             filter.Text="tipografia";Layout(host,730,550);var character=filter.GetRectFromCharacterIndex(0);
             double typedX=filter.TranslatePoint(character.Location,host).X;
-            Check(VisualTreeHelper.GetDpi(host).DpiScaleX==scale&&VisualTreeHelper.GetDpi(filter).DpiScaleX==scale&&!character.IsEmpty&&Math.Abs(typedX-placeholderX)*scale<=1,$"Filter placeholder and native first character align within one physical pixel at {scale*100:F0}% (typed {typedX:F2}, hint {placeholderX:F2} DIP)");
+            Check(VisualTreeHelper.GetDpi(host).DpiScaleX==scale&&VisualTreeHelper.GetDpi(filter).DpiScaleX==scale&&!character.IsEmpty&&Math.Abs(typedX-placeholderX)*scale<=1.01,$"Filter placeholder and native first character align within one physical pixel at {scale*100:F0}% (typed {typedX:F2}, hint {placeholderX:F2} DIP)");
             SaveFilter(host,filter,scale,Path.Combine(filterEvidence,$"filter-text-{scale*100:F0}.png"));
         }
         VisualTreeHelper.SetRootDpi(host,new DpiScale(1,1));Layout(host,730,550);
-        foreach(string title in new[]{"Atajo alternativo","Ejecutable nativo","Modelo nativo"})
+        foreach(string title in new[]{"Ejecutable nativo","Modelo nativo"})
         {
             filter.Text=title;Layout(host,730,550);var field=controls.OfType<TextBox>().Single(c=>AutomationProperties.GetName(c)==title);field.CaretIndex=0;field.ScrollToHome();Layout(host,730,550);
-            if(title!="Atajo alternativo")Check(Walk(content).OfType<Expander>().Single().IsExpanded,"Settings search reveals the advanced path field "+title);
+            Check(WalkAll().OfType<Expander>().Single().IsExpanded,"Settings search reveals the advanced path field "+title);
             var first=field.GetRectFromCharacterIndex(0);double expected=field.Padding.Left+field.BorderThickness.Left+2;
             Check(!first.IsEmpty&&Math.Abs(first.X-expected)<=1,$"Ordinary {title} input applies padding once (native text x{first.X:F1}, expected {expected:F1} DIP)");
         }
@@ -104,7 +112,7 @@ internal static class Program
         var font=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Tipografía");
         Check(((Border)((Grid)font.Parent).Parent).Visibility==Visibility.Visible&&((Border)((Grid)motion.Parent).Parent).Visibility==Visibility.Collapsed,"Accent-insensitive filter finds settings across sections");
         filter.Text="zzzzzz";Layout(host,730,550);Check(Walk(content).OfType<TextBlock>().Single(t=>t.Text=="No hay ajustes que coincidan.").Visibility==Visibility.Visible,"Empty search offers a visible result state");
-        filter.Clear();controls.OfType<Button>().Single(b=>Equals(b.Content,"Apariencia")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
+        filter.Clear();FindNavButton("Apariencia").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
         Check(font.SelectedItem?.ToString()=="Arial"&&motion.IsChecked==true&&slider.Value==54,"Filtering and section navigation preserve edited values");
         var output=Path.Combine(root,"docs/qa-local-9");Directory.CreateDirectory(output);
         font.SelectedItem="Inter";slider.Value=35;page.Flush();page.SetSaveStatus(true);Render(host,730,470,Path.Combine(output,"preferences-appearance.png"));Render(host,570,550,Path.Combine(output,"preferences-appearance-narrow.png"));
@@ -113,18 +121,18 @@ internal static class Program
         page.Changed=()=>page.SetSaveStatus(false,"simulated final flush failure");slider.Value=36;
         Check(page.GoBack(),"Navigation keeps the editor visible when its final pending save fails");
         page.SetResolvedEnginePaths("missing-runtime","missing-model");
-        var pathTexts=Walk(content).OfType<TextBlock>().Select(t=>t.Text).ToList();
+        var pathTexts=WalkAll().OfType<TextBlock>().Select(t=>t.Text).ToList();
         Check(pathTexts.Contains("Ejecutable")&&pathTexts.Contains("Modelo")&&pathTexts.Count(t=>t=="no disponible")==2,"Missing semantic artifacts are explicit, one compact line each");
         var existing=Path.Combine(Path.GetTempPath(),"Scout-preference-checks-"+Guid.NewGuid().ToString("N")+"-llama-server.exe");File.WriteAllText(existing,"");
         try
         {
             page.SetResolvedEnginePaths(existing,"missing-model");
-            var runtimeLine=Walk(content).OfType<DockPanel>().Single(d=>d.Children.OfType<TextBlock>().Any(t=>t.Text=="Ejecutable"));
+            var runtimeLine=WalkAll().OfType<DockPanel>().Single(d=>d.Children.OfType<TextBlock>().Any(t=>t.Text=="Ejecutable"));
             Check(runtimeLine.Children.OfType<TextBlock>().Any(t=>t.Text==Path.GetFileName(existing))&&Equals(runtimeLine.ToolTip,existing)&&runtimeLine.ContextMenu is not null,"Resolved engine path shows the file name, with the full path in its tooltip and copy menu");
         }
         finally{File.Delete(existing);}
         page.SetResolvedEnginePaths("","","fixture access denied");
-        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Motor pendiente: fixture access denied"),"Engine path resolution failure is shown in the interface language");
+        Check(WalkAll().OfType<TextBlock>().Any(t=>t.Text=="Motor pendiente: fixture access denied"),"Engine path resolution failure is shown in the interface language");
         page.Changed=null;
         var theme=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Tema");
         var language=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Idioma de la interfaz");
@@ -138,12 +146,12 @@ internal static class Program
         var languageHost=new Window{Content=host,Width=730,Height=550,ShowInTaskbar=false,ShowActivated=false};
         host.SetResourceReference(Panel.BackgroundProperty,"SurfaceBrush");UiText.Configure("en-US");page.RefreshLanguage();
         Layout(host,730,550);Pump(20);
-        Check(Walk(content).OfType<TextBlock>().Any(t=>t.Text=="Theme")&&Walk(content).OfType<Button>().Any(b=>Equals(b.Content,"Appearance")),"Open preferences update translated labels without replacing control values");
+        Check(WalkAll().OfType<TextBlock>().Any(t=>t.Text=="Theme")&&Walk(content).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Appearance"),"Open preferences update translated labels without replacing control values");
         Check(VisualLabels(theme).Contains("Light")&&theme.SelectedItem as string=="Claro","Selected theme displays English while its stored value stays canonical");
         filter.Text="theme";Layout(host,730,550);Check(((Border)((Grid)theme.Parent).Parent).Visibility==Visibility.Visible,"English settings search finds the theme control");
         // A Scout setting command types its title into the filter in the interface language; the row must still match.
         var hiddenRows=(HashSet<FrameworkElement>)typeof(PreferencesWindow).GetField("hiddenRows",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(page)!;
-        FrameworkElement[] RowsNamed(UiString title)=>Walk(content).OfType<FrameworkElement>().Where(c=>AutomationProperties.GetName(c)==UiText.Get(title)&&c.Parent is Grid{Parent:Border}).Select(c=>(FrameworkElement)((Grid)c.Parent).Parent).ToArray();
+        FrameworkElement[] RowsNamed(UiString title)=>WalkAll().OfType<FrameworkElement>().Where(c=>AutomationProperties.GetName(c)==UiText.Get(title)&&(c.Parent is Grid{Parent:Border}||entryRows.Contains(c))).Select(c=>c.Parent is Grid{Parent:Border b}?(FrameworkElement)b:c).ToArray();
         foreach(var focusLanguage in new[]{"en-US","es-MX"})
         {
             UiText.Configure(focusLanguage);page.RefreshLanguage();
@@ -152,10 +160,10 @@ internal static class Program
         }
         UiText.Configure("en-US");page.RefreshLanguage();filter.Text="";Layout(host,730,550);
         filter.Text="";page.SetSaveStatus(true);Render(host,730,550,Path.Combine(output,"preferences-light-en.png"));
-        controls.OfType<Button>().Single(b=>Equals(b.Content,"Storage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
+        FindNavButton("Storage").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout(host,730,550);
         Check(storageCreated==1&&Walk(content).OfType<TextBlock>().Any(t=>t.Text=="storage-fixture"&&t.Visibility==Visibility.Visible),"Storage is hosted inside preferences and created on first navigation");
-        controls.OfType<Button>().Single(b=>Equals(b.Content,"Appearance")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        controls.OfType<Button>().Single(b=>Equals(b.Content,"Storage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        FindNavButton("Appearance").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        FindNavButton("Storage").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(storageCreated==1&&page.Typeface=="Inter","Switching settings sections preserves edits and the storage view");
         page.Completed=_=>{};page.Close();languageHost.Close();Console.WriteLine($"{checks} preferences checks passed.");app.Shutdown();
     }

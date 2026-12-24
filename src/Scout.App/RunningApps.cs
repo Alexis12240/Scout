@@ -93,6 +93,31 @@ internal static class RunningApps
         return running.TryGetValue(normalized, out window) && Native.ValidExternal(window);
     }
 
+    internal static bool FocusMedia(NowPlayingSnapshot track)
+    {
+        string id=track.SourceAppId.ToLowerInvariant();
+        string exe=id switch {
+            var x when x.Contains("spotify")=>"spotify",
+            var x when x.Contains("msedge")||x.Contains("microsoftedge")=>"msedge",
+            var x when x.Contains("chrome")=>"chrome",
+            var x when x.Contains("firefox")=>"firefox",
+            var x when x.Contains("applemusic")=>"applemusic",
+            var x when x.Contains("brave")=>"brave",
+            var x when x.Contains("vlc")=>"vlc",
+            _=>System.IO.Path.GetFileNameWithoutExtension(id)
+        };
+        if(string.IsNullOrWhiteSpace(exe))return false;
+        WindowTarget? first=null;
+        foreach(var window in Native.AppWindows())
+        {
+            string? path=TryReadExecutablePath(window.ProcessId);
+            if(!string.Equals(System.IO.Path.GetFileNameWithoutExtension(path),exe,StringComparison.OrdinalIgnoreCase))continue;
+            if(!string.IsNullOrWhiteSpace(track.Title)&&window.Title.Contains(track.Title,StringComparison.OrdinalIgnoreCase))return Activate(window);
+            first??=window;
+        }
+        return first is {} match&&Activate(match);
+    }
+
     internal static bool Activate(WindowTarget window)
     {
         if (!Native.ValidExternal(window))

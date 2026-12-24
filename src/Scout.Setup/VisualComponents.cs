@@ -77,14 +77,84 @@ namespace Scout.Setup
         internal static bool RefreshFromWindows()
         {
             bool dark = ReadWindowsDarkMode();
-            if (Application.Current.Resources.Contains("WindowSurface") && dark == Dark) return false;
+            bool highContrast = SystemParameters.HighContrast;
+            if (Application.Current.Resources.Contains("WindowSurface") &&
+                Application.Current.Resources.Contains("GlassFrameBorder") &&
+                dark == Dark)
+                return false;
             Dark = dark;
             foreach (KeyValuePair<string, string[]> entry in Colors)
                 Application.Current.Resources[entry.Key] =
                     entry.Key.StartsWith("Grad", StringComparison.Ordinal)
                     ? (object)(Color)ColorConverter.ConvertFromString(entry.Value[dark ? 1 : 0])
                     : (object)(Brush)new BrushConverter().ConvertFromString(entry.Value[dark ? 1 : 0]);
+
+            ApplyLiquidGlassTokens(dark, highContrast);
             return true;
+        }
+
+        private static void ApplyLiquidGlassTokens(bool dark, bool highContrast)
+        {
+            if (highContrast)
+            {
+                Application.Current.Resources["GlassFrameBorder"] = Application.Current.Resources["FrameStroke"];
+                Application.Current.Resources["GlassCardBorder"] = Application.Current.Resources["PanelBorder"];
+                Application.Current.Resources["GlassRimTop"] = Brushes.Transparent;
+                Application.Current.Resources["GlassPolishOverlay"] = Brushes.Transparent;
+                return;
+            }
+
+            Application.Current.Resources["GlassFrameBorder"] = dark
+                ? CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
+                    (Color.FromArgb(0x4E, 0xE3, 0xF3, 0xFF), 0.0),
+                    (Color.FromArgb(0x28, 0xA8, 0xBE, 0xDC), 0.35),
+                    (Color.FromArgb(0x38, 0x46, 0x40, 0x57), 1.0))
+                : CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
+                    (Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF), 0.0),
+                    (Color.FromArgb(0xD8, 0xDD, 0xD9, 0xE8), 0.45),
+                    (Color.FromArgb(0xE0, 0xC9, 0xC0, 0xDE), 1.0));
+
+            Application.Current.Resources["GlassCardBorder"] = dark
+                ? CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
+                    (Color.FromArgb(0x42, 0xE3, 0xF3, 0xFF), 0.0),
+                    (Color.FromArgb(0x2A, 0x4B, 0x43, 0x5C), 1.0))
+                : CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
+                    (Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF), 0.0),
+                    (Color.FromArgb(0xE0, 0xDE, 0xD8, 0xEC), 1.0));
+
+            Application.Current.Resources["GlassRimTop"] = dark
+                ? CreateFrozenLinear(new Point(0, 0), new Point(1, 0),
+                    (Color.FromArgb(0x00, 0xE3, 0xF3, 0xFF), 0.0),
+                    (Color.FromArgb(0x52, 0xE3, 0xF3, 0xFF), 0.5),
+                    (Color.FromArgb(0x00, 0xE3, 0xF3, 0xFF), 1.0))
+                : CreateFrozenLinear(new Point(0, 0), new Point(1, 0),
+                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.0),
+                    (Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), 0.5),
+                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1.0));
+
+            Application.Current.Resources["GlassPolishOverlay"] = dark
+                ? CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
+                    (Color.FromArgb(0x24, 0xDC, 0xF3, 0xFF), 0.0),
+                    (Color.FromArgb(0x08, 0xBD, 0xD8, 0xFF), 0.06),
+                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.22),
+                    (Color.FromArgb(0x18, 0x0A, 0x0D, 0x18), 0.84),
+                    (Color.FromArgb(0x16, 0xF8, 0xFD, 0xFF), 1.0))
+                : CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
+                    (Color.FromArgb(0x5A, 0xFF, 0xFF, 0xFF), 0.0),
+                    (Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF), 0.07),
+                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.22),
+                    (Color.FromArgb(0x0C, 0x1E, 0x29, 0x3B), 0.86),
+                    (Color.FromArgb(0x32, 0xFF, 0xFF, 0xFF), 1.0));
+        }
+
+        private static LinearGradientBrush CreateFrozenLinear(
+            Point start, Point end, params (Color Color, double Offset)[] stops)
+        {
+            LinearGradientBrush brush = new LinearGradientBrush { StartPoint = start, EndPoint = end };
+            foreach ((Color color, double offset) in stops)
+                brush.GradientStops.Add(new GradientStop(color, offset));
+            brush.Freeze();
+            return brush;
         }
     }
 
@@ -330,7 +400,7 @@ namespace Scout.Setup
         private const string Prefix = "ScoutSetupFonts-";
         private const string MarkerName = ".scout-setup-fonts";
         private static readonly string[] Fonts = {
-            "Inter-Regular.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf", "LICENSE.txt" };
+            "GoogleSans.ttf","GoogleSans-OFL.txt","Inter-Regular.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf", "LICENSE.txt" };
         private string secret;
         private bool prepared;
         internal string Root { get; private set; }
@@ -352,6 +422,16 @@ namespace Scout.Setup
                     FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     input.CopyTo(output);
             }
+        }
+
+        internal FontFamily LoadScoutFont()
+        {
+            string folder=Path.Combine(Root,"Fonts")+Path.DirectorySeparatorChar;
+            var font=new FontFamily(new Uri(folder,UriKind.Absolute),"./#Google Sans");
+            var face=new Typeface(font,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
+            if(face.TryGetGlyphTypeface(out var glyph)&&glyph.FontUri.IsFile&&
+                Path.GetFullPath(glyph.FontUri.LocalPath).StartsWith(folder,StringComparison.OrdinalIgnoreCase))return font;
+            return LoadInter();
         }
 
         internal FontFamily LoadInter()

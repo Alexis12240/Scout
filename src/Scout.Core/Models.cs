@@ -45,8 +45,8 @@ public sealed class ScoutSettings
     public List<string> Roots { get; set; } = [];
     public uint HotkeyModifiers { get; set; } = 3;
     public uint HotkeyKey { get; set; } = 32;
-    public string Typeface { get; set; } = "Inter";
-    public string IconPack { get; set; } = "Lucide";
+    public string Typeface { get; set; } = "Google Sans";
+    public string IconPack { get; set; } = "Material Symbols";
     public string BrandShape { get; set; } = "Scout";
     public int IdentityVersion { get; set; }
     public string BrandColor { get; set; } = "ShellCyan";
@@ -55,12 +55,24 @@ public sealed class ScoutSettings
     public string UpdateCheckMode { get; set; } = UpdateModes.Notify;
     public string UpdateChannel { get; set; } = UpdateChannels.All;
     public string LastNotifiedUpdateOffer { get; set; } = "";
+    public string LastSeenVersion { get; set; } = "";
+    public bool OnboardingCompleted { get; set; } = false;
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;
     public bool QueryLearningEnabled { get; set; } = false;
     public bool SemanticAutomaticPaused { get; set; } = false;
-    public bool UseBackdrop { get; set; } = false;
-    public int BackdropTint { get; set; } = 50;
+    public bool UseBackdrop { get; set; } = true;
+    public int BackdropTint { get; set; } = 60;
+    public bool LiquidRefraction { get; set; } = true;
+    public bool FrostFromDesktop { get; set; }
+    public int GlassRelief { get; set; } = 72;
+    public int LiquidGlassIntensity { get; set; } = 90;
+    public bool WakeWordEnabled { get; set; } = false;
+    public string WakeWordProfileJson { get; set; } = "";
+    public string SpeechLanguage { get; set; } = "auto";
+    public string MicrophoneId { get; set; } = "";
+    public bool SpeechEnhancerEnabled { get; set; } = true;
+    public List<string> EnabledWebWidgets { get; set; } = [];
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
     public bool UseAnimations { get; set; } = true;
@@ -103,6 +115,9 @@ public sealed class ScoutSettings
         value.SemanticBackend??="Pytorch";value.SemanticNativeDevice??="Auto";
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
+        value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
+        value.EnabledWebWidgets??=[];
+        value.LastSeenVersion??="";
         return value;
     }
     public void Save(string? directory=null)

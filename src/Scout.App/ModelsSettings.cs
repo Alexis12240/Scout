@@ -422,6 +422,9 @@ public partial class MainWindow
         cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaTitle), FontSize = 14, FontWeight = FontWeights.SemiBold });
         cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaDetail), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 3, 0, 8) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
         var cudaAutoCheck = new CheckBox { Content = UiText.Get(UiStrings.ModelsCudaAutoToggle), IsChecked = settings.AutoProvisionCuda, Margin = new Thickness(0, 0, 0, 8) };
+        cudaAutoCheck.SetResourceReference(StyleProperty, "SettingsToggle");
+        if (!SystemParameters.HighContrast && !ThemePalette.HighContrast)
+            Scout.Glass.LiquidThumb.SetIsEnabled(cudaAutoCheck, true);
         var cudaStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         var cudaInstallBtn = new Button { MinWidth = 150, HorizontalAlignment = HorizontalAlignment.Left };
         cudaInstallBtn.SetResourceReference(StyleProperty, "SecondaryButton");

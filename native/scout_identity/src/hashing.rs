@@ -204,51 +204,218 @@ fn xxh3_accumulate_512_scalar(acc: &mut [u64; 8], stripe: &[u8], secret: &[u8]) 
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
-unsafe fn xxh3_accumulate_512_sse2(acc: &mut [u64; 8], stripe: &[u8], secret: &[u8]) {
+unsafe fn xxh3_128_long_sse2(input: &[u8]) -> (u64, u64) {
     use core::arch::x86_64::*;
-    let acc_ptr = acc.as_mut_ptr().cast::<__m128i>();
-    let stripe_ptr = stripe.as_ptr().cast::<__m128i>();
-    let secret_ptr = secret.as_ptr().cast::<__m128i>();
-    let mut i = 0usize;
-    while i < 4 {
-        unsafe {
-            let mut a = _mm_loadu_si128(acc_ptr.add(i));
-            let s = _mm_loadu_si128(stripe_ptr.add(i));
-            let k = _mm_loadu_si128(secret_ptr.add(i));
+    let init: [u64; 8] = [
+        XXH_PRIME32_3, XXH_PRIME64_1, XXH_PRIME64_2, XXH_PRIME64_3,
+        XXH_PRIME64_4, XXH_PRIME32_2, XXH_PRIME64_5, XXH_PRIME32_1,
+    ];
+    let nb_stripes_per_block = (XXH3_SECRET.len() - 64) / 8; // 16
+    let block_len = 64 * nb_stripes_per_block; // 1024
+    let nb_blocks = (input.len() - 1) / block_len;
+    let in_ptr = input.as_ptr();
+    let sec_base = XXH3_SECRET.as_ptr();
+
+    unsafe {
+        let init_ptr = init.as_ptr().cast::<__m128i>();
+        let mut a0 = _mm_loadu_si128(init_ptr);
+        let mut a1 = _mm_loadu_si128(init_ptr.add(1));
+        let mut a2 = _mm_loadu_si128(init_ptr.add(2));
+        let mut a3 = _mm_loadu_si128(init_ptr.add(3));
+        let prime32 = _mm_set1_epi32(XXH_PRIME32_1 as i32);
+        let scramble_sec = sec_base.add(128).cast::<__m128i>();
+        let sk0 = _mm_loadu_si128(scramble_sec);
+        let sk1 = _mm_loadu_si128(scramble_sec.add(1));
+        let sk2 = _mm_loadu_si128(scramble_sec.add(2));
+        let sk3 = _mm_loadu_si128(scramble_sec.add(3));
+
+        #[inline]
+        #[target_feature(enable = "sse2")]
+        unsafe fn accum_lane(a: __m128i, s: __m128i, k: __m128i) -> __m128i {
             let v = _mm_xor_si128(s, k);
             let s_swap = _mm_shuffle_epi32::<0b01_00_11_10>(s);
-            a = _mm_add_epi64(a, s_swap);
+            let a = _mm_add_epi64(a, s_swap);
             let v_hi = _mm_srli_epi64::<32>(v);
             let prod = _mm_mul_epu32(v, v_hi);
-            a = _mm_add_epi64(a, prod);
-            _mm_storeu_si128(acc_ptr.add(i), a);
+            _mm_add_epi64(a, prod)
         }
-        i += 1;
+
+        #[inline]
+        #[target_feature(enable = "sse2")]
+        unsafe fn scramble_lane(mut a: __m128i, k: __m128i, prime32: __m128i) -> __m128i {
+            a = _mm_xor_si128(a, _mm_srli_epi64::<47>(a));
+            a = _mm_xor_si128(a, k);
+            let a_hi = _mm_srli_epi64::<32>(a);
+            let prod_lo = _mm_mul_epu32(a, prime32);
+            let prod_hi = _mm_slli_epi64::<32>(_mm_mul_epu32(a_hi, prime32));
+            _mm_add_epi64(prod_lo, prod_hi)
+        }
+
+        let mut b = 0usize;
+        while b < nb_blocks {
+            let block_ptr = in_ptr.add(b * block_len);
+            let mut n = 0usize;
+            while n < nb_stripes_per_block {
+                let sp = block_ptr.add(n * 64).cast::<__m128i>();
+                let kp = sec_base.add(n * 8).cast::<__m128i>();
+                a0 = accum_lane(a0, _mm_loadu_si128(sp), _mm_loadu_si128(kp));
+                a1 = accum_lane(a1, _mm_loadu_si128(sp.add(1)), _mm_loadu_si128(kp.add(1)));
+                a2 = accum_lane(a2, _mm_loadu_si128(sp.add(2)), _mm_loadu_si128(kp.add(2)));
+                a3 = accum_lane(a3, _mm_loadu_si128(sp.add(3)), _mm_loadu_si128(kp.add(3)));
+                n += 1;
+            }
+            a0 = scramble_lane(a0, sk0, prime32);
+            a1 = scramble_lane(a1, sk1, prime32);
+            a2 = scramble_lane(a2, sk2, prime32);
+            a3 = scramble_lane(a3, sk3, prime32);
+            b += 1;
+        }
+
+        let last_block_start = nb_blocks * block_len;
+        let last_block_len = input.len() - last_block_start;
+        let nb_stripes = (last_block_len - 1) / 64;
+        let last_block_ptr = in_ptr.add(last_block_start);
+        let mut n = 0usize;
+        while n < nb_stripes {
+            let sp = last_block_ptr.add(n * 64).cast::<__m128i>();
+            let kp = sec_base.add(n * 8).cast::<__m128i>();
+            a0 = accum_lane(a0, _mm_loadu_si128(sp), _mm_loadu_si128(kp));
+            a1 = accum_lane(a1, _mm_loadu_si128(sp.add(1)), _mm_loadu_si128(kp.add(1)));
+            a2 = accum_lane(a2, _mm_loadu_si128(sp.add(2)), _mm_loadu_si128(kp.add(2)));
+            a3 = accum_lane(a3, _mm_loadu_si128(sp.add(3)), _mm_loadu_si128(kp.add(3)));
+            n += 1;
+        }
+
+        let last_sp = in_ptr.add(input.len() - 64).cast::<__m128i>();
+        let last_kp = sec_base.add(XXH3_SECRET.len() - 71).cast::<__m128i>();
+        a0 = accum_lane(a0, _mm_loadu_si128(last_sp), _mm_loadu_si128(last_kp));
+        a1 = accum_lane(a1, _mm_loadu_si128(last_sp.add(1)), _mm_loadu_si128(last_kp.add(1)));
+        a2 = accum_lane(a2, _mm_loadu_si128(last_sp.add(2)), _mm_loadu_si128(last_kp.add(2)));
+        a3 = accum_lane(a3, _mm_loadu_si128(last_sp.add(3)), _mm_loadu_si128(last_kp.add(3)));
+
+        let mut acc = [0u64; 8];
+        let acc_ptr = acc.as_mut_ptr().cast::<__m128i>();
+        _mm_storeu_si128(acc_ptr, a0);
+        _mm_storeu_si128(acc_ptr.add(1), a1);
+        _mm_storeu_si128(acc_ptr.add(2), a2);
+        _mm_storeu_si128(acc_ptr.add(3), a3);
+
+        let len64 = input.len() as u64;
+        let low = xxh3_merge_accs(&acc, 11, len64.wrapping_mul(XXH_PRIME64_1));
+        let high = xxh3_merge_accs(&acc, XXH3_SECRET.len() - 75, !(len64.wrapping_mul(XXH_PRIME64_2)));
+        (low, high)
     }
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn xxh3_accumulate_512_avx2(acc: &mut [u64; 8], stripe: &[u8], secret: &[u8]) {
+unsafe fn xxh3_128_long_avx2(input: &[u8]) -> (u64, u64) {
     use core::arch::x86_64::*;
-    let acc_ptr = acc.as_mut_ptr().cast::<__m256i>();
-    let stripe_ptr = stripe.as_ptr().cast::<__m256i>();
-    let secret_ptr = secret.as_ptr().cast::<__m256i>();
-    let mut i = 0usize;
-    while i < 2 {
-        unsafe {
-            let mut a = _mm256_loadu_si256(acc_ptr.add(i));
-            let s = _mm256_loadu_si256(stripe_ptr.add(i));
-            let k = _mm256_loadu_si256(secret_ptr.add(i));
-            let v = _mm256_xor_si256(s, k);
-            let s_swap = _mm256_shuffle_epi32::<0b01_00_11_10>(s);
-            a = _mm256_add_epi64(a, s_swap);
-            let v_hi = _mm256_srli_epi64::<32>(v);
-            let prod = _mm256_mul_epu32(v, v_hi);
-            a = _mm256_add_epi64(a, prod);
-            _mm256_storeu_si256(acc_ptr.add(i), a);
+    let init: [u64; 8] = [
+        XXH_PRIME32_3, XXH_PRIME64_1, XXH_PRIME64_2, XXH_PRIME64_3,
+        XXH_PRIME64_4, XXH_PRIME32_2, XXH_PRIME64_5, XXH_PRIME32_1,
+    ];
+    let nb_stripes_per_block = (XXH3_SECRET.len() - 64) / 8; // 16
+    let block_len = 64 * nb_stripes_per_block; // 1024
+    let nb_blocks = (input.len() - 1) / block_len;
+    let in_ptr = input.as_ptr();
+    let sec_base = XXH3_SECRET.as_ptr();
+
+    unsafe {
+        let init_ptr = init.as_ptr().cast::<__m256i>();
+        let mut a0 = _mm256_loadu_si256(init_ptr);
+        let mut a1 = _mm256_loadu_si256(init_ptr.add(1));
+        let prime32 = _mm256_set1_epi32(XXH_PRIME32_1 as i32);
+        let scramble_sec = sec_base.add(128).cast::<__m256i>();
+        let sk0 = _mm256_loadu_si256(scramble_sec);
+        let sk1 = _mm256_loadu_si256(scramble_sec.add(1));
+
+        let mut b = 0usize;
+        while b < nb_blocks {
+            let block_ptr = in_ptr.add(b * block_len);
+            if b + 1 < nb_blocks {
+                let next_block = in_ptr.add((b + 1) * block_len).cast::<i8>();
+                _mm_prefetch::<_MM_HINT_T0>(next_block);
+                _mm_prefetch::<_MM_HINT_T0>(next_block.add(256));
+            }
+            let mut n = 0usize;
+            while n < nb_stripes_per_block {
+                // Process 2 stripes (128 bytes) per iteration with accumulators held in YMM registers.
+                let sp0 = block_ptr.add(n * 64).cast::<__m256i>();
+                let kp0 = sec_base.add(n * 8).cast::<__m256i>();
+                let s00 = _mm256_loadu_si256(sp0);
+                let s01 = _mm256_loadu_si256(sp0.add(1));
+                let v00 = _mm256_xor_si256(s00, _mm256_loadu_si256(kp0));
+                let v01 = _mm256_xor_si256(s01, _mm256_loadu_si256(kp0.add(1)));
+                a0 = _mm256_add_epi64(a0, _mm256_shuffle_epi32::<0b01_00_11_10>(s00));
+                a1 = _mm256_add_epi64(a1, _mm256_shuffle_epi32::<0b01_00_11_10>(s01));
+                a0 = _mm256_add_epi64(a0, _mm256_mul_epu32(v00, _mm256_srli_epi64::<32>(v00)));
+                a1 = _mm256_add_epi64(a1, _mm256_mul_epu32(v01, _mm256_srli_epi64::<32>(v01)));
+
+                let sp1 = block_ptr.add((n + 1) * 64).cast::<__m256i>();
+                let kp1 = sec_base.add((n + 1) * 8).cast::<__m256i>();
+                let s10 = _mm256_loadu_si256(sp1);
+                let s11 = _mm256_loadu_si256(sp1.add(1));
+                let v10 = _mm256_xor_si256(s10, _mm256_loadu_si256(kp1));
+                let v11 = _mm256_xor_si256(s11, _mm256_loadu_si256(kp1.add(1)));
+                a0 = _mm256_add_epi64(a0, _mm256_shuffle_epi32::<0b01_00_11_10>(s10));
+                a1 = _mm256_add_epi64(a1, _mm256_shuffle_epi32::<0b01_00_11_10>(s11));
+                a0 = _mm256_add_epi64(a0, _mm256_mul_epu32(v10, _mm256_srli_epi64::<32>(v10)));
+                a1 = _mm256_add_epi64(a1, _mm256_mul_epu32(v11, _mm256_srli_epi64::<32>(v11)));
+
+                n += 2;
+            }
+            // Vectorized scramble_acc in-register (zero stack round-trip).
+            a0 = _mm256_xor_si256(a0, _mm256_srli_epi64::<47>(a0));
+            a1 = _mm256_xor_si256(a1, _mm256_srli_epi64::<47>(a1));
+            a0 = _mm256_xor_si256(a0, sk0);
+            a1 = _mm256_xor_si256(a1, sk1);
+            let a0_hi = _mm256_srli_epi64::<32>(a0);
+            let a1_hi = _mm256_srli_epi64::<32>(a1);
+            a0 = _mm256_add_epi64(_mm256_mul_epu32(a0, prime32), _mm256_slli_epi64::<32>(_mm256_mul_epu32(a0_hi, prime32)));
+            a1 = _mm256_add_epi64(_mm256_mul_epu32(a1, prime32), _mm256_slli_epi64::<32>(_mm256_mul_epu32(a1_hi, prime32)));
+            b += 1;
         }
-        i += 1;
+
+        let last_block_start = nb_blocks * block_len;
+        let last_block_len = input.len() - last_block_start;
+        let nb_stripes = (last_block_len - 1) / 64;
+        let last_block_ptr = in_ptr.add(last_block_start);
+        let mut n = 0usize;
+        while n < nb_stripes {
+            let sp = last_block_ptr.add(n * 64).cast::<__m256i>();
+            let kp = sec_base.add(n * 8).cast::<__m256i>();
+            let s0 = _mm256_loadu_si256(sp);
+            let s1 = _mm256_loadu_si256(sp.add(1));
+            let v0 = _mm256_xor_si256(s0, _mm256_loadu_si256(kp));
+            let v1 = _mm256_xor_si256(s1, _mm256_loadu_si256(kp.add(1)));
+            a0 = _mm256_add_epi64(a0, _mm256_shuffle_epi32::<0b01_00_11_10>(s0));
+            a1 = _mm256_add_epi64(a1, _mm256_shuffle_epi32::<0b01_00_11_10>(s1));
+            a0 = _mm256_add_epi64(a0, _mm256_mul_epu32(v0, _mm256_srli_epi64::<32>(v0)));
+            a1 = _mm256_add_epi64(a1, _mm256_mul_epu32(v1, _mm256_srli_epi64::<32>(v1)));
+            n += 1;
+        }
+
+        let last_sp = in_ptr.add(input.len() - 64).cast::<__m256i>();
+        let last_kp = sec_base.add(XXH3_SECRET.len() - 71).cast::<__m256i>();
+        let s0 = _mm256_loadu_si256(last_sp);
+        let s1 = _mm256_loadu_si256(last_sp.add(1));
+        let v0 = _mm256_xor_si256(s0, _mm256_loadu_si256(last_kp));
+        let v1 = _mm256_xor_si256(s1, _mm256_loadu_si256(last_kp.add(1)));
+        a0 = _mm256_add_epi64(a0, _mm256_shuffle_epi32::<0b01_00_11_10>(s0));
+        a1 = _mm256_add_epi64(a1, _mm256_shuffle_epi32::<0b01_00_11_10>(s1));
+        a0 = _mm256_add_epi64(a0, _mm256_mul_epu32(v0, _mm256_srli_epi64::<32>(v0)));
+        a1 = _mm256_add_epi64(a1, _mm256_mul_epu32(v1, _mm256_srli_epi64::<32>(v1)));
+
+        let mut acc = [0u64; 8];
+        let acc_ptr = acc.as_mut_ptr().cast::<__m256i>();
+        _mm256_storeu_si256(acc_ptr, a0);
+        _mm256_storeu_si256(acc_ptr.add(1), a1);
+
+        let len64 = input.len() as u64;
+        let low = xxh3_merge_accs(&acc, 11, len64.wrapping_mul(XXH_PRIME64_1));
+        let high = xxh3_merge_accs(&acc, XXH3_SECRET.len() - 75, !(len64.wrapping_mul(XXH_PRIME64_2)));
+        (low, high)
     }
 }
 
@@ -280,7 +447,7 @@ fn xxh3_merge_accs(acc: &[u64; 8], secret_off: usize, init: u64) -> u64 {
     xxh3_avalanche(result)
 }
 
-fn xxh3_128_long(input: &[u8], level: u8) -> (u64, u64) {
+fn xxh3_128_long_scalar(input: &[u8]) -> (u64, u64) {
     let mut acc: [u64; 8] = [
         XXH_PRIME32_3, XXH_PRIME64_1, XXH_PRIME64_2, XXH_PRIME64_3,
         XXH_PRIME64_4, XXH_PRIME32_2, XXH_PRIME64_5, XXH_PRIME32_1,
@@ -296,21 +463,7 @@ fn xxh3_128_long(input: &[u8], level: u8) -> (u64, u64) {
         while n < nb_stripes_per_block {
             let stripe = &input[block_start + n * 64..block_start + (n + 1) * 64];
             let sec = &XXH3_SECRET[n * 8..n * 8 + 64];
-            #[cfg(target_arch = "x86_64")]
-            {
-                if level >= LEVEL_AVX2 {
-                    unsafe { xxh3_accumulate_512_avx2(&mut acc, stripe, sec); }
-                } else if level >= LEVEL_SSE2 {
-                    unsafe { xxh3_accumulate_512_sse2(&mut acc, stripe, sec); }
-                } else {
-                    xxh3_accumulate_512_scalar(&mut acc, stripe, sec);
-                }
-            }
-            #[cfg(not(target_arch = "x86_64"))]
-            {
-                let _ = level;
-                xxh3_accumulate_512_scalar(&mut acc, stripe, sec);
-            }
+            xxh3_accumulate_512_scalar(&mut acc, stripe, sec);
             n += 1;
         }
         xxh3_scramble_acc(&mut acc);
@@ -324,40 +477,33 @@ fn xxh3_128_long(input: &[u8], level: u8) -> (u64, u64) {
     while n < nb_stripes {
         let stripe = &input[last_block_start + n * 64..last_block_start + (n + 1) * 64];
         let sec = &XXH3_SECRET[n * 8..n * 8 + 64];
-        #[cfg(target_arch = "x86_64")]
-        {
-            if level >= LEVEL_AVX2 {
-                unsafe { xxh3_accumulate_512_avx2(&mut acc, stripe, sec); }
-            } else if level >= LEVEL_SSE2 {
-                unsafe { xxh3_accumulate_512_sse2(&mut acc, stripe, sec); }
-            } else {
-                xxh3_accumulate_512_scalar(&mut acc, stripe, sec);
-            }
-        }
-        #[cfg(not(target_arch = "x86_64"))]
         xxh3_accumulate_512_scalar(&mut acc, stripe, sec);
         n += 1;
     }
 
     let last_stripe = &input[input.len() - 64..];
     let last_sec = &XXH3_SECRET[XXH3_SECRET.len() - 71..XXH3_SECRET.len() - 7];
-    #[cfg(target_arch = "x86_64")]
-    {
-        if level >= LEVEL_AVX2 {
-            unsafe { xxh3_accumulate_512_avx2(&mut acc, last_stripe, last_sec); }
-        } else if level >= LEVEL_SSE2 {
-            unsafe { xxh3_accumulate_512_sse2(&mut acc, last_stripe, last_sec); }
-        } else {
-            xxh3_accumulate_512_scalar(&mut acc, last_stripe, last_sec);
-        }
-    }
-    #[cfg(not(target_arch = "x86_64"))]
     xxh3_accumulate_512_scalar(&mut acc, last_stripe, last_sec);
 
     let len64 = input.len() as u64;
     let low = xxh3_merge_accs(&acc, 11, len64.wrapping_mul(XXH_PRIME64_1));
     let high = xxh3_merge_accs(&acc, XXH3_SECRET.len() - 75, !(len64.wrapping_mul(XXH_PRIME64_2)));
     (low, high)
+}
+
+fn xxh3_128_long(input: &[u8], level: u8) -> (u64, u64) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if level >= LEVEL_AVX2 {
+            return unsafe { xxh3_128_long_avx2(input) };
+        }
+        if level >= LEVEL_SSE2 {
+            return unsafe { xxh3_128_long_sse2(input) };
+        }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = level;
+    xxh3_128_long_scalar(input)
 }
 
 pub fn xxh3_128_with_level(input: &[u8], level: u8) -> (u64, u64) {

@@ -7,6 +7,7 @@ public sealed partial class SemanticStore
     // A bounded durable invalidation log, not another vector index. A reader
     // falling behind the ring must rebuild; it may never accept a partial delta.
     const int SearchChangeCapacity=8192;
+    const int MaxIncrementalDeltaDocuments=1024;
     public long SearchSnapshotRefreshes {get;private set;}
 
     static void EnsureSearchChangeLog(SqliteConnection db)
@@ -61,7 +62,7 @@ public sealed partial class SemanticStore
         var changed=new HashSet<string>(SnapshotPathComparer.Instance);long observed=0;
         using(var rows=command.ExecuteReader())while(rows.Read())
         {token.ThrowIfCancellationRequested();observed++;changed.Add(rows.GetString(1));if(!rows.IsDBNull(2))changed.Add(rows.GetString(2));}
-        if(observed!=gap||changed.Count>256)return null;
+        if(observed!=gap||changed.Count>MaxIncrementalDeltaDocuments)return null;
 
         // Resolve canonical document spelling/profile before loading changed
         // payloads. SQLite and the managed map both use ASCII-only NOCASE.

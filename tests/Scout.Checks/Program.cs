@@ -84,7 +84,7 @@ try
     Assert(!SettingsCatalog.IsCategoryQuery("wifi settings"),"Specific setting remains a normal ranked query");
     Assert(SettingsCatalog.Commands.All(c=>Ranking.Score(c.Title,"windows settings",0,c.Aliases)>int.MinValue),"All settings pages discoverable by category alias");
     var migrated=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{\"UseBackdrop\":false,\"WindowHeight\":510}")!;
-    Assert(migrated.CompactLauncher&&migrated.BackdropTint==50&&!migrated.UseBackdrop&&migrated.WindowHeight==510,"Older settings gain compact mode and tint without changing backdrop choice or saved size");
+    Assert(migrated.CompactLauncher&&migrated.BackdropTint==60&&!migrated.UseBackdrop&&migrated.WindowHeight==510,"Older settings gain compact mode and tint without changing backdrop choice or saved size");
     Assert(migrated.SemanticBackend=="Pytorch"&&migrated.SemanticNativeDevice=="Auto"&&migrated.SemanticNativeRuntimePath==""&&migrated.SemanticNativeModelPath=="","Existing settings retain the FP32 backend without opting into native conversion");
     var engineSettingsDirectory=Path.Combine(temp,"engine-settings");
     var engineSettings=new ScoutSettings{SemanticBackend="LlamaCpp",SemanticNativeDevice="Integrada",SemanticNativeRuntimePath="C:/runtime/llama-server.exe",SemanticNativeModelPath="C:/models/model.gguf",SemanticDevice="CUDA",SemanticMode="Máximo rendimiento"};
@@ -189,7 +189,7 @@ try
     Assert(Hotkeys.Valid(3,32) && Hotkeys.Valid(9,32),"Hotkey modifiers accept classic and Windows combinations");
     Assert(!Hotkeys.Valid(0,32) && !Hotkeys.Valid(8,91) && !Hotkeys.Valid(3,123),"Windows alone and reserved F12 rejected");
     Assert(Hotkeys.Describe(3,32)=="Ctrl + Alt + Espacio" && Hotkeys.Describe(9,32)=="Alt + Win + Espacio","Hotkey display uses correct modifier mapping");
-    Assert(legacySettings.HotkeyModifiers==3 && legacySettings.HotkeyKey==32 && legacySettings.Typeface=="Inter","Existing settings migrate without losing default shortcut");
+    Assert(legacySettings.HotkeyModifiers==3 && legacySettings.HotkeyKey==32 && legacySettings.Typeface=="Google Sans","Existing settings migrate without losing default shortcut");
     Assert(SemanticMath.Chunks(new string('x',7000)).Select(c=>c.Length).SequenceEqual(new[]{1600,1600,1600,1600,1600,280}),"Semantic chunks overlap without losing tail");
     var semantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));
     var doc=new IndexedDocument("/a.txt","a.txt",root,1,10);
@@ -221,7 +221,7 @@ try
     var restoredLong=continuedStore.PendingVerified(progressiveDoc,"progressive",2,progressiveText,progressiveDoc.Title);
     continuedStore.Put(progressiveDoc,"progressive",progressiveText,Enumerable.Range(0,40).Select(i=>restoredLong[i]).ToArray(),2);
     Assert(continuedStore.State()==(1,40L,0L)&&continuedStore.Current(progressiveDoc,"progressive"),"Progressive continuation atomically publishes all fragments and clears temporary checkpoints");
-    Assert(legacySettings.IconPack=="Lucide" && !legacySettings.SemanticEnabled && legacySettings.IconOverrides.Count==0,"Existing settings preserve optional semantics disabled");
+    Assert(legacySettings.IconPack=="Material Symbols" && !legacySettings.SemanticEnabled && legacySettings.IconOverrides.Count==0,"Existing settings preserve optional semantics disabled");
     var tap=new WinTap();Assert(!tap.Process(0x5B,true)&&tap.Process(0x5B,false),"Windows tap toggles on release");
     tap.Process(0x5B,true);tap.Process(0x45,true);tap.Process(0x45,false);Assert(!tap.Process(0x5B,false),"Win+E does not toggle Scout");
     tap.Process(0x11,true);tap.Process(0x5B,true);tap.Process(0x11,false);Assert(!tap.Process(0x5B,false),"Modifier pressed before Windows suppresses tap");

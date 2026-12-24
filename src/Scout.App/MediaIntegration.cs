@@ -24,10 +24,15 @@ public partial class MainWindow
         try{return MediaContentReader.InstalledOcrLanguages;}
         catch{return Array.Empty<string>();}
     }
+    // CUDA packages belong to the native semantic backend. OCR and the
+    // Vulkan speech probe must not install them on their own.
+    bool WantsNativeCuda=>settings.SemanticEnabled&&settings.AutoProvisionCuda
+        &&string.Equals(settings.SemanticBackend,"LlamaCpp",StringComparison.OrdinalIgnoreCase)
+        &&SemanticDevicePolicy.ParsePreference(settings.SemanticNativeDevice)!=SemanticDevicePreference.Cpu;
     void ConfigureMediaExtraction()
     {
         EnsurePdfiumRuntimeProvisioning();
-        if(!exiting&&!ManualInitialization&&!App.SuppressAutomaticStartup&&settings.AutoProvisionCuda&&NativeGpuProbe.HasNvidiaGpu()&&!RuntimeProvisioning.IsCudaInstalled())
+        if(!exiting&&!ManualInitialization&&!App.SuppressAutomaticStartup&&WantsNativeCuda&&!RuntimeProvisioning.IsCudaInstalled()&&NativeGpuProbe.HasNvidiaGpu())
         {
             EnsureAutomaticCudaProvisioning();
         }
@@ -94,7 +99,7 @@ public partial class MainWindow
         {
             _ = Dispatcher.BeginInvoke(new Action(()=>
             {
-                if(!exiting)EnsureAutomaticCudaProvisioning();
+                if(!exiting&&WantsNativeCuda)EnsureAutomaticCudaProvisioning();
             }));
         }
         _ = Dispatcher.BeginInvoke(new Action(()=>

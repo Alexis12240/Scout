@@ -76,6 +76,14 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["documento"] = "document",
         ["dokument"] = "document",
         ["pdf"] = "pdf",
+        ["word"] = "word",
+        ["excel"] = "excel",
+        ["powerpoint"] = "powerpoint",
+        ["ppt"] = "powerpoint",
+        ["markdown"] = "markdown",
+        ["recent"] = "recent",
+        ["reciente"] = "recent",
+        ["recientes"] = "recent",
         ["app"] = "apps",
         ["apps"] = "apps",
         ["aplicacion"] = "apps",
@@ -101,13 +109,27 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["audio"] = [".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".opus"],
         ["video"] = [".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v"],
         ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xlsx", ".pptx"],
-        ["pdf"] = [".pdf"]
+        ["pdf"] = [".pdf"],
+        ["word"] = [".doc", ".docx", ".odt", ".rtf"],
+        ["excel"] = [".xls", ".xlsx", ".ods", ".csv"],
+        ["powerpoint"] = [".ppt", ".pptx", ".odp"],
+        ["markdown"] = [".md", ".markdown"]
     };
 
     static readonly Dictionary<string, string> NaturalTypeNouns = new(StringComparer.Ordinal)
     {
         ["pdf"] = "pdf",
         ["pdfs"] = "pdf",
+        ["word"] = "word",
+        ["docx"] = "word",
+        ["excel"] = "excel",
+        ["xlsx"] = "excel",
+        ["powerpoint"] = "powerpoint",
+        ["ppt"] = "powerpoint",
+        ["pptx"] = "powerpoint",
+        ["presentacion"] = "powerpoint",
+        ["presentaciones"] = "powerpoint",
+        ["markdown"] = "markdown",
         ["documento"] = "document",
         ["documentos"] = "document",
         ["doc"] = "document",
@@ -202,10 +224,14 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
 
     public bool HasMetadataFilters => Filters.Any(f => IsMetadataFilter(f.Kind));
 
+    public bool HasDateFilters => Filters.Any(f => f.Kind is "modified-from" or "modified-before");
+
     static bool IsMetadataFilter(string kind) =>
         kind is "modified-from" or "modified-before" or "size-eq" or "size-min" or "size-max" or "size-above" or "size-below";
 
     public string? Target => Filters.LastOrDefault(f => f.Kind == "target")?.Value;
+
+    public bool RecentOnly => Filters.Any(f => f.Kind == "recent");
 
     public bool CodeOnly => Filters.Any(f => f.Kind == "type" && f.Value == "code");
 
@@ -264,18 +290,24 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 else
                 {
                     string value = rawValue.Trim('"');
-                    filters.Add(new(kind is "apps" or "system" or "web" or "files" ? "target" : "type", kind));
+                    string filterKind = kind switch
+                    {
+                        "apps" or "system" or "web" or "files" => "target",
+                        "recent" => "recent",
+                        _ => "type"
+                    };
+                    filters.Add(new(filterKind, kind == "recent" ? "opened" : kind));
                     if (value.Length > 0)
                     {
                         bool valueQuoted = rawValue.Contains('"');
-                        remaining.Add(new(value, valueQuoted ? "" : Ranking.Normalize(value), valueQuoted));
+                        remaining.Add(new(value, valueQuoted ? "" : NormalizeNaturalToken(value), valueQuoted));
                     }
                     continue;
                 }
             }
 
             bool quoted = token.Contains('"');
-            remaining.Add(new(token, quoted ? "" : Ranking.Normalize(token), quoted));
+            remaining.Add(new(token, quoted ? "" : NormalizeNaturalToken(token), quoted));
         }
 
         var text = new StringBuilder();
@@ -476,7 +508,164 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         return false;
     }
 
+    static string NormalizeNaturalToken(string token) =>
+        Ranking.Normalize(token.Trim('?', '¿', '!', '¡', ',', '.', ';', ':'));
+
     static bool TryConsumeNaturalClause(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        DateOnly todayUtc,
+        out int consumed,
+        out IReadOnlyList<SearchFilter> filters)
+    {
+        if (TryConsumeNaturalClauseCore(tokens, index, todayUtc, out consumed, out filters))
+        {
+            return true;
+        }
+
+        // Only consume conversational lead-ins (e.g. "¿cuáles fueron los ...", "los ...", "muéstrame los ...")
+        // when immediately followed by an unambiguous natural filter/recency clause.
+        if (index == 0 && TryMatchConversationalLeadIn(tokens, index, out int leadIn)
+            && index + leadIn < tokens.Count
+            && !tokens[index + leadIn].Quoted
+            && TryConsumeNaturalClauseCore(tokens, index + leadIn, todayUtc, out int innerConsumed, out filters))
+        {
+            consumed = leadIn + innerConsumed;
+            return true;
+        }
+
+        consumed = 0;
+        filters = [];
+        return false;
+    }
+
+    static bool TryMatchConversationalLeadIn(IReadOnlyList<QueryToken> tokens, int index, out int consumed)
+    {
+        consumed = 0;
+        int cursor = index;
+        if (cursor < tokens.Count && !tokens[cursor].Quoted)
+        {
+            if (HasWords(tokens, cursor, "cuales", "fueron")
+                || HasWords(tokens, cursor, "cuales", "son")
+                || HasWords(tokens, cursor, "dime", "cuales")
+                || HasWords(tokens, cursor, "show", "me")
+                || HasWords(tokens, cursor, "what", "are")
+                || HasWords(tokens, cursor, "what", "were")
+                || HasWords(tokens, cursor, "find", "my")
+                || HasWords(tokens, cursor, "open", "my"))
+            {
+                cursor += 2;
+            }
+            else if (tokens[cursor].Normalized is "muestrame" or "ensename" or "busca" or "buscar" or "dime" or "abre" or "abrir" or "ver" or "find" or "show" or "open")
+            {
+                cursor += 1;
+            }
+        }
+
+        if (cursor < tokens.Count
+            && !tokens[cursor].Quoted
+            && tokens[cursor].Normalized is "los" or "las" or "el" or "la" or "mis" or "mi" or "the" or "my")
+        {
+            cursor += 1;
+        }
+
+        consumed = cursor - index;
+        return consumed > 0;
+    }
+
+    static bool TryMatchRecentClause(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        DateOnly todayUtc,
+        out int consumed,
+        out IReadOnlyList<SearchFilter> filters)
+    {
+        consumed = 0;
+        filters = [];
+        if (index >= tokens.Count || tokens[index].Quoted)
+        {
+            return false;
+        }
+
+        int cursor = index;
+        string w0 = tokens[cursor].Normalized;
+        bool hasRecentPrefix = false;
+        if (w0 is "ultimo" or "ultimos" or "ultima" or "ultimas" or "reciente" or "recientes" or "recent" or "recently" or "latest" or "last")
+        {
+            hasRecentPrefix = true;
+            cursor++;
+            if (cursor < tokens.Count && !tokens[cursor].Quoted && tokens[cursor].Normalized is "abierto" or "abiertos" or "abierta" or "abiertas" or "opened")
+            {
+                cursor++;
+            }
+        }
+
+        if (!hasRecentPrefix || cursor >= tokens.Count || tokens[cursor].Quoted)
+        {
+            return false;
+        }
+
+        if (!TryMatchTypeOrScope(tokens, cursor, out int typeConsumed, out var primaryFilter, out _))
+        {
+            return false;
+        }
+
+        cursor += typeConsumed;
+        if (TryMatchOpenedQualifier(tokens, cursor, out int openedConsumed))
+        {
+            cursor += openedConsumed;
+        }
+
+        var combined = new List<SearchFilter> { primaryFilter, new("recent", "opened") };
+        if (TryMatchConnectorAndDate(tokens, cursor, todayUtc, allowBareNaturalDate: true, out int dateConsumed, out var dateFilters))
+        {
+            combined.AddRange(dateFilters);
+            cursor += dateConsumed;
+        }
+
+        consumed = cursor - index;
+        filters = combined;
+        return true;
+    }
+
+    static bool TryMatchOpenedQualifier(IReadOnlyList<QueryToken> tokens, int index, out int consumed)
+    {
+        consumed = 0;
+        if (index >= tokens.Count || tokens[index].Quoted)
+        {
+            return false;
+        }
+
+        string w0 = tokens[index].Normalized;
+        if (w0 is "reciente" or "recientes" or "abierto" or "abiertos" or "abierta" or "abiertas" or "recent" or "opened")
+        {
+            consumed = 1;
+            if (index + 1 < tokens.Count && !tokens[index + 1].Quoted && tokens[index + 1].Normalized is "recientemente" or "recently")
+            {
+                consumed = 2;
+            }
+            return true;
+        }
+
+        if (HasWords(tokens, index, "que", "abri")
+            || HasWords(tokens, index, "que", "abrimos")
+            || HasWords(tokens, index, "i", "opened"))
+        {
+            consumed = 2;
+            return true;
+        }
+
+        if (HasWords(tokens, index, "que", "he", "abierto")
+            || HasWords(tokens, index, "that", "i", "opened"))
+        {
+            consumed = 3;
+            return true;
+        }
+
+        return false;
+    }
+
+    static bool TryConsumeNaturalClauseCore(
         IReadOnlyList<QueryToken> tokens,
         int index,
         DateOnly todayUtc,
@@ -486,9 +675,32 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         consumed = 0;
         filters = [];
 
+        if (TryMatchRecentClause(tokens, index, todayUtc, out int recentConsumed, out var recentFilters))
+        {
+            consumed = recentConsumed;
+            filters = recentFilters;
+            return true;
+        }
+
         if (TryMatchTypeOrScope(tokens, index, out int typeConsumed, out var primaryFilter, out bool isScopeAndType))
         {
             int afterType = index + typeConsumed;
+            if (TryMatchOpenedQualifier(tokens, afterType, out int openedConsumed))
+            {
+                var combined = new List<SearchFilter> { primaryFilter, new("recent", "opened") };
+                int afterOpened = afterType + openedConsumed;
+                if (TryMatchConnectorAndDate(tokens, afterOpened, todayUtc, allowBareNaturalDate: true, out int openedDateConsumed, out var openedDateFilters))
+                {
+                    combined.AddRange(openedDateFilters);
+                    consumed = typeConsumed + openedConsumed + openedDateConsumed;
+                }
+                else
+                {
+                    consumed = typeConsumed + openedConsumed;
+                }
+                filters = combined;
+                return true;
+            }
             if (TryMatchConnectorAndDate(tokens, afterType, todayUtc, allowBareNaturalDate: true, out int dateConsumed, out var dateFilters))
             {
                 var combined = new List<SearchFilter>(1 + dateFilters.Count) { primaryFilter };
@@ -563,6 +775,44 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
 
         if (NaturalTypeNouns.TryGetValue(first.Normalized, out var typeName))
         {
+            // "<document-noun> [de|of] <specific-subtype>" (e.g. "documentos de Word", "Word documents")
+            if (typeName == "document")
+            {
+                if (index + 1 < tokens.Count
+                    && !tokens[index + 1].Quoted
+                    && NaturalTypeNouns.TryGetValue(tokens[index + 1].Normalized, out var directSub)
+                    && directSub != "document")
+                {
+                    consumed = 2;
+                    isScopeAndType = true;
+                    filter = new("type", directSub);
+                    return true;
+                }
+                if (index + 2 < tokens.Count
+                    && !tokens[index + 1].Quoted
+                    && tokens[index + 1].Normalized is "de" or "of"
+                    && !tokens[index + 2].Quoted
+                    && NaturalTypeNouns.TryGetValue(tokens[index + 2].Normalized, out var prepSub)
+                    && prepSub != "document")
+                {
+                    consumed = 3;
+                    isScopeAndType = true;
+                    filter = new("type", prepSub);
+                    return true;
+                }
+            }
+            // "<specific-subtype> <document-noun>" (e.g. "word documents", "excel spreadsheets")
+            if (typeName != "document"
+                && index + 1 < tokens.Count
+                && !tokens[index + 1].Quoted
+                && NaturalTypeNouns.TryGetValue(tokens[index + 1].Normalized, out var trailingDoc)
+                && trailingDoc == "document")
+            {
+                consumed = 2;
+                isScopeAndType = true;
+                filter = new("type", typeName);
+                return true;
+            }
             if (index + 1 < tokens.Count && !tokens[index + 1].Quoted && NaturalScopeNouns.Contains(tokens[index + 1].Normalized))
             {
                 consumed = 2;
@@ -573,6 +823,18 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 consumed = 1;
             }
             filter = new("type", typeName);
+            return true;
+        }
+
+        // "hoja(s) de calculo" -> type:excel
+        if (first.Normalized is "hoja" or "hojas"
+            && index + 2 < tokens.Count
+            && !tokens[index + 1].Quoted && tokens[index + 1].Normalized == "de"
+            && !tokens[index + 2].Quoted && tokens[index + 2].Normalized == "calculo")
+        {
+            consumed = 3;
+            isScopeAndType = true;
+            filter = new("type", "excel");
             return true;
         }
 
@@ -977,7 +1239,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
     {
         foreach (var filter in Filters)
         {
-            if (filter.Kind == "target" || IsMetadataFilter(filter.Kind))
+            if (filter.Kind is "target" or "recent" || IsMetadataFilter(filter.Kind))
             {
                 continue;
             }

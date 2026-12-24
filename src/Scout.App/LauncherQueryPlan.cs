@@ -18,7 +18,8 @@ internal sealed record LauncherQueryPlan(
     QuickCalculation Calculation,
     bool LocalUtility,
     bool Observed,
-    bool ShouldUseSemantic = false)
+    bool ShouldUseSemantic = false,
+    AssistantIntent? AssistantIntent = null)
 {
     bool Launcher => Mode is not (SearchModes.Semantic or SearchModes.Web);
     bool CalculationSuppressesResults => Calculation.Status is QuickCalculationStatus.Success or QuickCalculationStatus.Invalid;
@@ -62,6 +63,7 @@ internal sealed record LauncherQueryPlan(
         bool localUtility = calculation.IsExpression;
         bool? hasSystemIntent = null;
         bool? hasScoutIntent = null;
+        AssistantIntent? assistantIntent = null;
         if (!localUtility && !filter.HasFilters)
         {
             bool isTool = WindowsSystemCommands.IsToolQuery(query, out string? suggestedTool);
@@ -74,7 +76,30 @@ internal sealed record LauncherQueryPlan(
             {
                 string? scoutIntent = ScoutActions.Intent(query);
                 hasScoutIntent = scoutIntent is not null;
-                localUtility = scoutIntent == "scout-updates";
+                localUtility = scoutIntent is "scout-updates" or "scout-news";
+            }
+
+            if (!settingsQuery && selected is SearchModes.All or SearchModes.Apps or SearchModes.System)
+            {
+                assistantIntent = AssistantIntentResolver.Resolve(query, filter);
+                if (assistantIntent is { Kind: AssistantIntentKind.AppLaunch, AppQuery: { Length: > 0 } appQuery })
+                {
+                    if (selected == SearchModes.All)
+                    {
+                        selected = SearchModes.Apps;
+                    }
+                    if (selected == SearchModes.Apps)
+                    {
+                        query = appQuery;
+                        localUtility = true;
+                        observed = false;
+                    }
+                }
+                else if (assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle })
+                {
+                    localUtility = true;
+                    hasSystemIntent = true;
+                }
             }
         }
         bool shouldUseSemantic = !localUtility
@@ -86,6 +111,6 @@ internal sealed record LauncherQueryPlan(
                 isCalculatorExpression: evaluatedQuery && !customEvaluator ? calculation.IsExpression : null,
                 hasSystemIntent: hasSystemIntent,
                 hasScoutIntent: hasScoutIntent);
-        return new(query, filter, selected, settingsQuery, calculation, localUtility, observed, shouldUseSemantic);
+        return new(query, filter, selected, settingsQuery, calculation, localUtility, observed, shouldUseSemantic, assistantIntent);
     }
 }

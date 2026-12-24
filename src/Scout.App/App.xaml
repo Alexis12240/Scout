@@ -1,10 +1,13 @@
 <Application x:Class="Scout.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnExplicitShutdown">
 <Application.Resources>
  <ResourceDictionary>
- <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Assets/Controls/Menu.xaml"/><ResourceDictionary Source="Assets/Controls/Theme.xaml"/></ResourceDictionary.MergedDictionaries>
- <FontFamily x:Key="UiFont">pack://application:,,,/Assets/Fonts/#Inter</FontFamily>
+ <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Assets/Controls/Menu.xaml"/><ResourceDictionary Source="Assets/Controls/MaterialSymbols.xaml"/><ResourceDictionary Source="Assets/Controls/Theme.xaml"/></ResourceDictionary.MergedDictionaries>
+ <FontFamily x:Key="UiFont">pack://application:,,,/Assets/Fonts/#Google Sans, Segoe UI</FontFamily>
  <BitmapImage x:Key="BrandWindowIcon" UriSource="Assets/scout.ico"/>
  <SolidColorBrush x:Key="Accent" Color="#429CFF"/><SolidColorBrush x:Key="AccentInk" Color="#14141B"/><SolidColorBrush x:Key="AccentSoft" Color="#253449"/><SolidColorBrush x:Key="AccentHover" Color="#59A8FF"/><SolidColorBrush x:Key="AccentPressed" Color="#3E8DE5"/><SolidColorBrush x:Key="FocusBrush" Color="#429CFF"/>
+ <LinearGradientBrush x:Key="GlassControlFill" StartPoint="0,0" EndPoint="0.2,1"><GradientStop Color="#229AB4D7"/><GradientStop Offset="1" Color="#108499BB"/></LinearGradientBrush>
+ <LinearGradientBrush x:Key="GlassControlRim" StartPoint="0,0" EndPoint="0.25,1"><GradientStop Color="#6697B8DC"/><GradientStop Offset=".55" Color="#199FB9D2"/><GradientStop Offset="1" Color="#3597B8DC"/></LinearGradientBrush>
+ <SolidColorBrush x:Key="ControlTrackBrush" Color="#687080"/>
  <SolidColorBrush x:Key="SurfaceBrush" Color="#202022"/><SolidColorBrush x:Key="RaisedBrush" Color="#292A30"/><SolidColorBrush x:Key="BorderBrush" Color="#41444D"/><SolidColorBrush x:Key="HoverBrush" Color="#303239"/><SolidColorBrush x:Key="SelectionBrush" Color="#35445A"/>
  <SolidColorBrush x:Key="Ink" Color="#ECEDEE"/><SolidColorBrush x:Key="Muted" Color="#B4B7C2"/>
  <Style x:Key="ScoutWindow" TargetType="Window"><Setter Property="UseLayoutRounding" Value="True"/><Setter Property="SnapsToDevicePixels" Value="True"/><Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Icon" Value="{DynamicResource BrandWindowIcon}"/></Style>

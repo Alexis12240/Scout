@@ -17,8 +17,16 @@ public partial class MainWindow
         var resources=Application.Current.Resources;
         if(iconDictionary is not null)resources.MergedDictionaries.Remove(iconDictionary);
         foreach(var key in new[]{"BackIcon","LauncherIcon","ReloadIcon","CloseIcon","SettingsIcon","ExternalIcon"})resources.Remove(key);
+        UiIcons.PreferMaterial=settings.IconPack=="Material Symbols";
         var pack=settings.IconPack=="Tabler" ? "Tabler" : "Lucide";
         iconDictionary=new(){Source=new Uri($"pack://application:,,,/Assets/Controls/{pack}.xaml")};resources.MergedDictionaries.Add(iconDictionary);
+        void SetControl(System.Windows.Controls.Button button,string name)
+        {
+            button.SetResourceReference(System.Windows.Controls.ContentControl.ContentProperty,name+(UiIcons.PreferMaterial?"MaterialIcon":"Icon"));
+            if(UiIcons.PreferMaterial)button.SetResourceReference(System.Windows.Controls.ContentControl.ContentTemplateProperty,"MaterialSymbolIconTemplate");
+            else button.ClearValue(System.Windows.Controls.ContentControl.ContentTemplateProperty);
+        }
+        SetControl(CloseLauncher,"Close");SetControl(SettingsButton,"Settings");SetControl(DictateButton,"Mic");
         foreach(var item in results.Visible)item.RefreshVectorIcon();
         var shape="Scout";
         var color=new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"}.Contains(settings.BrandColor)?settings.BrandColor:"Cyan";

@@ -7,5 +7,5 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" /></ItemGroup>
-  <ItemGroup><Compile Include="../../src/Scout.App/ActivityHalo.cs" Link="ActivityHalo.cs"/><Compile Include="../../src/Scout.App/ResultGroupComparer.cs" Link="ResultGroupComparer.cs"/></ItemGroup>
+  <ItemGroup><Compile Include="../../src/Scout.App/Glass/LiquidIslandMotion.cs" Link="LiquidIslandMotion.cs"/><Compile Include="../../src/Scout.App/ActivityHalo.cs" Link="ActivityHalo.cs"/><Compile Include="../../src/Scout.App/ResultGroupComparer.cs" Link="ResultGroupComparer.cs"/></ItemGroup>
 </Project>

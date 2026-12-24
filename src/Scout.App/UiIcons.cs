@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using Scout.Core;
 
 namespace Scout;
 
 /// <summary>Resolves semantic icon keys, command identifiers, hit kinds, storage categories,
-/// and legacy Segoe MDL2 glyph codes to the active vector icon pack geometry.</summary>
+/// Material Symbols (Apache 2.0), OpenMoji-style category badges, and legacy glyph codes
+/// to active vector icon resources (Lucide, Tabler, and Material Symbols).</summary>
 internal static class UiIcons
 {
     static readonly Dictionary<string, string> CommandIdKeys = new(StringComparer.Ordinal)
@@ -74,6 +76,7 @@ internal static class UiIcons
         [QuickToggles.ProjectExtend] = "MonitorIcon",
         [QuickToggles.ProjectSecond] = "MonitorIcon",
         [QuickToggles.Cast] = "CastIcon",
+        ["scout-news"] = "InfoIcon",
         ["scout-updates"] = "UpdateIcon",
         ["scout-about"] = "InfoIcon",
         ["scout-status"] = "InfoIcon",
@@ -170,7 +173,184 @@ internal static class UiIcons
         ["\uEDA2"] = "HardDriveIcon"
     };
 
-    /// <summary>Resolves a semantic icon key or legacy Segoe MDL2 glyph code to a resource key.</summary>
+    static readonly HashSet<string> MaterialSymbolKeys = new(StringComparer.Ordinal)
+    {
+        "CalculateMaterialIcon",
+        "CaptureMaterialIcon",
+        "CloseMaterialIcon",
+        "CompactMaterialIcon",
+        "DescriptionMaterialIcon",
+        "EqualizerMaterialIcon",
+        "FolderMaterialIcon",
+        "FileMaterialIcon",
+        "MicMaterialIcon",
+        "PaletteMaterialIcon",
+        "PauseMaterialIcon",
+        "PlayMaterialIcon",
+        "SkipNextMaterialIcon",
+        "SkipPreviousMaterialIcon",
+        "NowPlayingPulseIcon",
+        "MusicNoteIcon",
+        "SettingsMaterialIcon",
+        "SparklesGlassIcon",
+        "SlidersMaterialIcon",
+        "VolumeMaterialIcon",
+        "VolumeMuteMaterialIcon",
+        "BrightnessMaterialIcon",
+        "WidgetDrawerIcon",
+        "WizardMascotIcon",
+        "ChangelogIcon",
+        "SearchMaterialIcon",
+        "AppsMaterialIcon",
+        "GlobeMaterialIcon",
+        "TerminalMaterialIcon",
+        "ImageMaterialIcon",
+        "VideoMaterialIcon",
+        "CodeMaterialIcon",
+        "StarMaterialIcon",
+        "InfoMaterialIcon",
+        "DatabaseMaterialIcon",
+        "TrashMaterialIcon",
+        "HardDriveMaterialIcon",
+        "LayersMaterialIcon"
+    };
+
+    static readonly Dictionary<string, string> MaterialNameKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["calculate"] = "CalculateMaterialIcon",
+        ["calculator"] = "CalculateMaterialIcon",
+        ["capture"] = "CaptureMaterialIcon",
+        ["screenshot"] = "CaptureMaterialIcon",
+        ["close"] = "CloseMaterialIcon",
+        ["compact"] = "CompactMaterialIcon",
+        ["description"] = "DescriptionMaterialIcon",
+        ["document"] = "DescriptionMaterialIcon",
+        ["equalizer"] = "EqualizerMaterialIcon",
+        ["folder"] = "FolderMaterialIcon",
+        ["file"] = "FileMaterialIcon",
+        ["insert_drive_file"] = "FileMaterialIcon",
+        ["mic"] = "MicMaterialIcon",
+        ["microphone"] = "MicMaterialIcon",
+        ["dictate"] = "MicMaterialIcon",
+        ["palette"] = "PaletteMaterialIcon",
+        ["theme"] = "PaletteMaterialIcon",
+        ["pause"] = "PauseMaterialIcon",
+        ["play"] = "PlayMaterialIcon",
+        ["play_arrow"] = "PlayMaterialIcon",
+        ["skip_next"] = "SkipNextMaterialIcon",
+        ["next"] = "SkipNextMaterialIcon",
+        ["skip_previous"] = "SkipPreviousMaterialIcon",
+        ["previous"] = "SkipPreviousMaterialIcon",
+        ["now-playing"] = "NowPlayingPulseIcon",
+        ["nowplaying"] = "NowPlayingPulseIcon",
+        ["pulse"] = "NowPlayingPulseIcon",
+        ["music"] = "MusicNoteIcon",
+        ["audio"] = "MusicNoteIcon",
+        ["settings"] = "SettingsMaterialIcon",
+        ["preferences"] = "SettingsMaterialIcon",
+        ["sparkles"] = "SparklesGlassIcon",
+        ["semantic"] = "SparklesGlassIcon",
+        ["glass"] = "SparklesGlassIcon",
+        ["sliders"] = "SlidersMaterialIcon",
+        ["tune"] = "SlidersMaterialIcon",
+        ["volume"] = "VolumeMaterialIcon",
+        ["volume-mute"] = "VolumeMuteMaterialIcon",
+        ["mute"] = "VolumeMuteMaterialIcon",
+        ["brightness"] = "BrightnessMaterialIcon",
+        ["widgets"] = "WidgetDrawerIcon",
+        ["widget-drawer"] = "WidgetDrawerIcon",
+        ["wizard"] = "WizardMascotIcon",
+        ["mascot"] = "WizardMascotIcon",
+        ["changelog"] = "ChangelogIcon",
+        ["whats-new"] = "ChangelogIcon",
+        ["search"] = "SearchMaterialIcon",
+        ["apps"] = "AppsMaterialIcon",
+        ["web"] = "GlobeMaterialIcon",
+        ["globe"] = "GlobeMaterialIcon",
+        ["terminal"] = "TerminalMaterialIcon",
+        ["command"] = "TerminalMaterialIcon",
+        ["image"] = "ImageMaterialIcon",
+        ["video"] = "VideoMaterialIcon",
+        ["code"] = "CodeMaterialIcon",
+        ["star"] = "StarMaterialIcon",
+        ["favorites"] = "StarMaterialIcon",
+        ["info"] = "InfoMaterialIcon",
+        ["database"] = "DatabaseMaterialIcon",
+        ["trash"] = "TrashMaterialIcon",
+        ["drive"] = "HardDriveMaterialIcon",
+        ["layers"] = "LayersMaterialIcon"
+    };
+
+    /// <summary>Returns true when <paramref name="resourceKey"/> identifies a filled 24x24 Material Symbol geometry.</summary>
+    internal static bool PreferMaterial {get;set;}
+    internal static string PreferredKey(string key)
+    {
+        if(!PreferMaterial||IsMaterialSymbol(key)||!key.EndsWith("Icon",StringComparison.Ordinal))return key;
+        var name=key[..^4] switch {
+            "Calculator"=>"Calculate","FileText"=>"Description","SkipBack"=>"SkipPrevious",
+            "SkipForward"=>"SkipNext","Paint"=>"Palette","Music"=>"MusicNote","Activity"=>"Equalizer",
+            "Launcher"=>"Apps","AppWindow"=>"Apps",var other=>other
+        };
+        var candidate=name=="MusicNote"?"MusicNoteIcon":name+"MaterialIcon";
+        return MaterialSymbolKeys.Contains(candidate)?candidate:key;
+    }
+    internal static bool IsMaterialSymbol(string? resourceKey) =>
+        !string.IsNullOrWhiteSpace(resourceKey) && MaterialSymbolKeys.Contains(resourceKey);
+
+    /// <summary>Resolves a Material Symbol short name or resource key to its registered <c>MaterialSymbols.xaml</c> key.</summary>
+    internal static string KeyForMaterial(string? nameOrKey, string fallbackKey = "SettingsMaterialIcon")
+    {
+        if (string.IsNullOrWhiteSpace(nameOrKey))
+            return fallbackKey;
+        if (MaterialSymbolKeys.Contains(nameOrKey))
+            return nameOrKey;
+        return MaterialNameKeys.TryGetValue(nameOrKey, out var key) ? key : fallbackKey;
+    }
+
+    /// <summary>Resolves a storage category or <see cref="HitKinds"/> identifier to a Material Symbol key for OpenMoji-style category badges.</summary>
+    internal static string KeyForCategoryMaterial(string? category) => category switch
+    {
+        "Programs" or HitKinds.App => "AppsMaterialIcon",
+        "Development" => "CodeMaterialIcon",
+        "Images" => "ImageMaterialIcon",
+        "Video" => "VideoMaterialIcon",
+        "Documents" => "DescriptionMaterialIcon",
+        "Audio" => "MusicNoteIcon",
+        "Data" => "DatabaseMaterialIcon",
+        "Archives" or HitKinds.Folder => "FolderMaterialIcon",
+        "Caches" => "LayersMaterialIcon",
+        "Trash" => "TrashMaterialIcon",
+        "Scout" => "InfoMaterialIcon",
+        "Free" => "HardDriveMaterialIcon",
+        HitKinds.File => "FileMaterialIcon",
+        HitKinds.Web => "GlobeMaterialIcon",
+        HitKinds.Semantic => "SparklesGlassIcon",
+        HitKinds.Calculator => "CalculateMaterialIcon",
+        HitKinds.Command => "TerminalMaterialIcon",
+        _ => "SettingsMaterialIcon"
+    };
+
+    /// <summary>Returns an OpenMoji-inspired flat vector accent color for a category badge.</summary>
+    internal static Color CategoryAccentColor(string? category) => category switch
+    {
+        "Programs" or HitKinds.App => Color.FromRgb(0x61, 0xB2, 0xE4),
+        "Development" or HitKinds.Command => Color.FromRgb(0x9B, 0x9B, 0x9A),
+        "Images" => Color.FromRgb(0xEA, 0x5A, 0x47),
+        "Video" => Color.FromRgb(0xB3, 0x99, 0xC8),
+        "Documents" or HitKinds.File => Color.FromRgb(0x92, 0xD3, 0xF5),
+        "Audio" => Color.FromRgb(0xF4, 0xAA, 0x41),
+        "Data" => Color.FromRgb(0x5C, 0x9E, 0x31),
+        "Archives" or HitKinds.Folder => Color.FromRgb(0xFC, 0xEA, 0x2B),
+        "Caches" => Color.FromRgb(0xA5, 0x79, 0x39),
+        "Trash" => Color.FromRgb(0xD2, 0x2F, 0x27),
+        "Scout" or HitKinds.Semantic => Color.FromRgb(0x89, 0x67, 0xAA),
+        "Free" => Color.FromRgb(0xB1, 0xCC, 0x33),
+        HitKinds.Web => Color.FromRgb(0x61, 0xB2, 0xE4),
+        HitKinds.Calculator => Color.FromRgb(0xF1, 0xB3, 0x1C),
+        _ => Color.FromRgb(0x42, 0x9C, 0xFF)
+    };
+
+    /// <summary>Resolves a semantic icon key or legacy glyph code to a resource key.</summary>
     internal static string KeyForGlyph(string? iconKeyOrGlyph, string fallbackKey = "FileIcon")
     {
         if (string.IsNullOrWhiteSpace(iconKeyOrGlyph))
@@ -257,7 +437,8 @@ internal static class UiIcons
     internal static Geometry ResolveStorageCategory(string? category) =>
         Resolve(KeyForStorageCategory(category), "FileIcon");
 
-    /// <summary>Creates a stroke-styled WPF <see cref="System.Windows.Shapes.Path"/> bound to the active icon pack and theme brush.</summary>
+    /// <summary>Creates a vector WPF <see cref="System.Windows.Shapes.Path"/> bound to the active icon pack and theme brush.
+    /// Stroke-based Lucide/Tabler icons use <c>Stroke</c>; filled Material Symbols automatically use <c>Fill</c>.</summary>
     internal static System.Windows.Shapes.Path CreateIcon(
         string? iconKeyOrGlyph,
         double size = 16,
@@ -268,12 +449,14 @@ internal static class UiIcons
         var key = KeyForGlyph(iconKeyOrGlyph, fallbackKey);
         if (FindGeometry(key) is null)
             key = FindGeometry(fallbackKey) is not null ? fallbackKey : "LauncherIcon";
+        key=PreferredKey(key);
+        var filled = IsMaterialSymbol(key);
         var path = new System.Windows.Shapes.Path
         {
             Width = size,
             Height = size,
             Stretch = Stretch.Uniform,
-            StrokeThickness = strokeThickness,
+            StrokeThickness = filled ? 0 : strokeThickness,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
@@ -282,8 +465,73 @@ internal static class UiIcons
             IsHitTestVisible = false
         };
         path.SetResourceReference(System.Windows.Shapes.Path.DataProperty, key);
-        path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brushKey);
+        path.SetResourceReference(
+            filled ? System.Windows.Shapes.Shape.FillProperty : System.Windows.Shapes.Shape.StrokeProperty,
+            brushKey);
         return path;
+    }
+
+    /// <summary>Creates a 24x24-aligned filled Material Symbol inside a <see cref="Viewbox"/>.</summary>
+    internal static Viewbox CreateMaterialIcon(
+        string? nameOrKey,
+        double size = 16,
+        string brushKey = "Ink",
+        string fallbackKey = "SettingsMaterialIcon")
+    {
+        var key = KeyForMaterial(nameOrKey, fallbackKey);
+        if (FindGeometry(key) is null)
+            key = FindGeometry(fallbackKey) is not null ? fallbackKey : "SettingsMaterialIcon";
+        var path = new System.Windows.Shapes.Path { IsHitTestVisible = false };
+        path.SetResourceReference(System.Windows.Shapes.Path.DataProperty, key);
+        path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brushKey);
+        var canvas = new Canvas { Width = 24, Height = 24, IsHitTestVisible = false };
+        canvas.Children.Add(path);
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsHitTestVisible = false,
+            Child = canvas
+        };
+    }
+
+    /// <summary>Creates an OpenMoji-style flat vector category badge using a Material Symbol glyph.</summary>
+    internal static Border CreateCategoryBadge(string? category, double size = 24, double glyphSize = 14)
+    {
+        var key = KeyForCategoryMaterial(category);
+        var accent = CategoryAccentColor(category);
+        var highContrast = SystemParameters.HighContrast;
+        var bg = highContrast
+            ? SystemColors.WindowBrush
+            : new SolidColorBrush(Color.FromArgb(0x2E, accent.R, accent.G, accent.B));
+        var border = highContrast
+            ? SystemColors.WindowTextBrush
+            : new SolidColorBrush(Color.FromArgb(0x66, accent.R, accent.G, accent.B));
+        var icon = CreateMaterialIcon(key, glyphSize, highContrast ? "Ink" : "Ink");
+        if (!highContrast && icon.Child is Canvas canvas && canvas.Children[0] is System.Windows.Shapes.Path path)
+        {
+            var fg = new SolidColorBrush(accent);
+            fg.Freeze();
+            path.Fill = fg;
+        }
+        if (bg is SolidColorBrush b && !b.IsFrozen) b.Freeze();
+        if (border is SolidColorBrush br && !br.IsFrozen) br.Freeze();
+        return new Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(Math.Max(4, size * 0.28)),
+            Background = bg,
+            BorderBrush = border,
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsHitTestVisible = false,
+            Child = icon
+        };
     }
 
     static Geometry? FindGeometry(string key)

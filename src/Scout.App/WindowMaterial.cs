@@ -42,9 +42,9 @@ internal static class WindowMaterial
         bool transparency=ReadTransparency(force);
         var handle=new WindowInteropHelper(window).Handle;
         bool isDark=ThemePalette.IsDark;
-        bool highContrast=ThemePalette.HighContrast;
+        bool highContrast=ThemePalette.HighContrast||SystemParameters.HighContrast;
         var surfaceColor=ThemePalette.SurfaceColor;
-        bool allowsTransparency=window.AllowsTransparency;
+        bool allowsTransparency=Glass.PerPixelAlpha.Owns(window);
         string lang=Scout.Core.ScoutLocalization.CurrentLanguage;
         var key=new MaterialKey(handle,requested,tint,isDark,highContrast,surfaceColor,allowsTransparency,transparency,lang);
         if(!force&&appliedCache.TryGetValue(window,out var cached)&&cached.Key==key)
@@ -55,6 +55,23 @@ internal static class WindowMaterial
         bool supported=OperatingSystem.IsWindowsVersionAtLeast(10,0,22621);
         bool enabled=requested&&supported&&transparency&&!highContrast&&!allowsTransparency;
         var source=handle==IntPtr.Zero?null:HwndSource.FromHwnd(handle);
+        if(allowsTransparency)
+        {
+            // Windows that paint their own alpha (see PerPixelAlpha) own their per-pixel alpha stage and
+            // must never have DWM Acrylic or an opaque composition target painted behind gaps.
+            if(source?.CompositionTarget is not null)source.CompositionTarget.BackgroundColor=Colors.Transparent;
+            bool layeredActive=requested&&transparency&&!highContrast;
+            status=layeredActive
+                ?Scout.Core.ScoutLocalization.Get(Scout.Core.UiStrings.SettingsBackdropActive,lang,Math.Clamp(tint,30,85))
+                :!requested?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropSolidSelected,lang)
+                :!transparency?Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropTransparencyDisabled,lang)
+                :Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.BackdropHighContrast,lang);
+            var layeredEntry=appliedCache.GetOrCreateValue(window);
+            layeredEntry.Key=key;
+            layeredEntry.Enabled=layeredActive;
+            layeredEntry.Status=status;
+            return layeredActive;
+        }
         int result=-1;
         if(source is not null&&supported)
         {

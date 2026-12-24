@@ -25,6 +25,7 @@
     <EmbeddedResource Include="ScoutInstaller.xaml" LogicalName="ScoutInstaller.xaml" />
     <EmbeddedResource Include="ScoutUninstaller.xaml" LogicalName="ScoutUninstaller.xaml" />
     <EmbeddedResource Include="ScoutBrand.xaml" LogicalName="ScoutBrand.xaml" />
+    <EmbeddedResource Include="../Scout.App/Assets/Fonts/GoogleSans.ttf;../Scout.App/Assets/Fonts/GoogleSans-OFL.txt" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fonts/*" LogicalName="%(Filename)%(Extension)" />
     <Content Include="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

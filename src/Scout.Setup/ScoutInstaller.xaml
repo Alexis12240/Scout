@@ -28,8 +28,11 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Surface" Background="{TemplateBinding Background}"
                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="12">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,0" />
+                CornerRadius="12" ClipToBounds="True">
+          <Grid>
+            <Border VerticalAlignment="Top" Height="1" Margin="12,0" IsHitTestVisible="False" Background="#44FFFFFF" />
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,0" />
+          </Grid>
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentHover}" /></Trigger>
@@ -43,15 +46,18 @@
       <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
       <Setter Property="FontSize" Value="18" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="BorderThickness" Value="1.4" />
-      <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}" />
+      <Setter Property="BorderThickness" Value="1.2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GlassCardBorder}" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Surface" Background="{TemplateBinding Background}"
                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="12">
-          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="10,0" />
+                CornerRadius="12" ClipToBounds="True">
+          <Grid>
+            <Border VerticalAlignment="Top" Height="1" Margin="12,0" IsHitTestVisible="False" Background="{DynamicResource GlassRimTop}" />
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="10,0" />
+          </Grid>
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True">
@@ -141,7 +147,7 @@
   </Window.Resources>
   <!-- Una sola superficie WPF refluye con la ventana. Los Viewbox son exclusivos
        del arte vectorial; nunca escalan títulos, controles ni texto. -->
-  <Border x:Name="AppFrame" CornerRadius="16" BorderBrush="{DynamicResource FrameStroke}"
+  <Border x:Name="AppFrame" CornerRadius="23" BorderBrush="{DynamicResource GlassFrameBorder}"
           BorderThickness="1" Background="{DynamicResource WindowSurface}">
         <Grid x:Name="AppSurface" ClipToBounds="True">
           <Grid.Clip><RectangleGeometry x:Name="AppClip" Rect="0,0,1080,690" RadiusX="16" RadiusY="16" /></Grid.Clip>
@@ -156,6 +162,9 @@
             <Path Data="M-20,5 L535,353 L880,640 L-20,314 Z" Fill="{DynamicResource DecorSecond}" Opacity="0.18" />
             <Path Data="M-60,478 L440,685 L830,690 L-60,635 Z" Fill="{DynamicResource DecorThird}" Opacity="0.57" />
           </Canvas></Viewbox>
+          <!-- Liquid Glass specular sheen & top luminous rim (High Contrast safe via theme tokens). -->
+          <Border Grid.ColumnSpan="2" IsHitTestVisible="False" Background="{DynamicResource GlassPolishOverlay}" />
+          <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Margin="20,0,20,0" IsHitTestVisible="False" Background="{DynamicResource GlassRimTop}" />
           <!-- Mascota única, mismo path y ojos originales. Los gestos animan transforms separados. -->
           <Viewbox x:Name="MascotArea" Grid.Column="0" Stretch="Uniform" IsHitTestVisible="False">
           <Canvas Width="610" Height="690">
@@ -226,8 +235,8 @@
               <!-- Flyout propio en la composición visual, sin ContextMenu de Windows. -->
               <Grid x:Name="LanguageSelector" Width="224" Height="146" HorizontalAlignment="Right" VerticalAlignment="Bottom" Panel.ZIndex="8">
                 <Border x:Name="LanguageFlyout" Height="91" VerticalAlignment="Top"
-                        Visibility="Collapsed" Background="{DynamicResource FlyoutSurface}" BorderBrush="{DynamicResource FlyoutBorder}"
-                        BorderThickness="1.2" CornerRadius="12" Padding="6">
+                        Visibility="Collapsed" Background="{DynamicResource FlyoutSurface}" BorderBrush="{DynamicResource GlassCardBorder}"
+                        BorderThickness="1" CornerRadius="14" Padding="6">
                   <StackPanel>
                     <Button x:Name="LanguageEs" Height="38" Style="{StaticResource LanguageOption}"><DockPanel LastChildFill="True" Width="192">
                       <Ellipse x:Name="LanguageDotEs" DockPanel.Dock="Right" Height="8" Width="8" Fill="{DynamicResource Accent}" Margin="8,0,4,0" />
@@ -257,7 +266,7 @@
                 <TextBlock x:Name="ConfigTitle" Style="{StaticResource Heading}" Text="Personaliza Scout" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="ConfigSubtitle" Text="Vamos a dejar todo listo para ti." Margin="2,9,0,0" FontSize="16" Foreground="{DynamicResource BodyBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="PathCaption" Text="Ubicación de instalación" Margin="2,18,0,8" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
-                <Border x:Name="PathInputBorder" Height="50" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="10">
+                <Border x:Name="PathInputBorder" Height="50" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource GlassCardBorder}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
                   <DockPanel LastChildFill="True">
                     <Button x:Name="ChangePathButton" DockPanel.Dock="Right" Content="Cambiar" Width="83" FontSize="12" FontWeight="SemiBold" Style="{StaticResource Secondary}" BorderThickness="0" />
                     <TextBox x:Name="InstallPathText" Text="" IsReadOnly="True" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" Margin="11,0,0,0" FontSize="12" Foreground="{DynamicResource InputText}" />
@@ -273,7 +282,7 @@
                 <TextBlock x:Name="ColorHint" Text="Puedes cambiarlo después desde Ajustes." FontSize="12" Foreground="{DynamicResource SmallMutedBrush}" Margin="2,10,0,0" TextWrapping="Wrap" />
                 <CheckBox x:Name="CreateShortcut" Content="Crear acceso directo en el escritorio" IsChecked="True" Foreground="{DynamicResource CaptionBrush}" Margin="2,14,0,0" FontSize="13" />
                 <CheckBox x:Name="StartWithWindows" Content="Iniciar Scout con Windows" Foreground="{DynamicResource CaptionBrush}" Margin="2,10,0,0" FontSize="13" />
-                <Border Margin="0,18,0,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                <Border Margin="0,16,0,0" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource GlassCardBorder}" BorderThickness="1" CornerRadius="12" Padding="12,11">
                   <DockPanel LastChildFill="True">
                     <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="0,5,10,0" VerticalAlignment="Top" />
                     <StackPanel>
@@ -294,7 +303,7 @@
               <StackPanel VerticalAlignment="Top" Margin="0,100,35,0">
                 <TextBlock x:Name="ProgressTitle" Style="{StaticResource Heading}" Text="Instalando Scout" FontSize="42" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="ProgressDescription" Text="Preparando los componentes." FontSize="16" Foreground="{DynamicResource BodyBrush}" Margin="0,18,0,0" TextWrapping="Wrap" />
-                <Border x:Name="ProgressTrack" Height="13" CornerRadius="7" Background="{DynamicResource TrackBrush}" Margin="0,70,0,0" ClipToBounds="True">
+                <Border x:Name="ProgressTrack" Height="13" CornerRadius="7" Background="{DynamicResource TrackBrush}" BorderBrush="{DynamicResource GlassCardBorder}" BorderThickness="1" Margin="0,70,0,0" ClipToBounds="True">
                   <Grid><Border x:Name="ProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="7" Background="{DynamicResource Accent}" /></Grid>
                 </Border>
                 <DockPanel Margin="0,12,0,0"><TextBlock x:Name="PercentText" Text="0%" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource StrongBrush}" /><TextBlock x:Name="StageText" Text="Preparando..." Margin="0,0,12,0" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{DynamicResource BodyBrush}" /></DockPanel>

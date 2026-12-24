@@ -968,8 +968,8 @@
       "key": "Menu.ActionsTitle",
       "field": "MenuActionsTitle",
       "scope": "Scout.App",
-      "es-MX": "Scout · Acciones",
-      "en-US": "Scout · Actions"
+      "es-MX": "Acciones rápidas",
+      "en-US": "Quick actions"
     },
     {
       "key": "Settings.Language",
@@ -1593,6 +1593,41 @@
       "scope": "Scout.App",
       "es-MX": "Atajo alternativo",
       "en-US": "Alternate shortcut"
+    },
+    {
+      "key": "Settings.ShortcutPage",
+      "field": "ShortcutPage",
+      "scope": "Scout.App",
+      "es-MX": "Atajos",
+      "en-US": "Shortcuts"
+    },
+    {
+      "key": "Settings.SearchPage",
+      "field": "SearchPage",
+      "scope": "Scout.App",
+      "es-MX": "Búsqueda",
+      "en-US": "Search"
+    },
+    {
+      "key": "Settings.CapturePrompt",
+      "field": "CapturePrompt",
+      "scope": "Scout.App",
+      "es-MX": "Pulsa una combinación · Esc para cancelar",
+      "en-US": "Press a shortcut · Esc to cancel"
+    },
+    {
+      "key": "Settings.EditShortcut",
+      "field": "EditShortcut",
+      "scope": "Scout.App",
+      "es-MX": "Cambiar atajo",
+      "en-US": "Change shortcut"
+    },
+    {
+      "key": "Settings.ChooseShortcut",
+      "field": "ChooseShortcut",
+      "scope": "Scout.App",
+      "es-MX": "Personalizar…",
+      "en-US": "Customize…"
     },
     {
       "key": "Settings.ShortcutHint",
@@ -11428,6 +11463,657 @@
       "scope": "Scout.Core",
       "es-MX": "Solo estable",
       "en-US": "Stable only"
+    },
+    {
+      "key": "Voice.Dictate",
+      "field": "VoiceDictate",
+      "scope": "Scout.App",
+      "es-MX": "Dictar",
+      "en-US": "Dictate"
+    },
+    {
+      "key": "Voice.DictateHint",
+      "field": "VoiceDictateHint",
+      "scope": "Scout.App",
+      "es-MX": "Dictar búsqueda por voz",
+      "en-US": "Dictate search by voice"
+    },
+    {
+      "key": "Voice.DictateStopHint",
+      "field": "VoiceDictateStopHint",
+      "scope": "Scout.App",
+      "es-MX": "Detener dictado y transcribir (Esc cancela)",
+      "en-US": "Stop dictation and transcribe (Esc cancels)"
+    },
+    {
+      "key": "Voice.Transcribing",
+      "field": "VoiceTranscribing",
+      "scope": "Scout.App",
+      "es-MX": "Transcribiendo dictado…",
+      "en-US": "Transcribing dictation…"
+    },
+    {
+      "key": "Voice.ErrorMicDenied",
+      "field": "VoiceErrorMicDenied",
+      "scope": "Scout.App",
+      "es-MX": "Sin permiso para usar el micrófono. Revisa la privacidad de Windows.",
+      "en-US": "No permission to use the microphone. Check Windows privacy settings."
+    },
+    {
+      "key": "Voice.ErrorMicUnavailable",
+      "field": "VoiceErrorMicUnavailable",
+      "scope": "Scout.App",
+      "es-MX": "No se encontró un micrófono activo disponible.",
+      "en-US": "No active microphone is available."
+    },
+    {
+      "key": "Voice.ErrorRuntimeUnavailable",
+      "field": "VoiceErrorRuntimeUnavailable",
+      "scope": "Scout.App",
+      "es-MX": "El motor local de voz (Whisper) no está disponible.",
+      "en-US": "The local speech engine (Whisper) is not available."
+    },
+    {
+      "key": "Voice.ErrorGeneric",
+      "field": "VoiceErrorGeneric",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo completar el dictado ({0}).",
+      "en-US": "Dictation could not be completed ({0})."
+    },
+    {
+      "key": "Voice.EnrollmentTitle",
+      "field": "VoiceEnrollmentTitle",
+      "scope": "Scout.App",
+      "es-MX": "Configurar «Hey Scout»",
+      "en-US": "Set up \"Hey Scout\""
+    },
+    {
+      "key": "Voice.EnrollmentSaved",
+      "field": "VoiceEnrollmentSaved",
+      "scope": "Scout.App",
+      "es-MX": "Perfil de voz «Hey Scout» guardado.",
+      "en-US": "\"Hey Scout\" voice profile saved."
+    },
+    {
+      "key": "Settings.LiquidRefraction",
+      "field": "SettingsLiquidRefraction",
+      "scope": "Scout.App",
+      "es-MX": "Cristal líquido",
+      "en-US": "Liquid glass"
+    },
+    {
+      "key": "Settings.LiquidRefractionHint",
+      "field": "SettingsLiquidRefractionHint",
+      "scope": "Scout.App",
+      "es-MX": "Refracta el fondo detrás de Scout. Mientras esté activo, excluye a Scout de capturas de pantalla.",
+      "en-US": "Refracts the backdrop behind Scout. While active, excludes Scout from screen capture."
+    },
+    {
+      "key": "Settings.WakeWord",
+      "field": "SettingsWakeWord",
+      "scope": "Scout.App",
+      "es-MX": "Escucha local «Hey Scout»",
+      "en-US": "\"Hey Scout\" local wake word"
+    },
+    {
+      "key": "Settings.WakeWordHint",
+      "field": "SettingsWakeWordHint",
+      "scope": "Scout.App",
+      "es-MX": "Activa el dictado local al decir «Hey Scout». Requiere configurar tu perfil de 3 muestras, se pausa en ahorro de batería y Windows mostrará el ícono de micrófono en la barra de tareas mientras escucha.",
+      "en-US": "Starts local dictation when you say \"Hey Scout\". Requires a 3-sample voice profile, pauses on Battery Saver, and Windows will show the taskbar microphone icon while listening."
+    },
+    {
+      "key": "Settings.SpeechEnhancer",
+      "field": "SettingsSpeechEnhancer",
+      "scope": "Scout.App",
+      "es-MX": "Supresión de ruido de voz",
+      "en-US": "Speech noise suppression"
+    },
+    {
+      "key": "Settings.SpeechEnhancerHint",
+      "field": "SettingsSpeechEnhancerHint",
+      "scope": "Scout.App",
+      "es-MX": "Filtra ruido ambiental en tiempo real antes de transcribir o detectar «Hey Scout».",
+      "en-US": "Filters background noise in real time before transcribing or detecting \"Hey Scout\"."
+    },
+    {
+      "key": "Settings.SpeechLanguage",
+      "field": "SettingsSpeechLanguage",
+      "scope": "Scout.App",
+      "es-MX": "Idioma del dictado",
+      "en-US": "Dictation language"
+    },
+    {
+      "key": "Settings.SpeechLanguageHint",
+      "field": "SettingsSpeechLanguageHint",
+      "scope": "Scout.App",
+      "es-MX": "Idioma preferido para el reconocimiento de voz local.",
+      "en-US": "Preferred language for local speech recognition."
+    },
+    {
+      "key": "Settings.VoiceEnrollment",
+      "field": "SettingsVoiceEnrollment",
+      "scope": "Scout.App",
+      "es-MX": "Perfil de voz «Hey Scout»",
+      "en-US": "\"Hey Scout\" voice profile"
+    },
+    {
+      "key": "Settings.VoiceEnrollmentHint",
+      "field": "SettingsVoiceEnrollmentHint",
+      "scope": "Scout.App",
+      "es-MX": "Di «Hey Scout» tres veces para crear tu perfil local.",
+      "en-US": "Say “Hey Scout” three times to create your local profile."
+    },
+    {
+      "key": "Settings.VoiceEnrollmentConfigure",
+      "field": "SettingsVoiceEnrollmentConfigure",
+      "scope": "Scout.App",
+      "es-MX": "Entrenar voz…",
+      "en-US": "Enroll voice…"
+    },
+    {
+      "key": "Settings.VoiceEnrollmentReady",
+      "field": "SettingsVoiceEnrollmentReady",
+      "scope": "Scout.App",
+      "es-MX": "Perfil listo · volver a grabar",
+      "en-US": "Profile ready · re-enroll"
+    },
+    {
+      "key": "Settings.WindowsSearch",
+      "field": "SettingsWindowsSearch",
+      "scope": "Scout.App",
+      "es-MX": "Búsqueda de Windows (WSearch)",
+      "en-US": "Windows Search (WSearch)"
+    },
+    {
+      "key": "Settings.WindowsSearchHint",
+      "field": "SettingsWindowsSearchHint",
+      "scope": "Scout.App",
+      "es-MX": "Estado de coexistencia con el indexador de Windows. Cualquier cambio es opcional y reversible.",
+      "en-US": "Coexistence status with the Windows indexer. Any change is optional and reversible."
+    },
+    {
+      "key": "Settings.WindowsSearchDisable",
+      "field": "SettingsWindowsSearchDisable",
+      "scope": "Scout.App",
+      "es-MX": "Desactivar WSearch…",
+      "en-US": "Disable WSearch…"
+    },
+    {
+      "key": "Settings.WindowsSearchRestore",
+      "field": "SettingsWindowsSearchRestore",
+      "scope": "Scout.App",
+      "es-MX": "Restaurar WSearch…",
+      "en-US": "Restore WSearch…"
+    },
+    {
+      "key": "Settings.WindowsSearchConfirmDisable",
+      "field": "SettingsWindowsSearchConfirmDisable",
+      "scope": "Scout.App",
+      "es-MX": "¿Desactivar el servicio Windows Search (WSearch)? Esto requiere confirmación de administrador (UAC) y puede revertirse en cualquier momento.\n\nComandos:\n{0}",
+      "en-US": "Disable the Windows Search (WSearch) service? This requires administrator confirmation (UAC) and can be reversed at any time.\n\nCommands:\n{0}"
+    },
+    {
+      "key": "Settings.WindowsSearchConfirmRestore",
+      "field": "SettingsWindowsSearchConfirmRestore",
+      "scope": "Scout.App",
+      "es-MX": "¿Restaurar el servicio Windows Search (WSearch) a inicio automático retrasado? Esto requiere confirmación de administrador (UAC).\n\nComandos:\n{0}",
+      "en-US": "Restore the Windows Search (WSearch) service to Automatic (Delayed Start)? This requires administrator confirmation (UAC).\n\nCommands:\n{0}"
+    },
+    {
+      "key": "Settings.WindowsSearchUnavailable",
+      "field": "SettingsWindowsSearchUnavailable",
+      "scope": "Scout.App",
+      "es-MX": "No instalado",
+      "en-US": "Not installed"
+    },
+    {
+      "key": "Settings.WebWidgets",
+      "field": "SettingsWebWidgets",
+      "scope": "Scout.App",
+      "es-MX": "Accesos web",
+      "en-US": "Web shortcuts"
+    },
+    {
+      "key": "Settings.WebWidgetsHint",
+      "field": "SettingsWebWidgetsHint",
+      "scope": "Scout.App",
+      "es-MX": "Elige los accesos que aparecerán en Acciones (Ctrl+K).",
+      "en-US": "Choose which shortcuts appear in Actions (Ctrl+K)."
+    },
+    {
+      "key": "Menu.WebWidgets",
+      "field": "MenuWebWidgets",
+      "scope": "Scout.App",
+      "es-MX": "Widgets web",
+      "en-US": "Web widgets"
+    },
+    {
+      "key": "Settings.MascotWizard",
+      "field": "SettingsMascotWizard",
+      "scope": "Scout.App",
+      "es-MX": "Asistente de configuración (Mascota)",
+      "en-US": "Setup wizard (Mascot)"
+    },
+    {
+      "key": "Settings.MascotWizardHint",
+      "field": "SettingsMascotWizardHint",
+      "scope": "Scout.App",
+      "es-MX": "Configura tema, atajo, voz y widgets en cuatro pasos guiados.",
+      "en-US": "Configure theme, shortcut, voice, and widgets in four guided steps."
+    },
+    {
+      "key": "Settings.MascotWizardOpen",
+      "field": "SettingsMascotWizardOpen",
+      "scope": "Scout.App",
+      "es-MX": "Abrir asistente",
+      "en-US": "Open wizard"
+    },
+    {
+      "key": "Settings.WhatsNew",
+      "field": "SettingsWhatsNew",
+      "scope": "Scout.App",
+      "es-MX": "Novedades de la versión",
+      "en-US": "What's new in this version"
+    },
+    {
+      "key": "Settings.WhatsNewHint",
+      "field": "SettingsWhatsNewHint",
+      "scope": "Scout.App",
+      "es-MX": "Consulta los cambios destacados de esta versión de Scout.",
+      "en-US": "Review the highlighted changes in this version of Scout."
+    },
+    {
+      "key": "Settings.WhatsNewOpen",
+      "field": "SettingsWhatsNewOpen",
+      "scope": "Scout.App",
+      "es-MX": "Ver novedades de la versión",
+      "en-US": "View release highlights"
+    },
+    {
+      "key": "Wizard.Title",
+      "field": "WizardTitle",
+      "scope": "Scout.App",
+      "es-MX": "Asistente de Scout",
+      "en-US": "Scout setup wizard"
+    },
+    {
+      "key": "WhatsNew.Title",
+      "field": "WhatsNewTitle",
+      "scope": "Scout.App",
+      "es-MX": "Novedades de Scout",
+      "en-US": "What's new in Scout"
+    },
+    {
+      "key": "NowPlaying.Toggle",
+      "field": "NowPlayingToggle",
+      "scope": "Scout.App",
+      "es-MX": "Mostrar u ocultar Reproduciendo ahora (F4)",
+      "en-US": "Show or hide Now Playing (F4)"
+    },
+    {
+      "key": "NowPlaying.Title",
+      "field": "NowPlayingTitle",
+      "scope": "Scout.App",
+      "es-MX": "Reproduciendo ahora",
+      "en-US": "Now Playing"
+    },
+    {
+      "key": "NowPlaying.PlayPause",
+      "field": "NowPlayingPlayPause",
+      "scope": "Scout.App",
+      "es-MX": "Reproducir o pausar",
+      "en-US": "Play or pause"
+    },
+    {
+      "key": "NowPlaying.Previous",
+      "field": "NowPlayingPrevious",
+      "scope": "Scout.App",
+      "es-MX": "Pista anterior",
+      "en-US": "Previous track"
+    },
+    {
+      "key": "NowPlaying.Next",
+      "field": "NowPlayingNext",
+      "scope": "Scout.App",
+      "es-MX": "Pista siguiente",
+      "en-US": "Next track"
+    },
+    {
+      "key": "NowPlaying.NothingPlaying",
+      "field": "NowPlayingNothingPlaying",
+      "scope": "Scout.App",
+      "es-MX": "Nada en reproducción",
+      "en-US": "Nothing playing"
+    },
+    {
+      "key": "NowPlaying.ShortcutHint",
+      "field": "NowPlayingShortcutHint",
+      "scope": "Scout.App",
+      "es-MX": "F4 · Reproduciendo ahora",
+      "en-US": "F4 · Now Playing"
+    },
+    {
+      "key": "Settings.LiquidRefractionCaptureNote",
+      "field": "SettingsLiquidRefractionCaptureNote",
+      "scope": "Scout.App",
+      "es-MX": "F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG",
+      "en-US": "F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG"
+    },
+    {
+      "key": "Settings.LiquidGlassSection",
+      "field": "SettingsLiquidGlassSection",
+      "scope": "Scout.App",
+      "es-MX": "Cristal líquido",
+      "en-US": "Liquid Glass"
+    },
+    {
+      "key": "Settings.GlassRelief",
+      "field": "GlassRelief",
+      "scope": "Scout.App",
+      "es-MX": "Relieve del cristal",
+      "en-US": "Glass relief"
+    },
+    {
+      "key": "Settings.GlassReliefHint",
+      "field": "GlassReliefHint",
+      "scope": "Scout.App",
+      "es-MX": "Luz y profundidad en los bordes.",
+      "en-US": "Light and depth at the edges."
+    },
+    {
+      "key": "Settings.GlassIntensity",
+      "field": "SettingsGlassIntensity",
+      "scope": "Scout.App",
+      "es-MX": "Intensidad del cristal",
+      "en-US": "Glass intensity"
+    },
+    {
+      "key": "Settings.GlassIntensityHint",
+      "field": "SettingsGlassIntensityHint",
+      "scope": "Scout.App",
+      "es-MX": "Al bajar de 15 % se difumina el fondo sin deformarlo. Usa F8 para capturar Scout.",
+      "en-US": "Below 15%, the background blurs without distortion. Use F8 to capture Scout."
+    },
+    {
+      "key": "Settings.FrostedGlass",
+      "field": "SettingsFrostedGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal esmerilado",
+      "en-US": "Frosted glass"
+    },
+    {
+      "key": "Settings.LiquidGlass",
+      "field": "SettingsLiquidGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal líquido",
+      "en-US": "Liquid glass"
+    },
+    {
+      "key": "Settings.GlassIntensityValue",
+      "field": "SettingsGlassIntensityValue",
+      "scope": "Scout.App",
+      "es-MX": "{0} % · Cristal esmerilado",
+      "en-US": "{0}% · Frosted glass"
+    },
+    {
+      "key": "Settings.LiquidGlassIntensityValue",
+      "field": "SettingsLiquidGlassIntensityValue",
+      "scope": "Scout.App",
+      "es-MX": "{0} % · Cristal líquido",
+      "en-US": "{0}% · Liquid glass"
+    },
+    {
+      "key": "Settings.IconPackMaterial",
+      "field": "SettingsIconPackMaterial",
+      "scope": "Scout.App",
+      "es-MX": "Material Symbols (relleno)",
+      "en-US": "Material Symbols (filled)"
+    },
+    {
+      "key": "Settings.IconPackOpenMoji",
+      "field": "SettingsIconPackOpenMoji",
+      "scope": "Scout.App",
+      "es-MX": "OpenMoji (categorías)",
+      "en-US": "OpenMoji (categories)"
+    },
+    {
+      "key": "Settings.IconPackHint",
+      "field": "SettingsIconPackHint",
+      "scope": "Scout.App",
+      "es-MX": "Elige el estilo de iconos vectoriales para controles y categorías (Lucide, Tabler, Material Symbols y OpenMoji).",
+      "en-US": "Choose the vector icon style for controls and categories (Lucide, Tabler, Material Symbols, and OpenMoji)."
+    },
+    {
+      "key": "Settings.Accent.ShellCyan",
+      "field": "AccentNameShellCyan",
+      "scope": "Scout.App",
+      "es-MX": "Azul Scout",
+      "en-US": "Scout blue"
+    },
+    {
+      "key": "Settings.Accent.ShellViolet",
+      "field": "AccentNameShellViolet",
+      "scope": "Scout.App",
+      "es-MX": "Índigo",
+      "en-US": "Indigo"
+    },
+    {
+      "key": "Settings.Accent.Cyan",
+      "field": "AccentNameCyan",
+      "scope": "Scout.App",
+      "es-MX": "Turquesa",
+      "en-US": "Turquoise"
+    },
+    {
+      "key": "Settings.Accent.Violet",
+      "field": "AccentNameViolet",
+      "scope": "Scout.App",
+      "es-MX": "Lavanda",
+      "en-US": "Lavender"
+    },
+    {
+      "key": "Settings.Accent.Amber",
+      "field": "AccentNameAmber",
+      "scope": "Scout.App",
+      "es-MX": "Ámbar",
+      "en-US": "Amber"
+    },
+    {
+      "key": "Settings.Accent.Coral",
+      "field": "AccentNameCoral",
+      "scope": "Scout.App",
+      "es-MX": "Coral",
+      "en-US": "Coral"
+    },
+    {
+      "key": "Settings.VoicePage",
+      "field": "VoicePage",
+      "scope": "Scout.App",
+      "es-MX": "Voz",
+      "en-US": "Voice"
+    },
+    {
+      "key": "Settings.WebPage",
+      "field": "WebPage",
+      "scope": "Scout.App",
+      "es-MX": "Widgets",
+      "en-US": "Widgets"
+    },
+    {
+      "key": "Settings.SpeechSpanish",
+      "field": "SpeechSpanish",
+      "scope": "Scout.App",
+      "es-MX": "Español",
+      "en-US": "Spanish"
+    },
+    {
+      "key": "Settings.SpeechEnglish",
+      "field": "SpeechEnglish",
+      "scope": "Scout.App",
+      "es-MX": "Inglés",
+      "en-US": "English"
+    },
+    {
+      "key": "Settings.Microphone",
+      "field": "SettingsMicrophone",
+      "scope": "Scout.App",
+      "es-MX": "Micrófono",
+      "en-US": "Microphone"
+    },
+    {
+      "key": "Settings.MicrophoneHint",
+      "field": "SettingsMicrophoneHint",
+      "scope": "Scout.App",
+      "es-MX": "Dispositivo de entrada de audio para dictado y «Hey Scout».",
+      "en-US": "Audio input device for dictation and \"Hey Scout\"."
+    },
+    {
+      "key": "Settings.MicrophoneDefault",
+      "field": "SettingsMicrophoneDefault",
+      "scope": "Scout.App",
+      "es-MX": "Predeterminado del sistema",
+      "en-US": "System default"
+    },
+    {
+      "key": "Voice.StudioSubtitle",
+      "field": "VoiceStudioSubtitle",
+      "scope": "Scout.App",
+      "es-MX": "Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio.",
+      "en-US": "Record 3 quick tones so Scout learns your voice. Raw audio is never saved."
+    },
+    {
+      "key": "Voice.StudioStep1Tone",
+      "field": "VoiceStudioStep1Tone",
+      "scope": "Scout.App",
+      "es-MX": "Voz normal",
+      "en-US": "Normal voice"
+    },
+    {
+      "key": "Voice.StudioStep1Prompt",
+      "field": "VoiceStudioStep1Prompt",
+      "scope": "Scout.App",
+      "es-MX": "«Hey Scout»",
+      "en-US": "\"Hey Scout\""
+    },
+    {
+      "key": "Voice.StudioStep2Tone",
+      "field": "VoiceStudioStep2Tone",
+      "scope": "Scout.App",
+      "es-MX": "Voz suave / baja",
+      "en-US": "Soft / quiet voice"
+    },
+    {
+      "key": "Voice.StudioStep2Prompt",
+      "field": "VoiceStudioStep2Prompt",
+      "scope": "Scout.App",
+      "es-MX": "«Oye Scout»",
+      "en-US": "\"Hey Scout\" (softly)"
+    },
+    {
+      "key": "Voice.StudioStep3Tone",
+      "field": "VoiceStudioStep3Tone",
+      "scope": "Scout.App",
+      "es-MX": "Tono natural",
+      "en-US": "Natural tone"
+    },
+    {
+      "key": "Voice.StudioStep3Prompt",
+      "field": "VoiceStudioStep3Prompt",
+      "scope": "Scout.App",
+      "es-MX": "«Hey Scout, abre mis archivos»",
+      "en-US": "\"Hey Scout, open my files\""
+    },
+    {
+      "key": "Voice.StudioMemoryLabel",
+      "field": "VoiceStudioMemoryLabel",
+      "scope": "Scout.App",
+      "es-MX": "Memoria de huella vocal",
+      "en-US": "Voiceprint memory"
+    },
+    {
+      "key": "Voice.StudioTranscriptPlaceholder",
+      "field": "VoiceStudioTranscriptPlaceholder",
+      "scope": "Scout.App",
+      "es-MX": "Transcripción en vivo: tus palabras aparecerán aquí al hablar…",
+      "en-US": "Live transcript: your words will appear here as you speak…"
+    },
+    {
+      "key": "Voice.StudioTranscriptOffline",
+      "field": "VoiceStudioTranscriptOffline",
+      "scope": "Scout.App",
+      "es-MX": "Captura acústica activa · di la frase del paso actual",
+      "en-US": "Acoustic capture active · say the phrase for the current step"
+    },
+    {
+      "key": "Voice.StudioRecord",
+      "field": "VoiceStudioRecord",
+      "scope": "Scout.App",
+      "es-MX": "Grabar",
+      "en-US": "Record"
+    },
+    {
+      "key": "Voice.StudioStop",
+      "field": "VoiceStudioStop",
+      "scope": "Scout.App",
+      "es-MX": "Detener",
+      "en-US": "Stop"
+    },
+    {
+      "key": "Voice.StudioRetry",
+      "field": "VoiceStudioRetry",
+      "scope": "Scout.App",
+      "es-MX": "Reintentar",
+      "en-US": "Retry"
+    },
+    {
+      "key": "Voice.StudioSave",
+      "field": "VoiceStudioSave",
+      "scope": "Scout.App",
+      "es-MX": "Guardar perfil",
+      "en-US": "Save profile"
+    },
+    {
+      "key": "Voice.StudioPromptReady",
+      "field": "VoiceStudioPromptReady",
+      "scope": "Scout.App",
+      "es-MX": "Paso {0}/3 · Pulsa Grabar y di {1} ({2}).",
+      "en-US": "Step {0}/3 · Press Record and say {1} ({2})."
+    },
+    {
+      "key": "Voice.StudioListening",
+      "field": "VoiceStudioListening",
+      "scope": "Scout.App",
+      "es-MX": "Escuchando… di {0} ({1}).",
+      "en-US": "Listening… say {0} ({1})."
+    },
+    {
+      "key": "Voice.StudioSampleCaptured",
+      "field": "VoiceStudioSampleCaptured",
+      "scope": "Scout.App",
+      "es-MX": "Muestra {0}/3 guardada en memoria. Siguiente: {1}.",
+      "en-US": "Sample {0}/3 saved to memory. Next: {1}."
+    },
+    {
+      "key": "Voice.StudioAllCaptured",
+      "field": "VoiceStudioAllCaptured",
+      "scope": "Scout.App",
+      "es-MX": "¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout».",
+      "en-US": "Profile 100% complete! Press Save profile to enable \"Hey Scout\"."
+    },
+    {
+      "key": "Voice.StudioZeroSignalWarning",
+      "field": "VoiceStudioZeroSignalWarning",
+      "scope": "Scout.App",
+      "es-MX": "Sin señal del micrófono… verifica que no esté silenciado.",
+      "en-US": "No microphone signal… check that it is not muted."
+    },
+    {
+      "key": "Voice.StudioMicNoSignal",
+      "field": "VoiceStudioMicNoSignal",
+      "scope": "Scout.App",
+      "es-MX": "Sin señal de audio",
+      "en-US": "No audio signal"
     }
   ]
 }

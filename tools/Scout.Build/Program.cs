@@ -159,7 +159,7 @@ internal static class Program
         RunProcess("dotnet", [
             "publish", Path.Combine(repoRoot, "src", "Scout.KeyBridge", "Scout.KeyBridge.csproj"),
             "--artifacts-path", artifacts, "-c", "Release", "-r", "win-x64",
-            "--self-contained", "true", "-p:DebugType=None",
+            "--self-contained", "true", "-p:PublishReadyToRun=true", "-p:DebugType=None",
             $"-p:Version={version}", $"-p:SourceRevisionId={revision}", "-o", outDir
         ], repoRoot);
 
@@ -264,6 +264,7 @@ internal static class Program
             RunProcess("dotnet", [
                 "publish", entry.Project, "--artifacts-path", artifacts,
                 "-c", "Release", "-r", "win-x64", "--self-contained", selfContained,
+                "-p:PublishReadyToRun=true",
                 "-p:ScoutNativeEnabled=false", "-p:EnableWindowsTargeting=true",
                 $"-p:Version={version}", "-p:DebugType=None", "-o", entry.Target
             ], repoRoot);

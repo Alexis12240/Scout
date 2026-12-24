@@ -6,16 +6,21 @@ namespace Scout.Core;
 // to the user comes from Label/Display, through UiStrings. A value without a label is shown as is.
 
 /// <summary>Sections of the preferences page (not persisted).</summary>
-public enum PreferenceSection { General, Appearance, Semantic, Storage, Identity }
+public enum PreferenceSection { General, Appearance, Semantic, Storage, Identity, Voice, Widgets, Shortcuts, Search, Updates }
 
 public static class PreferenceSections
 {
-    public static IReadOnlyList<PreferenceSection> All {get;}=[PreferenceSection.General,PreferenceSection.Appearance,PreferenceSection.Semantic,PreferenceSection.Storage,PreferenceSection.Identity];
+    public static IReadOnlyList<PreferenceSection> All {get;}=[PreferenceSection.General,PreferenceSection.Shortcuts,PreferenceSection.Appearance,PreferenceSection.Identity,PreferenceSection.Search,PreferenceSection.Voice,PreferenceSection.Widgets,PreferenceSection.Semantic,PreferenceSection.Storage,PreferenceSection.Updates];
     public static UiString Label(PreferenceSection section)=>section switch
     {
         PreferenceSection.General=>UiStrings.MenuGeneral,
+        PreferenceSection.Shortcuts=>UiStrings.ShortcutPage,
+        PreferenceSection.Search=>UiStrings.SearchPage,
+        PreferenceSection.Updates=>UiStrings.UpdatesTitle,
         PreferenceSection.Appearance=>UiStrings.SettingsAppearance,
         PreferenceSection.Semantic=>UiStrings.SettingsSemantic,
+        PreferenceSection.Voice=>UiStrings.VoicePage,
+        PreferenceSection.Widgets=>UiStrings.WebPage,
         PreferenceSection.Storage=>UiStrings.Storage,
         PreferenceSection.Identity=>UiStrings.SettingsIdentity,
         _=>throw new ArgumentOutOfRangeException(nameof(section),section,null)

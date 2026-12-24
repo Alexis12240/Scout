@@ -1,0 +1,108 @@
+<UserControl x:Class="Scout.Glass.NowPlayingBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="410"
+             Height="64"
+             HorizontalAlignment="Center"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             ClipToBounds="False">
+    <Grid x:Name="RootHost" Width="410" Height="64" RenderTransformOrigin="0.5,0">
+        <!-- The island hides its own glass while LiquidFusionCanvas draws it joined to the bar -->
+        <Grid x:Name="GlassStack" IsHitTestVisible="False">
+            <local:ContactShadow xmlns:local="clr-namespace:Scout.Glass" Radius="17"/>
+            <!-- Layer 1: Clipped Desktop Refraction Lens -->
+            <Grid x:Name="BackdropLensMask" IsHitTestVisible="False">
+                <Border x:Name="BackdropLens" CornerRadius="17" Visibility="Collapsed"/>
+            </Grid>
+            <!-- Layer 2: ScoutGlass-Lab-v15 Dark/Light Liquid Glass Tint -->
+            <Border x:Name="GlassTint" CornerRadius="17" BorderThickness="0"/>
+            <!-- Layer 3: Procedural 17px Normal-Mapped Edge Relief -->
+            <Border x:Name="ReliefOverlay" CornerRadius="17" IsHitTestVisible="False"/>
+            <!-- Layer 4: 7-Stop Specular Polish + Cursor-Tracked Shine -->
+            <Border x:Name="PolishOverlay" CornerRadius="17" IsHitTestVisible="False"/>
+            <Border x:Name="ShineOverlay" CornerRadius="17" IsHitTestVisible="False"/>
+        </Grid>
+
+        <!-- Pure 410x64 Apple-style Now Playing Pill (ScoutGlass-Lab-v15) -->
+        <Grid x:Name="MediaRow" Margin="10,0,10,0" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 46x46 Rounded Album Art (CornerRadius 11) -->
+            <Border x:Name="ArtFrame" Cursor="Hand" MouseLeftButtonUp="OnSourceClick"
+                    Grid.Column="0"
+                    Width="46"
+                    Height="46"
+                    CornerRadius="11"
+                    Background="{DynamicResource IconSurfaceBrush}"
+                    VerticalAlignment="Center"
+                    ClipToBounds="True">
+                <Viewbox x:Name="ArtFallback" Width="24" Height="24" Stretch="Uniform" IsHitTestVisible="False">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="{DynamicResource MusicIcon}"
+                              Stretch="None"
+                              Stroke="{DynamicResource Ink}"
+                              StrokeThickness="1.75"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round"/>
+                    </Canvas>
+                </Viewbox>
+            </Border>
+
+            <!-- Clean Track Title & Artist -->
+            <StackPanel Grid.Column="1" Cursor="Hand" MouseLeftButtonUp="OnSourceClick" Background="Transparent" Margin="12,0,8,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText"
+                           Text="Audio del sistema"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Ink}"
+                           TextTrimming="CharacterEllipsis"
+                           TextWrapping="NoWrap"/>
+                <TextBlock x:Name="ArtistText"
+                           Text="Windows"
+                           FontSize="13"
+                           Opacity="0.74"
+                           Margin="0,3,0,0"
+                           Foreground="{DynamicResource Ink}"
+                           TextTrimming="CharacterEllipsis"
+                           TextWrapping="NoWrap"/>
+            </StackPanel>
+
+            <!-- 40x40 SMTC Prev / Play-Pause / Next Controls -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="PrevButton"
+                        Style="{DynamicResource IconButton}"
+                        Width="40"
+                        Height="40"
+                        Padding="0"
+                        Content="{DynamicResource SkipBackIcon}"
+                        ToolTip="Anterior"
+                        AutomationProperties.Name="Pista anterior"
+                        Click="OnPrevClick"/>
+                <Button x:Name="PlayPauseButton"
+                        Style="{DynamicResource IconButton}"
+                        Width="40"
+                        Height="40"
+                        Padding="0"
+                        Content="{DynamicResource PlayIcon}"
+                        ToolTip="Reproducir o pausar"
+                        AutomationProperties.Name="Reproducir o pausar"
+                        Click="OnPlayPauseClick"/>
+                <Button x:Name="NextButton"
+                        Style="{DynamicResource IconButton}"
+                        Width="40"
+                        Height="40"
+                        Padding="0"
+                        Content="{DynamicResource SkipForwardIcon}"
+                        ToolTip="Siguiente"
+                        AutomationProperties.Name="Pista siguiente"
+                        Click="OnNextClick"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

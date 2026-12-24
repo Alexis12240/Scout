@@ -1,4 +1,4 @@
-﻿using Scout.Core;
+using Scout.Core;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -111,6 +111,8 @@ public partial class MainWindow
     {
         if (Interlocked.Exchange(ref uiStallMonitorStarted, 1) != 0) return;
         var dispatcher = Dispatcher;
+        // Store categories only. The worker never reads WPF properties or records input.
+        string lastContext="startup";
         var thread = new Thread(() =>
         {
             using var ran = new ManualResetEventSlim();
@@ -123,6 +125,8 @@ public partial class MainWindow
                 }
                 ran.Reset();
                 long beatEpoch = systemResume.Epoch;
+                var pauseAtPost=GC.GetTotalPauseDuration();
+                string atPost=lastContext;
                 long postedTicks = Stopwatch.GetTimestamp();
                 long ranTicks = postedTicks;
                 DateTime ranAt = default;
@@ -131,6 +135,8 @@ public partial class MainWindow
                     dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
                     {
                         ranTicks = Stopwatch.GetTimestamp();
+                        lastContext=!IsVisible?"hidden":internalPageOpen?"page":actionPanelOpen?"actions":
+                            IslandsInMotion?"motion":queryBusy?"search":refreshingApps?"app-scan":compact?"compact":"results";
                         ranAt = DateTime.Now;
                         ran.Set();
                     }));
@@ -147,7 +153,7 @@ public partial class MainWindow
                             new TimeoutException("ui-stall"),
                             "ui-stall",
                             component: "ui-loop",
-                            stateTransition: "stall-detected",
+                            stateTransition: $"stall-{atPost}-{lastContext}-gc{(long)(GC.GetTotalPauseDuration()-pauseAtPost).TotalMilliseconds}",
                             elapsedMs: (long)Math.Round(stall.Duration.TotalMilliseconds));
                 }
                 Thread.Sleep(500);

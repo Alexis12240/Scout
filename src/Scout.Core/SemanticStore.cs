@@ -27,18 +27,45 @@ public static class SemanticMath
         }
 
         int maxUtf8Bytes = size >= 128 ? MaxChunkUtf8Bytes : int.MaxValue;
+        bool trackHeadings = size >= 128;
+        int headingScanPos = 0;
+        bool inCodeFence = false;
+        string? activeHeading = null;
         var chunks = new List<string>();
         for (int offset = 0; offset < text.Length;)
         {
-            int maxEnd = offset + Math.Min(size, text.Length - offset);
-            if (maxUtf8Bytes < int.MaxValue && Encoding.UTF8.GetByteCount(text.AsSpan(offset, maxEnd - offset)) > maxUtf8Bytes)
+            string? headingPrefix = null;
+            int effectiveSize = size;
+            int effectiveMaxUtf8Bytes = maxUtf8Bytes;
+            if (trackHeadings && offset > 0)
+            {
+                AdvanceHeadingState(text, offset, ref headingScanPos, ref inCodeFence, ref activeHeading);
+                if (activeHeading is not null && !StartsWithMarkdownHeading(text.AsSpan(offset)))
+                {
+                    string candidatePrefix = activeHeading + "\n";
+                    int prefixUtf8Bytes = Encoding.UTF8.GetByteCount(candidatePrefix);
+                    if (size - candidatePrefix.Length > Math.Max(overlap, 128)
+                        && (maxUtf8Bytes == int.MaxValue || maxUtf8Bytes - prefixUtf8Bytes >= 256))
+                    {
+                        headingPrefix = candidatePrefix;
+                        effectiveSize = size - candidatePrefix.Length;
+                        if (maxUtf8Bytes < int.MaxValue)
+                        {
+                            effectiveMaxUtf8Bytes = maxUtf8Bytes - prefixUtf8Bytes;
+                        }
+                    }
+                }
+            }
+
+            int maxEnd = offset + Math.Min(effectiveSize, text.Length - offset);
+            if (effectiveMaxUtf8Bytes < int.MaxValue && Encoding.UTF8.GetByteCount(text.AsSpan(offset, maxEnd - offset)) > effectiveMaxUtf8Bytes)
             {
                 int low = offset + 1;
                 int high = maxEnd;
                 while (low < high)
                 {
                     int mid = low + ((high - low + 1) / 2);
-                    if (Encoding.UTF8.GetByteCount(text.AsSpan(offset, mid - offset)) <= maxUtf8Bytes)
+                    if (Encoding.UTF8.GetByteCount(text.AsSpan(offset, mid - offset)) <= effectiveMaxUtf8Bytes)
                     {
                         low = mid;
                     }
@@ -58,7 +85,8 @@ public static class SemanticMath
             {
                 end += end - offset == 1 ? 1 : -1;
             }
-            chunks.Add(text.Substring(offset, end - offset));
+            string slice = text.Substring(offset, end - offset);
+            chunks.Add(headingPrefix is not null ? headingPrefix + slice : slice);
             if (end == text.Length)
             {
                 break;
@@ -160,6 +188,68 @@ public static class SemanticMath
         if (wordStart > offset && wordStart < end) return wordStart;
         if (delimiterStart > offset && delimiterStart < end) return delimiterStart;
         return rawNext;
+    }
+
+    const int MaxMarkdownHeadingLength = 160;
+
+    static void AdvanceHeadingState(string text, int limit, ref int scanPos, ref bool inCodeFence, ref string? activeHeading)
+    {
+        while (scanPos < limit)
+        {
+            int nl = text.IndexOf('\n', scanPos, limit - scanPos);
+            if (nl < 0)
+            {
+                break;
+            }
+            int lineLen = nl - scanPos;
+            if (lineLen > 0 && text[nl - 1] == '\r')
+            {
+                lineLen--;
+            }
+            var line = text.AsSpan(scanPos, lineLen);
+            if (IsCodeFenceLine(line))
+            {
+                inCodeFence = !inCodeFence;
+            }
+            else if (!inCodeFence && TryParseMarkdownHeading(line, out string? heading))
+            {
+                activeHeading = heading;
+            }
+            scanPos = nl + 1;
+        }
+    }
+
+    static bool IsCodeFenceLine(ReadOnlySpan<char> line)
+    {
+        int i = 0;
+        while (i < line.Length && i < 3 && line[i] == ' ') i++;
+        if (line.Length - i < 3) return false;
+        char c = line[i];
+        return (c == '`' || c == '~') && line[i + 1] == c && line[i + 2] == c;
+    }
+
+    static bool TryParseMarkdownHeading(ReadOnlySpan<char> line, out string? heading)
+    {
+        heading = null;
+        int i = 0;
+        while (i < line.Length && i < 3 && line[i] == ' ') i++;
+        int hashes = 0;
+        while (i + hashes < line.Length && hashes < 6 && line[i + hashes] == '#') hashes++;
+        if (hashes == 0 || i + hashes >= line.Length || line[i + hashes] != ' ') return false;
+        var trimmed = line.Slice(i).TrimEnd();
+        if (trimmed.Length <= hashes + 1 || trimmed.Length > MaxMarkdownHeadingLength) return false;
+        heading = trimmed.ToString();
+        return true;
+    }
+
+    static bool StartsWithMarkdownHeading(ReadOnlySpan<char> span)
+    {
+        int i = 0;
+        while (i < span.Length && (span[i] is ' ' or '\t' or '\r' or '\n')) i++;
+        if (i >= span.Length || span[i] != '#') return false;
+        int hashes = 0;
+        while (i + hashes < span.Length && hashes < 6 && span[i + hashes] == '#') hashes++;
+        return hashes > 0 && i + hashes < span.Length && span[i + hashes] == ' ';
     }
     public static float[] Normalize(float[] vector,int dimension)
     {
@@ -299,6 +389,12 @@ public sealed partial class SemanticStore : IDisposable
     }
     public bool Current(IndexedDocument doc,string profile)
     {using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT signature FROM semantic_documents WHERE path=$p AND profile=$profile";c.Parameters.AddWithValue("$p",doc.Path);c.Parameters.AddWithValue("$profile",profile);return c.ExecuteScalar() as string==Signature(doc);}
+    public static HashSet<string> FilterCurrentBatch(IndexStore index,IReadOnlyList<IndexedDocument> documents,CancellationToken token=default)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        ArgumentNullException.ThrowIfNull(documents);
+        return index.FilterCurrentBatch(documents,token);
+    }
     Dictionary<string,string>? TryGetCachedProfileSignatures(SqliteConnection db,SqliteCommand c,string profile)
     {
         if(readOnly&&!HasSearchRevision(c))return null;
@@ -896,10 +992,11 @@ public sealed partial class SemanticStore : IDisposable
             var phase=Stopwatch.StartNew();long buildsBefore=snapshotBuilds,refreshesBefore=SearchSnapshotRefreshes;
             var resident=GetSearchSnapshot(db,transaction,profile,dimension,token,out var probe);
             SemanticQuantizedCache.Header? quantized=null;
+            HashSet<string>? quantizedDeltaPaths=null;
             bool quantizedReused=false;
             if(resident is null&&searchCacheBudget>0&&probe.DocumentCount>0&&probe.VectorCount>0&&!probe.IsPreRevision)
             {
-                quantized=GetOrBuildQuantizedHeader(db,transaction,probe,profile,dimension,token,out quantizedReused);
+                quantized=GetOrBuildQuantizedHeader(db,transaction,probe,profile,dimension,token,out quantizedReused,out quantizedDeltaPaths);
             }
             double snapshotMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
             double scoringMs=0,sortingMs=0,accessMs=0,detailsMs=0;
@@ -1166,7 +1263,7 @@ public sealed partial class SemanticStore : IDisposable
             }
             else if (quantized is not null
                 && TrySearchQuantized(
-                    db, transaction, quantized, query, dimension, root, eligiblePaths, limit, canAdmit,
+                    db, transaction, quantized, quantizedDeltaPaths, profile, query, dimension, root, eligiblePaths, limit, canAdmit,
                     order, hits, admitted, phase, token,
                     out scoringMs, out sortingMs, out accessMs, out detailsMs, out accessChecks, out documentsScored))
             {
@@ -1357,6 +1454,51 @@ public sealed partial class SemanticStore : IDisposable
         }
     }
 
+    static HashSet<string>? TryReadQuantizedDeltaPaths(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        long fromRevision,
+        long toRevision,
+        CancellationToken token)
+    {
+        long gap = toRevision - fromRevision;
+        if (gap <= 0 || gap > SearchChangeCapacity)
+        {
+            return null;
+        }
+        using var command = db.CreateCommand();
+        command.Transaction = transaction;
+        using var cancel = token.Register(command.Cancel);
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='semantic_search_changes'";
+        if (Convert.ToInt64(command.ExecuteScalar()) == 0)
+        {
+            return null;
+        }
+        command.CommandText = "SELECT revision,path,old_path FROM semantic_search_changes WHERE revision>$from AND revision<=$to";
+        command.Parameters.AddWithValue("$from", fromRevision);
+        command.Parameters.AddWithValue("$to", toRevision);
+        var changed = new HashSet<string>(SnapshotPathComparer.Instance);
+        long observed = 0;
+        using (var rows = command.ExecuteReader())
+        {
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                observed++;
+                changed.Add(rows.GetString(1));
+                if (!rows.IsDBNull(2))
+                {
+                    changed.Add(rows.GetString(2));
+                }
+            }
+        }
+        if (observed != gap || changed.Count > MaxIncrementalDeltaDocuments)
+        {
+            return null;
+        }
+        return changed;
+    }
+
     SemanticQuantizedCache.Header? GetOrBuildQuantizedHeader(
         SqliteConnection db,
         SqliteTransaction transaction,
@@ -1364,33 +1506,65 @@ public sealed partial class SemanticStore : IDisposable
         string profile,
         int dimension,
         CancellationToken token,
-        out bool reused)
+        out bool reused,
+        out HashSet<string>? deltaPaths)
     {
         reused = false;
+        deltaPaths = null;
+        long failedDeltaRevision = -1;
         string cachePath = SemanticQuantizedCache.GetCachePath(database);
         if (quantizedHeader is { } existing
             && existing.Identity == probe.Identity
-            && existing.Revision == probe.Revision
             && existing.Profile == profile
             && existing.Dimension == dimension)
         {
             var info = new FileInfo(existing.CachePath);
             if (info.Exists && info.Length == existing.TotalFileBytes)
             {
-                reused = true;
-                Interlocked.Increment(ref quantizedHits);
-                return existing;
+                if (existing.Revision == probe.Revision)
+                {
+                    reused = true;
+                    Interlocked.Increment(ref quantizedHits);
+                    return existing;
+                }
+                if (probe.Revision > existing.Revision)
+                {
+                    var delta = TryReadQuantizedDeltaPaths(db, transaction, existing.Revision, probe.Revision, token);
+                    if (delta is not null)
+                    {
+                        reused = true;
+                        deltaPaths = delta;
+                        Interlocked.Increment(ref quantizedHits);
+                        return existing;
+                    }
+                    failedDeltaRevision = existing.Revision;
+                }
             }
             quantizedHeader = null;
         }
 
-        var opened = SemanticQuantizedCache.TryOpenExisting(cachePath, probe.Identity, probe.Revision, profile, dimension);
+        var opened = SemanticQuantizedCache.TryOpenExisting(cachePath, probe.Identity, probe.Revision, profile, dimension, allowOlderRevision: true);
         if (opened is not null)
         {
-            quantizedHeader = opened;
-            reused = true;
-            Interlocked.Increment(ref quantizedHits);
-            return opened;
+            if (opened.Revision == probe.Revision)
+            {
+                quantizedHeader = opened;
+                reused = true;
+                Interlocked.Increment(ref quantizedHits);
+                return opened;
+            }
+            if (probe.Revision > opened.Revision && opened.Revision != failedDeltaRevision)
+            {
+                var delta = TryReadQuantizedDeltaPaths(db, transaction, opened.Revision, probe.Revision, token);
+                if (delta is not null)
+                {
+                    quantizedHeader = opened;
+                    reused = true;
+                    deltaPaths = delta;
+                    Interlocked.Increment(ref quantizedHits);
+                    return opened;
+                }
+            }
         }
 
         if (readOnly || probe.DocumentCount > int.MaxValue || probe.VectorCount > int.MaxValue)
@@ -1421,6 +1595,8 @@ public sealed partial class SemanticStore : IDisposable
         SqliteConnection db,
         SqliteTransaction transaction,
         SemanticQuantizedCache.Header header,
+        HashSet<string>? deltaPaths,
+        string profile,
         float[] query,
         int dimension,
         string? root,
@@ -1448,76 +1624,92 @@ public sealed partial class SemanticStore : IDisposable
 
         SemanticQuantizedCache.DocumentMeta[] docs;
         int docCount = header.DocCount;
-        if (docCount == 0 || header.VectorCount == 0)
+        bool hasDelta = deltaPaths is { Count: > 0 };
+        if ((docCount == 0 || header.VectorCount == 0) && !hasDelta)
         {
             return true;
         }
 
-        var docAllowed = ArrayPool<byte>.Shared.Rent(docCount);
-        var mergedHas = ArrayPool<byte>.Shared.Rent(docCount);
-        var mergedScore = ArrayPool<float>.Shared.Rent(docCount);
-        var mergedOrdinal = ArrayPool<int>.Shared.Rent(docCount);
+        var docAllowed = ArrayPool<byte>.Shared.Rent(Math.Max(docCount, 1));
+        var mergedHas = ArrayPool<byte>.Shared.Rent(Math.Max(docCount, 1));
+        var mergedScore = ArrayPool<float>.Shared.Rent(Math.Max(docCount, 1));
+        var mergedOrdinal = ArrayPool<int>.Shared.Rent(Math.Max(docCount, 1));
         var queryI8 = ArrayPool<sbyte>.Shared.Rent(Math.Max(dimension, 1));
-        var heap = ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Rent(docCount);
+        var heap = ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Rent(Math.Max(docCount, 1));
         int heapCount = 0;
         try
         {
-            try
+            if (docCount > 0 && header.VectorCount > 0)
             {
-                using var fs = new FileStream(header.CachePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                if (fs.Length != header.TotalFileBytes)
+                try
+                {
+                    using var fs = new FileStream(header.CachePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (fs.Length != header.TotalFileBytes)
+                    {
+                        quantizedHeader = null;
+                        return false;
+                    }
+                    using var mmf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+                    docs = header.GetOrReadDocuments(mmf, token);
+
+                    mergedHas.AsSpan(0, docCount).Clear();
+                    for (int d = 0; d < docCount; d++)
+                    {
+                        if ((d & ScanCancellationCheckMask) == 0)
+                        {
+                            token.ThrowIfCancellationRequested();
+                        }
+                        var doc = docs[d];
+                        bool allowed = (root is null || StringComparer.Ordinal.Equals(root, doc.Root))
+                            && (eligiblePaths is null || eligiblePaths.Contains(doc.Path))
+                            && (deltaPaths is null || !deltaPaths.Contains(doc.Path));
+                        docAllowed[d] = allowed ? (byte)1 : (byte)0;
+                    }
+                    token.ThrowIfCancellationRequested();
+
+                    float queryScale = SemanticQuantizedCache.QuantizeVector(query.AsSpan(0, dimension), queryI8.AsSpan(0, dimension));
+                    SemanticQuantizedCache.ScoreAllBlocks(
+                        mmf,
+                        header,
+                        queryI8,
+                        queryScale,
+                        docAllowed,
+                        mergedHas,
+                        mergedScore,
+                        mergedOrdinal,
+                        BlockRows,
+                        ParallelScoringVectorThreshold,
+                        token);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     quantizedHeader = null;
                     return false;
                 }
-                using var mmf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
-                docs = header.GetOrReadDocuments(mmf, token);
 
-                mergedHas.AsSpan(0, docCount).Clear();
                 for (int d = 0; d < docCount; d++)
                 {
-                    if ((d & ScanCancellationCheckMask) == 0)
+                    if (mergedHas[d] != 0 && float.IsFinite(mergedScore[d]))
                     {
-                        token.ThrowIfCancellationRequested();
+                        heap[heapCount++] = (d, mergedScore[d], mergedOrdinal[d]);
                     }
-                    var doc = docs[d];
-                    bool allowed = (root is null || StringComparer.Ordinal.Equals(root, doc.Root))
-                        && (eligiblePaths is null || eligiblePaths.Contains(doc.Path));
-                    docAllowed[d] = allowed ? (byte)1 : (byte)0;
-                }
-                token.ThrowIfCancellationRequested();
-
-                float queryScale = SemanticQuantizedCache.QuantizeVector(query.AsSpan(0, dimension), queryI8.AsSpan(0, dimension));
-                SemanticQuantizedCache.ScoreAllBlocks(
-                    mmf,
-                    header,
-                    queryI8,
-                    queryScale,
-                    docAllowed,
-                    mergedHas,
-                    mergedScore,
-                    mergedOrdinal,
-                    BlockRows,
-                    ParallelScoringVectorThreshold,
-                    token);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                quantizedHeader = null;
-                return false;
-            }
-
-            for (int d = 0; d < docCount; d++)
-            {
-                if (mergedHas[d] != 0 && float.IsFinite(mergedScore[d]))
-                {
-                    heap[heapCount++] = (d, mergedScore[d], mergedOrdinal[d]);
                 }
             }
+            else
+            {
+                docs = Array.Empty<SemanticQuantizedCache.DocumentMeta>();
+            }
+
+            List<(string Path, float Score, int Ordinal)>? deltaScored = null;
+            if (hasDelta)
+            {
+                deltaScored = ScoreDeltaDocumentsFloat32(db, transaction, profile, root, eligiblePaths, deltaPaths!, query, dimension, order, token);
+            }
+
             scoringMs = phase.Elapsed.TotalMilliseconds;
             phase.Restart();
 
-            documentsScored = heapCount;
+            documentsScored = heapCount + (deltaScored?.Count ?? 0);
             for (int i = (heapCount >> 1) - 1; i >= 0; i--)
             {
                 SiftDownQuantized(heap, heapCount, i, docs);
@@ -1525,44 +1717,64 @@ public sealed partial class SemanticStore : IDisposable
             sortingMs = phase.Elapsed.TotalMilliseconds;
 
             int candidateBatchSize = Math.Max(limit * 4, 256);
-            var candidatePaths = new List<string>(Math.Min(candidateBatchSize, heapCount));
-            var rescored = new List<(string Path, float Score, int Ordinal)>(Math.Min(candidateBatchSize, heapCount));
+            var candidatePaths = new List<string>(Math.Min(candidateBatchSize, Math.Max(heapCount, 1)));
+            var rescored = new List<(string Path, float Score, int Ordinal)>(Math.Min(candidateBatchSize, Math.Max(heapCount, 1)));
             HashSet<string>? seenPaths = null;
+            int deltaIdx = 0;
+            int deltaCount = deltaScored?.Count ?? 0;
 
-            while (hits.Count < limit && heapCount > 0)
+            while (hits.Count < limit && (heapCount > 0 || deltaIdx < deltaCount))
             {
                 token.ThrowIfCancellationRequested();
-                candidatePaths.Clear();
-                int take = Math.Min(candidateBatchSize, heapCount);
-                for (int i = 0; i < take; i++)
+                rescored.Clear();
+                if (heapCount > 0)
                 {
-                    var top = heap[0];
-                    heapCount--;
-                    if (heapCount > 0)
+                    candidatePaths.Clear();
+                    int take = Math.Min(candidateBatchSize, heapCount);
+                    for (int i = 0; i < take; i++)
                     {
-                        heap[0] = heap[heapCount];
-                        SiftDownQuantized(heap, heapCount, 0, docs);
+                        var top = heap[0];
+                        heapCount--;
+                        if (heapCount > 0)
+                        {
+                            heap[0] = heap[heapCount];
+                            SiftDownQuantized(heap, heapCount, 0, docs);
+                        }
+                        candidatePaths.Add(docs[top.DocIndex].Path);
                     }
-                    candidatePaths.Add(docs[top.DocIndex].Path);
+
+                    phase.Restart();
+                    RescoreCandidatesFloat32(db, transaction, candidatePaths, query, dimension, rescored, token);
+                    rescored.Sort(order);
+                    scoringMs += phase.Elapsed.TotalMilliseconds;
                 }
 
-                phase.Restart();
-                rescored.Clear();
-                RescoreCandidatesFloat32(db, transaction, candidatePaths, query, dimension, rescored, token);
-                rescored.Sort(order);
-                scoringMs += phase.Elapsed.TotalMilliseconds;
-
                 int rescoredIdx = 0;
-                while (hits.Count < limit && rescoredIdx < rescored.Count)
+                while (hits.Count < limit && (rescoredIdx < rescored.Count || (heapCount == 0 && deltaIdx < deltaCount)))
                 {
                     token.ThrowIfCancellationRequested();
                     int needed = limit - hits.Count;
                     admitted.Clear();
-                    while (admitted.Count < needed && rescoredIdx < rescored.Count)
+                    while (admitted.Count < needed && (rescoredIdx < rescored.Count || (heapCount == 0 && deltaIdx < deltaCount)))
                     {
                         token.ThrowIfCancellationRequested();
-                        var match = rescored[rescoredIdx++];
-                        seenPaths ??= new HashSet<string>(Math.Min(limit, documentsScored), StringComparer.OrdinalIgnoreCase);
+                        (string Path, float Score, int Ordinal) match;
+                        if (rescoredIdx < rescored.Count && deltaIdx < deltaCount)
+                        {
+                            match = order.Compare(deltaScored![deltaIdx], rescored[rescoredIdx]) <= 0
+                                ? deltaScored[deltaIdx++]
+                                : rescored[rescoredIdx++];
+                        }
+                        else if (rescoredIdx < rescored.Count)
+                        {
+                            match = rescored[rescoredIdx++];
+                        }
+                        else
+                        {
+                            match = deltaScored![deltaIdx++];
+                        }
+
+                        seenPaths ??= new HashSet<string>(Math.Min(limit, Math.Max(documentsScored, 1)), StringComparer.OrdinalIgnoreCase);
                         if (!seenPaths.Add(match.Path))
                         {
                             continue;
@@ -1635,6 +1847,140 @@ public sealed partial class SemanticStore : IDisposable
             }
             items[index] = item;
         }
+    }
+
+    static List<(string Path, float Score, int Ordinal)> ScoreDeltaDocumentsFloat32(
+        SqliteConnection db,
+        SqliteTransaction transaction,
+        string profile,
+        string? root,
+        IReadOnlySet<string>? eligiblePaths,
+        HashSet<string> deltaPaths,
+        float[] query,
+        int dimension,
+        IComparer<(string Path, float Score, int Ordinal)> order,
+        CancellationToken token)
+    {
+        var best = new Dictionary<string, (string Path, float Score, int Ordinal)>(StringComparer.OrdinalIgnoreCase);
+        void Admit(string path, int ordinal, float score)
+        {
+            if (!float.IsFinite(score))
+            {
+                return;
+            }
+            var candidate = (Path: path, Score: score, Ordinal: ordinal);
+            if (!best.TryGetValue(path, out var old) || order.Compare(candidate, old) < 0)
+            {
+                best[path] = candidate;
+            }
+        }
+
+        int expectedBytes = checked(dimension * sizeof(float));
+        using var command = db.CreateCommand();
+        command.Transaction = transaction;
+        using var cancel = token.Register(command.Cancel);
+        command.CommandText =
+            "SELECT d.path,c.ordinal,c.vector "
+            + "FROM semantic_documents d "
+            + "JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path "
+            + "WHERE d.profile=$profile AND ($root IS NULL OR d.root=$root) "
+            + "AND length(c.vector)=$bytes "
+            + "AND d.path IN (SELECT value FROM json_each($paths))";
+        command.Parameters.AddWithValue("$profile", profile);
+        command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
+        command.Parameters.AddWithValue("$bytes", expectedBytes);
+        command.Parameters.AddWithValue("$paths", JsonSerializer.Serialize(deltaPaths));
+
+        using var rows = command.ExecuteReader();
+        if (NativeIdentity.IsScoringAvailable && dimension > 0)
+        {
+            int batchCap = Math.Clamp(65536 / dimension, 1, 256);
+            var batchVectors = ArrayPool<float>.Shared.Rent(checked(batchCap * dimension));
+            var batchScores = ArrayPool<float>.Shared.Rent(batchCap);
+            var batchMeta = ArrayPool<(string Path, int Ordinal)>.Shared.Rent(batchCap);
+            int batchCount = 0;
+
+            void FlushBatch()
+            {
+                if (batchCount == 0)
+                {
+                    return;
+                }
+                if (NativeIdentity.TryScoreBlock(batchVectors, query, batchCount, dimension, batchScores))
+                {
+                    for (int i = 0; i < batchCount; i++)
+                    {
+                        Admit(batchMeta[i].Path, batchMeta[i].Ordinal, batchScores[i]);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < batchCount; i++)
+                    {
+                        Admit(batchMeta[i].Path, batchMeta[i].Ordinal, SemanticMath.DotSpan(query, batchVectors.AsSpan(i * dimension, dimension)));
+                    }
+                }
+                batchCount = 0;
+            }
+
+            try
+            {
+                while (rows.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    string path = rows.GetString(0);
+                    if (eligiblePaths is not null && !eligiblePaths.Contains(path))
+                    {
+                        continue;
+                    }
+                    var rawBytes = (byte[])rows.GetValue(2);
+                    if (rawBytes.Length != expectedBytes)
+                    {
+                        continue;
+                    }
+                    Buffer.BlockCopy(rawBytes, 0, batchVectors, checked(batchCount * expectedBytes), expectedBytes);
+                    batchMeta[batchCount++] = (path, rows.GetInt32(1));
+                    if (batchCount == batchCap)
+                    {
+                        FlushBatch();
+                    }
+                }
+                FlushBatch();
+            }
+            finally
+            {
+                Array.Clear(batchMeta, 0, batchCap);
+                ArrayPool<(string Path, int Ordinal)>.Shared.Return(batchMeta);
+                ArrayPool<float>.Shared.Return(batchScores);
+                ArrayPool<float>.Shared.Return(batchVectors);
+            }
+        }
+        else
+        {
+            while (rows.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                string path = rows.GetString(0);
+                if (eligiblePaths is not null && !eligiblePaths.Contains(path))
+                {
+                    continue;
+                }
+                var rawBytes = (byte[])rows.GetValue(2);
+                if (rawBytes.Length != expectedBytes)
+                {
+                    continue;
+                }
+                Admit(path, rows.GetInt32(1), SemanticMath.DotSpan(query, MemoryMarshal.Cast<byte, float>(rawBytes.AsSpan())));
+            }
+        }
+
+        var result = new List<(string Path, float Score, int Ordinal)>(best.Count);
+        foreach (var entry in best.Values)
+        {
+            result.Add(entry);
+        }
+        result.Sort(order);
+        return result;
     }
 
     static void RescoreCandidatesFloat32(

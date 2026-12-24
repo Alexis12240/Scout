@@ -66,7 +66,7 @@ internal static class Program
             var area=SystemParameters.WorkArea;
             window.Width=Math.Min(1080,Math.Max(320,area.Width-48));window.Height=Math.Min(690,Math.Max(280,area.Height-48));
             window.MinWidth=Math.Min(720,window.Width);window.MinHeight=Math.Min(440,window.Height);
-            window.FontFamily=assets.LoadInter();
+            window.FontFamily=assets.LoadScoutFont();
             using var controller=new InstallerController(window,options);
             app.Run(window);return 0;
         }

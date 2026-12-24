@@ -112,9 +112,13 @@ public static class LauncherSelection
     public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent)
     {
         if(mode is not (SearchModes.All or SearchModes.Apps))return [];
-        string normalizedQuery = Ranking.Normalize(query);
-        string launchQuery = ApplicationSearch.NormalizeQuery(query);
-        bool emptyQuery = query.Length == 0;
+        var assistantIntent = AssistantIntentResolver.Resolve(query);
+        string effectiveQuery = assistantIntent is { Kind: AssistantIntentKind.AppLaunch, AppQuery: { Length: > 0 } appQuery }
+            ? appQuery
+            : query;
+        string normalizedQuery = Ranking.Normalize(effectiveQuery);
+        string launchQuery = ApplicationSearch.NormalizeQuery(effectiveQuery);
+        bool emptyQuery = effectiveQuery.Length == 0;
         bool hasUses = uses.Count > 0;
         bool hasPowerShell = emptyQuery || normalizedQuery.Contains("powershell", StringComparison.Ordinal);
         bool isPwsh = normalizedQuery == "pwsh";
@@ -168,6 +172,10 @@ public static class LauncherSelection
         bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(query);
         string? exactTool = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(query);
         string? scoutIntent = ScoutActions.Intent(query);
+        var assistantIntent = settingsQuery ? null : AssistantIntentResolver.Resolve(query);
+        string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
+            ? assistantIntent.CommandId
+            : null;
         var (subject, openSubject) = ActionLanguageCatalog.PrepareSubjects(query);
         bool hasUses = uses.Count > 0;
         var scored = new List<(CommandSpec Command, int Score)>();
@@ -186,7 +194,9 @@ public static class LauncherSelection
             int commandUses = hasUses ? uses.GetValueOrDefault("cmd:" + command.Id) : 0;
             int score = command.Id == exactTool
                 ? 2500
-                : ScoutActions.Score(command, query, commandUses, scoutIntent, subject, openSubject);
+                : command.Id == assistantCommandId
+                    ? 2600 + Math.Min(commandUses, 20) * 8
+                    : ScoutActions.Score(command, query, commandUses, scoutIntent, subject, openSubject);
             if (score == int.MinValue)
             {
                 continue;
@@ -212,7 +222,8 @@ public static class LauncherSelection
         }
 
         var ordered = scored
-            .OrderByDescending(x => x.Command.Id == exactTool)
+            .OrderByDescending(x => x.Command.Id == assistantCommandId)
+            .ThenByDescending(x => x.Command.Id == exactTool)
             .ThenByDescending(x => isSettingsIntent && x.Command.Id.StartsWith("win:", StringComparison.Ordinal))
             .ThenByDescending(x => x.Score)
             .ThenBy(x => x.Command.Title)
@@ -244,6 +255,10 @@ public static class LauncherSelection
         bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(trimmed);
         string? exactWindowsCommand = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(trimmed);
         string? exactScoutCommand = ScoutActions.Intent(trimmed);
+        var assistantIntent = AssistantIntentResolver.Resolve(trimmed);
+        string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
+            ? assistantIntent.CommandId
+            : null;
         LauncherBestMatch? best = null;
 
         void Consider(Hit hit, BestMatchSource source, int rankScore)
@@ -283,7 +298,11 @@ public static class LauncherSelection
             foreach (var command in commands)
             {
                 int rankScore;
-                if (string.Equals(command.Id, exactWindowsCommand, StringComparison.Ordinal))
+                if (string.Equals(command.Id, assistantCommandId, StringComparison.Ordinal))
+                {
+                    rankScore = 3150;
+                }
+                else if (string.Equals(command.Id, exactWindowsCommand, StringComparison.Ordinal))
                 {
                     rankScore = 3100;
                 }
@@ -332,24 +351,27 @@ public static class LauncherSelection
 
         if (applications is not null)
         {
-            string launchQuery = ApplicationSearch.NormalizeQuery(trimmed);
+            bool explicitAppLaunch = assistantIntent is { Kind: AssistantIntentKind.AppLaunch, AppQuery: { Length: > 0 } };
+            string appSearchText = explicitAppLaunch ? assistantIntent!.AppQuery! : trimmed;
+            string appNormalizedQuery = explicitAppLaunch ? Ranking.Normalize(appSearchText) : normalizedQuery;
+            string launchQuery = ApplicationSearch.NormalizeQuery(appSearchText);
             foreach (var app in applications)
             {
                 if (string.IsNullOrWhiteSpace(app.Title) || string.IsNullOrWhiteSpace(app.Path))
                 {
                     continue;
                 }
-                bool exactApp = Ranking.Normalize(app.Title) == normalizedQuery;
+                bool exactApp = Ranking.Normalize(app.Title) == appNormalizedQuery;
                 int appUses = uses is not null ? uses.GetValueOrDefault(app.Path) : 0;
                 int appScore = ApplicationSearch.ScorePrepared(app.Title, launchQuery, appUses);
                 int rankScore;
                 if (exactApp)
                 {
-                    rankScore = 2800;
+                    rankScore = explicitAppLaunch ? 2900 : 2800;
                 }
                 else if (appScore >= 1400)
                 {
-                    rankScore = 2400 + Math.Min(appScore - 1400, 399);
+                    rankScore = (explicitAppLaunch ? 2500 : 2400) + Math.Min(appScore - 1400, 399);
                 }
                 else if (launchQuery.Length >= 5 && appScore >= 1300)
                 {
@@ -495,6 +517,10 @@ public static class LauncherSelection
             return true;
         }
         if (ScoutActions.Intent(trimmed) is not null)
+        {
+            return true;
+        }
+        if (AssistantIntentResolver.Resolve(trimmed) is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle })
         {
             return true;
         }

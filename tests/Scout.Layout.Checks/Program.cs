@@ -12,7 +12,7 @@ internal static class Program
 {
     [STAThread]
     static void Main()
-    {
+    {IslandMotionChecks.Run();
         var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
         XNamespace w="http://schemas.microsoft.com/winfx/2006/xaml/presentation",x="http://schemas.microsoft.com/winfx/2006/xaml";
         var application=new Application();
@@ -55,6 +55,7 @@ internal static class Program
         CheckStatusView(root,w,x);
         CheckHalo();
         CheckStableResults();
+        CheckOpticalAndTypographyGuards(root,w,x);
         application.Shutdown();
     }
     static void CheckStableResults()
@@ -154,6 +155,56 @@ internal static class Program
         comparison.Measure(new Size(730,130));comparison.Arrange(new Rect(0,0,730,130));comparison.UpdateLayout();
         var capture=new RenderTargetBitmap(730,130,96,96,PixelFormats.Pbgra32);capture.Render(comparison);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(capture));using(var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"header-toolbar.png")))png.Save(stream);
         Console.WriteLine("PASS shipped header: drag surface covers compact and expanded layouts, including the noninteractive mascot area (offscreen visual hit test).");
+    }
+    static void CheckOpticalAndTypographyGuards(string root,XNamespace w,XNamespace x)
+    {
+        // L-01: Zero legacy Segoe MDL2 Assets references in MainWindow.xaml or PreferencesWindow.cs.
+        foreach(var file in new[]{"MainWindow.xaml","PreferencesWindow.cs"})
+        {
+            var text=File.ReadAllText(Path.Combine(root,file));
+            if(text.Contains("Segoe MDL2 Assets",StringComparison.OrdinalIgnoreCase))
+                throw new Exception($"Legacy font 'Segoe MDL2 Assets' found in {file}.");
+        }
+
+        // L-04: Zero expensive WPF effects inside the virtualized Results ListBox templates.
+        var window=XDocument.Load(Path.Combine(root,"MainWindow.xaml"));
+        var results=window.Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
+        var forbiddenEffects=new HashSet<string>(StringComparer.Ordinal){"BlurEffect","DropShadowEffect","ShaderEffect"};
+        var badEffect=results.Descendants().FirstOrDefault(e=>forbiddenEffects.Contains(e.Name.LocalName));
+        if(badEffect is not null)
+            throw new Exception($"Expensive effect '{badEffect.Name.LocalName}' found inside Results ListBox template.");
+
+        // L-02: Concentricity (r_inner < r_outer and r_inner >= 8) on ActionPanel and LevelPanel.
+        static double ParseRadius(XElement element,string name)
+        {
+            var raw=(string?)element.Attribute("CornerRadius") ?? throw new Exception($"Element '{name}' is missing CornerRadius.");
+            if(!double.TryParse(raw,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var radius))
+                throw new Exception($"Element '{name}' has non-uniform CornerRadius '{raw}'.");
+            return radius;
+        }
+        var actionPanelXml=XDocument.Load(Path.Combine(root,"ActionPanel.xaml"));
+        var actionOuter=ParseRadius(actionPanelXml.Descendants(w+"Border").Single(e=>(string?)e.Attribute(x+"Name")=="PanelSurface"),"PanelSurface");
+        foreach(var innerName in new[]{"SearchFrame","ItemChrome"})
+        {
+            var inner=ParseRadius(actionPanelXml.Descendants(w+"Border").Single(e=>(string?)e.Attribute(x+"Name")==innerName),innerName);
+            if(inner>=actionOuter||inner<8)
+                throw new Exception($"L-02 concentricity violation in ActionPanel: {innerName} r={inner} vs PanelSurface r={actionOuter}.");
+        }
+        var resultsOuter=ParseRadius(window.Descendants(w+"Border").Single(e=>(string?)e.Attribute(x+"Name")=="ResultsSurface"),"ResultsSurface");
+        var levelRadius=ParseRadius(window.Descendants(w+"Border").Single(e=>(string?)e.Attribute(x+"Name")=="LevelPanel"),"LevelPanel");
+        if(levelRadius>=resultsOuter||levelRadius<8||Math.Abs(levelRadius-Math.Max(8,resultsOuter-8))>1)
+            throw new Exception($"L-02 concentricity violation in MainWindow: LevelPanel r={levelRadius} vs ResultsSurface r={resultsOuter} (expected ~{Math.Max(8,resultsOuter-8)}).");
+
+        // L-06: Live counters use Tabular numerals to prevent horizontal jitter during updates.
+        foreach(var counterName in new[]{"LevelReadout","Status"})
+        {
+            var counter=window.Descendants(w+"TextBlock").Single(e=>(string?)e.Attribute(x+"Name")==counterName);
+            var alignment=(string?)counter.Attribute("Typography.NumeralAlignment");
+            if(!string.Equals(alignment,"Tabular",StringComparison.Ordinal))
+                throw new Exception($"Live counter '{counterName}' is missing Typography.NumeralAlignment=\"Tabular\".");
+        }
+
+        Console.WriteLine($"PASS L-01/L-02/L-04/L-06 guards: zero Segoe MDL2 Assets, concentric radii (ActionPanel {actionOuter}->11, Results {resultsOuter}->{levelRadius}), zero effects in Results templates, Tabular numerals on live counters.");
     }
     public record ActionRow(string Group,string Label,Geometry Icon){public string Shortcut=>"";}
 }

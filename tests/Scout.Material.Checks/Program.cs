@@ -1,8 +1,11 @@
+using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 
 internal static class Program
@@ -23,6 +26,11 @@ internal static class Program
    var retainedInk=app.Resources["Ink"];
    Scout.ThemePalette.Apply(app.Resources,mode,"ShellCyan",new(false,false));
    if(!ReferenceEquals(retainedInk,app.Resources["Ink"]))throw new Exception(mode+": reaplicar tema idéntico reemplazó el brush congelado.");
+   foreach(var key in new[]{"GlassControlFill","GlassControlRim"})
+   {
+    if(app.Resources[key] is not Freezable glassBrush||!glassBrush.IsFrozen)
+     throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
+   }
    byte expectedAlpha=76;
    var dialog=Scout.ConfirmDialog.Create(owner,"¿Salir de Scout?");
    Check(dialog,"confirmación "+mode,expectedAlpha);
@@ -33,7 +41,101 @@ internal static class Program
    if(closes!=1)throw new Exception("Cierre reentrante en bandeja.");
    dialog.Close();
   }
-  owner.Close();app.Shutdown();
+  owner.Close();
+  CheckGlassShaderAndSnapshotGuards();
+  CheckSixPaletteGlassContrast(app.Resources);
+  app.Shutdown();
+ }
+ static void CheckGlassShaderAndSnapshotGuards()
+ {
+  var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
+
+  // M-02: Precompiled ps_3_0 bytecode exists, is embedded, and loads cleanly into WPF PixelShader.
+  var psPath=Path.Combine(appRoot,"Glass","LiquidGlass.ps");
+  if(!File.Exists(psPath))throw new Exception($"Falta el bytecode precompilado: {psPath}");
+  var bytes=File.ReadAllBytes(psPath);
+  if(bytes.Length<256||bytes.Length>65536)throw new Exception($"Tamaño inesperado de LiquidGlass.ps: {bytes.Length} bytes.");
+  var shader=new PixelShader();
+  using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
+  shader.Freeze();
+  if(!shader.IsFrozen)throw new Exception("PixelShader cargado desde LiquidGlass.ps no quedó congelado.");
+
+  var csproj=File.ReadAllText(Path.Combine(appRoot,"Scout.App.csproj"));
+  if(!csproj.Contains("Glass/LiquidGlass.ps",StringComparison.Ordinal))
+   throw new Exception("Scout.App.csproj no incrusta Glass/LiquidGlass.ps como EmbeddedResource.");
+
+  var effectSource=File.ReadAllText(Path.Combine(appRoot,"Glass","LiquidGlassEffect.cs"));
+  if(!effectSource.Contains("GetManifestResourceStream",StringComparison.Ordinal)||!effectSource.Contains("LiquidGlass.ps",StringComparison.Ordinal))
+   throw new Exception("LiquidGlassEffect.cs no carga el shader precompilado desde ManifestResourceStream.");
+
+  // M-03 & M-06: LiquidBackdropCapture defaults to WDA_EXCLUDEFROMCAPTURE (real-time live refraction)
+  // and exposes Pre-Show Snapshot + Snipping pause lifecycle without redundant GPU Array.Copy.
+  var captureSource=File.ReadAllText(Path.Combine(appRoot,"Glass","LiquidBackdropCapture.cs"));
+  if(!captureSource.Contains("DefaultUseExcludeFromCapture = true",StringComparison.Ordinal))
+   throw new Exception("LiquidBackdropCapture debe activar refracción en tiempo real por defecto (DefaultUseExcludeFromCapture = true).");
+  foreach(var member in new[]{"CapturePreShowSnapshot()","ToggleSnipping()"})
+  {
+   if(!captureSource.Contains(member,StringComparison.Ordinal))
+    throw new Exception($"LiquidBackdropCapture no expone {member}.");
+  }
+  if(captureSource.Contains("Array.Copy(src, dst, src.Length)",StringComparison.Ordinal))
+   throw new Exception("LiquidBackdropCapture aún contiene la copia redundante Array.Copy(src, dst, src.Length) en modo GPU.");
+  if(captureSource.Contains("dc.GetHdc()",StringComparison.Ordinal))
+   throw new Exception("LiquidBackdropCapture aún usa GDI+ dc.GetHdc() sobre scan0 en lugar de NativeDibBuffer.");
+  foreach(var token in new[]{"CreateDIBSection","0x40000000","NativeDibBuffer","SelfTestNativeCapture"})
+  {
+   if(!captureSource.Contains(token,StringComparison.Ordinal))
+    throw new Exception($"LiquidBackdropCapture debe usar {token} para captura Win32 determinista.");
+  }
+
+  // Live native Win32 DIB capture self-test via Scout.dll.
+  string? scoutDll=new[]{
+   Path.Combine(appRoot,"bin","Release","net10.0-windows10.0.19041.0","Scout.dll"),
+   Path.Combine(appRoot,"bin","Debug","net10.0-windows10.0.19041.0","Scout.dll")
+  }.FirstOrDefault(File.Exists);
+  if(scoutDll is null)
+   throw new Exception("No se encontró Scout.dll compilado (Release/Debug) para ejecutar SelfTestNativeCapture.");
+  var scoutAsm=Assembly.LoadFrom(scoutDll);
+  var captureType=scoutAsm.GetType("Scout.Glass.LiquidBackdropCapture",throwOnError:true)!;
+  var selfTest=captureType.GetMethod("SelfTestNativeCapture",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public)
+   ??throw new Exception("LiquidBackdropCapture no expone SelfTestNativeCapture(out int).");
+  object?[] args=new object?[]{0};
+  bool captured=(bool)(selfTest.Invoke(null,args)??false);
+  int nonZeroPixels=args[0] is int n?n:0;
+  if(!captured)
+   throw new Exception("LiquidBackdropCapture.SelfTestNativeCapture falló: StretchBlt/CreateDIBSection no devolvió éxito.");
+
+  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, LiquidGlass.ps ({bytes.Length} B) cargado en PixelShader, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
+ }
+ static void CheckSixPaletteGlassContrast(ResourceDictionary resources)
+ {
+  // M-05: All 6 brand palettes meet WCAG >= 4.5:1 contrast over both Dark (#000000) and Light (#FFFFFF) glass surfaces.
+  foreach(string mode in new[]{"Oscuro","Claro"})
+  {
+   bool isDark=mode=="Oscuro";
+   Color glassBackdrop=Scout.ThemePalette.ExtremeGlassSurface(isDark);
+   foreach(string palette in Scout.ThemePalette.BrandPalettes)
+   {
+    Scout.ThemePalette.Apply(resources,mode,palette,new(false,false));
+    var accent=((SolidColorBrush)resources["Accent"]).Color;
+    var accentInk=((SolidColorBrush)resources["AccentInk"]).Color;
+    var surface=((SolidColorBrush)resources["SurfaceBrush"]).Color;
+    var ink=((SolidColorBrush)resources["Ink"]).Color;
+    var muted=((SolidColorBrush)resources["Muted"]).Color;
+    double accentGlassRatio=Scout.AccentTheme.Contrast(accent,glassBackdrop);
+    if(accentGlassRatio<Scout.ThemePalette.MinWcagContrast)
+     throw new Exception($"M-05 fallo contraste {mode}/{palette}: Accent vs glass {accentGlassRatio:F2}:1 < 4.5:1.");
+    double accentSurfaceRatio=Scout.AccentTheme.Contrast(accent,surface);
+    if(accentSurfaceRatio<Scout.ThemePalette.MinWcagContrast)
+     throw new Exception($"M-05 fallo contraste {mode}/{palette}: Accent vs SurfaceBrush {accentSurfaceRatio:F2}:1 < 4.5:1.");
+    double accentInkRatio=Scout.AccentTheme.Contrast(accent,accentInk);
+    if(accentInkRatio<Scout.ThemePalette.MinWcagContrast)
+     throw new Exception($"M-05 fallo contraste {mode}/{palette}: Accent vs AccentInk {accentInkRatio:F2}:1 < 4.5:1.");
+    if(!Scout.ThemePalette.MeetsGlassContrast(ink,isDark)||!Scout.ThemePalette.MeetsGlassContrast(muted,isDark))
+     throw new Exception($"M-05 fallo contraste {mode}/{palette}: Ink/Muted por debajo de 4.5:1 sobre cristal.");
+   }
+  }
+  Console.WriteLine($"PASS M-05 6-palette glass contrast: {Scout.ThemePalette.BrandPalettes.Length} paletas ({string.Join(", ",Scout.ThemePalette.BrandPalettes)}) cumplen WCAG >= 4.5:1 sobre cristal Oscuro (#000000) y Claro (#FFFFFF).");
  }
  static void Transition(Scout.MaterialWindow window,ResourceDictionary resources)
  {
@@ -53,6 +155,11 @@ internal static class Program
   Scout.ThemePalette.Apply(resources,"Claro","ShellCyan",new(true,true));window.SetMaterial(true,30);
   DwmGetWindowAttribute(hwnd,38,out var fallback,4);
   if(((SolidColorBrush)window.Surface.Background).Color.A!=255||fallback!=1)throw new Exception("Alto contraste no aplica fondo sólido real.");
+  foreach(var key in new[]{"GlassControlFill","GlassControlRim"})
+  {
+   if(resources[key] is not SolidColorBrush hcBrush||hcBrush.Color.A!=255)
+    throw new Exception($"Alto contraste: '{key}' debe caer a SolidColorBrush opaco (A == 255).");
+  }
   Console.WriteLine("PASS alto contraste: material solicitado cae a fondo sólido real");
  }
  static void Check(Scout.MaterialWindow window,string name,byte expectedAlpha)

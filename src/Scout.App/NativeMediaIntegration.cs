@@ -11,6 +11,21 @@ public partial class MainWindow
 {
     StatusText nativeMediaReport=UiStrings.NativeMediaNoPass,nativeMediaWarning="";
     string NativeMediaStorePath=>ScoutStoragePaths.Media(ScoutSettings.DataDirectory);
+    readonly object multimodalStoreGate=new();
+    MultimodalStore? residentMultimodalStore;
+    string? residentMultimodalStorePath;
+    MultimodalStore GetOrOpenMultimodalStore(string path)
+    {
+        string fullPath=Path.GetFullPath(path);
+        lock(multimodalStoreGate)
+        {
+            if(residentMultimodalStore is not null&&string.Equals(residentMultimodalStorePath,fullPath,StringComparison.OrdinalIgnoreCase))
+                return residentMultimodalStore;
+            residentMultimodalStore=new MultimodalStore(fullPath,coordinatorHealth);
+            residentMultimodalStorePath=fullPath;
+            return residentMultimodalStore;
+        }
+    }
     DateTime nativeMediaSummaryAt=DateTime.MinValue;
     StatusText nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
     bool nativeMediaSummarySampling;
@@ -28,7 +43,7 @@ public partial class MainWindow
             if(await Task.Run(()=>File.Exists(NativeMediaStorePath)))
             {
                 string? textProfile=semanticVerifiedProfile;var options=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;var engine=CurrentEngineOptions;
-                var snapshot=await Task.Run(()=>{var tools=FindMediaTools(engine);var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
+                var snapshot=await Task.Run(()=>{var tools=FindMediaTools(engine);var sidecar=GetOrOpenMultimodalStore(NativeMediaStorePath);return(State:sidecar.State(),Pages:textProfile is null||tools is null?default:sidecar.PdfState(NativeMediaProfile(textProfile,options,tools),PdfProcessor(options)),Timeline:textProfile is null||tools is null?default:sidecar.TimelineState(NativeMediaProfile(textProfile,options,tools)));});
                 var s=snapshot.State;var p=snapshot.Pages;var t=snapshot.Timeline;
                 mediaStoredFiles=s.Documents;mediaPagesDone=p.Completed;mediaPagesTotal=p.Total;mediaSecondsDone=t.Completed;mediaSecondsTotal=t.Duration;
                 nativeMediaStoredSummary=UiText.Get(UiStrings.SavedMediaFilesVisual,s.Documents,s.Units,s.Partial)+
@@ -157,7 +172,7 @@ public partial class MainWindow
         options.AsrDevice = SpeechTools.ResolveAsrDevice(options, activeEngineDevice, lexicalVulkanDevices, settings.SemanticNativeDevice, onBattery);
         options = SpeechTools.ApplyModel(options, settings.SpeechModel, options.AsrDevice.Length > 0, new ModelStore(ScoutSettings.ModelsDirectory));
         string profile = NativeMediaProfile(textProfile, options, tools);
-        var sidecar = await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
+        var sidecar = await Task.Run(()=>GetOrOpenMultimodalStore(NativeMediaStorePath),token);
         var definition=new MediaPlanDefinition(textProfile,profile,options,automatic?0:10,scope==SemanticScopes.Documents);
         var planner=new MediaWorkPlanner(store,jobs:null,sidecar,graph,NativeMediaStorePath);
         var plan=await planner.PrepareAsync(definition,dispatcher,token,liveCache:mediaPlanLiveCache);
@@ -230,7 +245,7 @@ public partial class MainWindow
         if(!CurrentEngineOptions.Native||!options.NativeMultimodalEnabled||!File.Exists(NativeMediaStorePath))return [];
         var tools=FindMediaTools();if(tools is null)return [];
         // Route repair is independently supervised; an interactive lookup never hashes originals.
-        var sidecar=new MultimodalStore(NativeMediaStorePath,coordinatorHealth);string profile=NativeMediaProfile(textProfile,options,tools);
+        var sidecar=GetOrOpenMultimodalStore(NativeMediaStorePath);string profile=NativeMediaProfile(textProfile,options,tools);
         return store.AttachMediaCaptions(sidecar.Search(vector,profile,root,d=>queryPlan?.Matches(d.Path,d.Stamp,d.Bytes)!=false&&InSemanticScope(d.Path,scope)&&store.IsMediaCurrent(new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch)),token,audioOnly,textQuery,resultLimit));
     }
 }

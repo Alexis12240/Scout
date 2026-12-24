@@ -54,6 +54,11 @@ internal sealed class HotkeyRegistrations
         {
             return false;
         }
+        if(!Hotkeys.Valid(modifiers,key))
+        {
+            PrimaryAvailable=false;
+            return false;
+        }
         PrimaryAvailable=registrar.Register(PrimaryId,NoRepeat|modifiers,key);
         return PrimaryAvailable;
     }
@@ -150,7 +155,7 @@ internal sealed class HotkeyRegistrations
     /// </summary>
     internal bool ChangePrimary(uint previousModifiers,uint previousKey,uint modifiers,uint key)
     {
-        if(registrar is null)
+        if(registrar is null||!Hotkeys.Valid(modifiers,key))
         {
             return false;
         }

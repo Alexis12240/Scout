@@ -25,8 +25,10 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
             PropertyChanged?.Invoke(this,new(property));
         if(Command is not null&&QuickToggles.ShowsState(Command.Id))LoadState(Command.Id);
     }
-    internal void RefreshVectorIcon()=>PropertyChanged?.Invoke(this,new(nameof(VectorIcon)));
-    public Geometry VectorIcon=>UiIcons.Resolve(Hit,Command);
+    internal void RefreshVectorIcon(){PropertyChanged?.Invoke(this,new(nameof(VectorIcon)));PropertyChanged?.Invoke(this,new(nameof(FilledIcon)));}
+    string ActiveKey=>UiIcons.PreferredKey(UiIcons.KeyForHit(Hit,Command));
+    public bool FilledIcon=>UiIcons.IsMaterialSymbol(ActiveKey);
+    public Geometry VectorIcon=>FilledIcon?UiIcons.Resolve(ActiveKey):UiIcons.Resolve(Hit,Command);
     public string Group { get; }
     readonly string subtitle;
     string? feedback;
@@ -122,7 +124,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
             if(icon is null&&iconWanted&&!iconRequested)
             {
                 iconRequested=true;
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(new Action(LoadIcon),System.Windows.Threading.DispatcherPriority.Loaded);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(new Action(LoadIcon),System.Windows.Threading.DispatcherPriority.Background);
             }
             return icon;
         }

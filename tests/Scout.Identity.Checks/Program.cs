@@ -10,6 +10,15 @@ async Task Scan(){await store.IndexMetadataAsync([root],null,CancellationToken.N
 var first=Path.Combine(root,"first.txt");File.WriteAllText(first,"galaxia catalogo original");await Scan();
 var initial=store.CatalogEntries().Single();Check(store.SearchContent("galaxia").Count==1,"legacy FTS populated");
 if(args.Contains("--require-rust"))Check(FileIdentityBackend.Name.StartsWith("Rust")&&FileIdentityBackend.RustReads>0,"catalog and FTS admission actually invoke Rust identity");
+if(OperatingSystem.IsWindows()&&NativeIdentity.IsRmsAvailable)
+{
+    var samples=new float[16000];
+    double sumSq=0;
+    for(int i=0;i<samples.Length;i++){float v=(float)Math.Sin(i*0.017)*0.5f;samples[i]=v;sumSq+=(double)v*v;}
+    float expectedRms=(float)Math.Sqrt(sumSq/samples.Length);
+    Check(NativeIdentity.TryComputeRms(samples,out float nativeRms)&&MathF.Abs(nativeRms-expectedRms)<=1e-6f,$"NativeIdentity.TryComputeRms matches f64 oracle (diff={MathF.Abs(nativeRms-expectedRms):E2})");
+    Check(NativeIdentity.TryComputeRms(ReadOnlySpan<float>.Empty,out float emptyRms)&&emptyRms==0f,"NativeIdentity.TryComputeRms handles empty span");
+}
 await Scan();Check(store.CatalogEntries().Single().RevisionId==initial.RevisionId,"unchanged scan idempotent revision");
 var renamed=Path.Combine(root,"renamed.txt");File.Move(first,renamed);
 await store.UpdatePathsAsync([first,renamed],[root]);await Scan();

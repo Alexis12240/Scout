@@ -1,0 +1,517 @@
+using System.Buffers.Binary;
+using System.Text;
+using Scout.Core;
+
+int passed = 0;
+
+void Check(bool condition, string name)
+{
+    if (!condition)
+    {
+        throw new InvalidOperationException($"FAIL: {name}");
+    }
+
+    passed++;
+}
+
+void CheckThrows<TException>(Action action, string name) where TException : Exception
+{
+    try
+    {
+        action();
+    }
+    catch (TException)
+    {
+        passed++;
+        return;
+    }
+
+    throw new InvalidOperationException($"FAIL (expected {typeof(TException).Name}): {name}");
+}
+
+async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TException : Exception
+{
+    try
+    {
+        await action();
+    }
+    catch (TException)
+    {
+        passed++;
+        return;
+    }
+
+    throw new InvalidOperationException($"FAIL (expected {typeof(TException).Name}): {name}");
+}
+
+// ============================================================================
+// 1. DictationOptions normalization
+// ============================================================================
+{
+    var defaults = new DictationOptions();
+    Check(defaults.NormalizedLanguage() == "auto", "options_default_lang_auto");
+    Check(defaults.EffectiveMaxUtteranceSeconds == 60, "options_default_max_utterance_60s");
+    Check(defaults.EffectiveIdleTimeout == TimeSpan.FromSeconds(90), "options_default_idle_timeout_90s");
+
+    Check(new DictationOptions(Language: " ES ").NormalizedLanguage() == "es", "options_lang_es");
+    Check(new DictationOptions(Language: "en").NormalizedLanguage() == "en", "options_lang_en");
+    Check(new DictationOptions(Language: "fr").NormalizedLanguage() == "fr", "options_lang_valid_iso");
+    Check(new DictationOptions(Language: "es-MX;rm").NormalizedLanguage() == "auto", "options_lang_invalid_fallback_auto");
+    Check(new DictationOptions(MaxUtteranceSeconds: 500).EffectiveMaxUtteranceSeconds == 120, "options_max_utterance_clamped_high");
+    Check(new DictationOptions(MaxUtteranceSeconds: -5).EffectiveMaxUtteranceSeconds == 60, "options_max_utterance_nonpositive_defaults");
+}
+
+// ============================================================================
+// 2. DictationRevisionGate (monotonic IDs, stale rejection, cancel)
+// ============================================================================
+{
+    var gate = new DictationRevisionGate();
+    Check(gate.CurrentState == DictationState.Idle && !gate.IsActive, "gate_initial_idle");
+    Check(gate.Cancel() is null, "gate_cancel_when_idle_returns_null");
+
+    var (s1, r1) = gate.BeginSession();
+    Check(s1 == 1 && r1 == 1 && gate.CurrentState == DictationState.Starting && gate.IsActive, "gate_begin_session_1");
+
+    Check(gate.TryAdvance(s1, DictationState.Listening, out long r2) && r2 == 2, "gate_advance_listening");
+    Check(gate.TryAdvance(s1, DictationState.Transcribing, out long r3) && r3 == 3, "gate_advance_transcribing");
+
+    // Stale revision from same session must be rejected.
+    var staleRev = new DictationEvent(s1, r2, DictationState.Finalized, "stale", IsFinal: true);
+    Check(!gate.TryAccept(staleRev), "gate_rejects_stale_revision");
+    Check(gate.CurrentState == DictationState.Transcribing, "gate_state_unchanged_after_stale_rev");
+
+    // Wrong session ID must be rejected.
+    var wrongSession = new DictationEvent(s1 + 99, r3 + 1, DictationState.Finalized, "wrong", IsFinal: true);
+    Check(!gate.TryAccept(wrongSession), "gate_rejects_wrong_session");
+
+    // Cancel (e.g. Escape / hide window) while transcribing.
+    var cancelled = gate.Cancel();
+    Check(cancelled is not null && cancelled.SessionId == s1 && cancelled.Revision == 4 && cancelled.State == DictationState.Cancelled && cancelled.IsFinal, "gate_cancel_emits_terminal_event");
+    Check(!gate.IsActive, "gate_inactive_after_cancel");
+
+    // Late transcript arriving after Cancel must be rejected.
+    var lateAfterCancel = new DictationEvent(s1, 5, DictationState.Finalized, "late text", IsFinal: true);
+    Check(!gate.TryAccept(lateAfterCancel), "gate_rejects_late_event_after_cancel");
+    Check(!gate.TryAdvance(s1, DictationState.Finalized, out _), "gate_rejects_advance_after_cancel");
+    Check(gate.Cancel() is null, "gate_second_cancel_returns_null");
+
+    // Reset keeps SessionId monotonic.
+    gate.Reset();
+    Check(gate.CurrentState == DictationState.Idle, "gate_reset_idle");
+    var (s2, s2r1) = gate.BeginSession();
+    Check(s2 == 2 && s2r1 == 1, "gate_monotonic_session_2");
+
+    // Event from session 1 rejected during session 2.
+    Check(!gate.TryAccept(new DictationEvent(s1, 99, DictationState.Finalized, "old", IsFinal: true)), "gate_rejects_old_session_during_new");
+
+    // Finalize session 2 cleanly, then verify further events are rejected.
+    var finalEvt = new DictationEvent(s2, 2, DictationState.Finalized, "hola mundo", IsFinal: true);
+    Check(gate.TryAccept(finalEvt), "gate_accepts_valid_final");
+    Check(gate.CurrentState == DictationState.Finalized && !gate.IsActive, "gate_state_finalized");
+    Check(!gate.TryAccept(new DictationEvent(s2, 3, DictationState.Finalized, "duplicate", IsFinal: true)), "gate_rejects_event_after_finalized");
+}
+
+// ============================================================================
+// 3. PcmAudioResampler (48 kHz stereo -> 16 kHz mono, 44.1 kHz int16 -> 16 kHz mono, RMS)
+// ============================================================================
+{
+    // 48 kHz stereo -> 16 kHz mono (exact 3:1 downsample, 0.1s = 4800 stereo frames -> 1600 mono samples)
+    int frames48k = 4800;
+    float[] stereo48k = new float[frames48k * 2];
+    for (int i = 0; i < frames48k; i++)
+    {
+        float left = 0.6f;
+        float right = 0.2f;
+        stereo48k[i * 2] = left;
+        stereo48k[i * 2 + 1] = right;
+    }
+
+    float[] mono16k = PcmAudioResampler.ResampleFloat32To16kMono(stereo48k, 48000, 2);
+    Check(mono16k.Length == 1600, "resampler_48k_stereo_length");
+    Check(Math.Abs(mono16k[0] - 0.4f) < 1e-4f && Math.Abs(mono16k[800] - 0.4f) < 1e-4f, "resampler_48k_stereo_downmix_average");
+
+    // Sine wave 440 Hz @ 48 kHz stereo -> 16 kHz mono preserves RMS (~0.5 / sqrt(2) = 0.3535)
+    float[] sine48k = new float[48000 * 2];
+    for (int i = 0; i < 48000; i++)
+    {
+        float v = 0.5f * MathF.Sin(2f * MathF.PI * 440f * i / 48000f);
+        sine48k[i * 2] = v;
+        sine48k[i * 2 + 1] = v;
+    }
+
+    float[] sine16k = PcmAudioResampler.ResampleFloat32To16kMono(sine48k, 48000, 2);
+    Check(sine16k.Length == 16000, "resampler_48k_sine_length");
+    float sineRms = PcmAudioResampler.ComputeRms(sine16k);
+    Check(Math.Abs(sineRms - (0.5f / MathF.Sqrt(2f))) < 0.02f, "resampler_48k_sine_rms_preserved");
+
+    // IEEE float32 bytes overload
+    byte[] floatBytes = new byte[stereo48k.Length * sizeof(float)];
+    Buffer.BlockCopy(stereo48k, 0, floatBytes, 0, floatBytes.Length);
+    float[] fromBytes = PcmAudioResampler.ResampleFloat32BytesTo16kMono(floatBytes, 48000, 2);
+    Check(fromBytes.Length == 1600 && Math.Abs(fromBytes[10] - 0.4f) < 1e-4f, "resampler_float32_bytes_overload");
+
+    // 44.1 kHz int16 mono PCM bytes -> 16 kHz mono
+    int frames44k = 4410; // 100 ms
+    byte[] pcm44k = new byte[frames44k * sizeof(short)];
+    for (int i = 0; i < frames44k; i++)
+    {
+        short sample = (short)(16384 * Math.Sin(2.0 * Math.PI * 500.0 * i / 44100.0));
+        BinaryPrimitives.WriteInt16LittleEndian(pcm44k.AsSpan(i * 2, 2), sample);
+    }
+
+    float[] resampled44k = PcmAudioResampler.ResampleInt16To16kMono(pcm44k, 44100, 1);
+    Check(resampled44k.Length == 1600, "resampler_44100_int16_length");
+    float rms44k = PcmAudioResampler.ComputeRms(resampled44k);
+    Check(Math.Abs(rms44k - (0.5f / MathF.Sqrt(2f))) < 0.03f, "resampler_44100_int16_rms");
+
+    // 16 kHz mono fast-path + NaN/Infinity clamping
+    float[] dirty = [float.NaN, float.PositiveInfinity, float.NegativeInfinity, 2.5f, -3.0f, 0.25f];
+    float[] clean = PcmAudioResampler.ResampleFloat32To16kMono(dirty, 16000, 1);
+    Check(clean.Length == 6 && clean[0] == 0f && clean[1] == 0f && clean[2] == 0f && clean[3] == 1f && clean[4] == -1f && clean[5] == 0.25f, "resampler_sanitizes_nan_inf_and_clamps");
+
+    // RMS & speech activity gating: silence vs speech
+    float[] silence = new float[1600];
+    Check(PcmAudioResampler.ComputeRms(silence) == 0f, "rms_silence_zero");
+    Check(!PcmAudioResampler.HasSpeechActivity(silence), "vad_silence_false");
+    Check(PcmAudioResampler.HasSpeechActivity(sine16k), "vad_speech_true");
+    Check(PcmAudioResampler.ComputeRms([]) == 0f, "rms_empty_zero");
+
+    // NativeRmsAccelerator & NativeRmsSpanAccelerator hooks + safe managed fallback
+    var prevArrayAccel = PcmAudioResampler.NativeRmsAccelerator;
+    var prevSpanAccel = PcmAudioResampler.NativeRmsSpanAccelerator;
+    try
+    {
+        int arrayCalls = 0;
+        PcmAudioResampler.NativeRmsSpanAccelerator = null;
+        PcmAudioResampler.NativeRmsAccelerator = samples =>
+        {
+            arrayCalls++;
+            return 0.42f;
+        };
+        Check(Math.Abs(PcmAudioResampler.ComputeRms(sine16k) - 0.42f) < 1e-6f && arrayCalls == 1, "rms_array_accelerator_invoked");
+
+        // Clamps accelerated values > 1.0f
+        PcmAudioResampler.NativeRmsAccelerator = _ => 2.5f;
+        Check(PcmAudioResampler.ComputeRms(sine16k) == 1f, "rms_array_accelerator_clamps_to_one");
+
+        // Null or NaN return falls back cleanly to managed scalar RMS
+        PcmAudioResampler.NativeRmsAccelerator = _ => null;
+        float fallbackNull = PcmAudioResampler.ComputeRms(sine16k);
+        Check(Math.Abs(fallbackNull - sineRms) < 1e-5f, "rms_array_accelerator_null_falls_back");
+
+        PcmAudioResampler.NativeRmsAccelerator = _ => float.NaN;
+        float fallbackNan = PcmAudioResampler.ComputeRms(sine16k);
+        Check(Math.Abs(fallbackNan - sineRms) < 1e-5f, "rms_array_accelerator_nan_falls_back");
+
+        // Zero-allocation span accelerator hook
+        int spanCalls = 0;
+        PcmAudioResampler.NativeRmsAccelerator = null;
+        PcmAudioResampler.NativeRmsSpanAccelerator = (ReadOnlySpan<float> _, out float rms) =>
+        {
+            spanCalls++;
+            rms = 0.33f;
+            return true;
+        };
+        Check(Math.Abs(PcmAudioResampler.ComputeRms(sine16k) - 0.33f) < 1e-6f && spanCalls == 1, "rms_span_accelerator_invoked");
+
+        PcmAudioResampler.NativeRmsSpanAccelerator = (ReadOnlySpan<float> _, out float rms) =>
+        {
+            rms = 0f;
+            return false;
+        };
+        Check(Math.Abs(PcmAudioResampler.ComputeRms(sine16k) - sineRms) < 1e-5f, "rms_span_accelerator_false_falls_back");
+    }
+    finally
+    {
+        PcmAudioResampler.NativeRmsAccelerator = prevArrayAccel;
+        PcmAudioResampler.NativeRmsSpanAccelerator = prevSpanAccel;
+    }
+}
+
+// ============================================================================
+// 4. BoundedPcmRingBuffer (overflow drop-oldest, wrap-around, ClearAndZero, DrainAndZero)
+// ============================================================================
+{
+    var ring = new BoundedPcmRingBuffer(capacitySamples: 5);
+    Check(ring.Capacity == 5 && ring.Count == 0 && ring.DroppedSamples == 0, "ring_initial_state");
+
+    ring.Write([1f, 2f, 3f]);
+    Check(ring.Count == 3 && ring.DroppedSamples == 0, "ring_write_under_capacity");
+    Check(ring.Snapshot().SequenceEqual([1f, 2f, 3f]), "ring_snapshot_order");
+
+    // Write 4 more -> total 7 into cap 5 -> drops oldest 2 (1f, 2f), retains [3, 4, 5, 6, 7]
+    ring.Write([4f, 5f, 6f, 7f]);
+    Check(ring.Count == 5 && ring.DroppedSamples == 2, "ring_overflow_drops_oldest");
+    Check(ring.Snapshot().SequenceEqual([3f, 4f, 5f, 6f, 7f]), "ring_overflow_chronological_order");
+
+    // Write larger than capacity -> keeps last 5, drops previous 5 + excess 3 = +8 dropped (total 10)
+    ring.Write([10f, 11f, 12f, 13f, 14f, 15f, 16f, 17f]);
+    Check(ring.Count == 5 && ring.DroppedSamples == 10, "ring_oversized_write_drops_correctly");
+    Check(ring.Snapshot().SequenceEqual([13f, 14f, 15f, 16f, 17f]), "ring_oversized_write_retains_tail");
+
+    // DrainAndZero returns current contents and empties buffer
+    float[] drained = ring.DrainAndZero();
+    Check(drained.SequenceEqual([13f, 14f, 15f, 16f, 17f]), "ring_drain_returns_data");
+    Check(ring.Count == 0 && ring.Snapshot().Length == 0, "ring_drain_zeroes_and_empties");
+
+    // ClearAndZero wipes data
+    ring.Write([0.5f, -0.5f]);
+    Check(ring.Count == 2, "ring_write_after_drain");
+    ring.ClearAndZero();
+    Check(ring.Count == 0 && ring.Snapshot().Length == 0, "ring_clear_and_zero_empties");
+
+    // Concurrent write + snapshot safety
+    var concurrentRing = new BoundedPcmRingBuffer(capacitySamples: 256);
+    var writer = Task.Run(() =>
+    {
+        float[] chunk = new float[32];
+        for (int i = 0; i < 200; i++)
+        {
+            Array.Fill(chunk, i);
+            concurrentRing.Write(chunk);
+        }
+    });
+    var reader = Task.Run(() =>
+    {
+        for (int i = 0; i < 200; i++)
+        {
+            float[] snap = concurrentRing.Snapshot();
+            if (snap.Length > 256)
+            {
+                throw new InvalidOperationException("Ring exceeded capacity.");
+            }
+        }
+    });
+    await Task.WhenAll(writer, reader);
+    Check(concurrentRing.Count == 256 && concurrentRing.DroppedSamples == (200 * 32) - 256, "ring_concurrent_access_consistent");
+}
+
+// ============================================================================
+// 5. DictationFraming (round-trip all message types + oversized/malformed rejection)
+// ============================================================================
+{
+    using var pipe = new MemoryStream();
+
+    // Init round-trip
+    var init = new DictationWorkerInit(
+        WhisperDllPath: @"C:\Scout\runtime\speech\Release\whisper.dll",
+        WhisperDllSha256: new string('a', 64),
+        ModelPath: @"C:\Scout\runtime\speech-models\ggml-base.bin",
+        ModelSha256: new string('b', 64),
+        VadModelPath: @"C:\Scout\runtime\speech-models\ggml-silero-v6.2.0.bin",
+        VadModelSha256: new string('c', 64),
+        Dependencies: new Dictionary<string, string> { ["ggml.dll"] = new string('d', 64) },
+        UseGpu: true,
+        GpuDevice: 0,
+        Threads: 4,
+        IdleTimeoutSeconds: 90);
+
+    await DictationFraming.WriteFrameAsync(pipe, DictationMessageKind.Init, DictationFraming.EncodeInit(init), DictationFraming.MaxControlFrameBytes, CancellationToken.None);
+
+    // Transcribe round-trip
+    float[] audio = [-1f, -0.25f, 0f, 0.25f, 0.75f, 1f];
+    await DictationFraming.WriteFrameAsync(pipe, DictationMessageKind.Transcribe, DictationFraming.EncodeTranscribe("es", audio), DictationFraming.MaxTranscribeFrameBytes, CancellationToken.None);
+
+    // Ready, Transcript (with accents), Error, Shutdown round-trip
+    await DictationFraming.WriteFrameAsync(pipe, DictationMessageKind.Ready, ReadOnlyMemory<byte>.Empty, DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+    await DictationFraming.WriteFrameAsync(pipe, DictationMessageKind.Transcript, DictationFraming.EncodeTranscript("Buscar presentación de física"), DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+    await DictationFraming.WriteFrameAsync(pipe, DictationMessageKind.Error, DictationFraming.EncodeError("mic_disconnected"), DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+    await DictationFraming.WriteFrameAsync(pipe, DictationMessageKind.Shutdown, ReadOnlyMemory<byte>.Empty, DictationFraming.MaxControlFrameBytes, CancellationToken.None);
+
+    pipe.Position = 0;
+
+    var f1 = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxControlFrameBytes, CancellationToken.None);
+    Check(f1 is not null && f1.Value.Kind == DictationMessageKind.Init, "framing_read_init_kind");
+    var decodedInit = DictationFraming.DecodeInit(f1!.Value.Body);
+    Check(decodedInit.WhisperDllPath == init.WhisperDllPath && decodedInit.UseGpu && decodedInit.Threads == 4 && decodedInit.Dependencies["ggml.dll"] == new string('d', 64), "framing_init_roundtrip");
+
+    var f2 = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxTranscribeFrameBytes, CancellationToken.None);
+    Check(f2 is not null && f2.Value.Kind == DictationMessageKind.Transcribe, "framing_read_transcribe_kind");
+    var (decodedLang, decodedSamples) = DictationFraming.DecodeTranscribe(f2!.Value.Body);
+    Check(decodedLang == "es" && decodedSamples.SequenceEqual(audio), "framing_transcribe_roundtrip");
+
+    var f3 = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+    Check(f3 is not null && f3.Value.Kind == DictationMessageKind.Ready && f3.Value.Body.Length == 0, "framing_ready_roundtrip");
+
+    var f4 = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+    Check(f4 is not null && f4.Value.Kind == DictationMessageKind.Transcript && DictationFraming.DecodeTranscript(f4.Value.Body) == "Buscar presentación de física", "framing_transcript_utf8_roundtrip");
+
+    var f5 = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+    Check(f5 is not null && f5.Value.Kind == DictationMessageKind.Error && DictationFraming.DecodeError(f5.Value.Body) == "mic_disconnected", "framing_error_roundtrip");
+
+    var f6 = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxControlFrameBytes, CancellationToken.None);
+    Check(f6 is not null && f6.Value.Kind == DictationMessageKind.Shutdown && f6.Value.Body.Length == 0, "framing_shutdown_roundtrip");
+
+    // Clean EOF returns null
+    var eof = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxControlFrameBytes, CancellationToken.None);
+    Check(eof is null, "framing_eof_returns_null");
+
+    // Oversized frame rejected on write
+    using var oversizedOut = new MemoryStream();
+    await CheckThrowsAsync<InvalidDataException>(
+        () => DictationFraming.WriteFrameAsync(oversizedOut, DictationMessageKind.Ready, new byte[128], maxBytes: 64, CancellationToken.None),
+        "framing_write_rejects_oversized");
+
+    // Oversized frame rejected on read
+    byte[] fakeHugeHeader = new byte[4];
+    BinaryPrimitives.WriteInt32LittleEndian(fakeHugeHeader, DictationFraming.MaxControlFrameBytes + 1);
+    using var oversizedIn = new MemoryStream(fakeHugeHeader);
+    await CheckThrowsAsync<InvalidDataException>(
+        () => DictationFraming.ReadFrameAsync(oversizedIn, DictationFraming.MaxControlFrameBytes, CancellationToken.None),
+        "framing_read_rejects_oversized");
+
+    // Zero length rejected on read
+    byte[] zeroHeader = new byte[4];
+    using var zeroIn = new MemoryStream(zeroHeader);
+    await CheckThrowsAsync<InvalidDataException>(
+        () => DictationFraming.ReadFrameAsync(zeroIn, DictationFraming.MaxControlFrameBytes, CancellationToken.None),
+        "framing_read_rejects_zero_length");
+
+    // Unknown message kind rejected on read
+    byte[] badKind = [1, 0, 0, 0, 250];
+    using var badKindIn = new MemoryStream(badKind);
+    await CheckThrowsAsync<InvalidDataException>(
+        () => DictationFraming.ReadFrameAsync(badKindIn, DictationFraming.MaxControlFrameBytes, CancellationToken.None),
+        "framing_read_rejects_unknown_kind");
+
+    // Oversized transcribe PCM array rejected on encode
+    CheckThrows<InvalidDataException>(
+        () => DictationFraming.EncodeTranscribe("en", new float[(DictationFraming.MaxTranscribeFrameBytes / sizeof(float)) + 10]),
+        "framing_encode_transcribe_rejects_oversized");
+}
+
+// ============================================================================
+// 6. Speech ModelStore fallback selection (used by DictationController)
+// ============================================================================
+{
+    string tempModels = Path.Combine(Path.GetTempPath(), "scout-dictation-models-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(tempModels);
+        var store = new ModelStore(tempModels);
+        var syntheticModel = new CatalogModel(
+            "whisper-test-small",
+            ModelCatalog.Speech,
+            "Whisper test",
+            "ggml-test-small.bin",
+            null,
+            new string('a', 64),
+            Bytes: 4,
+            ModelHardware.Cpu,
+            Quality: 2,
+            Bundled: false,
+            License: "MIT");
+
+        string modelPath = store.PathOf(syntheticModel);
+        File.WriteAllBytes(modelPath, [1, 2, 3, 4]);
+        Check(!store.Installed(syntheticModel), "speech_model_store_rejects_unverified_without_receipt");
+
+        var info = new FileInfo(modelPath);
+        File.WriteAllText(modelPath + ".sha256", $"{syntheticModel.Sha256} {info.Length} {info.LastWriteTimeUtc.Ticks}");
+        Check(store.Installed(syntheticModel), "speech_model_store_accepts_verified_receipt");
+
+        CatalogModel cpuCatalogModel = ModelCatalog.All.First(m => m.Kind == ModelCatalog.Speech && !m.Bundled && m.Hardware == ModelHardware.Cpu);
+        CatalogModel? chosen = ModelCatalog.Choose(ModelCatalog.Speech, ModelCatalog.Automatic, gpu: false, m => m.Id == cpuCatalogModel.Id);
+        Check(chosen is not null && chosen.Id == cpuCatalogModel.Id,
+            "speech_model_catalog_choose_selects_installed_fallback_when_bundled_absent");
+    }
+    finally
+    {
+        try { Directory.Delete(tempModels, recursive: true); } catch { }
+    }
+}
+
+// ============================================================================
+// 7. Word-by-Word Streaming Partial Transcription Progression & Cancellation
+// ============================================================================
+{
+    var streamGate = new DictationRevisionGate();
+    var emitted = new List<DictationEvent>();
+
+    var (sid, rStart) = streamGate.BeginSession();
+    emitted.Add(new DictationEvent(sid, rStart, DictationState.Starting, string.Empty, IsFinal: false));
+
+    Check(streamGate.TryAdvance(sid, DictationState.Listening, out long rListen), "stream_enter_listening");
+    emitted.Add(new DictationEvent(sid, rListen, DictationState.Listening, string.Empty, IsFinal: false));
+
+    // Simulate progressive word-by-word partial transcripts emitted while Listening
+    // from a warm worker pipe + live ring buffer snapshots.
+    var liveTap = new BoundedPcmRingBuffer(capacitySamples: 16000 * 10);
+    string[] partialWords = ["open", "open my", "open my project", "open my project notes"];
+
+    using var warmWorkerPipe = new MemoryStream();
+    for (int step = 0; step < partialWords.Length; step++)
+    {
+        // Append 600 ms of voiced 16 kHz audio chunk into the live tap without blocking capture.
+        float[] chunk = new float[9600];
+        for (int i = 0; i < chunk.Length; i++)
+        {
+            chunk[i] = 0.25f * MathF.Sin(2f * MathF.PI * (420f + (step * 40f)) * i / 16000f);
+        }
+
+        liveTap.Write(chunk);
+        float[] snapshot = liveTap.Snapshot();
+        Check(snapshot.Length == (step + 1) * 9600 && PcmAudioResampler.HasSpeechActivity(snapshot),
+            $"stream_tap_snapshot_grows_step_{step}");
+
+        // Round-trip partial Transcribe + Transcript frames over the same warm IPC pipe.
+        warmWorkerPipe.SetLength(0);
+        await DictationFraming.WriteFrameAsync(
+            warmWorkerPipe,
+            DictationMessageKind.Transcribe,
+            DictationFraming.EncodeTranscribe("en", snapshot),
+            DictationFraming.MaxTranscribeFrameBytes,
+            CancellationToken.None);
+        await DictationFraming.WriteFrameAsync(
+            warmWorkerPipe,
+            DictationMessageKind.Transcript,
+            DictationFraming.EncodeTranscript(partialWords[step]),
+            DictationFraming.MaxResponseFrameBytes,
+            CancellationToken.None);
+        warmWorkerPipe.Position = 0;
+
+        var reqFrame = await DictationFraming.ReadFrameAsync(warmWorkerPipe, DictationFraming.MaxTranscribeFrameBytes, CancellationToken.None);
+        var resFrame = await DictationFraming.ReadFrameAsync(warmWorkerPipe, DictationFraming.MaxResponseFrameBytes, CancellationToken.None);
+        Check(reqFrame is { Kind: DictationMessageKind.Transcribe } && resFrame is { Kind: DictationMessageKind.Transcript },
+            $"stream_warm_pipe_roundtrip_step_{step}");
+
+        string partialText = DictationFraming.DecodeTranscript(resFrame!.Value.Body);
+        Check(streamGate.TryAdvance(sid, DictationState.Listening, out long rPartial), $"stream_advance_partial_step_{step}");
+        emitted.Add(new DictationEvent(sid, rPartial, DictationState.Listening, partialText, IsFinal: false));
+    }
+
+    // Finalization pass: Stop -> Transcribing -> Finalized
+    float[] finalPcm = liveTap.DrainAndZero();
+    Check(finalPcm.Length == 9600 * partialWords.Length && liveTap.Count == 0, "stream_final_drain_zeroes_tap");
+
+    Check(streamGate.TryAdvance(sid, DictationState.Transcribing, out long rTrans), "stream_enter_transcribing");
+    emitted.Add(new DictationEvent(sid, rTrans, DictationState.Transcribing, string.Empty, IsFinal: false));
+
+    Check(streamGate.TryAdvance(sid, DictationState.Finalized, out long rFinal), "stream_enter_finalized");
+    emitted.Add(new DictationEvent(sid, rFinal, DictationState.Finalized, "open my project notes.", IsFinal: true));
+
+    // Verify strict monotonic revisions and progressive word-by-word partial sequence before FinalText
+    var partials = emitted.Where(e => e.State == DictationState.Listening && !string.IsNullOrEmpty(e.Text)).ToList();
+    Check(partials.Count == 4, $"stream_emitted_4_progressive_partials (actual={partials.Count})");
+    Check(partials.All(p => !p.IsFinal), "stream_partials_are_non_final");
+    Check(partials.Select(p => p.Text).SequenceEqual(partialWords), "stream_partials_progress_word_by_word");
+    for (int i = 1; i < emitted.Count; i++)
+    {
+        Check(emitted[i].Revision > emitted[i - 1].Revision, $"stream_monotonic_revision_{i}");
+    }
+
+    Check(emitted[^1].State == DictationState.Finalized && emitted[^1].IsFinal && emitted[^1].Text == "open my project notes.",
+        "stream_final_event_follows_partials");
+
+    // Late/stale partial arriving after Finalized or Cancel must be strictly rejected
+    Check(!streamGate.TryAdvance(sid, DictationState.Listening, out _), "stream_rejects_late_partial_after_finalized");
+
+    var (sid2, _) = streamGate.BeginSession();
+    Check(streamGate.TryAdvance(sid2, DictationState.Listening, out _), "stream_session2_listening");
+    Check(streamGate.TryAdvance(sid2, DictationState.Listening, out _), "stream_session2_partial_1");
+    DictationEvent? cancelled = streamGate.Cancel();
+    Check(cancelled is { State: DictationState.Cancelled, IsFinal: true }, "stream_session2_cancel_clean");
+    Check(!streamGate.TryAdvance(sid2, DictationState.Listening, out _), "stream_rejects_partial_after_cancel");
+}
+
+Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

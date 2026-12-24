@@ -16,7 +16,7 @@ internal static class Installer
     {
         string? info=typeof(Installer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if(!string.IsNullOrWhiteSpace(info))return info.Split('+')[0];
-        return typeof(Installer).Assembly.GetName().Version?.ToString()??"0.13.55";
+        return typeof(Installer).Assembly.GetName().Version?.ToString()??"0.14.0";
     }
     static readonly XNamespace Ns="http://schemas.microsoft.com/windows/2004/02/mit/task";
     static string Entry=>@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Scout.Keyboard."+ScoutKeyBridgeProtocol.Scope(ScoutKeyBridgeProtocol.Sid);

@@ -118,7 +118,8 @@ internal sealed class SemanticQuantizedCache
         string identity,
         long revision,
         string profile,
-        int dimension)
+        int dimension,
+        bool allowOlderRevision = false)
     {
         try
         {
@@ -159,9 +160,13 @@ internal sealed class SemanticQuantizedCache
             int idLen = ReadInt32(fixedHeader, ref offset);
             int profLen = ReadInt32(fixedHeader, ref offset);
 
+            bool revisionValid = allowOlderRevision
+                ? (fileRevision >= 0 && fileRevision <= revision)
+                : fileRevision == revision;
+
             if (version != FormatVersion
                 || fileDim != dimension
-                || fileRevision != revision
+                || !revisionValid
                 || docCount < 0
                 || vectorCount < 0
                 || totalBytes != fs.Length
@@ -207,7 +212,7 @@ internal sealed class SemanticQuantizedCache
             return new Header(
                 cachePath,
                 identity,
-                revision,
+                fileRevision,
                 profile,
                 dimension,
                 docCount,

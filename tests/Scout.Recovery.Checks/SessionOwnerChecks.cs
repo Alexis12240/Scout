@@ -43,15 +43,23 @@ static class SessionOwnerChecks
         check(WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:false,highMemoryPressure:false)==WorkerIdlePolicy.InteractiveGrace
             &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:false,onBattery:false,highMemoryPressure:false)==WorkerIdlePolicy.BackgroundOrConstrainedGrace
             &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:true,highMemoryPressure:false)==WorkerIdlePolicy.BackgroundOrConstrainedGrace
-            &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:false,highMemoryPressure:true)==WorkerIdlePolicy.BackgroundOrConstrainedGrace,
-            "smart worker idle policy keeps warm interactive grace on AC/healthy RAM and tightens grace for background, battery or memory pressure");
+            &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:false,highMemoryPressure:true)==WorkerIdlePolicy.CriticalOrPausedGrace,
+            "smart worker idle policy keeps warm interactive grace on AC/healthy RAM, tightens grace for background/battery, and retires immediately on critical memory pressure");
         var adaptiveClock=new Clock();var adaptiveSession=new Session("adaptive");adaptiveSession.Finish.TrySetResult();
         await using(var adaptiveOwner=new InferenceSessionOwner<string,Session>(_=>adaptiveSession,key=>key,clock:adaptiveClock))
         {
             await adaptiveOwner.GetAsync("adaptive");
-            adaptiveClock.Advance(16);
-            check(await adaptiveOwner.RetireIfIdleAsync(new(TimeSpan.FromSeconds(16),false,false,false){IdleTimeoutOverride=WorkerIdlePolicy.BackgroundOrConstrainedGrace},_=>false)&&adaptiveSession.Disposed,
-                "adaptive idle override retires constrained/background worker after 15 s");
+            adaptiveClock.Advance(91);
+            check(await adaptiveOwner.RetireIfIdleAsync(new(TimeSpan.FromSeconds(91),false,false,false){IdleTimeoutOverride=WorkerIdlePolicy.BackgroundOrConstrainedGrace},_=>false)&&adaptiveSession.Disposed,
+                "adaptive idle override retires constrained/background worker after 90 s");
+        }
+        var pressureClock=new Clock();var pressureSession=new Session("pressure");pressureSession.Finish.TrySetResult();
+        await using(var pressureOwner=new InferenceSessionOwner<string,Session>(_=>pressureSession,key=>key,clock:pressureClock))
+        {
+            await pressureOwner.GetAsync("pressure");
+            pressureClock.Advance(1);
+            check(await pressureOwner.RetireIfIdleAsync(new(TimeSpan.FromSeconds(1),false,false,false){IdleTimeoutOverride=WorkerIdlePolicy.CriticalOrPausedGrace},_=>false)&&pressureSession.Disposed,
+                "critical memory pressure or pause retires idle worker immediately");
         }
         var choices=new Dictionary<string,Session>();
         await using(var configured=new InferenceSessionOwner<string,Session>(key=>{var s=new Session(key);s.Finish.TrySetResult();choices[key]=s;return s;},key=>key))
