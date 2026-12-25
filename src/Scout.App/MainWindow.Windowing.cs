@@ -47,6 +47,7 @@ public partial class MainWindow
         if(ResultsPolishLayer is not null)ResultsPolishLayer.Background=LiquidBrushes.CreatePolish();
 
         AttachCursorShineHandlers();
+        LiquidPress.Register();
 
         LiquidRelief.IsMotionActive=()=>IslandsInMotion||windowDragging;
         if(LiquidReliefLayer is not null)
@@ -59,6 +60,7 @@ public partial class MainWindow
             liquidBackdrop=new LiquidBackdropCapture(this);
             liquidBackdrop.DragStateChanged+=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
+            AttachLegibility(liquidBackdrop);
             liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
             if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
             if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false);
@@ -325,7 +327,8 @@ public partial class MainWindow
         int GlassRelief,
         bool UseBackdrop,
         bool FrostFromDesktop,
-        bool HasBackdropCapture);
+        bool HasBackdropCapture,
+        bool Transparency);
 
     readonly record struct BackdropSnapshot(
         bool UseBackdrop,
@@ -353,6 +356,7 @@ public partial class MainWindow
         settings.LiquidGlassIntensity=intensity;
         settings.LiquidRefraction=intensity>=15;
         bool isDark=LiquidBrushes.IsDark;
+        bool transparency=WindowMaterial.TransparencyEnabled;
         var snapshot=new LiquidRefractionSnapshot(
             highContrast,
             isDark,
@@ -362,7 +366,8 @@ public partial class MainWindow
             relief,
             settings.UseBackdrop,
             settings.FrostFromDesktop,
-            liquidBackdrop is not null);
+            liquidBackdrop is not null,
+            transparency);
         if(!force&&lastLiquidRefractionSnapshot==snapshot)return;
         lastLiquidRefractionSnapshot=snapshot;
 
@@ -374,7 +379,9 @@ public partial class MainWindow
         var polish=LiquidBrushes.CreatePolish();
         var borderThickness=highContrast?new Thickness(1):new Thickness(0);
 
-        if(!highContrast&&intensity<15&&!settings.FrostFromDesktop)
+        // With Windows' "Transparency effects" off the glass turns to frost and nothing behind it is read.
+        bool frosted=!highContrast&&(!transparency||intensity<15&&!settings.FrostFromDesktop);
+        if(frosted)
         {
             barTint=panelTint=LiquidBrushes.CreateFrost(isDark);
         }
@@ -391,13 +398,15 @@ public partial class MainWindow
         }
         if(ResultsPolishLayer is not null)ResultsPolishLayer.Background=polish;
         NowPlayingStrip?.RefreshTheme();
+        if(!transparency&&!highContrast&&NowPlayingStrip is not null)NowPlayingStrip.GlassTint.Background=barTint;
+        SetLegibilityBaselines(adapt:!highContrast&&!frosted,isDark,barTint,panelTint);
 
         double edgeDepth=relief/100.0;
         if(liquidBackdrop!=null)liquidBackdrop.Relief=edgeDepth;
         double edgeOpacity=highContrast?0:LiquidRelief.MaxOpacity*edgeDepth;
         LiquidReliefLayer.Opacity=ResultsReliefLayer.Opacity=edgeOpacity;
         NowPlayingStrip?.SetEdgeOpacity(edgeOpacity);
-        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop&&settings.UseBackdrop)&&!highContrast;
+        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop&&settings.UseBackdrop)&&!highContrast&&transparency;
         if(wantRefraction&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
         {
             liquidBackdrop.Power=intensity>=15?intensity:0;
@@ -435,6 +444,7 @@ public partial class MainWindow
         if(liquidBackdrop is not null)
         {
             liquidBackdrop.SceneChanged-=OnGlassSceneChanged;
+            DetachLegibility(liquidBackdrop);
             liquidBackdrop.DragStateChanged-=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.Dispose();
             liquidBackdrop=null;

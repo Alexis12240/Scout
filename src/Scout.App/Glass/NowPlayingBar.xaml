@@ -10,7 +10,7 @@
     <Grid x:Name="RootHost" Width="410" Height="64" RenderTransformOrigin="0.5,0">
         <!-- The island hides its own glass while LiquidFusionCanvas draws it joined to the bar -->
         <Grid x:Name="GlassStack" IsHitTestVisible="False">
-            <local:ContactShadow xmlns:local="clr-namespace:Scout.Glass" Radius="17"/>
+            <local:ContactShadow x:Name="ContactShadowLayer" xmlns:local="clr-namespace:Scout.Glass" Radius="17"/>
             <!-- Layer 1: Clipped Desktop Refraction Lens -->
             <Grid x:Name="BackdropLensMask" IsHitTestVisible="False">
                 <Border x:Name="BackdropLens" CornerRadius="17" Visibility="Collapsed"/>

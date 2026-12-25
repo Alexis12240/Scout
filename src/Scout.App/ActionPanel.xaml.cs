@@ -32,6 +32,7 @@ public partial class ActionPanel : UserControl
     readonly IInputElement? priorFocus;
     bool open,overlaySurface;
     SmoothScroll? motion;
+    LiquidMenuMorph? morph;
     internal bool IsOpen=>open;
     internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
@@ -49,7 +50,9 @@ public partial class ActionPanel : UserControl
                 motion=new SmoothScroll(viewer){Enabled=owner.ActionScrolling};
             Search.Focus();Keyboard.Focus(Search);
         }}),DispatcherPriority.Input);
-        ScoutMotion.Reveal(this);
+        // In the compact bar the results island already parts from the bar with the panel inside.
+        if(overlaySurface)morph=LiquidMenuMorph.Open(this,target,19);
+        if(morph is null)ScoutMotion.Reveal(this);
     }
     /// <summary>Heading, filter, footer and padding around the list.</summary>
     const double ChromeHeight=118;
@@ -110,7 +113,7 @@ public partial class ActionPanel : UserControl
         }
     }
     void OwnerDeactivated(object? sender,EventArgs e)=>Close();
-    internal void Close(){if(!open)return;open=false;motion?.Dispose();motion=null;ThemePalette.Changed-=OnThemeChanged;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
+    internal void Close(){if(!open)return;open=false;morph?.Stop();motion?.Dispose();motion=null;ThemePalette.Changed-=OnThemeChanged;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
     void Refresh()
     {
         if(Choices is null)return;

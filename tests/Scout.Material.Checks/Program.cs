@@ -44,7 +44,50 @@ internal static class Program
   owner.Close();
   CheckGlassShaderAndSnapshotGuards();
   CheckSixPaletteGlassContrast(app.Resources);
+  CheckAdaptiveGlass(app.Resources);
   app.Shutdown();
+ }
+ static void CheckAdaptiveGlass(ResourceDictionary resources)
+ {
+  Color Over(Color top,double below){double a=top.A/255.0;byte Mix(byte c)=>(byte)Math.Round(c*a+below*(1-a));return Color.FromRgb(Mix(top.R),Mix(top.G),Mix(top.B));}
+  var tints=new[]
+  {
+   (Dark:true,Stops:new[]{Color.FromArgb(0xFE,7,7,7),Color.FromArgb(0x76,0x1D,0x1D,0x1D),Color.FromArgb(40,0x1D,0x1D,0x1D)}),
+   (Dark:false,Stops:new[]{Color.FromArgb(0xF6,0xFA,0xFA,0xFA),Color.FromArgb(0xD2,0xE6,0xE6,0xE6),Color.FromArgb(40,0xE6,0xE6,0xE6)})
+  };
+  foreach(var (dark,stops) in tints)
+  {
+   Scout.ThemePalette.Apply(resources,dark?"Oscuro":"Claro","ShellCyan",new(!dark,false));
+   var text=((SolidColorBrush)resources["Muted"]).Color;
+   var source=new LinearGradientBrush();foreach(var stop in stops)source.GradientStops.Add(new GradientStop(stop,0.5));
+   for(int backdrop=0;backdrop<=255;backdrop+=5)foreach(double busy in new[]{0.0,0.5,1.0})
+   {
+    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop,busy);
+    if(!adapted.IsFrozen)throw new Exception("El tinte adaptable debe estar congelado.");
+    foreach(var stop in adapted.GradientStops)
+    {
+     double contrast=Scout.AccentTheme.Contrast(text,Over(stop.Color,Scout.Glass.GlassContrast.ThroughLens(backdrop)));
+     if(contrast<4.4)throw new Exception($"Texto secundario ilegible: tema {(dark?"oscuro":"claro")}, fondo {backdrop}, contraste {contrast:0.00}.");
+    }
+    if(busy==1.0)for(int i=0;i<stops.Length;i++)if(adapted.GradientStops[i].Color.A<stops[i].A)throw new Exception("Sobre texto el tinte no puede bajar del elegido.");
+   }
+   var calm=Scout.Glass.GlassContrast.Adapt(source,dark,text,dark?0:255,0.0);
+   if(calm.GradientStops[0].Color.A>=stops[0].A)throw new Exception("Sobre un fondo liso y seguro el cristal debe dejar pasar más.");
+  }
+  var pixels=new int[240*60];
+  IntPtr memory=Marshal.AllocHGlobal(pixels.Length*4);
+  try
+  {
+   Array.Fill(pixels,0x808080);Marshal.Copy(pixels,0,memory,pixels.Length);
+   var flat=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)??throw new Exception("Sin muestra del fondo liso.");
+   if(flat.Busy!=0||flat.Darkest!=flat.Brightest||Math.Abs(flat.Darkest-128)>1)throw new Exception($"Fondo liso mal leído: {flat}.");
+   for(int i=0;i<pixels.Length;i++)pixels[i]=(i%240/10)%2==0?0xFFFFFF:0;Marshal.Copy(pixels,0,memory,pixels.Length);
+   var busy=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)??throw new Exception("Sin muestra del fondo con detalle.");
+   if(busy.Busy<0.9||busy.Darkest>5||busy.Brightest<250)throw new Exception($"Fondo con detalle mal leído: {busy}.");
+   if(Scout.Glass.BackdropSample.Read(memory,240*4,240,60,-5000,0,-4000,60) is not null)throw new Exception("Fuera de la escena no debe haber muestra.");
+  }
+  finally{Marshal.FreeHGlobal(memory);}
+  Console.WriteLine("PASS: cristal adaptable, contraste sobre todo fondo y lectura de la escena");
  }
  static void CheckGlassShaderAndSnapshotGuards()
  {
