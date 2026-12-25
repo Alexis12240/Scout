@@ -11,7 +11,6 @@ Para quien continúa sin haber visto el trabajo previo. Fecha: 25 de diciembre d
 | `feature/scout-0.14.0-clean` | La buena. Cada subida se compila sola en GitHub. Continúa aquí. |
 | `feature/scout-0.14.0-backend` | Trabajo del back end, sin integrar. |
 | `experimental/arrastre-panel-0.14.0` | **Solo en la laptop**, commit `10d48e3`. Seis modos para medir el arrastre. Sin probar: no la mezcles entera. |
-| `claude/project-thread-x4v9hr` | Igual que la buena más pasos temporales de CI que lanzan Scout y sacan fotos. No la mezcles. |
 
 En la laptop, la copia local de `feature/scout-0.14.0-clean` tiene dos commits sin subir: `197fae0` (dibuja las primeras filas una a una) y `b48c0c3` (cifra de arrastre en la documentación). Trae los cambios de GitHub con `git merge` y conserva esos dos después de revisarlos.
 
