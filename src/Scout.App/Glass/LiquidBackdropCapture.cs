@@ -443,6 +443,9 @@ public sealed class LiquidBackdropCapture : IDisposable
         }
     }
 
+    /// <summary>A second window beside the launcher whose glass reads the same scene, or zero.</summary>
+    internal IntPtr Companion { get; set; }
+
     /// <summary>Gives a small window of the launcher the same visibility as the launcher itself: out of the picture its own
     /// glass bends, or in sight while the user takes a screenshot (F8).</summary>
     internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, useExcludeFromCapture ? WdaExcludeFromCapture : WdaNone);
@@ -1399,6 +1402,10 @@ public sealed class LiquidBackdropCapture : IDisposable
             return;
         }
         var bounds = Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        if (Companion != IntPtr.Zero && GetWindowRect(Companion, out var beside))
+        {
+            bounds = Drawing.Rectangle.Union(bounds, Drawing.Rectangle.FromLTRB(beside.Left, beside.Top, beside.Right, beside.Bottom));
+        }
         if (bounds.Width < 32 || bounds.Height < 32 || (long)bounds.Width * bounds.Height > MaxSurfacePixels)
         {
             return;

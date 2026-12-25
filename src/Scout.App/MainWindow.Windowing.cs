@@ -50,6 +50,7 @@ public partial class MainWindow
             liquidBackdrop=new LiquidBackdropCapture(this);
             liquidBackdrop.DragStateChanged+=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
+            liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
             liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
             if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
@@ -96,6 +97,7 @@ public partial class MainWindow
     }
 
     void OnGlassSceneChanged()=>Fusion.RefreshScene(liquidBackdrop);
+    void OnGlassStateChanged(object? sender,EventArgs e)=>widgetsPanel?.FollowCapture();
 
     // One clock moves every island, so the player and the results can part, merge or reverse in the same frame.
     IslandFrameClock islandClock;
@@ -389,10 +391,12 @@ public partial class MainWindow
             if(ResultsBackdropLens is not null)ResultsBackdropLens.Visibility=Visibility.Collapsed;
             NowPlayingStrip?.SetBackdropLensVisible(false);
         }
+        RefreshWidgetsGlass();
     }
 
     void DisposeLiquidGlassShell()
     {
+        widgetsPanel?.Leave(atOnce:true);
         lastLiquidRefractionSnapshot=null;
         lastBackdropSnapshot=null;
         LiquidRelief.IsMotionActive=null;
@@ -411,6 +415,7 @@ public partial class MainWindow
         if(liquidBackdrop is not null)
         {
             liquidBackdrop.SceneChanged-=OnGlassSceneChanged;
+            liquidBackdrop.StateChanged-=OnGlassStateChanged;
             DetachLegibility(liquidBackdrop);
             liquidBackdrop.DragStateChanged-=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.Dispose();
