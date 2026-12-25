@@ -12,7 +12,7 @@
   <!-- Island 1: Detached Floating Search Bar (710x68, CornerRadius=19) -->
   <Grid x:Name="BarIsland" Grid.Row="0" Height="74" MinHeight="74">
    <Grid x:Name="BarGlass" IsHitTestVisible="False">
-    <glass:ContactShadow Radius="19"/>
+    <glass:ContactShadow x:Name="BarShadow" Radius="19"/>
     <Grid x:Name="BarLensMask">
      <Border x:Name="LiquidBackdropLens" CornerRadius="19" Visibility="Collapsed"/>
     </Grid>

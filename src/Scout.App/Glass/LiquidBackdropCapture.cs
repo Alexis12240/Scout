@@ -315,6 +315,9 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// <summary>Raised after the lenses were given a newer desktop frame or a new crop.</summary>
     public event Action? SceneChanged;
 
+    /// <summary>What lies behind one lens, a few times per second while the live scene is on.</summary>
+    public event Action<Border, BackdropSample>? BackdropSampled;
+
     /// <summary>True while the lenses are fed by the live desktop stream rather than by polled GDI captures.</summary>
     public bool IsStreaming => streaming;
 
@@ -2369,7 +2372,10 @@ public sealed class LiquidBackdropCapture : IDisposable
                 return;
             }
             sceneBrush ??= CreateSceneBrush();
-            CropScene(sceneBrush, scene, region, Lens.PointToScreen(new Point()), Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight)));
+            Point topLeft = Lens.PointToScreen(new Point());
+            Point bottomRight = Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight));
+            CropScene(sceneBrush, scene, region, topLeft, bottomRight);
+            SampleBackdrop(scene, region, topLeft, bottomRight);
             var dpi = target.TransformToDevice;
             ConfigureShaderIfChanged(
                 (int)Math.Round(Lens.ActualWidth * dpi.M11),
@@ -2388,6 +2394,25 @@ public sealed class LiquidBackdropCapture : IDisposable
                 {
                     ResetBuffers();
                 }
+            }
+        }
+
+        const long SampleIntervalMs = 48;
+        long lastSampleTick;
+
+        // The scene is already in memory here: a sparse read costs microseconds and never waits for the graphics card.
+        void SampleBackdrop(WriteableBitmap scene, Drawing.Rectangle region, Point topLeft, Point bottomRight)
+        {
+            long now = Environment.TickCount64;
+            if (owner.BackdropSampled is not { } sampled || now - lastSampleTick < SampleIntervalMs)
+            {
+                return;
+            }
+            lastSampleTick = now;
+            if (BackdropSample.Read(scene.BackBuffer, scene.BackBufferStride, scene.PixelWidth, scene.PixelHeight,
+                (int)topLeft.X - region.X, (int)topLeft.Y - region.Y, (int)bottomRight.X - region.X, (int)bottomRight.Y - region.Y) is { } sample)
+            {
+                sampled(Lens, sample);
             }
         }
 
