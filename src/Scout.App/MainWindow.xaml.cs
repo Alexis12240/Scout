@@ -1366,7 +1366,8 @@ public partial class MainWindow : Window
                     BrandMascot.Typing(false);
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
-                        string finalText=wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):evt.Text.Trim();
+                        if(wakeDictation&&VoiceIntentPolicy.IsBareWakePhrase(evt.Text))break;
+                        string finalText=wakeDictation?VoiceIntentPolicy.ExtractCommandAfterWakePhrase(evt.Text):evt.Text.Trim();
                         if(finalText.Length==0)break;
                         if(activeVoiceEnrollmentView is not null)
                         {
@@ -1379,6 +1380,7 @@ public partial class MainWindow : Window
                             QueryBox.CaretIndex=QueryBox.Text.Length;
                             QueryBox.Focus();
                             Keyboard.Focus(QueryBox);
+                            ResolveVoiceIntentAsync(finalText).Observe("voice-intent");
                         }
                     }
                     break;
@@ -1483,12 +1485,53 @@ public partial class MainWindow : Window
         "speech_runtime_unavailable"=>UiText.Get(UiStrings.VoiceErrorRuntimeUnavailable),
         _=>UiText.Get(UiStrings.VoiceErrorGeneric,string.IsNullOrWhiteSpace(code)?"error":code)
     };
+    internal event Action<WakeWordCandidateEvent>? VoiceSessionDetected;
+    internal event Action<WakeWordConfirmationEvent>? VoiceSessionConfirmed;
+    internal event Action<WakeWordConfirmationEvent>? VoiceSessionCancelled;
+    internal event Action<VoiceIntentResult>? VoiceIntentResolved;
+
+    VoiceIntentEngine? voiceIntentEngine;
+    string? wakeCandidateShownToken;
+
+    VoiceIntentEngine EnsureVoiceIntentEngine() =>
+        voiceIntentEngine ??= new VoiceIntentEngine(embedText: EmbedVoiceIntentTextAsync);
+
+    async Task<float[]?> EmbedVoiceIntentTextAsync(string text,CancellationToken ct)
+    {
+        if(exiting||!settings.SemanticEnabled)return null;
+        try
+        {
+            var session=semanticWorker;
+            if(session is null)return null;
+            var vectors=await session.Embed([text],"query",ct).ConfigureAwait(false);
+            return vectors.Length>0?vectors[0]:null;
+        }
+        catch{return null;}
+    }
+
+    async Task ResolveVoiceIntentAsync(string utterance)
+    {
+        try
+        {
+            var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
+            if(exiting||Dispatcher.HasShutdownStarted)return;
+            _=Dispatcher.BeginInvoke(new Action(()=>
+            {
+                if(!exiting)VoiceIntentResolved?.Invoke(intent);
+            }));
+        }
+        catch(Exception ex){FailureLog.RecordTolerated(ex,"voice-intent");}
+    }
+
     internal void ConfigureWakeWordService()
     {
         if(exiting||ManualInitialization)return;
         AudioCaptureService.EnsureNativeRmsAcceleratorRegistered();
         if(wakeWordService is not null)
         {
+            wakeWordService.WakeWordDetected-=OnWakeWordDetected;
+            wakeWordService.WakeWordConfirmed-=OnWakeWordConfirmed;
+            wakeWordService.WakeWordCancelled-=OnWakeWordCancelled;
             wakeWordService.WakeWordTriggered-=OnWakeWordTriggered;
             wakeWordService.Dispose();
             wakeWordService=null;
@@ -1504,9 +1547,12 @@ public partial class MainWindow : Window
         wakeWordEnhancer=settings.SpeechEnhancerEnabled?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
         wakeWordService=new WakeWordListenerService(engine,speechEnhancer:wakeWordEnhancer);
         EnsureDictationController();
+        var gpuPolicy=ResolveVoiceGpuPolicy();
         var verifyOptions=new DictationOptions(
             Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
-            IdleTimeout:TimeSpan.FromSeconds(45));
+            IdleTimeout:gpuPolicy.IdleTimeout,
+            UseGpu:gpuPolicy.UseGpu,
+            GpuDevice:gpuPolicy.GpuDevice);
         if(dictation?.AreSpeechAssetsAvailable(verifyOptions)!=true)
         {
             // Without Whisper every acoustic hit would open dictation unconfirmed, only to fail there anyway.
@@ -1516,19 +1562,25 @@ public partial class MainWindow : Window
         }
         wakeWordService.RequireVerification=true;
         wakeWordService.CandidateTailSeconds=0.4;
-        wakeWordService.VerificationWindowSeconds=2.5;
+        wakeWordService.VerificationWindowSeconds=WakeWordOptions.DefaultPreRollSeconds;
         wakeWordService.Stage2VerificationTimeout=TimeSpan.FromSeconds(4);
         wakeWordService.PhraseVerifier=(pcm16k,ct)=>VerifyWakePhraseWithWhisperAsync(pcm16k,verifyOptions,ct);
-        Task.Run(()=>PrewarmWakeVerifierAsync(verifyOptions)).Observe("wakeword-prewarm");
+        wakeWordService.WakeWordDetected+=OnWakeWordDetected;
+        wakeWordService.WakeWordConfirmed+=OnWakeWordConfirmed;
+        wakeWordService.WakeWordCancelled+=OnWakeWordCancelled;
         wakeWordService.WakeWordTriggered+=OnWakeWordTriggered;
         wakeWordService.Enable(new WakeWordOptions(
             Enabled:true,
             Phrase:profile.Phrase,
-            // Whisper confirms every candidate, so the acoustic stage favours recall.
+            // Whisper confirms every candidate in parallel, so Stage 1 favours recall on CPU.
             Sensitivity:0.92f,
-            PreRollSeconds:5.0,
+            PreRollSeconds:WakeWordOptions.DefaultPreRollSeconds,
             DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId));
     }
+    VoiceGpuDeviceChoice ResolveVoiceGpuPolicy() => VoiceGpuPolicy.Resolve(new VoiceGpuEnvironment(
+        OnBattery:SemanticPower.OnBattery()==true,
+        HasDiscreteGpu:NativeGpuProbe.HasNvidiaGpu(),
+        PreferGpu:!string.Equals(settings.SemanticNativeDevice,NativeDevices.Cpu,StringComparison.OrdinalIgnoreCase)));
     async Task<bool> VerifyWakePhraseWithWhisperAsync(float[] pcm16k,DictationOptions options,CancellationToken ct)
     {
         if(exiting||pcm16k.Length==0||!PcmAudioResampler.HasSpeechActivity(pcm16k))return false;
@@ -1611,10 +1663,17 @@ public partial class MainWindow : Window
         // Loading has its own deadline: a phrase timeout must not kill a half-loaded worker, or it never gets warm.
         if(wakeVerifyWorker is { HasExited: false })return wakeVerifyWorker;
         StopWakeVerifyWorkerLocked();
-        DictationWorkerInit? init=DictationController.ResolveSpeechAssets(options with { GpuDevice=0 },speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory);
+        var gpuPolicy=ResolveVoiceGpuPolicy();
+        var effectiveOptions=options with
+        {
+            UseGpu=gpuPolicy.UseGpu,
+            GpuDevice=gpuPolicy.GpuDevice,
+            IdleTimeout=gpuPolicy.IdleTimeout
+        };
+        DictationWorkerInit? init=DictationController.ResolveSpeechAssets(effectiveOptions,speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory);
         if(init is null)return null;
-        // Small resident model on the primary (usually integrated) GPU; the prompt teaches it the invented name.
-        init=init with { IdleTimeoutSeconds=86400,InitialPrompt="Oye Scout. Hey Scout." };
+        // Loaded on demand on the discrete GPU (or CPU fallback on battery/no-RTX) and unloaded automatically after idle.
+        init=init with { IdleTimeoutSeconds=(int)gpuPolicy.IdleTimeout.TotalSeconds,InitialPrompt="Oye Scout. Hey Scout." };
         using var startup=new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct=startup.Token;
         string workerExe=Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Scout.exe");
@@ -1687,12 +1746,53 @@ public partial class MainWindow : Window
         var job=Interlocked.Exchange(ref wakeVerifyJob,null);
         try{job?.Dispose();}catch{}
     }
+    void OnWakeWordDetected(WakeWordCandidateEvent candidate)
+    {
+        if(exiting||Dispatcher.HasShutdownStarted)return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>
+        {
+            if(exiting)return;
+            VoiceSessionDetected?.Invoke(candidate);
+            if(!IsVisible&&!IsDictationActive)
+            {
+                wakeCandidateShownToken=candidate.SessionToken;
+                ShowScout();
+            }
+        }));
+    }
+    void OnWakeWordConfirmed(WakeWordConfirmationEvent confirmation)
+    {
+        if(exiting||Dispatcher.HasShutdownStarted)return;
+        Dispatcher.BeginInvoke(new Action(()=>
+        {
+            if(exiting)return;
+            if(string.Equals(wakeCandidateShownToken,confirmation.SessionToken,StringComparison.Ordinal))
+                wakeCandidateShownToken=null;
+            VoiceSessionConfirmed?.Invoke(confirmation);
+        }));
+    }
+    void OnWakeWordCancelled(WakeWordConfirmationEvent cancellation)
+    {
+        if(exiting||Dispatcher.HasShutdownStarted)return;
+        Dispatcher.BeginInvoke(new Action(()=>
+        {
+            if(exiting)return;
+            VoiceSessionCancelled?.Invoke(cancellation);
+            if(string.Equals(wakeCandidateShownToken,cancellation.SessionToken,StringComparison.Ordinal))
+            {
+                wakeCandidateShownToken=null;
+                if(IsVisible&&!IsDictationActive&&string.IsNullOrWhiteSpace(QueryBox.Text))
+                    Hide();
+            }
+        }));
+    }
     void OnWakeWordTriggered(WakeWordTriggerEvent trigger)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(exiting||IsDictationActive)return;
+            wakeCandidateShownToken=null;
             ShowScout();
             StartDictationAsync(fromWakeWord:true).Observe("wakeword-dictation");
         }));
