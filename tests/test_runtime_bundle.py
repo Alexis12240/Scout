@@ -148,6 +148,33 @@ class RuntimeBundleChecks(unittest.TestCase):
         for key, source in checks.items():
             self.assertIn(lock["Assets"][key]["Sha256"].lower(), (ROOT / source).read_text(encoding="utf-8-sig").lower())
 
+    def test_preview_semantic_runtime_rejects_missing_semantic_engine_files(self):
+        # Regression guard for RC8/RC9 speech-only preview packaging.
+        target = self.prepare()
+        self.assertTrue(runtime.verify_preview_semantic_runtime(target, lock=self.lock))
+
+        speech_only = self.root / "speech-only/runtime"
+        (speech_only / "speech").mkdir(parents=True)
+        (speech_only / "speech-models").mkdir(parents=True)
+        (speech_only / "speech-tools.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "scout-runtime.json"):
+            runtime.verify_preview_semantic_runtime(speech_only, lock=self.lock)
+
+        required_files = [
+            "scout-runtime.json",
+            "llama-b11671-vulkan/llama-server.exe",
+            "llama-b11671-vulkan/llama.dll",
+            self.lock["Assets"]["model"]["File"],
+            self.lock["Assets"]["projector"]["File"],
+        ]
+        for rel in required_files:
+            with self.subTest(missing=rel):
+                copy_dir = self.root / ("missing-" + rel.replace("/", "_").replace(".", "_"))
+                shutil.copytree(target, copy_dir)
+                (copy_dir / rel).unlink()
+                with self.assertRaises(ValueError):
+                    runtime.verify_preview_semantic_runtime(copy_dir, lock=self.lock)
+
 
 if __name__ == "__main__":
     unittest.main()
