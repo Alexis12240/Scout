@@ -293,3 +293,30 @@ Para quien lleve el back-end (Antigravity). Las rutas son relativas al repositor
 4. Cada uno publica en su carpeta: el front-end en `<compilaciones>\preview-014-rcNN` y el back-end en `<compilaciones>\backend`. No sobrescribir ni borrar las del otro.
 5. Probar siempre con `--data-directory <carpeta-temporal>` y cerrar con `--exit`.
 6. **El repositorio es público.** Antes de subir `feature/scout-backend`: revisar que ningún commit contenga rutas personales, correos, claves, grabaciones, bases de datos ni modelos, y tener el visto bueno de Alexis. La rama `0.14.0` pasa por la misma revisión. Los mensajes de commit no llevan coautorías ni menciones a herramientas.
+
+### 5.6 Avance de back-end (`feature/scout-backend`, 24 de diciembre de 2026)
+
+Partiendo de `feature/scout-0.14.0-clean` (`4c3d300`) sin tocar front-end ni `StartupIndex.cs`, con permiso explícito para los cambios acotados en `MainWindow.Lifecycle.cs` y `MainWindow.xaml.cs` (commits separados):
+
+1. **Bloqueos UI (1,6–5,4 s), `ContentExtractionMaintenance` y `Scout.Startup.Checks`:**
+   - *Evidencia:* `app-failures-v1.jsonl` (solo lectura) mostró `20` `ui-stall` en `0.14.0` (`page-page`, `results-results`, `hidden-hidden`, GC `0–15 ms` en casi todos) y `11` `BackendResourceBudgetException` en `ContentExtractionMaintenance`.
+   - *Cambios:*
+     - `src/Scout.App/UiStallDiagnostics.cs` + conexión en `src/Scout.App/MainWindow.Lifecycle.cs`: tracker *lock-free* sobre `Dispatcher.Hooks` (`OperationStarted`/`OperationCompleted`) y anillo de las últimas `8` operaciones `>= 50 ms` para registrar la operación WPF exacta que bloquea el hilo UI (sin `SuspendThread` ni datos personales).
+     - `src/Scout.App/ContentExtractionMaintenance.cs`: `BackendResourceBudgetException` ahora difiere limpiamente sin registrar falsos fallos `maintenance_failed`.
+     - `tests/Scout.Startup.Checks/` (`Program.cs`, `LanguageSurfaceChecks.cs`, `ThemeModeChecks.cs`, `ThemeTransitionChecks.cs`, `ShutdownChecks.cs`): firmas y aserciones actualizadas a `CreateAdapter` (3 args), `ShowActions()`, `PreferenceSection`, drenado asíncrono y `semanticGraph`.
+   - *Verificación:* `Scout.Startup.Checks` **58/58 PASS** (antes fallaba en el check 5 con `TargetParameterCountException`); `Scout.Observability.Checks` **PASS**.
+2. **Auditoría de GPU (`AMD Radeon(TM) Graphics` + `NVIDIA GeForce RTX 3060 Laptop GPU`):**
+   - `Vulkan0` = AMD Radeon iGPU (pantalla/WPF/DWM); `Vulkan1` / `CUDA0` = RTX 3060 Laptop GPU (6 GB VRAM).
+   - Embeddings semánticos usan `CUDA0` (RTX 3060); dictado y ASR léxico usan `Vulkan1` (RTX 3060); OCR PDF usa `PdfiumNative` (CPU).
+   - **Corregido:** `EnsureWakeVerifyWorkerLockedAsync` (`MainWindow.xaml.cs`) tenía hardcodeados `GpuDevice = 0` (`Vulkan0` = AMD iGPU) e `IdleTimeoutSeconds = 86400` (24 h residente) más precalentamiento al arrancar. Reemplazado por `VoiceGpuPolicy` (`src/Scout.Core/VoiceGpuPolicy.cs`): selección dinámica de GPU discreta (`AutoDiscreteGpuDevice = -1`), carga bajo demanda, descarga automática por inactividad (`60 s` en CA / `15 s` en batería), tope de VRAM (`1,5 GiB`) y respaldo automático a CPU en batería, sin RTX o bajo presión de VRAM.
+3. **Pipeline de voz y motor de intenciones en 3 niveles (`WakeWordContracts.cs`, `WakeWordListenerService.cs`, `VoiceIntentEngine.cs`, `MainWindow.xaml.cs`):**
+   - **Medición base (antes de cambiar el pipeline):**
+     - Etapa 1 (frame CPU 20 ms `AcousticWakeWordEngine`): `p50 = 0,056 ms`, `p95 = 0,081 ms` (`< 0,3 %` de 1 núcleo, RTX dormida).
+     - Etapa 2 (Whisper `ggml-base.bin`, audio ES 2,85 s «Oye Scout, abre Spotify»): CPU `1,078 ms` (`~890 ms` inferencia); AMD `Vulkan0` fría `3,809 ms` / caliente `696 ms` (`~485 ms` inferencia); RTX 3060 `Vulkan1` fría `22,175 ms` (compilación shaders Vulkan) / caliente **`447–471 ms` (`~200 ms` inferencia sin carga)**.
+     - Etapa 3 (texto → intención Nivel 1 reglas): `p50 = 0,011 ms`, `p95 = 0,027 ms`.
+     - Etapa 4 (intención → resolución de acción `BestMatch`): `p50 = 1,533 ms`, `p95 = 3,330 ms`.
+   - **Cambios:**
+     - Pre-roll por defecto subido a `2,5 s` (`WakeWordOptions.DefaultPreRollSeconds = 2.5`) para no perder el inicio de «Scout, abre Spotify».
+     - Eventos inmediatos y paralelos para la isla (sin tocar su diseño): `WakeWordDetected` (`VoiceSessionDetected`, inmediato en Etapa 1 CPU para isla `< 150 ms`), `WakeWordConfirmed` (`VoiceSessionConfirmed`), `WakeWordCancelled` (`VoiceSessionCancelled`, oculta sin ejecutar nada) y `VoiceIntentResolved`.
+     - `VoiceIntentEngine` en 3 niveles: Nivel 1 reglas (`< 1 ms`), Nivel 2 semántico `256D` (solo si Nivel 1 duda) y Nivel 3 LLM local Q4 con gramática GBNF cerrada (`VoiceIntentGrammar.Gbnf`) solo si los dos primeros dudan; «Scout» a secas devuelve `None` (muestra isla sin ejecutar); acciones destructivas (`Shutdown`/`Restart`/`Sleep`/`Hibernate`/`SignOut`/`CloseWindow`/`DeleteFile`/`SendMessage`/etc.) o confianza `< 0,75` exigen confirmación (`RequiresConfirmation = true`).
+   - **Brechas abiertas:** capturar un `ui-stall` real con el nuevo `UiStallDiagnostics` en ejecución viva; evaluar binario `whisper.cpp` CUDA frente a Vulkan en RTX 3060 y comparar `sherpa-onnx` KWS con grabaciones locales reales en español; conectar modelo LLM local 1–3B Q4 al delegado Nivel 3 de `VoiceIntentEngine` y calibrar umbrales con micrófono real.
