@@ -189,6 +189,10 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
       - **Rediseño del cristal (25 de diciembre de 2026) — manda sobre los cierres anteriores en lo visual:**
         - Barra en cápsula (radio `37`, mascota e iconos intactos), reproductor en cápsula, separación de `12 DIP` y barra y resultados siempre oscuros (`ThemePalette.Glass`).
         - `LiquidGlass.ps` y `LiquidFusion.ps` nuevos: lente medida sobre la referencia, desenfoque por superficie y sin compresión de brillos; el borde es vectorial (`GlassRim`). `LiquidGlow.ps`: luz al escribir y al buscar.
+        - Luz al responder: la orilla se llena con las `9` etapas reales de la búsqueda semántica explícita y baja a la fila de la respuesta (`AnswerLight`, `430 ms`); las órdenes inmediatas solo muestran el final. En `SemanticSearch.cs` son cuatro toques: `BarGlow.Progress` y `TakeLit()`; si cambian las etapas, ajustar el divisor de `Stage`.
+        - `Submenu`: Copiar, Detalles, Índice y Widgets web se abren al lado del panel de acciones, con un solo nivel; los atajos no cambian y el filtro busca también dentro.
+        - `src/Shared/GlowRing.cs`: anillo con luz en el actualizador, el instalador y Almacenamiento. Sustituye a sus barras; el halo de la mascota en la barra no cambia.
+        - `WidgetsPanel` (`Mayús+F4` o acciones rápidas): reproductor grande, volumen, brillo y accesos web junto a la barra. Usa los servicios que ya existían, sin cambiarlos, y la misma escena en vivo (`LiquidBackdropCapture.Companion`). Oculta la tira del reproductor mientras está abierto.
         - El panel que sale o vuelve no es más ancho que el tramo recto de la isla de arriba mientras se tocan, para no asomar junto a las puntas redondas.
         - **Verificación:** compila con `0` avisos; `IslandMotionChecks` en verde; los tres shaders compilados y dibujados con el código de bytes real sobre blanco, texto, foto y negro: reposo y fusión coinciden. **Sin comprobar:** aspecto y rendimiento en la pantalla real, y las suites de escritorio.
 
