@@ -142,7 +142,7 @@ jobs:
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           $data = Join-Path $env:RUNNER_TEMP 'scout-look'
           $exe = Resolve-Path out/preview/Scout.exe
-          New-Item -ItemType Directory -Force $data | Out-Null; '{"EnabledWebWidgets":["whatsapp-web","spotify-web","google-calendar"]}' | Set-Content $data/settings.json
+          New-Item -ItemType Directory -Force $data | Out-Null; '{"OnboardingCompleted":true,"LastSeenVersion":"0.14.0","EnabledWebWidgets":["whatsapp-web","spotify-web","google-calendar"]}' | Set-Content $data/settings.json
           $scout = Start-Process $exe -ArgumentList '--data-directory', $data -PassThru
           Start-Sleep 20
           $shell = New-Object -ComObject WScript.Shell
@@ -154,8 +154,8 @@ jobs:
           $shell.SendKeys('^k'); Start-Sleep 2; Shot '6-actions'
           $shell.SendKeys('copiar'); Start-Sleep 2; Shot '7-filter'
           $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('^k'); Start-Sleep 2
-          foreach ($n in 1..9) { $shell.SendKeys('{RIGHT}'); Start-Sleep -Milliseconds 700; Shot "8-sub$n"; $shell.SendKeys('{LEFT}'); $shell.SendKeys('{DOWN}') }
-          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '9-widgets'
+          $shell.SendKeys('{DOWN 9}'); Start-Sleep 1; $shell.SendKeys('{RIGHT}'); Start-Sleep 1; Shot '8-sub1'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{DOWN}{RIGHT}'); Start-Sleep 1; Shot '8-sub2'
+          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '9-widgets'; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('almac'); Start-Sleep 2; Shot '9b-typed'; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '9c-both'
           foreach ($f in Get-ChildItem out/shots/*.png | Sort-Object Name) {
             $i = [System.Drawing.Image]::FromFile($f.FullName); $m = [IO.MemoryStream]::new()
             $e = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
@@ -164,7 +164,7 @@ jobs:
             $t = [Convert]::ToBase64String($m.ToArray()); "IMG $($f.BaseName)"
             for ($k = 0; $k -lt $t.Length; $k += 4000) { "B64 " + $t.Substring($k, [Math]::Min(4000, $t.Length - $k)) }
           }
-          Get-ChildItem $data -Recurse -Filter *.log | ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }
+          Get-ChildItem $data -Recurse -File | Where-Object { $_.Length -lt 300KB -and $_.Extension -in '.log','.txt','.jsonl','.json' } | ForEach-Object { $_.FullName; Get-Content $_ -Tail 25 }
           Start-Process $exe -ArgumentList '--data-directory', $data, '--exit' -Wait
 
       - uses: actions/upload-artifact@v4
