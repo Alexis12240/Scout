@@ -148,14 +148,11 @@ jobs:
           $shell = New-Object -ComObject WScript.Shell
           "activate: $($shell.AppActivate($scout.Id))"
           $shell.SendKeys('{ESC}'); Start-Sleep 2
-          Start-Process $exe -ArgumentList '--data-directory', $data; Start-Sleep 3; $shell.SendKeys('{F8}'); Start-Sleep 1; Shot '3-again'
-          $shell.SendKeys('config'); Start-Sleep 3; Shot '4-typed'
-          $shell.SendKeys('{DOWN}{DOWN}'); Start-Sleep 2; Shot '5-selected'
-          $shell.SendKeys('^k'); Start-Sleep 2; Shot '6-actions'
-          $shell.SendKeys('copiar'); Start-Sleep 2; Shot '7-filter'
-          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('^k'); Start-Sleep 2
-          $shell.SendKeys('{DOWN 9}'); Start-Sleep 1; $shell.SendKeys('{RIGHT}'); Start-Sleep 1; Shot '8-sub1'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{DOWN}{RIGHT}'); Start-Sleep 1; Shot '8-sub2'
-          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '9-widgets'; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('almac'); Start-Sleep 2; Shot '9b-typed'; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '9c-both'
+          Start-Process $exe -ArgumentList '--data-directory', $data; Start-Sleep 3; $shell.SendKeys('{F8}'); Start-Sleep 1
+          $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '1-widgets'; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('^k'); Start-Sleep 1
+          $shell.SendKeys('{DOWN 8}{RIGHT}'); Start-Sleep 1; Shot '2-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{DOWN}{RIGHT}'); Start-Sleep 1; Shot '3-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{DOWN}{RIGHT}'); Start-Sleep 1; Shot '4-sub'
+          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('{F8}'); Start-Sleep 1; $shell.SendKeys('{F8}'); Start-Sleep 1
+          $shell.SendKeys('config'); Start-Sleep 2; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '5-both'
           foreach ($f in Get-ChildItem out/shots/*.png | Sort-Object Name) {
             $i = [System.Drawing.Image]::FromFile($f.FullName); $m = [IO.MemoryStream]::new()
             $e = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
