@@ -194,7 +194,7 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
         - `src/Shared/GlowRing.cs`: anillo con luz en el actualizador, el instalador y Almacenamiento. Sustituye a sus barras; el halo de la mascota en la barra no cambia.
         - `WidgetsPanel` (`Mayús+F4` o acciones rápidas): reproductor grande, volumen, brillo y accesos web junto a la barra. Usa los servicios que ya existían, sin cambiarlos, y la misma escena en vivo (`LiquidBackdropCapture.Companion`). Oculta la tira del reproductor mientras está abierto.
         - El panel que sale o vuelve no es más ancho que el tramo recto de la isla de arriba mientras se tocan, para no asomar junto a las puntas redondas.
-        - **Verificación:** compila con `0` avisos; `IslandMotionChecks` en verde; los tres shaders compilados y dibujados con el código de bytes real sobre blanco, texto, foto y negro: reposo y fusión coinciden. **Sin comprobar:** aspecto y rendimiento en la pantalla real, y las suites de escritorio.
+        - **Verificación:** compila con `0` avisos; `IslandMotionChecks` en verde; los tres shaders compilados y dibujados con el código de bytes real sobre blanco, texto, foto y negro: reposo y fusión coinciden. Medido en la laptop el 25 de diciembre (`7eb1ba8`, pantalla de `144 Hz`, medianas de `5` pasadas): arrastre `139` cuadros/s con la barra sola y `74` con el panel abierto, igual que antes del rediseño; ventana visible en `939 ms`. **Pendiente:** el arrastre con el panel abierto (la mitad de la pantalla, con el fondo algo atrasado), el reproductor de los widgets con música real y «La orilla» con una respuesta semántica real. La suite `Startup` falla desde antes: `CreateAdapter` cambió de parámetros y la prueba no.
 
 ---
 
