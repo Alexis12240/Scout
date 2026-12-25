@@ -475,7 +475,7 @@ public static class LiquidBrushes
 
     /// <summary>Share of the bar's height, from the top, that has text and icons over it.</summary>
     public const double BarTextBottom = 0.68;
-    const byte PanelGlassAlpha = 189, PanelGlassLevel = 24, MenuGlassAlpha = 224;
+    const byte PanelGlassAlpha = 189, PanelGlassLevel = 24, MenuGlassAlpha = 246;
 
     /// <summary>Tint setting at which the glass looks as designed.</summary>
     const int DesignedTint = 60;
@@ -505,7 +505,8 @@ public static class LiquidBrushes
     /// <summary>Tint of the lists and the player: the same from top to bottom, because their text is everywhere.</summary>
     public static Brush CreatePanelGlass(int tintPercent) => EvenGlass(ScaleAlpha(PanelGlassAlpha, tintPercent));
 
-    /// <summary>Tint of a menu that floats over the results.</summary>
+    /// <summary>Tint of a menu that floats over the results. Nearly solid: it cannot blur what is behind, and rows of text
+    /// showing through its own rows are hard to read.</summary>
     public static Brush CreateMenuGlass() => EvenGlass(MenuGlassAlpha);
 
     static Brush EvenGlass(byte alpha)

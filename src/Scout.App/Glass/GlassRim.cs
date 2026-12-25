@@ -4,7 +4,7 @@ using System.Windows.Media;
 
 namespace Scout.Glass;
 
-/// <summary>The edge of an island at rest: a dark line on its sides, light along the bottom and, over a list, a faint line
+/// <summary>The edge of an island at rest: a dark line on its sides, light along the bottom and a faint line
 /// on top. The same formula as the edge in <see cref="LiquidFusionEffect"/>, drawn as strokes so it costs nothing until the
 /// size changes.</summary>
 public sealed class GlassRim : FrameworkElement
@@ -15,8 +15,8 @@ public sealed class GlassRim : FrameworkElement
 
     public double Radius { get; set; } = 19;
 
-    /// <summary>Light on the upper edge. The bar has none: its glass is black there.</summary>
-    public double Top { get; set; }
+    /// <summary>Light on the upper edge. Fainter on the bar, which is black there, but enough to tell it from a black desktop.</summary>
+    public double Top { get; set; } = 0.18;
 
     public GlassRim()
     {
