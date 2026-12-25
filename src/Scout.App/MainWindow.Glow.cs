@@ -43,6 +43,8 @@ public partial class MainWindow
         CompositionTarget.Rendering-=OnBarBlurFrame;
     }
 
+    internal void FollowCapture(IntPtr window)=>liquidBackdrop?.Follow(window);
+
     /// <summary>Lets the light of the bar fall on the row that holds the answer; the first one when none is given.</summary>
     void DeliverAnswer(ResultItem? answer=null)
     {
