@@ -23,7 +23,7 @@ internal static partial class Program
                 settings.ThemeMode=mode;Call(window,"ApplyAppearance");
                 Check((Luminance(Paint("SurfaceBrush"))>600)==(mode=="Claro"),mode+" changes the production window palette");
                 Check((Luminance(Paint("Ink"))<200)==(mode=="Claro"),mode+" changes foreground with the surface");
-                Call(window,"OpenPreferences","Apariencia");
+                Call(window,"OpenPreferences",PreferenceSection.Appearance);
                 var content=(FrameworkElement)((Border)Get(window,"InternalPageHost")!).Child;
                 content.Measure(new Size(740,560));content.Arrange(new Rect(0,0,740,560));content.UpdateLayout();
                 var backdrop=new DrawingVisual();using(var drawing=backdrop.RenderOpen())drawing.DrawRectangle((Brush)Application.Current.FindResource("SurfaceBrush"),null,new Rect(0,0,740,560));
@@ -45,7 +45,7 @@ internal static partial class Program
                 settings.UILanguage=language;Call(window,"ApplyUiLanguage");
                 Check(string.Equals(window.Language.IetfLanguageTag,language,StringComparison.OrdinalIgnoreCase),"Production language follows explicit "+language);
                 Check((string)Application.Current.FindResource("Ui.Search.Placeholder")==ScoutLocalization.Get(UiStrings.SearchPlaceholder,language),"Search chrome uses the selected language "+language);
-                Call(window,"OpenPreferences","Apariencia");
+                Call(window,"OpenPreferences",PreferenceSection.Appearance);
                 Check(((TextBlock)Get(window,"PageTitle")!).Text==(language=="en-US"?"Appearance":"Apariencia"),"Preferences title uses the selected language "+language);
                 Call(window,"CloseInternalPage",true);
             }

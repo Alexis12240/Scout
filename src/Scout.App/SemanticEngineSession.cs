@@ -83,7 +83,7 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
 #endif
         }
     }
-    static ISemanticEngineAdapter CreateAdapter(SemanticEngineOptions options,string directory,Action? onNvidiaWithoutCuda=null)
+    internal static ISemanticEngineAdapter CreateAdapter(SemanticEngineOptions options,string directory,Action? onNvidiaWithoutCuda=null)
     {
         if(options.Native)
         {

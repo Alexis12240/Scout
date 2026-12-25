@@ -42,15 +42,14 @@ internal static partial class Program
         Check(ScoutSettings.DataDirectory.StartsWith(root),"all default stores redirected to isolated fixture");
         Check(ScoutSettings.UsesCustomDataDirectory,"alternate profile is identified for shell isolation");
         Check(typeof(Scout.App).Assembly.GetType("Scout.SemanticWorker") is null&&typeof(Scout.App).Assembly.GetType("Scout.PytorchSemanticEngineAdapter") is null,"default production assembly contains no Python worker or reference adapter");
-        var optionsType=typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineOptions")!;
-        var oldOptions=Activator.CreateInstance(optionsType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new object[]{"Pytorch","Auto","Auto","","","Equilibrado"},null)!;
+        var oldOptions=new Scout.SemanticEngineOptions("Pytorch","Auto","Auto","","","Equilibrado");
         bool legacyRejected=false;
-        try{typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineSession")!.GetMethod("CreateAdapter",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new[]{oldOptions,Path.Combine(root,"legacy")});}
-        catch(TargetInvocationException error) when(error.InnerException is NotSupportedException){legacyRejected=true;}
+        try{Scout.SemanticEngineSession.CreateAdapter(oldOptions,Path.Combine(root,"legacy"));}
+        catch(NotSupportedException){legacyRejected=true;}
         Check(legacyRejected&&!Directory.Exists(Path.Combine(root,"legacy")),"production rejects a legacy backend explicitly without creating or migrating its index");
         rejected=false;try{ScoutSettings.ConfigureDataDirectory(root);}catch(InvalidOperationException){rejected=true;}
         Check(rejected,"profile cannot be switched after opening");
-        typeof(Scout.App).GetProperty("SuppressAutomaticStartup",BindingFlags.Static|BindingFlags.NonPublic)!.SetValue(null,true);
+        Scout.App.SuppressAutomaticStartup=true;
         var app=new Scout.App();app.InitializeComponent();
         Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async()=>
         {
