@@ -331,4 +331,139 @@ foreach (string ignored in new[]
         "mismatched command ID or null intent falls back to toggle");
 }
 
+// 8. Three-level VoiceIntentEngine (Rules -> Semantic 256D -> GBNF-constrained LLM) + safety policy
+{
+    var rulesOnly = new VoiceIntentEngine();
+
+    // Bare wake phrase must NEVER execute an action
+    foreach (string bare in new[] { "Scout", "scout.", "Hey Scout", "Oye Scout!", "Hola Scout" })
+    {
+        var r = rulesOnly.ResolveAsync(bare).GetAwaiter().GetResult();
+        Check(r.Action == VoiceActionKind.None && !r.IsActionable && !r.CanExecuteDirectly,
+            $"bare wake phrase '{bare}' resolves to None");
+    }
+
+    // Leading wake phrase + reversible command executes directly via Level 1
+    var openCmd = rulesOnly.ResolveAsync("Scout, abre Spotify").GetAwaiter().GetResult();
+    Check(openCmd.Action == VoiceActionKind.OpenApp
+        && openCmd.Target == "Spotify"
+        && openCmd.Level == VoiceIntentLevel.Rule
+        && openCmd.CanExecuteDirectly
+        && !openCmd.RequiresConfirmation,
+        "voice Level 1 'Scout, abre Spotify' -> OpenApp direct");
+
+    // Destructive / high-risk commands ALWAYS require confirmation
+    foreach (string risky in new[] { "Hey Scout, apaga la computadora", "Scout, cierra esta ventana", "Oye Scout, borra ese archivo", "Scout, envía un mensaje a Juan" })
+    {
+        var r = rulesOnly.ResolveAsync(risky).GetAwaiter().GetResult();
+        Check(r.IsActionable && r.RequiresConfirmation && !r.CanExecuteDirectly,
+            $"high-risk voice command '{risky}' requires confirmation ({r.Action})");
+    }
+
+    // Level 2 semantic fallback when Level 1 does not match
+    int llmCalls = 0;
+    var semanticEngine = new VoiceIntentEngine(
+        embedText: (text, _) =>
+        {
+            // Deterministic 4D unit test vectors: dark-theme cluster vs wifi cluster
+            bool dark = text.Contains("oscuro", StringComparison.OrdinalIgnoreCase) || text.Contains("noche", StringComparison.OrdinalIgnoreCase);
+            return Task.FromResult<float[]?>(dark ? [1f, 0f, 0f, 0f] : [0f, 1f, 0f, 0f]);
+        },
+        runConstrainedLlm: (_, _, _) => { llmCalls++; return Task.FromResult<string?>(null); });
+    var semHit = semanticEngine.ResolveAsync("Scout, me lastima la luz de noche").GetAwaiter().GetResult();
+    Check(semHit.Action == VoiceActionKind.ToggleTheme && semHit.Level == VoiceIntentLevel.Semantic && semHit.CanExecuteDirectly && llmCalls == 0,
+        "voice Level 2 resolves semantic variant without calling Level 3 LLM");
+
+    // Level 3 GBNF-constrained LLM fallback only when Level 1 & Level 2 both doubt
+    var llmEngine = new VoiceIntentEngine(
+        embedText: (_, _) => Task.FromResult<float[]?>([0f, 0f, 0f, 0f]),
+        runConstrainedLlm: (_, grammar, _) =>
+        {
+            Check(grammar == VoiceIntentGrammar.Gbnf && grammar.Contains("\\\"OpenApp\\\""), "Level 3 passes closed GBNF grammar");
+            return Task.FromResult<string?>("""{"action":"OpenApp","target":"Spotify","value":null,"confidence":0.88}""");
+        });
+    var llmHit = llmEngine.ResolveAsync("Scout, ponme algo para escuchar música").GetAwaiter().GetResult();
+    Check(llmHit.Action == VoiceActionKind.OpenApp && llmHit.Target == "Spotify" && llmHit.Level == VoiceIntentLevel.Llm && llmHit.CanExecuteDirectly,
+        "voice Level 3 parses GBNF JSON into closed VoiceActionKind");
+
+    // Low confidence or unknown action from LLM must require confirmation or be rejected
+    Check(VoiceIntentGrammar.TryParseLlmJson("""{"action":"OpenApp","target":"Spotify","value":null,"confidence":0.52}""", out var lowConf)
+        && lowConf.RequiresConfirmation && !lowConf.CanExecuteDirectly,
+        "low-confidence LLM intent requires confirmation");
+    Check(!VoiceIntentGrammar.TryParseLlmJson("""{"action":"FormatHardDrive","target":"C:","value":null,"confidence":0.99}""", out _),
+        "unknown action outside closed enum is rejected");
+}
+
+if (args.Contains("--benchmark", StringComparer.OrdinalIgnoreCase))
+{
+    static string Stats(List<double> ms)
+    {
+        ms.Sort();
+        double p50 = ms[(int)Math.Floor((ms.Count - 1) * 0.50)];
+        double p95 = ms[(int)Math.Floor((ms.Count - 1) * 0.95)];
+        return $"p50={p50:F3} ms | p95={p95:F3} ms | max={ms[^1]:F3} ms (n={ms.Count})";
+    }
+
+    var sw = new System.Diagnostics.Stopwatch();
+    // Stage 1: AcousticWakeWordEngine CPU frame (20 ms chunk) with speech-like formant envelope
+    int sr = PcmAudioResampler.TargetSampleRate;
+    float[] synth = new float[(int)(sr * 0.72)];
+    var rng = new Random(42);
+    for (int i = 0; i < synth.Length; i++)
+    {
+        double u = (double)i / synth.Length, t = (double)i / sr;
+        double env = Math.Sin(Math.PI * u);
+        double sig = env * (0.45 * Math.Sin(2 * Math.PI * 520 * t) + 0.35 * Math.Sin(2 * Math.PI * 1750 * t) + 0.20 * Math.Sin(2 * Math.PI * 2600 * t));
+        synth[i] = Math.Clamp((float)(sig * 0.22 + ((rng.NextDouble() * 2.0) - 1.0) * 0.002), -1f, 1f);
+    }
+    var enroll = new VoiceProfileEnrollmentSession("hey scout");
+    var now = DateTimeOffset.UtcNow;
+    enroll.TryAddSample(synth, now, out _);
+    enroll.TryAddSample(synth, now.AddSeconds(1), out _);
+    enroll.TryAddSample(synth, now.AddSeconds(2), out _);
+    var wakeEngine = new AcousticWakeWordEngine(enroll.BuildProfile(now.AddSeconds(3)));
+    float[] chunk = synth[..320];
+    var s1 = new List<double>(200);
+    for (int i = 0; i < 200; i++) { sw.Restart(); wakeEngine.EvaluateFrame(chunk); sw.Stop(); s1.Add(sw.Elapsed.TotalMilliseconds); }
+
+    // Stage 3: Text -> Intent (Level 1 Rules)
+    string[] corpus =
+    [
+        "Scout, abre Spotify", "Oye Scout, ábreme Chrome", "Hey Scout, desactiva el wifi", "Scout, pon modo oscuro",
+        "Scout, sube el volumen al 50", "Oye Scout, silencia el audio", "Hey Scout, apaga el equipo", "Scout, bloquea la pantalla",
+        "Scout, baja el brillo al 25", "Oye Scout, pausa la música", "Scout, siguiente canción", "Scout, cierra esta ventana",
+        "Scout, abre configuración", "Scout, enciende el bluetooth", "Scout, pon modo claro", "Scout, reinicia la computadora"
+    ];
+    var voiceEngine = new VoiceIntentEngine();
+    var s3 = new List<double>(corpus.Length * 50);
+    for (int iter = 0; iter < 50; iter++)
+    {
+        foreach (string q in corpus)
+        {
+            sw.Restart();
+            _ = voiceEngine.ResolveAsync(q).GetAwaiter().GetResult();
+            sw.Stop();
+            s3.Add(sw.Elapsed.TotalMilliseconds);
+        }
+    }
+
+    // Stage 4: Intent -> Action target resolution (BestMatch)
+    var s4 = new List<double>(200);
+    string[] actionQueries = ["abre Spotify", "desactiva el wifi", "pon modo oscuro", "sube el volumen al 50"];
+    for (int iter = 0; iter < 50; iter++)
+    {
+        foreach (string q in actionQueries)
+        {
+            sw.Restart();
+            _ = LauncherSelection.BestMatch(q, [], sampleApps, activeCommands, competingDocs);
+            sw.Stop();
+            s4.Add(sw.Elapsed.TotalMilliseconds);
+        }
+    }
+
+    Console.WriteLine($"BENCH Stage1_WakeFrame_CPU: {Stats(s1)}");
+    Console.WriteLine($"BENCH Stage3_TextToIntent_L1: {Stats(s3)}");
+    Console.WriteLine($"BENCH Stage4_IntentToAction: {Stats(s4)}");
+}
+
 Console.WriteLine($"{checks} assistant intent checks passed.");
