@@ -32,7 +32,7 @@ public partial class Submenu : Popup
     {
         InitializeComponent();
         CustomPopupPlacementCallback=Place;
-        Opened+=(_,_)=>{if(PresentationSource.FromVisual(Body) is HwndSource window)LiquidBackdropCapture.ExcludeFromCapture(window.Handle);};
+        Opened+=(_,_)=>{if(PresentationSource.FromVisual(Body) is HwndSource window)(Window.GetWindow(menu!) as MainWindow)?.FollowCapture(window.Handle);};
     }
 
     internal void Open(FrameworkElement menu,FrameworkElement row,IReadOnlyList<PanelAction> actions,Style rowStyle)
