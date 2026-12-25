@@ -16,7 +16,7 @@ internal static class AccentTheme
             Put("AccentHover",SystemColors.HighlightColor);Put("AccentPressed",SystemColors.HighlightColor);
             // Keep secondary text and icons legible: selection adds a system
             // highlight outline rather than replacing the whole row's ink color.
-            Put("AccentSoft",SystemColors.WindowColor);Put("SelectionBrush",SystemColors.WindowColor);Put("HoverBrush",SystemColors.WindowColor);
+            Put("AccentSoft",SystemColors.WindowColor);Put("SelectionBrush",SystemColors.WindowColor);Put("HoverBrush",SystemColors.WindowColor);Put("RowHoverBrush",SystemColors.WindowColor);
             Put("FocusBrush",SystemColors.HighlightColor);return;
         }
         // Accent is also used as small text and focus ink, so both palettes need
@@ -26,7 +26,7 @@ internal static class AccentTheme
         var hover=Mix(accent,target,.12);var pressed=Mix(accent,target,.20);
         Put("Accent",accent);Put("AccentHover",hover);Put("AccentPressed",pressed);
         Put("AccentInk",Contrast(accent,Color.FromRgb(20,20,27))>=4.5?Color.FromRgb(20,20,27):Colors.White);
-        Put("AccentSoft",Mix(surface,accent,.12));Put("SelectionBrush",Mix(surface,accent,.20));Put("HoverBrush",Mix(surface,accent,.08));
+        Put("AccentSoft",Mix(surface,accent,.12));Put("SelectionBrush",Mix(surface,accent,.20));Put("HoverBrush",Mix(surface,accent,.08));Put("RowHoverBrush",Mix(surface,accent,.08));
         Put("FocusBrush",accent);
         void Put(string name,Color color)=>ThemePalette.Put(resources,name,color);
     }
