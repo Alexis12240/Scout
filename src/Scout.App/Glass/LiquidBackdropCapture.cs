@@ -443,6 +443,9 @@ public sealed class LiquidBackdropCapture : IDisposable
         }
     }
 
+    /// <summary>Keeps a small window of the launcher out of the picture its own glass bends.</summary>
+    internal static void ExcludeFromCapture(IntPtr window) => SetWindowDisplayAffinity(window, WdaExcludeFromCapture);
+
     /// <summary>Registers a <see cref="Border"/> lens surface to receive refracted backdrop frames.</summary>
     public void AttachSurface(Border target, bool isPrimary = false)
     {

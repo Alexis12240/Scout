@@ -2395,8 +2395,8 @@ K	Settings.System	es-MX	Sistema
 K	Settings.System	en-US	System
 K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
-K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows.
-K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme.
+K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
+K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
 K	Settings.Tint	es-MX	Oscurecimiento
 K	Settings.Tint	en-US	Glass tint
 K	Settings.TintAccessible	es-MX	Oscurecimiento del cristal

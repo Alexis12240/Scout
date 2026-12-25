@@ -43,6 +43,20 @@ public partial class MainWindow
         CompositionTarget.Rendering-=OnBarBlurFrame;
     }
 
+    /// <summary>Lets the light of the bar fall on the row that holds the answer; the first one when none is given.</summary>
+    void DeliverAnswer(ResultItem? answer=null)
+    {
+        if(!glassLive||windowDragging||!LiquidSpring.MotionEnabled||SystemParameters.IsRemoteSession)return;
+        // The rows of this answer get their place in the next layout.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>
+        {
+            if(exiting||!Results.IsVisible||Results.Items.Count==0||panelMoving&&!panelOpening)return;
+            var row=(answer is null?Results.ItemContainerGenerator.ContainerFromIndex(0):Results.ItemContainerGenerator.ContainerFromItem(answer)) as FrameworkElement;
+            if(row is not {IsVisible:true})return;
+            ResultsAnswer.Deliver(row.TranslatePoint(new Point(0,row.ActualHeight*0.5),ResultsIsland).Y);
+        }));
+    }
+
     /// <summary>Lights the rim under the caret. Waits for the layout the key caused, where the caret already is in its new place.</summary>
     void LightCaret()
     {
