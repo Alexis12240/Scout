@@ -466,12 +466,13 @@ public static class LiquidBrushes
         (Color.FromArgb(0xDC, 0xE7, 0xE7, 0xE7), 1.0)
     ];
 
-    // The bar: black where there is text, clear glass below it. Measured on Spotlight and Siri (2026).
+    // The bar: the grey of the panels where there is text, clear glass below it. Pure black, as in Spotlight, made it a
+    // different material from the results under it, and solid over a dark desktop.
     static readonly (byte Alpha, double Offset)[] BarGlassStops =
-        [(255, 0.0), (255, 0.30), (248, 0.40), (233, 0.50), (210, 0.60), (180, 0.70), (145, 0.80), (103, 0.90), (56, 1.0)];
+        [(212, 0.0), (212, 0.55), (196, 0.66), (160, 0.76), (116, 0.86), (74, 0.95), (56, 1.0)];
 
     static readonly (byte Alpha, double Offset)[] WidgetsGlassStops =
-        [(255, 0.0), (235, 0.10), (209, 0.20), (173, 0.35), (141, 0.50), (113, 0.65), (91, 0.80), (74, 1.0)];
+        [(212, 0.0), (212, 0.10), (205, 0.20), (173, 0.35), (141, 0.50), (113, 0.65), (91, 0.80), (74, 1.0)];
 
     /// <summary>Share of the bar's height, from the top, that has text and icons over it.</summary>
     public const double BarTextBottom = 0.68;
@@ -487,18 +488,18 @@ public static class LiquidBrushes
             return CreateFrozenSolid(SystemColors.WindowColor);
         var stops = new (Color, double)[BarGlassStops.Length];
         for (int i = 0; i < stops.Length; i++)
-            stops[i] = (Color.FromArgb(ScaleAlpha(BarGlassStops[i].Alpha, tintPercent), 0, 0, 0), BarGlassStops[i].Offset);
+            stops[i] = (Color.FromArgb(ScaleAlpha(BarGlassStops[i].Alpha, tintPercent), PanelGlassLevel, PanelGlassLevel, PanelGlassLevel), BarGlassStops[i].Offset);
         return CreateFrozenLinear(stops);
     }
 
-    /// <summary>Tint of the widgets: the black of the bar, spread over the whole height.</summary>
+    /// <summary>Tint of the widgets: the glass of the bar, spread over the whole height.</summary>
     public static Brush CreateWidgetsGlass(int tintPercent)
     {
         if (IsHighContrast)
             return CreateFrozenSolid(SystemColors.WindowColor);
         var stops = new (Color, double)[WidgetsGlassStops.Length];
         for (int i = 0; i < stops.Length; i++)
-            stops[i] = (Color.FromArgb(ScaleAlpha(WidgetsGlassStops[i].Alpha, tintPercent), 0, 0, 0), WidgetsGlassStops[i].Offset);
+            stops[i] = (Color.FromArgb(ScaleAlpha(WidgetsGlassStops[i].Alpha, tintPercent), PanelGlassLevel, PanelGlassLevel, PanelGlassLevel), WidgetsGlassStops[i].Offset);
         return CreateFrozenLinear(stops);
     }
 

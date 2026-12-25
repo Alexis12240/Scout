@@ -7,8 +7,8 @@ namespace Scout;
 
 public partial class MainWindow
 {
-    // An empty bar is almost clear; with text in it the desktop calms down so that only the text is read.
-    const double EmptyBarBlur=0.6,TypedBarBlur=2.0,BarBlurSeconds=0.18;
+    // Lines of text behind must not be readable through the bar; with text in it the desktop calms down further.
+    const double EmptyBarBlur=3.0,TypedBarBlur=5.0,BarBlurSeconds=0.18;
     double barBlur=EmptyBarBlur,barBlurTarget=EmptyBarBlur;
     IslandFrameClock barBlurClock;
     bool barBlurTicking,caretLightQueued;

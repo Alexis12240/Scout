@@ -85,7 +85,7 @@ public sealed class LiquidBackdropCapture : IDisposable
     int power = 72;
     bool prism = true;
     double dispersion = LiquidGlassEffect.DefaultDispersion;
-    double barBlur = 0.6;
+    double barBlur = 3.0;
     string? suspendReason;
     string? lastError;
     DragMonitorSnapshot? dragSnapshot;
@@ -401,7 +401,7 @@ public sealed class LiquidBackdropCapture : IDisposable
     }
 
     /// <summary>Blur of lists and the player, in DIPs: enough for the text behind to stop competing with theirs.</summary>
-    public const double PanelBlur = 4.0;
+    public const double PanelBlur = 8.0;
 
     /// <summary>Blur of the primary surface, in DIPs.</summary>
     public double BarBlur

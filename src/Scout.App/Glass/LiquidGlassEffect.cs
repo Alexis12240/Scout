@@ -53,11 +53,15 @@ float2 optics : register(c2);   // blur sigma, optical height
 float2 shape : register(c3);    // corner radius, device pixels per DIP
 
 // Offsets in sigmas.
-static const float2 disc[16] = {
-    float2(-0.280, 0.257), float2(0.048, -0.543), float2(0.413, 0.539), float2(-0.786, -0.139),
-    float2(0.767, -0.488), float2(-0.264, 0.981), float2(-0.517, -0.995), float2(1.152, 0.421),
-    float2(-1.233, 0.509), float2(0.613, -1.310), float2(0.469, 1.494), float2(-1.466, -0.850),
-    float2(1.796, -0.395), float2(-1.154, 1.642), float2(-0.285, -2.198), float2(1.923, 1.621) };
+static const float2 disc[32] = {
+    float2(0.135, 0.113), float2(-0.307, 0.013), float2(0.284, -0.282), float2(-0.022, 0.477),
+    float2(-0.350, -0.419), float2(0.604, 0.081), float2(-0.548, 0.382), float2(0.159, -0.707),
+    float2(0.387, 0.676), float2(-0.792, -0.253), float2(0.802, -0.371), float2(-0.361, 0.862),
+    float2(-0.334, -0.927), float2(0.918, 0.482), float2(-1.051, 0.277), float2(0.616, -0.958),
+    float2(0.202, 1.174), float2(-0.984, -0.761), float2(1.294, -0.108), float2(-0.919, 0.994),
+    float2(0.006, -1.412), float2(0.990, 1.090), float2(-1.529, -0.141), float2(1.277, -0.970),
+    float2(-0.299, 1.648), float2(-0.934, -1.484), float2(1.774, 0.486), float2(-1.722, 0.884),
+    float2(0.711, -1.921), float2(0.824, 2.023), float2(-2.136, -1.012), float2(2.526, -0.780) };
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 size = max(dimensions, float2(1.0, 1.0));
@@ -86,11 +90,11 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 
     // Samples spread like a Gaussian of that sigma, on a spiral so no copy of a letter lines up with another.
     float2 spread = pixel * optics.x;
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 32; i++)
         rgb += tex2D(scene, at + disc[i] * spread).rgb;
 
     float coverage = saturate(0.5 - sd);
-    return float4(saturate(rgb / 17.0) * coverage, coverage);
+    return float4(saturate(rgb / 33.0) * coverage, coverage);
 }
 """;
 
