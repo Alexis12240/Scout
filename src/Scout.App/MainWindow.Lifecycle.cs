@@ -105,58 +105,75 @@ public partial class MainWindow
 public partial class MainWindow
 {
     readonly UiStallMonitor uiStalls = new();
+    UiStallDiagnostics? uiStallDiagnostics;
     int uiStallMonitorStarted;
 
     void StartUiStallMonitor()
     {
         if (Interlocked.Exchange(ref uiStallMonitorStarted, 1) != 0) return;
         var dispatcher = Dispatcher;
+        var diagnostics = uiStallDiagnostics = new UiStallDiagnostics(dispatcher);
         // Store categories only. The worker never reads WPF properties or records input.
         string lastContext="startup";
         var thread = new Thread(() =>
         {
             using var ran = new ManualResetEventSlim();
-            while (!dispatcher.HasShutdownStarted && !exiting)
+            try
             {
-                if (systemResume.IsSuspended)
+                while (!dispatcher.HasShutdownStarted && !exiting)
                 {
-                    Thread.Sleep(500);
-                    continue;
-                }
-                ran.Reset();
-                long beatEpoch = systemResume.Epoch;
-                var pauseAtPost=GC.GetTotalPauseDuration();
-                string atPost=lastContext;
-                long postedTicks = Stopwatch.GetTimestamp();
-                long ranTicks = postedTicks;
-                DateTime ranAt = default;
-                try
-                {
-                    dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                    if (systemResume.IsSuspended)
                     {
-                        ranTicks = Stopwatch.GetTimestamp();
-                        lastContext=!IsVisible?"hidden":internalPageOpen?"page":actionPanelOpen?"actions":
-                            IslandsInMotion?"motion":queryBusy?"search":refreshingApps?"app-scan":compact?"compact":"results";
-                        ranAt = DateTime.Now;
-                        ran.Set();
-                    }));
+                        Thread.Sleep(500);
+                        continue;
+                    }
+                    ran.Reset();
+                    long beatEpoch = systemResume.Epoch;
+                    var pauseAtPost=GC.GetTotalPauseDuration();
+                    string atPost=lastContext;
+                    long postedTicks = Stopwatch.GetTimestamp();
+                    long ranTicks = postedTicks;
+                    DateTime ranAt = default;
+                    try
+                    {
+                        dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                        {
+                            ranTicks = Stopwatch.GetTimestamp();
+                            lastContext=!IsVisible?"hidden":internalPageOpen?"page":actionPanelOpen?"actions":
+                                IslandsInMotion?"motion":queryBusy?"search":refreshingApps?"app-scan":compact?"compact":"results";
+                            ranAt = DateTime.Now;
+                            ran.Set();
+                        }));
+                    }
+                    catch (InvalidOperationException) { return; }
+                    // Wait for this beat before the next, so one long freeze counts once.
+                    string? stallDetail = null;
+                    while (!ran.Wait(1000))
+                    {
+                        if (dispatcher.HasShutdownStarted || exiting) return;
+                        stallDetail ??= diagnostics.CaptureStallDetail(postedTicks);
+                    }
+                    if (!exiting && systemResume.ShouldObserveBeat(beatEpoch))
+                    {
+                        var elapsed = Stopwatch.GetElapsedTime(postedTicks, ranTicks);
+                        searchTelemetry.RecordUiBeat(elapsed.TotalMilliseconds);
+                        if (uiStalls.Observe(ranAt - elapsed, ranAt) is { } stall)
+                        {
+                            string detail = stallDetail ?? diagnostics.CaptureStallDetail(postedTicks);
+                            FailureLog.Record(
+                                new TimeoutException("ui-stall"),
+                                "ui-stall",
+                                component: "ui-loop",
+                                stateTransition: $"stall-{atPost}-{lastContext}-gc{(long)(GC.GetTotalPauseDuration()-pauseAtPost).TotalMilliseconds}|{detail}",
+                                elapsedMs: (long)Math.Round(stall.Duration.TotalMilliseconds));
+                        }
+                    }
+                    Thread.Sleep(500);
                 }
-                catch (InvalidOperationException) { return; }
-                // Wait for this beat before the next, so one long freeze counts once.
-                while (!ran.Wait(1000)) if (dispatcher.HasShutdownStarted || exiting) return;
-                if (!exiting && systemResume.ShouldObserveBeat(beatEpoch))
-                {
-                    var elapsed = Stopwatch.GetElapsedTime(postedTicks, ranTicks);
-                    searchTelemetry.RecordUiBeat(elapsed.TotalMilliseconds);
-                    if (uiStalls.Observe(ranAt - elapsed, ranAt) is { } stall)
-                        FailureLog.Record(
-                            new TimeoutException("ui-stall"),
-                            "ui-stall",
-                            component: "ui-loop",
-                            stateTransition: $"stall-{atPost}-{lastContext}-gc{(long)(GC.GetTotalPauseDuration()-pauseAtPost).TotalMilliseconds}",
-                            elapsedMs: (long)Math.Round(stall.Duration.TotalMilliseconds));
-                }
-                Thread.Sleep(500);
+            }
+            finally
+            {
+                diagnostics.Dispose();
             }
         }) { IsBackground = true, Name = "Scout UI responsiveness", Priority = ThreadPriority.BelowNormal };
         thread.Start();

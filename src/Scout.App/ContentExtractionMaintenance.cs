@@ -55,6 +55,11 @@ public partial class MainWindow
             }
         }
         catch (BackgroundMaintenanceScopeChangedException) { }
+        catch (BackendResourceBudgetException)
+        {
+            // Transient coordinator/persistence budget deferral: back off cleanly without recording a failure.
+            extractionIdleBackoff.RecordEmptyOrFailure();
+        }
         catch (OperationCanceledException) when (ntfsAccessLifetime.IsCancellationRequested || catalogConfigurationChanging) { }
         catch (IOException ex)
         {
