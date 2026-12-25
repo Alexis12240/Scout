@@ -2,7 +2,7 @@
 
 Para quien continúa sin haber visto el trabajo previo. Fecha: 25 de diciembre de 2026. `ESTADO_ACTUAL.md` y `DISENO_SCOUT.md` tienen el detalle; este archivo manda en lo pendiente.
 
-**El motor no está terminado.** Las etapas 1, 2 y 5 de la guía están en el código, con fallos por corregir; la 3 y la 4 están a medias; la 6 no se ha empezado.
+**El motor no está terminado.** Las etapas 1, 2 y 5 de la guía están en el código, sin el visto bueno de Alexis; la 3 y la 4 están a medias; la 6 no se ha empezado.
 
 ## Dónde está todo
 
@@ -10,8 +10,10 @@ Para quien continúa sin haber visto el trabajo previo. Fecha: 25 de diciembre d
 |---|---|
 | `feature/scout-0.14.0-clean` | La buena. Cada subida se compila sola en GitHub. Continúa aquí. |
 | `feature/scout-0.14.0-backend` | Trabajo del back end, sin integrar. |
-| `experimental/arrastre-panel-0.14.0` | Seis modos para medir el arrastre. Sin probar: no la mezcles entera. |
+| `experimental/arrastre-panel-0.14.0` | **Solo en la laptop**, commit `10d48e3`. Seis modos para medir el arrastre. Sin probar: no la mezcles entera. |
 | `claude/project-thread-x4v9hr` | Igual que la buena más pasos temporales de CI que lanzan Scout y sacan fotos. No la mezcles. |
+
+En la laptop, la copia local de `feature/scout-0.14.0-clean` tiene dos commits sin subir: `197fae0` (dibuja las primeras filas una a una) y `b48c0c3` (cifra de arrastre en la documentación). Trae los cambios de GitHub con `git merge` y conserva esos dos después de revisarlos.
 
 La rama local antigua `feature/scout-0.14.0` tiene una ruta personal en su historial: **no se sube nunca**.
 
@@ -43,24 +45,27 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 
 | Etapa | Estado | Aplicado | Falta |
 |---|---|---|---|
-| 1. El parecido | Hecha, con fallos | Nueve paradas negras en la barra, gris 24 al 74 % en el panel, rellenos blancos translúcidos, sin pulido ni destello en la barra y las islas | El tinte de la barra se ve mal en la pantalla real (pendiente 1). El actualizador conserva la capa de pulido |
+| 1. El parecido | Hecha | Gris 24 en barra y paneles: 83 % tras el texto de la barra y cristal limpio abajo, 74 % parejo en el panel. La guía pedía negro puro arriba; Alexis lo rechazó al verlo. Además, rellenos blancos translúcidos, sin pulido ni destello en la barra y las islas | El actualizador conserva la capa de pulido |
 | 2. La orilla | Hecha | Curva de la lente, línea oscura a los lados y luz abajo | Revisar en pantalla la línea tenue de arriba (alfa 0,18), añadida para verla sobre negro; la guía pedía ninguna |
 | 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL está **duplicado** en `LiquidGlassEffect.cs` y `LiquidFusionEffect.cs`. El degradado sigue siendo un pincel vertical: **faltan los lados claros** que siguen el contorno. No existe `GlassFrame`, la descripción única por cuadro: los datos siguen repartidos entre `MainWindow.Windowing.cs` y `ApplyBackdrop` |
-| 4. Respuesta | **A medias** | Desenfoque de 0,6 a 2 al escribir, luz al pulsar botones, menú que nace y vuelve a su botón, submenús | Tabla única de movimiento, luz del toque en la isla entera, tres niveles de movimiento, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
-| 5. Efectos y widgets | Hecha, con fallos | Luz al escribir, al buscar y al responder («La orilla»), anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`) | El resplandor al buscar se congela (pendiente 2). Widgets sin probar con música. «La orilla» solo se encendió a mano |
+| 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús | Tabla única de movimiento, luz del toque en la isla entera, tres niveles de movimiento, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
+| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`) | Widgets sin probar con música. «La orilla» solo se encendió a mano |
 | 6. El resto de la casa | **Sin empezar** | Solo el anillo de avance | Ajustes, bandeja, diálogos, rediseño del instalador y del actualizador |
 
 ## Pendientes, en orden
 
-1. **La barra tiene mucho más tinte que lo demás** (Alexis, en su laptop con un fondo oscuro: casi negra entera junto a un panel gris translúcido). Las paradas son las de la guía (`BarGlassStops` en `LiquidVisuals.cs`): negro total hasta el 30 % del alto y todavía 57 % al 80 %, así que sobre un fondo oscuro no se ve cristal. Dos causas más por comprobar: `LiquidLegibility` sube el tinte cuando hay texto detrás, y `ScaleAlpha` lo sube si `BackdropTint` del perfil pasa de 60. Objetivo: que barra y panel parezcan el mismo material y que la parte baja sea cristal limpio, sin bajar de 4,5:1 en el texto.
-2. **El resplandor al buscar se congela.** `LiquidGlow.cs`, `LongestSearchSeconds = 8.0`: a los 8 s se detiene el reloj y la luz queda encendida y quieta. Es lo que pedía la guía y se ve como un fallo. Es la causa más probable; falta confirmarlo en pantalla. Como mínimo, que se apague suavemente en vez de quedarse quieta.
-   - **Pregunta para Alexis, sin decidir:** ¿quitar el resplandor al buscar? Le parece redundante con la animación de búsqueda de la mascota. No lo quites sin respuesta. El de escribir y «La orilla» son aparte.
-3. **Arrastre con el panel abierto:** 74 cuadros/s en una pantalla de 144. Ver abajo.
-4. **Dos filas resaltadas a la vez** en los resultados: la seleccionada (`SelectionBrush`, blanco 16 %) y la que está bajo el ratón (`HoverBrush`, 10 %) casi no se distinguen. Pasa también en el menú de acciones.
-5. **El texto de atrás se ve en el panel** de resultados. Es el gris al 74 % con desenfoque de 4 de la guía; sobre texto blanco grande no basta. Más desenfoque estorba menos al aspecto que más tinte.
-6. Confirmar en pantalla real lo último corregido: menús casi opacos (`MenuGlassAlpha` 246), línea superior de la barra y que Escape devuelve el foco al buscador. Los menús se vieron en un Windows de la nube; lo demás no se ha visto.
-7. Completar las etapas 3, 4 y 6.
-8. Suite `Startup`: falla con «Parameter count mismatch» desde antes del rediseño, porque `CreateAdapter` cambió de parámetros.
+1. **Que Alexis vea en su pantalla lo corregido después de `7eb1ba8`.** Nada de esto se ha visto en la laptop:
+   - La barra y el panel son el mismo cristal (`BarGlassStops` y `PanelGlassAlpha` en `LiquidVisuals.cs`). El ajuste `BackdropTint` del perfil, si pasa de 60, y `LiquidLegibility`, con fondos claros, suben el tinte.
+   - El desenfoque del panel pasa de 4 a 8 y usa 32 muestras en vez de 16 (`LiquidGlass.ps`, `LiquidFusion.ps`). **Mide que no baje los cuadros.**
+   - Al responder, la luz respira mientras una etapa tarda y se apaga a los 8 s sin avance. Antes se quedaba quieta.
+   - La fila bajo el ratón (`RowHoverBrush`, 4 %) ya no parece otra fila seleccionada (`SelectionBrush`, 16 %).
+   - Menús casi opacos (`MenuGlassAlpha`), línea tenue arriba en la barra, y Escape devuelve el foco al buscador.
+2. **Arrastre con el panel abierto:** 74 cuadros/s en una pantalla de 144. Ver abajo.
+3. **Etapa 3:** un solo texto HLSL para reposo y fusión, `GlassFrame` y los lados claros del degradado.
+4. **Etapa 4:** tabla única de movimiento primero; después la luz del toque y el resto de la fila.
+5. **Etapa 6:** ajustes, bandeja, diálogos, instalador y actualizador.
+6. Widgets con música real, accesos web y «La orilla» con una respuesta semántica real.
+7. Suite `Startup`: falla con «Parameter count mismatch» desde antes del rediseño, porque `CreateAdapter` cambió de parámetros.
 
 ## El arrastre
 
@@ -79,10 +84,11 @@ Además, el fondo del cristal aparece desfasado cerca de la mitad de los refresc
 - Esperar el cuadro con un temporizador más preciso: no ayudó y se revirtió.
 - Un `NOPRESENT` por cada movimiento: hay de 0 a 2 por arrastre, con 168 a 300 movimientos.
 - La refracción: quitarla no cambia nada.
+- Mover la ventana un cuadro después: 84 cuadros/s, pero el fondo se desfasa hasta 41 px.
 
 **Ayuda, pero no basta:** evitar que WPF apague el dibujo al mover la ventana sube de 73 a 83. Es parte de la causa, no toda.
 
-**Siguiente paso:** medir los seis modos de la rama experimental (`SCOUT_DRAG_TEST`), unos 30 minutos sin tocar la laptop. Ninguno se ha ejecutado todavía.
+**Siguiente paso:** medir los seis modos de la rama experimental (`SCOUT_DRAG_TEST`), unos 30 minutos sin tocar la laptop. Ninguno se ha ejecutado todavía. La compilación está en `C:\ScoutBuilds\prueba-arrastre-7eb1ba8`: `SCOUT_DRAG_TEST=A` (hasta `F`) y `--data-directory` con una carpeta temporal. Para medir, en `tools/evaluation/arrastre` de esa rama: `dotnet build -c Release` en `hook`, `driver` y `vigia`, y `SCOUT_BUILD=<compilación> bash todo.sh` desde Git Bash.
 
 | Modo | Qué hace |
 |---|---|

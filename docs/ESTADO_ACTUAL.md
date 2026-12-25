@@ -188,7 +188,7 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
 
       - **Rediseño del cristal (25 de diciembre de 2026) — manda sobre los cierres anteriores en lo visual:**
         - Barra en cápsula (radio `37`, mascota e iconos intactos), reproductor en cápsula, separación de `12 DIP` y barra y resultados siempre oscuros (`ThemePalette.Glass`).
-        - `LiquidGlass.ps` y `LiquidFusion.ps` nuevos: lente medida sobre la referencia, desenfoque por superficie y sin compresión de brillos; el borde es vectorial (`GlassRim`). `LiquidGlow.ps`: luz al escribir y al buscar.
+        - `LiquidGlass.ps` y `LiquidFusion.ps` nuevos: lente medida sobre la referencia, desenfoque por superficie y sin compresión de brillos; el borde es vectorial (`GlassRim`). `LiquidGlow.ps`: luz al escribir y al responder. Lo pendiente, en `TRASPASO_CRISTAL_0.14.0.md`.
         - Luz al responder: la orilla se llena con las `9` etapas reales de la búsqueda semántica explícita y baja a la fila de la respuesta (`AnswerLight`, `430 ms`); las órdenes inmediatas solo muestran el final. En `SemanticSearch.cs` son cuatro toques: `BarGlow.Progress` y `TakeLit()`; si cambian las etapas, ajustar el divisor de `Stage`.
         - `Submenu`: Copiar, Detalles, Índice y Widgets web se abren al lado del panel de acciones, con un solo nivel; los atajos no cambian y el filtro busca también dentro.
         - `src/Shared/GlowRing.cs`: anillo con luz en el actualizador, el instalador y Almacenamiento. Sustituye a sus barras; el halo de la mascota en la barra no cambia.
