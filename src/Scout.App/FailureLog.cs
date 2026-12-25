@@ -62,7 +62,8 @@ internal static class FailureLog
         string stateTransition,
         long? elapsedMs = null,
         int? count = null,
-        bool fatal = false)
+        bool fatal = false,
+        string? stackOverride = null)
     {
         var eventEntry = DiagnosticEventLog.Create(
             origin,
@@ -72,7 +73,7 @@ internal static class FailureLog
             elapsedMs: elapsedMs,
             processedCount: count);
         _ = DiagnosticEventLog.Record(eventEntry, DefaultDirectory);
-        var entry = Describe(error, origin, fatal, component, stateTransition, elapsedMs, count);
+        var entry = Describe(error, origin, fatal, component, stateTransition, elapsedMs, count, stackOverride);
         return RecordEntry(entry, DefaultDirectory);
     }
 
@@ -134,11 +135,12 @@ internal static class FailureLog
         string? component,
         string? stateTransition,
         long? elapsedMs = null,
-        int? count = null)
+        int? count = null,
+        string? stackOverride = null)
     {
         var related = Related(error);
         var innerTypes = new List<string>();
-        var stack = new StringBuilder(error.StackTrace ?? "");
+        var stack = new StringBuilder(string.IsNullOrEmpty(error.StackTrace) ? (stackOverride ?? "") : error.StackTrace);
         foreach (var inner in related)
         {
             string name = TypeName(inner);
