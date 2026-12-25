@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Scout.Core;
 public sealed partial class IndexStore
 {
-    [GeneratedRegex(@"^\.[\p{L}\p{N}]{1,12}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\.[\p{L}\p{N}_+\-#]{1,32}(?:\.[\p{L}\p{N}_+\-#]{1,16})*$", RegexOptions.CultureInvariant)]
     private static partial Regex ExtensionQueryRegex();
 
     sealed record CachedPdfTextStore(string Path, PdfPageTextStore Store);
@@ -579,6 +579,7 @@ public sealed partial class IndexStore
         token.ThrowIfCancellationRequested();
         if(limit<=0)return [];
         string extLower=extension.ToLowerInvariant();
+        bool compoundExtension=extLower.Length>1&&extLower.IndexOf('.',1)>0;
         using var db=Open();
         var snapshot=nameIndexCache.EnsureCurrent(db,DatabasePath,readOnly,Interlocked.Read(ref catalogMetadataRevision),token);
         var entries=snapshot.Entries;
@@ -587,10 +588,20 @@ public sealed partial class IndexStore
         {
             if((i&255)==0)token.ThrowIfCancellationRequested();
             ref readonly var entry=ref entries[i];
-            if(!entry.Extension.StartsWith(extLower,StringComparison.Ordinal))continue;
+            bool exact;
+            if(compoundExtension)
+            {
+                if(!entry.Name.EndsWith(extLower,StringComparison.OrdinalIgnoreCase))continue;
+                exact=true;
+            }
+            else
+            {
+                if(!entry.Extension.StartsWith(extLower,StringComparison.Ordinal))continue;
+                exact=string.Equals(entry.Extension,extLower,StringComparison.Ordinal);
+            }
             if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
             if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
-            matches.Add((i,string.Equals(entry.Extension,extLower,StringComparison.Ordinal)));
+            matches.Add((i,exact));
         }
         bool sortNewestFirst=extLower.Length==0&&filter is not null&&(filter.HasDateFilters||filter.RecentOnly);
         matches.Sort((a,b)=>

@@ -14,7 +14,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
     [GeneratedRegex("(?:[^\\s\"]|\"[^\"]*\")+", RegexOptions.CultureInvariant)]
     private static partial Regex TokenRegex();
 
-    [GeneratedRegex(@"^\.?[a-zA-Z0-9]{1,12}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\.?[\p{L}\p{N}_+\-#]{1,32}(?:\.[\p{L}\p{N}_+\-#]{1,16})*$", RegexOptions.CultureInvariant)]
     private static partial Regex ExtensionTypeRegex();
 
     [GeneratedRegex(@"^(?<amount>\d+(?:[.,]\d+)?)\s*(?<unit>B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
@@ -1270,9 +1270,16 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                         return false;
                     }
                 }
-                else if (!extension.Equals("." + filter.Value.TrimStart('.'), StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    return false;
+                    string targetExt = "." + filter.Value.TrimStart('.');
+                    bool matched = targetExt.Length > 1 && targetExt.IndexOf('.', 1) > 0
+                        ? Path.GetFileName(path).EndsWith(targetExt, StringComparison.OrdinalIgnoreCase)
+                        : extension.Equals(targetExt, StringComparison.OrdinalIgnoreCase);
+                    if (!matched)
+                    {
+                        return false;
+                    }
                 }
             }
         }
