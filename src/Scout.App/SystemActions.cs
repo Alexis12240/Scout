@@ -67,7 +67,7 @@ internal static class SystemActions
             if(!ok)throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
             return "";
         }
-        if(command.Confirm && !Confirm(owner,CommandLocalization.Confirmation(command,UiText.Language)))return null;
+        if((command.Confirm || (AssistantIntentResolver.IsDestructiveCommand(id) && id!="recycle-empty")) && !Confirm(owner,CommandLocalization.Confirmation(command,UiText.Language)))return null;
         if(id is "restart" or "shutdown" or "signout")
         {
             var args=id=="signout" ? new[]{"/l"} : new[]{id=="restart" ? "/r" : "/s","/t","0"};

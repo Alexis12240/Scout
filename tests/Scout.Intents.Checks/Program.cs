@@ -331,4 +331,30 @@ foreach (string ignored in new[]
         "mismatched command ID or null intent falls back to toggle");
 }
 
+// 9. IsDestructiveCommand safety contract & CommandCatalog alignment
+{
+    var expectedDestructiveIds = new[]
+    {
+        "restart", "shutdown", "sleep", "hibernate", "signout",
+        "close-active", "close-all", "close-others", "clipboard-clear", "recycle-empty", "scout-exit"
+    };
+    var customConfirmedIds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // Window-close commands confirm with dynamic counts, scout-exit is handled in ScoutCommands,
+        // and recycle-empty delegates to Windows' native SHEmptyRecycleBin confirmation dialog.
+        "close-active", "close-all", "close-others", "recycle-empty", "scout-exit"
+    };
+    foreach (string id in expectedDestructiveIds)
+    {
+        Check(AssistantIntentResolver.IsDestructiveCommand(id), $"IsDestructiveCommand flags '{id}'");
+        var spec = CommandCatalog.All.SingleOrDefault(c => c.Id == id);
+        Check(spec is not null && (spec.Confirm || customConfirmedIds.Contains(id)),
+            $"destructive command '{id}' exists in CommandCatalog and requires confirmation");
+    }
+    foreach (string safeId in new[] { "lock", "mute", "volume-50", "taskmgr", "settings", QuickToggles.Wifi, QuickToggles.Theme })
+    {
+        Check(!AssistantIntentResolver.IsDestructiveCommand(safeId), $"IsDestructiveCommand leaves safe command '{safeId}' unflagged");
+    }
+}
+
 Console.WriteLine($"{checks} assistant intent checks passed.");
