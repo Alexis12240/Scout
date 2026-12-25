@@ -78,6 +78,11 @@ internal static partial class Program
                 Check(Hits(window).Any(h=>h.Kind=="App"&&h.Title=="ScoutProbe"),"actual UI publishes application before index initialization completes");
                 bool responsive=false;await Dispatcher.CurrentDispatcher.InvokeAsync(()=>responsive=true,DispatcherPriority.Background);
                 Check(responsive,"dispatcher processes work while index initialization is pending");
+                int uiThreadId=Environment.CurrentManagedThreadId,quickSettingsThreadId=0;
+                Scout.QuickSettings.OnReadStateThread=tid=>quickSettingsThreadId=tid;
+                try{_=await Scout.QuickSettings.StateAsync("probe-off-ui-thread");}
+                finally{Scout.QuickSettings.OnReadStateThread=null;}
+                Check(quickSettingsThreadId!=0&&quickSettingsThreadId!=uiThreadId,"QuickSettings.StateAsync queries Windows off the WPF interface thread");
                 phases.Add(new{phase="index-pending",app_visible=Hits(window).Any(h=>h.Kind=="App"),index_ready=false});
                 await ((Task)Call(window,"InitializeIndex")!).WaitAsync(TimeSpan.FromSeconds(20));
                 Check((bool)Get(window,"indexReady")!,"production InitializeIndex opens isolated SQLite");
