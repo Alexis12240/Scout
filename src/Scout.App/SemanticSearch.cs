@@ -520,6 +520,7 @@ public partial class MainWindow
         {
             if(!await EnsureIndexReady()||!session.IsCurrent)return;
             bool firstPublished=false;
+            BarGlow.Progress=0;
             var hits=await MeasureSearch(SearchStage.Semantic,()=>FindSemanticHitsForView(query,root,callerToken,queryPlan,session,documentResultLimit,textReady:partial=>
             {
                 if(exiting||partial.Count==0)return;
@@ -538,6 +539,7 @@ public partial class MainWindow
             }))return;
             if(!firstPublished)timingRun.FirstPublished(Now());
             timingRun.Completed(Now());
+            if(BarGlow.TakeLit())DeliverAnswer();
             candidates=hits.Count;
             outcome=SearchOutcome.Completed;
             RegisterSemanticViewRefresh(session,true,documents=>
@@ -554,6 +556,7 @@ public partial class MainWindow
         catch(Exception ex){outcome=SearchOutcome.Failed;if(exiting||!session.IsCurrent)return;session.Complete(SearchOutcome.Failed);BrandMascot.SearchFailed(session.Revision);semanticError=ex.Message;Notify(ex.Message);}
         finally
         {
+            BarGlow.Progress=null;
             BrandMascot.FinishSearchAnimation(session.Revision);
             session.Complete(outcome);
             searchTelemetry.Record(SearchStage.Interactive,timingRun.DebounceMs+watch.Elapsed.TotalMilliseconds,candidates,outcome);
@@ -590,7 +593,8 @@ public partial class MainWindow
         try
         {
             var watch=Stopwatch.StartNew();var stageWatch=Stopwatch.StartNew();semanticQueryStages.Clear();
-            void Stage(string name){semanticQueryStages[name]=stageWatch.Elapsed.TotalMilliseconds;stageWatch.Restart();}
+            int stagesDone=0;
+            void Stage(string name){semanticQueryStages[name]=stageWatch.Elapsed.TotalMilliseconds;stageWatch.Restart();stagesDone++;if(BarGlow.Progress is not null)BarGlow.Progress=stagesDone/9.0;}
             var querySession=await ReadyWorker(token);
             var info=await querySession.Info(token);Stage("engine_ready");
             var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);

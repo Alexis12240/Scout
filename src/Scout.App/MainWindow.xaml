@@ -20,7 +20,7 @@
     <glass:GlassRim x:Name="BarRim" Radius="37"/>
    </Grid>
    <glass:LiquidGlow x:Name="BarGlow" CornerRadius="37"/>
-   <Border x:Name="Surface" CornerRadius="37" BorderThickness="0" Padding="22,0" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}">
+   <Border x:Name="Surface" CornerRadius="37" BorderThickness="0" Padding="14,0,18,0" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}">
     <Grid x:Name="HeaderDragRegion" Background="Transparent" Margin="0" MouseLeftButtonDown="Header_Drag">
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="46"/>
@@ -85,6 +85,7 @@
     <Border x:Name="ResultsTint" CornerRadius="23"/>
     <glass:GlassRim x:Name="ResultsRim" Radius="23" Top="0.3"/>
    </Grid>
+   <glass:AnswerLight x:Name="ResultsAnswer" Radius="23"/>
    <Border x:Name="ResultsSurface" CornerRadius="23" BorderThickness="0" Padding="10,9,10,7" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}">
     <Grid>
      <Grid.ColumnDefinitions>

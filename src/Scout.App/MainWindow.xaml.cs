@@ -646,6 +646,7 @@ public partial class MainWindow : Window
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         timingRun.Completed(Now());
+        if(!background&&BarGlow.TakeLit())DeliverAnswer();
         observationCandidates=hits.Count(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
@@ -913,7 +914,7 @@ public partial class MainWindow : Window
                     case "scout-exit":if(ConfirmDialog.Ask(this,UiText.Get(UiStrings.QuitScout)))ExitScout();return;
                 }
                 var message=await SystemActions.Execute(command,this,previous,AssistantIntentResolver.Resolve(QueryBox.Text));
-                if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
+                if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);DeliverAnswer(item);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id)){item.SetFeedback(message);DeliverAnswer(item);}else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
             if(OpensInPreview(item.Hit)&&(!isDirectPath||storeFileAllowed)){EnsureMediaExtractionConfigured();await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
@@ -1045,6 +1046,10 @@ public partial class MainWindow : Window
 
             Add(UiStrings.TrayExit,UiStrings.KindApplication,"ExitIcon",ExitScout);
         }
+        entries=PanelAction.Nest(entries,(UiText.Get(UiStrings.MenuCopy),"CopyIcon"),(UiText.Get(UiStrings.MenuDetails),"InfoIcon"),(UiText.Get(UiStrings.MenuIndex),"DatabaseIcon"),(UiText.Get(UiStrings.MenuWebWidgets),"GlobeIcon"));
+        // Pinning follows the submenus under their line, without a heading for a single row.
+        string personal=UiText.Get(UiStrings.MenuPersonalize);
+        if(entries.Any(entry=>entry.Opens&&!entry.OnlyWhenSearching))entries=entries.Select(entry=>entry.Group==personal?entry with{Section=""}:entry).ToList();
         var subject=forResult?(ResultItem)Results.SelectedItem:null;
         actionPanel=new ActionPanel(wasCompact ? SettingsButton : ActionsButton,subject?.Title ?? UiText.Get(UiStrings.MenuActionsTitle),entries,wasCompact,
             subject is null?"":ResultLocation.Short(subject.Hit.Kind,subject.Hit.Path) is { Length: >0 } location?location:subject.Command is null?"":subject.Subtitle,subject?.Icon);

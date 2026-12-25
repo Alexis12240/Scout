@@ -21,6 +21,9 @@
        <Trigger Property="IsMouseOver" Value="True">
         <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource HoverBrush}"/>
        </Trigger>
+       <Trigger Property="Tag" Value="open">
+        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource ChipBrush}"/>
+       </Trigger>
        <Trigger Property="IsSelected" Value="True">
         <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/>
        </Trigger>
@@ -61,7 +64,7 @@
     </Border>
     <ListBox x:Name="Choices" Grid.Row="2" MaxHeight="340" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" ItemContainerStyle="{StaticResource LiquidActionItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False" VirtualizingPanel.ScrollUnit="Pixel" MouseLeftButtonUp="Choice_Click" AutomationProperties.Name="{DynamicResource Ui.Actions.Available}">
      <ListBox.Style><Style TargetType="ListBox"><Style.Triggers><Trigger Property="HasItems" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></ListBox.Style>
-     <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="10,8,8,4"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
+     <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><Grid><TextBlock x:Name="Title" Text="{Binding Name}" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="10,8,8,4"/><Border x:Name="Line" Height="1" Margin="10,5" Background="{DynamicResource LineBrush}" Visibility="Collapsed"/></Grid><DataTemplate.Triggers><DataTrigger Binding="{Binding Name}" Value=""><Setter TargetName="Title" Property="Visibility" Value="Collapsed"/><Setter TargetName="Line" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
      <ListBox.ItemTemplate><DataTemplate><Grid Height="36" Margin="13,0,10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Path Data="{Binding Icon}" Width="17" Height="17" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Left" VerticalAlignment="Center">
        <Path.Style><Style TargetType="Path">
@@ -71,6 +74,7 @@
       </Path>
       <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       <Border Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0"><Border.Style><Style TargetType="Border" BasedOn="{StaticResource KeyChip}"><Setter Property="CornerRadius" Value="5"/><Style.Triggers><DataTrigger Binding="{Binding Shortcut}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding Shortcut}" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
+      <Path Grid.Column="2" Data="M 0,0 L 4.5,4.5 L 0,9" Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Right" VerticalAlignment="Center"><Path.Style><Style TargetType="Path"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Opens}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
      </Grid></DataTemplate></ListBox.ItemTemplate>
     </ListBox>
     <StackPanel Grid.Row="2" Margin="8,14,8,18" AutomationProperties.Name="{DynamicResource Ui.Actions.EmptyAccessible}"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding HasItems,ElementName=Choices}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style><TextBlock Text="{DynamicResource Ui.Actions.Empty}" FontSize="13" Foreground="{DynamicResource Ink}"/><TextBlock Text="{DynamicResource Ui.Actions.EmptyHint}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,5,0,0" TextWrapping="Wrap"/></StackPanel>
