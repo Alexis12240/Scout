@@ -41,11 +41,15 @@ float4 tips : register(c8);         // centre x A, retraction A, centre x B, ret
 float4 optics : register(c9);       // blur sigma of the bar, blur sigma of the rest, shadow alpha, optical height limit
 
 // Offsets in sigmas.
-static const float2 disc[16] = {
-    float2(-0.280, 0.257), float2(0.048, -0.543), float2(0.413, 0.539), float2(-0.786, -0.139),
-    float2(0.767, -0.488), float2(-0.264, 0.981), float2(-0.517, -0.995), float2(1.152, 0.421),
-    float2(-1.233, 0.509), float2(0.613, -1.310), float2(0.469, 1.494), float2(-1.466, -0.850),
-    float2(1.796, -0.395), float2(-1.154, 1.642), float2(-0.285, -2.198), float2(1.923, 1.621) };
+static const float2 disc[32] = {
+    float2(0.135, 0.113), float2(-0.307, 0.013), float2(0.284, -0.282), float2(-0.022, 0.477),
+    float2(-0.350, -0.419), float2(0.604, 0.081), float2(-0.548, 0.382), float2(0.159, -0.707),
+    float2(0.387, 0.676), float2(-0.792, -0.253), float2(0.802, -0.371), float2(-0.361, 0.862),
+    float2(-0.334, -0.927), float2(0.918, 0.482), float2(-1.051, 0.277), float2(0.616, -0.958),
+    float2(0.202, 1.174), float2(-0.984, -0.761), float2(1.294, -0.108), float2(-0.919, 0.994),
+    float2(0.006, -1.412), float2(0.990, 1.090), float2(-1.529, -0.141), float2(1.277, -0.970),
+    float2(-0.299, 1.648), float2(-0.934, -1.484), float2(1.774, 0.486), float2(-1.722, 0.884),
+    float2(0.711, -1.921), float2(0.824, 2.023), float2(-2.136, -1.012), float2(2.526, -0.780) };
 
 float box(float2 p, float4 b, float r) {
     float2 q = abs(p - b.xy) - b.zw + r;
@@ -99,9 +103,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float4 base = tex2D(scene, at);
     float3 rgb = float3(tex2D(scene, at + split).r, base.g, tex2D(scene, at - split).b);
     float2 spread = pixel * lerp(optics.x, optics.y, outBar);
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 32; i++)
         rgb += tex2D(scene, at + disc[i] * spread).rgb;
-    rgb /= 17.0;
+    rgb /= 33.0;
 
     float3 v = saturate((p.y - float3(bar.y, player.y, panel.y)) / (2.0 * float3(bar.w, player.w, panel.w)) + 0.5);
     float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)), tex2D(ramp, float2(0.5, v.y)), outBar);
