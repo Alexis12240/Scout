@@ -470,6 +470,9 @@ public static class LiquidBrushes
     static readonly (byte Alpha, double Offset)[] BarGlassStops =
         [(255, 0.0), (255, 0.30), (248, 0.40), (233, 0.50), (210, 0.60), (180, 0.70), (145, 0.80), (103, 0.90), (56, 1.0)];
 
+    static readonly (byte Alpha, double Offset)[] WidgetsGlassStops =
+        [(255, 0.0), (235, 0.10), (209, 0.20), (173, 0.35), (141, 0.50), (113, 0.65), (91, 0.80), (74, 1.0)];
+
     /// <summary>Share of the bar's height, from the top, that has text and icons over it.</summary>
     public const double BarTextBottom = 0.68;
     const byte PanelGlassAlpha = 189, PanelGlassLevel = 24, MenuGlassAlpha = 224;
@@ -485,6 +488,17 @@ public static class LiquidBrushes
         var stops = new (Color, double)[BarGlassStops.Length];
         for (int i = 0; i < stops.Length; i++)
             stops[i] = (Color.FromArgb(ScaleAlpha(BarGlassStops[i].Alpha, tintPercent), 0, 0, 0), BarGlassStops[i].Offset);
+        return CreateFrozenLinear(stops);
+    }
+
+    /// <summary>Tint of the widgets: the black of the bar, spread over the whole height.</summary>
+    public static Brush CreateWidgetsGlass(int tintPercent)
+    {
+        if (IsHighContrast)
+            return CreateFrozenSolid(SystemColors.WindowColor);
+        var stops = new (Color, double)[WidgetsGlassStops.Length];
+        for (int i = 0; i < stops.Length; i++)
+            stops[i] = (Color.FromArgb(ScaleAlpha(WidgetsGlassStops[i].Alpha, tintPercent), 0, 0, 0), WidgetsGlassStops[i].Offset);
         return CreateFrozenLinear(stops);
     }
 

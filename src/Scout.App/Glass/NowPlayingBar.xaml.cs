@@ -240,7 +240,7 @@ public partial class NowPlayingBar : UserControl
         byte[] copy = bytes;
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            BitmapSource? decoded = TryDecodeFrozenThumbnail(copy);
+            BitmapSource? decoded = DecodeArt(copy, 96);
             if (Dispatcher.HasShutdownStarted)
                 return;
 
@@ -264,7 +264,7 @@ public partial class NowPlayingBar : UserControl
         });
     }
 
-    static BitmapSource? TryDecodeFrozenThumbnail(byte[] bytes)
+    internal static BitmapSource? DecodeArt(byte[] bytes, int width)
     {
         try
         {
@@ -273,7 +273,7 @@ public partial class NowPlayingBar : UserControl
             bmp.BeginInit();
             bmp.StreamSource = stream;
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.DecodePixelWidth = 96;
+            bmp.DecodePixelWidth = width;
             bmp.EndInit();
             bmp.Freeze();
             return bmp;

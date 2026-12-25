@@ -34,10 +34,12 @@ public partial class MainWindow
     }
     void OnBackdropSampled(Border lens,BackdropSample sample)
     {
-        var island=ReferenceEquals(lens,LiquidBackdropLens)?barLegibility:ReferenceEquals(lens,ResultsBackdropLens)?panelLegibility:playerLegibility;
-        if(island is null)return;
-        island.Observe(sample);
-        if(island.Settled||legibilityTicking)return;
+        var island=ReferenceEquals(lens,LiquidBackdropLens)?barLegibility:ReferenceEquals(lens,ResultsBackdropLens)?panelLegibility:
+            ReferenceEquals(lens,NowPlayingStrip?.BackdropLensBorder)?playerLegibility:null;
+        if(island is not null)island.Observe(sample);
+        else if(widgetsPanel is not null)widgetsPanel.Observe(lens,sample);
+        else return;
+        if((island?.Settled??widgetsPanel!.Settled)||legibilityTicking)return;
         legibilityTicking=true;
         legibilityClock.Reset();
         CompositionTarget.Rendering+=OnLegibilityFrame;
@@ -51,7 +53,8 @@ public partial class MainWindow
         barLegibility?.Advance(elapsed,animate);
         panelLegibility?.Advance(elapsed,animate);
         playerLegibility?.Advance(elapsed,animate);
-        if(barLegibility is not {Settled:false}&&panelLegibility is not {Settled:false}&&playerLegibility is not {Settled:false})StopLegibility();
+        widgetsPanel?.AdvanceLegibility(elapsed,animate);
+        if(widgetsPanel is not {Settled:false}&&barLegibility is not {Settled:false}&&panelLegibility is not {Settled:false}&&playerLegibility is not {Settled:false})StopLegibility();
     }
     void StopLegibility()
     {

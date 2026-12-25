@@ -11682,6 +11682,13 @@
       "en-US": "Choose which shortcuts appear in Actions (Ctrl+K)."
     },
     {
+      "key": "Menu.Widgets",
+      "field": "MenuWidgets",
+      "scope": "Scout.App",
+      "es-MX": "Widgets",
+      "en-US": "Widgets"
+    },
+    {
       "key": "Menu.WebWidgets",
       "field": "MenuWebWidgets",
       "scope": "Scout.App",

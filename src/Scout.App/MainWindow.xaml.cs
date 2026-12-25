@@ -207,12 +207,13 @@ public partial class MainWindow : Window
             {
                 CancelDictationSynchronously();
                 StopNowPlayingWaveAnimation(snapToIdle:true);
-                pendingSelectAllRevision=0;actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
+                pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
                 SuspendBrowserAndScheduleTeardown();
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
         Closed+=(_,_)=>UnregisterSystemPowerNotification();
+        LocationChanged+=(_,_)=>widgetsPanel?.Follow();SizeChanged+=(_,_)=>widgetsPanel?.Follow();
     }
     internal void ActivateExisting()=>ShowScout();
     void SelectQueryTextForActivation(long revision)
@@ -1025,6 +1026,7 @@ public partial class MainWindow : Window
             {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
             Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
+            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"MusicIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
             Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.SettingsWhatsNew,UiStrings.MenuGeneral,"InfoIcon",()=>ShowWhatsNew());
@@ -1093,6 +1095,7 @@ public partial class MainWindow : Window
                 return;
             }
             if(e.Key==Key.Escape&&activePreferences?.CloseOpenChoice()==true){e.Handled=true;return;}
+            if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.Shift){e.Handled=true;if(!e.IsRepeat){actionPanel?.Close();await ToggleWidgets();}return;}
             if(actionPanel?.IsOpen==true)
             {
                 if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;actionPanel.Close();Preferences();}
@@ -1102,6 +1105,7 @@ public partial class MainWindow : Window
             if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
             if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Preferences();return;}
             if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
+            if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
             if(previewOpen)return;
             if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
@@ -1974,6 +1978,7 @@ public partial class MainWindow : Window
         {
             nowPlayingUserHidden=false;
             nowPlayingUserForced=true;
+            if(WidgetsShowPlayer)widgetsPanel!.Leave();
             NowPlayingStrip.SetExpanded(true);
             UpdateNowPlayingStripVisibility();
         }
@@ -2101,7 +2106,7 @@ public partial class MainWindow : Window
         nowPlayingUserForced=false;
         UpdateNowPlayingStripVisibility();
     }
-    void OpenPlayingSource()
+    internal void OpenPlayingSource()
     {
         var track=mediaWidgetService?.CurrentSnapshot;
         if(track is not {IsAvailable:true})return;
@@ -2121,7 +2126,7 @@ public partial class MainWindow : Window
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();
         if(hasMedia&&!playing&&!nowPlayingUserHidden&&!mediaIdle.IsEnabled)mediaIdle.Start();
-        bool blocked=internalPageOpen||webVisible||actionPanelOpen;
+        bool blocked=internalPageOpen||webVisible||actionPanelOpen||WidgetsShowPlayer;
         bool show=!blocked&&(nowPlayingUserForced||(hasMedia&&!nowPlayingUserHidden));
         NowPlayingStrip.SetExpanded(show);
         if(!show&&!LiquidSpring.MotionEnabled)NowPlayingStrip.Visibility=Visibility.Collapsed;

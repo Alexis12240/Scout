@@ -509,7 +509,7 @@ internal sealed class InstallerController:IDisposable
             surface.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : configuring ? 470 : 610, GridUnitType.Star);
             surface.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : configuring ? 610 : 470, GridUnitType.Star);
             Get<Viewbox>("MascotArea").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-            Get<Viewbox>("ProgressRingArea").Width = compact ? 132 : 192;
+            Get<Viewbox>("ProgressRingArea").Width = compact ? 124 : 192;
             Get<StackPanel>("ProgressContent").Margin = new Thickness(0, compact ? 16 : 72, 35, 0);
 
             Grid pages = Get<Grid>("PageHost");

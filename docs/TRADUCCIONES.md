@@ -1718,6 +1718,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WindowsSearchUnavailable` | `Scout.App` | `SettingsWindowsSearchUnavailable` | No instalado | Not installed |
 | `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Widgets web opcionales | Optional web widgets |
 | `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Habilita accesos rápidos en un perfil WebView2 aislado; nunca se precargan al iniciar. | Enable quick drawers in an isolated WebView2 profile; never pre-warmed at startup. |
+| `Menu.Widgets` | `Scout.App` | `MenuWidgets` | Widgets | Widgets |
 | `Menu.WebWidgets` | `Scout.App` | `MenuWebWidgets` | Widgets web | Web widgets |
 | `Settings.MascotWizard` | `Scout.App` | `SettingsMascotWizard` | Asistente de configuración (Mascota) | Setup wizard (Mascot) |
 | `Settings.MascotWizardHint` | `Scout.App` | `SettingsMascotWizardHint` | Configura tema, atajo, voz y widgets en cuatro pasos guiados. | Configure theme, shortcut, voice, and widgets in four guided steps. |
