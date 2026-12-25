@@ -111,7 +111,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     // The edge light of GlassRim: a dark line on the sides, light along the bottom, a faint line on top of the lists.
     float down = saturate(n.y), up = saturate(-n.y), side = 1.0 - abs(n.y);
     glass.rgb *= 1.0 - 0.8 * radii.w * line_(d, 0.35, 0.45) * saturate(1.0 - 1.6 * up) * (1.0 - n.y * n.y);
-    float lit = 0.62 * line_(d, 0.7, 0.45) * pow(down, 1.4) + 0.30 * outBar * line_(d, 0.6, 0.4) * up * up
+    float lit = 0.62 * line_(d, 0.7, 0.45) * pow(down, 1.4) + (0.18 + 0.12 * outBar) * line_(d, 0.6, 0.4) * up * up
         + 0.16 * line_(d, 1.3, 0.5) * side;
     glass = lerp(glass, 1.0, saturate(lit) * radii.w);
 
