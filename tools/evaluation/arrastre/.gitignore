@@ -1,0 +1,7 @@
+out/
+lock/
+bin/
+obj/
+humano.txt
+*-gpu.txt
+__pycache__/

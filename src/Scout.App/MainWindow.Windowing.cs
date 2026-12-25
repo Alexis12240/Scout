@@ -550,30 +550,121 @@ public partial class MainWindow
         if(dragPress is {} press)start=press;
         var loop=new DispatcherFrame();
         int x=origin.Left,y=origin.Top,nextX=x,nextY=y;
+        char mode=dragTest;dragUsed=mode;dragX=x;dragY=y;
+        if(mode=='F'&&!EnterWide(start,origin))dragUsed=mode='A';
+        if(mode=='D')ResultsSurface.Visibility=Visibility.Hidden;
+        if(mode=='C')liquidBackdrop!.FreezeCrops=true;
         void Move()
         {
             if(nextX==x&&nextY==y)return;
+            if(mode is 'B' or 'F')return; // B: the window stays. F: it is the monitor, its contents move.
             x=nextX;y=nextY;
-            // NOSIZE|NOZORDER|NOACTIVATE. Do not add NOSENDCHANGING: on that notice WPF waits until the frame it has drawn is
-            // finished, and that wait is what keeps the window and the desktop inside it in step.
-            SetWindowPos(source.Handle,IntPtr.Zero,x,y,0,0,0x0015);
+            // NOSIZE|NOZORDER|NOACTIVATE. E adds NOSENDCHANGING: WPF is not told beforehand and does not wait.
+            long began=System.Diagnostics.Stopwatch.GetTimestamp();
+            SetWindowPos(source.Handle,IntPtr.Zero,x,y,0,0,mode=='E'?0x0415u:0x0015u);
+            dragMoveMs.Add(System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         }
         void Track(object? sender,EventArgs e)
         {
             if(exiting||Mouse.LeftButton!=MouseButtonState.Pressed||!ReferenceEquals(Mouse.Captured,this)){loop.Continue=false;return;}
             Move(); // to the place the previous frame was drawn for
             if(GetCursorPos(out var now)){nextX=origin.Left+now.X-start.X;nextY=origin.Top+now.Y-start.Y;}
-            liquidBackdrop?.DrawAhead(nextX-x,nextY-y);
+            if(nextX!=dragX||nextY!=dragY)dragSteps++;
+            dragX=nextX;dragY=nextY;
+            long began=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(mode=='F')
+            {
+                if(wideArea.Contains(now.X,now.Y)&&FitsWide(nextX,nextY))MoveInside(nextX,nextY);
+                else{LeaveWide(nextX,nextY);x=nextX;y=nextY;mode='A';dragUsed='f';} // over the edge of this monitor
+            }
+            if(mode is not ('C' or 'F'))liquidBackdrop?.DrawAhead(nextX-x,nextY-y);
+            dragDrawMs.Add(System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         }
         CompositionTarget.Rendering+=Track;
         try{Dispatcher.PushFrame(loop);}
         finally
         {
             CompositionTarget.Rendering-=Track;
-            Move();
+            if(mode=='F')LeaveWide(nextX,nextY);
+            else Move();
+            if(mode=='C')liquidBackdrop!.FreezeCrops=false;
+            if(mode=='D')ResultsSurface.ClearValue(VisibilityProperty);
             liquidBackdrop?.DrawAhead(0,0);
             if(ReferenceEquals(Mouse.Captured,this))Mouse.Capture(null);
         }
+    }
+
+    // LOCAL DIAGNOSTIC, never to be published. SCOUT_DRAG_TEST: A as shipped, B draws without moving the window, C moves it
+    // without drawing, D hides the contents of the panel, E moves it without notice, F moves the islands inside a window
+    // that covers the monitor.
+    static readonly char dragTest=Environment.GetEnvironmentVariable("SCOUT_DRAG_TEST") is {Length:1} m&&"ABCDEF".Contains(m[0])?m[0]:'A';
+    static readonly System.Collections.Generic.List<double> dragMoveMs=[],dragDrawMs=[],dragWideMs=[];
+    static volatile int dragSteps,dragX,dragY;
+    static char dragUsed='-'; // what really ran: F falls back to A, f went over the edge of the monitor
+    static string dragWhy="";
+    System.Drawing.Rectangle wideArea;int wideWidth,wideHeight,wideStyle;Vector wideScale;
+    readonly System.Windows.Media.TranslateTransform wideShift=new();
+    [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]static extern IntPtr GetWindowLongPtr(IntPtr window,int index);
+    [DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]static extern IntPtr SetWindowLongPtr(IntPtr window,int index,IntPtr value);
+
+    // The islands and their shadows must stay whole on this monitor: a window cut at its edge would cut them too.
+    bool FitsWide(int left,int top)
+    {
+        foreach(var screen in System.Windows.Forms.Screen.AllScreens)
+            if(!screen.Bounds.Contains(wideArea.Location)&&screen.Bounds.IntersectsWith(new(left,top,wideWidth,wideHeight)))return false;
+        return true;
+    }
+    static bool HasNativeChild(DependencyObject node)
+    {
+        if(node is System.Windows.Interop.HwndHost{IsVisible:true})return true;
+        for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);i++)
+            if(HasNativeChild(System.Windows.Media.VisualTreeHelper.GetChild(node,i)))return true;
+        return false;
+    }
+    bool EnterWide(NativePoint cursor,NativeBounds from)
+    {
+        wideArea=System.Windows.Forms.Screen.FromPoint(new(cursor.X,cursor.Y)).Bounds;
+        wideArea.Height--; // the exact size of the monitor would count as a full-screen application
+        wideWidth=from.Right-from.Left;wideHeight=from.Bottom-from.Top;
+        dragWhy=liquidBackdrop is not {IsStreaming:true}?"no live scene":liquidBackdrop.Companion!=IntPtr.Zero?"widgets open"
+            :islandsTicking?"islands moving":!FitsWide(from.Left,from.Top)?"two monitors":HasNativeChild(this)||browserOverlay?.IsAttached==true?"native child":"";
+        if(dragWhy.Length>0)return false;
+        long began=System.Diagnostics.Stopwatch.GetTimestamp();
+        var device=source!.CompositionTarget.TransformToDevice;wideScale=new(device.M11,device.M22);
+        // Same size for the islands, so nothing is measured again when the window grows around them.
+        Stage.Width=Stage.ActualWidth;Stage.Height=Stage.ActualHeight;
+        Stage.HorizontalAlignment=HorizontalAlignment.Left;Stage.VerticalAlignment=VerticalAlignment.Top;
+        Stage.RenderTransform=wideShift;
+        MoveInside(from.Left,from.Top,draw:false);
+        UpdateLayout();
+        // Browsers stop painting behind a window that covers them unless it is marked as see-through.
+        wideStyle=(int)GetWindowLongPtr(source.Handle,-20);
+        SetWindowLongPtr(source.Handle,-20,wideStyle|0x20);
+        SetWindowPos(source.Handle,IntPtr.Zero,wideArea.X,wideArea.Y,wideArea.Width,wideArea.Height,0x0014);
+        liquidBackdrop!.UpdateCrops();
+        dragWideMs.Add(System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
+        return true;
+    }
+    void MoveInside(int left,int top,bool draw=true)
+    {
+        wideShift.X=(left-wideArea.X)/wideScale.X;wideShift.Y=(top-wideArea.Y)/wideScale.Y;
+        // The live capture keeps following the islands, not the window around them.
+        liquidBackdrop!.DragBounds=new System.Drawing.Rectangle(left,top,wideWidth,wideHeight);
+        if(draw)liquidBackdrop.FollowDragBounds();
+    }
+    void LeaveWide(int left,int top)
+    {
+        long began=System.Diagnostics.Stopwatch.GetTimestamp();
+        wideShift.X=wideShift.Y=0;
+        SetWindowPos(source!.Handle,IntPtr.Zero,left,top,wideWidth,wideHeight,0x0014);
+        SetWindowLongPtr(source.Handle,-20,wideStyle);
+        liquidBackdrop!.DragBounds=null;
+        Stage.ClearValue(RenderTransformProperty);
+        Stage.ClearValue(WidthProperty);Stage.ClearValue(HeightProperty);
+        Stage.ClearValue(HorizontalAlignmentProperty);Stage.ClearValue(VerticalAlignmentProperty);
+        UpdateLayout();
+        liquidBackdrop.UpdateCrops();
+        dragWideMs.Add(System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
     }
     void CancelPendingDrag()
     {

@@ -1401,7 +1401,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         {
             return;
         }
-        var bounds = Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        var bounds = DragBounds ?? Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
         if (Companion != IntPtr.Zero && GetWindowRect(Companion, out var beside))
         {
             bounds = Drawing.Rectangle.Union(bounds, Drawing.Rectangle.FromLTRB(beside.Left, beside.Top, beside.Right, beside.Bottom));
@@ -1490,6 +1490,15 @@ public sealed class LiquidBackdropCapture : IDisposable
         }
     }
 
+    // LOCAL DIAGNOSTIC (SCOUT_DRAG_TEST).
+    internal Drawing.Rectangle? DragBounds;
+    internal bool FreezeCrops;
+    internal void FollowDragBounds()
+    {
+        RequestScene();
+        UpdateCrops();
+    }
+
     int aheadX, aheadY;
     bool dragSceneFilled;
 
@@ -1508,7 +1517,7 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// <summary>Points every lens at the piece of desktop that is exactly behind it.</summary>
     public void UpdateCrops()
     {
-        if (!streaming || scene is null)
+        if (!streaming || scene is null || FreezeCrops)
         {
             return;
         }
