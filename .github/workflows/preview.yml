@@ -154,7 +154,7 @@ jobs:
           $shell.SendKeys('{DOWN 9}{RIGHT}'); Start-Sleep 1; Shot '2-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{ESC}'); Start-Sleep 1
           Set-DisplayResolution -Width 1024 -Height 768 -Force; Start-Sleep 3; Start-Process $exe -ArgumentList '--data-directory', $data; Start-Sleep 3; $shell.SendKeys('{F8}'); Start-Sleep 1; $shell.SendKeys('{F8}'); Start-Sleep 1
           $shell.SendKeys('^k'); Start-Sleep 1; $shell.SendKeys('{DOWN 9}{RIGHT}'); Start-Sleep 1; Shot '3-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{ESC}'); Start-Sleep 1
-          $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '4-widgets'
+          $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '4-widgets'; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('config'); Start-Sleep 2; [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(600, 560); Start-Sleep 1; Shot '5-typed'
           foreach ($f in Get-ChildItem out/shots/*.png | Sort-Object Name) {
             $i = [System.Drawing.Image]::FromFile($f.FullName); $m = [IO.MemoryStream]::new()
             $e = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
