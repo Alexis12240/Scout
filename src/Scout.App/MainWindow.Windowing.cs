@@ -132,6 +132,7 @@ public partial class MainWindow
     // One clock moves every island, so the player and the results can part, merge or reverse in the same frame.
     IslandFrameClock islandClock;
     bool islandsTicking,islandsFused;
+    IDisposable? islandPace;
     bool playerMoving,panelMoving,panelOpening;
     double playerProgress,panelProgress=1.0;
     double playerClosing,panelClosing; // 0: shape of an island leaving. 1: shape of one returning. In between after a change of mind.
@@ -211,6 +212,7 @@ public partial class MainWindow
             islandsFused=Fusion.Prepare();
             islandClock.Reset();
             CompositionTarget.Rendering+=OnIslandTick;
+            islandPace=FramePacer.Hold();
             IslandsGrid.LayoutUpdated+=OnIslandLayout;
         }
         DrawIslands();
@@ -221,6 +223,7 @@ public partial class MainWindow
         if(!islandsTicking)return;
         islandsTicking=false;
         CompositionTarget.Rendering-=OnIslandTick;
+        islandPace?.Dispose();islandPace=null;
         IslandsGrid.LayoutUpdated-=OnIslandLayout;
         ownGlass=1.0;
         Fusion.Hide();
@@ -595,6 +598,7 @@ public partial class MainWindow
             liquidBackdrop?.DrawAhead(nextX-x,nextY-y);
         }
         CompositionTarget.Rendering+=Track;
+        using var pace=FramePacer.Hold();
         try{Dispatcher.PushFrame(loop);}
         finally
         {
