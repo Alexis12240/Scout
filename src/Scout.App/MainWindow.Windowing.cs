@@ -4,6 +4,7 @@ using Scout.Glass;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
@@ -555,13 +556,16 @@ public partial class MainWindow
     }
     void PendingDragLost(object sender,MouseEventArgs e)=>CancelPendingDrag();
     [DllImport("user32.dll")][return:MarshalAs(UnmanagedType.Bool)]static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("dwmapi.dll")]static extern int DwmFlush();
     [DllImport("user32.dll")][return:MarshalAs(UnmanagedType.Bool)]static extern bool GetWindowRect(IntPtr window,out NativeBounds bounds);
     [StructLayout(LayoutKind.Sequential)]struct NativePoint{public int X,Y;}
     [StructLayout(LayoutKind.Sequential)]struct NativeBounds{public int Left,Top,Right,Bottom;}
 
-    /// <summary>Moves the window once per presented frame, together with the glass crop, until the button is released.
+    /// <summary>Moves the window once per screen refresh, together with the glass crop, until the button is released.
     /// The system move loop moves it on every pointer message instead, so the window and the picture inside it land in
-    /// different frames and the background seems to slip.</summary>
+    /// different frames and the background seems to slip.
+    /// The pace comes from the compositor and not from <see cref="CompositionTarget.Rendering"/>: after a frame WPF waits for
+    /// the next refresh with a window timer, which Windows rounds up to 15.6 ms, so a drag ran at 64 Hz on any screen.</summary>
     void DragWithFrames()
     {
         if(source is null||!GetCursorPos(out var start)||!GetWindowRect(source.Handle,out var origin)||!Mouse.Capture(this))return;
@@ -577,18 +581,32 @@ public partial class MainWindow
             // finished, and that wait is what keeps the window and the desktop inside it in step.
             SetWindowPos(source.Handle,IntPtr.Zero,x,y,0,0,0x0015);
         }
-        void Track(object? sender,EventArgs e)
+        bool stopped=false,pending=false;
+        void Track()
         {
+            Volatile.Write(ref pending,false);
+            if(!loop.Continue)return;
             if(exiting||Mouse.LeftButton!=MouseButtonState.Pressed||!ReferenceEquals(Mouse.Captured,this)){loop.Continue=false;return;}
-            Move(); // to the place the previous frame was drawn for
+            // To the place the previous frame was drawn for. It also ends WPF's wait, so what is drawn next goes out at once.
+            Move();
             if(GetCursorPos(out var now)){nextX=origin.Left+now.X-start.X;nextY=origin.Top+now.Y-start.Y;}
             liquidBackdrop?.DrawAhead(nextX-x,nextY-y);
         }
-        CompositionTarget.Rendering+=Track;
+        var pace=new Thread(()=>
+        {
+            while(!Volatile.Read(ref stopped))
+            {
+                if(DwmFlush()<0)Thread.Sleep(7);
+                if(Volatile.Read(ref pending)||Dispatcher.HasShutdownStarted)continue;
+                Volatile.Write(ref pending,true);
+                Dispatcher.BeginInvoke(DispatcherPriority.Render,Track);
+            }
+        }){IsBackground=true,Name="scout-drag",Priority=ThreadPriority.AboveNormal};
+        pace.Start();
         try{Dispatcher.PushFrame(loop);}
         finally
         {
-            CompositionTarget.Rendering-=Track;
+            Volatile.Write(ref stopped,true);
             Move();
             liquidBackdrop?.DrawAhead(0,0);
             if(ReferenceEquals(Mouse.Captured,this))Mouse.Capture(null);
