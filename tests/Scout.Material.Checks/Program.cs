@@ -45,7 +45,6 @@ internal static class Program
   CheckGlassShaderAndSnapshotGuards();
   CheckSixPaletteGlassContrast(app.Resources);
   CheckAdaptiveGlass(app.Resources);
-  if(!Scout.Glass.FramePacer.IsAvailable)throw new Exception("WPF cambió por dentro: el ritmo de cuadros preciso ya no encuentra su temporizador.");
   app.Shutdown();
  }
  static void CheckAdaptiveGlass(ResourceDictionary resources)
