@@ -209,25 +209,26 @@ public partial class WidgetsPanel : Popup
     CustomPopupPlacement[] Place(Size popup,Size target,Point offset)
     {
         if(owner.ActualWidth<=0)return [];
-        // The sizes come in screen pixels; the launcher and this popup each have a transparent margin around the glass.
+        // The sizes come in screen pixels. The point is the corner of the popup's window, which has a transparent margin
+        // around the glass; its size comes without that margin.
         double scale=target.Width/owner.ActualWidth,margin=Body.Margin.Left;
         var bar=owner.BarBounds;
         var origin=owner.PointToScreen(new Point());
         var area=System.Windows.Forms.Screen.FromPoint(new((int)(origin.X+target.Width/2),(int)(origin.Y+bar.Top*scale))).WorkingArea;
-        double top=(bar.Top-margin)*scale,right=(bar.Right+Gap-margin)*scale,left=(bar.Left-Gap+margin)*scale-popup.Width;
+        double top=(bar.Top-margin)*scale,right=(bar.Right+Gap-margin)*scale,left=(bar.Left-Gap-margin)*scale-popup.Width;
         double inside=margin*scale;
         double x;
         bool before=toTheLeft;
         toTheLeft=false;
-        if(origin.X+right+popup.Width-inside<=area.Right)x=right;
+        if(origin.X+right+inside+popup.Width<=area.Right)x=right;
         else if(origin.X+left+inside>=area.Left){x=left;toTheLeft=true;}
         else
         {
             // No room at either side: under the bar, against its right end.
-            x=(bar.Right+margin)*scale-popup.Width;top=(bar.Bottom+Gap-margin)*scale;toTheLeft=true;
+            x=(bar.Right-margin)*scale-popup.Width;top=(bar.Bottom+Gap-margin)*scale;toTheLeft=true;
         }
         if(before!=toTheLeft)Glass.HorizontalAlignment=toTheLeft?HorizontalAlignment.Right:HorizontalAlignment.Left;
-        double bottom=origin.Y+top+popup.Height-inside;
+        double bottom=origin.Y+top+inside+popup.Height;
         if(bottom>area.Bottom)top-=bottom-area.Bottom;
         return [new(new Point(x,top),PopupPrimaryAxis.None)];
     }

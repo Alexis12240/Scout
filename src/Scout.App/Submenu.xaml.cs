@@ -16,6 +16,8 @@ public partial class Submenu : Popup
 {
     /// <summary>How far it lies over the edge of the menu it comes from.</summary>
     const double Overlap=10;
+    /// <summary>What stays in sight of its row, with the arrow, when it has to lie over a wide menu.</summary>
+    const double ArrowRoom=40;
     /// <summary>From the top of the window to the first row.</summary>
     const double FirstRow=12+5+1.5;
     const double OpenSeconds=0.12,CloseSeconds=0.08;
@@ -76,13 +78,15 @@ public partial class Submenu : Popup
     CustomPopupPlacement[] Place(Size popup,Size target,Point offset)
     {
         if(menu is null||row is null||row.ActualWidth<=0)return [];
-        // The sizes come in screen pixels.
+        // The sizes come in screen pixels, without the margin; the point is the corner of the window, margin included.
         double scale=target.Width/row.ActualWidth,margin=Body.Margin.Left;
         double left=row.TranslatePoint(new Point(),menu).X;
         var right=new Point((menu.ActualWidth-left-Overlap-margin)*scale,(1.5-FirstRow)*scale);
-        var other=new Point((Overlap+margin-left)*scale-popup.Width,right.Y);
-        double edge=row.PointToScreen(new Point()).X+right.X+popup.Width-margin*scale;
+        var other=new Point((Overlap-margin-left)*scale-popup.Width,right.Y);
+        double edge=row.PointToScreen(new Point()).X+right.X+margin*scale+popup.Width;
         toTheLeft=edge>SystemParameters.VirtualScreenLeft*scale+SystemParameters.VirtualScreenWidth*scale;
+        // Over the left edge of a wide menu it would hide the name of its own row.
+        if(toTheLeft&&target.Width>popup.Width*2)other.X=target.Width-(ArrowRoom+margin)*scale-popup.Width;
         return toTheLeft?[new(other,PopupPrimaryAxis.Vertical),new(right,PopupPrimaryAxis.Vertical)]:[new(right,PopupPrimaryAxis.Vertical),new(other,PopupPrimaryAxis.Vertical)];
     }
 
