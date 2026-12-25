@@ -72,6 +72,48 @@ jobs:
           if (-not $scout.WaitForExit(60000)) { $scout.Kill($true); throw 'Scout no atendió --exit.' }
           if ($scout.ExitCode -ne 0) { throw "Scout terminó con código $($scout.ExitCode)." }
 
+      - name: Look at it
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force out/shots | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+            $g = [System.Drawing.Graphics]::FromImage($i)
+            $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save((Join-Path $PWD "out/shots/$name.png")); $g.Dispose(); $i.Dispose()
+          }
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          $data = Join-Path $env:RUNNER_TEMP 'scout-look'
+          $exe = Resolve-Path out/preview/Scout.exe
+          $scout = Start-Process $exe -ArgumentList '--data-directory', $data -PassThru
+          Start-Sleep 25; Shot '1-start'
+          $shell = New-Object -ComObject WScript.Shell
+          "activate: $($shell.AppActivate($scout.Id))"
+          $shell.SendKeys('{ESC}'); Start-Sleep 3; Shot '2-esc'
+          Start-Process $exe -ArgumentList '--data-directory', $data; Start-Sleep 4; Shot '3-again'
+          $shell.SendKeys('config'); Start-Sleep 5; Shot '4-typed'
+          $shell.SendKeys('{DOWN}{DOWN}'); Start-Sleep 2; Shot '5-selected'
+          $shell.SendKeys('^k'); Start-Sleep 3; Shot '6-actions'
+          Get-ChildItem $data -Recurse -Filter *.log | ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }
+          Start-Process $exe -ArgumentList '--data-directory', $data, '--exit' -Wait
+
+      - name: Checks
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          dotnet build src/Scout.App/Scout.App.csproj -c Release -v q
+          foreach ($suite in 'Material', 'Layout', 'Theme', 'Navigation', 'LauncherState', 'Preferences', 'Localization', 'ActionPanel', 'Widgets', 'LauncherQol', 'Html') {
+            "== $suite"; dotnet run --project tests/Scout.$suite.Checks -c Release 2>&1 | Select-Object -Last 12; "exit $LASTEXITCODE"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: out/shots
+
       - name: Exercise the download script (Windows PowerShell)
         shell: powershell
         run: |
