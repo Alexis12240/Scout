@@ -10,21 +10,23 @@ using System.Windows.Threading;
 namespace Scout.Glass;
 
 /// <summary>
-/// Light on the rim of the search bar. A pulse under the caret answers each key; a light that goes around the outline
-/// says that a slow search is still running, and fills the lower edge instead when it is known how much is done. Hidden and without a clock while nothing happens.
+/// Light on the rim of the search bar. A pulse under the caret answers each key, and the lower edge fills with the work
+/// done while an answer is prepared. A search whose length is not known has no light: the mascot already shows it. Hidden
+/// and without a clock while nothing happens.
 /// </summary>
 public sealed class LiquidGlow : Border
 {
     /// <summary>A search shorter than this ends before its light would be noticed.</summary>
     const int SearchDelayMs = 250;
-    const double LapSeconds = 1.5, LongestSearchSeconds = 8.0;
-    const double PulseFade = 0.16, SearchFade = 0.10, FillTime = 0.12;
+    const double PulseFade = 0.16, AnswerFade = 0.10, FillTime = 0.12;
+    /// <summary>While a step takes long the light breathes, so it never looks frozen; past the limit it goes out.</summary>
+    const double BreathSeconds = 1.6, BreathDepth = 0.22, LongestStepSeconds = 8.0;
 
     readonly DispatcherTimer searchDelay = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(SearchDelayMs) };
     LiquidGlowEffect? effect;
     IslandFrameClock clock;
     bool ticking, searching, onBattery, wasLit;
-    double caret, pulse, run, position, searchSeconds, pending, answer, filled;
+    double caret, pulse, stepSeconds, pending, answer, filled;
     double? progress;
     int frames, late, slowRuns;
 
@@ -59,7 +61,7 @@ public sealed class LiquidGlow : Border
             wasLit = false;
             searchDelay.Start();
         }
-        else if (run > 0.0 || answer > 0.0)
+        else if (answer > 0.0)
         {
             if (CanLight()) Wake();
             else Cancel();
@@ -74,6 +76,7 @@ public sealed class LiquidGlow : Border
         {
             if (progress == value) return;
             progress = value;
+            stepSeconds = 0.0;
             if (searching) Wake();
         }
     }
@@ -91,17 +94,16 @@ public sealed class LiquidGlow : Border
     {
         searchDelay.Stop();
         searching = false;
-        pulse = run = answer = filled = 0.0;
+        pulse = answer = filled = 0.0;
         Sleep();
         Visibility = Visibility.Collapsed;
     }
 
     void BeginSearch()
     {
-        if (!CanLight()) return;
+        if (progress is null || !CanLight()) return;
         searching = wasLit = true;
-        searchSeconds = filled = 0.0;
-        if (run <= 0.0) position = LiquidGlowEffect.BottomPosition(caret, ActualSizeOfBar(), CornerRadius.TopLeft);
+        stepSeconds = filled = 0.0;
         Wake();
     }
 
@@ -155,26 +157,19 @@ public sealed class LiquidGlow : Border
 
         pulse *= Math.Exp(-dt / PulseFade);
         if (pulse < 0.02) pulse = 0.0;
-        double ease = 1.0 - Math.Exp(-dt / SearchFade);
-        run += ((searching && progress is null ? 1.0 : 0.0) - run) * ease;
-        answer += ((searching && progress is not null ? 1.0 : 0.0) - answer) * ease;
+        if (searching) stepSeconds += dt;
+        bool waiting = searching && progress is not null && stepSeconds < LongestStepSeconds;
+        answer += ((waiting ? 1.0 : 0.0) - answer) * (1.0 - Math.Exp(-dt / AnswerFade));
         // What is left when it ends fills up while it goes out.
         double fill = searching ? Math.Clamp(progress ?? filled, 0.0, 1.0) : 1.0;
         filled += (fill - filled) * (1.0 - Math.Exp(-dt / FillTime));
-        if (searching)
-        {
-            searchSeconds += dt;
-            position = (position + dt / LapSeconds) % 1.0;
-        }
-        if (run < 0.004 && (!searching || progress is not null)) run = 0.0;
-        if (answer < 0.004 && (!searching || progress is null)) answer = 0.0;
-        // Never two lights at once: the answer wins, then the search.
-        effect!.Configure(ActualSizeOfBar(), CornerRadius.TopLeft, caret, pulse * (1.0 - Math.Max(run, answer)), position,
-            run * (1.0 - answer), answer, filled, LiquidBrushes.GetAccentColor());
+        if (answer < 0.004 && !waiting) answer = 0.0;
+        double breath = 1.0 - BreathDepth * 0.5 * (1.0 - Math.Cos(stepSeconds * 2.0 * Math.PI / BreathSeconds));
+        // Never two lights at once: the answer wins.
+        effect!.Configure(ActualSizeOfBar(), CornerRadius.TopLeft, caret, pulse * (1.0 - answer), answer * breath, filled,
+            LiquidBrushes.GetAccentColor());
 
-        if (pulse == 0.0 && run == 0.0 && answer == 0.0) { Sleep(); Visibility = Visibility.Collapsed; }
-        // A light that waits stays lit without a clock: the lap after a while, the fill until more work is done.
-        else if (pulse == 0.0 && searching && (progress is null ? searchSeconds >= LongestSearchSeconds : answer > 0.99 && Math.Abs(fill - filled) < 0.002)) Sleep();
+        if (pulse == 0.0 && answer == 0.0) { Sleep(); Visibility = Visibility.Collapsed; }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -196,24 +191,10 @@ public sealed class LiquidGlowEffect : ShaderEffect
 sampler2D unused : register(s0);
 float4 shape : register(c0);  // width, height, corner radius, 0
 float4 pulse : register(c1);  // caret x from the centre, energy, 0, 0
-float4 run : register(c2);    // position along the outline [0,1], energy, 0, 0
-float4 accent : register(c3); // rgb, 0
-float4 answer : register(c4); // energy, share done [0,1], 0, 0
+float4 accent : register(c2); // rgb, 0
+float4 answer : register(c3); // energy, share done [0,1], 0, 0
 
 float ring(float x) { return exp(-x * x); }
-
-// Distance travelled along the outline, clockwise from the start of the top edge.
-float along(float2 p, float2 q, float r) {
-    float a = 1.5707963 * r;
-    float2 c = abs(p) - q;
-    float turn = r * atan2(max(c.x, 0.0), max(c.y, 0.001)); // 0 on the horizontal edges, a on the vertical ones
-    float right = p.y < 0.0 ? 2.0 * q.x + min(turn, a) + max(p.y + q.y, 0.0)
-                            : 2.0 * q.x + 2.0 * a + 2.0 * q.y - min(turn, a) - max(q.y - p.y, 0.0);
-    float left = p.y < 0.0 ? 4.0 * q.x + 4.0 * a + 4.0 * q.y - min(turn, a) - max(p.y + q.y, 0.0)
-                           : 4.0 * q.x + 2.0 * a + 2.0 * q.y + min(turn, a) + max(q.y - p.y, 0.0);
-    float flat = p.y < 0.0 ? p.x + q.x : 3.0 * q.x + 2.0 * a + 2.0 * q.y - p.x;
-    return c.x < 0.0 ? flat : (p.x > 0.0 ? right : left);
-}
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 halfSize = shape.xy * 0.5;
@@ -228,15 +209,6 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float dark = 0.6 * g * exp(-dep / 16.0);
     float3 light = g * (lerp(accent.rgb, 1.0, 0.8) * ring(dep - 0.8)
         + accent.rgb * (0.62 * exp(-dep / 7.0) + 0.24 * exp(-dep / 20.0)));
-
-    // Searching: a head with a tail that goes around the outline.
-    float whole = 4.0 * (q.x + q.y) + 6.2831853 * r;
-    float behind = frac(run.x - along(p, q, r) / whole + 1.0) * whole;
-    float t = min(behind / 150.0, (whole - behind) / 34.0);
-    float k = pow(saturate(1.0 - t), 1.8) * run.y;
-    dark = max(dark, 0.6 * k * exp(-dep / 14.0));
-    light += k * (lerp(1.0, accent.rgb, smoothstep(0.0, 0.45, t)) * ring(dep - 0.8)
-        + accent.rgb * (0.66 * exp(-dep / 6.0) + 0.26 * exp(-dep / 18.0)));
 
     // Answering: the lower edge fills from the mascot to the right, with a white tip.
     float ahead = p.x - lerp(30.0 - halfSize.x, halfSize.x - 24.0, answer.y);
@@ -261,9 +233,8 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         RegisterPixelShaderSamplerProperty(nameof(Input), typeof(LiquidGlowEffect), 0);
     static readonly DependencyProperty ShapeProperty = Constant("Shape", 0);
     static readonly DependencyProperty PulseProperty = Constant("Pulse", 1);
-    static readonly DependencyProperty RunProperty = Constant("Run", 2);
-    static readonly DependencyProperty AccentProperty = Constant("Accent", 3);
-    static readonly DependencyProperty AnswerProperty = Constant("Answer", 4);
+    static readonly DependencyProperty AccentProperty = Constant("Accent", 2);
+    static readonly DependencyProperty AnswerProperty = Constant("Answer", 3);
 
     public Brush Input
     {
@@ -274,7 +245,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     LiquidGlowEffect(PixelShader shader)
     {
         PixelShader = shader;
-        foreach (var property in new[] { InputProperty, ShapeProperty, PulseProperty, RunProperty, AccentProperty, AnswerProperty })
+        foreach (var property in new[] { InputProperty, ShapeProperty, PulseProperty, AccentProperty, AnswerProperty })
             UpdateShaderValue(property);
     }
 
@@ -306,22 +277,12 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         return shared is null ? null : new LiquidGlowEffect(shared);
     }
 
-    /// <summary>Where along the outline, in [0, 1], the lower edge is at <paramref name="x"/> from the centre.</summary>
-    internal static double BottomPosition(double x, Size size, double radius)
-    {
-        radius = Radius(size, radius);
-        double qx = size.Width * 0.5 - radius, qy = size.Height * 0.5 - radius, quarter = Math.PI * 0.5 * radius;
-        double whole = 4.0 * (qx + qy + quarter);
-        return whole <= 0.0 ? 0.0 : Math.Clamp((3.0 * qx + 2.0 * quarter + 2.0 * qy - Math.Clamp(x, -qx, qx)) / whole, 0.0, 1.0);
-    }
-
     static double Radius(Size size, double radius) => Math.Clamp(radius, 1.0, Math.Max(1.0, Math.Min(size.Width, size.Height) * 0.5));
 
-    public void Configure(Size size, double radius, double caret, double pulse, double position, double run, double answer, double filled, Color accent)
+    public void Configure(Size size, double radius, double caret, double pulse, double answer, double filled, Color accent)
     {
         SetValue(ShapeProperty, new Point4D(Math.Max(1.0, size.Width), Math.Max(1.0, size.Height), Radius(size, radius), 0));
         SetValue(PulseProperty, new Point4D(caret, pulse, 0, 0));
-        SetValue(RunProperty, new Point4D(position, run, 0, 0));
         SetValue(AnswerProperty, new Point4D(answer, filled, 0, 0));
         SetValue(AccentProperty, new Point4D(accent.R / 255.0, accent.G / 255.0, accent.B / 255.0, 0));
     }
