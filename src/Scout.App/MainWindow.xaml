@@ -157,7 +157,7 @@
        </ListBox.GroupStyle>
        <ListBox.ItemTemplate>
         <DataTemplate>
-         <Grid Height="43" Margin="8,0" ToolTip="{Binding Hit.Path}">
+         <Grid Height="43" Margin="8,0" ToolTip="{Binding HoverPath}">
           <Grid.ColumnDefinitions>
            <ColumnDefinition Width="42"/>
            <ColumnDefinition Width="*"/>
