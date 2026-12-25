@@ -113,7 +113,14 @@ public partial class ActionPanel : UserControl
         }
     }
     void OwnerDeactivated(object? sender,EventArgs e)=>Close();
-    internal void Close(){if(!open)return;open=false;morph?.Stop();motion?.Dispose();motion=null;ThemePalette.Changed-=OnThemeChanged;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
+    internal void Close(){if(!open)return;open=false;motion?.Dispose();motion=null;ThemePalette.Changed-=OnThemeChanged;owner.PreviewMouseDown-=OutsideClick;owner.Deactivated-=OwnerDeactivated;owner.DetachActionPanel(this);if(owner.IsActive&&priorFocus is UIElement element&&element.IsVisible&&element.IsEnabled)Keyboard.Focus(element);else owner.RestoreQueryFocus();}
+    /// <summary>Folds the panel back into its button. False when it has to disappear at once.</summary>
+    internal bool FoldAway(Action done)
+    {
+        if(!overlaySurface||morph is null)return false;
+        IsHitTestVisible=false;
+        return morph.Close(done);
+    }
     void Refresh()
     {
         if(Choices is null)return;

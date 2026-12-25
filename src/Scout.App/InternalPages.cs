@@ -47,7 +47,8 @@ public partial class MainWindow
     }
     internal void DetachActionPanel(ActionPanel panel)
     {
-        ActionHost.Children.Remove(panel);
+        // The panel is already closed for the launcher; what may stay is only its shape going back into the button.
+        if(actionPanelWasCompact||!IsActive||!panel.FoldAway(()=>ActionHost.Children.Remove(panel)))ActionHost.Children.Remove(panel);
         if(actionPanelWasCompact){StopResultsIslandReveal();Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
         actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();
     }
