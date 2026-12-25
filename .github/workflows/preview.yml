@@ -139,6 +139,7 @@ jobs:
             $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
             $i.Save((Join-Path $PWD "out/shots/$name.png")); $g.Dispose(); $i.Dispose()
           }
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 2
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           $data = Join-Path $env:RUNNER_TEMP 'scout-look'
           $exe = Resolve-Path out/preview/Scout.exe
@@ -150,9 +151,10 @@ jobs:
           $shell.SendKeys('{ESC}'); Start-Sleep 2
           Start-Process $exe -ArgumentList '--data-directory', $data; Start-Sleep 3; $shell.SendKeys('{F8}'); Start-Sleep 1
           $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '1-widgets'; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('^k'); Start-Sleep 1
-          $shell.SendKeys('{DOWN 8}{RIGHT}'); Start-Sleep 1; Shot '2-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{DOWN}{RIGHT}'); Start-Sleep 1; Shot '3-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{DOWN}{RIGHT}'); Start-Sleep 1; Shot '4-sub'
-          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('{F8}'); Start-Sleep 1; $shell.SendKeys('{F8}'); Start-Sleep 1
-          $shell.SendKeys('config'); Start-Sleep 2; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '5-both'
+          $shell.SendKeys('{DOWN 9}{RIGHT}'); Start-Sleep 1; Shot '2-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{ESC}'); Start-Sleep 1
+          Set-DisplayResolution -Width 1024 -Height 768 -Force; Start-Sleep 3; Start-Process $exe -ArgumentList '--data-directory', $data; Start-Sleep 3; $shell.SendKeys('{F8}'); Start-Sleep 1; $shell.SendKeys('{F8}'); Start-Sleep 1
+          $shell.SendKeys('^k'); Start-Sleep 1; $shell.SendKeys('{DOWN 9}{RIGHT}'); Start-Sleep 1; Shot '3-sub'; $shell.SendKeys('{LEFT}'); Start-Sleep 1; $shell.SendKeys('{ESC}'); Start-Sleep 1
+          $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '4-widgets'
           foreach ($f in Get-ChildItem out/shots/*.png | Sort-Object Name) {
             $i = [System.Drawing.Image]::FromFile($f.FullName); $m = [IO.MemoryStream]::new()
             $e = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
