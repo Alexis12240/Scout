@@ -40,8 +40,6 @@ public partial class UpdaterWindow : Window
     HwndSource? hwndSource;
     IDisposable? liquidReliefAttachment;
     IDisposable? scrollFadeAttachment;
-    readonly ScaleTransform fillScale = new(0, 1);
-    double lastProgressFraction;
 
     [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", EntryPoint = "DefWindowProcW")] static extern IntPtr FrameDefWindowProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
@@ -53,10 +51,6 @@ public partial class UpdaterWindow : Window
         this.source = source;
         this.exitScout = exitScout;
         InitializeComponent();
-        Fill.Width = double.NaN;
-        Fill.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Fill.RenderTransformOrigin = new Point(0, 0.5);
-        Fill.RenderTransform = fillScale;
         Mascot.SetColor(brandColor);
         HeaderMark.Source = BrandArt.Vector(brandColor);
         Title = "Scout · " + UiText.Get(UiStrings.UpdaterLabel);
@@ -472,9 +466,7 @@ public partial class UpdaterWindow : Window
     async Task PrepareAsync()
     {
         if (prepared is not null) return;
-        lastProgressFraction = 0;
-        fillScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        fillScale.ScaleX = 0;
+        Ring.Show(0, false);
         ApplyButton.IsEnabled = false;
         ApplyButton.Content = UiText.Get(UiStrings.UpdaterPreparingButton);
         Mascot.SearchBegin(++revision);
@@ -512,17 +504,10 @@ public partial class UpdaterWindow : Window
             ScoutUpdateStage.Verifying => UiText.Get(UiStrings.UpdaterVerifying),
             _ => UiText.Get(UiStrings.UpdaterReadyStatus)
         };
-        double fraction = Math.Clamp(p.Fraction, 0, 1);
-        Percent.Text = ((int)Math.Floor(fraction * 100)).ToString(CultureInfo.CurrentCulture) + "%";
-        if (fraction < lastProgressFraction) return;
-        lastProgressFraction = fraction;
-        if (ScoutMotion.Enabled)
-            fillScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(fillScale.ScaleX, fraction, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        else
-        {
-            fillScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            fillScale.ScaleX = fraction;
-        }
+        int percent = (int)Math.Floor(Math.Clamp(p.Fraction, 0, 1) * 100);
+        Percent.Text = percent.ToString(CultureInfo.CurrentCulture) + "%";
+        // Whole percents only: the ring is drawn again when the number changes.
+        if (percent / 100.0 > Ring.Share) Ring.Show(percent / 100.0, ScoutMotion.Enabled);
     }
 
     static string Size(long bytes) => bytes >= 1L << 30

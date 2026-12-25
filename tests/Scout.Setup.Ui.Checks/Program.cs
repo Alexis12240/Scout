@@ -102,6 +102,19 @@ internal static class UiChecks
             var bitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(window);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using(var stream=File.Create(Path.Combine(output,$"setup-{language}-{scale*100:0}.png")))encoder.Save(stream);
+            // The progress screen: the ring and its figure fit beside each other and stay clear of the button.
+            var show=typeof(InstallerController).GetMethod("Show",BindingFlags.Instance|BindingFlags.NonPublic)!;
+            show.Invoke(controller,new[]{Enum.Parse(show.GetParameters()[0].ParameterType,"Progress"),(object)false});
+            typeof(InstallerController).GetField("percent",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(controller,67);
+            typeof(InstallerController).GetMethod("ShowPercent",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(controller,null);
+            var progressRing=(Scout.GlowRing)Get<Border>("ProgressRingHost").Child;progressRing.Show(0.67,false);
+            window.UpdateLayout();
+            Rect Bounds(FrameworkElement element)=>element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize));
+            Rect ring=Bounds(progressRing),figure=Bounds(Get<TextBlock>("PercentText")),cancel=Bounds(Get<Button>("ProgressCancel")),stage=Bounds(stageText);
+            Check(progressRing.Share==0.67&&ring.Width>100&&ring.Bottom<=window.Height&&figure.Left>=ring.Right-20&&figure.Right<=window.Width&&!figure.IntersectsWith(cancel)&&!stage.IntersectsWith(cancel),$"{language} {scale:P0}: the progress ring stands beside its figure and clear of Cancel");
+            var progressBitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);progressBitmap.Render(window);
+            var progressEncoder=new PngBitmapEncoder();progressEncoder.Frames.Add(BitmapFrame.Create(progressBitmap));
+            using(var stream=File.Create(Path.Combine(output,$"setup-progress-{language}-{scale*100:0}.png")))progressEncoder.Save(stream);
             window.Close();
         }
         // Start menu entry: Scout's own shortcut with its AppUserModelID; a targetless
