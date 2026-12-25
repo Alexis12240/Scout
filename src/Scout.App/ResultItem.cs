@@ -14,6 +14,8 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     private static partial Regex WhitespaceRegex();
 
     public Hit Hit { get; }
+    /// <summary>Where the result is; a command has an internal name instead, which says nothing to the user.</summary>
+    public string? HoverPath=>Command is null?Hit.Path:null;
     string IResultRowMetadata.Title=>Hit.Title;
     CommandSpec? IResultRowMetadata.Command=>Command;
     public string Title=>Command is null||Hit.Title!=Command.Title&&Hit.Title!=CommandLocalization.Title(Command,"en-US")?Hit.Title:CommandLocalization.Title(Command,UiText.Language);
