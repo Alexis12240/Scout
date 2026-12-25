@@ -1,0 +1,75 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+
+namespace Scout.Glass;
+
+/// <summary>The edge of an island at rest: a dark line on its sides, light along the bottom and, over a list, a faint line
+/// on top. The same formula as the edge in <see cref="LiquidFusionEffect"/>, drawn as strokes so it costs nothing until the
+/// size changes.</summary>
+public sealed class GlassRim : FrameworkElement
+{
+    // A Gaussian line of that width covers the same as a stroke this many times wider.
+    const double Stroke = 1.7724539;
+    const int Steps = 8;
+
+    public double Radius { get; set; } = 19;
+
+    /// <summary>Light on the upper edge. The bar has none: its glass is black there.</summary>
+    public double Top { get; set; }
+
+    public GlassRim()
+    {
+        IsHitTestVisible = false;
+        Focusable = false;
+    }
+
+    /// <summary>Sets how much of the edge is seen, and draws it again in case the contrast mode changed.</summary>
+    public void Show(double opacity)
+    {
+        Opacity = opacity;
+        InvalidateVisual();
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    {
+        base.OnRenderSizeChanged(info);
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (LiquidBrushes.IsHighContrast || ActualWidth < 8 || ActualHeight < 8)
+            return;
+        Line(dc, 0.35, 0.45, Colors.Black, y => 0.8 * Math.Clamp(1.0 + 1.6 * Math.Min(y, 0.0), 0.0, 1.0) * (1.0 - y * y));
+        Line(dc, 1.3, 0.5, Colors.White, y => 0.16 * (1.0 - Math.Abs(y)));
+        Line(dc, 0.7, 0.45, Colors.White, y => y > 0.0 ? 0.62 * Math.Pow(y, 1.4) : Top * y * y);
+    }
+
+    /// <param name="opacity">Opacity for the vertical part of the outward normal: -1 on top, 0 on the sides, 1 at the bottom.</param>
+    void Line(DrawingContext dc, double depth, double width, Color color, Func<double, double> opacity)
+    {
+        double height = ActualHeight, radius = Math.Min(Radius, Math.Min(ActualWidth, height) * 0.5);
+        var brush = new LinearGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            StartPoint = new Point(),
+            EndPoint = new Point(0, height)
+        };
+        // On a rounded corner the normal turns evenly with the height, so a vertical gradient follows it exactly.
+        for (int i = 0; i <= Steps; i++)
+        {
+            double y = i / (double)Steps;
+            Add(radius * y, y - 1.0);
+            Add(height - radius * (1.0 - y), y);
+        }
+        brush.Freeze();
+        var pen = new Pen(brush, width * Stroke);
+        pen.Freeze();
+        double r = Math.Max(0.0, radius - depth);
+        dc.DrawRoundedRectangle(null, pen, new Rect(depth, depth, ActualWidth - depth * 2, height - depth * 2), r, r);
+
+        void Add(double at, double normal) => brush.GradientStops.Add(new GradientStop(
+            Color.FromArgb((byte)Math.Round(255.0 * Math.Clamp(opacity(normal), 0.0, 1.0)), color.R, color.G, color.B), at / height));
+    }
+}

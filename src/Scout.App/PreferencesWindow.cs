@@ -535,7 +535,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         {
             if(TryCreatePanelTint() is {} tint)Background=tint;
             stateChip.BorderBrush=borderBrush;
-            stateChip.Background=ThemePalette.IsDark?DarkGlassChipFill:LightGlassChipFill;
+            stateChip.Background=ThemePalette.GlassIsDark?DarkGlassChipFill:LightGlassChipFill;
         }
         else
         {
@@ -543,7 +543,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             stateChip.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
             stateChip.Background=Brushes.Transparent;
         }
-        var dividerBrush=ThemePalette.IsDark?DarkGlassDivider:LightGlassDivider;
+        var dividerBrush=ThemePalette.GlassIsDark?DarkGlassDivider:LightGlassDivider;
         foreach(var border in rowBorders)
         {
             border.Background=Brushes.Transparent;

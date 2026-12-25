@@ -11,8 +11,7 @@ namespace Scout.Glass;
 
 /// <summary>
 /// WPF <see cref="ShaderEffect"/> wrapping the upgraded <c>ps_3_0</c> optical glass shader
-/// ($C^2$ squircle bevel SDF, Snell refraction, Schlick Fresnel rim, clamped Cauchy dispersion,
-/// and 4-tap frost haze). Loads precompiled bytecode from the embedded <c>LiquidGlass.ps</c>
+/// (lens measured on Apple's glass, corner dispersion and a 16-sample blur). Loads precompiled bytecode from the embedded <c>LiquidGlass.ps</c>
 /// resource to avoid runtime <c>d3dcompiler_47.dll</c> JIT compilation, falling back to
 /// <see cref="TryCompileShader"/> only if the embedded resource is missing.
 /// </summary>
@@ -23,24 +22,42 @@ public sealed class LiquidGlassEffect : ShaderEffect
     /// <summary>Manifest resource name for the precompiled <c>ps_3_0</c> shader bytecode.</summary>
     public const string PrecompiledResourceName = "Scout.Glass.LiquidGlass.ps";
 
-    /// <summary>Default optical refraction strength (subtle, crisp glass depth without heavy distortion).</summary>
-    public const double DefaultPower = 0.72;
+    /// <summary>Lens intensity (0..1) from which the glass bends as designed.</summary>
+    public const double FullLensPower = 0.90;
 
     /// <summary>Default chromatic dispersion strength (subtle rim tint with zero garish rainbow fringes).</summary>
     public const double DefaultDispersion = 1.0;
 
-    /// <summary>Default edge refraction gain.</summary>
-    public const double DefaultEdgeGain = 1.17;
+    /// <summary>Height, in DIPs, from which a taller piece of glass bends no more than this.</summary>
+    public const double OpticalHeightLimit = 84.0;
 
-    // Upgraded optical LiquidGlass.hlsl (WPF ps_3_0; premultiplied BGRA sampled as RGBA).
+    /// <summary>Lens strength for an intensity in [0, 1].</summary>
+    public static double LensStrength(double power) => Math.Clamp(power / FullLensPower, 0.0, 1.0);
+
+    /// <summary>Extra blur, in device pixels, that a low intensity asks for instead of bending.</summary>
+    public static double FrostBlur(double power)
+    {
+        double rest = 1.0 - Math.Clamp(power, 0.0, 1.0);
+        return 3.25 * rest * rest * rest * rest;
+    }
+
+    // LiquidGlass.hlsl (WPF ps_3_0; premultiplied BGRA sampled as RGBA).
     // Precompiled into Glass/LiquidGlass.ps with D3DCOMPILE_OPTIMIZATION_LEVEL3.
     const string HlslSource = """
-// WPF ps_3_0. Inputs are premultiplied BGRA surfaces sampled as RGBA.
+// WPF ps_3_0. Inputs are premultiplied BGRA surfaces sampled as RGBA. Works in device pixels.
+// Only bends and softens the desktop; the tint and the edge light are drawn over it (see GlassRim).
 sampler2D scene : register(s0);
 float2 dimensions : register(c0);
-float2 settings : register(c1); // refraction power [0,1], chromatic dispersion [0,1]
-float2 light : register(c2); // normalized cursor X [0,1], relief [0,1]
-float2 shape : register(c3); // real corner radius in device pixels, edge gain
+float2 settings : register(c1); // lens strength [0,1], chromatic dispersion [0,1]
+float2 optics : register(c2);   // blur sigma, optical height
+float2 shape : register(c3);    // corner radius, device pixels per DIP
+
+// Offsets in sigmas.
+static const float2 disc[16] = {
+    float2(-0.280, 0.257), float2(0.048, -0.543), float2(0.413, 0.539), float2(-0.786, -0.139),
+    float2(0.767, -0.488), float2(-0.264, 0.981), float2(-0.517, -0.995), float2(1.152, 0.421),
+    float2(-1.233, 0.509), float2(0.613, -1.310), float2(0.469, 1.494), float2(-1.466, -0.850),
+    float2(1.796, -0.395), float2(-1.154, 1.642), float2(-0.285, -2.198), float2(1.923, 1.621) };
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 size = max(dimensions, float2(1.0, 1.0));
@@ -48,80 +65,32 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 halfSize = size * 0.5;
     float2 p = (uv - 0.5) * size;
 
-    // Destination coverage (rounded-rect SDF matching WPF Border.CornerRadius).
+    // The same rounded rectangle that clips the island gives the depth and the outward normal.
     float corner = min(shape.x, min(halfSize.x, halfSize.y));
     float2 q = abs(p) - halfSize + corner;
-    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
-    float coverage = saturate(0.5 - sd);
+    float2 o = max(q, 0.0);
+    float round = length(o);
+    float sd = round + min(max(q.x, q.y), 0.0) - corner;
+    float2 flat = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
+    float2 n = (min(q.x, q.y) > 0.0 ? o / max(round, 0.001) : flat) * (p < 0.0 ? -1.0 : 1.0);
 
-    // C2 Squircle (p=4 superellipse) bevel SDF using sqrt(sqrt(...)), no pow().
-    // Strictly 0 over the inner text plateau so text stays crisp with zero seam.
-    float bevel = max(1.0, min(size.y * 0.36, size.x * 0.056));
-    float2 innerHalf = max(halfSize - bevel, float2(0.0, 0.0));
-    float2 outward = max(abs(p) - innerHalf, 0.0);
-    float2 u = outward / bevel;
-    float2 u2 = u * u;
-    float2 u4 = u2 * u2;
-    float t = saturate(sqrt(sqrt(u4.x + u4.y)));
+    // Bends more and more towards the edge, as measured on Apple's glass: 0.495 of the optical height at the rim.
+    float t = saturate(1.0 + sd / (0.305 * optics.y));
+    float2 at = uv - n * (0.495 * optics.y * settings.x * pow(t, 3.4)) * pixel;
 
-    // C2 quintic bevel ramp: zero value, 1st and 2nd derivatives at plateau boundary (t=0).
-    float t2 = t * t;
-    float k = t2 * t * (10.0 + t * (-15.0 + 6.0 * t));
-
-    // Exact p=4 superellipse gradient normal (0 on plateau).
-    float2 grad = sign(p) * (u * u2);
-    float gradLen = length(grad);
-    float2 normal2D = gradLen > 1e-5 ? (grad / gradLen) : float2(0.0, 0.0);
-
-    // 3D surface normal and physically-based Snell refraction (-R_z sign, IOR = 1.50).
-    float slope = k * 0.72 * settings.x * shape.y;
-    float3 N = normalize(float3(normal2D * slope, 1.0));
-    float eta = 0.6666667;
-    float cosI = N.z;
-    float sin2T = eta * eta * max(0.0, 1.0 - cosI * cosI);
-    float cosT = sqrt(max(1e-4, 1.0 - sin2T));
-    float refractFactor = eta * cosI - cosT;
-    float2 Rxy = refractFactor * N.xy;
-    float Rz = -eta + refractFactor * N.z;
-    float2 offset = (Rxy / max(-Rz, 0.05)) * (bevel * 0.85 * shape.y) * pixel;
-    float2 at = uv + offset;
-
-    // Subtle Cauchy chromatic dispersion clamped <= 1.1 px (strictly 0 on plateau).
-    float dispPx = min(1.1, k * settings.y * settings.x * 1.15);
-    float2 delta = normal2D * dispPx * pixel;
+    // Colour separates only near two opposite corners.
+    float spot = dot(n, float2(0.8, 0.6)); spot *= spot; spot *= spot * spot;
+    float2 split = n * (1.1 * shape.y * settings.y * t * t * (0.25 + 0.75 * spot)) * pixel;
     float4 base = tex2D(scene, at);
-    float3 rgb = float3(
-        tex2D(scene, at + delta).r,
-        base.g,
-        tex2D(scene, at - delta).b);
+    float3 rgb = float3(tex2D(scene, at + split).r, base.g, tex2D(scene, at - split).b);
 
-    // Smooth 4-tap frost haze (calibrated without needing an outer WPF BlurEffect, no pow()).
-    float invP = 1.0 - settings.x;
-    float invP2 = invP * invP;
-    float frost = invP2 * invP2;
-    float2 b = pixel * (1.35 + 3.25 * frost);
-    float3 haze = (
-        tex2D(scene, at + b).rgb +
-        tex2D(scene, at - b).rgb +
-        tex2D(scene, at + float2(b.x, -b.y)).rgb +
-        tex2D(scene, at + float2(-b.x, b.y)).rgb) * 0.25;
-    rgb = lerp(rgb, haze, 0.14 + 0.52 * frost);
+    // Samples spread like a Gaussian of that sigma, on a spiral so no copy of a letter lines up with another.
+    float2 spread = pixel * optics.x;
+    for (int i = 0; i < 16; i++)
+        rgb += tex2D(scene, at + disc[i] * spread).rgb;
 
-    // Gentle highlight compression to preserve foreground text contrast.
-    float luma = dot(rgb, float3(0.25, 0.5, 0.25));
-    rgb *= 1.0 - saturate(luma - 0.58) * 0.62;
-
-    // Schlick Fresnel (F0 = 0.04) rim highlight + directional cursor glint (no pow()).
-    float omc = saturate(1.0 - cosI);
-    float omc2 = omc * omc;
-    float fresnel = 0.04 + 0.96 * (omc2 * omc2 * omc);
-    float2 lightDir = normalize(float2((light.x - 0.5) * 1.6, -0.82));
-    float inc = saturate(abs(dot(normal2D, lightDir)));
-    float inc2 = inc * inc;
-    float glint = inc2 * inc2 * inc2 * k * light.y;
-    rgb += (fresnel * 0.28 * k + glint * 0.14) * light.y;
-
-    return float4(saturate(rgb) * coverage, coverage);
+    float coverage = saturate(0.5 - sd);
+    return float4(saturate(rgb / 17.0) * coverage, coverage);
 }
 """;
 
@@ -179,13 +148,13 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         RegisterConstant("Dimensions", 0, new Point(1, 1));
 
     public static readonly DependencyProperty SettingsProperty =
-        RegisterConstant("Settings", 1, new Point(DefaultPower, DefaultDispersion));
+        RegisterConstant("Settings", 1, new Point(1.0, DefaultDispersion));
 
-    public static readonly DependencyProperty LightProperty =
-        RegisterConstant("Light", 2, new Point(0.5, 0.72));
+    public static readonly DependencyProperty OpticsProperty =
+        RegisterConstant("Optics", 2, new Point(0.6, 74));
 
     public static readonly DependencyProperty ShapeProperty =
-        RegisterConstant("Shape", 3, new Point(19, DefaultEdgeGain));
+        RegisterConstant("Shape", 3, new Point(19, 1));
 
     public Brush Input
     {
@@ -205,10 +174,11 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         set => SetValue(SettingsProperty, value);
     }
 
-    public Point Light
+    /// <summary>Blur sigma and optical height, in device pixels.</summary>
+    public Point Optics
     {
-        get => (Point)GetValue(LightProperty);
-        set => SetValue(LightProperty, value);
+        get => (Point)GetValue(OpticsProperty);
+        set => SetValue(OpticsProperty, value);
     }
 
     public Point Shape
@@ -223,51 +193,17 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         UpdateShaderValue(InputProperty);
         UpdateShaderValue(DimensionsProperty);
         UpdateShaderValue(SettingsProperty);
-        UpdateShaderValue(LightProperty);
+        UpdateShaderValue(OpticsProperty);
         UpdateShaderValue(ShapeProperty);
     }
 
-    /// <summary>
-    /// Updates shader uniforms for the current surface geometry and optical settings.
-    /// </summary>
-    public void Configure(
-        double width,
-        double height,
-        double power,
-        bool prism,
-        double lightX,
-        double relief,
-        double cornerRadiusDevicePixels,
-        double edgeGain = DefaultEdgeGain)
+    /// <summary>Describes one surface. Everything is in device pixels except the ratios.</summary>
+    public void Configure(double width, double height, double power, double dispersion, double blur, double cornerRadius, double pixelsPerDip)
     {
-        Configure(
-            width,
-            height,
-            power,
-            prism ? DefaultDispersion : 0.0,
-            lightX,
-            relief,
-            cornerRadiusDevicePixels,
-            edgeGain);
-    }
-
-    /// <summary>
-    /// Updates shader uniforms with an explicit continuous chromatic <paramref name="dispersion"/> in [0, 1].
-    /// </summary>
-    public void Configure(
-        double width,
-        double height,
-        double power,
-        double dispersion,
-        double lightX,
-        double relief,
-        double cornerRadiusDevicePixels,
-        double edgeGain = DefaultEdgeGain)
-    {
-        Shape = new Point(Math.Max(0.0, cornerRadiusDevicePixels), Math.Max(0.0, edgeGain));
+        Shape = new Point(Math.Max(0.0, cornerRadius), pixelsPerDip);
         Dimensions = new Point(Math.Max(1.0, width), Math.Max(1.0, height));
-        Settings = new Point(Math.Clamp(power, 0.0, 1.0), Math.Clamp(dispersion, 0.0, 1.0));
-        Light = new Point(Math.Clamp(lightX, 0.0, 1.0), Math.Clamp(relief, 0.0, 1.0));
+        Settings = new Point(LensStrength(power), Math.Clamp(dispersion, 0.0, 1.0));
+        Optics = new Point(blur + FrostBlur(power), Math.Max(1.0, Math.Min(height, OpticalHeightLimit * pixelsPerDip)));
     }
 
     /// <summary>
@@ -375,7 +311,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
                 IntPtr.Zero,
                 "main",
                 "ps_3_0",
-                0,
+                1u << 15,
                 0,
                 out code,
                 out errors);

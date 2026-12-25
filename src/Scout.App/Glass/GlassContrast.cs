@@ -61,31 +61,22 @@ public readonly record struct BackdropSample(double Darkest, double Brightest, d
 /// <summary>How much tint a piece of glass needs for its text to stay at 4.5:1 over a given background.</summary>
 internal static class GlassContrast
 {
-    /// <summary>Share of the chosen tint that may be given back over a flat, harmless background.</summary>
-    internal const double MaxRelief = 0.22;
-
-    internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, double backdrop, double busy)
+    /// <param name="relief">Share of the chosen tint that may be given back over a flat, harmless background.</param>
+    /// <param name="textBottom">Where the text ends, from the top. Below it the glass stays as clear as it was designed.</param>
+    internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, double backdrop, double busy, double relief, double textBottom = 1.0)
     {
-        double keep = 1.0 - MaxRelief * (1.0 - busy);
-        double lens = ThroughLens(backdrop);
+        double keep = 1.0 - relief * (1.0 - busy);
         double limit = BackgroundLimit(text, dark);
         var result = source.Clone();
         foreach (var stop in result.GradientStops)
         {
             var c = stop.Color;
-            double needed = NeededOpacity(Level(c), lens, limit, dark);
+            double needed = stop.Offset > textBottom ? 0.0 : NeededOpacity(Level(c), backdrop, limit, dark);
             double alpha = Math.Max(c.A / 255.0 * keep, needed);
             stop.Color = Color.FromArgb((byte)Math.Clamp((int)Math.Ceiling(alpha * 255.0), 0, 255), c.R, c.G, c.B);
         }
         result.Freeze();
         return result;
-    }
-
-    /// <summary>Same highlight compression as the lens shader, for the level it hands to the tint.</summary>
-    internal static double ThroughLens(double level)
-    {
-        double v = level / 255.0;
-        return 255.0 * v * (1.0 - Math.Clamp(v - 0.58, 0.0, 1.0) * 0.62);
     }
 
     /// <summary>The brightest (dark theme) or darkest (light theme) level that still gives the text 4.5:1.</summary>

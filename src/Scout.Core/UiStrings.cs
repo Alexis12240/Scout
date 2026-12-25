@@ -150,7 +150,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsSemantic=S("Settings.Semantic","Semántica","Semantic");
     public static readonly UiString SettingsIdentity=S("Settings.Identity","Identidad","Identity");
     public static readonly UiString SettingsTheme=S("Settings.Theme","Tema","Theme");
-    public static readonly UiString SettingsThemeHint=S("Settings.ThemeHint","Elige claro, oscuro o el tema de Windows.","Choose light, dark, or the Windows theme.");
+    public static readonly UiString SettingsThemeHint=S("Settings.ThemeHint","Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.","Choose light, dark, or the Windows theme. The bar and results are always dark.");
     public static readonly UiString SettingsLight=S("Settings.Light","Claro","Light");
     public static readonly UiString SettingsDark=S("Settings.Dark","Oscuro","Dark");
     public static readonly UiString SettingsSystem=S("Settings.System","Sistema","System");

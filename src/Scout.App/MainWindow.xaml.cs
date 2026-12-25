@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         settings=ScoutSettings.Load();
         UiText.Configure(settings.UILanguage);
         Application.Current.Resources["UseAnimations"]=settings.UseAnimations;
+        Resources.MergedDictionaries.Add(ThemePalette.Glass);
         InitializeComponent();PerPixelAlpha.Prepare(this);Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiText.Language);ApplyTypeface();
         ResultItem.OverridePath=null;
         ResultItem.Running=path=>RunningApps.TryMatch(runningApps,ShortcutMetadata.CachedTarget(path),out _);
@@ -476,7 +477,7 @@ public partial class MainWindow : Window
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get(UiStrings.SearchAllFolders));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void SearchHeader_MouseDown(object sender,MouseButtonEventArgs e){QueryBox.Focus();Keyboard.Focus(QueryBox);e.Handled=true;}
     void Query_Changed(object sender,TextChangedEventArgs e)
-    {if(Placeholder is null||internalPageOpen)return;UpdateQuickLevel();pendingSelectAllRevision=0;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
+    {if(Placeholder is null||internalPageOpen)return;UpdateQuickLevel();pendingSelectAllRevision=0;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();if(QueryBox.IsKeyboardFocusWithin)LightCaret();CalmBarGlass(QueryBox.Text.Length>0);ScheduleSearch();}
     bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
     void ScheduleSearch(bool userTyped=true){long now=System.Diagnostics.Stopwatch.GetTimestamp();resultRefresh.NoteInput(now);ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();if(userTyped)searchTiming.NoteInput(now);InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch(userTyped:false);}

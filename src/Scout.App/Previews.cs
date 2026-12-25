@@ -869,7 +869,7 @@ public partial class MainWindow
         image.Stretch = Stretch.Fill;
         image.StretchDirection = StretchDirection.Both;
 
-        var accentColor = Application.Current?.TryFindResource("Accent") is SolidColorBrush accentBrush
+        var accentColor = ThemePalette.OnGlass("Accent") is SolidColorBrush accentBrush
             ? accentBrush.Color
             : Color.FromRgb(66, 156, 255);
         var fill = new SolidColorBrush(Color.FromArgb(88, accentColor.R, accentColor.G, accentColor.B));

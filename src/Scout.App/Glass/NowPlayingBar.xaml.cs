@@ -12,21 +12,18 @@ using Scout.Core;
 
 namespace Scout.Glass;
 
-/// <summary>Pure 410×64 detached Liquid Glass Now Playing pill (matching ScoutGlass-Lab-v15,
-/// CornerRadius 17). Displays 46×46 album art, track title &amp; artist,
+/// <summary>Detached 410×64 Now Playing capsule. Displays round 46×46 album art, track title &amp; artist,
 /// and 40×40 SMTC Prev / Play-Pause / Next controls.</summary>
 public partial class NowPlayingBar : UserControl
 {
     public const double BarWidth = 410.0;
     public const double BarHeight = 64.0;
     public const double IslandGap = LiquidIslandMotion.Gap;
-    public const double CornerRadiusDip = 17.0;
+    public const double CornerRadiusDip = LiquidIslandMotion.PlayerCornerRadius;
 
     readonly TranslateTransform contentShift = new();
 
     SystemMediaWidgetService? mediaService;
-    IDisposable? reliefAttachment;
-    IDisposable? shineAttachment;
 
     bool isExpanded;
     bool isPlaying;
@@ -108,7 +105,7 @@ public partial class NowPlayingBar : UserControl
         e.Handled=true;
         OpenSource?.Invoke();
     }
-    internal void SetEdgeOpacity(double opacity)=>ReliefOverlay.Opacity=opacity;
+    internal void ShowEdge(double opacity)=>Rim.Show(opacity);
 
     public void SetExpanded(bool expanded)
     {
@@ -199,29 +196,20 @@ public partial class NowPlayingBar : UserControl
     {
         RefreshMediaIcons();
         bool highContrast = LiquidBrushes.IsHighContrast;
-        GlassTint.Background = highContrast && Application.Current?.TryFindResource("SurfaceBrush") is Brush hcSurface
-            ? hcSurface
-            : LiquidBrushes.CreateTint();
+        GlassTint.Background = LiquidBrushes.CreatePanelGlass(LiquidBrushes.ActiveBackdropTint);
         GlassTint.BorderThickness = highContrast ? new Thickness(1) : new Thickness(0);
         GlassTint.BorderBrush = LiquidBrushes.CreateGlassBorder();
-        PolishOverlay.Background = LiquidBrushes.CreatePolish();
     }
 
     void OnLoaded(object sender, RoutedEventArgs e)
     {
         RefreshTheme();
-        reliefAttachment ??= LiquidRelief.Attach(ReliefOverlay, cornerRadius: CornerRadiusDip, opacity: 0.72);
-        shineAttachment ??= LiquidBrushes.AttachCursorShine(RootHost, ShineOverlay);
         if (expandPos is <= 0.0 or >= 1.0)
             ShowProgress(expandPos, IslandPose.None, 0.0);
     }
 
     void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        reliefAttachment?.Dispose();
-        reliefAttachment = null;
-        shineAttachment?.Dispose();
-        shineAttachment = null;
         ThemePalette.Changed -= OnThemeChanged;
         DetachServices();
     }

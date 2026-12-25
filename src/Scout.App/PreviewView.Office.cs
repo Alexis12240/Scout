@@ -1281,7 +1281,7 @@ public partial class PreviewView
     {
         internal static readonly SheetBrushLookupConverter Instance = new();
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-            value is string key ? Application.Current?.TryFindResource(key) ?? Brushes.Transparent : Brushes.Transparent;
+            value is string key ? ThemePalette.OnGlass(key) ?? Brushes.Transparent : Brushes.Transparent;
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
 

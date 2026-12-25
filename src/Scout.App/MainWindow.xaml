@@ -9,19 +9,18 @@
    <RowDefinition x:Name="BodyRow" Height="*"/>
   </Grid.RowDefinitions>
 
-  <!-- Island 1: Detached Floating Search Bar (710x68, CornerRadius=19) -->
+  <!-- Island 1: Detached Floating Search Bar: a capsule -->
   <Grid x:Name="BarIsland" Grid.Row="0" Height="74" MinHeight="74">
    <Grid x:Name="BarGlass" IsHitTestVisible="False">
-    <glass:ContactShadow x:Name="BarShadow" Radius="19"/>
+    <glass:ContactShadow x:Name="BarShadow" Radius="37"/>
     <Grid x:Name="BarLensMask">
-     <Border x:Name="LiquidBackdropLens" CornerRadius="19" Visibility="Collapsed"/>
+     <Border x:Name="LiquidBackdropLens" CornerRadius="37" Visibility="Collapsed"/>
     </Grid>
-    <Border x:Name="BarTint" CornerRadius="19"/>
-    <Border x:Name="LiquidReliefLayer" CornerRadius="19"/>
-    <Border x:Name="LiquidPolishLayer" CornerRadius="19"/>
-    <Border x:Name="LiquidShineLayer" CornerRadius="19"/>
+    <Border x:Name="BarTint" CornerRadius="37"/>
+    <glass:GlassRim x:Name="BarRim" Radius="37"/>
    </Grid>
-   <Border x:Name="Surface" CornerRadius="19" BorderThickness="0" Padding="16,0" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}">
+   <glass:LiquidGlow x:Name="BarGlow" CornerRadius="37"/>
+   <Border x:Name="Surface" CornerRadius="37" BorderThickness="0" Padding="22,0" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}">
     <Grid x:Name="HeaderDragRegion" Background="Transparent" Margin="0" MouseLeftButtonDown="Header_Drag">
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="46"/>
@@ -39,7 +38,7 @@
      </Grid>
      <Grid x:Name="SearchHeader" Grid.Column="1" Margin="6,0,10,0" Background="Transparent" MouseLeftButtonDown="SearchHeader_MouseDown">
       <TextBox x:Name="QueryBox" FontSize="20" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Padding="0" TextChanged="Query_Changed" FontFamily="{DynamicResource UiFont}" AutomationProperties.Name="{DynamicResource Ui.Search.Accessible}"/>
-      <TextBlock x:Name="Placeholder" Text="{DynamicResource Ui.Search.Placeholder}" FontSize="20" FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
+      <TextBlock x:Name="Placeholder" Text="{DynamicResource Ui.Search.Placeholder}" FontSize="20" FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource PlaceholderBrush}" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
      </Grid>
      <DockPanel x:Name="PageHeader" Grid.Column="1" Margin="6,0,10,0" Visibility="Collapsed">
       <Button Style="{StaticResource IconButton}" Content="{DynamicResource BackIcon}" Click="PageBack_Click" ToolTip="{DynamicResource Ui.Window.BackHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Back}"/>
@@ -72,21 +71,19 @@
    </Border>
   </Grid>
 
-  <!-- Island 2: Detached Floating Now Playing Pill (410x64, CornerRadius=17, 8 DIP gap) -->
+  <!-- Island 2: Detached Floating Now Playing Capsule (410x64, 12 DIP gap) -->
   <glass:NowPlayingBar x:Name="NowPlayingStrip" Grid.Row="1" HorizontalAlignment="Center" Visibility="Collapsed"/>
 
-  <!-- Island 3: Detached Floating Results / Preview / Internal Page Panel (CornerRadius=23, 8 DIP gap) -->
+  <!-- Island 3: Detached Floating Results / Preview / Internal Page Panel (CornerRadius=23, 12 DIP gap) -->
   <Grid Grid.Row="2"><Grid.RenderTransform><TranslateTransform x:Name="ResultsShift"/></Grid.RenderTransform>
-  <glass:ContactShadow x:Name="ResultsShadow" Radius="23" Margin="0,8,0,0" Visibility="{Binding Visibility,ElementName=ResultsIsland}"/>
-  <Grid x:Name="ResultsIsland" Margin="0,8,0,0" Visibility="Collapsed" ClipToBounds="True" RenderTransformOrigin="0.5,0">
+  <glass:ContactShadow x:Name="ResultsShadow" Radius="23" Margin="0,12,0,0" Visibility="{Binding Visibility,ElementName=ResultsIsland}"/>
+  <Grid x:Name="ResultsIsland" Margin="0,12,0,0" Visibility="Collapsed" ClipToBounds="True" RenderTransformOrigin="0.5,0">
    <Grid x:Name="ResultsGlass" IsHitTestVisible="False">
     <Grid x:Name="ResultsLensMask">
      <Border x:Name="ResultsBackdropLens" CornerRadius="23" Visibility="Collapsed"/>
     </Grid>
     <Border x:Name="ResultsTint" CornerRadius="23"/>
-    <Border x:Name="ResultsReliefLayer" CornerRadius="23"/>
-    <Border x:Name="ResultsPolishLayer" CornerRadius="23"/>
-    <Border x:Name="ResultsShineLayer" CornerRadius="23"/>
+    <glass:GlassRim x:Name="ResultsRim" Radius="23" Top="0.3"/>
    </Grid>
    <Border x:Name="ResultsSurface" CornerRadius="23" BorderThickness="0" Padding="10,9,10,7" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}">
     <Grid>
@@ -185,10 +182,12 @@
           </Grid>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,8,0">
            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontSize="14" TextTrimming="CharacterEllipsis"/>
-           <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis">
+           <TextBlock Text="{Binding Subtitle}" FontSize="11" TextTrimming="CharacterEllipsis">
             <TextBlock.Style>
              <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
               <Style.Triggers>
+               <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Foreground" Value="{DynamicResource SelectedMutedBrush}"/></DataTrigger>
                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
               </Style.Triggers>
              </Style>
@@ -196,7 +195,16 @@
            </TextBlock>
           </StackPanel>
           <Grid Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-           <TextBlock Text="{Binding Kind}" Visibility="{Binding KindVisibility}" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12"/>
+           <TextBlock Text="{Binding Kind}" Visibility="{Binding KindVisibility}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Foreground" Value="{DynamicResource SelectedMutedBrush}"/></DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
            <Border Visibility="{Binding StateBadgeVisibility}" Style="{StaticResource KeyChip}" CornerRadius="16" Padding="8,2" VerticalAlignment="Center" HorizontalAlignment="Right">
             <TextBlock Text="{Binding StateBadgeText}" FontSize="11" Foreground="{DynamicResource Ink}" MaxWidth="160" TextTrimming="CharacterEllipsis"/>
            </Border>
@@ -251,7 +259,7 @@
      </Grid>
      <Border x:Name="InternalPageHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}" Panel.ZIndex="20"/>
      <Grid x:Name="ActionHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0"/>
-     <Border x:Name="Footer" Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="6,0,6,0">
+     <Border x:Name="Footer" Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="6,0,6,0">
       <Grid Margin="10,0,6,0">
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="24"/>

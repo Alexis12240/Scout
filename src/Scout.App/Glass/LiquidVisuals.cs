@@ -466,6 +466,51 @@ public static class LiquidBrushes
         (Color.FromArgb(0xDC, 0xE7, 0xE7, 0xE7), 1.0)
     ];
 
+    // The bar: black where there is text, clear glass below it. Measured on Spotlight and Siri (2026).
+    static readonly (byte Alpha, double Offset)[] BarGlassStops =
+        [(255, 0.0), (255, 0.30), (248, 0.40), (233, 0.50), (210, 0.60), (180, 0.70), (145, 0.80), (103, 0.90), (56, 1.0)];
+
+    /// <summary>Share of the bar's height, from the top, that has text and icons over it.</summary>
+    public const double BarTextBottom = 0.68;
+    const byte PanelGlassAlpha = 189, PanelGlassLevel = 24, MenuGlassAlpha = 224;
+
+    /// <summary>Tint setting at which the glass looks as designed.</summary>
+    const int DesignedTint = 60;
+
+    /// <summary>Tint of the search bar for the user's setting (0..100).</summary>
+    public static Brush CreateBarGlass(int tintPercent)
+    {
+        if (IsHighContrast)
+            return CreateFrozenSolid(SystemColors.WindowColor);
+        var stops = new (Color, double)[BarGlassStops.Length];
+        for (int i = 0; i < stops.Length; i++)
+            stops[i] = (Color.FromArgb(ScaleAlpha(BarGlassStops[i].Alpha, tintPercent), 0, 0, 0), BarGlassStops[i].Offset);
+        return CreateFrozenLinear(stops);
+    }
+
+    /// <summary>Tint of the lists and the player: the same from top to bottom, because their text is everywhere.</summary>
+    public static Brush CreatePanelGlass(int tintPercent) => EvenGlass(ScaleAlpha(PanelGlassAlpha, tintPercent));
+
+    /// <summary>Tint of a menu that floats over the results.</summary>
+    public static Brush CreateMenuGlass() => EvenGlass(MenuGlassAlpha);
+
+    static Brush EvenGlass(byte alpha)
+    {
+        if (IsHighContrast)
+            return CreateFrozenSolid(SystemColors.WindowColor);
+        var color = Color.FromArgb(alpha, PanelGlassLevel, PanelGlassLevel, PanelGlassLevel);
+        return CreateFrozenLinear((color, 0.0), (color, 1.0));
+    }
+
+    static byte ScaleAlpha(byte alpha, int tintPercent)
+    {
+        double t = Math.Clamp(tintPercent, 0, 100);
+        double scaled = t >= DesignedTint
+            ? alpha + (255.0 - alpha) * (t - DesignedTint) / (100.0 - DesignedTint)
+            : alpha * (0.35 + 0.65 * t / DesignedTint);
+        return (byte)Math.Round(scaled);
+    }
+
     static readonly Color DarkSolidTarget = Color.FromArgb(0xFF, 0x06, 0x06, 0x06);
     static readonly Color LightSolidTarget = Color.FromArgb(0xFF, 0xF7, 0xF7, 0xF7);
 
@@ -496,7 +541,8 @@ public static class LiquidBrushes
 
     public static bool IsHighContrast => SystemParameters.HighContrast || ThemePalette.HighContrast;
 
-    public static bool IsDark => ThemePalette.IsDark;
+    /// <summary>Theme of the launcher's glass, which is dark also with Windows in light mode.</summary>
+    public static bool IsDark => ThemePalette.GlassIsDark;
 
     /// <summary>Resolves the active Accent color from <see cref="Application.Current"/> resources,
     /// honoring <see cref="AccentTheme"/> and High Contrast.</summary>
@@ -504,7 +550,7 @@ public static class LiquidBrushes
     {
         if (IsHighContrast)
             return SystemColors.HighlightColor;
-        if (Application.Current?.TryFindResource("Accent") is SolidColorBrush brush)
+        if (ThemePalette.OnGlass("Accent") is SolidColorBrush brush)
             return brush.Color;
         return Color.FromRgb(0x42, 0x9C, 0xFF);
     }
@@ -514,7 +560,7 @@ public static class LiquidBrushes
     {
         if (IsHighContrast)
             return SystemColors.WindowTextColor;
-        if (Application.Current?.TryFindResource("Ink") is SolidColorBrush brush)
+        if (ThemePalette.OnGlass("Ink") is SolidColorBrush brush)
             return brush.Color;
         return IsDark ? Color.FromRgb(0xF0, 0xF1, 0xF4) : Color.FromRgb(0x1D, 0x26, 0x33);
     }
@@ -632,7 +678,7 @@ public static class LiquidBrushes
     }
 
     /// <summary>Attaches cursor-tracked radial specular shine from <paramref name="host"/> onto <paramref name="shineLayer"/>.</summary>
-    public static IDisposable AttachCursorShine(FrameworkElement host, Border shineLayer, Action<double>? onLightXChanged = null)
+    public static IDisposable AttachCursorShine(FrameworkElement host, Border shineLayer)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(shineLayer);
@@ -648,7 +694,6 @@ public static class LiquidBrushes
 
             double x = LiquidSpring.Sat(e.GetPosition(host).X / host.ActualWidth);
             if(Math.Abs(brush.Center.X-x)<0.016)return;
-            onLightXChanged?.Invoke(0.5+(x-0.5)*0.20);
 
             if (!IsHighContrast && LiquidSpring.MotionEnabled)
             {

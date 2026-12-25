@@ -28,17 +28,24 @@ public sealed class LiquidFusionEffect : ShaderEffect
 // WPF ps_3_0. Output is premultiplied. Works in DIPs; units.z is device pixels per DIP.
 // One signed distance field for every island: bar, player and results panel, plus the liquid necks between them.
 sampler2D scene : register(s0);
-sampler2D ramp : register(s1);      // premultiplied tint + polish, one column per island, top to bottom
+sampler2D ramp : register(s1);      // premultiplied tint, one column per island, top to bottom
 float4 units : register(c0);        // host width, host height, device px per DIP, results present
 float4 bar : register(c1);          // centre x, centre y, half width, half height
 float4 player : register(c2);
 float4 panel : register(c3);
-float4 radii : register(c4);        // bar, player, panel, rim opacity
-float4 shape : register(c5);        // k player, k panel, power, dispersion
+float4 radii : register(c4);        // bar, player, panel, edge light
+float4 shape : register(c5);        // k player, k panel, lens strength, dispersion
 float4 neckA : register(c6);        // centre y, half gap, waist half width, lip half width
 float4 neckB : register(c7);
 float4 tips : register(c8);         // centre x A, retraction A, centre x B, retraction B
-float4 light : register(c9);        // cursor x, relief, shadow alpha, 0
+float4 optics : register(c9);       // blur sigma of the bar, blur sigma of the rest, shadow alpha, optical height limit
+
+// Offsets in sigmas.
+static const float2 disc[16] = {
+    float2(-0.280, 0.257), float2(0.048, -0.543), float2(0.413, 0.539), float2(-0.786, -0.139),
+    float2(0.767, -0.488), float2(-0.264, 0.981), float2(-0.517, -0.995), float2(1.152, 0.421),
+    float2(-1.233, 0.509), float2(0.613, -1.310), float2(0.469, 1.494), float2(-1.466, -0.850),
+    float2(1.796, -0.395), float2(-1.154, 1.642), float2(-0.285, -2.198), float2(1.923, 1.621) };
 
 float box(float2 p, float4 b, float r) {
     float2 q = abs(p - b.xy) - b.zw + r;
@@ -64,13 +71,9 @@ float field(float2 p) {
     d = join(d, neck(p, tips.x, tips.y, neckA), 10.0 - 8.5 * tips.y);
     return join(d, neck(p, tips.z, tips.w, neckB), 10.0 - 8.5 * tips.w);
 }
-// How much liquid covers what used to be the edges between two islands: the neck while they are apart, the lower
-// island itself once they overlap. Only depends on x, so the polish of an edge fades without creases.
-float covered(float x, float cx, float retract, float4 n, float4 low, float edge) {
-    float column = saturate((n.z + 34.0 - abs(x - cx)) / 64.0) * (1.0 - retract) * step(0.01, n.w);
-    float body = saturate((low.z - abs(x - low.x)) / 64.0) * saturate((edge - low.y + low.w) / 10.0);
-    float c = max(column, body);
-    return c * c * (3.0 - 2.0 * c);
+float line_(float d, float depth, float width) {
+    float x = (d + depth) / width;
+    return exp(-x * x);
 }
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 p = uv * units.xy;
@@ -80,55 +83,41 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
                       field(p + float2(0.0, 0.5)) - field(p - float2(0.0, 0.5)));
     float2 n = g / max(length(g), 0.05);
 
-    // Same bevel, Snell refraction, dispersion and haze as LiquidGlass, driven by the joined outline.
-    float t = saturate(1.0 + d / 22.0);
-    float k = t * t * t * (10.0 + t * (-15.0 + 6.0 * t));
-    float3 normal = normalize(float3(n * k * 0.84 * shape.z, 1.0));
-    float cosI = normal.z;
-    float cosT = sqrt(1.0 - 0.4444444 * (1.0 - cosI * cosI));
-    float bend = 0.6666667 * cosI - cosT;
-    float2 at = uv + bend * normal.xy / max(0.6666667 - bend * normal.z, 0.05) * 21.0 * pixel;
-    float2 split = n * min(1.1, k * shape.w * shape.z * 1.15) * pixel / units.z;
-    float4 base = tex2D(scene, at);
-    float3 rgb = float3(tex2D(scene, at + split).r, base.g, tex2D(scene, at - split).b);
-    float frost = (1.0 - shape.z) * (1.0 - shape.z); frost *= frost;
-    float2 b = pixel * (1.35 + 3.25 * frost) / units.z;
-    float3 haze = (tex2D(scene, at + b).rgb + tex2D(scene, at - b).rgb
-        + tex2D(scene, at + float2(b.x, -b.y)).rgb + tex2D(scene, at + float2(-b.x, b.y)).rgb) * 0.25;
-    rgb = lerp(rgb, haze, 0.14 + 0.52 * frost);
-    rgb *= 1.0 - saturate(dot(rgb, float3(0.25, 0.5, 0.25)) - 0.58) * 0.62;
-    float2 lamp = normalize(float2((light.x - 0.5) * 1.6, -0.82));
-    float glint = abs(dot(n, lamp)); glint *= glint; glint *= glint * glint;
-    float graze = 1.0 - cosI; graze *= graze * graze * graze * graze;
-    rgb += ((0.04 + 0.96 * graze) * 0.28 + glint * 0.14) * k * light.y * base.a;
-
-    // Tint of each island; liquid outside an island takes the colour of the one it flows into.
+    // Which island this point belongs to; the liquid between two islands passes from one to the other.
     float3 own = float3(box(p, bar, radii.x), box(p, player, radii.y), box(p, panel, radii.z));
     float outBar = smoothstep(0.0, 7.0, own.x);
     float outPlayer = smoothstep(0.0, 7.0, own.y) * units.w;
+
+    // Same lens, dispersion and blur as LiquidGlass, driven by the joined outline.
+    float3 w = exp(-max(own, 0.0) * 0.15);
+    float tall = dot(w, min(2.0 * float3(bar.w, player.w, panel.w), optics.w)) / max(dot(w, 1.0), 0.0001);
+    tall = max(tall, 1.0);
+    float t = saturate(1.0 + d / (0.305 * tall));
+    float2 at = uv - n * (0.495 * tall * shape.z * pow(t, 3.4)) * pixel;
+    float spot = dot(n, float2(0.8, 0.6)); spot *= spot; spot *= spot * spot;
+    float2 split = n * (1.1 * shape.w * t * t * (0.25 + 0.75 * spot)) * pixel;
+    float4 base = tex2D(scene, at);
+    float3 rgb = float3(tex2D(scene, at + split).r, base.g, tex2D(scene, at - split).b);
+    float2 spread = pixel * lerp(optics.x, optics.y, outBar);
+    for (int i = 0; i < 16; i++)
+        rgb += tex2D(scene, at + disc[i] * spread).rgb;
+    rgb /= 17.0;
+
     float3 v = saturate((p.y - float3(bar.y, player.y, panel.y)) / (2.0 * float3(bar.w, player.w, panel.w)) + 0.5);
-    // Where liquid covers what used to be an edge, that edge is gone: use the colour of the body.
-    float3 upper = min(v - 0.5, 0.0), lower = max(v - 0.5, 0.0);
-    float barEdge = bar.y + bar.w, playerEdge = player.y + player.w;
-    float hangs = saturate((barEdge + 20.0 - neckB.x) * 0.125); // the panel hangs from the bar, not from the player
-    float a = covered(p.x, tips.x, tips.y, neckA, player, barEdge);
-    float b2 = covered(p.x, tips.z, tips.w, neckB, panel, lerp(playerEdge, barEdge, hangs));
-    lower.x *= (1.0 - a) * (1.0 - b2 * hangs);
-    upper.y *= 1.0 - a;
-    lower.y *= 1.0 - b2 * (1.0 - hangs);
-    upper.z *= 1.0 - b2;
-    v = 0.5 + upper + lower;
     float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)), tex2D(ramp, float2(0.5, v.y)), outBar);
     tint = lerp(tint, tex2D(ramp, float2(0.8333333, v.z)), outBar * outPlayer);
     float4 glass = float4(saturate(rgb), base.a) * (1.0 - tint.a) + tint;
 
-    float shine = dot(n, float2(-0.55, 0.83));
-    float rim = exp(min(d, 0.0) * 1.65) * (0.45 + 0.55 * abs(shine)) * 0.34 * radii.w;
-    glass = lerp(glass, 1.0, rim);
+    // The edge light of GlassRim: a dark line on the sides, light along the bottom, a faint line on top of the lists.
+    float down = saturate(n.y), up = saturate(-n.y), side = 1.0 - abs(n.y);
+    glass.rgb *= 1.0 - 0.8 * radii.w * line_(d, 0.35, 0.45) * saturate(1.0 - 1.6 * up) * (1.0 - n.y * n.y);
+    float lit = 0.62 * line_(d, 0.7, 0.45) * pow(down, 1.4) + 0.30 * outBar * line_(d, 0.6, 0.4) * up * up
+        + 0.16 * line_(d, 1.3, 0.5) * side;
+    glass = lerp(glass, 1.0, saturate(lit) * radii.w);
 
     float coverage = saturate(0.5 - d * units.z);
     float fall = saturate(1.0 - field(p - float2(0.0, 2.0)) * 0.125);
-    float shadow = light.z * fall * fall * (1.0 - coverage);
+    float shadow = optics.z * fall * fall * (1.0 - coverage);
     return glass * coverage + float4(0.0, 0.0, 0.0, shadow);
 }
 """;
@@ -197,7 +186,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         RegisterPoint4D("NeckA", 6),
         RegisterPoint4D("NeckB", 7),
         RegisterPoint4D("Tips", 8),
-        RegisterPoint4D("Light", 9),
+        RegisterPoint4D("Optics", 9),
     ];
 
     public Brush Input
@@ -206,7 +195,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         set => SetValue(InputProperty, value);
     }
 
-    /// <summary>Tint and polish of the bar, the player and the results panel as three vertical gradients.</summary>
+    /// <summary>Tint of the bar, the player and the results panel as three vertical gradients.</summary>
     public Brush Ramp
     {
         get => (Brush)GetValue(RampProperty);
@@ -237,19 +226,20 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 
     /// <summary>Describes the whole group of islands. Poses are in stage DIPs; <paramref name="offset"/> takes them to the host.</summary>
     public void Configure(Size host, double pixelsPerDip, Vector offset, in IslandPose bar, in IslandPose player, in IslandPose panel,
-        double power, double dispersion, double lightX, double relief, double rimOpacity)
+        double power, double dispersion, double barBlur, double panelBlur, double rimOpacity)
     {
+        double frost = LiquidGlassEffect.FrostBlur(power) / pixelsPerDip;
         SetValue(Constants[0], new Point4D(Math.Max(1.0, host.Width), Math.Max(1.0, host.Height), pixelsPerDip, panel.Visible ? 1.0 : 0.0));
         SetValue(Constants[1], ToBox(bar, offset));
         SetValue(Constants[2], ToBox(player, offset));
         SetValue(Constants[3], ToBox(panel, offset));
         SetValue(Constants[4], new Point4D(Corner(bar), Corner(player), Corner(panel), rimOpacity));
-        SetValue(Constants[5], new Point4D(player.Visible ? player.Cohesion : 0.0, panel.Visible ? panel.Cohesion : 0.0, power, dispersion));
+        SetValue(Constants[5], new Point4D(player.Visible ? player.Cohesion : 0.0, panel.Visible ? panel.Cohesion : 0.0, LiquidGlassEffect.LensStrength(power), dispersion));
         SetValue(Constants[6], ToNeck(player, offset));
         SetValue(Constants[7], ToNeck(panel, offset));
         SetValue(Constants[8], new Point4D(player.Box.X + player.Box.Width * 0.5 + offset.X, player.Neck.Retract,
             panel.Box.X + panel.Box.Width * 0.5 + offset.X, panel.Neck.Retract));
-        SetValue(Constants[9], new Point4D(lightX, relief, 0.156, 0.0));
+        SetValue(Constants[9], new Point4D(barBlur + frost, panelBlur + frost, 0.156, LiquidGlassEffect.OpticalHeightLimit));
     }
 
     /// <summary>

@@ -62,17 +62,20 @@ internal static class Program
    var source=new LinearGradientBrush();foreach(var stop in stops)source.GradientStops.Add(new GradientStop(stop,0.5));
    for(int backdrop=0;backdrop<=255;backdrop+=5)foreach(double busy in new[]{0.0,0.5,1.0})
    {
-    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop,busy);
+    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop,busy,0.15);
     if(!adapted.IsFrozen)throw new Exception("El tinte adaptable debe estar congelado.");
     foreach(var stop in adapted.GradientStops)
     {
-     double contrast=Scout.AccentTheme.Contrast(text,Over(stop.Color,Scout.Glass.GlassContrast.ThroughLens(backdrop)));
+     double contrast=Scout.AccentTheme.Contrast(text,Over(stop.Color,backdrop));
      if(contrast<4.4)throw new Exception($"Texto secundario ilegible: tema {(dark?"oscuro":"claro")}, fondo {backdrop}, contraste {contrast:0.00}.");
     }
     if(busy==1.0)for(int i=0;i<stops.Length;i++)if(adapted.GradientStops[i].Color.A<stops[i].A)throw new Exception("Sobre texto el tinte no puede bajar del elegido.");
    }
-   var calm=Scout.Glass.GlassContrast.Adapt(source,dark,text,dark?0:255,0.0);
+   var calm=Scout.Glass.GlassContrast.Adapt(source,dark,text,dark?0:255,0.0,0.15);
    if(calm.GradientStops[0].Color.A>=stops[0].A)throw new Exception("Sobre un fondo liso y seguro el cristal debe dejar pasar más.");
+   var bar=new LinearGradientBrush();bar.GradientStops.Add(new GradientStop(stops[2],0.2));bar.GradientStops.Add(new GradientStop(stops[2],0.9));
+   var kept=Scout.Glass.GlassContrast.Adapt(bar,dark,text,dark?255:0,1.0,0.0,0.68);
+   if(kept.GradientStops[0].Color.A<=stops[2].A||kept.GradientStops[1].Color.A!=stops[2].A)throw new Exception("La barra se cierra detrás del texto y conserva el cristal claro debajo.");
   }
   var pixels=new int[240*60];
   IntPtr memory=Marshal.AllocHGlobal(pixels.Length*4);

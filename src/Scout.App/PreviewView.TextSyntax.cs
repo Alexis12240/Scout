@@ -207,11 +207,11 @@ public partial class PreviewView
     internal static (Brush Inactive, Brush Active, Brush LineWash) CreateHighlightBrushes()
     {
         bool highContrast = ThemePalette.HighContrast;
-        bool isDark = ThemePalette.IsDark;
+        bool isDark = ThemePalette.GlassIsDark;
         if (highContrast)
             return (SystemColors.HighlightBrush, SystemColors.HighlightBrush, SystemColors.ControlBrush);
 
-        var accent = ThemePalette.Brush("Accent").Color;
+        var accent = (ThemePalette.OnGlass("Accent") as SolidColorBrush ?? ThemePalette.Brush("Accent")).Color;
         if (cachedHighlightBrushes is { } cached
             && cached.IsDark == isDark
             && !cached.HighContrast

@@ -54,7 +54,7 @@ namespace Scout
         void ShowReleaseUpdates(){}void StopKeyBridge(){}void StopLocalWindowsKey(){}
     }
     internal sealed class PreviewPlayback{internal int ResumeCount;internal void ResumePlayback()=>ResumeCount++;}
-    internal sealed class ActionPanel:UserControl{internal void Close(){}internal void LimitHeight(double height){MaxHeight=height;}internal void UseOverlaySurface(bool overlay){}}
+    internal sealed class ActionPanel:UserControl{internal void Close(){}internal void LimitHeight(double height){MaxHeight=height;}internal void UseOverlaySurface(bool overlay){}internal bool FoldAway(Action done)=>false;}
     internal sealed class SmoothScroll:IDisposable{internal SmoothScroll(ScrollViewer view){}internal bool Enabled{get;set;}public void Dispose(){}}
     internal static class ScoutMotion{internal static void Reveal(FrameworkElement element){}}
     namespace Glass

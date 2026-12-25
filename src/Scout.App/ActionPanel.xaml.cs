@@ -77,11 +77,6 @@ public partial class ActionPanel : UserControl
     void ApplySurfaceMaterial()
     {
         PanelSurface.Margin=new Thickness(0);
-        GlassReliefLayer.Visibility=Visibility.Collapsed;
-        GlassPolishLayer.Visibility=Visibility.Collapsed;
-        GlassShineLayer.Visibility=Visibility.Collapsed;
-        TopSpecularRim.Visibility=Visibility.Collapsed;
-
         if(overlaySurface)
         {
             if(LiquidBrushes.IsHighContrast)
@@ -91,10 +86,9 @@ public partial class ActionPanel : UserControl
                 PanelSurface.BorderThickness=new Thickness(1);
                 return;
             }
-            PanelSurface.Background=LiquidBrushes.CreatePanelTint(LiquidBrushes.IsDark,96);
+            PanelSurface.Background=LiquidBrushes.CreateMenuGlass();
             PanelSurface.BorderBrush=LiquidBrushes.CreateGlassBorder();
             PanelSurface.BorderThickness=new Thickness(1);
-            TopSpecularRim.Visibility=Visibility.Visible;
         }
         else
         {

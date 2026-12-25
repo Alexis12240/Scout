@@ -15,10 +15,11 @@ public sealed class LiquidLegibility
     const double LevelStep = 8.0;
     const int BusySteps = 6;
 
-    static readonly Dictionary<(Brush Base, int Level, int Busy, Color Text), Brush> cache = [];
+    static readonly Dictionary<(Brush Base, int Level, int Busy, Color Text, double Relief, double TextBottom), Brush> cache = [];
 
     readonly Border tint;
     readonly ContactShadow? shadow;
+    readonly double relief, textBottom;
     Brush? baseline;
     Brush? shown;
     bool dark;
@@ -27,8 +28,10 @@ public sealed class LiquidLegibility
     double level, targetLevel, busy, targetBusy;
     long holdUntil;
 
-    public LiquidLegibility(Border tint, ContactShadow? shadow)
+    public LiquidLegibility(Border tint, ContactShadow? shadow, double relief, double textBottom = 1.0)
     {
+        this.relief = relief;
+        this.textBottom = textBottom;
         this.tint = tint;
         this.shadow = shadow;
     }
@@ -116,11 +119,11 @@ public sealed class LiquidLegibility
         // Rounded towards the unfavourable side, so a step never leaves the text short of contrast.
         int step = dark ? (int)Math.Ceiling(level / LevelStep) : (int)Math.Floor(level / LevelStep);
         int busyStep = (int)Math.Round(busy * BusySteps);
-        var key = ((Brush)source, step, busyStep, text);
+        var key = ((Brush)source, step, busyStep, text, relief, textBottom);
         if (!cache.TryGetValue(key, out var brush))
         {
             if (cache.Count > 512) cache.Clear();
-            brush = GlassContrast.Adapt(source, dark, text, Math.Clamp(step * LevelStep, 0.0, 255.0), busyStep / (double)BusySteps);
+            brush = GlassContrast.Adapt(source, dark, text, Math.Clamp(step * LevelStep, 0.0, 255.0), busyStep / (double)BusySteps, relief, textBottom);
             cache[key] = brush;
         }
         if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;

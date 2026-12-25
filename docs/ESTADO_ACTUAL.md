@@ -186,6 +186,12 @@ Este documento reemplaza al antiguo `RETOMAR_EN_CODEX.md` y centraliza la situac
         - **Verificación:** `Scout.slnx` con `0` avisos y `0` errores; `Layout` (comprueba además que el cierre es de un solo sentido), `Material`, `Theme`, `LauncherState` (`154`), `Preferences` (`55`) y `Scout.Checks` (`225`) en verde. Banco aislado con el fondo real del usuario y sacudidas de ±400 px: `0` cuadros con hueco (antes `58/213` con la barra). Comparación alternada del sombreado anterior y el nuevo: mismo coste. `<compilaciones>\preview-014-rc10` arrancado con datos aislados: indexó `4/4` documentos de prueba y, con CUDA disponible, generó el mismo perfil vectorial `e3c24422…` del índice existente del usuario, así que lo reutiliza sin reindexar; cierre con `--exit` código `0`.
         - **Brechas abiertas:** siguen las del RC9. El registro del usuario muestra `ui-stall` de `1,8–5,4 s` en RC9 (hasta `15,5 s` en `0.13.55`), sin causa confirmada.
 
+      - **Rediseño del cristal (25 de diciembre de 2026) — manda sobre los cierres anteriores en lo visual:**
+        - Barra en cápsula (radio `37`, mascota e iconos intactos), reproductor en cápsula, separación de `12 DIP` y barra y resultados siempre oscuros (`ThemePalette.Glass`).
+        - `LiquidGlass.ps` y `LiquidFusion.ps` nuevos: lente medida sobre la referencia, desenfoque por superficie y sin compresión de brillos; el borde es vectorial (`GlassRim`). `LiquidGlow.ps`: luz al escribir y al buscar.
+        - El panel que sale o vuelve no es más ancho que el tramo recto de la isla de arriba mientras se tocan, para no asomar junto a las puntas redondas.
+        - **Verificación:** compila con `0` avisos; `IslandMotionChecks` en verde; los tres shaders compilados y dibujados con el código de bytes real sobre blanco, texto, foto y negro: reposo y fusión coinciden. **Sin comprobar:** aspecto y rendimiento en la pantalla real, y las suites de escritorio.
+
 ---
 
 ## 3. Pendientes de aceptación (no dar por resuelto)

@@ -145,9 +145,9 @@ public partial class UpdaterWindow : Window
             return;
         }
 
-        UpdaterFrame.Background = LiquidBrushes.CreatePanelTint();
-        UpdaterFrame.BorderBrush = LiquidBrushes.CreateGlassBorder();
-        LiquidPolishLayer.Background = LiquidBrushes.CreatePolish();
+        UpdaterFrame.Background = LiquidBrushes.CreatePanelTint(ThemePalette.IsDark);
+        UpdaterFrame.BorderBrush = LiquidBrushes.CreateGlassBorder(ThemePalette.IsDark);
+        LiquidPolishLayer.Background = LiquidBrushes.CreatePolish(ThemePalette.IsDark);
         TopSpecularRim.Visibility = Visibility.Visible;
         ChangelogSpecular.Visibility = Visibility.Visible;
 

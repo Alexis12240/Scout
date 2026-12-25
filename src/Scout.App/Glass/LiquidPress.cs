@@ -105,7 +105,8 @@ internal static class LiquidPress
             IsHitTestVisible = false;
             Opacity = 0;
             corner = button.Template?.FindName("Chrome", button) is Border chrome ? chrome.CornerRadius.TopLeft : 10.0;
-            byte strength = ThemePalette.IsDark ? (byte)64 : (byte)120;
+            bool dark = Window.GetWindow(button) is MainWindow ? ThemePalette.GlassIsDark : ThemePalette.IsDark;
+            byte strength = dark ? (byte)64 : (byte)120;
             light = new RadialGradientBrush(Color.FromArgb(strength, 255, 255, 255), Color.FromArgb(0, 255, 255, 255))
             {
                 MappingMode = BrushMappingMode.Absolute

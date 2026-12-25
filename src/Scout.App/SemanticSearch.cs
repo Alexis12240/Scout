@@ -583,7 +583,7 @@ public partial class MainWindow
         using var engineScope=engineContext.Begin(SemanticEngineOperation.Query,ConfiguredEngineOptions);
         var queryMedia=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))!;
         string queryScope=settings.SemanticScope;
-        queryCancellation=cancellation;var token=cancellation.Token;queryBusy=true;UpdateStatus();
+        queryCancellation=cancellation;var token=cancellation.Token;queryBusy=true;BarGlow.SetSearching(true);UpdateStatus();
         Task<SemanticEligibilitySnapshot>? eligibilityTask=null;
         Task<List<SemanticHit>>? primarySearchTask=null,legacySearchTask=null,mediaSearchTask=null;
         static void ObserveFault(Task task)=>_=task.ContinueWith(t=>_=t.Exception,TaskContinuationOptions.OnlyOnFaulted);
@@ -733,7 +733,7 @@ public partial class MainWindow
             if(eligibilityTask is {IsCompleted:false}||primarySearchTask is {IsCompleted:false}||legacySearchTask is {IsCompleted:false}||mediaSearchTask is {IsCompleted:false})
                 cancellation.Cancel();
             engineScope.Dispose();
-            queryBusy=false;queryCancellation=null;semanticLastUse=DateTime.UtcNow;semanticQueryGate.Release();UpdateStatus();
+            queryBusy=false;BarGlow.SetSearching(false);queryCancellation=null;semanticLastUse=DateTime.UtcNow;semanticQueryGate.Release();UpdateStatus();
         }
     }
     string SemanticSummary()=>queryBusy?UiText.Get(UiStrings.SemanticSummarySearching):semanticBusy?(semanticPaused?UiText.Get(UiStrings.SemanticSummaryPaused):semanticTotal==0?semanticStatus:UiText.Get(UiStrings.SemanticSummaryBatch,Percentage(semanticDone,semanticTotal))):semanticStatus;

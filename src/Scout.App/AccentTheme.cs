@@ -6,7 +6,7 @@ namespace Scout;
 internal static class AccentTheme
 {
     // BrandArt is the source of truth for all six mascot colors.
-    internal static void Apply(ResourceDictionary resources,string brandColor)
+    internal static void Apply(ResourceDictionary resources,string brandColor,bool? isDark=null)
     {
         var accent=((SolidColorBrush)BrandArt.Paint(brandColor)).Color;
         var surface=((SolidColorBrush)resources["SurfaceBrush"]).Color;
@@ -21,7 +21,7 @@ internal static class AccentTheme
         }
         // Accent is also used as small text and focus ink, so both palettes need
         // a readable tonal variant. The mascot keeps the selected brand artwork.
-        var target=ThemePalette.IsDark?Colors.White:Colors.Black;
+        var target=(isDark??ThemePalette.IsDark)?Colors.White:Colors.Black;
         while(Contrast(accent,surface)<4.5&&accent!=target)accent=Mix(accent,target,.08);
         var hover=Mix(accent,target,.12);var pressed=Mix(accent,target,.20);
         Put("Accent",accent);Put("AccentHover",hover);Put("AccentPressed",pressed);

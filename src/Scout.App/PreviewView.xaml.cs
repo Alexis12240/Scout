@@ -171,7 +171,7 @@ public partial class PreviewView : UserControl, IDisposable
         if (kind == SyntaxKind.Plain) return null;
         if (ThemePalette.HighContrast)
             return kind == SyntaxKind.Comment ? SystemColors.GrayTextBrush : SystemColors.WindowTextBrush;
-        var map = ThemePalette.IsDark ? DarkSyntaxBrushes : LightSyntaxBrushes;
+        var map = ThemePalette.GlassIsDark ? DarkSyntaxBrushes : LightSyntaxBrushes;
         return map.TryGetValue(kind, out var brush) ? brush : null;
     }
 

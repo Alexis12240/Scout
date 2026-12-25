@@ -10,34 +10,31 @@
     <Grid x:Name="RootHost" Width="410" Height="64" RenderTransformOrigin="0.5,0">
         <!-- The island hides its own glass while LiquidFusionCanvas draws it joined to the bar -->
         <Grid x:Name="GlassStack" IsHitTestVisible="False">
-            <local:ContactShadow x:Name="ContactShadowLayer" xmlns:local="clr-namespace:Scout.Glass" Radius="17"/>
+            <local:ContactShadow x:Name="ContactShadowLayer" xmlns:local="clr-namespace:Scout.Glass" Radius="32"/>
             <!-- Layer 1: Clipped Desktop Refraction Lens -->
             <Grid x:Name="BackdropLensMask" IsHitTestVisible="False">
-                <Border x:Name="BackdropLens" CornerRadius="17" Visibility="Collapsed"/>
+                <Border x:Name="BackdropLens" CornerRadius="32" Visibility="Collapsed"/>
             </Grid>
-            <!-- Layer 2: ScoutGlass-Lab-v15 Dark/Light Liquid Glass Tint -->
-            <Border x:Name="GlassTint" CornerRadius="17" BorderThickness="0"/>
-            <!-- Layer 3: Procedural 17px Normal-Mapped Edge Relief -->
-            <Border x:Name="ReliefOverlay" CornerRadius="17" IsHitTestVisible="False"/>
-            <!-- Layer 4: 7-Stop Specular Polish + Cursor-Tracked Shine -->
-            <Border x:Name="PolishOverlay" CornerRadius="17" IsHitTestVisible="False"/>
-            <Border x:Name="ShineOverlay" CornerRadius="17" IsHitTestVisible="False"/>
+            <!-- Layer 2: Tint -->
+            <Border x:Name="GlassTint" CornerRadius="32" BorderThickness="0"/>
+            <!-- Layer 3: Edge light -->
+            <local:GlassRim x:Name="Rim" xmlns:local="clr-namespace:Scout.Glass" Radius="32" Top="0.3"/>
         </Grid>
 
-        <!-- Pure 410x64 Apple-style Now Playing Pill (ScoutGlass-Lab-v15) -->
-        <Grid x:Name="MediaRow" Margin="10,0,10,0" VerticalAlignment="Center">
+        <!-- Now playing: the art shares the centre of the round end -->
+        <Grid x:Name="MediaRow" Margin="9,0,14,0" VerticalAlignment="Center">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 46x46 Rounded Album Art (CornerRadius 11) -->
+            <!-- 46x46 round album art -->
             <Border x:Name="ArtFrame" Cursor="Hand" MouseLeftButtonUp="OnSourceClick"
                     Grid.Column="0"
                     Width="46"
                     Height="46"
-                    CornerRadius="11"
+                    CornerRadius="23"
                     Background="{DynamicResource IconSurfaceBrush}"
                     VerticalAlignment="Center"
                     ClipToBounds="True">

@@ -13,9 +13,10 @@ public partial class MainWindow
 
     void AttachLegibility(LiquidBackdropCapture backdrop)
     {
-        barLegibility=new(BarTint,BarShadow);
-        panelLegibility=new(ResultsTint,ResultsShadow);
-        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer);
+        // The bar is black behind its text already; giving tint back there would only bring the desktop into the letters.
+        barLegibility=new(BarTint,BarShadow,relief:0.0,LiquidBrushes.BarTextBottom);
+        panelLegibility=new(ResultsTint,ResultsShadow,relief:0.15);
+        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer,relief:0.15);
         backdrop.BackdropSampled+=OnBackdropSampled;
     }
     void DetachLegibility(LiquidBackdropCapture backdrop)
@@ -26,7 +27,7 @@ public partial class MainWindow
     void SetLegibilityBaselines(bool adapt,bool isDark,Brush bar,Brush panel)
     {
         // Secondary text is the first to become unreadable.
-        var text=Application.Current?.TryFindResource("Muted") is SolidColorBrush muted?(Color)muted.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
+        var text=ThemePalette.OnGlass("Muted") is SolidColorBrush muted?(Color)muted.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         barLegibility?.SetBaseline(adapt?bar:null,isDark,text);
         panelLegibility?.SetBaseline(adapt?panel:null,isDark,text);
         playerLegibility?.SetBaseline(adapt?NowPlayingStrip?.GlassTint.Background:null,isDark,text);
