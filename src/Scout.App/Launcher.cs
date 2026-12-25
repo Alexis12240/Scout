@@ -97,24 +97,6 @@ internal static class Launcher
     internal static bool IsAuxiliaryAppPath(string? subKeyName, string? targetPath, string? title)
         => LauncherSelection.IsAuxiliaryRegisteredApp(subKeyName, targetPath, title);
 
-    internal static bool IsShortcutBroken(
-        string path,
-        ShortcutInfo metadata,
-        Func<string, bool>? pathExists = null,
-        Func<string, bool>? isReadyFixedDrive = null)
-    {
-        if (LauncherSelection.IsLocalPathBroken(path, pathExists: pathExists, isReadyFixedDrive: isReadyFixedDrive))
-        {
-            return true;
-        }
-        return LauncherSelection.IsLocalPathBroken(
-            metadata.Target,
-            metadata.HasDarwinId,
-            metadata.HasAppUserModelId,
-            pathExists,
-            isReadyFixedDrive);
-    }
-
     internal static string[] AppRoots()
         => new[]
         {

@@ -166,8 +166,6 @@ public sealed partial class IndexStore
     }
     public Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token=default)
         =>VerifyContentAsync(path,securityScope,maxBytes,token,false);
-    internal ContentIdentityResult TryCommitPrecomputedContent(IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
-        => TryCommitPrecomputedContentForExtraction(doc, verified, securityScope, token).Result;
 
     internal (ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp) TryCommitPrecomputedContentForExtraction(
         IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
@@ -180,9 +178,6 @@ public sealed partial class IndexStore
         }
         return CommitVerifiedContentCore(doc.Path, securityScope, doc.RevisionEpoch, verified, token);
     }
-
-    internal Task<ContentIdentityResult> VerifyContentFromExtractionAsync(IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, CancellationToken token = default)
-        => VerifyContentForExtractionAsync(doc, openSource, securityScope, maxBytes, doc.RevisionEpoch, token).ContinueWith(static t => t.GetAwaiter().GetResult().Result, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     internal Task<(ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp)> VerifyContentForExtractionAsync(
         IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, long currentBodyStamp, CancellationToken token = default)
