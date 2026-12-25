@@ -80,6 +80,8 @@ internal static class ThemePalette
         if(HighContrast)return;
         // White over the glass instead of paint: what is behind keeps showing through a row or a button.
         void White(string key,int percent)=>Put(Glass,key,Color.FromArgb((byte)Math.Round(percent*2.55),255,255,255));
+        // Far from the selection, so a row under the pointer is never taken for a second selected one.
+        White("RowHoverBrush",4);
         White("HoverBrush",10);White("SelectionBrush",16);White("ChipBrush",10);White("LineBrush",18);White("ControlTrackBrush",22);White("PlaceholderBrush",60);White("SelectedMutedBrush",92);White("FieldFocusBrush",35);
         Put(Glass,"FieldBrush",Color.FromArgb(69,0,0,0));
         Put(Glass,"ChipLineBrush",Colors.Transparent);Put(Glass,"SelectionLineBrush",Colors.Transparent);

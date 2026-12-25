@@ -19,7 +19,7 @@
       </Border>
       <ControlTemplate.Triggers>
        <Trigger Property="IsMouseOver" Value="True">
-        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource HoverBrush}"/>
+        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource RowHoverBrush}"/>
        </Trigger>
        <Trigger Property="Tag" Value="open">
         <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource ChipBrush}"/>
