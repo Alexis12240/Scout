@@ -45,7 +45,7 @@ internal static partial class Program
         var optionsType=typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineOptions")!;
         var oldOptions=Activator.CreateInstance(optionsType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new object[]{"Pytorch","Auto","Auto","","","Equilibrado"},null)!;
         bool legacyRejected=false;
-        try{typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineSession")!.GetMethod("CreateAdapter",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new[]{oldOptions,Path.Combine(root,"legacy")});}
+        try{typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineSession")!.GetMethod("CreateAdapter",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new object?[]{oldOptions,Path.Combine(root,"legacy"),null});}
         catch(TargetInvocationException error) when(error.InnerException is NotSupportedException){legacyRejected=true;}
         Check(legacyRejected&&!Directory.Exists(Path.Combine(root,"legacy")),"production rejects a legacy backend explicitly without creating or migrating its index");
         rejected=false;try{ScoutSettings.ConfigureDataDirectory(root);}catch(InvalidOperationException){rejected=true;}
