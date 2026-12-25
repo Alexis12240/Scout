@@ -142,6 +142,7 @@ jobs:
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           $data = Join-Path $env:RUNNER_TEMP 'scout-look'
           $exe = Resolve-Path out/preview/Scout.exe
+          New-Item -ItemType Directory -Force $data | Out-Null; '{"EnabledWebWidgets":["whatsapp-web","spotify-web","google-calendar"]}' | Set-Content $data/settings.json
           $scout = Start-Process $exe -ArgumentList '--data-directory', $data -PassThru
           Start-Sleep 20
           $shell = New-Object -ComObject WScript.Shell
@@ -154,6 +155,7 @@ jobs:
           $shell.SendKeys('copiar'); Start-Sleep 2; Shot '7-filter'
           $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('^k'); Start-Sleep 2
           foreach ($n in 1..9) { $shell.SendKeys('{RIGHT}'); Start-Sleep -Milliseconds 700; Shot "8-sub$n"; $shell.SendKeys('{LEFT}'); $shell.SendKeys('{DOWN}') }
+          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('+{F4}'); Start-Sleep 2; Shot '9-widgets'
           foreach ($f in Get-ChildItem out/shots/*.png | Sort-Object Name) {
             $i = [System.Drawing.Image]::FromFile($f.FullName); $m = [IO.MemoryStream]::new()
             $e = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
