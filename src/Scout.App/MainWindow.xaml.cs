@@ -400,25 +400,29 @@ public partial class MainWindow : Window
             FailureLog.RecordTolerated(error,"cold-start-prewarm");
         }
         // A second idle turn, so a key pressed during the first one is answered in between.
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(PreWarmResultRows));
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>PreWarmResultRows(1)));
     }
+    const int PreWarmRowCount=6;
     /// <summary>The compact launcher already holds its first rows, but the hidden results island never
     /// lays them out. That first layout parses the row templates, seals their styles and loads the
-    /// text shaper; without this it all lands on one frame, right when the island starts to open.</summary>
-    void PreWarmResultRows()
+    /// text shaper; without this it all lands on one frame, right when the island starts to open.
+    /// One more row per idle turn, so no single frame of the launch pays for all of them.</summary>
+    void PreWarmResultRows(int rows)
     {
         if(exiting||!compact||actionPanelOpen||Results.Items.Count==0||!string.IsNullOrEmpty(QueryBox.Text))return;
         try
         {
             // The collapsed ancestor never asks for this measure; opening the island repeats it.
-            var size=new Size(Math.Max(CompactBarHeight,ActualWidth-StageVerticalMargin*2),ExpandedMinHeight/2);
+            var size=new Size(Math.Max(CompactBarHeight,ActualWidth-StageVerticalMargin*2),ExpandedMinHeight/2*rows/PreWarmRowCount);
             Results.Measure(size);Results.Arrange(new Rect(size));
         }
         catch(Exception error)
         {
             FailureLog.RecordTolerated(error,"cold-start-prewarm-rows");
+            return;
         }
         finally{Results.InvalidateMeasure();}
+        if(rows<PreWarmRowCount)_ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>PreWarmResultRows(rows+1)));
     }
     void ApplyTypeface()
     {
