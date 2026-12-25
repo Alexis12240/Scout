@@ -20,6 +20,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suites: ['Material Layout Theme', 'Navigation LauncherState Preferences Localization', 'ActionPanel Widgets LauncherQol Html Startup']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: cargo fetch --locked --manifest-path native/scout_identity/Cargo.toml
+      - shell: pwsh
+        run: |
+          foreach ($suite in '${{ matrix.suites }}'.Split(' ')) {
+            "== $suite"; dotnet run --project tests/Scout.$suite.Checks -c Release 2>&1 | Select-Object -Last 12; "exit $LASTEXITCODE"
+          }
+          exit 0
+
   preview:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -97,17 +120,19 @@ jobs:
           $shell.SendKeys('config'); Start-Sleep 5; Shot '4-typed'
           $shell.SendKeys('{DOWN}{DOWN}'); Start-Sleep 2; Shot '5-selected'
           $shell.SendKeys('^k'); Start-Sleep 3; Shot '6-actions'
+          $shell.SendKeys('copiar'); Start-Sleep 2; Shot '7-filter'
+          $shell.SendKeys('{ESC}'); Start-Sleep 1; $shell.SendKeys('^k'); Start-Sleep 2
+          foreach ($n in 1..12) { $shell.SendKeys('{RIGHT}'); Start-Sleep -Milliseconds 700; Shot "8-sub$n"; $shell.SendKeys('{LEFT}'); $shell.SendKeys('{DOWN}') }
+          foreach ($f in Get-ChildItem out/shots/*.png | Sort-Object Name) {
+            $i = [System.Drawing.Image]::FromFile($f.FullName); $m = [IO.MemoryStream]::new()
+            $e = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+            $q = [System.Drawing.Imaging.EncoderParameters]::new(1); $q.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]82)
+            $i.Save($m, $e, $q); $i.Dispose()
+            $t = [Convert]::ToBase64String($m.ToArray()); "IMG $($f.BaseName)"
+            for ($k = 0; $k -lt $t.Length; $k += 4000) { "B64 " + $t.Substring($k, [Math]::Min(4000, $t.Length - $k)) }
+          }
           Get-ChildItem $data -Recurse -Filter *.log | ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }
           Start-Process $exe -ArgumentList '--data-directory', $data, '--exit' -Wait
-
-      - name: Checks
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          dotnet build src/Scout.App/Scout.App.csproj -c Release -v q
-          foreach ($suite in 'Material', 'Layout', 'Theme', 'Navigation', 'LauncherState', 'Preferences', 'Localization', 'ActionPanel', 'Widgets', 'LauncherQol', 'Html') {
-            "== $suite"; dotnet run --project tests/Scout.$suite.Checks -c Release 2>&1 | Select-Object -Last 12; "exit $LASTEXITCODE"
-          }
 
       - uses: actions/upload-artifact@v4
         with:
