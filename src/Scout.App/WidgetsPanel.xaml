@@ -21,7 +21,7 @@
   </Style>
  </Popup.Resources>
  <!-- The margin leaves room for the shadow -->
- <Grid x:Name="Body" Margin="12" Width="400" UseLayoutRounding="True" SnapsToDevicePixels="True" TextElement.Foreground="{DynamicResource Ink}">
+ <Grid x:Name="Body" Margin="12" Width="400" UseLayoutRounding="True" SnapsToDevicePixels="True" TextElement.Foreground="{DynamicResource Ink}" TextElement.FontFamily="{DynamicResource UiFont}">
   <Grid x:Name="Glass" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
    <glass:ContactShadow x:Name="Shadow" Radius="30"/>
    <Grid x:Name="LensMask"><Border x:Name="Lens" CornerRadius="30" Visibility="Collapsed"/></Grid>
