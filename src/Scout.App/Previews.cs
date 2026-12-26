@@ -373,7 +373,7 @@ public partial class MainWindow
                     Remember(item);
                     Hide();
                 }
-                catch (Exception ex) { Notify(ex.Message); }
+                catch (Exception ex) { NotifyFailure(PlainError.Text(ex,UiText.Language)); }
             };
         }
         else
@@ -388,7 +388,7 @@ public partial class MainWindow
             location.Click += (_, _) =>
             {
                 try { Launcher.Reveal(item.Hit.Path); }
-                catch (Exception ex) { Notify(ex.Message); }
+                catch (Exception ex) { NotifyFailure(PlainError.Text(ex,UiText.Language)); }
             };
             buttons.Children.Add(location);
         }

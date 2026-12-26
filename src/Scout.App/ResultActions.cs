@@ -30,7 +30,7 @@ public partial class MainWindow
     PanelAction Bind(ResultActionEntry entry,ResultItem result,bool favorite)
     {
         var path=result.Hit.Path;
-        void Guard(Action run){try{run();}catch(Exception ex){Notify(ex.Message);}}
+        void Guard(Action run){try{run();}catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}}
         void Copy(Action copy,UiString done)=>Guard(()=>{copy();NotifyDone(UiText.Get(done));});
         string Folder()=>result.Hit.Kind==HitKinds.Folder?path:Path.GetDirectoryName(path)??path;
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
