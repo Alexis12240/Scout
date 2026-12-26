@@ -63,13 +63,13 @@ internal sealed class MatchMark
 /// <summary>Where the matches are in the whole document: a thin amber line for each one, beside the scroll bar.</summary>
 internal sealed class MatchTicks : FrameworkElement
 {
-    const double Thickness = 3;
+    const double Thickness = 3, Across = 10;
     IReadOnlyList<double> places = [];
     int current = -1;
 
     internal MatchTicks()
     {
-        Width = 8;
+        Width = Across;
         HorizontalAlignment = HorizontalAlignment.Right;
         IsHitTestVisible = false;
     }
@@ -87,17 +87,16 @@ internal sealed class MatchTicks : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         if (ActualHeight <= Thickness) return;
-        var (inactive, active, _) = PreviewView.CreateHighlightBrushes();
+        var amber = PreviewView.CreateHighlightBrushes().Active;
         double drawn = double.NegativeInfinity;
         for (int i = 0; i < places.Count; i++)
         {
             double y = At(places[i]);
-            // Two lines on the same pixels would only make the amber heavier.
-            if (i == current || y < drawn + Thickness) continue;
-            dc.DrawRectangle(inactive, null, new Rect(3, y, 5, Thickness));
+            if (i == current || y < drawn + 1) continue;
+            dc.DrawRectangle(amber, null, new Rect(Across - 4, y, 4, Thickness));
             drawn = y;
         }
-        if (current >= 0 && current < places.Count) dc.DrawRectangle(active, null, new Rect(0, At(places[current]), 8, Thickness));
+        if (current >= 0 && current < places.Count) dc.DrawRectangle(amber, null, new Rect(0, At(places[current]), Across, Thickness));
     }
 
     double At(double fraction) => Math.Round(Math.Clamp(fraction, 0, 1) * (ActualHeight - Thickness));

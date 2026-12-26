@@ -510,9 +510,7 @@ public partial class PreviewView
         int start = matchedSection is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, matchedSection, StringComparison.OrdinalIgnoreCase));
         ShowFirstTextMatch(Math.Max(0, start), token);
 
-        Note.Text = (!string.IsNullOrWhiteSpace(matchedSection)
-            ? UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 56)) + " · "
-            : "") + hit.Path;
+        Note.Text = hit.Path;
     }
 
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
