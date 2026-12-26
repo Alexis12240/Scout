@@ -17,8 +17,8 @@ using Path = System.Windows.Shapes.Path;
 
 namespace Scout;
 
-/// <summary>The pictures of one presentation, read once and never on the thread of the screen.</summary>
-internal sealed class SlidePictures(string path, CancellationToken token)
+/// <summary>The pictures of one document, read once and never on the thread of the screen.</summary>
+internal sealed class OfficePictures(string path, CancellationToken token)
 {
     readonly ConcurrentDictionary<string, Lazy<Task<ImageSource?>>> known = new();
 
@@ -29,7 +29,7 @@ internal sealed class SlidePictures(string path, CancellationToken token)
         if (token.IsCancellationRequested) return null;
         try
         {
-            if (SlideDeck.ReadPart(path, part) is not { } bytes) return null;
+            if (OfficePackage.ReadPart(path, part) is not { } bytes) return null;
             using var size = new MemoryStream(bytes);
             var frame = BitmapDecoder.Create(size, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             int width = frame.PixelWidth, height = frame.PixelHeight;
@@ -54,7 +54,7 @@ internal sealed class SlidePictures(string path, CancellationToken token)
 internal static class SlideArt
 {
     /// <param name="marks">Receives the matches of the terms, in the order of <see cref="Texts"/>.</param>
-    public static Canvas Draw(SlideDeck deck, DeckSlide slide, SlidePictures pictures, IReadOnlyList<string> terms, List<MatchMark> marks)
+    public static Canvas Draw(SlideDeck deck, DeckSlide slide, OfficePictures pictures, IReadOnlyList<string> terms, List<MatchMark> marks)
     {
         var canvas = new Canvas { Width = deck.Width, Height = deck.Height, ClipToBounds = true, FlowDirection = FlowDirection.LeftToRight, UseLayoutRounding = false, SnapsToDevicePixels = false };
         TextOptions.SetTextFormattingMode(canvas, TextFormattingMode.Ideal);
@@ -68,7 +68,7 @@ internal static class SlideArt
         (shape.Text is { } text ? text.Paragraphs : []).Concat(shape.Table is { } table ? table.Cells.SelectMany(row => row).Where(cell => !cell.Covered).SelectMany(cell => cell.Text.Paragraphs) : [])).Select(p => p.Text);
 
     /// <summary>A small picture of the slide, with all its pictures in place.</summary>
-    public static async Task<ImageSource?> ThumbAsync(SlideDeck deck, DeckSlide slide, SlidePictures pictures, double width, CancellationToken token)
+    public static async Task<ImageSource?> ThumbAsync(SlideDeck deck, DeckSlide slide, OfficePictures pictures, double width, CancellationToken token)
     {
         await Task.WhenAll(slide.Shapes.Select(s => s.Fill).Append(slide.Background).OfType<PicturePaint>().Select(p => pictures.LoadAsync(p.Part)));
         await Application.Current.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
@@ -89,7 +89,7 @@ internal static class SlideArt
 
     // ---- Shapes
 
-    static UIElement Draw(SlideShape shape, SlidePictures pictures, IReadOnlyList<string> terms, List<MatchMark> marks)
+    static UIElement Draw(SlideShape shape, OfficePictures pictures, IReadOnlyList<string> terms, List<MatchMark> marks)
     {
         var place = new Canvas { Width = shape.Width, Height = shape.Height };
         Canvas.SetLeft(place, shape.X);
@@ -108,7 +108,7 @@ internal static class SlideArt
             }
         }
         if (shape.Table is { } table) Table(place, shape, table, pictures, terms, marks);
-        if (shape.Chart is { } chart) Chart(place, shape, chart);
+        if (shape.Chart is { } chart) Chart(place, shape.Width, shape.Height, chart);
         if (shape.Text is { } text)
         {
             var (left, top, right, bottom) = Room(shape);
@@ -120,7 +120,7 @@ internal static class SlideArt
         return place;
     }
 
-    static void Stroke(Shape path, SlideStroke line, SlidePictures pictures)
+    static void Stroke(Shape path, SlideStroke line, OfficePictures pictures)
     {
         path.Stroke = Brush(line.Paint, pictures);
         path.StrokeThickness = line.Width;
@@ -129,7 +129,7 @@ internal static class SlideArt
         if (dashes is not null) path.StrokeDashArray = new DoubleCollection(dashes);
     }
 
-    static Brush? Brush(SlidePaint? paint, SlidePictures pictures)
+    internal static Brush? Brush(SlidePaint? paint, OfficePictures pictures)
     {
         switch (paint)
         {
@@ -164,7 +164,7 @@ internal static class SlideArt
     }
 
     static Color Color(Ink ink) => System.Windows.Media.Color.FromArgb(ink.A, ink.R, ink.G, ink.B);
-    static SolidColorBrush Solid(Ink ink)
+    internal static SolidColorBrush Solid(Ink ink)
     {
         var brush = new SolidColorBrush(Color(ink));
         brush.Freeze();
@@ -472,7 +472,7 @@ internal static class SlideArt
     };
 
     // The name comes from the file: only a name, never the address of a font.
-    static FontFamily Face(string? name) => string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['#', '/', '\\', ':', '%']) >= 0 ? new FontFamily("Segoe UI") : new FontFamily(name + ", Segoe UI");
+    internal static FontFamily Face(string? name) => string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['#', '/', '\\', ':', '%']) >= 0 ? new FontFamily("Segoe UI") : new FontFamily(name + ", Segoe UI");
 
     static Run Piece(SlideRun source, string text, double shrink)
     {
@@ -492,7 +492,7 @@ internal static class SlideArt
 
     // ---- Tables
 
-    static void Table(Canvas place, SlideShape shape, SlideTable table, SlidePictures pictures, IReadOnlyList<string> terms, List<MatchMark> marks)
+    static void Table(Canvas place, SlideShape shape, SlideTable table, OfficePictures pictures, IReadOnlyList<string> terms, List<MatchMark> marks)
     {
         double total = table.Columns.Sum(), fit = total > 0 && shape.Width > 0 ? shape.Width / total : 1;
         var lefts = new double[table.Columns.Count + 1];
@@ -536,9 +536,9 @@ internal static class SlideArt
 
     // ---- Charts
 
-    static void Chart(Canvas place, SlideShape shape, SlideChart chart)
+    internal static void Chart(Canvas place, double w, double h, SlideChart chart)
     {
-        double w = shape.Width, h = shape.Height, size = Math.Clamp(Math.Min(w, h) / 22, 9, 20), top = size * 0.6, bottom = h - size * 0.6, left = size * 0.6, right = w - size * 0.6;
+        double size = Math.Clamp(Math.Min(w, h) / 22, 9, 20), top = size * 0.6, bottom = h - size * 0.6, left = size * 0.6, right = w - size * 0.6;
         var ink = Solid(chart.Text);
         var faint = Solid(chart.Text with { A = 48 });
         TextBlock Label(string text, double scale = 1) => new() { Text = text, FontFamily = new FontFamily("Segoe UI"), FontSize = size * scale, Foreground = ink, FontWeight = FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, LineStackingStrategy = LineStackingStrategy.MaxHeight };

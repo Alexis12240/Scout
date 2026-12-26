@@ -554,7 +554,7 @@ public partial class PreviewView
         }
 
         slideDeck = deck;
-        slidePictures = deck is null ? null : new SlidePictures(hit.Path, cancellation.Token);
+        slidePictures = deck is null ? null : new OfficePictures(hit.Path, cancellation.Token);
         officeIsPowerPoint = true;
         ShowSurface(PreviewSurface.Office);
         SheetGridHost.Visibility = Visibility.Collapsed;

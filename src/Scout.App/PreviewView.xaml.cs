@@ -76,7 +76,7 @@ public partial class PreviewView : UserControl, IDisposable
     bool slideAskedFor;
     /// <summary>How the slides look, in the same order as those of the text. Null when the file does not say it.</summary>
     SlideDeck? slideDeck;
-    SlidePictures? slidePictures;
+    OfficePictures? slidePictures;
     SlideSelection? slideSelection;
 
     WorkbookModel? activeWorkbook;
