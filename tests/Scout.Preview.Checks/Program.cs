@@ -362,6 +362,9 @@ internal static class Program
             Check(((FrameworkElement)view.FindName("HtmlTools")).IsVisible && !((UIElement)view.FindName("Note")).IsVisible && !((UIElement)view.FindName("HtmlBackButton")).IsVisible, "HTML: its tools are in the same row as the others");
             using (var file = File.Create(Path.Combine(renders, "preview-HTML-pagina.png")))
                 await html.Browser.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, file);
+            var corner = new byte[4];
+            new FormatConvertedBitmap(BitmapFrame.Create(new Uri(Path.Combine(renders, "preview-HTML-pagina.png"))), PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(4, 4, 1, 1), corner, 4, 0);
+            Check(corner[0] == 255 && corner[2] == 255, "HTML: a page without a background of its own is read on white");
             Press(view, Key.F3); await Until(() => Count(find) == "2 de 3", "HTML: F3 goes to the next match");
             Press(view, Key.F3); await Until(() => Count(find) == "3 de 3", "HTML: and to one far down");
             Check(await Ask(place) == "true", "HTML: which is left in the middle");
