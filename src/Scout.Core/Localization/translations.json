@@ -9799,18 +9799,11 @@
       "en-US": "You can change this later in Settings."
     },
     {
-      "key": "Setup.Installer.IndexTitle",
-      "field": "SetupIndexTitle",
-      "scope": "Scout.Setup",
-      "es-MX": "Indexación rápida NTFS",
-      "en-US": "Fast NTFS indexing"
-    },
-    {
       "key": "Setup.Installer.IndexHint",
       "field": "SetupIndexHint",
       "scope": "Scout.Setup",
-      "es-MX": "Windows pedirá permiso; luego eliges tus carpetas en Scout.",
-      "en-US": "Windows will ask for permission; choose your folders in Scout."
+      "es-MX": "Luego eliges tus carpetas en Scout.",
+      "en-US": "You choose your folders later, in Scout."
     },
     {
       "key": "Setup.Installer.Back",
@@ -9832,6 +9825,13 @@
       "scope": "Scout.Setup",
       "es-MX": "Instalando Scout",
       "en-US": "Installing Scout"
+    },
+    {
+      "key": "Setup.Installer.UpdatingTitle",
+      "field": "SetupUpdatingTitle",
+      "scope": "Scout.Setup",
+      "es-MX": "Actualizando Scout",
+      "en-US": "Updating Scout"
     },
     {
       "key": "Setup.Installer.PermissionTitle",
@@ -9867,6 +9867,20 @@
       "scope": "Scout.Setup",
       "es-MX": "Ver detalles",
       "en-US": "Details"
+    },
+    {
+      "key": "Setup.Installer.MissingTitle",
+      "field": "SetupMissingTitle",
+      "scope": "Scout.Setup",
+      "es-MX": "Qué falta",
+      "en-US": "What is missing"
+    },
+    {
+      "key": "Setup.Installer.OpenSite",
+      "field": "SetupOpenSite",
+      "scope": "Scout.Setup",
+      "es-MX": "Abrir sitio",
+      "en-US": "Open site"
     },
     {
       "key": "Setup.Installer.Exit",
@@ -10037,13 +10051,6 @@
       "en-US": "Installation stopped. No changes were made."
     },
     {
-      "key": "Setup.Installer.InstalledPendingConfigTitle",
-      "field": "SetupInstalledPendingConfigTitle",
-      "scope": "Scout.Setup",
-      "es-MX": "Scout instalado; configuración pendiente",
-      "en-US": "Scout installed; configuration pending"
-    },
-    {
       "key": "Setup.Installer.InstallFailedTitle",
       "field": "SetupInstallFailedTitle",
       "scope": "Scout.Setup",
@@ -10058,39 +10065,11 @@
       "en-US": "Your indexes, models, and preferences were not touched."
     },
     {
-      "key": "Setup.Installer.PreparationWindowTitle",
-      "field": "SetupPreparationWindowTitle",
-      "scope": "Scout.Setup",
-      "es-MX": "Scout — Preparación",
-      "en-US": "Scout — Preparation"
-    },
-    {
-      "key": "Setup.Installer.PreparationWindowDetail",
-      "field": "SetupPreparationWindowDetail",
-      "scope": "Scout.Setup",
-      "es-MX": "Scout está instalado. Autoriza el acceso NTFS de Windows para habilitar la indexación rápida.",
-      "en-US": "Scout is installed. Authorize Windows NTFS access to enable fast indexing."
-    },
-    {
-      "key": "Setup.Installer.OpenOfficialWebsite",
-      "field": "SetupOpenOfficialWebsite",
-      "scope": "Scout.Setup",
-      "es-MX": "Abrir sitio oficial: ",
-      "en-US": "Open official website: "
-    },
-    {
       "key": "Setup.Installer.FinishPreservedLead",
       "field": "SetupFinishPreservedLead",
       "scope": "Scout.Setup",
       "es-MX": "Scout está listo. Tus índices y modelos se conservan.",
       "en-US": "Scout is ready. Your indexes and models are preserved."
-    },
-    {
-      "key": "Setup.Installer.FinishKeyboardPending",
-      "field": "SetupFinishKeyboardPending",
-      "scope": "Scout.Setup",
-      "es-MX": "Integración de teclado pendiente.",
-      "en-US": "Keyboard integration pending."
     },
     {
       "key": "Setup.Installer.WindowsTextScale",
@@ -10217,6 +10196,13 @@
       "scope": "Scout.Setup",
       "es-MX": "Reparación terminada",
       "en-US": "Repair finished"
+    },
+    {
+      "key": "Setup.Uninstaller.RepairDamaged",
+      "field": "SetupRepairDamaged",
+      "scope": "Scout.Setup",
+      "es-MX": "Hay archivos dañados",
+      "en-US": "Some files are damaged"
     },
     {
       "key": "Setup.Uninstaller.UninstalledFinished",
@@ -10439,8 +10425,8 @@
       "key": "Setup.Integration.MissingDotnetRuntime",
       "field": "SetupMissingDotnetRuntime",
       "scope": "Scout.Setup",
-      "es-MX": "Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0",
-      "en-US": ".NET 10 Desktop Runtime x64 is missing: https://dotnet.microsoft.com/download/dotnet/10.0"
+      "es-MX": "Scout lo necesita para abrir.",
+      "en-US": "Scout needs it to open."
     },
     {
       "key": "Setup.Integration.RuntimeCheckFailed",
@@ -10453,8 +10439,8 @@
       "key": "Setup.Integration.MissingWebView2",
       "field": "SetupMissingWebView2",
       "scope": "Scout.Setup",
-      "es-MX": "WebView2 no detectado; el navegador integrado puede requerir preparación: https://developer.microsoft.com/microsoft-edge/webview2/",
-      "en-US": "WebView2 was not detected; the integrated browser may require preparation: https://developer.microsoft.com/microsoft-edge/webview2/"
+      "es-MX": "El navegador integrado puede requerir preparación.",
+      "en-US": "The built-in browser may need preparation."
     },
     {
       "key": "Setup.Integration.NoLinkedSettingsOrShortcuts",

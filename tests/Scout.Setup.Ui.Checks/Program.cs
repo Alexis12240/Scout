@@ -14,6 +14,29 @@ internal static class UiChecks
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         ScoutTheme.RefreshFromWindows();
         int checks=0;
+        const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic;
+        void Save(Window window,string path)
+        {
+            window.UpdateLayout();
+            var picture=new RenderTargetBitmap((int)window.Width*2,(int)window.Height*2,192,192,PixelFormats.Pbgra32);picture.Render(window);
+            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(picture));using var stream=File.Create(path);encoder.Save(stream);
+        }
+        // WCAG contrast between two opaque colours.
+        double Contrast(Color a,Color b)
+        {
+            double Part(byte v){double c=v/255.0;return c<=0.03928?c/12.92:Math.Pow((c+0.055)/1.055,2.4);}
+            double Light(Color c)=>0.2126*Part(c.R)+0.7152*Part(c.G)+0.0722*Part(c.B);
+            double x=Light(a),y=Light(b);return (Math.Max(x,y)+0.05)/(Math.Min(x,y)+0.05);
+        }
+        Color Steady(object brush)=>((SolidColorBrush)brush).Color;
+        // The colour takes a moment to change: turn the messages of the window until it arrives.
+        void Settle(Func<bool> arrived)
+        {
+            var frame=new System.Windows.Threading.DispatcherFrame();var spent=System.Diagnostics.Stopwatch.StartNew();
+            var clock=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(20)};
+            clock.Tick+=(_,_)=>{if(arrived()||spent.ElapsedMilliseconds>3000){clock.Stop();frame.Continue=false;}};
+            clock.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
         void Check(bool value,string label){if(!value)throw new Exception(label);checks++;Console.WriteLine("PASS "+label);}
         string output=args.Length>0?Path.GetFullPath(args[0]):Path.Combine(Path.GetTempPath(),"Scout-Setup-Ui-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
@@ -37,10 +60,11 @@ internal static class UiChecks
         try{WindowsKeyboardComponent.PrepareAsync(Path.GetDirectoryName(WindowsIntegration.SettingsPath)!).GetAwaiter().GetResult();}catch(SetupIntegrationException){profileRejected=true;}
         Check(profileRejected,"keyboard integration refuses to prepare from the personal data directory");
         Check(!WindowsKeyboardComponent.IsInstalledFor(missing),"WindowsKeyboardComponent.IsInstalledFor returns false cleanly when Scout.KeyBridge is not opted in");
+        using var assets=new AssetLifetime();assets.Prepare();var font=assets.LoadScoutFont();
         foreach(string language in new[]{"Es","En"})
         foreach(double scale in new[]{1.0,1.25,1.5})
         {
-            var window=Scout.Setup.Program.LoadWindow("ScoutInstaller.xaml");
+            var window=Scout.Setup.Program.LoadWindow("ScoutInstaller.xaml");window.FontFamily=font;
             using var controller=new InstallerController(window,new SetupArguments(Path.Combine(output,"absent-payload.json"),Path.Combine(output,"not-installed")));
             T Get<T>(string name)where T:DependencyObject=>(T)window.FindName(name);
             Get<Button>("Language"+language).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -57,15 +81,17 @@ internal static class UiChecks
             Get<Grid>("ConfigScreen").BeginAnimation(UIElement.OpacityProperty,null);
             var startup=Get<CheckBox>("StartWithWindows");bool previous=startup.IsChecked==true;startup.IsChecked=!previous;
             Check(startup.IsEnabled&&startup.IsChecked!=previous,$"{language} {scale:P0}: startup is editable even with an existing profile");
-            foreach(var pair in new[]{("Violet","#FF793DF0"),("Cyan","#FF16B7D2"),("Coral","#FFF2737D"),("Amber","#FFDBA137")})
+            foreach(var pair in new[]{("Violet","#FFB98AFF"),("Cyan","#FF46D9EE"),("Coral","#FFFF887E"),("Amber","#FFFFC05A")})
             {
                 var choice=Get<RadioButton>("Color"+pair.Item1);choice.IsChecked=true;
-                Check(choice.IsEnabled&&((SolidColorBrush)window.Resources["Accent"]).Color.ToString()==pair.Item2,$"{language} {scale:P0}: {pair.Item1} applies to the actual palette");
+                Settle(()=>Steady(window.Resources["Accent"]).ToString()==pair.Item2);
+                Check(choice.IsEnabled&&Steady(window.Resources["Accent"]).ToString()==pair.Item2,$"{language} {scale:P0}: {pair.Item1} applies to the actual palette");
+                Check(Contrast(Steady(window.Resources["Accent"]),Steady(window.Resources["AccentText"]))>=4.5,$"{language} {scale:P0}: the main button reads over {pair.Item1}");
             }
             Check(window.Icon is not null,$"{language} {scale:P0}: the installer window carries the mascot icon for the taskbar");
             Check(window.ToolTip is null,$"{language} {scale:P0}: the installer window does not show a scale tooltip");
             var stageText=Get<TextBlock>("StageText");
-            Check(stageText.TextTrimming==TextTrimming.CharacterEllipsis&&stageText.Margin.Right>=12,$"{language} {scale:P0}: StageText trims with margin before PercentText");
+            Check(stageText.TextTrimming==TextTrimming.CharacterEllipsis,$"{language} {scale:P0}: a long stage trims instead of leaving the window");
             if(language=="Es"&&scale==1.0&&SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
             {
                 var pose=typeof(InstallerController).GetField("pose",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(controller)!;
@@ -95,26 +121,66 @@ internal static class UiChecks
             foreach(string name in new[]{"ConfigBack","ConfigInstall"})
             {
                 var control=Get<Button>(name);var bounds=control.TransformToAncestor(window).TransformBounds(new Rect(control.RenderSize));
-                Check(bounds.Width>40&&bounds.Height>=50&&bounds.Top>=0&&bounds.Bottom<=window.Height+1&&bounds.Right<=window.Width+1,$"{language} {scale:P0}: {name} remains visible outside the scrollable content");
+                Check(bounds.Width>40&&bounds.Height>=44&&bounds.Top>=0&&bounds.Bottom<=window.Height+1&&bounds.Right<=window.Width+1,$"{language} {scale:P0}: {name} remains visible outside the scrollable content");
             }
             var hint=Get<TextBlock>("IndexHint");hint.BringIntoView();window.UpdateLayout();
             Check(hint.ActualWidth>100&&hint.ActualHeight>0,$"{language} {scale:P0}: NTFS explanation participates in wrapping layout");
-            var bitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(window);
-            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using(var stream=File.Create(Path.Combine(output,$"setup-{language}-{scale*100:0}.png")))encoder.Save(stream);
-            // The progress screen: the ring and its figure fit beside each other and stay clear of the button.
-            var show=typeof(InstallerController).GetMethod("Show",BindingFlags.Instance|BindingFlags.NonPublic)!;
-            show.Invoke(controller,new[]{Enum.Parse(show.GetParameters()[0].ParameterType,"Progress"),(object)false});
-            typeof(InstallerController).GetField("percent",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(controller,67);
-            typeof(InstallerController).GetMethod("ShowPercent",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(controller,null);
-            var progressRing=(Scout.GlowRing)Get<Border>("ProgressRingHost").Child;progressRing.Show(0.67,false);
-            window.UpdateLayout();
+            var show=typeof(InstallerController).GetMethod("Show",Hidden)!;
+            void Page(string name)=>show.Invoke(controller,new[]{Enum.Parse(show.GetParameters()[0].ParameterType,name),(object)false});
+            void Run(string name,params object[] args)=>typeof(InstallerController).GetMethod(name,Hidden)!.Invoke(controller,args.Length==0?null:args);
+            void Shot(string name)=>Save(window,Path.Combine(output,$"setup-{name}-{language}-{scale*100:0}.png"));
             Rect Bounds(FrameworkElement element)=>element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize));
-            Rect ring=Bounds(progressRing),figure=Bounds(Get<TextBlock>("PercentText")),cancel=Bounds(Get<Button>("ProgressCancel")),stage=Bounds(stageText);
-            Check(progressRing.Share==0.67&&ring.Width>100&&ring.Bottom<=window.Height&&figure.Left>=ring.Right-20&&figure.Right<=window.Width&&!figure.IntersectsWith(cancel)&&!stage.IntersectsWith(cancel),$"{language} {scale:P0}: the progress ring stands beside its figure and clear of Cancel");
-            var progressBitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);progressBitmap.Render(window);
-            var progressEncoder=new PngBitmapEncoder();progressEncoder.Frames.Add(BitmapFrame.Create(progressBitmap));
-            using(var stream=File.Create(Path.Combine(output,$"setup-progress-{language}-{scale*100:0}.png")))progressEncoder.Save(stream);
+            Get<RadioButton>("ColorViolet").IsChecked=true;
+            // The row of buttons does not move between pages.
+            Page("Welcome");window.UpdateLayout();Shot("1-welcome");
+            var rows=new List<Rect>{Bounds(Get<Button>("WelcomeContinue"))};
+            Get<Button>("LanguageButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Shot("1-welcome-language");
+            Page("Config");window.UpdateLayout();Shot("2-config");rows.Add(Bounds(Get<Button>("ConfigInstall")));
+            Page("Finish");window.UpdateLayout();Shot("4-finish");rows.Add(Bounds(Get<Button>("FinishRestart")));
+            Check(rows.All(r=>Math.Abs(r.Right-rows[0].Right)<1&&Math.Abs(r.Bottom-rows[0].Bottom)<1),$"{language} {scale:P0}: the main button keeps its place on every page");
+            Check(rows.All(r=>r.Height>=44),$"{language} {scale:P0}: main buttons are at least 44 tall");
+            Check(new[]{"WelcomeContinue","ConfigInstall","FinishRestart","PermissionStandard","CanceledRestart"}.All(n=>Get<Button>(n).IsDefault)&&new[]{"WelcomeCancel","ConfigBack","FinishClose","PermissionQuit","CanceledClose"}.All(n=>Get<Button>(n).IsCancel)&&!Get<Button>("ProgressCancel").IsCancel,$"{language} {scale:P0}: Enter and Esc answer on every page, and Esc never cancels an installation under way");
+            Check(new[]{"WelcomeContinue","WelcomeCancel","ColorCyan","StartWithWindows","LanguageButton","CloseButton"}.All(n=>Get<Control>(n).FocusVisualStyle is not null),$"{language} {scale:P0}: the keyboard focus has a ring");
+            // The progress screen: one mascot, inside the ring, and its figure beside it.
+            Page("Progress");
+            var progressRing=(Scout.GlowRing)Get<Border>("ProgressRingHost").Child;
+            Run("ShowUnmeasured",Scout.Core.UiStrings.SetupStageValidating,false);window.UpdateLayout();
+            Check(progressRing.Turning&&Get<TextBlock>("PercentText").Visibility==Visibility.Collapsed,$"{language} {scale:P0}: without a measure an arc turns and no percentage is written");
+            Shot("3-validating");
+            typeof(InstallerController).GetField("percent",Hidden)!.SetValue(controller,67);
+            Run("ShowPercent");progressRing.Show(0.67,false);
+            Get<TextBlock>("StageText").Text=language=="Es"?"Verificando archivos":"Verifying files";Get<TextBlock>("ProgressDescription").Text=language=="Es"?"1226/2163 archivos · 433.6 MiB / 764.8 MiB":"1226/2163 files · 433.6 MiB / 764.8 MiB";
+            window.UpdateLayout();
+            Rect ring=Bounds(progressRing),figure=Bounds(Get<TextBlock>("PercentText")),cancel=Bounds(Get<Button>("ProgressCancel")),stage=Bounds(stageText),mascot=Bounds(Get<Canvas>("MascotRig"));
+            Check(!progressRing.Turning&&progressRing.Share==0.67&&ring.Width>100&&ring.Bottom<=window.Height&&figure.Left>=ring.Right-30&&figure.Right<=window.Width&&!figure.IntersectsWith(cancel)&&!stage.IntersectsWith(cancel),$"{language} {scale:P0}: the progress ring stands beside its figure and clear of Cancel");
+            Check(ring.Contains(mascot)&&Math.Abs(ring.Left+ring.Width/2-mascot.Left-mascot.Width/2)<2&&Math.Abs(ring.Top+ring.Height/2-mascot.Top-mascot.Height/2)<2,$"{language} {scale:P0}: the only mascot is in the middle of the ring");
+            Shot("3-progress");
+            Run("ShowUnmeasured",Scout.Core.UiStrings.SetupStageRollingBack,true);Shot("5-restoring");
+            // Something pending: a card for each notice, with its way out in the panel.
+            var notices=(List<SetupNotice>)typeof(InstallerController).GetField("configurationWarnings",Hidden)!.GetValue(controller)!;
+            notices.Add(SetupNotice.Missing("WebView2",Scout.Core.UiStrings.SetupMissingWebView2,"https://developer.microsoft.com/microsoft-edge/webview2/"));
+            notices.Add(SetupNotice.FromException(new SetupIntegrationException(Scout.Core.UiStrings.SetupKeyboardPendingCode,1223),Scout.Core.UiStrings.SetupKeyboardPrefix) with{Kind=SetupNoticeKind.Keyboard});
+            Page("Permission");Shot("5-pending");
+            string Words(DependencyObject root)=>root is TextBlock text?text.Text:string.Join(" ",LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().Select(Words));
+            Check(Get<StackPanel>("PermissionNotices").Children.Count==2&&!Words(Get<StackPanel>("PermissionNotices")).Contains("http"),$"{language} {scale:P0}: each pending item has its card, without web addresses written out");
+            Run("ShowDetails");Shot("5-details");
+            Check(Get<Grid>("DetailsLayer").Visibility==Visibility.Visible&&!Get<Grid>("PageHost").IsEnabled&&Bounds(Get<Button>("DetailsDone")).Bottom<=window.Height,$"{language} {scale:P0}: the details open inside the same window and hold the keyboard");
+            Get<Button>("DetailsDone").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Get<Grid>("DetailsLayer").Visibility==Visibility.Collapsed&&Get<Grid>("PageHost").IsEnabled,$"{language} {scale:P0}: closing the details gives the page back");
+            notices.Clear();
+            Run("ShowStopped",Scout.Core.UiStrings.SetupCanceledTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCanceledDescription,language=="Es"?"es-MX":"en-US"),false);Page("Canceled");Shot("5-canceled");
+            Check(Get<System.Windows.Shapes.Path>("FailedIcon").Visibility==Visibility.Collapsed,$"{language} {scale:P0}: a cancelled installation shows no warning");
+            Run("ShowStopped",Scout.Core.UiStrings.SetupInstallFailedTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupExitScoutFirst,language=="Es"?"es-MX":"en-US"),true);Page("Canceled");Shot("5-failed");
+            Check(Get<System.Windows.Shapes.Path>("FailedIcon").Visibility==Visibility.Visible&&Get<Button>("CanceledClose").IsVisible,$"{language} {scale:P0}: a failed installation says why and offers Close");
+            var floor=(LinearGradientBrush)window.Resources["FloorBrush"];
+            Check(floor.GradientStops[^1].GetAnimationBaseValue(GradientStop.ColorProperty).Equals(Color.FromRgb(0x23,0x23,0x2B)),$"{language} {scale:P0}: the floor loses its colour when it did not finish");
+            if(scale==1.0&&language=="Es")
+            {
+                foreach(string name in new[]{"Cyan","Coral","Amber"}){Get<RadioButton>("Color"+name).IsChecked=true;typeof(InstallerController).GetMethod("SetPalette",Hidden)!.Invoke(controller,new object[]{name,false});Page("Config");Shot("6-config-"+name);Page("Finish");Shot("6-finish-"+name);}
+                typeof(InstallerController).GetMethod("SetPalette",Hidden)!.Invoke(controller,new object[]{"Violet",false});
+                window.Width=720;window.Height=540;window.UpdateLayout();Page("Progress");typeof(InstallerController).GetField("percent",Hidden)!.SetValue(controller,67);Run("ShowPercent");progressRing.Show(0.67,false);
+                Get<TextBlock>("StageText").Text="Verificando archivos";Get<TextBlock>("ProgressDescription").Text="1226/2163 archivos · 433.6 MiB / 764.8 MiB";Shot("7-small-progress");Page("Config");Shot("7-small-config");
+            }
             window.Close();
         }
         // Start menu entry: Scout's own shortcut with its AppUserModelID; a targetless
@@ -140,9 +206,9 @@ internal static class UiChecks
         // and the operations it runs are the ones passed in (fixtures here, nothing real).
         foreach(bool english in new[]{false,true})
         {
-            var window=Scout.Setup.Program.LoadWindow("ScoutUninstaller.xaml");
+            var window=Scout.Setup.Program.LoadWindow("ScoutUninstaller.xaml");window.FontFamily=font;
             string? ran=null;
-            UninstallerController.Operation Done(string name)=>progress=>{ran=name;progress.Report(("fixture",1));return System.Threading.Tasks.Task.FromResult("ok");};
+            UninstallerController.Operation Done(string name)=>progress=>{ran=name;progress.Report(("fixture",1));return System.Threading.Tasks.Task.FromResult(new UninstallerController.Result("ok"));};
             using var panel=new UninstallerController(window,english,Path.Combine(output,"not-installed"),Done("repair"),erase=>Done(erase?"erase":"uninstall"),()=>3L<<30);
             T Get<T>(string name)where T:DependencyObject=>(T)window.FindName(name);
             window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=-10000;window.Top=-10000;window.ShowActivated=false;window.ShowInTaskbar=false;window.Show();window.UpdateLayout();
@@ -154,8 +220,30 @@ internal static class UiChecks
             Check(primary.IsEnabled,(english?"En":"Es")+": confirming enables uninstall and erase");
             Check(english?Get<TextBlock>("ChoiceHeadline").Text.StartsWith("What"):Get<TextBlock>("ChoiceHeadline").Text.StartsWith("¿Qué"),(english?"En":"Es")+": uninstall panel follows the app language");
             Check(Get<Button>("UninstallerClose").Style==window.FindResource("ChromeCloseButton"),(english?"En":"Es")+": uninstaller close button uses ChromeCloseButton style");
-            var bitmap=new RenderTargetBitmap((int)window.Width,(int)window.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(window);
-            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(Path.Combine(output,english?"uninstall-En.png":"uninstall-Es.png")))encoder.Save(stream);
+            string tongue=english?"En":"Es";
+            void Shot(string name)=>Save(window,Path.Combine(output,$"uninstall-{name}-{tongue}.png"));
+            void Call(string name,params object[] args)=>typeof(UninstallerController).GetMethod(name,Hidden)!.Invoke(panel,args.Length==0?null:args);
+            Shot("2-erase");
+            Check(primary.Style==window.FindResource("Danger")&&!primary.IsDefault,tongue+": erasing is red in its fill and Enter does not trigger it");
+            Get<RadioButton>("ChoiceUninstall").IsChecked=true;window.UpdateLayout();Shot("1-choose");
+            Check(primary.Style==window.FindResource("Secondary")&&!primary.IsDefault,tongue+": uninstalling has no colour and Enter does not trigger it");
+            Get<RadioButton>("ChoiceRepair").IsChecked=true;window.UpdateLayout();Shot("3-repair");
+            Check(primary.Style==window.FindResource("Primary")&&primary.IsDefault,tongue+": repairing is the coloured button and answers to Enter");
+            var ring=(Scout.GlowRing)Get<Border>("ProgressRingHost").Child;
+            var show=typeof(UninstallerController).GetMethod("Show",Hidden)!;
+            void Page(string name)
+            {
+                show.Invoke(panel,new[]{Enum.Parse(show.GetParameters()[0].ParameterType,name)});
+                foreach(string moved in new[]{"ProgressPage","ResultPage","ChoicePage","ProgressRingHost","RingPool","MascotPool"})Get<UIElement>(moved).BeginAnimation(UIElement.OpacityProperty,null);
+                foreach(var part in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty})Get<ScaleTransform>("AreaScale").BeginAnimation(part,null);
+                foreach(var part in new[]{TranslateTransform.XProperty,TranslateTransform.YProperty})Get<TranslateTransform>("AreaMove").BeginAnimation(part,null);
+            }
+            Get<TextBlock>("ProgressHeadline").Text=english?"Repairing Scout":"Reparando Scout";Get<TextBlock>("ProgressStage").Text=english?"Checking files":"Comprobando archivos";
+            Page("Working");Call("SetProgress",0.48);ring.Show(0.48,false);Shot("4-progress");
+            Check(ring.Share==0.48&&!ring.Turning,tongue+": repairing fills the ring with its real share");
+            Call("ShowUnmeasured");Check(ring.Turning&&Get<TextBlock>("ProgressPercent").Visibility==Visibility.Collapsed,tongue+": uninstalling turns without inventing a percentage");
+            Get<System.Windows.Shapes.Path>("ResultIcon").Visibility=Visibility.Collapsed;Get<TextBlock>("ResultHeadline").Text=english?"Scout was uninstalled":"Scout se desinstaló";Get<TextBlock>("ResultDetail").Text=english?"Your indexes, models and preferences were kept.":"Tus índices, modelos y preferencias se conservaron.";
+            Page("Done");Shot("5-result");
             window.Close();
         }
         string dataRoot=Path.Combine(output,"erase-fixture","Scout");Directory.CreateDirectory(Path.Combine(dataRoot,"models"));

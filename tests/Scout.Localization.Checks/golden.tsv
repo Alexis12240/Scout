@@ -1209,6 +1209,8 @@ K	Menu.Storage	es-MX	Almacenamiento…
 K	Menu.Storage	en-US	Storage…
 K	Menu.WebWidgets	es-MX	Widgets web
 K	Menu.WebWidgets	en-US	Web widgets
+K	Menu.Widgets	es-MX	Widgets
+K	Menu.Widgets	en-US	Widgets
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
 K	Mode.Apps	es-MX	Apps
@@ -2499,32 +2501,28 @@ K	Setup.Installer.FailedDataPreserved	es-MX	Tus índices, modelos y preferencias
 K	Setup.Installer.FailedDataPreserved	en-US	Your indexes, models, and preferences were not touched.
 K	Setup.Installer.FilesProgress	es-MX	{0}/{1} archivos · {2} / {3}
 K	Setup.Installer.FilesProgress	en-US	{0}/{1} files · {2} / {3}
-K	Setup.Installer.FinishKeyboardPending	es-MX	Integración de teclado pendiente.
-K	Setup.Installer.FinishKeyboardPending	en-US	Keyboard integration pending.
 K	Setup.Installer.FinishPreservedLead	es-MX	Scout está listo. Tus índices y modelos se conservan.
 K	Setup.Installer.FinishPreservedLead	en-US	Scout is ready. Your indexes and models are preserved.
 K	Setup.Installer.FinishTitle	es-MX	Scout está instalado
 K	Setup.Installer.FinishTitle	en-US	Scout is installed
-K	Setup.Installer.IndexHint	es-MX	Windows pedirá permiso; luego eliges tus carpetas en Scout.
-K	Setup.Installer.IndexHint	en-US	Windows will ask for permission; choose your folders in Scout.
-K	Setup.Installer.IndexTitle	es-MX	Indexación rápida NTFS
-K	Setup.Installer.IndexTitle	en-US	Fast NTFS indexing
+K	Setup.Installer.IndexHint	es-MX	Luego eliges tus carpetas en Scout.
+K	Setup.Installer.IndexHint	en-US	You choose your folders later, in Scout.
 K	Setup.Installer.Install	es-MX	Instalar
 K	Setup.Installer.Install	en-US	Install
 K	Setup.Installer.InstallFailedTitle	es-MX	No se completó la instalación
 K	Setup.Installer.InstallFailedTitle	en-US	Installation did not complete
-K	Setup.Installer.InstalledPendingConfigTitle	es-MX	Scout instalado; configuración pendiente
-K	Setup.Installer.InstalledPendingConfigTitle	en-US	Scout installed; configuration pending
 K	Setup.Installer.KeyboardPrefix	es-MX	Teclado: 
 K	Setup.Installer.KeyboardPrefix	en-US	Keyboard: 
 K	Setup.Installer.Label	es-MX	Instalador
 K	Setup.Installer.Label	en-US	Installer
 K	Setup.Installer.MissingManifest	es-MX	Falta el manifiesto del paquete de instalación.
 K	Setup.Installer.MissingManifest	en-US	The installer package manifest is missing.
-K	Setup.Installer.OpenOfficialWebsite	es-MX	Abrir sitio oficial: 
-K	Setup.Installer.OpenOfficialWebsite	en-US	Open official website: 
+K	Setup.Installer.MissingTitle	es-MX	Qué falta
+K	Setup.Installer.MissingTitle	en-US	What is missing
 K	Setup.Installer.OpenScout	es-MX	Abrir Scout
 K	Setup.Installer.OpenScout	en-US	Open Scout
+K	Setup.Installer.OpenSite	es-MX	Abrir sitio
+K	Setup.Installer.OpenSite	en-US	Open site
 K	Setup.Installer.PathCaption	es-MX	Ubicación por usuario
 K	Setup.Installer.PathCaption	en-US	User installation location
 K	Setup.Installer.PermissionDescription	es-MX	Scout está instalado, pero falta completar su integración con Windows.
@@ -2535,10 +2533,6 @@ K	Setup.Installer.PermissionFact2	es-MX	• Completa la autorización desde Scou
 K	Setup.Installer.PermissionFact2	en-US	• Complete authorization from Scout when ready
 K	Setup.Installer.PermissionTitle	es-MX	Scout instalado;\nintegración pendiente
 K	Setup.Installer.PermissionTitle	en-US	Scout installed;\nintegration pending
-K	Setup.Installer.PreparationWindowDetail	es-MX	Scout está instalado. Autoriza el acceso NTFS de Windows para habilitar la indexación rápida.
-K	Setup.Installer.PreparationWindowDetail	en-US	Scout is installed. Authorize Windows NTFS access to enable fast indexing.
-K	Setup.Installer.PreparationWindowTitle	es-MX	Scout — Preparación
-K	Setup.Installer.PreparationWindowTitle	en-US	Scout — Preparation
 K	Setup.Installer.ProgressTitle	es-MX	Instalando Scout
 K	Setup.Installer.ProgressTitle	en-US	Installing Scout
 K	Setup.Installer.StageCancelling	es-MX	Cancelando instalación…
@@ -2573,6 +2567,8 @@ K	Setup.Installer.TryAgain	es-MX	Volver a intentar
 K	Setup.Installer.TryAgain	en-US	Try again
 K	Setup.Installer.UninstallRegPending	es-MX	Desinstalación en Windows pendiente: 
 K	Setup.Installer.UninstallRegPending	en-US	Windows uninstall registration pending: 
+K	Setup.Installer.UpdatingTitle	es-MX	Actualizando Scout
+K	Setup.Installer.UpdatingTitle	en-US	Updating Scout
 K	Setup.Installer.WelcomeSubtitle	es-MX	Tu búsqueda, a un instante de distancia.
 K	Setup.Installer.WelcomeSubtitle	en-US	Your search, just a moment away.
 K	Setup.Installer.WelcomeTitle	es-MX	Bienvenido a\nScout
@@ -2595,12 +2591,12 @@ K	Setup.Integration.KeyboardComponentMissing	es-MX	Falta el componente de teclad
 K	Setup.Integration.KeyboardComponentMissing	en-US	This package is missing the keyboard component. Repair with a full installer.
 K	Setup.Integration.KeyboardPendingCode	es-MX	Integración de teclado pendiente ({0}).
 K	Setup.Integration.KeyboardPendingCode	en-US	Keyboard integration pending ({0}).
-K	Setup.Integration.MissingDotnetRuntime	es-MX	Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0
-K	Setup.Integration.MissingDotnetRuntime	en-US	.NET 10 Desktop Runtime x64 is missing: https://dotnet.microsoft.com/download/dotnet/10.0
+K	Setup.Integration.MissingDotnetRuntime	es-MX	Scout lo necesita para abrir.
+K	Setup.Integration.MissingDotnetRuntime	en-US	Scout needs it to open.
 K	Setup.Integration.MissingNtfsComponent	es-MX	Falta el componente NTFS en este paquete. Usa un instalador completo para repararlo.
 K	Setup.Integration.MissingNtfsComponent	en-US	This package is missing the NTFS component. Use a full installer to repair it.
-K	Setup.Integration.MissingWebView2	es-MX	WebView2 no detectado; el navegador integrado puede requerir preparación: https://developer.microsoft.com/microsoft-edge/webview2/
-K	Setup.Integration.MissingWebView2	en-US	WebView2 was not detected; the integrated browser may require preparation: https://developer.microsoft.com/microsoft-edge/webview2/
+K	Setup.Integration.MissingWebView2	es-MX	El navegador integrado puede requerir preparación.
+K	Setup.Integration.MissingWebView2	en-US	The built-in browser may need preparation.
 K	Setup.Integration.NoFreeShortcutName	es-MX	No hay un nombre libre para el acceso directo.
 K	Setup.Integration.NoFreeShortcutName	en-US	No unused shortcut name is available.
 K	Setup.Integration.NoLinkedSettingsOrShortcuts	es-MX	No se escriben preferencias o accesos directos a través de enlaces.
@@ -2675,6 +2671,8 @@ K	Setup.Uninstaller.RemovingScout	es-MX	Retirando Scout
 K	Setup.Uninstaller.RemovingScout	en-US	Removing Scout
 K	Setup.Uninstaller.RepairButton	es-MX	Reparar
 K	Setup.Uninstaller.RepairButton	en-US	Repair
+K	Setup.Uninstaller.RepairDamaged	es-MX	Hay archivos dañados
+K	Setup.Uninstaller.RepairDamaged	en-US	Some files are damaged
 K	Setup.Uninstaller.RepairDetail	es-MX	Comprueba los archivos y vuelve a registrar Scout en Windows.
 K	Setup.Uninstaller.RepairDetail	en-US	Checks the files and registers Scout with Windows again.
 K	Setup.Uninstaller.RepairFailed	es-MX	No se completó la reparación

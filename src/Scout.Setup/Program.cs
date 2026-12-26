@@ -89,8 +89,12 @@ internal static class Program
     {
         if(!brandLoaded)
         {
-            using var brand=OpenResource("ScoutBrand.xaml");
-            Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(brand));brandLoaded=true;
+            foreach(string shared in new[]{"ScoutBrand.xaml","SetupStyles.xaml"})
+            {
+                using var file=OpenResource(shared);
+                Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(file));
+            }
+            brandLoaded=true;
         }
         using var stream=OpenResource(name);var window=(Window)System.Windows.Markup.XamlReader.Load(stream);
         window.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(window);return window;
