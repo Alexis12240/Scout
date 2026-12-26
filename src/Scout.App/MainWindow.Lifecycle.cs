@@ -135,7 +135,9 @@ public partial class MainWindow
                 DateTime ranAt = default;
                 try
                 {
-                    dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                    // Normal (9) sits above Render (7) so continuous 144 Hz rendering does not starve the probe,
+                    // while any real UI-thread block still delays the beat identically.
+                    dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
                     {
                         ranTicks = Stopwatch.GetTimestamp();
                         lastContext=!IsVisible?"hidden":internalPageOpen?"page":actionPanelOpen?"actions":
