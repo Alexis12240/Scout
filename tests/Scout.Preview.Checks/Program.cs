@@ -249,6 +249,7 @@ internal static class Program
         WriteSound(sound);
         var store = new IndexStore(Path.Combine(root, "scout.db"));
         store.ConfigureAccess([Path.Combine(root, "library")]);
+        await store.UpdatePathsAsync([sound], [Path.Combine(root, "library")]);
         using var view = new PreviewView();
         var host = new Window { Width = 860, Height = 640, Content = view, ShowActivated = false };
         view.MaximizeRequested += () => host.WindowState = host.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
