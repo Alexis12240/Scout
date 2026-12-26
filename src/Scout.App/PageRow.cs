@@ -55,7 +55,12 @@ internal static class PageRow
     }
     static async void Load(Border frame,string path)
     {
-        try{if((FileIcons.TryGetCached(path)??await FileIcons.GetAsync(path)) is {} image)frame.Child=new Image{Source=image,Width=24,Height=24};}
+        try
+        {
+            if((FileIcons.TryGetCached(path)??await FileIcons.GetAsync(path)) is not {} image)return;
+            void Put()=>frame.Child=new Image{Source=image,Width=24,Height=24};
+            if(frame.CheckAccess())Put();else _=frame.Dispatcher.BeginInvoke(new Action(Put));
+        }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or ArgumentException){}
     }
 
