@@ -1385,6 +1385,13 @@
       "en-US": "No updates are currently offered for your version on this channel."
     },
     {
+      "key": "Updates.Latest",
+      "field": "UpdatesLatest",
+      "scope": "Scout.App",
+      "es-MX": "Tienes la versión más reciente.",
+      "en-US": "You have the latest version."
+    },
+    {
       "key": "Updates.Available",
       "field": "UpdatesAvailable",
       "scope": "Scout.App",
@@ -1430,36 +1437,64 @@
       "key": "Updater.Headline",
       "field": "UpdaterHeadline",
       "scope": "Scout.App",
-      "es-MX": "Scout {0} está disponible",
-      "en-US": "Scout {0} is available"
+      "es-MX": "Scout {0} está lista",
+      "en-US": "Scout {0} is ready"
     },
     {
-      "key": "Updater.Checking",
-      "field": "UpdaterChecking",
+      "key": "Updater.OfferDetail",
+      "field": "UpdaterOfferDetail",
       "scope": "Scout.App",
-      "es-MX": "Comprobando la versión firmada…",
-      "en-US": "Checking the signed release…"
+      "es-MX": "{0}. Puedes seguir usando Scout mientras se descarga.",
+      "en-US": "{0}. You can keep using Scout while it downloads."
+    },
+    {
+      "key": "Updater.Start",
+      "field": "UpdaterStart",
+      "scope": "Scout.App",
+      "es-MX": "Actualizar",
+      "en-US": "Update"
+    },
+    {
+      "key": "Updater.DownloadingTitle",
+      "field": "UpdaterDownloadingTitle",
+      "scope": "Scout.App",
+      "es-MX": "Descargando Scout {0}",
+      "en-US": "Downloading Scout {0}"
     },
     {
       "key": "Updater.Downloading",
       "field": "UpdaterDownloading",
       "scope": "Scout.App",
-      "es-MX": "Descargando · {0} de {1}",
-      "en-US": "Downloading · {0} of {1}"
+      "es-MX": "{0} % · {1} de {2}",
+      "en-US": "{0}% · {1} of {2}"
+    },
+    {
+      "key": "Updater.LessThanMinute",
+      "field": "UpdaterLessThanMinute",
+      "scope": "Scout.App",
+      "es-MX": "falta menos de un minuto",
+      "en-US": "less than a minute left"
+    },
+    {
+      "key": "Updater.MinutesLeft",
+      "field": "UpdaterMinutesLeft",
+      "scope": "Scout.App",
+      "es-MX": "faltan unos {0} minutos",
+      "en-US": "about {0} minutes left"
     },
     {
       "key": "Updater.Verifying",
       "field": "UpdaterVerifying",
       "scope": "Scout.App",
-      "es-MX": "Verificando el paquete…",
-      "en-US": "Verifying the package…"
+      "es-MX": "Comprobando el paquete…",
+      "en-US": "Checking the package…"
     },
     {
-      "key": "Updater.ReadyStatus",
-      "field": "UpdaterReadyStatus",
+      "key": "Updater.ReadyTitle",
+      "field": "UpdaterReadyTitle",
       "scope": "Scout.App",
-      "es-MX": "Listo para instalar",
-      "en-US": "Ready to install"
+      "es-MX": "Todo listo",
+      "en-US": "All set"
     },
     {
       "key": "Updater.ReadySubtitle",
@@ -1469,32 +1504,39 @@
       "en-US": "Scout will close, update and reopen. Your indexes and preferences are kept."
     },
     {
-      "key": "Updater.PreparingSubtitle",
-      "field": "UpdaterPreparingSubtitle",
-      "scope": "Scout.App",
-      "es-MX": "Puedes seguir usando Scout mientras se prepara.",
-      "en-US": "You can keep using Scout while it gets ready."
-    },
-    {
       "key": "Updater.Later",
       "field": "UpdaterLater",
       "scope": "Scout.App",
-      "es-MX": "Después",
+      "es-MX": "Más tarde",
       "en-US": "Later"
     },
     {
       "key": "Updater.Apply",
       "field": "UpdaterApply",
       "scope": "Scout.App",
-      "es-MX": "Reiniciar y actualizar",
-      "en-US": "Restart and update"
+      "es-MX": "Reiniciar",
+      "en-US": "Restart"
     },
     {
-      "key": "Updater.PreparingButton",
-      "field": "UpdaterPreparingButton",
+      "key": "Updater.OnExit",
+      "field": "UpdaterOnExit",
       "scope": "Scout.App",
-      "es-MX": "Preparando…",
-      "en-US": "Preparing…"
+      "es-MX": "Al cerrar Scout",
+      "en-US": "When Scout closes"
+    },
+    {
+      "key": "Updater.WhatsNew",
+      "field": "UpdaterWhatsNew",
+      "scope": "Scout.App",
+      "es-MX": "Lo nuevo",
+      "en-US": "What’s new"
+    },
+    {
+      "key": "Updater.NoNotes",
+      "field": "UpdaterNoNotes",
+      "scope": "Scout.App",
+      "es-MX": "Mejoras de estabilidad, rendimiento y experiencia.",
+      "en-US": "Stability, performance and experience improvements."
     },
     {
       "key": "Updater.Failed",
@@ -1502,6 +1544,41 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo preparar la actualización",
       "en-US": "The update could not be prepared"
+    },
+    {
+      "key": "Updater.FailedDetail",
+      "field": "UpdaterFailedDetail",
+      "scope": "Scout.App",
+      "es-MX": "La descarga no se completó. Scout sigue funcionando como siempre.",
+      "en-US": "The download did not finish. Scout keeps working as usual."
+    },
+    {
+      "key": "Updater.NoConnection",
+      "field": "UpdaterNoConnection",
+      "scope": "Scout.App",
+      "es-MX": "Se perdió la conexión a internet. Cuando vuelva, inténtalo de nuevo.",
+      "en-US": "The internet connection was lost. Try again when it is back."
+    },
+    {
+      "key": "Updater.BadPackage",
+      "field": "UpdaterBadPackage",
+      "scope": "Scout.App",
+      "es-MX": "Lo que llegó no coincide con la versión publicada, así que se descartó.",
+      "en-US": "What arrived does not match the published version, so it was discarded."
+    },
+    {
+      "key": "Updater.NoSpace",
+      "field": "UpdaterNoSpace",
+      "scope": "Scout.App",
+      "es-MX": "No queda espacio en el disco para la descarga.",
+      "en-US": "There is no disk space left for the download."
+    },
+    {
+      "key": "Updater.LaunchFailed",
+      "field": "UpdaterLaunchFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo abrir el instalador. Inténtalo de nuevo.",
+      "en-US": "The installer could not be opened. Try again."
     },
     {
       "key": "Updater.Retry",
@@ -1514,8 +1591,15 @@
       "key": "Updates.Install",
       "field": "UpdatesInstall",
       "scope": "Scout.App",
-      "es-MX": "Actualizar",
-      "en-US": "Update"
+      "es-MX": "Ver lo nuevo",
+      "en-US": "See what’s new"
+    },
+    {
+      "key": "Updates.ReadyNotice",
+      "field": "UpdatesReadyNotice",
+      "scope": "Scout.App",
+      "es-MX": "Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras.",
+      "en-US": "Scout {0} is downloaded. Open this notice to install it whenever you like."
     },
     {
       "key": "Settings.Motion",

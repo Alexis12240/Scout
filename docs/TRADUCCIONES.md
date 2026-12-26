@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1729 (`es-MX` / `en-US`)  
-- `Scout.App`: 1277 claves
+**Total de claves sincronizadas:** 1741 (`es-MX` / `en-US`)  
+- `Scout.App`: 1289 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -252,25 +252,37 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Updates.Unconfigured` | `Scout.App` | `UpdatesUnconfigured` | El canal público todavía no está configurado. Scout no puede comprobar nuevas versiones hasta que se publique y verifique la fuente de distribución. | The public channel is not configured yet. Scout cannot check for new versions until the distribution source is published and verified. |
 | `Updates.Checking` | `Scout.App` | `UpdatesChecking` | Comprobando versiones… | Checking for updates… |
 | `Updates.Current` | `Scout.App` | `UpdatesCurrent` | No hay actualizaciones publicadas para tu versión en este canal. | No updates are currently offered for your version on this channel. |
+| `Updates.Latest` | `Scout.App` | `UpdatesLatest` | Tienes la versión más reciente. | You have the latest version. |
 | `Updates.Available` | `Scout.App` | `UpdatesAvailable` | Scout {0} está disponible. Puedes revisar los detalles de la versión. | Scout {0} is available. You can review the release details. |
 | `Updates.Failed` | `Scout.App` | `UpdatesFailed` | No se pudo comprobar la versión. Puedes reintentar; Scout sigue disponible. | Could not check for updates. You can retry; Scout remains available. |
 | `Updates.Ready` | `Scout.App` | `UpdatesReady` | Puedes comprobar si hay una nueva versión. | You can check for a new version. |
 | `Updates.OpenRelease` | `Scout.App` | `UpdatesOpenRelease` | Ver versión publicada | View published release |
 | `Updates.OpenFailed` | `Scout.App` | `UpdatesOpenFailed` | No se pudo abrir la página. | Could not open the page. |
 | `Updater.Label` | `Scout.App` | `UpdaterLabel` | Actualizador | Updater |
-| `Updater.Headline` | `Scout.App` | `UpdaterHeadline` | Scout {0} está disponible | Scout {0} is available |
-| `Updater.Checking` | `Scout.App` | `UpdaterChecking` | Comprobando la versión firmada… | Checking the signed release… |
-| `Updater.Downloading` | `Scout.App` | `UpdaterDownloading` | Descargando · {0} de {1} | Downloading · {0} of {1} |
-| `Updater.Verifying` | `Scout.App` | `UpdaterVerifying` | Verificando el paquete… | Verifying the package… |
-| `Updater.ReadyStatus` | `Scout.App` | `UpdaterReadyStatus` | Listo para instalar | Ready to install |
+| `Updater.Headline` | `Scout.App` | `UpdaterHeadline` | Scout {0} está lista | Scout {0} is ready |
+| `Updater.OfferDetail` | `Scout.App` | `UpdaterOfferDetail` | {0}. Puedes seguir usando Scout mientras se descarga. | {0}. You can keep using Scout while it downloads. |
+| `Updater.Start` | `Scout.App` | `UpdaterStart` | Actualizar | Update |
+| `Updater.DownloadingTitle` | `Scout.App` | `UpdaterDownloadingTitle` | Descargando Scout {0} | Downloading Scout {0} |
+| `Updater.Downloading` | `Scout.App` | `UpdaterDownloading` | {0} % · {1} de {2} | {0}% · {1} of {2} |
+| `Updater.LessThanMinute` | `Scout.App` | `UpdaterLessThanMinute` | falta menos de un minuto | less than a minute left |
+| `Updater.MinutesLeft` | `Scout.App` | `UpdaterMinutesLeft` | faltan unos {0} minutos | about {0} minutes left |
+| `Updater.Verifying` | `Scout.App` | `UpdaterVerifying` | Comprobando el paquete… | Checking the package… |
+| `Updater.ReadyTitle` | `Scout.App` | `UpdaterReadyTitle` | Todo listo | All set |
 | `Updater.ReadySubtitle` | `Scout.App` | `UpdaterReadySubtitle` | Scout se cerrará, se actualizará y volverá a abrirse. Tus índices y preferencias se conservan. | Scout will close, update and reopen. Your indexes and preferences are kept. |
-| `Updater.PreparingSubtitle` | `Scout.App` | `UpdaterPreparingSubtitle` | Puedes seguir usando Scout mientras se prepara. | You can keep using Scout while it gets ready. |
-| `Updater.Later` | `Scout.App` | `UpdaterLater` | Después | Later |
-| `Updater.Apply` | `Scout.App` | `UpdaterApply` | Reiniciar y actualizar | Restart and update |
-| `Updater.PreparingButton` | `Scout.App` | `UpdaterPreparingButton` | Preparando… | Preparing… |
+| `Updater.Later` | `Scout.App` | `UpdaterLater` | Más tarde | Later |
+| `Updater.Apply` | `Scout.App` | `UpdaterApply` | Reiniciar | Restart |
+| `Updater.OnExit` | `Scout.App` | `UpdaterOnExit` | Al cerrar Scout | When Scout closes |
+| `Updater.WhatsNew` | `Scout.App` | `UpdaterWhatsNew` | Lo nuevo | What’s new |
+| `Updater.NoNotes` | `Scout.App` | `UpdaterNoNotes` | Mejoras de estabilidad, rendimiento y experiencia. | Stability, performance and experience improvements. |
 | `Updater.Failed` | `Scout.App` | `UpdaterFailed` | No se pudo preparar la actualización | The update could not be prepared |
+| `Updater.FailedDetail` | `Scout.App` | `UpdaterFailedDetail` | La descarga no se completó. Scout sigue funcionando como siempre. | The download did not finish. Scout keeps working as usual. |
+| `Updater.NoConnection` | `Scout.App` | `UpdaterNoConnection` | Se perdió la conexión a internet. Cuando vuelva, inténtalo de nuevo. | The internet connection was lost. Try again when it is back. |
+| `Updater.BadPackage` | `Scout.App` | `UpdaterBadPackage` | Lo que llegó no coincide con la versión publicada, así que se descartó. | What arrived does not match the published version, so it was discarded. |
+| `Updater.NoSpace` | `Scout.App` | `UpdaterNoSpace` | No queda espacio en el disco para la descarga. | There is no disk space left for the download. |
+| `Updater.LaunchFailed` | `Scout.App` | `UpdaterLaunchFailed` | No se pudo abrir el instalador. Inténtalo de nuevo. | The installer could not be opened. Try again. |
 | `Updater.Retry` | `Scout.App` | `UpdaterRetry` | Reintentar | Retry |
-| `Updates.Install` | `Scout.App` | `UpdatesInstall` | Actualizar | Update |
+| `Updates.Install` | `Scout.App` | `UpdatesInstall` | Ver lo nuevo | See what’s new |
+| `Updates.ReadyNotice` | `Scout.App` | `UpdatesReadyNotice` | Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras. | Scout {0} is downloaded. Open this notice to install it whenever you like. |
 | `Settings.Motion` | `Scout.App` | `SettingsMotion` | Movimiento | Motion |
 | `Settings.MotionHint` | `Scout.App` | `SettingsMotionHint` | Animaciones y transiciones de la interfaz. | Interface animations and transitions. |
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
