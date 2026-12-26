@@ -41,6 +41,23 @@ public partial class MainWindow
         }
         ApplyLauncherLayout(allowMotion:false);
     }
+    ActionPanel? leavingCompactMenu;
+    /// <summary>The menu of the bar alone goes back into the bar, like the results; until then the window keeps its size.
+    /// False when it has to disappear at once.</summary>
+    bool FoldCompactMenu(ActionPanel panel)
+    {
+        if(!actionPanelWasCompact||!IsActive||!IsVisible||panel.Chose||Motion.Level==MotionLevel.None||!ResultsIsland.IsVisible)return false;
+        leavingCompactMenu=panel;panel.IsHitTestVisible=false;
+        BeginResultsIslandCollapse(FinishCompactMenu);
+        return true;
+    }
+    /// <summary>Ends at once what is left of the menu that goes back into the bar.</summary>
+    void FinishCompactMenu()
+    {
+        if(leavingCompactMenu is not {} panel)return;
+        leavingCompactMenu=null;
+        RemoveActionPanel(panel);
+    }
     void UpdateLauncherLayout()
     {
         if(!IsLoaded)return;
@@ -60,7 +77,7 @@ public partial class MainWindow
             if(collapse)
             {
                 expandedHeight=Math.Max(ExpandedMinHeight,Height);compact=true;
-                if(allowMotion&&IsLoaded&&LiquidSpring.MotionEnabled&&!compactMenu&&ResultsIsland is {Visibility:Visibility.Visible})
+                if(allowMotion&&IsLoaded&&Motion.Level!=MotionLevel.None&&!compactMenu&&ResultsIsland is {Visibility:Visibility.Visible})
                 {
                     collapsingResults=true;
                 }

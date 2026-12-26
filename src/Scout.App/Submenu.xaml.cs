@@ -49,7 +49,7 @@ public partial class Submenu : Popup
         IsOpen=true;
         Body.RenderTransform=Transform.Identity;
         if(Motion.Level==MotionLevel.None){Body.BeginAnimation(OpacityProperty,null);Body.Opacity=1;return;}
-        Body.BeginAnimation(OpacityProperty,Motion.Fade(1,0));
+        Body.BeginAnimation(OpacityProperty,Motion.Fade(1,0,menu:true));
         if(!Motion.Enabled)return;
         var grow=new ScaleTransform(1,1);
         Body.RenderTransform=grow;
@@ -63,7 +63,7 @@ public partial class Submenu : Popup
         if(!IsOpen)return;
         int mine=++turn;
         if(atOnce||Motion.Level==MotionLevel.None){IsOpen=false;return;}
-        var fade=Motion.Fade(0);
+        var fade=Motion.Fade(0,menu:true);
         fade.Completed+=(_,_)=>{if(mine==turn)IsOpen=false;};
         Body.BeginAnimation(OpacityProperty,fade);
     }
