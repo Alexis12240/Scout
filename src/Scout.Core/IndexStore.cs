@@ -156,7 +156,18 @@ public sealed partial class IndexStore
         using var db=Open();
         MigrateSchema(db);
     }
-    SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); SqlitePlannerStatistics.RefreshDue(db); return db; }
+    SqliteConnection Open()
+    {
+        var db = new SqliteConnection(connectionString);
+        db.Open();
+        using (var pragma = db.CreateCommand())
+        {
+            pragma.CommandText = "PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;";
+            pragma.ExecuteNonQuery();
+        }
+        SqlitePlannerStatistics.RefreshDue(db);
+        return db;
+    }
     public IReadOnlyList<CatalogEntry> CatalogEntries()
     {
         using var db=Open();using var c=db.CreateCommand();

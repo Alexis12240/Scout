@@ -112,6 +112,34 @@ public static partial class DocumentNameRanking
         return builder.ToString();
     }
 
+    static readonly HashSet<string> ObscureExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".msg", ".mui", ".dat", ".bin", ".tmp", ".temp", ".bak", ".old", ".log", ".etl",
+        ".dmp", ".mdmp", ".idx", ".pack", ".lock", ".cache", ".cat", ".inf", ".sys", ".drv",
+        ".nls", ".tlb", ".ocx", ".cpl", ".msc", ".pri", ".winmd", ".pdb", ".ilk", ".obj",
+        ".pch", ".ipch", ".tlog", ".suo", ".meta", ".pyc", ".pyo", ".class", ".map", ".lnk",
+        ".ini", ".cfg", ".reg", ".manifest", ".mum", ".man", ".rll", ".efi", ".rom"
+    };
+
+    /// <summary>Returns true when the filename uses an internal, system, or artifact
+    /// extension that users rarely intend to open unless they type the extension explicitly.</summary>
+    public static bool IsObscureExtension(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return false;
+        string ext = Path.GetExtension(title);
+        return ext.Length > 1 && ObscureExtensions.Contains(ext);
+    }
+
+    /// <summary>Returns true when the query explicitly names a file extension (e.g. "hi.msg", ".msg", "ext:msg").</summary>
+    public static bool QueryMentionsExtension(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return false;
+        return query.Contains('.', StringComparison.Ordinal)
+            || query.Contains("ext:", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("tipo:", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("type:", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool Exact(string title, string query)
     {
         var normalizedQuery = Ranking.Normalize(query.Trim());

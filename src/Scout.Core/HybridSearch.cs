@@ -313,7 +313,16 @@ public static partial class HybridSearch
             // Literal filename/stem equality is direct evidence even when punctuation
             // splits the name into several tokens (music-library-respaldo), or the
             // filename contains spaces. Natural-language inference must not erase it.
-            bool exact = candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
+            // Obscure/internal extensions (e.g. .msg, .dat, .mui, .tmp, .log) do not
+            // receive exact-stem Tier 3 override unless the user explicitly asked for
+            // an extension, preventing artifacts like "hi.msg" from outranking real docs.
+            bool obscureUnrequested = !DocumentNameRanking.QueryMentionsExtension(query)
+                && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
+            if (obscureUnrequested)
+            {
+                candidate.Score = Math.Max(0.0, candidate.Score - 0.012);
+            }
+            bool exact = !obscureUnrequested && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3
                 : natural && candidate.Hit.PhraseMatch

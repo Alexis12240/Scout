@@ -322,15 +322,19 @@ public static class LauncherSelection
                     {
                         rankScore = 2400 + Math.Min(cmdScore - 1000, 99);
                     }
-                    else if (IsWindowsSystemCommand(command) && normalizedQuery.Length >= 4)
+                    else if (IsWindowsSystemCommand(command) && normalizedQuery.Length >= 2)
                     {
-                        if (cmdScore >= 1300)
+                        if (normalizedQuery.Length >= 4 && cmdScore >= 1300)
                         {
                             rankScore = 2350 + Math.Clamp((cmdScore - 1300) / 2, 0, 49);
                         }
-                        else if (cmdScore >= 1000 && HasStrongEnglishOrAliasPrefix(command, normalizedQuery, subject, openSubject))
+                        else if (normalizedQuery.Length >= 4 && cmdScore >= 1000 && HasStrongEnglishOrAliasPrefix(command, normalizedQuery, subject, openSubject))
                         {
                             rankScore = 2300 + Math.Clamp((cmdScore - 1000) / 2, 0, 49);
+                        }
+                        else if (cmdScore >= 1300 && Ranking.Normalize(command.Title).StartsWith(normalizedQuery, StringComparison.Ordinal))
+                        {
+                            rankScore = (normalizedQuery.Length >= 3 ? 2150 : 1950) + Math.Clamp((cmdScore - 1300) / 2, 0, 49);
                         }
                         else
                         {
@@ -391,9 +395,15 @@ public static class LauncherSelection
 
         if (documents is not null)
         {
+            bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(trimmed);
             foreach (var document in documents)
             {
                 if (string.IsNullOrWhiteSpace(document.Title) || string.IsNullOrWhiteSpace(document.Path))
+                {
+                    continue;
+                }
+                bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(document.Title);
+                if (obscureUnrequested && normalizedQuery.Length < 4)
                 {
                     continue;
                 }
@@ -409,6 +419,10 @@ public static class LauncherSelection
                     : exactDocument
                         ? 2100 + Math.Clamp(docScore - 1900, 0, 99)
                         : 1400 + Math.Min(docScore - 1400, 599);
+                if (obscureUnrequested)
+                {
+                    rankScore -= 500;
+                }
                 Consider(document, BestMatchSource.Document, rankScore);
             }
         }

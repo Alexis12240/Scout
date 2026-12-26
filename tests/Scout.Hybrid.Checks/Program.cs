@@ -635,4 +635,29 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(graphDir, true); }
 }
 
+// --- Intuitive ranking: system command prefix & unrequested obscure extension demotion ---
+{
+    var hiMsg = H(@"C:\Users\demo\AppData\Local\hi.msg", "msg");
+    var hiberDat = H(@"C:\Users\demo\hiber.dat", "dat");
+    var notasMsg = H(@"C:\Users\demo\notas.msg", "msg");
+    var notasPdf = H(@"C:\Users\demo\notas.pdf", "pdf");
+    var allCmds = CommandCatalog.All;
+
+    var hiBest = LauncherSelection.BestMatch("hi", [], [], allCmds, [hiMsg]);
+    Check(hiBest is { Source: BestMatchSource.Command } && hiBest.Hit.Path == "cmd:hibernate",
+        $"short prefix 'hi' selects Hibernar command over obscure 'hi.msg' (actual={hiBest?.Hit.Path})");
+
+    var hiberBest = LauncherSelection.BestMatch("hiber", [], [], allCmds, [hiberDat]);
+    Check(hiberBest is { Source: BestMatchSource.Command } && hiberBest.Hit.Path == "cmd:hibernate",
+        "prefix 'hiber' selects Hibernar command over obscure 'hiber.dat'");
+
+    var explicitMsgBest = LauncherSelection.BestMatch("hi.msg", [], [], allCmds, [hiMsg]);
+    Check(explicitMsgBest is { Source: BestMatchSource.Document } && explicitMsgBest.Hit.Path == hiMsg.Path,
+        "explicit extension query 'hi.msg' still selects hi.msg");
+
+    var extDemoted = HybridSearch.Fuse("notas", [], [notasMsg, notasPdf]);
+    Check(extDemoted.Count == 2 && extDemoted[0].Hit.Path == notasPdf.Path,
+        "unrequested obscure extension (.msg) ranks below real document (.pdf) for 'notas'");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

@@ -381,7 +381,7 @@ public sealed partial class SemanticStore : IDisposable
         try
         {
             db.Open();
-            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();}
+            using(var pragma=db.CreateCommand()){pragma.CommandText=readOnly?"PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;":"PRAGMA synchronous=NORMAL; PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;";pragma.ExecuteNonQuery();}
             SqlitePlannerStatistics.RefreshDue(db);
             return db;
         }
