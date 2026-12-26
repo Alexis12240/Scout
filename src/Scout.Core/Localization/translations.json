@@ -9512,6 +9512,125 @@
       "en-US": "Scout could not start"
     },
     {
+      "key": "Error.Missing",
+      "field": "ErrorMissing",
+      "scope": "Scout.App",
+      "es-MX": "Ya no está donde estaba. Puede que se haya movido o borrado.",
+      "en-US": "It is no longer where it was. It may have been moved or deleted."
+    },
+    {
+      "key": "Error.NoPermission",
+      "field": "ErrorNoPermission",
+      "scope": "Scout.App",
+      "es-MX": "Windows no dio permiso.",
+      "en-US": "Windows did not allow it."
+    },
+    {
+      "key": "Error.NoApp",
+      "field": "ErrorNoApp",
+      "scope": "Scout.App",
+      "es-MX": "Ningún programa de este equipo lo abre.",
+      "en-US": "No program on this PC opens it."
+    },
+    {
+      "key": "Error.Cancelled",
+      "field": "ErrorCancelled",
+      "scope": "Scout.App",
+      "es-MX": "Se canceló.",
+      "en-US": "It was cancelled."
+    },
+    {
+      "key": "Error.InUse",
+      "field": "ErrorInUse",
+      "scope": "Scout.App",
+      "es-MX": "Otro programa lo está usando. Ciérralo y vuelve a intentar.",
+      "en-US": "Another program is using it. Close it and try again."
+    },
+    {
+      "key": "Error.DiskFull",
+      "field": "ErrorDiskFull",
+      "scope": "Scout.App",
+      "es-MX": "No queda espacio en el disco.",
+      "en-US": "The disk is full."
+    },
+    {
+      "key": "Error.NoConnection",
+      "field": "ErrorNoConnection",
+      "scope": "Scout.App",
+      "es-MX": "No hay conexión.",
+      "en-US": "There is no connection."
+    },
+    {
+      "key": "Error.TooSlow",
+      "field": "ErrorTooSlow",
+      "scope": "Scout.App",
+      "es-MX": "Tardó demasiado. Vuelve a intentar.",
+      "en-US": "It took too long. Try again."
+    },
+    {
+      "key": "Error.Unknown",
+      "field": "ErrorUnknown",
+      "scope": "Scout.App",
+      "es-MX": "Algo falló. Vuelve a intentar.",
+      "en-US": "Something went wrong. Try again."
+    },
+    {
+      "key": "App.ExitFailedTitle",
+      "field": "AppExitFailedTitle",
+      "scope": "Scout.App",
+      "es-MX": "Scout no pudo cerrarse bien",
+      "en-US": "Scout could not close properly"
+    },
+    {
+      "key": "Setup.OpenScoutFailed",
+      "field": "SetupOpenScoutFailed",
+      "scope": "Scout.Setup",
+      "es-MX": "No se pudo abrir Scout",
+      "en-US": "Scout could not be opened"
+    },
+    {
+      "key": "Setup.OpenSiteFailed",
+      "field": "SetupOpenSiteFailed",
+      "scope": "Scout.Setup",
+      "es-MX": "No se pudo abrir la página",
+      "en-US": "The page could not be opened"
+    },
+    {
+      "key": "Preview.ImageTooHeavy",
+      "field": "PreviewImageTooHeavy",
+      "scope": "Scout.App",
+      "es-MX": "La imagen pesa más de 40 MB y no se muestra aquí.",
+      "en-US": "The image is over 40 MB and is not shown here."
+    },
+    {
+      "key": "Preview.ImageBroken",
+      "field": "PreviewImageBroken",
+      "scope": "Scout.App",
+      "es-MX": "La imagen está dañada o no se puede leer.",
+      "en-US": "The image is damaged or cannot be read."
+    },
+    {
+      "key": "Error.SystemKey",
+      "field": "ErrorSystemKey",
+      "scope": "Scout.App",
+      "es-MX": "Windows no aceptó la tecla.",
+      "en-US": "Windows did not accept the key."
+    },
+    {
+      "key": "Error.HookRefused",
+      "field": "ErrorHookRefused",
+      "scope": "Scout.App",
+      "es-MX": "Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja.",
+      "en-US": "Windows did not allow this shortcut. Choose another or open Scout from the tray."
+    },
+    {
+      "key": "Error.NotHtml",
+      "field": "ErrorNotHtml",
+      "scope": "Scout.App",
+      "es-MX": "Este archivo no es una página web.",
+      "en-US": "This file is not a web page."
+    },
+    {
       "key": "Launcher.Compact.Querying",
       "field": "CompactStatusQuerying",
       "scope": "Scout.App",

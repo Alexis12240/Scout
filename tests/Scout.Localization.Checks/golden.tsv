@@ -51,6 +51,8 @@ K	App.DataDirectoryTitle	es-MX	Carpeta de datos de Scout
 K	App.DataDirectoryTitle	en-US	Scout data folder
 K	App.ExitFailed	es-MX	No se pudo completar el cierre: {0}
 K	App.ExitFailed	en-US	Could not finish closing: {0}
+K	App.ExitFailedTitle	es-MX	Scout no pudo cerrarse bien
+K	App.ExitFailedTitle	en-US	Scout could not close properly
 K	App.StartupFailedTitle	es-MX	Scout no pudo iniciar
 K	App.StartupFailedTitle	en-US	Scout could not start
 K	AppPreview.PowerShell	es-MX	PowerShell moderno · carpeta personal
@@ -881,6 +883,30 @@ K	Engine.PowerPending	es-MX	Pendiente
 K	Engine.PowerPending	en-US	Pending
 K	Engine.PythonNotApplicable	es-MX	No aplica al motor nativo
 K	Engine.PythonNotApplicable	en-US	Not applicable to the native engine
+K	Error.Cancelled	es-MX	Se canceló.
+K	Error.Cancelled	en-US	It was cancelled.
+K	Error.DiskFull	es-MX	No queda espacio en el disco.
+K	Error.DiskFull	en-US	The disk is full.
+K	Error.HookRefused	es-MX	Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja.
+K	Error.HookRefused	en-US	Windows did not allow this shortcut. Choose another or open Scout from the tray.
+K	Error.InUse	es-MX	Otro programa lo está usando. Ciérralo y vuelve a intentar.
+K	Error.InUse	en-US	Another program is using it. Close it and try again.
+K	Error.Missing	es-MX	Ya no está donde estaba. Puede que se haya movido o borrado.
+K	Error.Missing	en-US	It is no longer where it was. It may have been moved or deleted.
+K	Error.NoApp	es-MX	Ningún programa de este equipo lo abre.
+K	Error.NoApp	en-US	No program on this PC opens it.
+K	Error.NoConnection	es-MX	No hay conexión.
+K	Error.NoConnection	en-US	There is no connection.
+K	Error.NoPermission	es-MX	Windows no dio permiso.
+K	Error.NoPermission	en-US	Windows did not allow it.
+K	Error.NotHtml	es-MX	Este archivo no es una página web.
+K	Error.NotHtml	en-US	This file is not a web page.
+K	Error.SystemKey	es-MX	Windows no aceptó la tecla.
+K	Error.SystemKey	en-US	Windows did not accept the key.
+K	Error.TooSlow	es-MX	Tardó demasiado. Vuelve a intentar.
+K	Error.TooSlow	en-US	It took too long. Try again.
+K	Error.Unknown	es-MX	Algo falló. Vuelve a intentar.
+K	Error.Unknown	en-US	Something went wrong. Try again.
 K	Extra.1	es-MX	Comprobando archivos y contenido
 K	Extra.1	en-US	Checking files and content
 K	Extra.10	es-MX	Índice guardado disponible
@@ -1823,6 +1849,10 @@ K	Preview.FolderOutside	es-MX	Scout no busca en esta carpeta, por eso no enseña
 K	Preview.FolderOutside	en-US	Scout does not search this folder, so its contents are not shown.
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
+K	Preview.ImageBroken	es-MX	La imagen está dañada o no se puede leer.
+K	Preview.ImageBroken	en-US	The image is damaged or cannot be read.
+K	Preview.ImageTooHeavy	es-MX	La imagen pesa más de 40 MB y no se muestra aquí.
+K	Preview.ImageTooHeavy	en-US	The image is over 40 MB and is not shown here.
 K	Preview.Items	es-MX	{0:N0} elementos
 K	Preview.Items	en-US	{0:N0} items
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
@@ -3005,6 +3035,10 @@ K	Setup.Integration.StartupErrorTitle	es-MX	Scout Setup no pudo iniciar
 K	Setup.Integration.StartupErrorTitle	en-US	Scout Setup could not start
 K	Setup.Integration.StartupPending	es-MX	Inicio automático pendiente: 
 K	Setup.Integration.StartupPending	en-US	Startup pending: 
+K	Setup.OpenScoutFailed	es-MX	No se pudo abrir Scout
+K	Setup.OpenScoutFailed	en-US	Scout could not be opened
+K	Setup.OpenSiteFailed	es-MX	No se pudo abrir la página
+K	Setup.OpenSiteFailed	en-US	The page could not be opened
 K	Setup.Uninstaller.CheckingFiles	es-MX	Comprobando archivos
 K	Setup.Uninstaller.CheckingFiles	en-US	Checking files
 K	Setup.Uninstaller.ClosingScout	es-MX	Cerrando Scout

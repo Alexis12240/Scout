@@ -47,11 +47,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1972 (`es-MX` / `en-US`)  
-- `Scout.App`: 1556 claves
+**Total de claves sincronizadas:** 1989 (`es-MX` / `en-US`)  
+- `Scout.App`: 1571 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
-- `Scout.Setup`: 122 claves
+- `Scout.Setup`: 124 claves
 
 | Clave | Ámbito | Campo C# | `es-MX` | `en-US` |
 |---|---|---|---|---|
@@ -1413,6 +1413,23 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `App.DataDirectoryMissingArg` | `Scout.App` | `AppDataDirectoryMissingArg` | Falta la carpeta para --data-directory. | Missing folder for --data-directory. |
 | `App.DataDirectoryTitle` | `Scout.App` | `AppDataDirectoryTitle` | Carpeta de datos de Scout | Scout data folder |
 | `App.StartupFailedTitle` | `Scout.App` | `AppStartupFailedTitle` | Scout no pudo iniciar | Scout could not start |
+| `Error.Missing` | `Scout.App` | `ErrorMissing` | Ya no está donde estaba. Puede que se haya movido o borrado. | It is no longer where it was. It may have been moved or deleted. |
+| `Error.NoPermission` | `Scout.App` | `ErrorNoPermission` | Windows no dio permiso. | Windows did not allow it. |
+| `Error.NoApp` | `Scout.App` | `ErrorNoApp` | Ningún programa de este equipo lo abre. | No program on this PC opens it. |
+| `Error.Cancelled` | `Scout.App` | `ErrorCancelled` | Se canceló. | It was cancelled. |
+| `Error.InUse` | `Scout.App` | `ErrorInUse` | Otro programa lo está usando. Ciérralo y vuelve a intentar. | Another program is using it. Close it and try again. |
+| `Error.DiskFull` | `Scout.App` | `ErrorDiskFull` | No queda espacio en el disco. | The disk is full. |
+| `Error.NoConnection` | `Scout.App` | `ErrorNoConnection` | No hay conexión. | There is no connection. |
+| `Error.TooSlow` | `Scout.App` | `ErrorTooSlow` | Tardó demasiado. Vuelve a intentar. | It took too long. Try again. |
+| `Error.Unknown` | `Scout.App` | `ErrorUnknown` | Algo falló. Vuelve a intentar. | Something went wrong. Try again. |
+| `App.ExitFailedTitle` | `Scout.App` | `AppExitFailedTitle` | Scout no pudo cerrarse bien | Scout could not close properly |
+| `Setup.OpenScoutFailed` | `Scout.Setup` | `SetupOpenScoutFailed` | No se pudo abrir Scout | Scout could not be opened |
+| `Setup.OpenSiteFailed` | `Scout.Setup` | `SetupOpenSiteFailed` | No se pudo abrir la página | The page could not be opened |
+| `Preview.ImageTooHeavy` | `Scout.App` | `PreviewImageTooHeavy` | La imagen pesa más de 40 MB y no se muestra aquí. | The image is over 40 MB and is not shown here. |
+| `Preview.ImageBroken` | `Scout.App` | `PreviewImageBroken` | La imagen está dañada o no se puede leer. | The image is damaged or cannot be read. |
+| `Error.SystemKey` | `Scout.App` | `ErrorSystemKey` | Windows no aceptó la tecla. | Windows did not accept the key. |
+| `Error.HookRefused` | `Scout.App` | `ErrorHookRefused` | Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja. | Windows did not allow this shortcut. Choose another or open Scout from the tray. |
+| `Error.NotHtml` | `Scout.App` | `ErrorNotHtml` | Este archivo no es una página web. | This file is not a web page. |
 | `Launcher.Compact.Querying` | `Scout.App` | `CompactStatusQuerying` | Consultando | Searching |
 | `Launcher.Compact.UpdatingFiles` | `Scout.App` | `CompactStatusUpdatingFiles` | Actualizando archivos | Updating files |
 | `Launcher.Compact.SemanticPaused` | `Scout.App` | `CompactStatusSemanticPaused` | Semántica pausada | Semantic paused |
