@@ -11339,6 +11339,13 @@
       "en-US": "This folder is empty"
     },
     {
+      "key": "Preview.FolderOutside",
+      "field": "PreviewFolderOutside",
+      "scope": "Scout.App",
+      "es-MX": "Scout no busca en esta carpeta, por eso no enseña lo que tiene.",
+      "en-US": "Scout does not search this folder, so its contents are not shown."
+    },
+    {
       "key": "Preview.OneItem",
       "field": "PreviewOneItem",
       "scope": "Scout.App",

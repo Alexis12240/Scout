@@ -1625,6 +1625,7 @@ public static partial class UiStrings
     public static readonly UiString PreviewPageStarts=S("Preview.PageStarts","Página {0}","Page {0}");
     public static readonly UiString PreviewRecent=S("Preview.Recent","Lo más reciente","Most recent");
     public static readonly UiString PreviewFolderEmpty=S("Preview.FolderEmpty","Esta carpeta está vacía","This folder is empty");
+    public static readonly UiString PreviewFolderOutside=S("Preview.FolderOutside","Scout no busca en esta carpeta, por eso no enseña lo que tiene.","Scout does not search this folder, so its contents are not shown.");
     public static readonly UiString PreviewOneItem=S("Preview.OneItem","1 elemento","1 item");
     public static readonly UiString PreviewItems=S("Preview.Items","{0:N0} elementos","{0:N0} items");
     public static readonly UiString PreviewVersion=S("Preview.Version","Versión {0}","Version {0}");
