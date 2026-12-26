@@ -21,7 +21,6 @@ internal static class Program
     static void Main()
     {
         Directory.CreateDirectory(Renders);
-        Application.ResourceAssembly = typeof(App).Assembly;
         App.SuppressAutomaticStartup = true;
         var app = new App();
         app.InitializeComponent();
