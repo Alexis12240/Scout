@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2108 (`es-MX` / `en-US`)  
-- `Scout.App`: 1690 claves
+**Total de claves sincronizadas:** 2114 (`es-MX` / `en-US`)  
+- `Scout.App`: 1696 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2163,4 +2163,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Services.Done` | `Scout.App` | `ServicesDone` | Listo | Done |
 | `Services.Where` | `Scout.App` | `ServicesWhere` | Siempre está en Ajustes, Widgets | It is always in Settings, Widgets |
 | `Services.Rest` | `Scout.App` | `ServicesRest` | Los demás te esperan en Ajustes, Widgets | The rest wait for you in Settings, Widgets |
+| `Permission.Copied` | `Scout.App` | `PermissionCopied` | ¿Dejar que {0} lea lo que copiaste? | Let {0} read what you copied? |
+| `Permission.CopiedAfter` | `Scout.App` | `PermissionCopiedAfter` | Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta. | It will be able to read what you have copied whenever you open it. Scout remembers your answer. |
+| `Permission.Notices` | `Scout.App` | `PermissionNotices` | ¿Dejar que {0} te mande avisos? | Let {0} send you notices? |
+| `Permission.NoticesAfter` | `Scout.App` | `PermissionNoticesAfter` | Scout recuerda tu respuesta para esta página. | Scout remembers your answer for this page. |
+| `Permission.Allow` | `Scout.App` | `PermissionAllow` | Permitir | Allow |
+| `Permission.Refuse` | `Scout.App` | `PermissionRefuse` | No permitir | Do not allow |
 <!-- END_TRANSLATION_INDEX -->

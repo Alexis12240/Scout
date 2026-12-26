@@ -34,6 +34,8 @@ internal sealed class WebWidgetPage : IDisposable
     internal event Action<bool>? NewsChanged;
     /// <summary>Whether its session was there when it was looked at; only for the pages where that can be told.</summary>
     internal event Action<bool>? AccountSeen;
+    /// <summary>The window it is seen in, to ask on top of it.</summary>
+    internal System.Windows.Window? Holder { get; init; }
     internal event Action? IconChanged,EscapePressed,Unloaded;
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
@@ -134,6 +136,7 @@ internal sealed class WebWidgetPage : IDisposable
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
         core.SourceChanged+=(_,_)=>{if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);};
+        PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
         core.NewWindowRequested+=(_,e)=>
         {
             // A sign-in opens a small window with a size and has to answer to this page, so it stays inside the browser.

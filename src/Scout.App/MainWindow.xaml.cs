@@ -1374,14 +1374,7 @@ public partial class MainWindow : Window
             var popup=new BrowserPopupWindow(this,"Scout · "+Title);
             popup.AttachNewWindow(environment,e);
         };
-        core.PermissionRequested+=(_,e)=>
-        {
-            if(e.Uri is {Length:>0} uri&&uri.StartsWith("https://",StringComparison.OrdinalIgnoreCase)
-                && e.PermissionKind is CoreWebView2PermissionKind.ClipboardRead or CoreWebView2PermissionKind.Notifications)
-            {
-                e.State=CoreWebView2PermissionState.Allow;
-            }
-        };
+        PagePermission.Watch(core,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser)?this:null);
         core.NavigationCompleted+=(_,e)=>
         {
             if(ReferenceEquals(browser,createdBrowser))

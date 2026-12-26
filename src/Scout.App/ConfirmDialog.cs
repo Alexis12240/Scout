@@ -15,7 +15,8 @@ namespace Scout;
 /// <param name="Action">What the button does, by its name. «Confirmar» says nothing.</param>
 /// <param name="Destroys">It deletes something: the button goes in red with its icon and Enter does not press it.</param>
 /// <param name="Commands">Text to be read letter by letter, such as the commands Windows is going to run.</param>
-internal sealed record Question(string Title,string After,string Action,bool Destroys=false,string? Commands=null);
+/// <param name="Refuse">What the other button says when «Cancelar» does not answer the question.</param>
+internal sealed record Question(string Title,string After,string Action,bool Destroys=false,string? Commands=null,string? Refuse=null);
 
 internal static class ConfirmDialog
 {
@@ -43,7 +44,7 @@ internal static class ConfirmDialog
         if(question.After.Length>0)panel.Children.Add(new TextBlock{Text=question.After,TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=20,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         if(question.Commands is {Length:>0} commands)panel.Children.Add(new Border{CornerRadius=new CornerRadius(8),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,12,0,0),Child=new TextBlock{Text=commands,TextWrapping=TextWrapping.Wrap,FontSize=12,FontFamily=new FontFamily("Cascadia Mono, Consolas")}.UseTheme(TextBlock.ForegroundProperty,"Ink")}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,28,0,0)};panel.Children.Add(row);
-        var cancel=new Button{Content=UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeQuietButton");
+        var cancel=new Button{Content=question.Refuse??UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeQuietButton");
         var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action,"DangerInk"):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
         AutomationProperties.SetName(accept,question.Action);
         // Space still presses it for whoever gets there with Tab.

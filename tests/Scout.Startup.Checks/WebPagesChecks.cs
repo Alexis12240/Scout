@@ -60,6 +60,31 @@ internal static partial class Program
         }
         finally{small.Finish();}
 
+        // The same page, now on its own site, asks for something that needs permission.
+        var folder=Directory.CreateTempSubdirectory("scout-permission-");
+        var asked=new List<Scout.Question>();bool allow=false;
+        var answer=Scout.PagePermission.Answer;
+        Scout.PagePermission.Answer=(_,question)=>{asked.Add(question);return allow;};
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title>");
+            var tab=await Large("permission");
+            tab.SetVirtualHostNameToFolderMapping("scout-permission.invalid",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            tab.Navigate("https://scout-permission.invalid/index.html");
+            await Until(async()=>await tab.ExecuteScriptAsync("location.host+document.title")=="\"scout-permission.invalidPrueba\"","page with its own site");
+            async Task<string> Request()=>await tab.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"Notification.requestPermission()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            string no=await Request();
+            Check(asked.Count==1&&asked[0].Title.Contains("scout-permission.invalid")&&no.Contains("\"denied\""),"a page asks before it sends notices, by its name, and a no is a no");
+            allow=true;
+            Check((await Request()).Contains("\"denied\"")&&asked.Count==1,"the answer is remembered and the page cannot insist");
+        }
+        finally
+        {
+            Scout.PagePermission.Answer=answer;
+            Call(window,"CloseLargeTab","permission",true);
+            try{folder.Delete(true);}catch(IOException){}
+        }
+
         foreach(string id in new[]{"one","two","three","four"})await Large(id);
         Check(tabs.Count==3&&!tabs.ContainsKey("one"),"no more than three pages stay alive, and the oldest one leaves");
         Check((await tabs["four"].CoreWebView2.CookieManager.GetCookiesAsync(site)).Count==0,"a session erased in the small window is gone from the large panel too");

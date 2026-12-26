@@ -148,6 +148,7 @@ internal static class Program
             new(UiText.Get(UiStrings.AskForgetLearning), UiText.Get(UiStrings.AskForgetLearningAfter), UiText.Get(UiStrings.SettingsForget), Destroys: true),
             new(UiText.Get(UiStrings.AskPageOff, "WhatsApp Web"), UiText.Get(UiStrings.AskPageOffAfter), UiText.Get(UiStrings.AskPageOffAction)),
             new(UiText.Get(UiStrings.AskReplaceTimer, "10 min"), UiText.Get(UiStrings.AskReplaceTimerAfter, "25 min"), UiText.Get(UiStrings.AskReplaceTimerAction)),
+            PagePermission.About(Microsoft.Web.WebView2.Core.CoreWebView2PermissionKind.ClipboardRead, "ejemplo.com"),
         ];
         for (int i = 0; i < questions.Length; i++)
         {

@@ -14760,6 +14760,48 @@
       "scope": "Scout.App",
       "es-MX": "Los demás te esperan en Ajustes, Widgets",
       "en-US": "The rest wait for you in Settings, Widgets"
+    },
+    {
+      "key": "Permission.Copied",
+      "field": "PermissionCopied",
+      "scope": "Scout.App",
+      "es-MX": "¿Dejar que {0} lea lo que copiaste?",
+      "en-US": "Let {0} read what you copied?"
+    },
+    {
+      "key": "Permission.CopiedAfter",
+      "field": "PermissionCopiedAfter",
+      "scope": "Scout.App",
+      "es-MX": "Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta.",
+      "en-US": "It will be able to read what you have copied whenever you open it. Scout remembers your answer."
+    },
+    {
+      "key": "Permission.Notices",
+      "field": "PermissionNotices",
+      "scope": "Scout.App",
+      "es-MX": "¿Dejar que {0} te mande avisos?",
+      "en-US": "Let {0} send you notices?"
+    },
+    {
+      "key": "Permission.NoticesAfter",
+      "field": "PermissionNoticesAfter",
+      "scope": "Scout.App",
+      "es-MX": "Scout recuerda tu respuesta para esta página.",
+      "en-US": "Scout remembers your answer for this page."
+    },
+    {
+      "key": "Permission.Allow",
+      "field": "PermissionAllow",
+      "scope": "Scout.App",
+      "es-MX": "Permitir",
+      "en-US": "Allow"
+    },
+    {
+      "key": "Permission.Refuse",
+      "field": "PermissionRefuse",
+      "scope": "Scout.App",
+      "es-MX": "No permitir",
+      "en-US": "Do not allow"
     }
   ]
 }

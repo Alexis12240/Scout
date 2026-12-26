@@ -2114,4 +2114,10 @@ public static partial class UiStrings
     public static readonly UiString ServicesDone=S("Services.Done","Listo","Done");
     public static readonly UiString ServicesWhere=S("Services.Where","Siempre está en Ajustes, Widgets","It is always in Settings, Widgets");
     public static readonly UiString ServicesRest=S("Services.Rest","Los demás te esperan en Ajustes, Widgets","The rest wait for you in Settings, Widgets");
+    public static readonly UiString PermissionCopied=S("Permission.Copied","¿Dejar que {0} lea lo que copiaste?","Let {0} read what you copied?");
+    public static readonly UiString PermissionCopiedAfter=S("Permission.CopiedAfter","Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta.","It will be able to read what you have copied whenever you open it. Scout remembers your answer.");
+    public static readonly UiString PermissionNotices=S("Permission.Notices","¿Dejar que {0} te mande avisos?","Let {0} send you notices?");
+    public static readonly UiString PermissionNoticesAfter=S("Permission.NoticesAfter","Scout recuerda tu respuesta para esta página.","Scout remembers your answer for this page.");
+    public static readonly UiString PermissionAllow=S("Permission.Allow","Permitir","Allow");
+    public static readonly UiString PermissionRefuse=S("Permission.Refuse","No permitir","Do not allow");
 }

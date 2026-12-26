@@ -97,7 +97,7 @@ internal sealed class WebWidgetWindow : Window
         var asked=profile;
         SourceInitialized+=(_,_)=>
         {
-            var made=new WebWidgetPage(page,asked,icons,Handle);
+            var made=new WebWidgetPage(page,asked,icons,Handle){Holder=this};
             this.page=made;
             made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
