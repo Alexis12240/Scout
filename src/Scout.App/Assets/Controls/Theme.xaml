@@ -148,8 +148,39 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <!-- A row of a menu: 36 high, its key in a chip and a check at the right on the current one. -->
+ <Style TargetType="MenuItem">
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="12,0"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+   <Border x:Name="MenuChrome" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8">
+    <DockPanel>
+     <Viewbox x:Name="Check" DockPanel.Dock="Right" Width="16" Height="16" Margin="18,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"><Canvas Width="24" Height="24"><Path Data="{DynamicResource CheckMaterialIcon}" Fill="{DynamicResource Ink}"/></Canvas></Viewbox>
+     <Border x:Name="Key" DockPanel.Dock="Right" Margin="24,0,0,0" Padding="6,2" CornerRadius="5" Background="{DynamicResource ChipBrush}" BorderBrush="{DynamicResource ChipLineBrush}" BorderThickness="1" VerticalAlignment="Center"><TextBlock Text="{TemplateBinding InputGestureText}" FontSize="11"/></Border>
+     <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="InputGestureText" Value=""><Setter TargetName="Key" Property="Visibility" Value="Collapsed"/></Trigger>
+    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/><Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsHighlighted" Value="True"/></MultiTrigger.Conditions><Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/></MultiTrigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/><Setter TargetName="MenuChrome" Property="BorderBrush" Value="{DynamicResource SelectionLineBrush}"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter TargetName="MenuChrome" Property="Opacity" Value="{StaticResource DisabledMenuOpacity}"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <!-- WPF dresses the lines inside a menu in the classic style unless this key exists. -->
+ <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator"><Setter Property="Height" Value="1"/><Setter Property="Margin" Value="12,5"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Background="{DynamicResource LineBrush}"/></ControlTemplate></Setter.Value></Setter></Style>
+ <!-- The right-click menu of every text field. -->
+ <ContextMenu x:Key="FieldMenu" MinWidth="220">
+  <MenuItem Command="{x:Static ApplicationCommands.Cut}" CommandTarget="{Binding PlacementTarget,RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="{DynamicResource Ui.Edit.Cut}" InputGestureText="Ctrl X"/>
+  <MenuItem Command="{x:Static ApplicationCommands.Copy}" CommandTarget="{Binding PlacementTarget,RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="{DynamicResource Ui.Menu.Copy}" InputGestureText="Ctrl C"/>
+  <MenuItem Command="{x:Static ApplicationCommands.Paste}" CommandTarget="{Binding PlacementTarget,RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="{DynamicResource Ui.Edit.Paste}" InputGestureText="Ctrl V"/>
+  <MenuItem Command="{x:Static ApplicationCommands.SelectAll}" CommandTarget="{Binding PlacementTarget,RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="{DynamicResource Ui.Edit.SelectAll}" InputGestureText="Ctrl A"/>
+ </ContextMenu>
  <Style TargetType="TextBox">
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/><Setter Property="SelectionTextBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionOpacity" Value="0.42"/><Setter Property="IsInactiveSelectionHighlightEnabled" Value="True"/>
+  <Setter Property="ContextMenu" Value="{StaticResource FieldMenu}"/>
   <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,8"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
    <!-- TextBoxBase already forwards Padding to PART_ContentHost. Applying it
@@ -261,5 +292,4 @@
  <Style TargetType="Menu">
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="Transparent"/>
  </Style>
- <Style TargetType="MenuItem"><Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Padding" Value="12,8"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem"><Border x:Name="MenuChrome" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="5"><ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/><Setter TargetName="MenuChrome" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter TargetName="MenuChrome" Property="Opacity" Value="{StaticResource DisabledMenuOpacity}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 </ResourceDictionary>

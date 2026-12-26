@@ -136,10 +136,22 @@ internal static class ThemePalette
             }
         }
         FillButtons(resources,isDark,brandColor);
+        // Menus, submenus, drop-downs, hints and notices: almost solid, so they read over anything.
+        Put(resources,"MenuBrush",HighContrast?SystemColors.WindowColor:isDark?Color.FromArgb(246,24,24,24):Color.FromArgb(246,250,250,250));
+        resources["MenuRim"]=HighContrast?SystemColors.WindowTextBrush:isDark?menuRimDark:menuRimLight;
         // Outside the glass these roles are the solid colors they always were.
         foreach(var (name,source) in new[]{("ChipBrush","RaisedBrush"),("FieldBrush","RaisedBrush"),("ChipLineBrush","BorderBrush"),("LineBrush","BorderBrush"),
             ("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})
             Put(resources,name,(Color)((SolidColorBrush)resources[source]).GetAnimationBaseValue(SolidColorBrush.ColorProperty));
+    }
+    /// <summary>The edge of a menu: some light above, almost nothing at the sides and more below.</summary>
+    static readonly LinearGradientBrush menuRimDark=CreateMenuRim(Colors.White,.20,.08,.38),menuRimLight=CreateMenuRim(Color.FromRgb(0x1D,0x26,0x33),.16,.16,.28);
+    static LinearGradientBrush CreateMenuRim(Color color,double top,double side,double bottom)
+    {
+        GradientStop At(double opacity,double offset)=>new(Color.FromArgb((byte)Math.Round(255*opacity),color.R,color.G,color.B),offset);
+        var brush=new LinearGradientBrush([At(top,0),At(side,.3),At(side,.7),At(bottom,1)],new Point(0,0),new Point(0,1));
+        brush.Freeze();
+        return brush;
     }
     static readonly LinearGradientBrush buttonRim=CreateButtonRim();
     static LinearGradientBrush CreateButtonRim()

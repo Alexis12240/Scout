@@ -81,7 +81,7 @@ internal sealed class SheetBoard : Panel, IScrollInfo
         AutomationProperties.SetName(this, sheet.Name);
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         RequestBringIntoView += (_, e) => e.Handled = e.TargetObject == this;
-        var copy = new MenuItem { Header = UiText.Get(UiStrings.PdfCopySelection), InputGestureText = "Ctrl+C" };
+        var copy = new MenuItem { Header = UiText.Get(UiStrings.PdfCopySelection), InputGestureText = "Ctrl C" };
         copy.Click += (_, _) => Copy();
         var menu = new ContextMenu();
         menu.Items.Add(copy);
