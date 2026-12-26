@@ -11248,6 +11248,69 @@
       "en-US": "Next match"
     },
     {
+      "key": "Preview.FindWithinPages",
+      "field": "PreviewFindWithinPages",
+      "scope": "Scout.App",
+      "es-MX": "en {0} páginas",
+      "en-US": "in {0} pages"
+    },
+    {
+      "key": "Preview.More",
+      "field": "PreviewMore",
+      "scope": "Scout.App",
+      "es-MX": "Más",
+      "en-US": "More"
+    },
+    {
+      "key": "Preview.Copy",
+      "field": "PreviewCopy",
+      "scope": "Scout.App",
+      "es-MX": "Copiar",
+      "en-US": "Copy"
+    },
+    {
+      "key": "Pdf.WholePage",
+      "field": "PdfWholePage",
+      "scope": "Scout.App",
+      "es-MX": "Página completa",
+      "en-US": "Whole page"
+    },
+    {
+      "key": "Pdf.CopyPage",
+      "field": "PdfCopyPage",
+      "scope": "Scout.App",
+      "es-MX": "Copiar la página",
+      "en-US": "Copy the page"
+    },
+    {
+      "key": "Pdf.Rotate",
+      "field": "PdfRotate",
+      "scope": "Scout.App",
+      "es-MX": "Girar",
+      "en-US": "Rotate"
+    },
+    {
+      "key": "Pdf.BackToResult",
+      "field": "PdfBackToResult",
+      "scope": "Scout.App",
+      "es-MX": "Volver al resultado",
+      "en-US": "Back to the result"
+    },
+    {
+      "key": "Pdf.ScannedPage",
+      "field": "PdfScannedPage",
+      "scope": "Scout.App",
+      "es-MX": "Esta página es una imagen. ¿Reconocer el texto?",
+      "en-US": "This page is an image. Recognize its text?"
+    },
+    {
+      "key": "Pdf.Size",
+      "field": "PdfSize",
+      "scope": "Scout.App",
+      "es-MX": "Tamaño",
+      "en-US": "Size"
+    },
+    {
       "key": "Preview.PreviousSlide",
       "field": "PreviewPreviousSlide",
       "scope": "Scout.App",

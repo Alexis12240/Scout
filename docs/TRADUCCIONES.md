@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1734 (`es-MX` / `en-US`)  
-- `Scout.App`: 1280 claves
+**Total de claves sincronizadas:** 1743 (`es-MX` / `en-US`)  
+- `Scout.App`: 1289 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1661,6 +1661,15 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.FindInDocument` | `Scout.App` | `PreviewFindInDocument` | Buscar en el documento | Find in document |
 | `Preview.PreviousMatch` | `Scout.App` | `PreviewPreviousMatch` | Coincidencia anterior | Previous match |
 | `Preview.NextMatch` | `Scout.App` | `PreviewNextMatch` | Coincidencia siguiente | Next match |
+| `Preview.FindWithinPages` | `Scout.App` | `PreviewFindWithinPages` | en {0} páginas | in {0} pages |
+| `Preview.More` | `Scout.App` | `PreviewMore` | Más | More |
+| `Preview.Copy` | `Scout.App` | `PreviewCopy` | Copiar | Copy |
+| `Pdf.WholePage` | `Scout.App` | `PdfWholePage` | Página completa | Whole page |
+| `Pdf.CopyPage` | `Scout.App` | `PdfCopyPage` | Copiar la página | Copy the page |
+| `Pdf.Rotate` | `Scout.App` | `PdfRotate` | Girar | Rotate |
+| `Pdf.BackToResult` | `Scout.App` | `PdfBackToResult` | Volver al resultado | Back to the result |
+| `Pdf.ScannedPage` | `Scout.App` | `PdfScannedPage` | Esta página es una imagen. ¿Reconocer el texto? | This page is an image. Recognize its text? |
+| `Pdf.Size` | `Scout.App` | `PdfSize` | Tamaño | Size |
 | `Preview.PreviousSlide` | `Scout.App` | `PreviewPreviousSlide` | Anterior | Previous |
 | `Preview.NextSlide` | `Scout.App` | `PreviewNextSlide` | Siguiente | Next |
 | `StatusTile.ScopeDocuments` | `Scout.App` | `StatusTileScopeDocuments` | Alcance: Solo documentos ({0:N0} fuera de alcance) | Scope: Documents only ({0:N0} outside scope) |

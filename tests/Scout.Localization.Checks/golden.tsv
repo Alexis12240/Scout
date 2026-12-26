@@ -1355,12 +1355,16 @@ K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
 K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
+K	Pdf.BackToResult	es-MX	Volver al resultado
+K	Pdf.BackToResult	en-US	Back to the result
 K	Pdf.Changed	es-MX	El PDF cambió; vuelve a abrir su vista previa.
 K	Pdf.Changed	en-US	The PDF changed; reopen its preview.
 K	Pdf.Copied	es-MX	Texto seleccionado copiado.
 K	Pdf.Copied	en-US	Selected text copied.
 K	Pdf.CopyFailed	es-MX	No se pudo copiar el texto seleccionado.
 K	Pdf.CopyFailed	en-US	Could not copy the selected text.
+K	Pdf.CopyPage	es-MX	Copiar la página
+K	Pdf.CopyPage	en-US	Copy the page
 K	Pdf.CopySelection	es-MX	Copiar selección
 K	Pdf.CopySelection	en-US	Copy selection
 K	Pdf.NoSelectableText	es-MX	Esta página no contiene texto seleccionable; puede ser una imagen escaneada. El OCR es necesario para copiar su texto.
@@ -1375,12 +1379,20 @@ K	Pdf.OcrReady	es-MX	Texto OCR listo para seleccionar por palabras y copiar; pue
 K	Pdf.OcrReady	en-US	OCR text is ready for word selection and copying; recognition may contain errors. The PDF was not modified.
 K	Pdf.OcrRunning	es-MX	Reconociendo texto localmente en esta página…
 K	Pdf.OcrRunning	en-US	Recognizing this page's text locally…
+K	Pdf.Rotate	es-MX	Girar
+K	Pdf.Rotate	en-US	Rotate
+K	Pdf.ScannedPage	es-MX	Esta página es una imagen. ¿Reconocer el texto?
+K	Pdf.ScannedPage	en-US	This page is an image. Recognize its text?
 K	Pdf.SelectPage	es-MX	Seleccionar texto de esta página · Ctrl+A
 K	Pdf.SelectPage	en-US	Select this page's text · Ctrl+A
 K	Pdf.SelectionLimit	es-MX	La selección supera el límite de 256 páginas o dos millones de caracteres. Selecciona una parte menor.
 K	Pdf.SelectionLimit	en-US	The selection exceeds 256 pages or two million characters. Select a smaller section.
+K	Pdf.Size	es-MX	Tamaño
+K	Pdf.Size	en-US	Size
 K	Pdf.TextUnavailable	es-MX	No se pudo preparar la selección de texto.
 K	Pdf.TextUnavailable	en-US	Text selection could not be prepared.
+K	Pdf.WholePage	es-MX	Página completa
+K	Pdf.WholePage	en-US	Whole page
 K	PdfEvidence.Exact	es-MX	Fragmento del resultado localizado en el documento
 K	PdfEvidence.Exact	en-US	Result passage located in the document
 K	PdfEvidence.Keywords	es-MX	Palabras de tu búsqueda
@@ -1515,6 +1527,8 @@ K	Presentation.9	es-MX	Perfil FP32 conservado: elige llama.cpp en Preferencias p
 K	Presentation.9	en-US	FP32 profile preserved: choose llama.cpp in Preferences to use this edition, or continue the previous index with the reference build.
 K	Preview.CodeLine	es-MX	Línea {0}
 K	Preview.CodeLine	en-US	Line {0}
+K	Preview.Copy	es-MX	Copiar
+K	Preview.Copy	en-US	Copy
 K	Preview.EmptyDocument	es-MX	El documento no contiene texto legible.
 K	Preview.EmptyDocument	en-US	The document contains no readable text.
 K	Preview.EnterButton	es-MX	Vista previa · ↵
@@ -1523,6 +1537,8 @@ K	Preview.Evidence	es-MX	evidencia
 K	Preview.Evidence	en-US	evidence
 K	Preview.FindInDocument	es-MX	Buscar en el documento
 K	Preview.FindInDocument	en-US	Find in document
+K	Preview.FindWithinPages	es-MX	en {0} páginas
+K	Preview.FindWithinPages	en-US	in {0} pages
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
@@ -1535,6 +1551,8 @@ K	Preview.MatchCount	es-MX	{0} coincidencias
 K	Preview.MatchCount	en-US	{0} matches
 K	Preview.MatchedMoments	es-MX	Momentos coincidentes:
 K	Preview.MatchedMoments	en-US	Matched moments:
+K	Preview.More	es-MX	Más
+K	Preview.More	en-US	More
 K	Preview.NextMatch	es-MX	Coincidencia siguiente
 K	Preview.NextMatch	en-US	Next match
 K	Preview.NextSlide	es-MX	Siguiente
