@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2046 (`es-MX` / `en-US`)  
-- `Scout.App`: 1628 claves
+**Total de claves sincronizadas:** 2073 (`es-MX` / `en-US`)  
+- `Scout.App`: 1655 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2101,4 +2101,31 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Edit.SelectAll` | `Scout.App` | `EditSelectAll` | Seleccionar todo | Select all |
 | `Empty.NothingWith` | `Scout.App` | `EmptyNothingWith` | Nada con “{0}”. | Nothing with “{0}”. |
 | `Empty.Meant` | `Scout.App` | `EmptyMeant` | ¿Buscas “{0}”? | Did you mean “{0}”? |
+| `Account.None` | `Scout.App` | `AccountNone` | Sin sesión | Not signed in |
+| `Account.In` | `Scout.App` | `AccountIn` | Con sesión | Signed in |
+| `Account.Opened` | `Scout.App` | `AccountOpened` | Ya la abriste | Already opened |
+| `Account.Refused` | `Scout.App` | `AccountRefused` | No te dejó entrar | It did not let you in |
+| `Account.SignIn` | `Scout.App` | `AccountSignIn` | Iniciar sesión | Sign in |
+| `Account.SignOut` | `Scout.App` | `AccountSignOut` | Cerrar sesión | Sign out |
+| `Account.Open` | `Scout.App` | `AccountOpen` | Abrir | Open |
+| `Account.Retry` | `Scout.App` | `AccountRetry` | Reintentar | Retry |
+| `Account.Private` | `Scout.App` | `AccountPrivate` | Scout no ve tu contraseña | Scout does not see your password |
+| `Account.Blocked` | `Scout.App` | `AccountBlocked` | ¿No te deja entrar? | Not letting you in? |
+| `Account.Outside` | `Scout.App` | `AccountOutside` | Abrir en tu navegador | Open in your browser |
+| `Account.RefusedTitle` | `Scout.App` | `AccountRefusedTitle` | {0} no te dejó entrar aquí | {0} did not let you in here |
+| `Account.RefusedDetail` | `Scout.App` | `AccountRefusedDetail` | Algunos servicios no aceptan navegadores dentro de otra app. Puedes usarlo en tu navegador de siempre. | Some services do not accept browsers inside another app. You can use it in your usual browser. |
+| `Account.RefusedCalendar` | `Scout.App` | `AccountRefusedCalendar` | Para ver tu siguiente cita aquí, pega el enlace de tu calendario en Ajustes. | To see your next appointment here, paste the link of your calendar in Settings. |
+| `Account.AskOut` | `Scout.App` | `AccountAskOut` | ¿Cerrar la sesión de {0}? | Sign out of {0}? |
+| `Account.AskOutAfter` | `Scout.App` | `AccountAskOutAfter` | Para volver a usarla en Scout tendrás que entrar de nuevo. | To use it in Scout again you will have to sign in. |
+| `Account.AskOutToo` | `Scout.App` | `AccountAskOutToo` | También se cierra la de {0}, porque usan la misma cuenta. | {0} is signed out too, because they use the same account. |
+| `Account.AskOutBrowser` | `Scout.App` | `AccountAskOutBrowser` | También se cierra en el navegador de Scout. | It is signed out in the browser of Scout too. |
+| `Account.OutFailed` | `Scout.App` | `AccountOutFailed` | No se pudo cerrar la sesión de {0}. Inténtalo otra vez. | {0} could not be signed out. Try again. |
+| `Services.Title` | `Scout.App` | `ServicesTitle` | Tus servicios | Your services |
+| `Services.Chosen` | `Scout.App` | `ServicesChosen` | Entra a lo que elegiste | Sign in to what you chose |
+| `Services.Any` | `Scout.App` | `ServicesAny` | ¿Quieres entrar a tus servicios? | Do you want to sign in to your services? |
+| `Services.Why` | `Scout.App` | `ServicesWhy` | Lo haces una vez y quedan listos en tus widgets. Scout nunca ve tu contraseña. | You do it once and they are ready in your widgets. Scout never sees your password. |
+| `Services.Later` | `Scout.App` | `ServicesLater` | Ahora no | Not now |
+| `Services.Done` | `Scout.App` | `ServicesDone` | Listo | Done |
+| `Services.Where` | `Scout.App` | `ServicesWhere` | Siempre está en Ajustes, Widgets | It is always in Settings, Widgets |
+| `Services.Rest` | `Scout.App` | `ServicesRest` | Los demás te esperan en Ajustes, Widgets | The rest wait for you in Settings, Widgets |
 <!-- END_TRANSLATION_INDEX -->

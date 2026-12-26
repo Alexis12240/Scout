@@ -506,6 +506,32 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(WebSession.Leaving("whatsapp-web", ["spotify-web"]).SequenceEqual(["whatsapp.com"]), "Each page takes its own site with it");
     Check(WebSession.Leaving("youtube-music", ["google-calendar", "youtube-music"]).SequenceEqual(["youtube.com"]) && WebSession.Shared("youtube-music", ["google-calendar"])?.Id == "google-calendar" && WebSession.Shared("whatsapp-web", ["google-calendar"]) is null, "An account that another page uses stays open");
     Check(WebSession.Owns(["google.com"], ".google.com") && WebSession.Owns(["google.com"], "accounts.google.com.mx") && !WebSession.Owns(["google.com"], "notgoogle.com") && !WebSession.Owns(["google.com"], "google.example.com") && !WebSession.Owns(["live.com"], "alive.com"), "Only its own cookies are erased");
+    Check(WebSession.SignedIn("spotify-web", [("sp_t", ".spotify.com"), ("sp_dc", ".spotify.com")]) && !WebSession.SignedIn("spotify-web", [("sp_t", ".spotify.com")]) && !WebSession.SignedIn("spotify-web", [("sp_dc", ".example.com")]), "A session is told by its mark, on its own site");
+    Check(!WebSession.Tells("whatsapp-web") && !WebSession.Tells("outlook-calendar") && !WebSession.SignedIn("whatsapp-web", [("sid", ".whatsapp.com")]), "Where there is no mark to trust, nothing is claimed");
+    Check(WebSession.IsRefusal("https://accounts.google.com/v3/signin/rejected?continue=x") && WebSession.IsRefusal("https://accounts.google.com/signin/oauth/error?authError=disallowed_useragent") && !WebSession.IsRefusal("https://accounts.google.com/v3/signin/identifier") && !WebSession.IsRefusal("https://example.com/v3/signin/rejected") && !WebSession.IsRefusal(null), "Only Google's own refusal counts as one");
+    Check(WebSession.Together("google-calendar", ["youtube-music", "google-calendar", "spotify-web"]).Select(page => page.Id).SequenceEqual(["youtube-music"]) && WebSession.Together("spotify-web", ["youtube-music", "apple-music-web"]).Count == 0, "Signing out names who else uses the account");
+    Check(WebSession.Keeper(WebWidgetCatalog.FindById("youtube-music")!) == "Google" && WebSession.Keeper(WebWidgetCatalog.FindById("spotify-web")!) == "Spotify", "The one that refuses is named");
+
+    var accountsFolder = Directory.CreateTempSubdirectory("scout-accounts");
+    try
+    {
+        string accountsFile = Path.Combine(accountsFolder.FullName, "accounts.json"); int told = 0;
+        WebAccounts Kept() => new(accountsFile, page => page is "whatsapp-web" or "spotify-web");
+        var accounts = Kept(); accounts.Changed += () => told++;
+        Check(accounts.Of("whatsapp-web") == WebAccount.Opened && accounts.Of("spotify-web") == WebAccount.None && accounts.Of("apple-music-web") == WebAccount.None, "Opening a page is not having a session");
+        accounts.Saw("spotify-web", false); accounts.Saw("spotify-web", true); accounts.Saw("spotify-web", true);
+        Check(told == 1 && accounts.Of("spotify-web") == WebAccount.In && Kept().Of("spotify-web") == WebAccount.In, "A session is kept, and told once");
+        accounts.Refuse("google-calendar"); accounts.Saw("google-calendar", false);
+        Check(Kept().Of("google-calendar") == WebAccount.Refused, "A refusal stays until it is tried again");
+        accounts.Retry("google-calendar"); accounts.Retry("spotify-web");
+        Check(accounts.Of("google-calendar") == WebAccount.None && accounts.Of("spotify-web") == WebAccount.In, "Trying again only forgets the refusal");
+        accounts.Saw("spotify-web", false);
+        Check(accounts.Of("spotify-web") == WebAccount.None, "A session that ended is not claimed");
+        accounts.Offered = true;
+        Check(Kept().Offered, "The invitation is made once");
+        File.WriteAllText(accountsFile, "{"); Check(!Kept().Offered && Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
+    }
+    finally { accountsFolder.Delete(true); }
     Check(WebWidgetCatalog.Presets.All(page => WebSession.Leaving(page.Id, []).Count > 0 && WebSession.Owns(WebSession.Leaving(page.Id, []), new Uri(page.Url).Host)), "Every page of the catalog has its site");
 }
 

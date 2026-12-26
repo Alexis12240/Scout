@@ -15,6 +15,44 @@ K	About.Title	es-MX	Acerca de Scout
 K	About.Title	en-US	About Scout
 K	About.Version	es-MX	Versión {0} · sin firma de editor
 K	About.Version	en-US	Version {0} · not publisher-signed
+K	Account.AskOut	es-MX	¿Cerrar la sesión de {0}?
+K	Account.AskOut	en-US	Sign out of {0}?
+K	Account.AskOutAfter	es-MX	Para volver a usarla en Scout tendrás que entrar de nuevo.
+K	Account.AskOutAfter	en-US	To use it in Scout again you will have to sign in.
+K	Account.AskOutBrowser	es-MX	También se cierra en el navegador de Scout.
+K	Account.AskOutBrowser	en-US	It is signed out in the browser of Scout too.
+K	Account.AskOutToo	es-MX	También se cierra la de {0}, porque usan la misma cuenta.
+K	Account.AskOutToo	en-US	{0} is signed out too, because they use the same account.
+K	Account.Blocked	es-MX	¿No te deja entrar?
+K	Account.Blocked	en-US	Not letting you in?
+K	Account.In	es-MX	Con sesión
+K	Account.In	en-US	Signed in
+K	Account.None	es-MX	Sin sesión
+K	Account.None	en-US	Not signed in
+K	Account.Open	es-MX	Abrir
+K	Account.Open	en-US	Open
+K	Account.Opened	es-MX	Ya la abriste
+K	Account.Opened	en-US	Already opened
+K	Account.OutFailed	es-MX	No se pudo cerrar la sesión de {0}. Inténtalo otra vez.
+K	Account.OutFailed	en-US	{0} could not be signed out. Try again.
+K	Account.Outside	es-MX	Abrir en tu navegador
+K	Account.Outside	en-US	Open in your browser
+K	Account.Private	es-MX	Scout no ve tu contraseña
+K	Account.Private	en-US	Scout does not see your password
+K	Account.Refused	es-MX	No te dejó entrar
+K	Account.Refused	en-US	It did not let you in
+K	Account.RefusedCalendar	es-MX	Para ver tu siguiente cita aquí, pega el enlace de tu calendario en Ajustes.
+K	Account.RefusedCalendar	en-US	To see your next appointment here, paste the link of your calendar in Settings.
+K	Account.RefusedDetail	es-MX	Algunos servicios no aceptan navegadores dentro de otra app. Puedes usarlo en tu navegador de siempre.
+K	Account.RefusedDetail	en-US	Some services do not accept browsers inside another app. You can use it in your usual browser.
+K	Account.RefusedTitle	es-MX	{0} no te dejó entrar aquí
+K	Account.RefusedTitle	en-US	{0} did not let you in here
+K	Account.Retry	es-MX	Reintentar
+K	Account.Retry	en-US	Retry
+K	Account.SignIn	es-MX	Iniciar sesión
+K	Account.SignIn	en-US	Sign in
+K	Account.SignOut	es-MX	Cerrar sesión
+K	Account.SignOut	en-US	Sign out
 K	Action.Actions	es-MX	Acciones
 K	Action.Actions	en-US	Actions
 K	Action.Open	es-MX	Abrir
@@ -2455,6 +2493,22 @@ K	Semantic.Summary.Paused	es-MX	Semántica pausada
 K	Semantic.Summary.Paused	en-US	Semantic indexing paused
 K	Semantic.Summary.Searching	es-MX	Buscando por significado · los resultados de texto siguen disponibles
 K	Semantic.Summary.Searching	en-US	Searching by meaning · text results remain available
+K	Services.Any	es-MX	¿Quieres entrar a tus servicios?
+K	Services.Any	en-US	Do you want to sign in to your services?
+K	Services.Chosen	es-MX	Entra a lo que elegiste
+K	Services.Chosen	en-US	Sign in to what you chose
+K	Services.Done	es-MX	Listo
+K	Services.Done	en-US	Done
+K	Services.Later	es-MX	Ahora no
+K	Services.Later	en-US	Not now
+K	Services.Rest	es-MX	Los demás te esperan en Ajustes, Widgets
+K	Services.Rest	en-US	The rest wait for you in Settings, Widgets
+K	Services.Title	es-MX	Tus servicios
+K	Services.Title	en-US	Your services
+K	Services.Where	es-MX	Siempre está en Ajustes, Widgets
+K	Services.Where	en-US	It is always in Settings, Widgets
+K	Services.Why	es-MX	Lo haces una vez y quedan listos en tus widgets. Scout nunca ve tu contraseña.
+K	Services.Why	en-US	You do it once and they are ready in your widgets. Scout never sees your password.
 K	Settings.Accent.Amber	es-MX	Ámbar
 K	Settings.Accent.Amber	en-US	Amber
 K	Settings.Accent.Coral	es-MX	Coral
