@@ -36,7 +36,7 @@ internal static class Program
  }
  [STAThread]static void Main()
  {
-  var app=new Application();
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   var style=new Style(typeof(Window));style.Setters.Add(new Setter(Window.BackgroundProperty,Brushes.Black));
   app.Resources["ScoutWindow"]=style;app.Resources["BorderBrush"]=Brushes.Gray;app.Resources["SelectionBrush"]=Brushes.DarkSlateBlue;
   app.Resources["BrandWindowIcon"]=new DrawingImage();
@@ -71,7 +71,6 @@ internal static class Program
   CheckTintedButton();
   CheckGlassFrame();
   CheckEffectsRun();
-  app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
   LookAtSmallGlass();
   app.Shutdown();
  }
