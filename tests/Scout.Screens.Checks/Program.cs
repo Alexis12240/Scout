@@ -24,6 +24,7 @@ internal static class Program
         App.SuppressAutomaticStartup = true;
         var app = new App();
         app.InitializeComponent();
+        UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
         Settings();
@@ -149,7 +150,9 @@ internal static class Program
         var window = Page(page, 740, 520); Pump(500); Draw(window, "status-1");
         Check(page.FileAction.ActualWidth > 0 && page.SemanticRing.ActualWidth == 60 && !page.EngineLine.IsVisible, "status: one card per area with its action, and the technical part stays folded");
         page.UpdateCard.Visibility = Visibility.Visible; page.UpdateHeadline.Text = "Descargando Scout 0.14.1"; page.UpdateDetail.Text = "62 % · 38 MB de 61 MB"; page.UpdateAction.Content = UiText.Get(UiStrings.UpdateSee); page.UpdateRing.Fraction = 0.62;
+        Check(Equals(page.TechnicalDetails.Header, UiText.Get(UiStrings.All.Single(t => t.Key == "Surface.80"))), "status: the folded part has its name");
         page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
+        page.TechnicalDetails.BringIntoView(); page.Technical.BringIntoView(); Pump(300); Draw(window, "status-3-technical");
         window.Close();
     }
 
