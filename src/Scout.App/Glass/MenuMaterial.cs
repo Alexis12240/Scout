@@ -44,6 +44,6 @@ internal static class MenuMaterial
             merged.Add(glass);
         else if (!onGlass)
             merged.Remove(glass);
-        Motion.Reveal(popup);
+        Motion.Reveal(popup, menu: true);
     }
 }

@@ -1,11 +1,31 @@
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using Scout.Core;
 namespace Scout;
 
 /// <summary>What the panel says when nothing of the user's matched: a sentence that helps, not an apology.</summary>
 public partial class MainWindow
 {
+    string announced="";
+
+    /// <summary>Tells a screen reader how many results there are and which is the first, without moving the focus.</summary>
+    void AnnounceResults(int count)
+    {
+        if(!AutomationPeer.ListenerExists(AutomationEvents.Notification))return;
+        string text=EmptyStateTitle.Text;
+        if(count>0)
+        {
+            text=count==1?UiText.Get(UiStrings.ResultsOne):UiText.Get(UiStrings.ResultsMany,count);
+            if(Results.SelectedItem is ResultItem first)text+=" "+first.Title+", "+first.Kind;
+        }
+        // The same search is published again when something changes; it is only said again if what it says did.
+        if(text==announced)return;
+        announced=text;
+        UIElementAutomationPeer.CreatePeerForElement(Results)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted,AutomationNotificationProcessing.MostRecent,text,"results");
+    }
+
     string? emptyMeant;
     string? emptyMeantFor;
 

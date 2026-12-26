@@ -14326,6 +14326,27 @@
       "scope": "Scout.App",
       "es-MX": "¿Buscas “{0}”?",
       "en-US": "Did you mean “{0}”?"
+    },
+    {
+      "key": "NowPlaying.Nothing",
+      "field": "NowPlayingNothing",
+      "scope": "Scout.App",
+      "es-MX": "No hay música sonando.",
+      "en-US": "No music is playing."
+    },
+    {
+      "key": "Results.One",
+      "field": "ResultsOne",
+      "scope": "Scout.App",
+      "es-MX": "1 resultado.",
+      "en-US": "1 result."
+    },
+    {
+      "key": "Results.Many",
+      "field": "ResultsMany",
+      "scope": "Scout.App",
+      "es-MX": "{0} resultados.",
+      "en-US": "{0} results."
     }
   ]
 }

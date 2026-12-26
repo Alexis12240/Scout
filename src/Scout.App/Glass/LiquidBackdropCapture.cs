@@ -322,6 +322,9 @@ public sealed class LiquidBackdropCapture : IDisposable
 
     public bool IsEnabled => isEnabled;
     public bool IsSuspended => isSuspended;
+
+    /// <summary>The desktop behind Scout cannot be read now, for a reason that does not depend on the window.</summary>
+    internal bool CannotRead => isSuspended && suspendReason is "rdp" or "battery-saver" or "error";
     public bool HasPreShowSnapshot => hasPreShowSnapshot;
     public string? SuspendReason => suspendReason;
     public string? LastError => lastError;
