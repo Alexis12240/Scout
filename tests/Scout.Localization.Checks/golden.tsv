@@ -3997,88 +3997,88 @@ K	Window.SettingsOpenedHint	es-MX	Scout: página abierta. Windows no expuso un c
 K	Window.SettingsOpenedHint	en-US	Scout: page opened. Windows did not expose a unique control to highlight.
 K	Wizard.Back	es-MX	Atrás
 K	Wizard.Back	en-US	Back
-K	Wizard.Finish	es-MX	Listo
-K	Wizard.Finish	en-US	Done
-K	Wizard.Glass	es-MX	Cristal vivo
-K	Wizard.Glass	en-US	Live glass
-K	Wizard.GlassNote	es-MX	Scout deja ver tu escritorio a través de sus ventanas. Ninguna imagen sale de tu equipo.
-K	Wizard.GlassNote	en-US	Scout shows your desktop through its windows. No image ever leaves your PC.
-K	Wizard.LanguageAuto	es-MX	Automático
-K	Wizard.LanguageAuto	en-US	Automatic
-K	Wizard.LanguageEnglish	es-MX	Inglés
-K	Wizard.LanguageEnglish	en-US	English
-K	Wizard.LanguageSpanish	es-MX	Español
-K	Wizard.LanguageSpanish	en-US	Spanish
-K	Wizard.Media	es-MX	Música, volumen y brillo
-K	Wizard.Media	en-US	Music, volume and brightness
-K	Wizard.MediaNote	es-MX	Se manejan desde la barra de Scout, suene donde suene.
-K	Wizard.MediaNote	en-US	Control them from the Scout bar, whatever app is playing.
+K	Wizard.Finish	es-MX	Finalizar
+K	Wizard.Finish	en-US	Finish
+K	Wizard.Glass	es-MX	Refracción óptica Liquid Glass (opcional)
+K	Wizard.Glass	en-US	Liquid Glass optical refraction (optional)
+K	Wizard.GlassNote	es-MX	Activada por defecto. Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo.
+K	Wizard.GlassNote	en-US	On by default. Scout locally captures the desktop backdrop behind the window for real-time refraction; no images ever leave your PC.
+K	Wizard.LanguageAuto	es-MX	Detección automática
+K	Wizard.LanguageAuto	en-US	Automatic detection
+K	Wizard.LanguageEnglish	es-MX	Inglés (en)
+K	Wizard.LanguageEnglish	en-US	English (en)
+K	Wizard.LanguageSpanish	es-MX	Español (es)
+K	Wizard.LanguageSpanish	en-US	Spanish (es)
+K	Wizard.Media	es-MX	Now Playing y controles rápidos
+K	Wizard.Media	en-US	Now Playing & quick sliders
+K	Wizard.MediaNote	es-MX	Controla tu música activa (SMTC), volumen y brillo directamente desde la barra de Scout.
+K	Wizard.MediaNote	en-US	Control active media (SMTC), system volume, and screen brightness directly from Scout.
 K	Wizard.Next	es-MX	Siguiente
 K	Wizard.Next	en-US	Next
-K	Wizard.Noise	es-MX	Quitar el ruido de fondo
-K	Wizard.Noise	en-US	Remove background noise
-K	Wizard.NoteOpen	es-MX	Elige las teclas que lo abren desde cualquier parte.
-K	Wizard.NoteOpen	en-US	Choose the keys that open it from anywhere.
-K	Wizard.NoteReady	es-MX	Elige qué páginas quieres dentro de Scout y empieza.
-K	Wizard.NoteReady	en-US	Choose which pages you want inside Scout and start.
-K	Wizard.NoteVoice	es-MX	Dicta lo que buscas o ábrelo con tu voz.
-K	Wizard.NoteVoice	en-US	Dictate what you search for or open it with your voice.
-K	Wizard.NoteWelcome	es-MX	Deja Scout a tu gusto en menos de un minuto.
-K	Wizard.NoteWelcome	en-US	Make Scout yours in under a minute.
-K	Wizard.SearchAbsent	es-MX	El buscador de Windows no está instalado. No hay nada que ajustar.
-K	Wizard.SearchAbsent	en-US	Windows Search is not installed. Nothing to adjust.
-K	Wizard.SearchActive	es-MX	El buscador de Windows también lee tus archivos. Puedes apagarlo y volver a encenderlo cuando quieras. Windows te pedirá permiso.
-K	Wizard.SearchActive	en-US	Windows Search also reads your files. You can turn it off and back on whenever you like. Windows will ask for permission.
-K	Wizard.SearchHeader	es-MX	Buscador de Windows
-K	Wizard.SearchHeader	en-US	Windows Search
-K	Wizard.SearchManual	es-MX	El buscador de Windows está detenido. No hay nada que ajustar.
-K	Wizard.SearchManual	en-US	Windows Search is stopped. Nothing to adjust.
-K	Wizard.SearchOff	es-MX	El buscador de Windows está apagado. Tus archivos los lee solo Scout.
-K	Wizard.SearchOff	en-US	Windows Search is off. Only Scout reads your files.
-K	Wizard.SearchTurnOff	es-MX	Apagar el buscador de Windows
-K	Wizard.SearchTurnOff	en-US	Turn off Windows Search
-K	Wizard.SearchTurnOn	es-MX	Encender el buscador de Windows
-K	Wizard.SearchTurnOn	en-US	Turn on Windows Search
-K	Wizard.ShortcutNote	es-MX	Puedes cambiarlo después en Ajustes.
-K	Wizard.ShortcutNote	en-US	You can change it later in Settings.
+K	Wizard.Noise	es-MX	Supresión de ruido local (fast-dpdfnet)
+K	Wizard.Noise	en-US	Local noise suppression (fast-dpdfnet)
+K	Wizard.NoteOpen	es-MX	Elige un atajo global cómodo y revisa la coexistencia con Windows Search.
+K	Wizard.NoteOpen	en-US	Pick a comfortable global shortcut and review Windows Search coexistence.
+K	Wizard.NoteReady	es-MX	Elige widgets web opcionales y empieza a usar Scout.
+K	Wizard.NoteReady	en-US	Choose optional Web Widgets and start searching with Scout.
+K	Wizard.NoteVoice	es-MX	Configura dictado local, supresión de ruido y activación por voz en 3 muestras.
+K	Wizard.NoteVoice	en-US	Configure local dictation, noise suppression, and optional 3-sample wake word.
+K	Wizard.NoteWelcome	es-MX	Personaliza apariencia, atajos, voz y widgets en menos de un minuto.
+K	Wizard.NoteWelcome	en-US	Personalize appearance, shortcuts, voice, and widgets in under a minute.
+K	Wizard.SearchAbsent	es-MX	Windows Search (WSearch) no está instalado. No hay riesgo de indexación duplicada.
+K	Wizard.SearchAbsent	en-US	Windows Search (WSearch) is not installed. No duplicate indexing detected.
+K	Wizard.SearchActive	es-MX	Windows Search (WSearch) está activo y puede indexar en paralelo con Scout. Puedes desactivarlo opcionalmente (reversible, requiere UAC).
+K	Wizard.SearchActive	en-US	Windows Search (WSearch) is active and may index in parallel with Scout. You can optionally disable it (reversible, requires UAC).
+K	Wizard.SearchHeader	es-MX	Coexistencia con Windows Search (WSearch)
+K	Wizard.SearchHeader	en-US	Windows Search (WSearch) coexistence
+K	Wizard.SearchManual	es-MX	Windows Search (WSearch) está detenido en modo Manual. Sin riesgo automático de indexación duplicada.
+K	Wizard.SearchManual	en-US	Windows Search (WSearch) is stopped and set to Manual. No automatic duplicate indexing risk.
+K	Wizard.SearchOff	es-MX	Windows Search (WSearch) está desactivado y detenido. Scout indexa sin competir con WSearch.
+K	Wizard.SearchOff	en-US	Windows Search (WSearch) is disabled and stopped. Scout indexes without competing with WSearch.
+K	Wizard.SearchTurnOff	es-MX	Desactivar Windows Search (UAC)
+K	Wizard.SearchTurnOff	en-US	Disable Windows Search (UAC)
+K	Wizard.SearchTurnOn	es-MX	Restaurar Windows Search (UAC)
+K	Wizard.SearchTurnOn	en-US	Restore Windows Search (UAC)
+K	Wizard.ShortcutNote	es-MX	Puedes cambiar el atajo en cualquier momento desde Preferencias.
+K	Wizard.ShortcutNote	en-US	You can customize your shortcut anytime in Preferences.
 K	Wizard.Skip	es-MX	Omitir
 K	Wizard.Skip	en-US	Skip
 K	Wizard.Step	es-MX	PASO {0} DE {1}
 K	Wizard.Step	en-US	STEP {0} OF {1}
 K	Wizard.ThemeDark	es-MX	Oscuro
 K	Wizard.ThemeDark	en-US	Dark
-K	Wizard.ThemeLabel	es-MX	Tema
-K	Wizard.ThemeLabel	en-US	Theme
+K	Wizard.ThemeLabel	es-MX	Tema visual
+K	Wizard.ThemeLabel	en-US	Visual theme
 K	Wizard.ThemeLight	es-MX	Claro
 K	Wizard.ThemeLight	en-US	Light
-K	Wizard.ThemeSystem	es-MX	Igual que Windows
-K	Wizard.ThemeSystem	en-US	Same as Windows
+K	Wizard.ThemeSystem	es-MX	Sistema (automático)
+K	Wizard.ThemeSystem	en-US	System (automatic)
 K	Wizard.Title	es-MX	Asistente de Scout
 K	Wizard.Title	en-US	Scout setup wizard
-K	Wizard.TitleOpen	es-MX	Cómo abrir Scout
-K	Wizard.TitleOpen	en-US	How to open Scout
-K	Wizard.TitleReady	es-MX	Todo listo
-K	Wizard.TitleReady	en-US	All set
-K	Wizard.TitleVoice	es-MX	Háblale a Scout
-K	Wizard.TitleVoice	en-US	Talk to Scout
+K	Wizard.TitleOpen	es-MX	Activación y sistema
+K	Wizard.TitleOpen	en-US	Activation & System
+K	Wizard.TitleReady	es-MX	Widgets y listo
+K	Wizard.TitleReady	en-US	Widgets & Ready
+K	Wizard.TitleVoice	es-MX	Voz y «Hey Scout»
+K	Wizard.TitleVoice	en-US	Voice & "Hey Scout"
 K	Wizard.TitleWelcome	es-MX	Bienvenido a Scout
 K	Wizard.TitleWelcome	en-US	Welcome to Scout
-K	Wizard.VoiceKnown	es-MX	Scout ya reconoce tu voz. Puedes volver a grabarla cuando quieras.
-K	Wizard.VoiceKnown	en-US	Scout already knows your voice. You can record it again anytime.
-K	Wizard.VoiceLanguage	es-MX	Idioma en el que hablas
-K	Wizard.VoiceLanguage	en-US	Language you speak
-K	Wizard.VoiceUnknown	es-MX	Scout aún no conoce tu voz. El audio nunca se guarda.
-K	Wizard.VoiceUnknown	en-US	Scout does not know your voice yet. The audio is never saved.
-K	Wizard.Wake	es-MX	Abrir Scout al decir «Hey Scout»
-K	Wizard.Wake	en-US	Open Scout when you say "Hey Scout"
-K	Wizard.WakeProfile	es-MX	Tu voz
-K	Wizard.WakeProfile	en-US	Your voice
-K	Wizard.WakeRecord	es-MX	Grabar mi voz
-K	Wizard.WakeRecord	en-US	Record my voice
-K	Wizard.WebWidgets	es-MX	Páginas que quieras a la mano
-K	Wizard.WebWidgets	en-US	Pages to keep at hand
-K	Wizard.WebWidgetsNote	es-MX	Se cierran solas cuando no las usas.
-K	Wizard.WebWidgetsNote	en-US	They close by themselves when you do not use them.
+K	Wizard.VoiceKnown	es-MX	Perfil de voz configurado (3 muestras). Puedes reentrenarlo cuando quieras.
+K	Wizard.VoiceKnown	en-US	Voice profile enrolled (3 samples). You can re-train at any time.
+K	Wizard.VoiceLanguage	es-MX	Idioma de dictado y voz
+K	Wizard.VoiceLanguage	en-US	Voice & dictation language
+K	Wizard.VoiceUnknown	es-MX	Sin entrenar todavía. Nunca se guarda audio crudo.
+K	Wizard.VoiceUnknown	en-US	Not trained yet. Raw audio is never stored.
+K	Wizard.Wake	es-MX	Activar detección de voz «Hey Scout»
+K	Wizard.Wake	en-US	Enable "Hey Scout" wake word
+K	Wizard.WakeProfile	es-MX	Perfil de voz «Hey Scout»
+K	Wizard.WakeProfile	en-US	"Hey Scout" voice profile
+K	Wizard.WakeRecord	es-MX	Entrenar (3 muestras)
+K	Wizard.WakeRecord	en-US	Train (3 samples)
+K	Wizard.WebWidgets	es-MX	Widgets web opcionales (opt-in)
+K	Wizard.WebWidgets	en-US	Optional Web Widgets (opt-in)
+K	Wizard.WebWidgetsNote	es-MX	Se descargan automáticamente tras inactividad para mantener Scout ligero.
+K	Wizard.WebWidgetsNote	en-US	Automatically unloaded when idle to keep Scout lightweight.
 L	\n\nExcluidas de la comprobación: 	es-MX	\n\nExcluidas de la comprobación: 
 L	\n\nExcluidas de la comprobación: 	en-US	\n\nExcluded from checking: 
 L	\n\nMULTIMEDIA Y TEXTO APLAZADOS\n	es-MX	\n\nMULTIMEDIA Y TEXTO APLAZADOS\n
