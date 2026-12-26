@@ -55,6 +55,11 @@ public partial class MainWindow : Window
     WindowTarget previous;
     WebView2? browser;
     bool manualBrowserZoom;
+    const int MaxLiveWebTabs = 3;
+    readonly Dictionary<string, WebView2> webTabs = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, Task> webTabInits = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<string> webTabOrder = [];
+    string activeWebTabId = "browser";
     HwndOverlayWindow? browserOverlay;
     Task? browserInitialization;
     long browserGeneration;
@@ -1208,21 +1213,44 @@ public partial class MainWindow : Window
     {
         webIdleTeardownTimer.Stop();
         if(exiting||(webVisible&&IsVisible))return;
-        // Keep the unified browser/widget session suspended (~15-25 MiB) instead of destroying
-        // active logins or interrupting background audio playback.
-        if(browser?.CoreWebView2 is {IsDocumentPlayingAudio:true})return;
-        if(browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
+        // Keep unified browser/widget tabs suspended (~15-25 MiB) instead of destroying
+        // active logins or interrupting any background tab that is actively playing audio.
+        foreach(var tab in webTabs.Values)
+        {
+            if(tab.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
+        }
     }
     void DisposeBrowser()
     {
         browserGeneration++;
         browserInitialization=null;
         browserOverlay?.DetachAndHide();
-        var current=browser;browser=null;
+        browser=null;
         BrowserHost.Children.Clear();
-        try{current?.Dispose();}catch{}
+        foreach(var tab in webTabs.Values){try{tab.Dispose();}catch{}}
+        webTabs.Clear();webTabInits.Clear();webTabOrder.Clear();activeWebTabId="browser";
         SharedWebEnvironment.Release(Path.Combine(ScoutSettings.DataDirectory,activeWebProfileFolder));
         PageFavicon.Source=null;Address.Text="";BrowserBackButton.IsEnabled=false;WebStatus.Text="";
+    }
+    void EvictOldestIdleWebTabIfFull(string incomingTabId)
+    {
+        while(webTabs.Count>=MaxLiveWebTabs)
+        {
+            string? victim=webTabOrder.FirstOrDefault(id=>!string.Equals(id,incomingTabId,StringComparison.OrdinalIgnoreCase)
+                && webTabs.TryGetValue(id,out var w)&&w.CoreWebView2 is not {IsDocumentPlayingAudio:true});
+            if(victim is null)break;
+            if(webTabs.Remove(victim,out var disposed))
+            {
+                try{disposed.Dispose();}catch{}
+            }
+            webTabInits.Remove(victim);
+            webTabOrder.Remove(victim);
+        }
+    }
+    void TouchWebTabOrder(string tabId)
+    {
+        webTabOrder.RemoveAll(id=>string.Equals(id,tabId,StringComparison.OrdinalIgnoreCase));
+        webTabOrder.Add(tabId);
     }
     void AttachBrowserHost(WebView2 webView)
     {
@@ -1233,35 +1261,42 @@ public partial class MainWindow : Window
             browserOverlay.AttachTarget(BrowserHost,webView);
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{if(!exiting&&webVisible)browserOverlay?.SyncBounds();}));
         }
-        else if(!BrowserHost.Children.Contains(webView))
+        else
         {
-            BrowserHost.Children.Add(webView);
+            if(!BrowserHost.Children.Contains(webView))
+            {
+                BrowserHost.Children.Clear();
+                BrowserHost.Children.Add(webView);
+            }
         }
     }
-    async Task EnsureBrowser(string profileFolder)
+    async Task EnsureBrowserTabAsync(string tabId,string profileFolder)
     {
         long generation=++browserGeneration;
         activeWebProfileFolder=profileFolder;
+        EvictOldestIdleWebTabIfFull(tabId);
         var createdBrowser=new WebView2{DefaultBackgroundColor=System.Drawing.Color.FromArgb(32,32,34)};
-        browser=createdBrowser;AttachBrowserHost(createdBrowser);
+        webTabs[tabId]=createdBrowser;
+        TouchWebTabOrder(tabId);
+        browser=createdBrowser;
+        AttachBrowserHost(createdBrowser);
         var environment=await SharedWebEnvironment.GetAsync(Path.Combine(ScoutSettings.DataDirectory,profileFolder));
-        if(exiting||generation!=browserGeneration||!ReferenceEquals(browser,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
+        if(exiting||!webTabs.TryGetValue(tabId,out var live)||!ReferenceEquals(live,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         await createdBrowser.EnsureCoreWebView2Async(environment);
-        if(exiting||generation!=browserGeneration||!ReferenceEquals(browser,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
+        if(exiting||!webTabs.TryGetValue(tabId,out live)||!ReferenceEquals(live,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         var core=createdBrowser.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.Settings.AreDefaultScriptDialogsEnabled=true;
         core.Settings.IsGeneralAutofillEnabled=true;
         core.Settings.IsPasswordAutosaveEnabled=true;
         core.Settings.AreDefaultContextMenusEnabled=true;
-        core.SourceChanged+=(_,_)=>Address.Text=createdBrowser.Source?.ToString()??"";
-        core.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;
-        core.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+core.DocumentTitle;};
-        core.NavigationStarting+=(_,e)=>{if(!IsAllowedBrowserNavigation(e.Uri)){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
+        core.SourceChanged+=(_,_)=>{if(ReferenceEquals(browser,createdBrowser))Address.Text=createdBrowser.Source?.ToString()??"";};
+        core.HistoryChanged+=(_,_)=>{if(ReferenceEquals(browser,createdBrowser))BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;};
+        core.DocumentTitleChanged+=(_,_)=>{if(webVisible&&ReferenceEquals(browser,createdBrowser))Title="Scout · "+core.DocumentTitle;};
+        core.NavigationStarting+=(_,e)=>{if(!IsAllowedBrowserNavigation(e.Uri)){e.Cancel=true;if(ReferenceEquals(browser,createdBrowser))WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
         core.NewWindowRequested+=(_,e)=>
         {
             if(!BrowserPopupWindow.IsAllowedPopupUri(e.Uri)){e.Handled=true;return;}
-            // Preserve window.opener + cookies + postMessage for OAuth/SSO popups (Google, Apple, Spotify, Microsoft).
             var popup=new BrowserPopupWindow(this,"Scout · "+Title);
             popup.AttachNewWindow(environment,e);
         };
@@ -1275,23 +1310,25 @@ public partial class MainWindow : Window
         };
         core.NavigationCompleted+=(_,e)=>
         {
-            WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
-            if(e.IsSuccess)_ = ApplyAutoFitZoomAsync(createdBrowser,core);
+            if(ReferenceEquals(browser,createdBrowser))
+            {
+                WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
+                if(e.IsSuccess)_ = ApplyAutoFitZoomAsync(createdBrowser,core);
+            }
         };
         core.FaviconChanged+=async(_,_)=>
         {
-            try{using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
+            if(!ReferenceEquals(browser,createdBrowser))return;
+            try{using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();if(ReferenceEquals(browser,createdBrowser))PageFavicon.Source=icon;}catch{if(ReferenceEquals(browser,createdBrowser))PageFavicon.Source=null;}
         };
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
         {
-            if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)
+            if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
             {
-                // Keep the media session alive for the idle grace window (3 min) so Play/Pause
-                // from the player island resumes instantly without freezing WebView2.
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
             }
         };
-        createdBrowser.SizeChanged+=(_,_)=>{if(!exiting&&webVisible&&createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);};
+        createdBrowser.SizeChanged+=(_,_)=>{if(!exiting&&webVisible&&ReferenceEquals(browser,createdBrowser)&&createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);};
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {
             if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
@@ -1302,30 +1339,64 @@ public partial class MainWindow : Window
                 if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;manualBrowserZoom=false;createdBrowser.ZoomFactor=1.0;if(createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);return;}
             }
         };
-        if(!exiting&&(!webVisible||!IsVisible))SuspendBrowserAndScheduleTeardown();
+        if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
     }
-    async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null,bool reuseSameOrigin=false)
+    async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null,bool reuseSameOrigin=false,string tabId="browser")
     {
         if(!Queries.IsWeb(url))return;if(previewOpen)ClosePreview();
         CancelBackgroundBootGrace();
-        if(!string.Equals(activeWebProfileFolder,profileFolder,StringComparison.OrdinalIgnoreCase)&&(browser is not null||browserInitialization is not null))DisposeBrowser();
-        // Navigation preserves the window bounds; only the user changes the size.
-        webVisible=true;ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
-        if(browser is not null)AttachBrowserHost(browser);
+        if(!string.Equals(activeWebProfileFolder,profileFolder,StringComparison.OrdinalIgnoreCase)&&webTabs.Count>0)DisposeBrowser();
+        activeWebTabId=tabId;
+        webVisible=true;
+        if(webTabs.TryGetValue(tabId,out var existingTab))
+        {
+            browser=existingTab;
+            browserInitialization=webTabInits.GetValueOrDefault(tabId);
+            TouchWebTabOrder(tabId);
+        }
+        else
+        {
+            browser=null;
+            browserInitialization=null;
+        }
+        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
+        if(browser is not null)
+        {
+            AttachBrowserHost(browser);
+            Address.Text=browser.Source?.ToString()??url;
+            BrowserBackButton.IsEnabled=browser.CanGoBack;
+        }
         try
         {
-            browserInitialization??=EnsureBrowser(profileFolder);
-            await browserInitialization;
-            if(!exiting&&browser?.CoreWebView2 is {} core)
+            if(!webTabInits.TryGetValue(tabId,out var initTask)||initTask.IsFaulted||initTask.IsCanceled)
             {
-                if(reuseSameOrigin&&IsSameWebOrigin(core.Source,url))return;
+                initTask=EnsureBrowserTabAsync(tabId,profileFolder);
+                webTabInits[tabId]=initTask;
+            }
+            browserInitialization=initTask;
+            await initTask;
+            if(!exiting&&webTabs.TryGetValue(tabId,out var activeTab)&&ReferenceEquals(browser,activeTab)&&activeTab.CoreWebView2 is {} core)
+            {
+                if(reuseSameOrigin&&IsSameWebOrigin(core.Source,url))
+                {
+                    Address.Text=core.Source;
+                    BrowserBackButton.IsEnabled=activeTab.CanGoBack;
+                    _ = ApplyAutoFitZoomAsync(activeTab,core);
+                    return;
+                }
                 manualBrowserZoom=false;
-                browser.ZoomFactor=1.0;
+                activeTab.ZoomFactor=1.0;
                 core.Navigate(url);
             }
         }
         catch(OperationCanceledException){}
-        catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
+        catch(Exception ex)
+        {
+            if(webTabs.Remove(tabId,out var broken)){try{broken.Dispose();}catch{}}
+            webTabInits.Remove(tabId);webTabOrder.Remove(tabId);
+            if(string.Equals(activeWebTabId,tabId,StringComparison.OrdinalIgnoreCase)){browser=null;browserInitialization=null;}
+            WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);
+        }
     }
     async Task ApplyAutoFitZoomAsync(WebView2 webView,CoreWebView2 core)
     {
@@ -1372,9 +1443,9 @@ public partial class MainWindow : Window
     Task OpenWebWidgetAsync(WebWidgetDescriptor widget)
     {
         if(!WebWidgetCatalog.IsAllowedWidgetUrl(widget.Url))return Task.CompletedTask;
-        // Share the unified WebProfile so Google/YouTube/YouTube Music/Calendar/WhatsApp/Spotify
-        // reuse cookies and never tear down or reload the active widget when already open on it.
-        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true);
+        // Dedicated tab per widget (max 3 live tabs sharing WebProfile) so playing music
+        // in YouTube Music / Spotify / Apple Music continues uninterrupted when opening WhatsApp or Calendar.
+        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true,tabId:widget.Id);
     }
     bool IsDictationActive=>dictation?.State is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
     void CancelDictationSynchronously()
