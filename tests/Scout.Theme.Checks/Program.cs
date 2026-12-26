@@ -164,10 +164,23 @@ internal static class Program
   void RenderWidgets()
   {
    var now=new DateTime(2026,12,26,11,5,0);
+   // A made-up icon, kept and read back: the first page has its own and the rest keep their drawing.
+   string iconFolder=Path.Combine(AppContext.BaseDirectory,"icons-check");if(Directory.Exists(iconFolder))Directory.Delete(iconFolder,true);
+   var pages=Scout.Core.WebWidgetCatalog.Presets;var drawing=new DrawingVisual();
+   using(var context=drawing.RenderOpen()){context.DrawEllipse(Brushes.SeaGreen,null,new Point(16,16),16,16);context.DrawEllipse(Brushes.White,null,new Point(16,16),7,7);}
+   var picture=new RenderTargetBitmap(32,32,96,96,PixelFormats.Pbgra32);picture.Render(drawing);
+   var pictureEncoder=new PngBitmapEncoder();pictureEncoder.Frames.Add(BitmapFrame.Create(picture));using var png=new MemoryStream();pictureEncoder.Save(png);
+   if(!new Scout.PageIcons(iconFolder).Keep(pages[0],png.ToArray()))throw new Exception("No se guardó el icono de la página.");
+   if(new Scout.PageIcons(iconFolder).Keep(pages[1],[1,2,3]))throw new Exception("Se guardó un icono que no se puede leer.");
+   File.WriteAllBytes(Path.Combine(iconFolder,pages[2].Id+".png"),[4,5,6]);
+   var icons=new Scout.PageIcons(iconFolder);icons.Load(pages);
+   if(icons.Find(pages[0]) is null||pages.Skip(1).Any(page=>icons.Find(page) is not null))throw new Exception("Los iconos guardados no se leen bien.");
+   if(Scout.PageIcons.Owner("https://calendar.google.com/calendar/u/0/r")?.Id!="google-calendar"||Scout.PageIcons.Owner("https://accounts.google.com/signin") is not null||Scout.PageIcons.Owner("https://outlook.live.com/mail/") is not null)throw new Exception("Un icono se le daría a otra página.");
+   if(!Scout.PageIcons.HasCount("(3) WhatsApp")||Scout.PageIcons.HasCount("WhatsApp"))throw new Exception("No se distingue el icono con número.");
    Scout.WidgetsContent Fill(bool full)
    {
     var widgets=new Scout.WidgetsContent{Width=400,Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top};
-    widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
+    widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)],full?null:icons.Find);
     if(!full)return widgets;
     widgets.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);
     widgets.ShowReading(new(@"C:\Documentos\Informe de actividades del segundo semestre.pdf",3,12,now.AddDays(-1).ToUniversalTime()),now);
@@ -187,6 +200,7 @@ internal static class Program
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
    foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
+   if(Find<Image>(empty).Count(i=>i.ActualWidth==22)!=1||Find<Image>(full).Any())throw new Exception("Cada acceso lleva el icono de su página, o su dibujo si no lo tiene.");
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");

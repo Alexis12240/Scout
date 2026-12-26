@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
 using Scout.Core;
 using Scout.Glass;
 namespace Scout;
@@ -14,6 +16,8 @@ public partial class MainWindow
 {
     static readonly TimeSpan WidgetsReadLimit=TimeSpan.FromMilliseconds(250),MachineReadEvery=TimeSpan.FromSeconds(30);
     WidgetsPanel? widgetsPanel;
+    readonly PageIcons pageIcons=new(Path.Combine(ScoutSettings.DataDirectory,"WebWidgetProfile","icons"));
+    CoreWebView2? iconBrowser;
     bool widgetsOpening;
 
     /// <summary>The widgets have no player: the strip under the bar is the only one.</summary>
@@ -31,8 +35,10 @@ public partial class MainWindow
         {
             var panel=new WidgetsPanel(this,CurrentTask);
             var widgets=panel.Widgets;
-            widgets.ShowShortcuts(WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets));
-            widgets.WebOpened+=page=>{panel.Leave();OpenWebWidgetAsync(page).Observe("web-widget");};
+            var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
+            pageIcons.Load(pages);
+            widgets.ShowShortcuts(pages,pageIcons.Find);
+            widgets.WebOpened+=page=>{panel.Leave();OpenShortcut(page).Observe("web-widget");};
             widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
             widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};
@@ -70,6 +76,38 @@ public partial class MainWindow
         if(widgetsPanel is not {} panel)return;
         var (tint,frosted,edge)=WidgetsGlass();
         panel.ShowGlass(glassLive?liquidBackdrop:null,tint,frosted,edge);
+    }
+
+    // --- Web pages
+
+    async Task OpenShortcut(WebWidgetDescriptor page)
+    {
+        await OpenWebWidgetAsync(page);
+        if(exiting||browser?.CoreWebView2 is not {} core)return;
+        if(!ReferenceEquals(iconBrowser,core))
+        {
+            iconBrowser=core;
+            core.FaviconChanged+=(_,_)=>KeepPageIcon(core).Observe("web-widget-icon");
+        }
+        // The page may already have been there, with nothing left to announce.
+        await KeepPageIcon(core);
+    }
+
+    async Task KeepPageIcon(CoreWebView2 core)
+    {
+        try
+        {
+            string address=core.Source;
+            if(PageIcons.Owner(address) is not {} page||string.IsNullOrEmpty(core.FaviconUri)||PageIcons.HasCount(core.DocumentTitle))return;
+            using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if(stream is null)return;
+            using var copy=new MemoryStream();
+            await stream.CopyToAsync(copy);
+            // It may have moved on while the icon was on its way.
+            if(core.Source==address&&!PageIcons.HasCount(core.DocumentTitle))pageIcons.Keep(page,copy.ToArray());
+        }
+        // The page was closed meanwhile, or its icon cannot be read: the shortcut stays as it was.
+        catch(Exception error) when(error is COMException or ObjectDisposedException or InvalidOperationException or IOException or ArgumentException){}
     }
 
     // --- Keep reading

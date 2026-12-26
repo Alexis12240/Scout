@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
 
@@ -102,19 +103,25 @@ public partial class WidgetsContent : UserControl
         AutomationProperties.SetName(BatteryBar,BatteryName.Text+", "+BatteryText.Text);
     }
 
-    internal void ShowShortcuts(IReadOnlyList<WebWidgetDescriptor> pages)
+    internal void ShowShortcuts(IReadOnlyList<WebWidgetDescriptor> pages,Func<WebWidgetDescriptor,BitmapSource?>? pageIcon=null)
     {
         Shortcuts.Children.Clear();
         foreach(var page in pages)
-            Add(page.Title,page.Title,page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"},()=>WebOpened?.Invoke(page));
+            Add(page.Title,page.Title,page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"},()=>WebOpened?.Invoke(page),pageIcon?.Invoke(page));
         Add(English?"Choose pages":"Elegir páginas",English?"Choose":"Elegir","AddGlyph",()=>AddRequested?.Invoke()).Opacity=0.7;
 
-        StackPanel Add(string name,string caption,string icon,Action run)
+        StackPanel Add(string name,string caption,string icon,Action run,BitmapSource? own=null)
         {
             var button=new Button{Style=(Style)Resources["ShortcutButton"],Content=Resources[icon],ToolTip=name};
+            if(own is not null)
+            {
+                var image=new Image{Source=own,Width=22,Height=22,Stretch=Stretch.Uniform};
+                RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
+                button.ContentTemplate=null;button.Content=image;
+            }
             AutomationProperties.SetName(button,name);
             button.Click+=(_,_)=>run();
-            // Several services share an icon, so the name is always in sight. Long ones take a second line.
+            // Until a page has given its own icon several share a drawing, so the name is always in sight. Long ones take a second line.
             var text=new TextBlock{Text=caption,Style=(Style)Resources["ShortcutName"]};
             var cell=new StackPanel{Children={button,text}};
             Shortcuts.Children.Add(cell);
