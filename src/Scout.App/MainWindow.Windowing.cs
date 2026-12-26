@@ -26,7 +26,6 @@ public partial class MainWindow
     internal int GlassTint=>settings.BackdropTint;
 
     LiquidBackdropCapture? liquidBackdrop;
-    IDisposable? resultsScrollFadeAttachment;
     bool glassLive;
     bool liquidGlassInitialized;
 
@@ -424,7 +423,6 @@ public partial class MainWindow
         }
         StopBarBlur();
         BarGlow.Cancel();
-        resultsScrollFadeAttachment?.Dispose();resultsScrollFadeAttachment=null;
     }
 
     void QueueBackdropRefresh(bool force=false)

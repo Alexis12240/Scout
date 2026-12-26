@@ -151,7 +151,7 @@ public partial class MainWindow : Window
         Loaded+=async(_,_)=>
         {
             InitializeLiquidGlassShell();
-            var viewer=resultsScrollViewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null){scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};resultsScrollFadeAttachment??=LiquidBrushes.AttachScrollFadeMask(viewer);}
+            var viewer=resultsScrollViewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null){scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};}
             if(!startedHidden&&!initialLayoutPrepared)RestoreWindow();
             _ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);
             if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
