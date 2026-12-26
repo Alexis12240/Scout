@@ -38,6 +38,7 @@ internal static class Program
         Tray();
         BrowserRow();
         Notices();
+        Menus();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -378,6 +379,41 @@ internal static class Program
         window.Close();
     }
 
+    static void Menus()
+    {
+        MenuMaterial.Attach();
+        var field = new TextBox { Text = "presupuesto", Width = 240, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var window = Page(field, 420, 320);
+        var glass = ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color;
+        Check(glass == Color.FromArgb(246, 24, 24, 24), "menus: gray 24 at 96 %");
+        T Open<T>(T popup, Action<bool> open) where T : Control
+        {
+            open(true); popup.UpdateLayout(); Pump(400);
+            return popup;
+        }
+        var menu = field.ContextMenu!; menu.PlacementTarget = field; menu.StaysOpen = true;
+        Open(menu, value => menu.IsOpen = value);
+        var rows = menu.Items.OfType<MenuItem>().ToArray();
+        Check(rows.Select(row => (string)row.Header).SequenceEqual(["Cortar", "Copiar", "Pegar", "Seleccionar todo"]), "menus: a field offers cut, copy, paste and select all");
+        Check(rows.All(row => row.ActualHeight == 36 && row.InputGestureText.StartsWith("Ctrl ")), "menus: rows of 36, each with its key");
+        rows[1].IsChecked = true; Pump(50);
+        Surface(menu, 12); Draw((FrameworkElement)VisualTreeHelper.GetChild(menu, 0), "common-2-field-menu");
+        rows[1].IsChecked = false; menu.IsOpen = false; Pump(100);
+
+        var hint = new ToolTip { Content = "Dictar búsqueda por voz", PlacementTarget = field };
+        Open(hint, value => hint.IsOpen = value);
+        Surface(hint, 10); Draw((FrameworkElement)VisualTreeHelper.GetChild(hint, 0), "common-3-hint");
+        hint.IsOpen = false; Pump(100);
+        Check(hint.FontSize == 12.5 && ToolTipService.GetInitialShowDelay(field) == 500, "menus: a hint waits 500 ms and is written at 12.5");
+        window.Close();
+
+        void Surface(Control popup, double corner)
+        {
+            var border = Tree(popup).OfType<Border>().Single(b => b.Name == "Surface");
+            Check(((SolidColorBrush)border.Background).Color == glass && border.CornerRadius.TopLeft == corner, "menus: opened from the launcher they take its material, with a corner of " + corner);
+        }
+    }
+
     static Window Page(FrameworkElement content, double width, double height)
     {
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
@@ -443,9 +479,11 @@ internal static class Program
         timer.Start(); Dispatcher.PushFrame(frame);
     }
 
-    static void Draw(Window window, string name)
+    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name);
+
+    static void Draw(FrameworkElement content, string name)
     {
-        var content = (FrameworkElement)window.Content; var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+        var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
         {
