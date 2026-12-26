@@ -109,10 +109,10 @@ public static class LauncherSelection
             .OrderByDescending(f=>query.Length>0&&FavoriteRules.Alias(f.Alias)==FavoriteRules.Alias(query)).ToArray();
     public static IReadOnlyList<UsageItem> Suggestions(IEnumerable<UsageItem> suggestions,string query)
         =>suggestions.Where(u=>query.Length==0||Ranking.Score(u.Title,query)>int.MinValue).ToArray();
-    public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent)
+    public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent,AssistantIntent? resolvedIntent=null)
     {
         if(mode is not (SearchModes.All or SearchModes.Apps))return [];
-        var assistantIntent = AssistantIntentResolver.Resolve(query);
+        var assistantIntent = resolvedIntent ?? AssistantIntentResolver.Resolve(query);
         string effectiveQuery = assistantIntent is { Kind: AssistantIntentKind.AppLaunch, AppQuery: { Length: > 0 } appQuery }
             ? appQuery
             : query;
@@ -158,7 +158,7 @@ public static class LauncherSelection
         return applications.Select(h=>(Hit:h,Score:Score(h))).Where(x=>x.Score!=int.MinValue)
             .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(mode==SearchModes.Apps?60:emptyQuery?7:10).Select(x=>x.Hit).ToArray();
     }
-    public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses)
+    public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses,AssistantIntent? resolvedIntent=null)
     {
         if (mode is not (SearchModes.All or SearchModes.System))
         {
@@ -172,7 +172,7 @@ public static class LauncherSelection
         bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(query);
         string? exactTool = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(query);
         string? scoutIntent = ScoutActions.Intent(query);
-        var assistantIntent = settingsQuery ? null : AssistantIntentResolver.Resolve(query);
+        var assistantIntent = settingsQuery ? null : (resolvedIntent ?? AssistantIntentResolver.Resolve(query));
         string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
             ? assistantIntent.CommandId
             : null;

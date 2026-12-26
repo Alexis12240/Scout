@@ -383,6 +383,16 @@ foreach (string ignored in new[]
         && AssistantIntentResolver.Resolve("abre el trabajo de la escuela hace unos meses") is null,
         "AssistantIntentResolver does not hijack vague file/video/memory queries as AppLaunch");
 
+    // Typo-tolerant commands & colloquial Spanish variants
+    Check(AssistantIntentResolver.Resolve("desactiva el blutooth") is { CommandId: QuickToggles.Bluetooth, DesiredState: DesiredToggleState.Off }
+        && AssistantIntentResolver.Resolve("sube el volmen") is { CommandId: "volume-up" }
+        && AssistantIntentResolver.Resolve("pon el brilo al 75") is { CommandId: "brightness-75" }
+        && AssistantIntentResolver.Resolve("bloqea la pantalla") is { CommandId: "lock" }
+        && AssistantIntentResolver.Resolve("abre configurcion") is { CommandId: "settings" }
+        && AssistantIntentResolver.Resolve("bájale al volumen") is { CommandId: "volume-down" }
+        && AssistantIntentResolver.Resolve("ponlo en silencio") is { CommandId: "mute", DesiredState: DesiredToggleState.On },
+        "AssistantIntentResolver handles 1-edit command typos and colloquial Spanish volume/mute phrasing");
+
     // Level 2 semantic fallback when Level 1 does not match
     int llmCalls = 0;
     var semanticEngine = new VoiceIntentEngine(

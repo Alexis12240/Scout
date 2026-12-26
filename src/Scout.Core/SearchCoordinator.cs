@@ -375,7 +375,10 @@ public sealed partial class SearchCoordinator : IDisposable
         PublishBounded(SearchPublicationStage.Lexical, documents);
         if (!semantic) return new(documents, false);
 
-        if (documents.Length == 0 && semanticDelayCts is not null)
+        bool wakeSemanticEarly = documents.Length == 0
+            || request.Filter?.HasSoftHints == true
+            || (phrase && documents.Length <= 3 && !documents.Any(d => d.PhraseMatch));
+        if (wakeSemanticEarly && semanticDelayCts is not null)
         {
             try { semanticDelayCts.Cancel(); }
             catch (ObjectDisposedException) { }
