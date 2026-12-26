@@ -42,7 +42,16 @@ internal static partial class Program
             writer.Write(8000);writer.Write(8000);writer.Write((short)1);writer.Write((short)8);writer.Write("data"u8);writer.Write(8000);
         }
         Array.Fill(wave,(byte)128,44,8000);
-        large.NavigateToString($"<audio loop preload='auto' src='data:audio/wav;base64,{Convert.ToBase64String(wave)}'></audio>");
+        // Served from a folder under the name of the site: the browser refuses anything that is not a secure address.
+        var folder=Directory.CreateTempSubdirectory("scout-pages-");
+        File.WriteAllBytes(Path.Combine(folder.FullName,"silence.wav"),wave);
+        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><audio loop preload='auto' src='silence.wav'></audio>");
+        void Serve(CoreWebView2 core,string host)
+        {
+            core.SetVirtualHostNameToFolderMapping(host,folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            core.Navigate($"https://{host}/index.html");
+        }
+        Serve(large,"scout-probe.invalid");
         Task<string> Ask(string script)=>large.ExecuteScriptAsync(script);
         await Until(async()=>await Ask("document.querySelector('audio')?.duration>0")=="true","audio ready",async()=>window.IsVisible+" "+await Ask("location.href+' '+document.readyState+' '+document.querySelector('audio')?.readyState+' '+document.querySelector('audio')?.error?.message"));
         Task<bool> Toggle()=>((Task<bool>)Call(window,"TryTogglePlayPauseWebTabAsync")!).WaitAsync(limit);
@@ -64,16 +73,13 @@ internal static partial class Program
         finally{small.Finish();}
 
         // The same page, now on its own site, asks for something that needs permission.
-        var folder=Directory.CreateTempSubdirectory("scout-permission-");
         var asked=new List<Scout.Question>();bool allow=false;
         var answer=Scout.PagePermission.Answer;
         Scout.PagePermission.Answer=(_,question)=>{asked.Add(question);return allow;};
         try
         {
-            File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title>");
             var tab=await Large("permission");
-            tab.SetVirtualHostNameToFolderMapping("scout-permission.invalid",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
-            tab.Navigate("https://scout-permission.invalid/index.html");
+            Serve(tab,"scout-permission.invalid");
             await Until(async()=>await tab.ExecuteScriptAsync("location.host+document.title")=="\"scout-permission.invalidPrueba\"","page with its own site");
             async Task<string> Request()=>await tab.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"Notification.requestPermission()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
             string no=await Request();
