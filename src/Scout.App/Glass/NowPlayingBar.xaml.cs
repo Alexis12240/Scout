@@ -24,6 +24,8 @@ public partial class NowPlayingBar : UserControl
     public const double CornerRadiusDip = LiquidIslandMotion.PlayerCornerRadius;
 
     readonly TranslateTransform contentShift = new();
+    StillFade fade => field ??= new(this);
+    double contentStrength = 1.0;
 
     SystemMediaWidgetService? mediaService;
 
@@ -34,6 +36,10 @@ public partial class NowPlayingBar : UserControl
     byte[]? lastThumbnailBytes;
 
     NowPlayingSnapshot track = NowPlayingSnapshot.Empty;
+    NowPlayingSnapshot? lastTrack;
+
+    /// <summary>There is a song to show, even if its application is already closed.</summary>
+    internal bool HasTrack => lastTrack is not null;
     TrackLine line;
     readonly DispatcherTimer lineClock = new(DispatcherPriority.Background);
 
@@ -128,10 +134,26 @@ public partial class NowPlayingBar : UserControl
             return;
 
         isExpanded = expanded;
-        if (!LiquidSpring.MotionEnabled || MotionRequested is null)
+        if (!LiquidSpring.MotionEnabled && MotionRequested is not null)
+        {
+            // Nothing moves: it fades in its place.
+            if (expanded)
+            {
+                ShowProgress(1.0, IslandPose.None, 0.0);
+                fade.Come();
+                MotionRequested();
+            }
+            else fade.Leave(() =>
+            {
+                ShowProgress(0.0, IslandPose.None, 0.0);
+                MotionRequested?.Invoke();
+            });
+            return;
+        }
+        fade.Stop();
+        if (MotionRequested is null)
         {
             ShowProgress(expanded ? 1.0 : 0.0, IslandPose.None, 0.0);
-            MotionRequested?.Invoke();
             return;
         }
         if (expanded && Visibility != Visibility.Visible)
@@ -150,7 +172,8 @@ public partial class NowPlayingBar : UserControl
         Visibility = expandPos <= 0.0 ? Visibility.Collapsed : Visibility.Visible;
         IsHitTestVisible = expandPos > 0.6;
         RootHost.Opacity = 1.0;
-        MediaRow.Opacity = Track.Opacity = resting ? 1.0 : pose.Content;
+        contentShown = resting ? 1.0 : pose.Content;
+        MediaRow.Opacity = Track.Opacity = contentShown * contentStrength;
         if (lineClock.IsEnabled != LineMoves)
             ShowLine();
         contentShift.Y = resting || !pose.Visible ? 0.0 : pose.Box.Top - restTop;
@@ -162,6 +185,20 @@ public partial class NowPlayingBar : UserControl
         if (isExpanded && before < LiquidIslandMotion.Break && expandPos >= LiquidIslandMotion.Break)
             foreach (var button in new[] { PrevButton, PlayPauseButton, NextButton })
                 IconBend.Appear(button);
+    }
+
+    double contentShown = 1.0;
+
+    /// <summary>Text, cover and buttons go down to half while another application has the focus.</summary>
+    internal double ContentStrength
+    {
+        set
+        {
+            if (contentStrength == value)
+                return;
+            contentStrength = value;
+            MediaRow.Opacity = Track.Opacity = contentShown * value;
+        }
     }
 
     /// <summary>Opacity of the island's own glass; zero while the fusion draws it.</summary>
@@ -178,18 +215,24 @@ public partial class NowPlayingBar : UserControl
             return;
         }
 
+        // When its application closes, the last song stays here in pause; there is nothing left to control.
+        if (snapshot is { IsAvailable: true, HasTrackMetadata: true })
+            lastTrack = snapshot;
+        else if (!snapshot.IsAvailable && lastTrack is { } last)
+            snapshot = last with { IsAvailable = false, CanPlayPause = false, CanNext = false, CanPrevious = false, Position = line.At(Environment.TickCount64) * last.Duration };
+
         isPlaying = snapshot.IsPlaying;
         string title = !string.IsNullOrWhiteSpace(snapshot.Title)
             ? snapshot.Title
             : (!string.IsNullOrWhiteSpace(snapshot.SourceDisplayName) ? snapshot.SourceDisplayName : UiText.Get(UiStrings.NowPlayingSystem));
         string artist = !string.IsNullOrWhiteSpace(snapshot.Artist)
             ? snapshot.Artist
-            : (isPlaying ? "Reproduciendo" : (snapshot.IsAvailable ? snapshot.SourceDisplayName : "Windows"));
+            : (isPlaying ? "Reproduciendo" : (snapshot.SourceDisplayName.Length > 0 ? snapshot.SourceDisplayName : "Windows"));
 
         TitleText.Text = title;
         ArtistText.Text = string.IsNullOrWhiteSpace(artist) ? "Windows" : artist;
         string progress=snapshot.Duration>TimeSpan.Zero?$"  {WidgetMath.FormatMediaTime(snapshot.Position)} / {WidgetMath.FormatMediaTime(snapshot.Duration)}":"";
-        ArtistText.ToolTip=TitleText.ToolTip=ArtFrame.ToolTip=snapshot.IsAvailable?snapshot.SourceDisplayName+progress:null;
+        TrackText.ToolTip=ArtFrame.ToolTip=snapshot.IsAvailable?snapshot.SourceDisplayName+progress:null;
 
         line = TrackLine.Follow(line, track, snapshot, Environment.TickCount64);
         track = snapshot;
@@ -209,7 +252,7 @@ public partial class NowPlayingBar : UserControl
     /// <summary>Puts the line where the song is. It never runs backwards: a new song starts from zero at once.</summary>
     void ShowLine()
     {
-        Track.Visibility = track.IsAvailable && line.Visible ? Visibility.Visible : Visibility.Collapsed;
+        Track.Visibility = line.Visible ? Visibility.Visible : Visibility.Collapsed;
         Elapsed.Width = LineWidth * line.At(Environment.TickCount64);
         Elapsed.Opacity = isPlaying ? 1.0 : 0.65;
         // Closed or in pause there is nothing to draw, so the clock stops too.
@@ -274,7 +317,7 @@ public partial class NowPlayingBar : UserControl
         RefreshMediaIcons();
         bool highContrast = LiquidBrushes.IsHighContrast;
         GlassTint.Background = LiquidBrushes.CreatePanelGlass(LiquidBrushes.ActiveBackdropTint);
-        GlassTint.BorderThickness = highContrast ? new Thickness(1) : new Thickness(0);
+        GlassTint.BorderThickness = highContrast ? new Thickness(2) : new Thickness(0);
         GlassTint.BorderBrush = LiquidBrushes.CreateGlassBorder();
     }
 

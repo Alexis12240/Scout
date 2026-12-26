@@ -5,8 +5,9 @@ using System.Windows.Media.Animation;
 
 namespace Scout.Glass;
 
-/// <summary>The end of an answer: a band of accent light falls from the bar into the results and goes out on the row that
-/// holds it. It lies between the glass and the rows, and is collapsed the rest of the time.</summary>
+/// <summary>Light under the rows. The end of an answer: a band of accent light falls from the bar into the results and goes out on the row that
+/// holds it. And the row that was chosen, for an instant. It lies between the
+/// glass and the rows, and is collapsed the rest of the time.</summary>
 public sealed class AnswerLight : FrameworkElement
 {
     const double Seconds = 0.43, Strength = 0.34, HalfBand = 11.0;
@@ -16,6 +17,8 @@ public sealed class AnswerLight : FrameworkElement
         new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public double Radius { get; set; } = 23;
+    const double RowStrength = 0.55, RowRadius = 13.0;
+    Rect chosen;
     double target;
     int falls;
     bool falling;
@@ -49,8 +52,36 @@ public sealed class AnswerLight : FrameworkElement
         BeginAnimation(FallProperty, fall, HandoffBehavior.SnapshotAndReplace);
     }
 
+    /// <summary>Lights up the row that was chosen, until <see cref="Clear"/>.</summary>
+    /// <param name="row">Its place in the results.</param>
+    public void Choose(Rect row)
+    {
+        falls++;
+        falling = false;
+        chosen = row;
+        Visibility = Visibility.Visible;
+        InvalidateVisual();
+    }
+
+    public void Clear()
+    {
+        chosen = default;
+        if (falling)
+            return;
+        Visibility = Visibility.Collapsed;
+        InvalidateVisual();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
+        if (chosen.Width > 0.0)
+        {
+            var color = LiquidBrushes.GetAccentColor();
+            var fill = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255.0 * RowStrength), color.R, color.G, color.B));
+            fill.Freeze();
+            dc.DrawRoundedRectangle(fill, null, chosen, RowRadius, RowRadius);
+            return;
+        }
         double t = (double)GetValue(FallProperty);
         if (!falling || ActualWidth < 1.0)
             return;

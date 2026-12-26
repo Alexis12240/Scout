@@ -72,7 +72,7 @@ public partial class WidgetsPanel : Popup
         Tint.Background=tint;
         Tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
         Tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
-        Rim.Show(edge);
+        Rim.Flat=frosted;Rim.Show(edge);
         var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         legibility.SetBaseline(frosted||LiquidBrushes.IsHighContrast?null:tint,true,muted);
         if(!ReferenceEquals(backdrop,live))

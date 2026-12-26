@@ -1939,7 +1939,7 @@ public static partial class UiStrings
     public static readonly UiString ModelsInUseNow=S("Models.InUseNow","En uso","In use");
     public static readonly UiString AboutLicenses=S("About.Licenses","Licencias","Licenses");
     public static readonly UiString AboutLicenseTexts=S("About.LicenseTexts","Ver los textos completos","See the full texts");
-    public static readonly UiString AboutCredits=S("About.Credits","Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.","Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypeface: Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.");
+    public static readonly UiString AboutCredits=S("About.Credits","Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Google Sans e Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.","Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypefaces: Google Sans and Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.");
     public static readonly UiString BrowserEscapeHint=S("Browser.EscapeHint","Esc vuelve a los resultados","Esc goes back to the results");
     public static readonly UiString BrowserSecure=S("Browser.Secure","Conexión segura","Secure connection");
     public static readonly UiString AskForgetLearning=S("Ask.ForgetLearning","¿Olvidar lo que Scout aprendió de tus búsquedas?","Forget what Scout learned from your searches?");
@@ -2083,4 +2083,7 @@ public static partial class UiStrings
     public static readonly UiString ClutterKindExtracted=S("Clutter.KindExtracted","Comprimido que ya abriste","Archive already extracted");
     public static readonly UiString ClutterKindEmpty=S("Clutter.KindEmpty","Carpeta vacía","Empty folder");
     public static readonly UiString ClutterKindOther=S("Clutter.KindOther","Sin uso","Not in use");
+    public static readonly UiString NowPlayingNothing=S("NowPlaying.Nothing","No hay música sonando.","No music is playing.");
+    public static readonly UiString ResultsOne=S("Results.One","1 resultado.","1 result.");
+    public static readonly UiString ResultsMany=S("Results.Many","{0} resultados.","{0} results.");
 }

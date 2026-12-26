@@ -6,7 +6,9 @@
              HorizontalAlignment="Center"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
-             ClipToBounds="False">
+             ClipToBounds="False"
+             xmlns:glass="clr-namespace:Scout.Glass"
+             glass:ScrollEdge.Size="24">
     <Grid x:Name="RootHost" Width="410" Height="64" RenderTransformOrigin="0.5,0">
         <!-- The island hides its own glass while LiquidFusionCanvas draws it joined to the bar -->
         <Grid x:Name="GlassStack" IsHitTestVisible="False">
@@ -54,22 +56,24 @@
             </Border>
 
             <!-- Clean Track Title & Artist -->
-            <StackPanel Grid.Column="1" Cursor="Hand" MouseLeftButtonUp="OnSourceClick" Background="Transparent" Margin="12,0,8,0" VerticalAlignment="Center">
-                <TextBlock x:Name="TitleText"
-                           Text="Audio del sistema"
-                           FontSize="15"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource Ink}"
-                           TextTrimming="CharacterEllipsis"
-                           TextWrapping="NoWrap"/>
-                <TextBlock x:Name="ArtistText"
-                           Text="Windows"
-                           FontSize="13"
-                           Opacity="0.74"
-                           Margin="0,3,0,0"
-                           Foreground="{DynamicResource Ink}"
-                           TextTrimming="CharacterEllipsis"
-                           TextWrapping="NoWrap"/>
+            <StackPanel x:Name="TrackText" Grid.Column="1" Cursor="Hand" MouseLeftButtonUp="OnSourceClick" Background="Transparent" Margin="12,0,8,0" VerticalAlignment="Center">
+                <!-- What does not fit dissolves at the end, and it never walks -->
+                <ScrollViewer Focusable="False" IsHitTestVisible="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                    <TextBlock x:Name="TitleText"
+                               Text="Audio del sistema"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Ink}"
+                               TextWrapping="NoWrap"/>
+                </ScrollViewer>
+                <ScrollViewer Focusable="False" IsHitTestVisible="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,3,0,0">
+                    <TextBlock x:Name="ArtistText"
+                               Text="Windows"
+                               FontSize="13"
+                               Opacity="0.74"
+                               Foreground="{DynamicResource Ink}"
+                               TextWrapping="NoWrap"/>
+                </ScrollViewer>
             </StackPanel>
 
             <!-- 40x40 SMTC Prev / Play-Pause / Next Controls -->

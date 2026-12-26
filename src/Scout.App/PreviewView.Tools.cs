@@ -128,10 +128,16 @@ public partial class PreviewView
     /// <summary>Esc goes back one step each time: first to the small view, then to the list.</summary>
     void Back_Key(object sender, KeyEventArgs e)
     {
-        if (e.Handled || e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None || stateSource is not { WindowState: WindowState.Maximized }) return;
-        e.Handled = true;
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && BackOneStep()) e.Handled = true;
+    }
+
+    /// <summary>From the whole screen to the panel. False when it was already there.</summary>
+    internal bool BackOneStep()
+    {
+        if (Beside || stateSource is not { WindowState: WindowState.Maximized }) return false;
         if (Video.FullScreen) LeaveFullScreen();
         if (stateSource is { WindowState: WindowState.Maximized }) MaximizeRequested?.Invoke();
+        return true;
     }
 
     // ---- The header
@@ -139,8 +145,8 @@ public partial class PreviewView
     /// <summary>One short fact beside the name.</summary>
     void ShowFact(string fact)
     {
-        Fact.Text = fact;
-        Fact.Visibility = fact.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        factOfDocument = fact;
+        PaintFact();
     }
 
     static string Counted(int count, UiString one, UiString many) => count == 1 ? UiText.Get(one) : UiText.Get(many, count);

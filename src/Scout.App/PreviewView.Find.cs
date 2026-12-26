@@ -163,8 +163,8 @@ public partial class PreviewView
         ShowTools();
     }
 
-    void ShowTools() => ToolsRow.Visibility =
-        currentSurface is PreviewSurface.Pdf or PreviewSurface.Picture or PreviewSurface.Html || html is not null && currentSurface == PreviewSurface.Text || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
+    void ShowTools() => ToolsRow.Visibility = !beside && (
+        currentSurface is PreviewSurface.Pdf or PreviewSurface.Picture or PreviewSurface.Html || html is not null && currentSurface == PreviewSurface.Text || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office) ? Visibility.Visible : Visibility.Collapsed;
 
     // Looking for «.pdf» finds files, not words inside them.
     static string Looked(string query)

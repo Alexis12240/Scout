@@ -96,7 +96,7 @@ public partial class UpdaterWindow : Window
             // There is nothing to measure here: a quarter of the ring goes round.
             case UpdateStep.Verifying: Ring.Turn(ScoutMotion.Enabled); break;
             case UpdateStep.Ready: Ring.Show(1, ScoutMotion.Enabled && IsVisible); Mascot.SearchPublished(revision, 1, false, true); break;
-            case UpdateStep.Failed: Ring.Show(0, false); Mascot.SearchFailed(revision); break;
+            case UpdateStep.Failed: Ring.Show(Math.Floor(download.Share * 100) / 100, false); Mascot.SearchFailed(revision); break;
         }
     }
 

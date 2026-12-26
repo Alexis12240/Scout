@@ -253,7 +253,8 @@ public partial class MainWindow : Window
         suppressAutoBackdropQueue=true;
         try
         {
-            if(!IsVisible)ScoutMotion.Arrive(Stage);
+            StopLeaving();FinishCompactMenu();
+            if(!IsVisible)Arrive();
             // Only capture synchronously while hidden in WDA_NONE (snipping) mode.
             // In live WDA_EXCLUDEFROMCAPTURE mode, show immediately without stalling
             // the UI thread and let RequestImmediateCapture() deliver the first frame async.
@@ -730,6 +731,7 @@ public partial class MainWindow : Window
         EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
         ShowEmptyState(plan.NoLocal,complete);
         UpdateStatus();
+        if(complete&&query.Length>0)AnnounceResults(plan.LocalCount);
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
     {
@@ -931,7 +933,7 @@ public partial class MainWindow : Window
             string? appTarget=item.Hit.Kind==HitKinds.App
                 ? (ShortcutMetadata.CachedTarget(item.Hit.Path) is {Length:>0} cachedTarget ? cachedTarget : await Task.Run(()=>ShortcutMetadata.Read(item.Hit.Path).Target))
                 : null;
-            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
+            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
     }
@@ -1000,6 +1002,8 @@ public partial class MainWindow : Window
         }
     }
     void Actions_Click(object sender,RoutedEventArgs e)=>ShowActions();
+    /// <summary>The menu that Ctrl K opens beside this icon.</summary>
+    void Settings_RightClick(object sender,MouseButtonEventArgs e){e.Handled=true;ShowActions();}
     void Settings_Click(object sender,RoutedEventArgs e)
     {
         actionPanel?.Close();
@@ -1043,7 +1047,7 @@ public partial class MainWindow : Window
             foreach(var widget in WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets))
             {
                 var selectedWidget=widget;
-                entries.Add(new(selectedWidget.Title,UiText.Get(UiStrings.MenuWebWidgets),selectedWidget.IconKey=="music"?"MusicIcon":"GlobeIcon",()=>OpenWebWidgetAsync(selectedWidget).Observe("web-widget"),"",null,forResult));
+                entries.Add(new(selectedWidget.Title,UiText.Get(UiStrings.MenuWebWidgets),selectedWidget.IconKey=="music"?"MusicIcon":"GlobeIcon",()=>OpenWebWindow(selectedWidget).Observe("web-widget"),"",null,forResult));
             }
             Add(UiStrings.MenuCenter,UiStrings.MenuGeneral,"CenterIcon",()=>{WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;});
             Add(UiStrings.TrayFolders,UiStrings.MenuIndex,"FolderIcon",async()=>await ChooseFolders());
@@ -1174,9 +1178,9 @@ public partial class MainWindow : Window
             if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
-            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
+            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(previewBeside&&!webVisible){LeaveBesidePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
             if(previewOpen)return;
-            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
+            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ToggleBesidePreview();return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions();return;}
             if(webVisible)
             {
@@ -2289,11 +2293,12 @@ public partial class MainWindow : Window
         NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.AskPage=TryTogglePlayPauseWebTabAsync;
         NowPlayingStrip.OpenSource+=OpenPlayingSource;
         mediaIdle.Tick+=OnMediaIdle;
+        mediaStarting=Task.Run(()=>mediaWidgetService.StartAsync());
         _ = Task.Run(async()=>
         {
             try
             {
-                await mediaWidgetService.StartAsync();
+                await mediaStarting;
                 await hardwareSliderService.StartAsync();
             }
             catch(Exception ex){FailureLog.RecordTolerated(ex,"widgets-start");}
@@ -2305,17 +2310,38 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdateNowPlayingStripVisibility));
     }
     void NowPlayingToggle_Click(object sender,RoutedEventArgs e)=>ToggleNowPlaying();
+    Task? mediaStarting;
+    static readonly TimeSpan MediaStartLimit=TimeSpan.FromSeconds(1);
     void ToggleNowPlaying()
     {
+        FinishCompactMenu();
         if(!ManualInitialization)InitializeMediaAndHardwareWidgets();
+        // Right after Scout starts, Windows may not have said yet what is playing.
+        if(mediaStarting is {IsCompleted:false})ToggleWhenReady().Observe("now-playing");
+        else ToggleNowPlayingNow();
+        async Task ToggleWhenReady()
+        {
+            try{await mediaStarting.WaitAsync(MediaStartLimit);}
+            catch(Exception){}
+            // The snapshot arrives through the same queue.
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            if(!exiting&&IsVisible)ToggleNowPlayingNow();
+        }
+    }
+    void ToggleNowPlayingNow()
+    {
         if(NowPlayingStrip is null||internalPageOpen||webVisible||actionPanelOpen)return;
+        if(!NowPlayingStrip.IsExpanded&&!NowPlayingStrip.HasTrack&&mediaWidgetService is {CurrentSnapshot.IsPlaying:false})
+        {
+            Notify(UiText.Get(UiStrings.NowPlayingNothing));
+            return;
+        }
         if(NowPlayingStrip.IsExpanded)
         {
             nowPlayingUserForced=false;
             nowPlayingUserHidden=true;
             mediaIdle.Stop();
             NowPlayingStrip.SetExpanded(false);
-            if(!LiquidSpring.MotionEnabled)NowPlayingStrip.Visibility=Visibility.Collapsed;
         }
         else
         {
@@ -2468,11 +2494,10 @@ public partial class MainWindow : Window
         mediaKey=key;
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();
-        if(hasMedia&&!playing&&!nowPlayingUserHidden&&!mediaIdle.IsEnabled)mediaIdle.Start();
+        if((hasMedia||nowPlayingUserForced)&&!playing&&!nowPlayingUserHidden&&!mediaIdle.IsEnabled)mediaIdle.Start();
         bool blocked=internalPageOpen||webVisible||actionPanelOpen||WidgetsShowPlayer;
         bool show=!blocked&&(nowPlayingUserForced||(hasMedia&&!nowPlayingUserHidden));
         NowPlayingStrip.SetExpanded(show);
-        if(!show&&!LiquidSpring.MotionEnabled)NowPlayingStrip.Visibility=Visibility.Collapsed;
         UpdateNowPlayingToggleVisual();
     }
     void DisposeVoiceAndWidgetServices()

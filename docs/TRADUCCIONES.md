@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2077 (`es-MX` / `en-US`)  
-- `Scout.App`: 1659 claves
+**Total de claves sincronizadas:** 2080 (`es-MX` / `en-US`)  
+- `Scout.App`: 1662 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1988,7 +1988,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.InUseNow` | `Scout.App` | `ModelsInUseNow` | En uso | In use |
 | `About.Licenses` | `Scout.App` | `AboutLicenses` | Licencias | Licenses |
 | `About.LicenseTexts` | `Scout.App` | `AboutLicenseTexts` | Ver los textos completos | See the full texts |
-| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typeface: Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
+| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Google Sans e Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typefaces: Google Sans and Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
 | `Browser.EscapeHint` | `Scout.App` | `BrowserEscapeHint` | Esc vuelve a los resultados | Esc goes back to the results |
 | `Browser.Secure` | `Scout.App` | `BrowserSecure` | Conexión segura | Secure connection |
 | `Ask.ForgetLearning` | `Scout.App` | `AskForgetLearning` | ¿Olvidar lo que Scout aprendió de tus búsquedas? | Forget what Scout learned from your searches? |
@@ -2132,4 +2132,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Clutter.KindExtracted` | `Scout.App` | `ClutterKindExtracted` | Comprimido que ya abriste | Archive already extracted |
 | `Clutter.KindEmpty` | `Scout.App` | `ClutterKindEmpty` | Carpeta vacía | Empty folder |
 | `Clutter.KindOther` | `Scout.App` | `ClutterKindOther` | Sin uso | Not in use |
+| `NowPlaying.Nothing` | `Scout.App` | `NowPlayingNothing` | No hay música sonando. | No music is playing. |
+| `Results.One` | `Scout.App` | `ResultsOne` | 1 resultado. | 1 result. |
+| `Results.Many` | `Scout.App` | `ResultsMany` | {0} resultados. | {0} results. |
 <!-- END_TRANSLATION_INDEX -->
