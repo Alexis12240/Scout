@@ -1622,6 +1622,7 @@ public static partial class UiStrings
     public static readonly UiString VideoOpenOutside=S("Video.OpenOutside","Abrir con otro programa","Open with another program");
     public static readonly UiString PreviewOnePage=S("Preview.OnePage","1 página","1 page");
     public static readonly UiString PreviewPages=S("Preview.Pages","{0} páginas","{0} pages");
+    public static readonly UiString PreviewPageStarts=S("Preview.PageStarts","Página {0}","Page {0}");
     public static readonly UiString PreviewOneSheet=S("Preview.OneSheet","1 hoja","1 sheet");
     public static readonly UiString PreviewSheets=S("Preview.Sheets","{0} hojas","{0} sheets");
     public static readonly UiString PreviewOneSlide=S("Preview.OneSlide","1 diapositiva","1 slide");

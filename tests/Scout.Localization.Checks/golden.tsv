@@ -1583,6 +1583,8 @@ K	Preview.OpenDefaultAppHint	es-MX	Abrir en aplicación predeterminada
 K	Preview.OpenDefaultAppHint	en-US	Open in default app
 K	Preview.PageOffline	es-MX	Este enlace va a internet y la vista previa funciona sin conexión.
 K	Preview.PageOffline	en-US	This link goes online, and the preview works offline.
+K	Preview.PageStarts	es-MX	Página {0}
+K	Preview.PageStarts	en-US	Page {0}
 K	Preview.Pages	es-MX	{0} páginas
 K	Preview.Pages	en-US	{0} pages
 K	Preview.PillAudioMoment	es-MX	Audio en {0}

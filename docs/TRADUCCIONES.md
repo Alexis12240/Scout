@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1768 (`es-MX` / `en-US`)  
-- `Scout.App`: 1314 claves
+**Total de claves sincronizadas:** 1769 (`es-MX` / `en-US`)  
+- `Scout.App`: 1315 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1671,6 +1671,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Video.OpenOutside` | `Scout.App` | `VideoOpenOutside` | Abrir con otro programa | Open with another program |
 | `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
 | `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
+| `Preview.PageStarts` | `Scout.App` | `PreviewPageStarts` | Página {0} | Page {0} |
 | `Preview.OneSheet` | `Scout.App` | `PreviewOneSheet` | 1 hoja | 1 sheet |
 | `Preview.Sheets` | `Scout.App` | `PreviewSheets` | {0} hojas | {0} sheets |
 | `Preview.OneSlide` | `Scout.App` | `PreviewOneSlide` | 1 diapositiva | 1 slide |

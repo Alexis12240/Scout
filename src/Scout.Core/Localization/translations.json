@@ -11318,6 +11318,13 @@
       "en-US": "{0} pages"
     },
     {
+      "key": "Preview.PageStarts",
+      "field": "PreviewPageStarts",
+      "scope": "Scout.App",
+      "es-MX": "Página {0}",
+      "en-US": "Page {0}"
+    },
+    {
       "key": "Preview.OneSheet",
       "field": "PreviewOneSheet",
       "scope": "Scout.App",
