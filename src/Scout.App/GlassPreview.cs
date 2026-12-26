@@ -35,7 +35,10 @@ internal sealed class GlassPreview : Grid
     }
 
     // Behind the icon and the words, so it does not bend them.
-    readonly GlassSample glass = new() { Height = BarHeight, Margin = new Thickness(BarMargin, 0, BarMargin, 0), VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>Off only to draw it in a test: a picture taken of a window leaves out what the graphics card bends.</summary>
+    internal static bool Lens { get; set; } = true;
+
+    readonly GlassSample glass = new() { Lens = Lens, Height = BarHeight, Margin = new Thickness(BarMargin, 0, BarMargin, 0), VerticalAlignment = VerticalAlignment.Center };
 
     // Large shapes for the colour that comes through, and thin lines that show how the edge bends.
     void Paint()

@@ -101,6 +101,7 @@ internal static class Program
     static void Settings()
     {
         // What the panel gives to the pages inside it: its colors, its width and 16 around.
+        GlassPreview.Lens = false;
         var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock(), SampleStatus);
         var content = (FrameworkElement)page.Content; page.Content = null;
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
