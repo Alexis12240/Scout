@@ -126,7 +126,7 @@ public sealed partial class DurableWorkGraph
     {
         var db = new SqliteConnection(connection);
         db.Open();
-        Execute(db, "PRAGMA synchronous=NORMAL; PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;");
+        Execute(db, "PRAGMA synchronous=NORMAL; PRAGMA mmap_size=67108864; PRAGMA temp_store=MEMORY;");
         SqlitePlannerStatistics.RefreshDue(db);
         return db;
     }

@@ -184,7 +184,7 @@ public partial class MainWindow
                 if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>
                 {
                     foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}
-                    GC.Collect(2,GCCollectionMode.Optimized,blocking:false);
+                    GC.Collect(2,GCCollectionMode.Aggressive,blocking:false,compacting:true);
                 }));
                 idleCachesClearedFor=clearedFor;
             }

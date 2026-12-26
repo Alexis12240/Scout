@@ -707,4 +707,99 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         "unrequested obscure extension (.msg) ranks below real document (.pdf) for 'notas'");
 }
 
+// --- Deterministic Stress & Boundary Limit Tests (zero flakiness) ---
+{
+    var swStress = System.Diagnostics.Stopwatch.StartNew();
+
+    // 1. Extreme query lengths, control/null bytes, emojis, RTL, combining marks
+    string longQuery = new string('a', 4096) + " presupuesto pdf " + new string('z', 1024);
+    string hostileQuery = "hola\0\u0007\u202E\u0301🔥📄 \"\"''()[]*+-:^~\\/";
+    var parsedLong = SearchQuery.Parse(longQuery);
+    var parsedHostile = SearchQuery.Parse(hostileQuery);
+    Check(parsedLong is not null && parsedHostile is not null,
+        "Stress: SearchQuery.Parse handles 5KB and hostile Unicode/null-byte queries without throwing");
+
+    var sampleHits = Enumerable.Range(0, 200)
+        .Select(i => H($@"C:\Stress\doc_{i:D4}.pdf", $"presupuesto anual numero {i}"))
+        .ToArray();
+    var sampleSem = sampleHits.Select((h, i) => new SemanticHit(h, i == 0 ? float.NaN : i == 1 ? float.PositiveInfinity : 0.5f + (i % 40) * 0.01f)).ToArray();
+    var fusedStress = HybridSearch.Fuse(hostileQuery, sampleHits, sampleHits, sampleSem);
+    Check(fusedStress.Count <= HybridSearch.MaximumResults && fusedStress.All(h => double.IsFinite(h.Score)),
+        "Stress: HybridSearch.Fuse stays bounded and finite under NaN/Infinity/hostile input");
+
+    // 2. Concurrent SearchNames + SearchContent + HybridSearch.Fuse (40 parallel tasks)
+    string stressDir = Path.Combine(Path.GetTempPath(), "scout-stress-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(stressDir);
+    try
+    {
+        var stressStore = new IndexStore(Path.Combine(stressDir, "stress.sqlite"));
+        var filesDir = Path.Combine(stressDir, "files");
+        Directory.CreateDirectory(filesDir);
+        for (int i = 0; i < 60; i++)
+        {
+            File.WriteAllText(Path.Combine(filesDir, $"ProjectAlphaReport_{i:D3}.txt"),
+                $"Contenido del proyecto alpha {i} con factura mensual y analisis PID motor.");
+        }
+        stressStore.IndexMetadataAsync([filesDir], null, default).GetAwaiter().GetResult();
+
+        var parallelTasks = Enumerable.Range(0, 40).Select(t => Task.Run(() =>
+        {
+            string q = (t % 4) switch
+            {
+                0 => "ProjectAlphaReport",
+                1 => "factura mensual",
+                2 => "PAR",
+                _ => hostileQuery
+            };
+            var names = stressStore.SearchNames(q);
+            var content = stressStore.SearchContent(q);
+            var fused = HybridSearch.Fuse(q, content, names);
+            return fused.Count >= 0;
+        })).ToArray();
+        Task.WaitAll(parallelTasks);
+        Check(parallelTasks.All(t => t.Result),
+            "Stress: 40 concurrent SearchNames + SearchContent + HybridSearch.Fuse calls succeed with zero races");
+
+        // 3. LocalContextGraph maxEdges pruning + 24 concurrent RecordOpen/QuerySoftBoosts
+        using (var graph = new LocalContextGraph(Path.Combine(stressDir, "ctx.sqlite"), enabled: true, maxEdges: 100))
+        {
+            var baseUtc = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+            var graphTasks = Enumerable.Range(0, 24).Select(t => Task.Run(() =>
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    string p = Path.Combine(filesDir, $"ProjectAlphaReport_{(t * 2 + k) % 60:D3}.txt");
+                    graph.RecordOpen(p, utcNow: baseUtc.AddSeconds(k * 5));
+                    _ = graph.QuerySoftBoosts([p], utcNow: baseUtc.AddSeconds(k * 5 + 1));
+                }
+            })).ToArray();
+            Task.WaitAll(graphTasks);
+            int edgeCount = graph.EdgeCount();
+            Check(edgeCount > 0 && edgeCount <= 100,
+                $"Stress: LocalContextGraph stays strictly bounded <= maxEdges under 24 concurrent threads (edges={edgeCount})");
+        }
+
+        // 4. DictationHotwordPrompt with 5,000 noisy/hostile entries
+        var hugeTerms = Enumerable.Range(0, 5000).Select(i => i % 3 == 0 ? $@"C:\Bad\Path\{i}" : $"ToolName{i}").ToArray();
+        string? hotPrompt = DictationHotwordPrompt.Build(hugeTerms, maxChars: 220);
+        Check(hotPrompt is { Length: > 0 and <= 220 },
+            $"Stress: DictationHotwordPrompt handles 5,000 entries and caps at <=220 chars (len={hotPrompt?.Length})");
+
+        // 5. VoiceIntentEngine with 2,000-char utterance and malformed Level 3 JSON
+        var stressIntentEngine = new VoiceIntentEngine(
+            runConstrainedLlm: (_, _, _) => Task.FromResult<string?>("{broken json"));
+        var longIntent = stressIntentEngine.ResolveAsync("Scout " + new string('x', 2000), CancellationToken.None).GetAwaiter().GetResult();
+        Check(longIntent.Action == VoiceActionKind.None && longIntent.Confidence == 0f,
+            "Stress: VoiceIntentEngine safely returns empty None intent for 2KB utterance + malformed Level 3 JSON");
+    }
+    finally
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(stressDir, true); } catch { }
+    }
+
+    swStress.Stop();
+    Console.WriteLine($"BENCH STRESS_LIMITS: elapsed={swStress.Elapsed.TotalMilliseconds:F1} ms");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

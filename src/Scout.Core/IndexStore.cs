@@ -162,7 +162,7 @@ public sealed partial class IndexStore
         db.Open();
         using (var pragma = db.CreateCommand())
         {
-            pragma.CommandText = "PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;";
+            pragma.CommandText = "PRAGMA mmap_size=67108864; PRAGMA temp_store=MEMORY;";
             pragma.ExecuteNonQuery();
         }
         SqlitePlannerStatistics.RefreshDue(db);
