@@ -401,13 +401,15 @@ internal static class Program
         var rows = menu.Items.OfType<MenuItem>().ToArray();
         Check(rows.Select(row => (string)row.Header).SequenceEqual(["Cortar", "Copiar", "Pegar", "Seleccionar todo"]), "menus: a field offers cut, copy, paste and select all");
         Check(rows.All(row => row.ActualHeight == 36 && row.InputGestureText.StartsWith("Ctrl ")), "menus: rows of 36, each with its key");
-        rows[1].IsChecked = true; Pump(50);
-        Surface(menu, 12); Draw((FrameworkElement)VisualTreeHelper.GetChild(menu, 0), "common-2-field-menu");
-        rows[1].IsChecked = false; menu.IsOpen = false; Pump(100);
+        Check(!rows[0].IsEnabled && rows[3].IsEnabled, "menus: without a selection there is nothing to cut, but everything can be selected");
+        field.SelectAll(); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); Pump(100);
+        Check(rows[0].IsEnabled && rows[1].IsEnabled, "menus: with a selection it can be cut and copied");
+        Surface(menu, 12); DrawPopup((FrameworkElement)VisualTreeHelper.GetChild(menu, 0), "common-2-field-menu");
+        menu.IsOpen = false; Pump(100);
 
         var hint = new ToolTip { Content = "Dictar búsqueda por voz", PlacementTarget = field };
         Open(hint, value => hint.IsOpen = value);
-        Surface(hint, 10); Draw((FrameworkElement)VisualTreeHelper.GetChild(hint, 0), "common-3-hint");
+        Surface(hint, 10); DrawPopup((FrameworkElement)VisualTreeHelper.GetChild(hint, 0), "common-3-hint");
         hint.IsOpen = false; Pump(100);
         Check(hint.FontSize == 12.5 && ToolTipService.GetInitialShowDelay(field) == 500, "menus: a hint waits 500 ms and is written at 12.5");
         window.Close();
@@ -428,7 +430,7 @@ internal static class Program
         Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
         var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
         Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
-        Draw((FrameworkElement)surface.Parent, "common-5-dropdown-open");
+        DrawPopup((FrameworkElement)surface.Parent, "common-5-dropdown-open");
         combo.IsDropDownOpen = false; window.Close();
     }
 
@@ -562,6 +564,13 @@ internal static class Program
     }
 
     static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name);
+
+    /// <summary>Without the room it keeps for its shadow, which would push the drawing off its canvas.</summary>
+    static void DrawPopup(FrameworkElement content, string name)
+    {
+        content.Margin = new Thickness(0); content.UpdateLayout(); Pump(100);
+        Draw(content, name);
+    }
 
     static void Draw(FrameworkElement content, string name)
     {

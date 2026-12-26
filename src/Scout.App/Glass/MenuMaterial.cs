@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace Scout.Glass;
 
@@ -26,6 +27,8 @@ internal static class MenuMaterial
             var menu = (ContextMenu)sender;
             ScrollEdge.SetSize(menu, Edge);
             Dress(menu, menu.PlacementTarget);
+            // The rows learned what they can do before knowing which field the menu was opened from.
+            CommandManager.InvalidateRequerySuggested();
         }));
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler((sender, _) =>
             Dress((ToolTip)sender, ((ToolTip)sender).PlacementTarget)));
