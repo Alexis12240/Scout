@@ -36,7 +36,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         EventManager.RegisterClassHandler(typeof(CheckBox),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is CheckBox cb)EnableLiquidThumb(cb);}));
         EventManager.RegisterClassHandler(typeof(Slider),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is Slider slider)EnableLiquidThumb(slider);}));
     }
-    internal static void EnableLiquidThumb(Control control)
+    static void EnableLiquidThumb(Control control)
     {
         if(SetLiquidThumbEnabledMethod is null||SystemParameters.HighContrast||ThemePalette.HighContrast)return;
         if(GetLiquidThumbEnabledMethod?.Invoke(null,new object[]{control}) is true)return;
@@ -513,7 +513,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
 
         // Said in sight, not in a tooltip: a password can end up in the list of what was copied.
         var copiedNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};UiText.Bind(copiedNote,TextBlock.TextProperty,UiStrings.SettingsWidgetCopiedNote);
-        Row(PreferenceSection.Widgets,UiStrings.SettingsOwnWidgets,UiStrings.SettingsOwnWidgetsHint,"material:widgets",new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells],
+        Row(PreferenceSection.Widgets,UiStrings.SettingsOwnWidgets,UiStrings.SettingsOwnWidgetsHint,"material:widgets",Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells],
         [
             Own(UiStrings.SettingsWidgetAgenda,ScoutSettings.AgendaWidget,true),
             Own(UiStrings.SettingsWidgetTasks,"tasks",true),
@@ -521,12 +521,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
             Own(UiStrings.SettingsWidgetReading,"reading",false),
             Own(UiStrings.SettingsWidgetMachine,"machine",true),
             Own(UiStrings.SettingsWidgetCopied,ScoutSettings.CopiedWidget,false)
-        ]),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
+        ])),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
         AddCalendarRow();
-        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
             [..WebWidgetCatalog.Presets.Select(page=>new WidgetLine(null,page.Title,On(EnabledWebWidgets,page.Id,()=>MayTurnOffPage?.Invoke(page.Id,EnabledWebWidgets)??true),
-                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)))]),"whatsapp spotify apple music calendar widgets web avisos notices");
+                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)))])),"whatsapp spotify apple music calendar widgets web avisos notices");
     }
+    static WidgetSwitches Lively(WidgetSwitches switches){foreach(var check in switches.Children.OfType<CheckBox>())EnableLiquidThumb(check);return switches;}
     void AddCalendarRow()
     {
         // Whoever has the link sees the calendar, so it is not written in the open either.
