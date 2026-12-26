@@ -182,17 +182,24 @@ internal static class Program
     {
         // A machine without a screen has the animations of Windows off, and here the movement is what is looked at.
         bool still = !SystemParameters.ClientAreaAnimation;
-        if (still) { Animations(true); Pump(200); }
-        Check(Motion.Enabled, "selector: with animations on");
-        try { MoveSelector(); }
-        finally { if (still) { Animations(false); Pump(200); } }
+        try
+        {
+            if (still) Animations(true);
+            Check(Motion.Enabled, "selector: with animations on");
+            MoveSelector();
+        }
+        finally { if (still) Animations(false); }
         var row = new LiquidSegments(); row.SetItems([("a", "Uno"), ("b", "Dos")]);
         if (!Motion.Enabled) { var window = Page(row, 300, 80); row.Press(0.5 * row.PartWidth); row.StopLoop(); row.Drag(1.5 * row.PartWidth); row.StopLoop(); row.Advance(1 / 60d); Check(row.Position == 1, "selector: with animations off it jumps to its place"); window.Close(); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint change);
-    /// <summary>Until the session ends, and telling every window: SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE.</summary>
-    static void Animations(bool on) => SystemParametersInfo(0x1043, 0, on ? 1 : 0, 2);
+    /// <summary>SPI_SETCLIENTAREAANIMATION, not saved. WPF keeps what it read before, so it is made to read again.</summary>
+    static void Animations(bool on)
+    {
+        SystemParametersInfo(0x1043, 0, on ? 1 : 0, 0);
+        typeof(SystemParameters).GetMethod("InvalidateCache", BindingFlags.Static | BindingFlags.NonPublic, Type.EmptyTypes)!.Invoke(null, null);
+    }
 
     static void MoveSelector()
     {

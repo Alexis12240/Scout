@@ -499,10 +499,10 @@ public sealed class LiquidSegments : Border
                     pixels[n] = 0;
                     continue;
                 }
-                // Flat in the middle, so the word is read; what bends is the edge.
-                double edge = r * r * r * r;
-                double bend = 1.0 - glass * (0.05 + 0.20 * edge);
-                double sx = centre + u * bend + 2.4 * speed * (1.0 - r) * glass, sy = PieceHeight * 0.5 + v * bend;
+                // Nearly flat in the middle, so the word is read. The edge bends as much at the ends as above and below.
+                double edge = r * r * r * r, side = Math.Max(0.0, Math.Abs(u) - rx + ry);
+                double near = 1.0 - 0.05 * glass, bend = 0.35 * glass * edge / Math.Max(0.001, r);
+                double sx = centre + u * near - Math.Sign(u) * side * bend + 2.4 * speed * (1.0 - r) * glass, sy = PieceHeight * 0.5 + v * (near - bend);
                 double letter = InkAt(sx, sy);
 
                 double rim = LiquidSpring.Sat((r - 0.88) * 9.0);
