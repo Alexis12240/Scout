@@ -48,7 +48,68 @@ internal static class Program
   CheckBlackGlass(app.Resources);
   CheckBackdropCopy();
   CheckTintedButton();
+  CheckGlassFrame();
+  CheckEffectsRun();
   app.Shutdown();
+ }
+ // The still bar and the same bar inside the joined glass are described to the shader with the same numbers.
+ static void CheckGlassFrame()
+ {
+  const int radii=Scout.Glass.GlassFrame.Radii,shape=Scout.Glass.GlassFrame.Shape,lens=Scout.Glass.GlassFrame.Lens,rims=Scout.Glass.GlassFrame.Rims;
+  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35,new Scout.Glass.GlassTouch(new Point(100,20),Scout.Glass.GlassTouch.Pressed));
+  var bar=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.Rest(new Rect(0,0,760,74),37),material);
+  var absent=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.None,default);
+  foreach(double power in new[]{0.15,0.72,1.0})foreach(double scale in new[]{1.0,1.5,2.0})
+  {
+   var optics=new Scout.Glass.GlassOptics(power,1);
+   var still=Scout.Glass.GlassFrame.Still(bar,optics,scale);
+   var joined=new Scout.Glass.GlassFrame(bar,absent,absent,optics).Joined(new Size(780,94),scale,new Vector(10,10));
+   if(still[radii].X!=joined[radii].X||still[radii].W!=joined[radii].W||still[shape].Z!=joined[shape].Z||still[shape].W!=joined[shape].W
+    ||still[lens].X!=joined[lens].X||still[lens].W!=joined[lens].W||still[rims].X!=joined[rims].X||still[Scout.Glass.GlassFrame.Ends].X!=joined[Scout.Glass.GlassFrame.Ends].X)
+    throw new Exception($"La barra quieta y la barra en la fusión no se describen igual (fuerza {power}, escala {scale}).");
+   if(joined[Scout.Glass.GlassFrame.BarBox]!=new System.Windows.Media.Media3D.Point4D(390,47,380,37)||joined[Scout.Glass.GlassFrame.PanelBox].X>-1000)
+    throw new Exception("Una isla no está donde se dibuja, o una que falta sí aparece.");
+   if(still[Scout.Glass.GlassFrame.Touch].X!=100||joined[Scout.Glass.GlassFrame.Touch].X!=110||joined[Scout.Glass.GlassFrame.Touch].Y!=30||still[Scout.Glass.GlassFrame.Touched].X!=joined[Scout.Glass.GlassFrame.Touched].X)
+    throw new Exception("La luz del toque no cae en el mismo punto con la isla quieta y en la fusión.");
+  }
+  var light=new Scout.Glass.TouchLight();
+  light.Aim(new Point(50,10),Scout.Glass.GlassTouch.Pressed);
+  for(int i=0;i<9;i++)light.Advance(0.01);
+  if(light.Power!=Scout.Glass.GlassTouch.Pressed||light.At!=new Point(50,10)||!light.Settled)throw new Exception("La luz del toque no llega a los 86 ms, o no nace bajo el puntero.");
+  light.Aim(new Point(150,10),0);light.Advance(0.15);
+  if(light.Power is <=0.07 or >=0.09||light.At.X is <=50 or >=150)throw new Exception("La luz del toque no se va en 300 ms o no sigue al puntero.");
+  var size=new Size(760,74);
+  if(Scout.Glass.GlassTouch.On(size,new Point(10,10),0.16).Power!=0.16||Math.Abs(Scout.Glass.GlassTouch.On(size,new Point(10,90),0.16).Power-0.056)>1e-9||Scout.Glass.GlassTouch.On(size,new Point(10,400),0.16).Power!=0)
+   throw new Exception("La isla vecina recibe la luz al 35 %, y nada si está lejos.");
+  Console.WriteLine("PASS: la isla quieta y la misma isla en la fusión comparten la descripción del cuadro");
+ }
+ // Every step that WPF takes to put an effect on screen, short of drawing it: the cloud has no graphics card.
+ static void CheckEffectsRun()
+ {
+  var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
+  PixelShader Load(string file)
+  {
+   var shader=new PixelShader();
+   using(var stream=File.OpenRead(Path.Combine(appRoot,"Glass",file)))shader.SetStreamSource(stream);
+   shader.Freeze();return shader;
+  }
+  var optics=new Scout.Glass.GlassOptics(1,1);
+  Scout.Glass.IslandGlass Island(Brush? tint,double top)=>new(Scout.Glass.IslandPose.Rest(new Rect(0,top,760,74),37),new Scout.Glass.GlassMaterial(tint,3.4,0.8,0.18,0.45,0.35,default));
+  var gradient=new LinearGradientBrush(Colors.Black,Colors.Transparent,90);gradient.Freeze();
+  var still=new Scout.Glass.LiquidGlassEffect(Load("LiquidGlass.ps"));
+  var joined=new Scout.Glass.LiquidFusionEffect(Load("LiquidFusion.ps"));
+  foreach(var tint in new Brush?[]{Brushes.Black,gradient,null})
+  {
+   still.Show(Island(tint,0),optics,1.5);
+   if(still.Ramp is not ImageBrush{ImageSource.Width:3})throw new Exception("La isla quieta no lleva una columna de tinte.");
+   joined.Show(new Scout.Glass.GlassFrame(Island(tint,0),new(Scout.Glass.IslandPose.None,default),Island(tint,86),optics),new Size(780,200),1.5,new Vector(10,10));
+   if(joined.Ramp is not ImageBrush{ImageSource.Width:9})throw new Exception("La fusión no lleva tres columnas de tinte.");
+  }
+  var icon=new System.Windows.Shapes.Path{Width=20,Height=20,Data=Geometry.Parse("M4 3h5v14h-5z"),Fill=Brushes.White};
+  icon.Measure(new Size(20,20));icon.Arrange(new Rect(0,0,20,20));
+  Scout.Glass.IconBend.Start(icon,Load("IconBend.ps"),[(0,1),(100,0)],[(0,1.3),(100,1)]);
+  if(icon.Effect is not Scout.Glass.IconBend)throw new Exception("El icono no recibió el doblez.");
+  Console.WriteLine("PASS: los tres efectos del cristal se crean y reciben sus valores");
  }
  // The main button follows the light behind it, and its text stays readable at both ends with the six accents.
  static void CheckTintedButton()
@@ -185,23 +246,20 @@ internal static class Program
  {
   var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
 
-  // M-02: Precompiled ps_3_0 bytecode exists, is embedded, and loads cleanly into WPF PixelShader.
-  var psPath=Path.Combine(appRoot,"Glass","LiquidGlass.ps");
-  if(!File.Exists(psPath))throw new Exception($"Falta el bytecode precompilado: {psPath}");
-  var bytes=File.ReadAllBytes(psPath);
-  if(bytes.Length<256||bytes.Length>65536)throw new Exception($"Tamaño inesperado de LiquidGlass.ps: {bytes.Length} bytes.");
-  var shader=new PixelShader();
-  using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
-  shader.Freeze();
-  if(!shader.IsFrozen)throw new Exception("PixelShader cargado desde LiquidGlass.ps no quedó congelado.");
-
+  // M-02: the two programs of the glass are the current text, compiled, embedded, and load into WPF.
+  var compiler=Marshal.GetDelegateForFunctionPointer<Scout.Glass.GlassShader.Compiler>(NativeLibrary.GetExport(
+   NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(typeof(Application).Assembly.Location)!,"D3DCompiler_47_cor3.dll")),"D3DCompile"));
   var csproj=File.ReadAllText(Path.Combine(appRoot,"Scout.App.csproj"));
-  if(!csproj.Contains("Glass/LiquidGlass.ps",StringComparison.Ordinal))
-   throw new Exception("Scout.App.csproj no incrusta Glass/LiquidGlass.ps como EmbeddedResource.");
-
-  var effectSource=File.ReadAllText(Path.Combine(appRoot,"Glass","LiquidGlassEffect.cs"));
-  if(!effectSource.Contains("GetManifestResourceStream",StringComparison.Ordinal)||!effectSource.Contains("LiquidGlass.ps",StringComparison.Ordinal))
-   throw new Exception("LiquidGlassEffect.cs no carga el shader precompilado desde ManifestResourceStream.");
+  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined,Scout.Glass.IconBend.Program})
+  {
+   var file=program.Resource["Scout.Glass.".Length..];
+   var bytes=File.ReadAllBytes(Path.Combine(appRoot,"Glass",file));
+   if(!bytes.AsSpan().SequenceEqual(program.Compile(compiler)))throw new Exception($"{file} no corresponde a su texto: vuelve a compilarlo.");
+   var shader=new PixelShader();
+   using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
+   shader.Freeze();
+   if(!csproj.Contains($"LogicalName=\"{program.Resource}\"",StringComparison.Ordinal))throw new Exception($"Scout.App.csproj no incrusta {file}.");
+  }
 
   // M-03 & M-06: LiquidBackdropCapture defaults to WDA_EXCLUDEFROMCAPTURE (real-time live refraction)
   // and exposes Pre-Show Snapshot + Snipping pause lifecycle without redundant GPU Array.Copy.
@@ -240,7 +298,18 @@ internal static class Program
   if(!captured)
    throw new Exception("LiquidBackdropCapture.SelfTestNativeCapture falló: StretchBlt/CreateDIBSection no devolvió éxito.");
 
-  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, LiquidGlass.ps ({bytes.Length} B) cargado en PixelShader, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
+  // The cloud has no graphics card and never turns the glass on, so the effects of the real app are created here on purpose.
+  foreach(var (type,resource) in new[]{("LiquidGlassEffect","LiquidGlass.ps"),("LiquidFusionEffect","LiquidFusion.ps")})
+  {
+   var shader=new PixelShader();
+   using(var stream=scoutAsm.GetManifestResourceStream("Scout.Glass."+resource)!)shader.SetStreamSource(stream);
+   shader.Freeze();
+   var effectType=scoutAsm.GetType("Scout.Glass."+type,throwOnError:true)!;
+   var effect=Activator.CreateInstance(effectType,shader)!;
+   if(effectType.GetProperty("Ramp")!.GetValue(effect) is not ImageBrush{ImageSource.Width:>0})throw new Exception($"{type} nace sin el dibujo de su tinte.");
+  }
+
+  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, los dos programas del cristal corresponden a su texto, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
  }
  static void CheckSixPaletteGlassContrast(ResourceDictionary resources)
  {

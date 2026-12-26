@@ -120,6 +120,7 @@ public partial class NowPlayingBar : UserControl
         OpenSource?.Invoke();
     }
     internal void ShowEdge(double opacity)=>Rim.Show(opacity);
+    internal GlassLayers Glass=>field??=new(BackdropLens,GlassTint,Rim,ContactShadowLayer){Sides=GlassLayers.CapsuleSides};
 
     public void SetExpanded(bool expanded)
     {
@@ -141,6 +142,7 @@ public partial class NowPlayingBar : UserControl
     /// <summary>Places the content for one frame. The glass itself is drawn by the fusion while <paramref name="t"/> is moving.</summary>
     internal void ShowProgress(double t, in IslandPose pose, double restTop)
     {
+        double before = expandPos;
         expandPos = LiquidSpring.Sat(t);
         bool resting = expandPos >= 1.0;
         Height = BarHeight;
@@ -156,6 +158,10 @@ public partial class NowPlayingBar : UserControl
             GlassStack.Opacity = 1.0;
         else if (!pose.Visible)
             GlassStack.Opacity = 0.0;
+        // The buttons come in with the text, once the neck has broken.
+        if (isExpanded && before < LiquidIslandMotion.Break && expandPos >= LiquidIslandMotion.Break)
+            foreach (var button in new[] { PrevButton, PlayPauseButton, NextButton })
+                IconBend.Appear(button);
     }
 
     /// <summary>Opacity of the island's own glass; zero while the fusion draws it.</summary>
@@ -370,6 +376,7 @@ public partial class NowPlayingBar : UserControl
 
     void OnPrevClick(object sender, RoutedEventArgs e)
     {
+        IconBend.Tap(PrevButton);
         var svc = mediaService;
         if (svc is not null)
             _ = Task.Run(() => svc.TryPreviousAsync());
@@ -377,6 +384,7 @@ public partial class NowPlayingBar : UserControl
 
     void OnPlayPauseClick(object sender, RoutedEventArgs e)
     {
+        IconBend.Tap(PlayPauseButton);
         var svc = mediaService;
         if (svc is not null)
             _ = Task.Run(() => svc.TryTogglePlayPauseAsync());
@@ -384,6 +392,7 @@ public partial class NowPlayingBar : UserControl
 
     void OnNextClick(object sender, RoutedEventArgs e)
     {
+        IconBend.Tap(NextButton);
         var svc = mediaService;
         if (svc is not null)
             _ = Task.Run(() => svc.TryNextAsync());
