@@ -23,7 +23,7 @@ public partial class NoticeWindow : Window
     IslandFrameClock frames;
     Notice notice;
     double growth,speed,closing=-1,closingFrom;
-    bool ticking,gone;
+    bool ticking,gone,formed;
 
     internal NoticeContent Said=>Contents;
     internal event Action? Finished;
@@ -133,6 +133,8 @@ public partial class NoticeWindow : Window
         }
         else if(glass.Settled){StopTicking();return;}
         Pose(growth);
+        // The glass forms the icon as it comes into sight.
+        if(!formed&&closing<0&&growth>ContentFrom){formed=true;IconBend.Appear(Contents.Drawing);}
         glass.Moved();
     }
 
