@@ -136,7 +136,7 @@
                   <Button x:Name="ChangePathButton" DockPanel.Dock="Right" Margin="12,0,-5,0" VerticalAlignment="Center" Style="{StaticResource CardButton}" />
                   <StackPanel VerticalAlignment="Center" Margin="0,12">
                     <TextBlock x:Name="PathCaption" Style="{StaticResource RowTitle}" />
-                    <TextBox x:Name="InstallPathText" IsReadOnly="True" IsTabStop="False" BorderThickness="0" Padding="0" Margin="-2,3,0,0" Background="Transparent" FontSize="12.5" Foreground="{DynamicResource DetailBrush}" />
+                    <TextBlock x:Name="InstallPathText" Style="{StaticResource Detail}" Margin="0,3,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </DockPanel>
               </StackPanel>
