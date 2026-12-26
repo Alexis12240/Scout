@@ -85,11 +85,14 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     Thread? worker;
     volatile bool running;
     volatile bool hot;
+    double blur = BackdropCopy.Blur;
     volatile bool disposed;
     Drawing.Rectangle requested;
     int[] front = [];
     int[] back = [];
     Drawing.Rectangle frontRegion;
+    BackdropCopy frontSoft = new(), backSoft = new();
+    Drawing.Rectangle softArea;
     long frontSequence;
 
     // Worker-thread state.
@@ -142,15 +145,21 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         wake.Set();
     }
 
+    /// <summary>Blur of the copy, in screen pixels. Applies from the next frame.</summary>
+    public double Blur { get => Volatile.Read(ref blur); set => Volatile.Write(ref blur, value); }
+
+    /// <summary>One frame: the desktop as it is and its blurred copy, each with the part of the screen it covers.</summary>
+    internal delegate void FrameReader(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea);
+
     /// <summary>Hands the newest frame to <paramref name="consume"/> if it is newer than <paramref name="seen"/>.</summary>
-    public bool TryRead(ref long seen, Action<int[], Drawing.Rectangle> consume)
+    internal bool TryRead(ref long seen, FrameReader consume)
     {
         lock (gate)
         {
             if (frontSequence == seen || frontRegion.IsEmpty)
                 return false;
             seen = frontSequence;
-            consume(front, frontRegion);
+            consume(front, frontRegion, frontSoft, softArea);
             return true;
         }
     }
@@ -392,9 +401,14 @@ public sealed unsafe class DesktopFrameStream : IDisposable
 
     void Publish(Drawing.Rectangle region)
     {
+        // Past the edge of the desktop there is only black, which must not blur into the glass.
+        var visible = Drawing.Rectangle.Intersect(region, System.Windows.Forms.SystemInformation.VirtualScreen);
+        backSoft.Update(back, region.Width, visible.X - region.X, visible.Y - region.Y, visible.Width, visible.Height, Blur);
         lock (gate)
         {
             (front, back) = (back, front);
+            (frontSoft, backSoft) = (backSoft, frontSoft);
+            softArea = visible;
             frontRegion = region;
             frontSequence++;
         }
