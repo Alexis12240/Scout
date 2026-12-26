@@ -91,10 +91,35 @@ public static class SqliteStorageConversion
     public static bool Pending(string path)
     {
         if (!File.Exists(path)) return false;
+        if (HeaderReportsIncrementalAutoVacuum(path)) return false;
         var builder = new SqliteConnectionStringBuilder { DataSource = Path.GetFullPath(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false };
         using var db = new SqliteConnection(builder.ToString());
         db.Open();
         return Pragma(db, "auto_vacuum") != 2;
+    }
+
+    static bool HeaderReportsIncrementalAutoVacuum(string path)
+    {
+        try
+        {
+            Span<byte> header = stackalloc byte[100];
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128);
+            int read = 0;
+            while (read < header.Length)
+            {
+                int n = stream.Read(header[read..]);
+                if (n == 0) return false;
+                read += n;
+            }
+            if (!header[..16].SequenceEqual("SQLite format 3\0"u8)) return false;
+            // SQLite file format header: bytes 52..55 = largest root b-tree page (>0 when auto_vacuum enabled),
+            // bytes 64..67 = incremental-vacuum mode (!=0 for INCREMENTAL vs 0 for FULL).
+            uint largestRoot = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header.Slice(52, 4));
+            uint incremental = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header.Slice(64, 4));
+            return largestRoot > 0 && incremental != 0;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     static long Pragma(SqliteConnection db, string name)

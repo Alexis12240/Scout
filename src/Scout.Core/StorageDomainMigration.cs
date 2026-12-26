@@ -139,15 +139,15 @@ public static class StorageDomainMigration
         string[] allSources = [legacyIndex, legacyWorkGraph, legacyMft, legacyChanges, legacyHashes, legacyJobs];
         string[] existingSources = allSources.Where(File.Exists).ToArray();
 
+        if (existingSources.Length == 0)
+        {
+            return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
+        }
+
         if (File.Exists(target) && HasMigrationReceipt(target, "catalog"))
         {
             ArchiveLegacySources(existingSources, archived);
             return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
-        }
-
-        if (existingSources.Length == 0)
-        {
-            return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
         }
 
         bool mergeUnreceiptedTarget = File.Exists(target);
@@ -366,15 +366,15 @@ public static class StorageDomainMigration
 
         string[] existingSources = new[] { legacyPdfPages, legacyTranscripts, legacyMultimodal }.Where(File.Exists).ToArray();
 
+        if (existingSources.Length == 0)
+        {
+            return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
+        }
+
         if (File.Exists(target) && HasMigrationReceipt(target, "media"))
         {
             ArchiveLegacySources(existingSources, archived);
             return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
-        }
-
-        if (existingSources.Length == 0)
-        {
-            return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
         }
 
         bool mergeUnreceiptedTarget = File.Exists(target);
@@ -528,15 +528,15 @@ public static class StorageDomainMigration
         string target = ScoutStoragePaths.Preferences(dataDir);
         string legacyPrefs = Path.Combine(dataDir, ScoutStoragePaths.LegacyQueryPreferencesFileName);
 
-        if (File.Exists(target) && HasMigrationReceipt(target, "preferences"))
-        {
-            if (File.Exists(legacyPrefs)) ArchiveLegacySources([legacyPrefs], archived);
-            return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
-        }
-
         if (!File.Exists(legacyPrefs))
         {
             return new(target, File.Exists(target) ? DomainMigrationOutcome.AlreadyMigrated : DomainMigrationOutcome.NoLegacyData, 0, 0, 0, new Dictionary<string, long>());
+        }
+
+        if (File.Exists(target) && HasMigrationReceipt(target, "preferences"))
+        {
+            ArchiveLegacySources([legacyPrefs], archived);
+            return new(target, DomainMigrationOutcome.AlreadyMigrated, 0, FileSizeWithWal(target), FileSizeWithWal(target), new Dictionary<string, long>());
         }
 
         bool mergeUnreceiptedTarget = File.Exists(target);

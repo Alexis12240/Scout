@@ -80,12 +80,22 @@ public sealed partial class IndexStore
             """);
     }
 
+    const int CurrentSchemaVersion = 14001;
+
     void MigrateSchema(SqliteConnection db)
     {
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         // WAL cannot be enabled inside a transaction; it is a no-op once set.
         if(!string.Equals(Scalar(db,null,"PRAGMA journal_mode") as string,"wal",StringComparison.OrdinalIgnoreCase))
             Execute(db,null,"PRAGMA journal_mode=WAL");
+        // Fast path: databases stamped at CurrentSchemaVersion already have every
+        // table, column, index, and trigger from this ladder. Skip building the
+        // in-memory ExpectedSchema reference DB (~100 ms on cold start).
+        if(Convert.ToInt64(Scalar(db,null,"PRAGMA user_version")??0L)==CurrentSchemaVersion)
+        {
+            foldersAvailable=true;
+            return;
+        }
         var expected=ExpectedSchema.Value;
         if(!expected.IsSatisfiedBy(SchemaSnapshot.Read(db,null)))
         {
@@ -97,6 +107,7 @@ public sealed partial class IndexStore
             // These helpers open their own transactions; they compare trigger
             // text first and change nothing when it already matches.
             FileCatalog.MigrateChangeLog(db);
+            Execute(db,null,$"PRAGMA user_version={CurrentSchemaVersion}");
         }
         foldersAvailable=HasFolderSchema(db);
     }
