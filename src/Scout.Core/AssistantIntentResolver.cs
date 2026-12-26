@@ -204,7 +204,7 @@ public static partial class AssistantIntentResolver
         }
 
         var filter = parsedFilter ?? SearchQuery.Parse(trimmed);
-        if (filter.HasFilters)
+        if (filter.HasFilters || filter.HasSoftHints)
         {
             return null;
         }

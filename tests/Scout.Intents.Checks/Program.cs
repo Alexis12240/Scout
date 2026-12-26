@@ -416,6 +416,12 @@ foreach (string ignored in new[]
     Check(voiceSearchNegated.Action == VoiceActionKind.None,
         "voice Level 1 does not hijack negated search phrasing");
 
+    // Typed vague file/video requests starting with 'abre' must NOT be hijacked as AppLaunch by AssistantIntentResolver
+    Check(AssistantIntentResolver.Resolve("abre el video donde salimos en la playa") is null
+        && AssistantIntentResolver.Resolve("abre el archivo de excel donde tengo mis gastos") is null
+        && AssistantIntentResolver.Resolve("abre el trabajo de la escuela hace unos meses") is null,
+        "AssistantIntentResolver does not hijack vague file/video/memory queries as AppLaunch");
+
     // Level 2 semantic fallback when Level 1 does not match
     int llmCalls = 0;
     var semanticEngine = new VoiceIntentEngine(

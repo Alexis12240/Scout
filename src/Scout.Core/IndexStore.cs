@@ -412,6 +412,30 @@ public sealed partial class IndexStore
             {
                 return SearchNames(ambientTopic, root, token, filter with { SoftHints = filter.SoftHints with { AmbientDateStrippedText = null } }, limit);
             }
+            // Zero-hit bilingual ES/EN fallback for single-concept name queries (e.g. "factura" -> "invoice", "presupuesto" -> "budget").
+            if (hits.Count == 0 && !inBilingualNameFallback && queryTokens.Count == 1 && !queryTokens[0].IsPhrase)
+            {
+                var synonyms = SearchQuery.BilingualSynonyms(queryTokens[0].SinglePrefix);
+                if (synonyms.Count > 0)
+                {
+                    inBilingualNameFallback = true;
+                    try
+                    {
+                        for (int s = 0; s < synonyms.Count && hits.Count == 0; s++)
+                        {
+                            var synHits = SearchNames(synonyms[s], root, token, filter, limit);
+                            if (synHits.Count > 0)
+                            {
+                                return synHits;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        inBilingualNameFallback = false;
+                    }
+                }
+            }
         }
 
         if(foldersAvailable)
@@ -458,6 +482,7 @@ public sealed partial class IndexStore
         return created.Store;
     }
 
+    [ThreadStatic] static bool inBilingualNameFallback;
     internal static bool IsExtensionQuery(string text) => ExtensionQueryRegex().IsMatch(text.Trim());
 
     static bool CanHaveContentMediaEvidence(string path) =>
