@@ -6,25 +6,25 @@ using System.Windows.Media.Media3D;
 
 namespace Scout.Glass;
 
-/// <summary>The constants of <see cref="GlassShader.Source"/>, shared by its two programs.</summary>
+/// <summary>Runs one of the two programs of <see cref="GlassShader"/>. What it draws is decided in <see cref="GlassFrame"/>.</summary>
 public abstract class GlassEffect : ShaderEffect
 {
-    private protected const int Units = 0, Bar = 1, Player = 2, Panel = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Optics = 9, Rims = 10;
-
     static readonly DependencyProperty InputProperty =
         RegisterPixelShaderSamplerProperty(nameof(Input), typeof(GlassEffect), 0, SamplingMode.Bilinear);
 
     static readonly DependencyProperty RampProperty =
         RegisterPixelShaderSamplerProperty(nameof(Ramp), typeof(GlassEffect), 1, SamplingMode.Bilinear);
 
-    static readonly DependencyProperty[] Constants = Array.ConvertAll(
-        [nameof(Units), nameof(Bar), nameof(Player), nameof(Panel), nameof(Radii), nameof(Shape), nameof(NeckA), nameof(NeckB), nameof(Tips), nameof(Optics), nameof(Rims)],
-        Register);
+    static readonly DependencyProperty[] Constants = RegisterConstants();
 
-    static int registered;
-
-    static DependencyProperty Register(string name) => DependencyProperty.Register(name, typeof(Point4D), typeof(GlassEffect),
-        new UIPropertyMetadata(new Point4D(), PixelShaderConstantCallback(registered++)));
+    static DependencyProperty[] RegisterConstants()
+    {
+        var constants = new DependencyProperty[GlassFrame.Registers];
+        for (int i = 0; i < constants.Length; i++)
+            constants[i] = DependencyProperty.Register("Constant" + i, typeof(Point4D), typeof(GlassEffect),
+                new UIPropertyMetadata(new Point4D(), PixelShaderConstantCallback(i)));
+        return constants;
+    }
 
     private protected GlassEffect(PixelShader shader)
     {
@@ -49,7 +49,9 @@ public abstract class GlassEffect : ShaderEffect
         set => SetValue(RampProperty, value);
     }
 
-    private protected void Set(int constant, double x, double y, double z, double w) => SetValue(Constants[constant], new Point4D(x, y, z, w));
-
-    private protected void Set(int constant, Point4D value) => SetValue(Constants[constant], value);
+    private protected void Apply(Point4D[] constants)
+    {
+        for (int i = 0; i < constants.Length; i++)
+            SetValue(Constants[i], constants[i]);
+    }
 }

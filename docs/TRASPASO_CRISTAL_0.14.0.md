@@ -44,7 +44,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - No borres `C:\ScoutBuilds\runtime-0.13.36`: las vistas previas enlazan sus modelos.
 - Scout se oculta de las capturas. `F8` lo hace visible 30 s, pero en ese rato **la lente no está activa**.
 - El HLSL del cristal está una sola vez, en `GlassShader.cs`, con dos entradas: `rest` (`LiquidGlass.ps`, una isla quieta) y `joined` (`LiquidFusion.ps`, las tres mientras se mueven). Se compila con `D3DCompile`, `ps_3_0`, nivel 3. Si cambias el texto, recompila los dos `.ps`; `Material` los compara byte por byte.
-- En reposo el sombreador también pinta el tinte y la orilla; `BarTint`, `BarRim` y sus parecidos se esconden y solo salen cuando no hay fondo que leer (escarcha, contraste alto, F8). Una isla nueva lo consigue pasando su tinte y su orilla a `AttachSurface`.
+- En reposo el sombreador también pinta el tinte y la orilla; `BarTint`, `BarRim` y sus parecidos se esconden y solo salen cuando no hay fondo que leer (escarcha, contraste alto, F8). Una isla nueva lo consigue pasando a `AttachSurface` un `GlassLayers` con su lente, su tinte, su orilla y su sombra.
 
 ## Reglas de Alexis
 
@@ -61,7 +61,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 |---|---|---|---|
 | 1. El parecido | Hecha | Gris 24 en barra y paneles: 83 % tras el texto de la barra y cristal limpio abajo, 74 % parejo en el panel. La guía pedía negro puro arriba; Alexis lo rechazó al verlo. Además, rellenos blancos translúcidos, sin pulido ni destello en la barra y las islas | El actualizador conserva la capa de pulido |
 | 2. La orilla | Hecha | Curva de la lente, línea oscura a los lados y luz abajo | Revisar en pantalla la línea tenue de arriba (alfa 0,18), añadida para verla sobre negro; la guía pedía ninguna |
-| 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. El degradado sigue siendo un pincel vertical: **faltan los lados claros** que siguen el contorno. No existe `GlassFrame`, la descripción única por cuadro: los datos siguen repartidos entre `MainWindow.Windowing.cs` y `ApplyBackdrop` |
+| 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. El degradado sigue siendo un pincel vertical: **faltan los lados claros** que siguen el contorno. `GlassFrame` describe cada cuadro y es la única entrada al sombreador, quieto o en movimiento; cada isla dice de qué está hecha en su `GlassLayers` |
 | 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús | Tabla única de movimiento, luz del toque en la isla entera, tres niveles de movimiento, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
 | 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`) | Widgets sin probar con música. «La orilla» solo se encendió a mano |
 | 6. El resto de la casa | **Sin empezar** | Solo el anillo de avance | Ajustes, bandeja, diálogos, rediseño del instalador y del actualizador |
