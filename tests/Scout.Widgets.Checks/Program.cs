@@ -292,6 +292,42 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
 }
 
+// 13. The timer: what counts as one, and a countdown that keeps the hour it ends
+{
+    void Reads(string text, int seconds, string? name = null) =>
+        Check(TimerText.Parse(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» is a timer");
+    Reads("25 min", 1500); Reads("25min", 1500); Reads("25 minutos", 1500); Reads("5 m", 300); Reads("90 s", 90); Reads("90 segundos", 90);
+    Reads("1 h 30", 5400); Reads("1h30", 5400); Reads("2 horas", 7200); Reads("1 hora y 15 minutos", 4500); Reads("1 hora y media", 5400);
+    Reads("25 min estudio", 1500, "estudio"); Reads("10 min de pan", 600, "pan"); Reads("1 h 30 repaso", 5400, "repaso"); Reads("1 h 20 min 30 s", 4830); Reads("1 h 40 segundos", 3640); Reads("20 minutes for tea", 1200, "tea");
+    foreach (var text in new[] { "", "25", "25 de diciembre", "informe 25 min", "2026", "0 min", "30 h", "10 mm", "3 mosqueteros", "1 hoja", "7 samuráis", "media hora", "min" })
+        Check(TimerText.Parse(text) is null, $"«{text}» is still a search");
+
+    var now = new DateTime(2026, 12, 26, 16, 5, 0, DateTimeKind.Utc);
+    var timer = new ScoutTimer(() => now);
+    Check(!timer.Active && !timer.Due, "A timer starts at rest");
+    timer.Start(TimeSpan.FromMinutes(25), "estudio");
+    now = now.AddSeconds(396);
+    Check(TimerWords.Clock(timer.Left) == "18:24" && TimerWords.Detail(timer, false) == "Quedan de 25 minutos · Estudio", "The countdown reads as in the manual");
+    timer.Pause(); now = now.AddHours(1);
+    Check(timer.Paused && !timer.Due && TimerWords.Clock(timer.Left) == "18:24", "Paused, it does not move");
+    timer.Resume(); now = now.AddMinutes(18).AddSeconds(23);
+    Check(!timer.Due && TimerWords.Clock(timer.Left) == "0:01", "It goes on from where it was");
+    now = now.AddSeconds(1);
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio", "It ends at its hour");
+    now = now.AddMinutes(12);
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio, hace 12 min", "After a sleep it says how long ago it ended");
+    timer.Pause();
+    Check(timer.Due, "What is over cannot be paused");
+    timer.Restart();
+    Check(!timer.Due && timer.Left == TimeSpan.FromMinutes(25), "It starts again with the same time");
+    timer.Clear();
+    Check(!timer.Active && !timer.Due, "Touching the notice removes it");
+    Check(TimerWords.Length(TimeSpan.FromMinutes(90), false) == "1 hora y 30 minutos" && TimerWords.Length(TimeSpan.FromSeconds(90), false) == "90 segundos" && TimerWords.Length(TimeSpan.FromMinutes(1), true) == "1 minute", "Lengths are written out");
+    Check(TimerWords.Clock(TimeSpan.FromMinutes(65)) == "1:05:00", "Hours show when there are any");
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    Check(TimerWords.OfferDetail("estudio", new DateTime(2026, 12, 26, 11, 30, 0), spanish).StartsWith("estudio · termina a las 11:30") && TimerWords.OfferDetail(null, new DateTime(2026, 12, 26, 13, 5, 0), spanish).StartsWith("Termina a la "), "The offer says when it ends");
+}
+
 Console.WriteLine($"OK {checks} checks passed.");
 
 sealed class QuickLevelToggleHarness

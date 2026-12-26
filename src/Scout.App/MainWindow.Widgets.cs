@@ -33,7 +33,7 @@ public partial class MainWindow
         widgetsOpening=true;
         try
         {
-            var panel=new WidgetsPanel(this,CurrentTask);
+            var panel=new WidgetsPanel(this,CurrentTask,countdown);
             var widgets=panel.Widgets;
             var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
             pageIcons.Load(pages);
@@ -42,12 +42,15 @@ public partial class MainWindow
             widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
             widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};
+            widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
+            widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             // Read before it opens, so it does not grow in front of the user; a drive that has to wake up does not hold it back.
             var reading=ShowReading(widgets);var machine=ShowMachine(widgets);
             await Task.WhenAny(Task.WhenAll(reading,machine),Task.Delay(WidgetsReadLimit));
             reading.Observe("widgets-reading");machine.Observe("widgets-machine");
             if(exiting||!IsVisible||widgetsPanel is not null)return;
             widgetsPanel=panel;
+            RefreshCountdownGlass();
             var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
             machineTimer.Tick+=(_,_)=>ShowMachine(widgets).Observe("widgets-machine");
             panel.Finished+=()=>
@@ -56,6 +59,7 @@ public partial class MainWindow
                 widgetsPanel=null;
                 machineTimer.Stop();
                 if(liquidBackdrop is not null)liquidBackdrop.Companion=IntPtr.Zero;
+                RefreshCountdownGlass();
             };
             var (tint,frosted,edge)=WidgetsGlass();
             panel.Open(glassLive?liquidBackdrop:null,tint,frosted,edge);
@@ -73,6 +77,7 @@ public partial class MainWindow
 
     void RefreshWidgetsGlass()
     {
+        RefreshCountdownGlass();
         if(widgetsPanel is not {} panel)return;
         var (tint,frosted,edge)=WidgetsGlass();
         panel.ShowGlass(glassLive?liquidBackdrop:null,tint,frosted,edge);

@@ -99,6 +99,7 @@ internal static class Program
   RenderResults();
   RenderEdges();
   RenderWidgets();
+  RenderNotice();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -183,6 +184,7 @@ internal static class Program
     widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)],full?null:icons.Find);
     if(!full)return widgets;
     widgets.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);
+    var clock=now;var timer=new Scout.ScoutTimer(()=>clock);timer.Start(TimeSpan.FromMinutes(25),"estudio");clock=clock.AddSeconds(396);widgets.ShowTimer(timer);
     widgets.ShowReading(new(@"C:\Documentos\Informe de actividades del segundo semestre.pdf",3,12,now.AddDays(-1).ToUniversalTime()),now);
     widgets.ShowMachine(new("C",121L<<30,476L<<30,.41,TimeSpan.FromMinutes(130)));
     return widgets;
@@ -191,12 +193,12 @@ internal static class Program
    var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
-   host.Content=sheet;Layout(sheet,930,590);
-   if(empty.ActualHeight>165||full.ActualHeight<360||full.ActualHeight>505)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
+   host.Content=sheet;Layout(sheet,930,740);
+   if(empty.ActualHeight>165||full.ActualHeight<560||full.ActualHeight>670)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
-    if(buttons.Length!=(ReferenceEquals(widgets,full)?7:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
+    if(buttons.Length!=(ReferenceEquals(widgets,full)?9:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
    foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
@@ -204,10 +206,33 @@ internal static class Program
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
-   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,590);
-   var bitmap=new RenderTargetBitmap(1860,1180,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,740);
+   var bitmap=new RenderTargetBitmap(1860,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
+  }
+  // The capsule of the timer, and one whose texts do not fit.
+  void RenderNotice()
+  {
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   int acted=0,dismissed=0;
+   foreach(var notice in new Scout.Notice[]{new("TimerGlyph","Se acabó el tiempo","25 minutos · estudio","5 más",Stays:true),new("TimerGlyph","Se acabó el tiempo","1 hora y 30 minutos · repaso general de todo el semestre, hace 12 min","5 más",Stays:true)})
+   {
+    var said=new Scout.NoticeContent();said.Show(notice);said.Acted+=()=>acted++;said.Dismissed+=()=>dismissed++;
+    sheet.Children.Add(new Border{Width=349,Height=62,CornerRadius=new CornerRadius(31),Margin=new Thickness(16),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
+   }
+   host.Content=sheet;Layout(sheet,381,188);
+   foreach(var said in Find<Scout.NoticeContent>(sheet))
+   {
+    var button=Find<Button>(said).Single();
+    if(button.ActualHeight<32||button.TranslatePoint(new Point(button.ActualWidth,0),said).X>349-10)throw new Exception("El botón del aviso no cabe.");
+    if(Find<TextBlock>(said).Where(t=>t.Text.Length>0).Any(t=>t.ActualHeight<12))throw new Exception("El aviso perdió un texto.");
+    button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(acted!=2||dismissed!=0)throw new Exception("El botón del aviso no debe quitarlo sin hacer lo suyo.");
+   var bitmap=new RenderTargetBitmap(762,376,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notice.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Aviso: icono, dos líneas y un botón, también con textos largos.");
   }
   // A list cut at both ends, and the same list resting at the top, inside a window that asks for the band.
   void RenderEdges()

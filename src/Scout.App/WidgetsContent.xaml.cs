@@ -21,6 +21,7 @@ public partial class WidgetsContent : UserControl
     internal event Action<ReadingItem>? ReadingOpened;
     internal event Action<WebWidgetDescriptor>? WebOpened;
     internal event Action? AddRequested;
+    internal event Action? TimerPauseRequested,TimerRestartRequested;
 
     internal ScoutTask? Task{get;private set;}
     internal ReadingItem? Reading{get;private set;}
@@ -31,11 +32,14 @@ public partial class WidgetsContent : UserControl
     {
         InitializeComponent();
         TaskLabel.Text=English?"What Scout is doing":"Lo que Scout está haciendo";
+        TimerLabel.Text=English?"Timer":"Temporizador";
+        AutomationProperties.SetName(TimerRestart,English?"Start the timer again":"Volver a empezar el temporizador");
+        TimerRestart.ToolTip=English?"Start again":"Volver a empezar";
         ReadingLabel.Text=English?"Keep reading":"Seguir leyendo";
         MachineLabel.Text=English?"This computer":"Estado del equipo";
         OpenLabel.Text=English?"Open":"Abrir";
         BatteryName.Text=English?"Battery":"Batería";
-        TaskSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
+        TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
         Unloaded+=(_,_)=>Turn(false);
     }
 
@@ -73,6 +77,19 @@ public partial class WidgetsContent : UserControl
         var spin=new DoubleAnimation(0,360,TimeSpan.FromSeconds(TurnSeconds)){RepeatBehavior=RepeatBehavior.Forever};
         Timeline.SetDesiredFrameRate(spin,60);
         TaskTurn.BeginAnimation(RotateTransform.AngleProperty,spin);
+    }
+
+    internal void ShowTimer(ScoutTimer timer)
+    {
+        TimerSection.Visibility=timer.Active?Visibility.Visible:Visibility.Collapsed;
+        if(!timer.Active)return;
+        TimerLeft.Text=TimerWords.Clock(timer.Left);
+        TimerDetail.Text=timer.Due?TimerWords.Over(timer,English):TimerWords.Detail(timer,English);
+        TimerPause.IsEnabled=!timer.Due;
+        TimerPause.Content=Resources[timer.Paused?"PlayGlyph":"PauseGlyph"];
+        string action=timer.Paused?English?"Resume":"Reanudar":English?"Pause":"Pausar";
+        TimerPause.ToolTip=action;
+        AutomationProperties.SetName(TimerPause,action+(English?" the timer":" el temporizador"));
     }
 
     internal void ShowReading(ReadingItem? item,DateTime now)
@@ -130,5 +147,7 @@ public partial class WidgetsContent : UserControl
     }
 
     void Task_Click(object sender,RoutedEventArgs e){if(Task is {} task)TaskAction?.Invoke(task);}
+    void TimerPause_Click(object sender,RoutedEventArgs e)=>TimerPauseRequested?.Invoke();
+    void TimerRestart_Click(object sender,RoutedEventArgs e)=>TimerRestartRequested?.Invoke();
     void Reading_Click(object sender,RoutedEventArgs e){if(Reading is {} item)ReadingOpened?.Invoke(item);}
 }

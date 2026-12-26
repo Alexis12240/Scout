@@ -22,6 +22,7 @@ public partial class WidgetsPanel : Popup
     readonly DispatcherTimer clock=new(){Interval=TimeSpan.FromSeconds(1)};
     /// <summary>Asked for once a second while it is open: a task moves on its own.</summary>
     readonly Func<ScoutTask?> task;
+    readonly ScoutTimer timer;
     LiquidBackdropCapture? backdrop;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
@@ -31,9 +32,9 @@ public partial class WidgetsPanel : Popup
     internal WidgetsContent Widgets=>Contents;
     internal bool Leaving=>closing>=0;
 
-    internal WidgetsPanel(MainWindow owner,Func<ScoutTask?> task)
+    internal WidgetsPanel(MainWindow owner,Func<ScoutTask?> task,ScoutTimer timer)
     {
-        this.owner=owner;this.task=task;
+        this.owner=owner;this.task=task;this.timer=timer;
         InitializeComponent();
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
@@ -45,7 +46,7 @@ public partial class WidgetsPanel : Popup
         Opened+=(_,_)=>FollowCapture();
     }
 
-    internal void Refresh()=>Contents.ShowTask(task(),ScoutMotion.Enabled);
+    internal void Refresh(){Contents.ShowTask(task(),ScoutMotion.Enabled);Contents.ShowTimer(timer);}
 
     // --- Opening and closing
 
