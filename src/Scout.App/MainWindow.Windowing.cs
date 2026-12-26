@@ -283,7 +283,7 @@ public partial class MainWindow
         if(islandsFused)
         {
             Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background);
-            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity);
+            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity,BarShadow.Strength);
         }
         liquidBackdrop?.UpdateCrops();
     }

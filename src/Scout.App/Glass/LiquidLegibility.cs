@@ -20,6 +20,7 @@ public sealed class LiquidLegibility
     readonly Border tint;
     readonly ContactShadow? shadow;
     readonly double textBottom;
+    readonly bool slim;
     Brush? baseline;
     Brush? shown;
     bool dark;
@@ -28,8 +29,11 @@ public sealed class LiquidLegibility
     double level, targetLevel, busy, targetBusy;
     long holdUntil;
 
-    public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0)
+    /// <param name="slim">The bar and the player are thin pieces and cast about half the shadow of a panel.</param>
+    public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0, bool slim = false)
     {
+        this.slim = slim;
+        if (shadow is not null) shadow.Strength = slim ? ContactShadow.BarRest : ContactShadow.PanelRest;
         this.textBottom = textBottom;
         this.tint = tint;
         this.shadow = shadow;
@@ -53,7 +57,7 @@ public sealed class LiquidLegibility
         if (baseline is null)
         {
             Settled = true;
-            if (shadow is not null) shadow.Strength = 1.0;
+            if (shadow is not null) shadow.Strength = slim ? ContactShadow.BarRest : ContactShadow.PanelRest;
             return;
         }
         if (sampled) Show();
@@ -127,6 +131,7 @@ public sealed class LiquidLegibility
         }
         if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;
         shown = brush;
-        if (shadow is not null) shadow.Strength = 0.55 + 0.9 * busyStep / BusySteps;
+        double busyShown = (double)busyStep / BusySteps;
+        if (shadow is not null) shadow.Strength = slim ? 0.28 + 0.34 * busyShown : 0.55 + 0.27 * busyShown;
     }
 }

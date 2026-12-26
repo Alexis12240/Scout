@@ -13,9 +13,9 @@ public partial class MainWindow
 
     void AttachLegibility(LiquidBackdropCapture backdrop)
     {
-        barLegibility=new(BarTint,BarShadow,BlackGlass.BarTextBottom);
+        barLegibility=new(BarTint,BarShadow,BlackGlass.BarTextBottom,slim:true);
         panelLegibility=new(ResultsTint,ResultsShadow);
-        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer);
+        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer,slim:true);
         backdrop.BackdropSampled+=OnBackdropSampled;
         TintedFill.Placed+=RefreshTintedButtons;
     }

@@ -224,7 +224,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 
     /// <summary>Describes the whole group of islands. Poses are in stage DIPs; <paramref name="offset"/> takes them to the host.</summary>
     public void Configure(Size host, double pixelsPerDip, Vector offset, in IslandPose bar, in IslandPose player, in IslandPose panel,
-        double power, double dispersion, double barBlur, double panelBlur, double rimOpacity)
+        double power, double dispersion, double barBlur, double panelBlur, double rimOpacity, double shadowStrength)
     {
         double frost = LiquidGlassEffect.FrostBlur(power) / pixelsPerDip;
         SetValue(Constants[0], new Point4D(Math.Max(1.0, host.Width), Math.Max(1.0, host.Height), pixelsPerDip, panel.Visible ? 1.0 : 0.0));
@@ -237,7 +237,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         SetValue(Constants[7], ToNeck(panel, offset));
         SetValue(Constants[8], new Point4D(player.Box.X + player.Box.Width * 0.5 + offset.X, player.Neck.Retract,
             panel.Box.X + panel.Box.Width * 0.5 + offset.X, panel.Neck.Retract));
-        SetValue(Constants[9], new Point4D(BackdropCopy.Rest(barBlur + frost, BackdropCopy.Blur), BackdropCopy.Rest(panelBlur + frost, BackdropCopy.Blur), 0.156, LiquidGlassEffect.OpticalHeightLimit));
+        SetValue(Constants[9], new Point4D(BackdropCopy.Rest(barBlur + frost, BackdropCopy.Blur), BackdropCopy.Rest(panelBlur + frost, BackdropCopy.Blur), ContactShadow.EdgeAlpha * shadowStrength, LiquidGlassEffect.OpticalHeightLimit));
     }
 
     /// <summary>
