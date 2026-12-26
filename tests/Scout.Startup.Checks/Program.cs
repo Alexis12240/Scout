@@ -233,7 +233,9 @@ internal static partial class Program
     static void Set(object target,string name,object value)=>target.GetType().GetField(name,Fields)!.SetValue(target,value);
     static object? Call(object target,string name,params object?[] args)
     {
-        var method=target.GetType().GetMethod(name,Fields)!;
+        var methods=target.GetType().GetMethods(Fields).Where(m=>m.Name==name).ToArray();
+        var method=methods.Length==1?methods[0]:methods.FirstOrDefault(m=>m.GetParameters().Length==args.Length)
+            ??methods.First(m=>{var p=m.GetParameters();return args.Length<=p.Length&&Enumerable.Range(args.Length,p.Length-args.Length).All(i=>p[i].HasDefaultValue);});
         var parameters=method.GetParameters();
         if(args.Length<parameters.Length)
         {

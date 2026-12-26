@@ -12,8 +12,7 @@ internal static partial class Program
     {
         var settings=(ScoutSettings)Get(window,"settings")!;
         string originalTheme=settings.ThemeMode,originalLanguage=settings.UILanguage;
-        var palette=typeof(Scout.App).Assembly.GetType("Scout.ThemePalette")!;
-        var environment=typeof(Scout.App).Assembly.GetType("Scout.ThemeEnvironment")!;
+        new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
         Color Paint(string key)=>((SolidColorBrush)Application.Current.FindResource(key)).Color;
         double Luminance(Color c)=>c.R+c.G+c.B;
         try
@@ -32,13 +31,12 @@ internal static partial class Program
                 using(var file=File.Create(Path.Combine(root,"preferences-"+mode+".png")))encoder.Save(file);
                 Call(window,"CloseInternalPage",true);
             }
-            var apply=palette.GetMethod("Apply",BindingFlags.Static|BindingFlags.NonPublic)!;
             foreach(bool systemLight in new[]{false,true})
             {
-                apply.Invoke(null,new[]{Application.Current.Resources,"Sistema",settings.BrandColor,Activator.CreateInstance(environment,systemLight,false)!});
+                Scout.ThemePalette.Apply(Application.Current.Resources,"Sistema",settings.BrandColor,new Scout.ThemeEnvironment(systemLight,false));
                 Check((Luminance(Paint("SurfaceBrush"))>600)==systemLight,"System mode follows Windows light="+systemLight);
             }
-            apply.Invoke(null,new[]{Application.Current.Resources,"Claro",settings.BrandColor,Activator.CreateInstance(environment,true,true)!});
+            Scout.ThemePalette.Apply(Application.Current.Resources,"Claro",settings.BrandColor,new Scout.ThemeEnvironment(true,true));
             Check(Paint("SurfaceBrush")==SystemColors.WindowColor&&Paint("Ink")==SystemColors.WindowTextColor,"High contrast uses Windows system surfaces and text");
             foreach(string language in new[]{"en-US","es-MX"})
             {
