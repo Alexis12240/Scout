@@ -1901,7 +1901,7 @@ public partial class MainWindow : Window
         view.SettingsChanged+=ApplyWizardSettings;
         view.RequestVoiceEnrollment+=ShowVoiceEnrollment;
         view.RequestWindowsSearchAction+=disable=>ApplyWindowsSearchFromWizardAsync(view,disable).Observe("wizard-wsearch");
-        view.Completed+=FinishWizard;
+        view.Completed+=FinishWizard;view.Completed+=OfferServices;
         view.Skipped+=FinishWizard;
         mascotWizardOpen=true;
         ShowInternalPage(UiText.Get(UiStrings.WizardTitle),new ScrollViewer{Content=view,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},()=>{mascotWizardOpen=false;SetHotkeyCapture(false);});
