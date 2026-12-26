@@ -30,7 +30,7 @@ internal sealed class FavoritesWindow : InternalPageWindow
         var add=new Button{Content=PageRow.Add(UiText.Get(UiStrings.PageAdd)),Margin=new Thickness(0)};System.Windows.Automation.AutomationProperties.SetName(add,UiText.Get(UiStrings.PageAdd));DockPanel.SetDock(add,Dock.Left);foot.Children.Add(add);
         var save=new Button{Content=UiText.Get(UiStrings.AboutDone),MinWidth=90,Margin=new Thickness(0)};save.SetResourceReference(StyleProperty,"PrimaryButton");save.Click+=(_,_)=>Complete(true);DockPanel.SetDock(save,Dock.Right);foot.Children.Add(save);
         var notice=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"WarningBrush");DockPanel.SetDock(notice,Dock.Bottom);panel.Children.Add(notice);
-        var tabs=new TabControl();panel.Children.Add(tabs);
+        var tabs=PageSegments.Create();panel.Children.Add(tabs);
         var pinnedPage=new DockPanel{Margin=new Thickness(0,12,0,0)};tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.GroupPinned),Content=pinnedPage});
         var pinnedEmpty=new TextBlock{Text=UiText.Get(UiStrings.NoPinnedFavoritesYet),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(12,20,12,12)}.UseTheme(TextBlock.ForegroundProperty,"Muted");DockPanel.SetDock(pinnedEmpty,Dock.Top);pinnedPage.Children.Add(pinnedEmpty);pinnedPage.Children.Add(list);
         var frequentPage=new DockPanel{Margin=new Thickness(0,12,0,0)};tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.GroupAutomaticFavorites),Content=frequentPage});

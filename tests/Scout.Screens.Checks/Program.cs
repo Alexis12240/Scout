@@ -292,6 +292,10 @@ internal static class Program
         Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();
 
+        var news = new WhatsNewView(); news.LoadForVersion("0.14.0", null, "es-MX"); window = Page(new ScrollViewer { Content = news, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 760); Draw(window, "news");
+        Check(Tree(news).OfType<TextBlock>().All(t => t.FontSize >= 12) && Tree(news).OfType<Button>().Count(b => b.IsVisible && b.Content is string) == 1, "news: nothing under 12 and one way to go on");
+        window.Close();
+
         var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
         Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
     }
