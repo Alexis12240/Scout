@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     HwndSource? source;
     WindowTarget previous;
     WebView2? browser;
+    bool manualBrowserZoom;
     HwndOverlayWindow? browserOverlay;
     Task? browserInitialization;
     long browserGeneration;
@@ -1272,7 +1273,11 @@ public partial class MainWindow : Window
                 e.State=CoreWebView2PermissionState.Allow;
             }
         };
-        core.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
+        core.NavigationCompleted+=(_,e)=>
+        {
+            WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
+            if(e.IsSuccess)_ = ApplyAutoFitZoomAsync(createdBrowser,core);
+        };
         core.FaviconChanged+=async(_,_)=>
         {
             try{using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
@@ -1286,14 +1291,15 @@ public partial class MainWindow : Window
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
             }
         };
+        createdBrowser.SizeChanged+=(_,_)=>{if(!exiting&&webVisible&&createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);};
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {
             if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
             if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
             {
-                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
-                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
-                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;createdBrowser.ZoomFactor=1.0;return;}
+                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;manualBrowserZoom=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
+                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;manualBrowserZoom=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
+                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;manualBrowserZoom=false;createdBrowser.ZoomFactor=1.0;if(createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);return;}
             }
         };
         if(!exiting&&(!webVisible||!IsVisible))SuspendBrowserAndScheduleTeardown();
@@ -1313,11 +1319,39 @@ public partial class MainWindow : Window
             if(!exiting&&browser?.CoreWebView2 is {} core)
             {
                 if(reuseSameOrigin&&IsSameWebOrigin(core.Source,url))return;
+                manualBrowserZoom=false;
+                browser.ZoomFactor=1.0;
                 core.Navigate(url);
             }
         }
         catch(OperationCanceledException){}
         catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
+    }
+    async Task ApplyAutoFitZoomAsync(WebView2 webView,CoreWebView2 core)
+    {
+        if(exiting||manualBrowserZoom||!webVisible)return;
+        try
+        {
+            // Give SPAs (Spotify, YouTube, WhatsApp) a brief beat to lay out their top bar.
+            await Task.Delay(180);
+            if(exiting||manualBrowserZoom||!webVisible||!ReferenceEquals(browser,webView)||webView.CoreWebView2!=core)return;
+            double viewportWidth=BrowserHost.ActualWidth;
+            if(viewportWidth<240)return;
+            string raw=await core.ExecuteScriptAsync("Math.max(document.documentElement?document.documentElement.scrollWidth:0,document.body?document.body.scrollWidth:0)");
+            if(!double.TryParse(raw,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double scrollWidth)||scrollWidth<=0)return;
+            double currentZoom=webView.ZoomFactor>0?webView.ZoomFactor:1.0;
+            double cssViewport=viewportWidth/currentZoom;
+            if(scrollWidth>cssViewport+14)
+            {
+                double targetZoom=Math.Clamp((viewportWidth/(scrollWidth+8)),0.65,1.0);
+                if(Math.Abs(targetZoom-currentZoom)>=0.03)webView.ZoomFactor=targetZoom;
+            }
+            else if(currentZoom<0.99&&scrollWidth<=viewportWidth)
+            {
+                webView.ZoomFactor=1.0;
+            }
+        }
+        catch{}
     }
     static bool IsSameWebOrigin(string? currentUrl,string targetUrl)
     {
