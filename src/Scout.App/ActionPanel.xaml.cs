@@ -62,7 +62,7 @@ public partial class ActionPanel : UserControl
     internal bool Chose=>chose;
     internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
-        rows=entries;actions=entries.SelectMany(entry=>entry.Children??[entry]).ToList();panelTitle=title;InitializeComponent();Glass.ScrollEdge.SetSize(this,16);
+        rows=entries;actions=entries.SelectMany(entry=>entry.Children??[entry]).ToList();panelTitle=title;InitializeComponent();LayShadow();Glass.ScrollEdge.SetSize(this,16);
         AddLogicalChild(submenu);submenu.Chosen+=Run;submenu.MouseEnter+=(_,_)=>submenuTimer.Stop();
         submenuTimer.Tick+=(_,_)=>{submenuTimer.Stop();if(nextRow is {Opens:true} next)OpenSubmenu(next,false);else CloseSubmenu();};
         Choices.MouseMove+=Choices_MouseMove;Heading.Text=title;Search.Text="";
@@ -80,7 +80,7 @@ public partial class ActionPanel : UserControl
             Search.Focus();Keyboard.Focus(Search);
         }}),DispatcherPriority.Input);
         // In the compact bar the results island already parts from the bar with the panel inside.
-        if(overlaySurface)morph=LiquidMenuMorph.Open(this,target,19,WithKeys,Body);
+        if(overlaySurface)morph=LiquidMenuMorph.Open(PanelSurface,target,19,WithKeys,Body,shadow);
         if(morph is null)Motion.Reveal(this,menu:true);
     }
     /// <summary>Heading, filter, footer and padding around the list.</summary>
@@ -103,8 +103,16 @@ public partial class ActionPanel : UserControl
         if(!open||Dispatcher.HasShutdownStarted)return;
         Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{if(open)ApplySurfaceMaterial();}));
     }
+    readonly ContactShadow shadow=new(){Radius=19};
+    /// <summary>Under the menu and outside it, so that what clips the menu while it grows does not take its shadow away.</summary>
+    void LayShadow()
+    {
+        Content=null;
+        Content=new Grid{Children={shadow,PanelSurface}};
+    }
     void ApplySurfaceMaterial()
     {
+        shadow.Visibility=overlaySurface?Visibility.Visible:Visibility.Collapsed;
         PanelSurface.Margin=new Thickness(0);
         if(overlaySurface)
         {
@@ -148,7 +156,7 @@ public partial class ActionPanel : UserControl
         // After a choice it does not go back to its button: nobody is looking there any more.
         if(!chose&&morph?.Close(done,WithKeys)==true)return true;
         if(!IsVisible)return false;
-        morph?.Stop();
+        morph?.Release();
         new StillFade(this){Menu=true}.Leave(done);
         return true;
     }
