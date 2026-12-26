@@ -258,6 +258,17 @@ internal static class Program
   if(!captured)
    throw new Exception("LiquidBackdropCapture.SelfTestNativeCapture falló: StretchBlt/CreateDIBSection no devolvió éxito.");
 
+  // The cloud has no graphics card and never turns the glass on, so the effects of the real app are created here on purpose.
+  foreach(var (type,resource) in new[]{("LiquidGlassEffect","LiquidGlass.ps"),("LiquidFusionEffect","LiquidFusion.ps")})
+  {
+   var shader=new PixelShader();
+   using(var stream=scoutAsm.GetManifestResourceStream("Scout.Glass."+resource)!)shader.SetStreamSource(stream);
+   shader.Freeze();
+   var effectType=scoutAsm.GetType("Scout.Glass."+type,throwOnError:true)!;
+   var effect=Activator.CreateInstance(effectType,shader)!;
+   if(effectType.GetProperty("Ramp")!.GetValue(effect) is not ImageBrush{ImageSource.Width:>0})throw new Exception($"{type} nace sin el dibujo de su tinte.");
+  }
+
   Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, los dos programas del cristal corresponden a su texto, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
  }
  static void CheckSixPaletteGlassContrast(ResourceDictionary resources)
