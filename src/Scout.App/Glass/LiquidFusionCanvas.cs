@@ -1,8 +1,6 @@
-using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace Scout.Glass;
 
@@ -14,7 +12,6 @@ public sealed class LiquidFusionCanvas : FrameworkElement
 {
     /// <summary>Space around the islands for their shadow.</summary>
     const double Outset = 10.0;
-    const int RampRows = 128;
 
     readonly Border host = new() { IsHitTestVisible = false, Focusable = false };
     readonly ImageBrush sceneCrop = LiquidBackdropCapture.CreateSceneBrush();
@@ -62,45 +59,7 @@ public sealed class LiquidFusionCanvas : FrameworkElement
         rampSources[0] = bar;
         rampSources[1] = player;
         rampSources[2] = panel;
-        // Three columns per island, so filtering at a column's centre never mixes in its neighbours.
-        int[] pixels = new int[9 * RampRows];
-        for (int row = 0; row < RampRows; row++)
-        {
-            double v = (row + 0.5) / RampRows;
-            for (int column = 0; column < 9; column++)
-            {
-                Color tint = Sample(rampSources[column / 3], v);
-                int Channel(byte value) => (int)Math.Round(value * tint.A / 255.0);
-                pixels[row * 9 + column] = tint.A << 24 | Channel(tint.R) << 16 | Channel(tint.G) << 8 | Channel(tint.B);
-            }
-        }
-        var bitmap = BitmapSource.Create(9, RampRows, 96, 96, PixelFormats.Pbgra32, null, pixels, 36);
-        bitmap.Freeze();
-        var brush = new ImageBrush(bitmap) { Stretch = Stretch.Fill };
-        brush.Freeze();
-        effect.Ramp = brush;
-    }
-
-    static Color Sample(Brush? brush, double v)
-    {
-        if (brush is SolidColorBrush solid)
-            return solid.Color;
-        if (brush is not GradientBrush { GradientStops.Count: > 0 } gradient)
-            return Colors.Transparent;
-        GradientStop? below = null, above = null;
-        foreach (var stop in gradient.GradientStops)
-        {
-            if (stop.Offset <= v && (below is null || stop.Offset >= below.Offset))
-                below = stop;
-            if (stop.Offset >= v && (above is null || stop.Offset < above.Offset))
-                above = stop;
-        }
-        if (below is null || above is null || above.Offset <= below.Offset)
-            return (below ?? above)!.Color;
-        double t = (v - below.Offset) / (above.Offset - below.Offset);
-        byte Mix(byte from, byte to) => (byte)Math.Round(from + (to - from) * t);
-        return Color.FromArgb(Mix(below.Color.A, above.Color.A), Mix(below.Color.R, above.Color.R),
-            Mix(below.Color.G, above.Color.G), Mix(below.Color.B, above.Color.B));
+        effect.Ramp = GlassRamp.Create(bar, player, panel);
     }
 
     /// <summary>Shows the islands in the given poses.</summary>

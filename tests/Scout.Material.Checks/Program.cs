@@ -185,23 +185,20 @@ internal static class Program
  {
   var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
 
-  // M-02: Precompiled ps_3_0 bytecode exists, is embedded, and loads cleanly into WPF PixelShader.
-  var psPath=Path.Combine(appRoot,"Glass","LiquidGlass.ps");
-  if(!File.Exists(psPath))throw new Exception($"Falta el bytecode precompilado: {psPath}");
-  var bytes=File.ReadAllBytes(psPath);
-  if(bytes.Length<256||bytes.Length>65536)throw new Exception($"Tamaño inesperado de LiquidGlass.ps: {bytes.Length} bytes.");
-  var shader=new PixelShader();
-  using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
-  shader.Freeze();
-  if(!shader.IsFrozen)throw new Exception("PixelShader cargado desde LiquidGlass.ps no quedó congelado.");
-
+  // M-02: the two programs of the glass are the current text, compiled, embedded, and load into WPF.
+  var compiler=Marshal.GetDelegateForFunctionPointer<Scout.Glass.GlassShader.Compiler>(NativeLibrary.GetExport(
+   NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(typeof(Application).Assembly.Location)!,"D3DCompiler_47_cor3.dll")),"D3DCompile"));
   var csproj=File.ReadAllText(Path.Combine(appRoot,"Scout.App.csproj"));
-  if(!csproj.Contains("Glass/LiquidGlass.ps",StringComparison.Ordinal))
-   throw new Exception("Scout.App.csproj no incrusta Glass/LiquidGlass.ps como EmbeddedResource.");
-
-  var effectSource=File.ReadAllText(Path.Combine(appRoot,"Glass","LiquidGlassEffect.cs"));
-  if(!effectSource.Contains("GetManifestResourceStream",StringComparison.Ordinal)||!effectSource.Contains("LiquidGlass.ps",StringComparison.Ordinal))
-   throw new Exception("LiquidGlassEffect.cs no carga el shader precompilado desde ManifestResourceStream.");
+  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined})
+  {
+   var file=program.Resource["Scout.Glass.".Length..];
+   var bytes=File.ReadAllBytes(Path.Combine(appRoot,"Glass",file));
+   if(!bytes.AsSpan().SequenceEqual(Scout.Glass.GlassShader.Compile(program.Entry,compiler)))throw new Exception($"{file} no corresponde al texto de GlassShader.cs: vuelve a compilarlo.");
+   var shader=new PixelShader();
+   using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
+   shader.Freeze();
+   if(!csproj.Contains($"LogicalName=\"{program.Resource}\"",StringComparison.Ordinal))throw new Exception($"Scout.App.csproj no incrusta {file}.");
+  }
 
   // M-03 & M-06: LiquidBackdropCapture defaults to WDA_EXCLUDEFROMCAPTURE (real-time live refraction)
   // and exposes Pre-Show Snapshot + Snipping pause lifecycle without redundant GPU Array.Copy.
@@ -240,7 +237,7 @@ internal static class Program
   if(!captured)
    throw new Exception("LiquidBackdropCapture.SelfTestNativeCapture falló: StretchBlt/CreateDIBSection no devolvió éxito.");
 
-  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, LiquidGlass.ps ({bytes.Length} B) cargado en PixelShader, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
+  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, los dos programas del cristal corresponden a su texto, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
  }
  static void CheckSixPaletteGlassContrast(ResourceDictionary resources)
  {

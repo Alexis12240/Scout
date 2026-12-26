@@ -52,9 +52,9 @@ public partial class MainWindow
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
-            liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
-            if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
-            if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false);
+            liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true,BarTint,BarRim);
+            if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false,ResultsTint,ResultsRim);
+            if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false,NowPlayingStrip.GlassTint,NowPlayingStrip.EdgeLight);
         }
 
         if(WindowDragHandle is not null)

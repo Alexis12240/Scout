@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -452,7 +453,9 @@ public sealed class LiquidBackdropCapture : IDisposable
     internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
 
     /// <summary>Registers a <see cref="Border"/> lens surface to receive refracted backdrop frames.</summary>
-    public void AttachSurface(Border target, bool isPrimary = false)
+    /// <param name="tint">Tint drawn over the lens. While the shader paints it in the same pass, this one hides.</param>
+    /// <param name="rim">Edge drawn over the lens; the same as the tint.</param>
+    public void AttachSurface(Border target, bool isPrimary = false, Border? tint = null, GlassRim? rim = null)
     {
         if (disposed || target is null)
         {
@@ -465,7 +468,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                 return;
             }
         }
-        var surface = new Surface(this, target, isPrimary);
+        var surface = new Surface(this, target, isPrimary, tint, rim);
         surfaces.Add(surface);
         if (isEnabled && !isSuspended)
         {
@@ -2331,6 +2334,10 @@ public sealed class LiquidBackdropCapture : IDisposable
         readonly LiquidBackdropCapture owner;
         public readonly Border Lens;
         readonly bool isPrimary;
+        readonly Border? tint;
+        readonly GlassRim? rim;
+        static readonly DependencyPropertyDescriptor TintBrush = DependencyPropertyDescriptor.FromProperty(Border.BackgroundProperty, typeof(Border));
+        static readonly DependencyPropertyDescriptor RimOpacity = DependencyPropertyDescriptor.FromProperty(UIElement.OpacityProperty, typeof(GlassRim));
 
         NativeDibBuffer? dib;
         WriteableBitmap? pixels;
@@ -2368,8 +2375,9 @@ public sealed class LiquidBackdropCapture : IDisposable
         double lastShaderDispersion = double.NaN;
         double lastShaderBlur = double.NaN;
         double lastShaderCorner = double.NaN;
+        double lastShaderEdge = double.NaN;
 
-        public Surface(LiquidBackdropCapture owner, Border lens, bool isPrimary)
+        public Surface(LiquidBackdropCapture owner, Border lens, bool isPrimary, Border? tint, GlassRim? rim)
         {
             this.owner = owner;
             Lens = lens;
@@ -2377,6 +2385,43 @@ public sealed class LiquidBackdropCapture : IDisposable
             Lens.IsVisibleChanged += VisibilityChanged;
             Lens.SizeChanged += SizeChanged;
             this.isPrimary = isPrimary;
+            this.tint = tint;
+            this.rim = rim;
+            if (tint is not null)
+            {
+                TintBrush.AddValueChanged(tint, TintChanged);
+            }
+            if (rim is not null)
+            {
+                RimOpacity.AddValueChanged(rim, RimChanged);
+            }
+        }
+
+        void TintChanged(object? sender, EventArgs e)
+        {
+            if (glassEffect is not null)
+            {
+                glassEffect.Ramp = GlassRamp.For(tint?.Background);
+            }
+        }
+
+        void RimChanged(object? sender, EventArgs e) => Reconfigure();
+
+        LiquidGlassEffect CreateEffect(PixelShader shader) => new(shader) { Ramp = GlassRamp.For(tint?.Background) };
+
+        /// <summary>The tint and the edge are painted once: by the shader while it has a picture to bend, by their own layers otherwise.</summary>
+        void ShareLayers()
+        {
+            var own = Lens.Background is not null && glassEffect is not null && ReferenceEquals(Lens.Effect, glassEffect) && lastShaderW > 0
+                ? Visibility.Hidden : Visibility.Visible;
+            if (tint is not null && tint.Visibility != own)
+            {
+                tint.Visibility = own;
+            }
+            if (rim is not null && rim.Visibility != own)
+            {
+                rim.Visibility = own;
+            }
         }
 
         void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -2414,7 +2459,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             double f = owner.power / 100.0;
             if (owner.sharedShader is not null && owner.power >= MinGpuShaderPower)
             {
-                glassEffect ??= new LiquidGlassEffect(owner.sharedShader);
+                glassEffect ??= CreateEffect(owner.sharedShader);
                 if (!ReferenceEquals(Lens.Effect, glassEffect))
                 {
                     Lens.Effect = glassEffect;
@@ -2430,6 +2475,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                 };
             }
             previousDrawSeconds = 0;
+            ShareLayers();
         }
 
         /// <summary>Shows the live desktop behind this lens, 1:1 with the screen.</summary>
@@ -2462,6 +2508,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                     ResetBuffers();
                 }
             }
+            ShareLayers();
         }
 
         const long SampleIntervalMs = 48;
@@ -2493,6 +2540,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             dragBrush = null;
             Lens.Effect = null;
             Lens.Background = null;
+            ShareLayers();
             if (string.Equals(reason, "window-hidden", StringComparison.Ordinal))
             {
                 cacheValid = false;
@@ -2540,7 +2588,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             }
             if (owner.sharedShader is not null && owner.power >= MinGpuShaderPower)
             {
-                glassEffect ??= new LiquidGlassEffect(owner.sharedShader);
+                glassEffect ??= CreateEffect(owner.sharedShader);
                 if (!ReferenceEquals(Lens.Effect, glassEffect))
                 {
                     Lens.Effect = glassEffect;
@@ -2550,6 +2598,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             {
                 Lens.Background = dragBrush;
             }
+            ShareLayers();
         }
 
         public void UpdateDragCrop(DragMonitorSnapshot snapshot)
@@ -2687,7 +2736,8 @@ public sealed class LiquidBackdropCapture : IDisposable
                 && lastShaderPower == level
                 && Math.Abs(lastShaderDispersion - activeDispersion) < 1e-4
                 && Math.Abs(lastShaderBlur - Blur) < 1e-3
-                && Math.Abs(lastShaderCorner - cornerRadiusDevicePixels) < 1e-3)
+                && Math.Abs(lastShaderCorner - cornerRadiusDevicePixels) < 1e-3
+                && lastShaderEdge == Edge)
             {
                 return;
             }
@@ -2697,15 +2747,25 @@ public sealed class LiquidBackdropCapture : IDisposable
             lastShaderDispersion = activeDispersion;
             lastShaderBlur = Blur;
             lastShaderCorner = cornerRadiusDevicePixels;
+            lastShaderEdge = Edge;
             double pixelsPerDip = VisualTreeHelper.GetDpi(Lens).DpiScaleX;
-            glassEffect.Configure(w, h, level * 0.01, activeDispersion, Blur * pixelsPerDip, cornerRadiusDevicePixels, pixelsPerDip);
+            glassEffect.Configure(w / pixelsPerDip, h / pixelsPerDip, level * 0.01, activeDispersion, Blur, cornerRadiusDevicePixels / pixelsPerDip, pixelsPerDip, Edge, rim?.Top ?? 0.0);
         }
 
         double Blur => isPrimary ? owner.barBlur : PanelBlur;
+        double Edge => rim?.Opacity ?? 0.0;
 
         public void RefreshBlur()
         {
-            if (isPrimary && lastShaderW > 0)
+            if (isPrimary)
+            {
+                Reconfigure();
+            }
+        }
+
+        void Reconfigure()
+        {
+            if (lastShaderW > 0)
             {
                 ConfigureShaderIfChanged(lastShaderW, lastShaderH, lastShaderPower, lastShaderDispersion, lastShaderCorner);
             }
@@ -3261,6 +3321,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                     dragBrush.ImageSource = null;
                 }
             }
+            ShareLayers();
             pixels.WritePixels(new Int32Rect(0, 0, w, h), buffer, w * 4, 0);
         }
 
@@ -3295,6 +3356,14 @@ public sealed class LiquidBackdropCapture : IDisposable
         {
             Lens.IsVisibleChanged -= VisibilityChanged;
             Lens.SizeChanged -= SizeChanged;
+            if (tint is not null)
+            {
+                TintBrush.RemoveValueChanged(tint, TintChanged);
+            }
+            if (rim is not null)
+            {
+                RimOpacity.RemoveValueChanged(rim, RimChanged);
+            }
             SuspendSurface("dispose");
         }
     }
