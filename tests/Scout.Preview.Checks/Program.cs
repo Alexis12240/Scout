@@ -312,7 +312,7 @@ internal static class Program
         });
         await Open("foto.png", "Danado", view =>
         {
-            Check(Seen(view, "Nothing") && Seen(view, "NothingActions") && ((TextBlock)view.FindName("NothingDetail")).Text.Length > 0, "A damaged file: there is an explanation and a way out");
+            Check(Seen(view, "Nothing") && Seen(view, "NothingActions") && ((TextBlock)view.FindName("NothingDetail")).Text.Contains("dañado"), "A damaged file: there is an explanation and a way out");
             return Task.CompletedTask;
         });
         await Open("Medidor.cs", "Codigo-sin-ajustar", async view =>

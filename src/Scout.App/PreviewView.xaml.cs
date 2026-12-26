@@ -189,6 +189,8 @@ public partial class PreviewView : UserControl, IDisposable
         ThemePalette.Changed += OnThemeChanged;
         InitializeTools();
         InitializeVideo();
+        // The corner between two scroll bars takes this color, which is white by default.
+        Resources[SystemColors.ControlBrushKey] = Brushes.Transparent;
     }
 
     void OnThemeChanged()
@@ -367,7 +369,8 @@ public partial class PreviewView : UserControl, IDisposable
         {
             if (!cancellation.IsCancellationRequested)
             {
-                ShowNothing(UiStrings.PreviewFailed, string.IsNullOrWhiteSpace(ex.Message) ? $"{ex.GetType().Name} (0x{ex.HResult:X8})" : ex.Message);
+                // Windows explains an image it cannot read in its own technical words.
+                ShowNothing(UiStrings.PreviewFailed, ex is NotSupportedException or FileFormatException or System.Runtime.InteropServices.COMException ? UiText.Get(UiStrings.VideoCannotPlayWhy) : string.IsNullOrWhiteSpace(ex.Message) ? $"{ex.GetType().Name} (0x{ex.HResult:X8})" : ex.Message);
             }
         }
     }

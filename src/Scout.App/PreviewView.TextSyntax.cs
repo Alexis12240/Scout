@@ -346,6 +346,8 @@ public partial class PreviewView
 
         string normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         string[] lines = normalized.Split('\n');
+        // The line break at the end of a file does not start another line.
+        if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
         TextMatchResult matchInfo;
         if (typed is null)
         {
@@ -488,7 +490,7 @@ public partial class PreviewView
         longestLine = Math.Min(20_000, lines.Skip(windowStart - 1).Take(windowEnd - windowStart + 1).Max(line => Math.Min(line.Length, maxSingleLineChars)) * (isCode ? 6.7 : 7.6) + 90);
         WrapButton.Visibility = Visibility.Visible;
         ShowWrap();
-        ShowFact(Counted(totalLines > 1 && lines[^1].Length == 0 ? totalLines - 1 : totalLines, UiStrings.PreviewOneLine, UiStrings.PreviewLines));
+        ShowFact(Counted(totalLines, UiStrings.PreviewOneLine, UiStrings.PreviewLines));
 
         matchesArePartial = windowStart > 1 || windowEnd < totalLines;
         // The result may point to a line in the middle of the document: that is where to start, not at the first word of the file.
