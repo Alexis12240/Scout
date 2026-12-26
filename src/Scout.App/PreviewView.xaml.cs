@@ -20,7 +20,7 @@ public partial class PreviewView : UserControl, IDisposable
 {
     internal event Action? CloseRequested;
     internal event Action? MaximizeRequested;
-    bool resumeVideo, suspended;
+    bool suspended;
     HtmlPreview? html;
     internal bool IsHtml => html is not null;
 
@@ -30,12 +30,8 @@ public partial class PreviewView : UserControl, IDisposable
         html?.Pause();
         pdfRenderTimer.Stop();
         pdfSizeTimer.Stop();
-        if (Video.Source is not null)
-        {
-            resumeVideo = playing;
-            Video.Pause();
-            timer.Stop();
-        }
+        LeaveFullScreen();
+        Video.Suspend();
     }
 
     internal void ResumePlayback()
@@ -47,23 +43,15 @@ public partial class PreviewView : UserControl, IDisposable
             pdfSizeTimer.Start();
             SchedulePdfRender();
         }
-        if (Video.Source is not null)
-        {
-            if (resumeVideo) Video.Play();
-            timer.Start();
-        }
+        Video.Resume();
     }
 
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     readonly ScoutSettings? preferences;
     readonly CancellationTokenSource cancellation = new();
-    bool playing, updating;
-    TimeSpan? initialMediaPosition;
 
     readonly List<(Paragraph Paragraph, MatchMark Mark, int LineNumber, string? Label)> matchAnchors = new();
     readonly List<(SyntaxKind Kind, Run Run)> syntaxRuns = new();
     readonly List<Paragraph> primaryWashParagraphs = new();
-    readonly List<(double Seconds, Button Pill)> mediaMomentButtons = new();
     Paragraph? primaryMatchParagraph;
     int currentMatchIndex;
     bool textBarIsWordDocument;
@@ -198,17 +186,7 @@ public partial class PreviewView : UserControl, IDisposable
         Loaded += TrackWindowState;
         Unloaded += UntrackWindowState;
         ThemePalette.Changed += OnThemeChanged;
-        timer.Tick += (_, _) =>
-        {
-            if (Video.NaturalDuration.HasTimeSpan)
-            {
-                updating = true;
-                Seek.Value = Video.Position.TotalSeconds;
-                Time.Text = $"{Video.Position:mm\\:ss} / {Video.NaturalDuration.TimeSpan:mm\\:ss}";
-                HighlightNearestMediaMoment(Video.Position.TotalSeconds);
-                updating = false;
-            }
-        };
+        InitializeVideo();
     }
 
     void OnThemeChanged()
@@ -245,8 +223,7 @@ public partial class PreviewView : UserControl, IDisposable
         HtmlHost.Visibility = surface == PreviewSurface.Html ? Visibility.Visible : Visibility.Collapsed;
         PictureSurface.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
         Video.Visibility = surface == PreviewSurface.Video ? Visibility.Visible : Visibility.Collapsed;
-        VideoControls.Visibility = surface == PreviewSurface.Video ? Visibility.Visible : Visibility.Collapsed;
-        if (surface != PreviewSurface.Video) MediaMoments.Visibility = Visibility.Collapsed;
+        Note.Visibility = surface == PreviewSurface.Video ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
@@ -417,8 +394,12 @@ public partial class PreviewView : UserControl, IDisposable
         if (stateSource is not null) stateSource.StateChanged -= WindowStateChanged;
         stateSource = null;
     }
-    void WindowStateChanged(object? sender, EventArgs e) => MaximizeButton.SetResourceReference(ContentProperty,
-        "Ui." + (stateSource?.WindowState == WindowState.Maximized ? UiStrings.Restore : UiStrings.Maximize).Key);
+    void WindowStateChanged(object? sender, EventArgs e)
+    {
+        bool maximized = stateSource?.WindowState == WindowState.Maximized;
+        MaximizeButton.SetResourceReference(ContentProperty, "Ui." + (maximized ? UiStrings.Restore : UiStrings.Maximize).Key);
+        if (!maximized) LeaveFullScreen();
+    }
 
 
     public void Dispose()
@@ -438,14 +419,9 @@ public partial class PreviewView : UserControl, IDisposable
         html?.Dispose();
         html = null;
         DisposePdf();
-        timer.Stop();
-        Video.Stop();
         Video.Close();
-        Video.Source = null;
         Picture.Source = null;
         PictureSurface.Visibility = Visibility.Collapsed;
-        MediaMoments.Children.Clear();
-        mediaMomentButtons.Clear();
         matchAnchors.Clear();
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
