@@ -16,6 +16,7 @@ public sealed class GlassLayers
     readonly GlassRim? rim;
     readonly ContactShadow? shadow;
     double blur = LiquidBackdropCapture.PanelBlur;
+    GlassTouch touch;
 
     /// <param name="lens">Shows the desktop behind the island.</param>
     /// <param name="tint">Tint drawn over the lens. It hides while the shader paints it.</param>
@@ -52,7 +53,20 @@ public sealed class GlassLayers
     /// <summary>Opening of a capsule, the bar and the player.</summary>
     public const double CapsuleSides = 0.35;
 
-    public GlassMaterial Material => new(tint?.Background, blur, rim?.Opacity ?? 0.0, rim?.Top ?? 0.0, shadow?.Strength ?? 0.0, Sides);
+    /// <summary>Light of the pointer that falls on the island.</summary>
+    public GlassTouch Touch
+    {
+        get => touch;
+        set
+        {
+            if (touch == value)
+                return;
+            touch = value;
+            Changed?.Invoke();
+        }
+    }
+
+    public GlassMaterial Material => new(tint?.Background, blur, rim?.Opacity ?? 0.0, rim?.Top ?? 0.0, shadow?.Strength ?? 0.0, Sides, touch);
 
     /// <summary>The tint and the edge are painted once: by the shader, or by their own layers when it has no picture to bend.</summary>
     internal void LetShaderPaint(bool shaded)

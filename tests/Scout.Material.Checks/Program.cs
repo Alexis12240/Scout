@@ -55,7 +55,7 @@ internal static class Program
  static void CheckGlassFrame()
  {
   const int radii=Scout.Glass.GlassFrame.Radii,shape=Scout.Glass.GlassFrame.Shape,lens=Scout.Glass.GlassFrame.Lens,rims=Scout.Glass.GlassFrame.Rims;
-  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35);
+  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35,new Scout.Glass.GlassTouch(new Point(100,20),Scout.Glass.GlassTouch.Pressed));
   var bar=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.Rest(new Rect(0,0,760,74),37),material);
   var absent=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.None,default);
   foreach(double power in new[]{0.15,0.72,1.0})foreach(double scale in new[]{1.0,1.5,2.0})
@@ -68,7 +68,18 @@ internal static class Program
     throw new Exception($"La barra quieta y la barra en la fusión no se describen igual (fuerza {power}, escala {scale}).");
    if(joined[Scout.Glass.GlassFrame.BarBox]!=new System.Windows.Media.Media3D.Point4D(390,47,380,37)||joined[Scout.Glass.GlassFrame.PanelBox].X>-1000)
     throw new Exception("Una isla no está donde se dibuja, o una que falta sí aparece.");
+   if(still[Scout.Glass.GlassFrame.Touch].X!=100||joined[Scout.Glass.GlassFrame.Touch].X!=110||joined[Scout.Glass.GlassFrame.Touch].Y!=30||still[Scout.Glass.GlassFrame.Touched].X!=joined[Scout.Glass.GlassFrame.Touched].X)
+    throw new Exception("La luz del toque no cae en el mismo punto con la isla quieta y en la fusión.");
   }
+  var light=new Scout.Glass.TouchLight();
+  light.Aim(new Point(50,10),Scout.Glass.GlassTouch.Pressed);
+  for(int i=0;i<9;i++)light.Advance(0.01);
+  if(light.Power!=Scout.Glass.GlassTouch.Pressed||light.At!=new Point(50,10)||!light.Settled)throw new Exception("La luz del toque no llega a los 86 ms, o no nace bajo el puntero.");
+  light.Aim(new Point(150,10),0);light.Advance(0.15);
+  if(light.Power is <=0.07 or >=0.09||light.At.X is <=50 or >=150)throw new Exception("La luz del toque no se va en 300 ms o no sigue al puntero.");
+  var size=new Size(760,74);
+  if(Scout.Glass.GlassTouch.On(size,new Point(10,10),0.16).Power!=0.16||Math.Abs(Scout.Glass.GlassTouch.On(size,new Point(10,90),0.16).Power-0.056)>1e-9||Scout.Glass.GlassTouch.On(size,new Point(10,400),0.16).Power!=0)
+   throw new Exception("La isla vecina recibe la luz al 35 %, y nada si está lejos.");
   Console.WriteLine("PASS: la isla quieta y la misma isla en la fusión comparten la descripción del cuadro");
  }
  // The main button follows the light behind it, and its text stays readable at both ends with the six accents.

@@ -12,7 +12,8 @@ namespace Scout.Glass;
 /// <param name="EdgeTop">Light on the upper edge; see <see cref="GlassRim.Top"/>.</param>
 /// <param name="Shadow">Strength of its shadow; see <see cref="ContactShadow.Strength"/>.</param>
 /// <param name="Sides">How much the tint opens towards both ends, 0 to 1.</param>
-public readonly record struct GlassMaterial(Brush? Tint, double Blur, double Edge, double EdgeTop, double Shadow, double Sides)
+/// <param name="Touch">Light of the pointer that falls on it.</param>
+public readonly record struct GlassMaterial(Brush? Tint, double Blur, double Edge, double EdgeTop, double Shadow, double Sides, GlassTouch Touch)
 {
     /// <summary>How dark the shadow is against the edge at full strength: the eight outlines of <see cref="ContactShadow"/> together.</summary>
     internal const double ShadowAtEdge = 0.156;
@@ -47,7 +48,7 @@ public readonly record struct GlassOptics(double Power, double Dispersion)
 public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, IslandGlass Panel, GlassOptics Optics)
 {
     // Registers of GlassShader.Source.
-    internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Ends = 11, Registers = 12;
+    internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Ends = 11, Touch = 12, Touched = 13, Registers = 14;
 
     /// <summary>Constants for one still island that fills its own surface.</summary>
     internal static Point4D[] Still(in IslandGlass island, GlassOptics optics, double pixelsPerDip)
@@ -62,6 +63,8 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
         c[Lens] = new(optics.Rest(material.Blur, pixelsPerDip), 0.0, 0.0, GlassOptics.HeightLimit);
         c[Rims] = new(material.EdgeTop, 0.0, 0.0, 0.0);
         c[Ends] = new(material.Sides, 0.0, 0.0, 0.0);
+        c[Touch] = new(material.Touch.At.X, material.Touch.At.Y, GlassTouch.Reach, 0.0);
+        c[Touched] = new(material.Touch.Power, 0.0, 0.0, 0.0);
         return c;
     }
 
@@ -83,6 +86,14 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
             GlassMaterial.ShadowAtEdge * Bar.Material.Shadow, GlassOptics.HeightLimit);
         c[Rims] = new(Bar.Material.EdgeTop, Panel.Material.EdgeTop, 0.0, 0.0);
         c[Ends] = new(Bar.Material.Sides, Player.Material.Sides, Panel.Material.Sides, 0.0);
+        // It is the same light on all of them; the one that has most of it knows best where it is.
+        var lit = Bar;
+        if (Player.Material.Touch.Power > lit.Material.Touch.Power)
+            lit = Player;
+        if (Panel.Material.Touch.Power > lit.Material.Touch.Power)
+            lit = Panel;
+        c[Touch] = new(lit.Pose.Box.X + lit.Material.Touch.At.X + offset.X, lit.Pose.Box.Y + lit.Material.Touch.At.Y + offset.Y, GlassTouch.Reach, 0.0);
+        c[Touched] = new(Bar.Material.Touch.Power, Player.Material.Touch.Power, Panel.Material.Touch.Power, 0.0);
         return c;
     }
 

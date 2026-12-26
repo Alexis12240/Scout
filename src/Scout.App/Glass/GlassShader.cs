@@ -35,6 +35,8 @@ float4 tips : register(c8);         // centre x A, retraction A, centre x B, ret
 float4 optics : register(c9);       // blur still to add in the bar, in the rest, shadow alpha, optical height limit
 float4 rims : register(c10);        // light on the upper edge of the bar, of the rest
 float4 sides : register(c11);       // how much the tint opens at the ends of the bar, the player, the panel
+float4 touch : register(c12);       // light under the pointer: x, y, reach
+float4 touched : register(c13);     // how much of it reaches the bar, the player, the panel
 
 // Offsets in sigmas. The scene is already blurred, so few samples are enough and they leave no grain.
 static const float2 ring[8] = {
@@ -52,7 +54,7 @@ float3 kept(float3 toSide, float3 v, float3 opening) {
 }
 
 // The glass itself. d is the distance to the outline, negative inside, and n points out of it.
-float4 glass(float2 uv, float d, float2 n, float tall, float blur, float4 tint, float top) {
+float4 glass(float2 uv, float d, float2 n, float tall, float blur, float4 tint, float top, float power) {
     float2 pixel = 1.0 / units.xy;
 
     // Bends more and more towards the edge, as measured on Apple's glass: 0.495 of the optical height at the rim.
@@ -69,12 +71,17 @@ float4 glass(float2 uv, float d, float2 n, float tall, float blur, float4 tint, 
         rgb += tex2D(scene, at + ring[i] * spread).rgb;
     float4 c = float4(saturate(rgb / 9.0), base.a) * (1.0 - tint.a) + tint;
 
+    // The light under the pointer is born inside the glass and also lights the edge near it.
+    float2 m = uv * units.xy - touch.xy;
+    float reach = power * exp(-dot(m, m) / max(2.0 * touch.z * touch.z, 0.001));
+    c = lerp(c, 1.0, saturate(reach));
+
     // The edge, the same as GlassRim: a dark line on the sides, light along the bottom, a faint line on top.
     float down = saturate(n.y), up = saturate(-n.y);
     c.rgb *= 1.0 - 0.8 * radii.w * line_(d, 0.35, 0.45) * saturate(1.0 - 1.6 * up) * (1.0 - n.y * n.y);
     float lit = 0.62 * line_(d, 0.7, 0.45) * pow(down, 1.4) + top * line_(d, 0.6, 0.4) * up * up
         + 0.16 * line_(d, 1.3, 0.5) * (1.0 - abs(n.y));
-    c = lerp(c, 1.0, saturate(lit) * radii.w);
+    c = lerp(c, 1.0, saturate(lit * (1.0 + 4.0 * reach)) * radii.w);
 
     // Half a level of noise, so the gradient of the tint shows no bands.
     c.rgb += (frac(sin(dot(uv * units.xy * units.z, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -91,7 +98,7 @@ float4 rest(float2 uv : TEXCOORD0) : COLOR0 {
     float2 flat_ = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
     float2 n = (min(q.x, q.y) > 0.0 ? o / max(away, 0.001) : flat_) * (p < 0.0 ? -1.0 : 1.0);
     float4 tint = tex2D(ramp, float2(0.5, uv.y)) * kept(bar.z - abs(p.x), uv.y, sides.x).x;
-    float3 c = glass(uv, d, n, min(2.0 * bar.w, optics.w), optics.x, tint, rims.x).rgb;
+    float3 c = glass(uv, d, n, min(2.0 * bar.w, optics.w), optics.x, tint, rims.x, touched.x).rgb;
     // The clip of the island already smooths the outline; smoothing it twice would thin the edge.
     float coverage = saturate(1.5 - d * units.z);
     return float4(c * coverage, coverage);
@@ -142,7 +149,8 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
     float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)) * keep.x, tex2D(ramp, float2(0.5, v.y)) * keep.y, outBar);
     tint = lerp(tint, tex2D(ramp, float2(0.8333333, v.z)) * keep.z, outBar * outPlayer);
 
-    float4 c = glass(uv, d, n, max(tall, 1.0), lerp(optics.x, optics.y, outBar), tint, lerp(rims.x, rims.y, outBar));
+    float power = lerp(lerp(touched.x, touched.y, outBar), touched.z, outBar * outPlayer);
+    float4 c = glass(uv, d, n, max(tall, 1.0), lerp(optics.x, optics.y, outBar), tint, lerp(rims.x, rims.y, outBar), power);
     float coverage = saturate(0.5 - d * units.z);
     float fall = saturate(1.0 - field(p - float2(0.0, 2.0)) * 0.125);
     float shadow = optics.z * fall * fall * (1.0 - coverage);

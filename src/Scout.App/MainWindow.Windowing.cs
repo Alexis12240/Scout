@@ -43,6 +43,8 @@ public partial class MainWindow
         AttachRoundedClip(ResultsLensMask,LiquidIslandMotion.PanelCornerRadius);
 
         BarGlow.Allowed=()=>glassLive&&!windowDragging;
+        AttachTouch();
+        LiquidPress.LitByIsland=button=>TouchAllowed&&liquidBackdrop?.ActiveBackend==LiquidGlassBackend.GpuShader&&Stage.IsAncestorOf(button);
         LiquidPress.Register();
         TintedFill.Register();
 

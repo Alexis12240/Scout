@@ -14,6 +14,9 @@ internal static class LiquidPress
 {
     static bool registered;
 
+    /// <summary>True when the glass under the button lights up by itself; then only the filled buttons need their own light.</summary>
+    internal static Func<Button, bool>? LitByIsland { get; set; }
+
     static readonly DependencyProperty ScaleProperty =
         DependencyProperty.RegisterAttached("Scale", typeof(ScaleTransform), typeof(LiquidPress));
     static readonly DependencyProperty GlowProperty =
@@ -38,7 +41,7 @@ internal static class LiquidPress
             double grown = 1.0 + Math.Min(button.ActualHeight <= 48 ? 0.05 : 0.02, 6.0 / Math.Max(1.0, size));
             Animate(scale, grown, Spring.Response);
         }
-        Glow(button)?.Light(e.GetPosition(button));
+        if (LitByIsland?.Invoke(button) != true || Filled(button)) Glow(button)?.Light(e.GetPosition(button));
     }
 
     static void OnUp(object sender, MouseButtonEventArgs e) => Release(sender);
@@ -79,6 +82,9 @@ internal static class LiquidPress
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
     }
+
+    // Paint that hides the glass also hides the light in it.
+    static bool Filled(Button button) => button.Template?.FindName("Chrome", button) is Border { Background: SolidColorBrush { Color.A: > 127 } or GradientBrush };
 
     static PressGlow? Glow(Button button)
     {
