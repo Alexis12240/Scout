@@ -88,8 +88,18 @@ public static class VoiceIntentGrammar
         """;
 
     public static string BuildPrompt(string utterance) =>
-        "Clasifica la orden de voz en español o inglés en una acción de la lista cerrada JSON. " +
-        "Si no hay orden clara, responde action=\"None\" y confidence=0.0.\n" +
+        "Clasifica la orden de voz en español o inglés en una acción de Windows en JSON.\n" +
+        "Acciones: None, OpenApp, ToggleWifi, ToggleBluetooth, ToggleHotspot, ToggleTheme, ProjectScreen, CastScreen, " +
+        "SetVolume, ToggleMute, SetBrightness, MediaPlayPause, MediaNext, MediaPrevious, WindowSnap, OpenSettings, " +
+        "SearchFiles, LockScreen, Sleep, Hibernate, Shutdown, Restart, SignOut, CloseWindow, CloseAllWindows, " +
+        "ClearClipboard, EmptyRecycleBin, DeleteFile, SendMessage, ExitScout.\n" +
+        "Ejemplos:\n" +
+        "\"ponlo oscuro\" -> {\"action\":\"ToggleTheme\",\"target\":null,\"value\":\"dark\",\"confidence\":0.95}\n" +
+        "\"baja el brillo\" -> {\"action\":\"SetBrightness\",\"target\":null,\"value\":\"down\",\"confidence\":0.92}\n" +
+        "\"pon Spotify\" -> {\"action\":\"OpenApp\",\"target\":\"Spotify\",\"value\":null,\"confidence\":0.95}\n" +
+        "\"pausa la canción\" -> {\"action\":\"MediaPlayPause\",\"target\":null,\"value\":null,\"confidence\":0.95}\n" +
+        "\"apaga la compu\" -> {\"action\":\"Shutdown\",\"target\":null,\"value\":null,\"confidence\":0.95}\n" +
+        "\"hola qué tal\" -> {\"action\":\"None\",\"target\":null,\"value\":null,\"confidence\":0.95}\n" +
         "Orden: \"" + utterance.Replace("\"", "'").Trim() + "\"\nJSON:";
 
     public static bool TryParseLlmJson(string? rawJson, out VoiceIntentResult result, double elapsedMs = 0)
