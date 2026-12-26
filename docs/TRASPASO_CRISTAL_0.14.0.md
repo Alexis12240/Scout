@@ -10,9 +10,7 @@ Para quien continúa sin haber visto el trabajo previo. Fecha: 25 de diciembre d
 |---|---|
 | `feature/scout-0.14.0-clean` | La buena. Cada subida se compila sola en GitHub. Continúa aquí. |
 | `feature/scout-0.14.0-backend` | Trabajo del back end, sin integrar. |
-| `experimental/arrastre-panel-0.14.0` | **Solo en la laptop**, commit `10d48e3`. Seis modos para medir el arrastre. Sin probar: no la mezcles entera. |
-
-En la laptop, la copia local de `feature/scout-0.14.0-clean` tiene dos commits sin subir: `197fae0` (dibuja las primeras filas una a una) y `b48c0c3` (cifra de arrastre en la documentación). Trae los cambios de GitHub con `git merge` y conserva esos dos después de revisarlos.
+| `experimental/arrastre-panel-0.14.0` | Commit `10d48e3`. Seis modos para medir el arrastre. Es código de medición: no la mezcles entera. |
 
 La rama local antigua `feature/scout-0.14.0` tiene una ruta personal en su historial: **no se sube nunca**.
 
@@ -55,7 +53,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 
 1. **Que Alexis vea en su pantalla lo corregido después de `7eb1ba8`.** Nada de esto se ha visto en la laptop:
    - La barra y el panel son el mismo cristal (`BarGlassStops` y `PanelGlassAlpha` en `LiquidVisuals.cs`). El ajuste `BackdropTint` del perfil, si pasa de 60, y `LiquidLegibility`, con fondos claros, suben el tinte.
-   - El desenfoque del panel pasa de 4 a 8 y usa 32 muestras en vez de 16 (`LiquidGlass.ps`, `LiquidFusion.ps`). **Mide que no baje los cuadros.**
+   - El desenfoque del panel pasa de 4 a 8 y usa 32 muestras en vez de 16 (`LiquidGlass.ps`, `LiquidFusion.ps`). Medido con el panel abierto: de 75 a 76 cuadros/s, sin coste apreciable.
    - Al responder, la luz respira mientras una etapa tarda y se apaga a los 8 s sin avance. Antes se quedaba quieta.
    - La fila bajo el ratón (`RowHoverBrush`, 4 %) ya no parece otra fila seleccionada (`SelectionBrush`, 16 %).
    - Menús casi opacos (`MenuGlassAlpha`), línea tenue arriba en la barra, y Escape devuelve el foco al buscador.
@@ -87,18 +85,18 @@ Además, el fondo del cristal aparece desfasado cerca de la mitad de los refresc
 
 **Ayuda, pero no basta:** evitar que WPF apague el dibujo al mover la ventana sube de 73 a 83. Es parte de la causa, no toda.
 
-**Siguiente paso:** medir los seis modos de la rama experimental (`SCOUT_DRAG_TEST`), unos 30 minutos sin tocar la laptop. Ninguno se ha ejecutado todavía. La compilación está en `C:\ScoutBuilds\prueba-arrastre-7eb1ba8`: `SCOUT_DRAG_TEST=A` (hasta `F`) y `--data-directory` con una carpeta temporal. Para medir, en `tools/evaluation/arrastre` de esa rama: `dotnet build -c Release` en `hook`, `driver` y `vigia`, y `SCOUT_BUILD=<compilación> bash todo.sh` desde Git Bash.
+**Los seis modos ya se midieron**, con cuatro pasadas cada uno y el panel abierto. El código está en `experimental/arrastre-panel-0.14.0` (`SCOUT_DRAG_TEST=A` hasta `F`). Para repetirlo, en `tools/evaluation/arrastre` de esa rama: `dotnet build -c Release` en `hook`, `driver` y `vigia`, y `SCOUT_BUILD=<compilación> bash todo.sh` desde Git Bash, sin tocar el equipo.
 
-| Modo | Qué hace |
-|---|---|
-| A | Como hoy |
-| B | Solo redibuja, sin mover la ventana |
-| C | Solo mueve, sin redibujar |
-| D | Como hoy, con el contenido del panel oculto |
-| E | Sin el aviso con el que WPF apaga el dibujo |
-| F | La ventana ocupa el monitor y solo se mueven las islas |
+| Modo | Qué hace | Cuadros/s |
+|---|---|---|
+| A | Como hoy | 78 |
+| B | Solo redibuja, sin mover la ventana | 90 |
+| C | Solo mueve, sin redibujar | 69 |
+| D | Como hoy, con el contenido del panel oculto | 85 |
+| E | Sin el aviso con el que WPF apaga el dibujo | 88 |
+| F | La ventana ocupa el monitor y solo se mueven las islas | 88 |
 
-F es la candidata a arreglar a la vez los cuadros y el desfase. Vuelve al modo de hoy con widgets, web o vista previa nativa abiertos, o al tocar otro monitor. Riesgo: que un navegador pause el video de detrás al creerse tapado.
+Ninguno se acerca a 144. Hasta solo redibujar se queda en 90, así que el límite no es solo mover la ventana. F alinea mejor el fondo, pero enseña un cuadro vacío al cambiar de tamaño; con una vista auxiliar viva se evitó, y en otra comparación con más carga dio 65 frente a 66 de A. **No hay una mejora demostrada.** El detalle está al final de `DISENO_SCOUT.md`. Siguiente pregunta útil: qué limita el modo B.
 
 ## Qué se probó de verdad
 
