@@ -26,7 +26,6 @@ public partial class MainWindow
     internal int GlassTint=>settings.BackdropTint;
 
     LiquidBackdropCapture? liquidBackdrop;
-    IDisposable? resultsScrollFadeAttachment;
     bool glassLive;
     bool liquidGlassInitialized;
 
@@ -42,6 +41,7 @@ public partial class MainWindow
 
         BarGlow.Allowed=()=>glassLive&&!windowDragging;
         LiquidPress.Register();
+        TintedFill.Register();
 
         LiquidRelief.IsMotionActive=()=>IslandsInMotion||windowDragging;
 
@@ -283,7 +283,7 @@ public partial class MainWindow
         if(islandsFused)
         {
             Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background);
-            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity);
+            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity,BarShadow.Strength);
         }
         liquidBackdrop?.UpdateCrops();
     }
@@ -423,7 +423,6 @@ public partial class MainWindow
         }
         StopBarBlur();
         BarGlow.Cancel();
-        resultsScrollFadeAttachment?.Dispose();resultsScrollFadeAttachment=null;
     }
 
     void QueueBackdropRefresh(bool force=false)

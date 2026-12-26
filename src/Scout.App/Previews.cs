@@ -98,10 +98,15 @@ public partial class MainWindow
         }
         string requested = PreviewSignature(item);
         if ((!LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        await OpenPreview(item.Hit, PreviewSignature(item));
+    }
+
+    /// <summary>Opens a file that Scout is allowed to read, whether or not it is in the results.</summary>
+    async Task OpenPreview(Hit hit, string signature)
+    {
         previewCardCancellation?.Cancel();
         previewOpen = true;
         OpenPreviewPanel();
-        var signature = PreviewSignature(item);
         if (preview is not null && previewSignature == signature)
         {
             PreviewHost.Children.Clear();
@@ -112,7 +117,7 @@ public partial class MainWindow
         }
         preview?.Dispose();
         preview = new PreviewView(settings);
-        previewPath = item.Hit.Path;
+        previewPath = hit.Path;
         previewSignature = signature;
         var view = preview;
         view.CloseRequested += ClosePreview;
@@ -120,7 +125,7 @@ public partial class MainWindow
         PreviewHost.Children.Clear();
         PreviewHost.Children.Add(view);
         view.Focus();
-        await view.Load(item.Hit, store, SearchQuery.Parse(QueryBox.Text).Text);
+        await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
     }
 
     void RefreshSelectionPreview()
@@ -340,24 +345,20 @@ public partial class MainWindow
         var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
         var expand = new Button
         {
-            Content = canPreview ? UiText.Get(UiStrings.PreviewEnterButton) : UiText.Get(UiStrings.Information),
-            Margin = new Thickness(0, 0, 6, 6)
+            Content = canPreview ? ButtonContent.WithKey(UiText.Get(UiStrings.MenuPreview), "↵") : UiText.Get(UiStrings.Information),
+            Margin = new Thickness(0, 0, 8, 8)
         };
         if (canPreview)
         {
             expand.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
-            expand.FontSize = 12;
-            expand.Padding = new Thickness(12, 7, 12, 7);
+            System.Windows.Automation.AutomationProperties.SetName(expand, UiText.Get(UiStrings.MenuPreview));
         }
         expand.Click += async (_, _) => await ShowPreview();
         buttons.Children.Add(expand);
 
-        var open = new Button { Content = UiText.Get(UiStrings.ActionOpen), Margin = new Thickness(0, 0, 6, 6) };
+        var open = new Button { Content = UiText.Get(UiStrings.ActionOpen), Margin = new Thickness(0, 0, 8, 8) };
         if (canPreview)
         {
-            open.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
-            open.FontSize = 12;
-            open.Padding = new Thickness(12, 7, 12, 7);
             open.ToolTip = UiText.Get(UiStrings.OpenWithDefaultApp);
             open.Click += (_, _) =>
             {
@@ -379,13 +380,7 @@ public partial class MainWindow
 
         if (facts.Exists)
         {
-            var location = new Button { Content = UiText.Get(UiStrings.ShowLocation), Margin = new Thickness(0, 0, 6, 6) };
-            if (canPreview)
-            {
-                location.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
-                location.FontSize = 12;
-                location.Padding = new Thickness(12, 7, 12, 7);
-            }
+            var location = new Button { Content = UiText.Get(UiStrings.ShowLocation), Margin = new Thickness(0, 0, 8, 8) };
             location.Click += (_, _) =>
             {
                 try { Launcher.Reveal(item.Hit.Path); }
@@ -1130,7 +1125,9 @@ public partial class MainWindow
         PreviewHost.Children.Clear();
         OpenPreviewPanel();
         var panel = new StackPanel { Margin = new Thickness(24) };
-        var close = new Button { Content = UiText.Get(UiStrings.BackEsc), HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Content = ButtonContent.WithKey(UiText.Get(UiStrings.WindowBack), "Esc"), HorizontalAlignment = HorizontalAlignment.Right };
+        close.SetResourceReference(FrameworkElement.StyleProperty, "QuietButton");
+        System.Windows.Automation.AutomationProperties.SetName(close, UiText.Get(UiStrings.WindowBack));
         close.Click += (_, _) => ClosePreview();
         panel.Children.Add(close);
         var icon = new Image { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 18, 0, 16) };
@@ -1156,6 +1153,7 @@ public partial class MainWindow
         }
         Detail(UiStrings.Information, ResultText.Preview(item.Hit));
         var open = new Button { Content = UiText.Get(UiStrings.ActionOpen), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 20, 0, 0) };
+        open.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         open.Click += async (_, _) => await ExecuteItem(item);
         panel.Children.Add(open);
         PreviewHost.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });

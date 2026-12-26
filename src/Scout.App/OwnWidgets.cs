@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Scout.Core;
+namespace Scout;
+
+/// <summary>The PDF to go on with.</summary>
+/// <param name="Page">From one, as it is shown.</param>
+internal sealed record ReadingItem(string Path,int Page,int Pages,DateTime ReadAt)
+{
+    internal string Name=>System.IO.Path.GetFileName(Path);
+    internal double Share=>Pages>0?Math.Clamp((double)Page/Pages,0,1):0;
+}
+
+internal enum ScoutTaskKind{Download,Meaning,Files}
+/// <summary>Something Scout is working on.</summary>
+/// <param name="Share">From 0 to 1, or null when nobody knows how much is left.</param>
+/// <param name="Others">How many more tasks are running besides this one.</param>
+internal sealed record ScoutTask(ScoutTaskKind Kind,string Title,string Detail,double? Share,bool Paused=false,bool Failed=false,int Others=0);
+
+/// <param name="Battery">Null in a computer without one.</param>
+/// <param name="Left">Only when Windows has an estimate.</param>
+internal sealed record MachineState(string Drive,long Free,long Total,double? Battery=null,TimeSpan? Left=null,bool Charging=false)
+{
+    internal double Used=>Total>0?Math.Clamp(1-(double)Free/Total,0,1):0;
+}
+
+/// <summary>What the widgets drawn by Scout decide and say. No WPF, so it can be checked anywhere.</summary>
+internal static class OwnWidgets
+{
+    /// <summary>The last PDF left between its second page and the one before the last.</summary>
+    /// <param name="stampOf">Last change of the file, or null when it is no longer there. A changed file has lost its place.</param>
+    internal static ReadingItem? KeepReading(IEnumerable<KeyValuePair<string,PdfViewPosition>> positions,Func<string,long?> stampOf)
+    {
+        foreach(var (path,left) in positions.Where(p=>p.Value.ReadAt is not null&&p.Value.Page>0&&p.Value.Page<p.Value.Pages-1).OrderByDescending(p=>p.Value.ReadAt))
+            if(stampOf(path)==left.Stamp)return new(path,left.Page+1,left.Pages,left.ReadAt!.Value);
+        return null;
+    }
+
+    /// <summary>One task to show, with the number of the others. What failed waits behind what is running.</summary>
+    internal static ScoutTask? Foremost(IReadOnlyList<ScoutTask> tasks)
+        =>tasks.OrderBy(t=>t.Failed).ThenBy(t=>t.Paused).ThenBy(t=>t.Kind).FirstOrDefault() is {} first?first with{Others=tasks.Count-1}:null;
+
+    internal static string Page(ReadingItem item,bool english)=>english?$"Page {item.Page} of {item.Pages}":$"Página {item.Page} de {item.Pages}";
+
+    /// <summary>«hoy, 9:05», «ayer, 21:40», «martes» or «12 dic».</summary>
+    internal static string When(DateTime moment,DateTime now,CultureInfo culture)
+    {
+        bool english=culture.TwoLetterISOLanguageName=="en";
+        int days=(now.Date-moment.Date).Days;
+        return days switch
+        {
+            <=0=>(english?"today, ":"hoy, ")+moment.ToString("t",culture),
+            1=>(english?"yesterday, ":"ayer, ")+moment.ToString("t",culture),
+            <7=>moment.ToString("dddd",culture),
+            _=>moment.ToString(moment.Year==now.Year?"d MMM":"d MMM yyyy",culture)
+        };
+    }
+
+    internal static string Free(long bytes,bool english)
+    {
+        const double giga=1L<<30;
+        double value=bytes/giga;
+        string amount=value>=1000?$"{value/1024:0.0} TB":value>=10?$"{value:0} GB":$"{value:0.0} GB";
+        return amount+(english?" free":" libres");
+    }
+
+    /// <summary>The time left when Windows knows it; otherwise the percentage.</summary>
+    internal static string Battery(MachineState state,bool english)
+    {
+        string percent=$"{Math.Round((state.Battery??0)*100):0} %";
+        if(state.Charging)return percent+(english?", charging":", cargando");
+        return state.Left is {} left&&left>=TimeSpan.FromMinutes(1)?Span(left):percent;
+    }
+
+    internal static string Span(TimeSpan time)=>time.TotalHours>=1
+        ?time.Minutes>0?$"{(int)time.TotalHours} h {time.Minutes} min":$"{(int)time.TotalHours} h"
+        :$"{Math.Max(1,(int)Math.Round(time.TotalMinutes))} min";
+}

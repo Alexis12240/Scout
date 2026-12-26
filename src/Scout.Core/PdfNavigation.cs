@@ -2,7 +2,10 @@ using UglyToad.PdfPig;
 using UglyToad.PdfPig.Outline;
 namespace Scout.Core;
 public record PdfBookmark(string Title,int Page,int Depth){public string Caption=>new string(' ',Math.Min(Depth,12)*2)+Title;}
-public record PdfViewPosition(long Stamp,int Page,double Fraction,double Zoom,bool Sidebar);
+/// <param name="Page">From zero.</param>
+/// <param name="Pages">How many the document has; 0 in positions saved before 0.14.</param>
+/// <param name="ReadAt">When it was closed, in UTC.</param>
+public record PdfViewPosition(long Stamp,int Page,double Fraction,double Zoom,bool Sidebar,int Pages=0,DateTime? ReadAt=null);
 public static class PdfNavigation
 {
     public const double Gap=14;

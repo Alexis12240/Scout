@@ -57,6 +57,7 @@ public static partial class UiStrings
     public static readonly UiString FooterShortcutBusy=S("Footer.ShortcutBusy","Atajo ocupado: usa la bandeja","Shortcut unavailable: use the tray");
     public static readonly UiString FooterNtfsPending=S("Footer.NtfsPending","NTFS pendiente","NTFS pending");
     public static readonly UiString ActionRun=S("Action.Run","Ejecutar","Run");
+    public static readonly UiString ActionStart=S("Action.Start","Empezar","Start");
     public static readonly UiString ActionSearch=S("Action.Search","Buscar","Search");
     public static readonly UiString ActionOpen=S("Action.Open","Abrir","Open");
     public static readonly UiString ActionOpenEnter=S("Action.OpenEnter","Abrir  ↵","Open  ↵");
