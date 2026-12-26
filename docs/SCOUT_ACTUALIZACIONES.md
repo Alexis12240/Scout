@@ -90,12 +90,12 @@ correspondiente a cada canal es responsabilidad del host o del servicio público
 
 ## Integración con el instalador
 
-Desde la integración del diseño v3.5 (`Updates.Download.cs` + `UpdaterWindow.xaml.cs`), cuando el canal firmado ofrece una versión nueva y el usuario decide actualizar explícitamente:
+Cuando el canal firmado ofrece una versión nueva, `UpdaterWindow` enseña lo nuevo y no descarga nada hasta que el usuario pulsa **«Actualizar»**. La descarga vive en `UpdateDownload.cs`, no en la ventana: se puede cerrar y seguir usando Scout. Si falla, «Reintentar» empieza de nuevo; todavía no continúa desde donde se cortó.
 
 1. `ScoutUpdateDownloader` (`Updates.Download.cs`) descarga el paquete a una carpeta temporal limpia en `%TEMP%\Scout-Update-<id>` siguiendo solo redirecciones hacia hosts permitidos, verificando longitud exacta, `ArchiveSha256`, extracción acotada dentro de la carpeta temporal y `ManifestSha256`.
 2. La autenticidad proviene de la firma RSA-PSS del descriptor del feed (clave pública fijada en `PublicUpdateChannel`). No sustituye una firma Authenticode de Windows en el ejecutable.
-3. Solo al alcanzar el 100 % verificado se habilita **«Reiniciar y actualizar»**, que lanza el `Scout.Setup.exe` descargado con `--payload <dir> --update` y ejecuta el cierre normal drenado de Scout (`exitScout`). **No existe descarga ni aplicación silenciosa en segundo plano.**
-4. El instalador ejecuta `Scout.Setup.Core.TransactionalInstaller`, vuelve a verificar todos los hashes del payload y del destino, conserva preferencias/índices/modelos y reabre Scout al terminar.
+3. Solo cuando el paquete está completo y verificado aparece **«Reiniciar»**, que lanza el `Scout.Setup.exe` descargado con `--payload <dir> --update` y ejecuta el cierre normal drenado de Scout (`exitScout`). **«Al cerrar Scout»** guarda esa elección y lo lanza con `--stay-closed` cuando el usuario cierra Scout; entonces no vuelve a abrirse. Cerrar la ventana no elige nada, y al apagar Windows no se instala. **No existe descarga ni aplicación silenciosa en segundo plano.**
+4. El instalador ejecuta `Scout.Setup.Core.TransactionalInstaller`, vuelve a verificar todos los hashes del payload y del destino, conserva preferencias/índices/modelos y reabre Scout al terminar, salvo con `--stay-closed`.
 
 Además, `ScoutUpdateApplyPlanner` conserva el contrato de validación por identidad de instalación, ausencia de retroceso y rechazo de migraciones de datos no autorizadas (`RequiresDataMigration`).
 
