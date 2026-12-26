@@ -50,7 +50,7 @@ using(var own=new HwndSource(new HwndSourceParameters("Scout.KeyBridge.Checks"){
 Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(false,0,0),"hung UI is released even before pending taps accumulate");
 Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold,0),"unacknowledged tap threshold releases capture even if window pump answers");
 Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold-1,0),"responsive UI below unacknowledged tap threshold retains capture");
-Check(Installer.ProductVersion().StartsWith("0.13.",StringComparison.Ordinal),"installer reads product version from assembly metadata instead of stale constant");
+Check(Installer.ProductVersion().StartsWith("0.14.",StringComparison.Ordinal),"installer reads product version from assembly metadata instead of stale constant");
 using(var top=new HwndSource(new HwndSourceParameters("Scout.Activation.TopLevel"){WindowStyle=unchecked((int)0x80000000)}))
 using(var receiver=new HwndSource(new HwndSourceParameters("Scout.Activation.MessageOnly"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
 {

@@ -39,7 +39,7 @@ var root=Path.Combine(Path.GetTempPath(),"Scout-core01-"+Guid.NewGuid().ToString
 try
 {
     foreach(string alias in new[]{"code","codigo","código","codice"})
-    {var query=SearchQuery.Parse(alias+": buscar conexión");Check(query.CodeOnly&&query.Text=="buscar conexión"&&query.Matches(Path.Combine(root,"sample.rs"))&&!query.Matches(Path.Combine(root,"sample.pdf")),"code alias: "+alias);}
+    {var query=SearchQuery.Parse(alias+": buscar conexión");Check(query.CodeOnly&&query.Text=="conexión"&&query.Matches(Path.Combine(root,"sample.rs"))&&!query.Matches(Path.Combine(root,"sample.pdf")),"code alias: "+alias);}
     Check(SearchQuery.Parse("type:pdf in:\""+root+"\" control").Matches(Path.Combine(root,"doc.pdf")),"combined filters and quoted absolute root");
     Check(SearchQuery.Parse("\"code: literal\"").Filters.Count==0&&SearchQuery.Parse("https://example.test").Filters.Count==0,"quoted prefixes and URI stay literal");
     Check(SearchQuery.Parse("imagen:").Text==""&&SearchQuery.Parse("imagen:").HasFilters,"filter-only search");

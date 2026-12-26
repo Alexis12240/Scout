@@ -23,6 +23,7 @@ static class MetadataRingChecks
                 BEGIN UPDATE catalog_metadata_generation SET revision=revision+1;
                     INSERT OR REPLACE INTO catalog_metadata_changes SELECT revision%8192,revision,new.path,old.path FROM catalog_metadata_generation;
                 END;
+                PRAGMA user_version=0;
                 """;command.ExecuteNonQuery();
         }
         // Open a catalogue carrying the old broken trigger; migration must repair

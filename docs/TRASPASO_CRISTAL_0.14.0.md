@@ -92,6 +92,21 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 
+## La unión con el back-end: en una rama aparte, sin unir y sin verse en la laptop
+
+`feature/cristal-integracion` junta `feature/cristal-todo-junto` con `feature/scout-0.14.0-backend` (b9db7f8). No se escribe en ninguna de las dos.
+
+- Sesión web: ventanitas, panel grande y navegador usan `WebProfile`. `WebWidgetProfile` solo guarda tamaños e iconos. Una página abierta vive en un solo lugar (`MainWindow.WebPages.cs`); apagarla en Ajustes cierra también esa cuenta en el navegador.
+- Música: si Windows no puede pausar una página, la isla se lo pide a la página.
+- Almacenamiento: «Archivos repetidos» y «Lo que ya no usas» son del back-end con el aspecto nuevo. Todo va a la papelera; si algo no cabe en ella, Windows pregunta antes de borrarlo.
+- Órdenes del sistema: se pregunta antes con el diálogo nuevo cuando la orden cierra o apaga algo.
+- F8 copia una captura al portapapeles; Mayús F8 deja ver Scout 30 segundos.
+- Hecho en el back-end y sin conectar: la orden de voz ya resuelta (`VoiceIntentResolved`), el grafo de contexto (`LocalContextGraph`) y adelantar la canción (`TrySeekAsync`).
+
+Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
+
+Cuatro pruebas se habían quedado atrás del código y se pusieron al día: el número de versión, «buscar» como palabra que ya no se busca, un argumento nuevo y el número de esquema de un catálogo antiguo. Si un catálogo ya trae el número de esquema de hoy, el arranque ya no repara sus disparadores: es la vía rápida del back-end. Fallan también en el back-end solo, o se deben a cómo lee ahora varios archivos por turno: `Scout.Extraction.Checks` (tiempo por turno) y `Scout.Jobs.Checks` (archivo bloqueado).
+
 ## Dónde está todo
 
 | Rama | Qué es |
