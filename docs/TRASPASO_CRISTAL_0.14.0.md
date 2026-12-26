@@ -45,7 +45,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | PR | Rama | Qué trae | Falta |
 |---|---|---|---|
 | 37 | `feature/cristal-widgets` | Ventana sin reproductor ni volumen: Seguir leyendo, lo que Scout está haciendo, estado del equipo y accesos con su nombre y el icono de cada página (`PageIcons`) | Audífonos: no hay forma oficial de leer su batería |
-| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | La cuenta se pierde al cerrar Scout |
+| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | Verlo. La cuenta sigue al cerrar Scout (rama 70), pero solo suena con Scout abierto |
 | 49 | `feature/cristal-ventanitas` | Una ventanita por página, con su navegador (`WebWidgetWindow`, `WebWidgetPage`) y `GlassPlate`. `MainWindow.SmallGlass.cs` reparte el fondo vivo: una ventana chica a la vez, las demás con escarcha | Cuadro fijo de la página dormida; la página lleva la esquina de Windows, no la de 18 |
 | 52 | `feature/cristal-avisos` | Avisos de las páginas (`WebNews`, `WebNap`), quinto icono y Novedades | Medir la memoria de dos páginas dormidas. Lo que una página lanza en segundo plano no llega a Scout |
 | 55 | `feature/cristal-copiado` | Lo último que copiaste (`CopiedTexts`, `ClipboardWatch` en su propio hilo), apagado de fábrica | Probarlo con un administrador de contraseñas |
@@ -53,8 +53,9 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 58 | `feature/cristal-avisos-equipo` | Avisos de batería, disco y tareas (`MainWindow.OwnNotices.cs`, de uno en uno) y Ajustes: encender, avisar y texto (`WidgetSwitches`). Apagar una página borra su sesión (`WebSession`) | Probar el borrado con una sesión real. Al juntar con `feature/cristal-ajustes`, dar lugar a sus filas en `Groups` |
 | 59 | `feature/cristal-aviso-doblado` | El icono del aviso nace doblado, y este traspaso | Verlo |
 | 69 | `feature/cristal-iconos-web` | Sale de `feature/cristal-todo-junto`. `PageIconSource` pide a cada página encendida su icono, sin abrirla y solo a su propio sitio (`www.gstatic.com` para Google Calendar) | Verlo en la laptop. El de Outlook solo existe a 32 px |
+| 70 | `feature/cristal-widgets-pulido` | Sale de `feature/cristal-todo-junto`. La cuenta del temporizador se guarda (`TimerFile`), icono junto al título de cada widget, las páginas del menú abren su ventanita, y con Scout oculto la ventana chica lee el escritorio por su cuenta (`AwayGlass`) | Ver el cristal con Scout oculto. Ajuste general de las tres formas de avisar: pide un campo en `Models.cs` |
 
-La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
+Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
 ## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
 
