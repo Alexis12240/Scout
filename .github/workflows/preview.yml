@@ -103,3 +103,43 @@ jobs:
           path: out/preview
           if-no-files-found: error
           retention-days: 7
+
+  # Suites de la interfaz. Van en un trabajo aparte para que la vista previa
+  # se publique aunque una falle.
+  glass-checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Fetch pinned Rust dependencies
+        run: cargo fetch --locked --manifest-path native/scout_identity/Cargo.toml
+
+      # Material lee Scout.dll de bin/Release.
+      - name: Build Scout.App
+        run: dotnet build src/Scout.App/Scout.App.csproj -c Release
+
+      - name: Run glass and interface suites
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $failed = @()
+          foreach ($suite in 'Material', 'Layout', 'Theme', 'LauncherState', 'Widgets') {
+            Write-Host "::group::$suite"
+            dotnet run --project "tests/Scout.$suite.Checks" -c Release
+            $code = $LASTEXITCODE
+            Write-Host '::endgroup::'
+            if ($code -eq 0) { Write-Host "PASS $suite" } else { Write-Host "FAIL $suite ($code)"; $failed += $suite }
+          }
+          if ($failed) { throw "Fallaron: $($failed -join ', ')" }
