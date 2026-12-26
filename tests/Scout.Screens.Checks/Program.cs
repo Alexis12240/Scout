@@ -476,6 +476,28 @@ internal static class Program
         Check(Offered(table).Order().SequenceEqual(new[] { UiStrings.AccountSignOut, UiStrings.AccountRetry, UiStrings.AccountOpen }.Select(text => UiText.Get(text)).Order()), "services: Settings has a button only for the pages that are on");
         Click(Tree(table).OfType<Button>().Single(b => Equals(b.Content, UiText.Get(UiStrings.AccountSignOut)))); Check(pressed == "spotify-web", "services: signing out is asked for its own page");
         window.Close();
+        Permissions();
+    }
+
+    // What was answered to each page, seen and changed in Settings.
+    static void Permissions()
+    {
+        var folder = Directory.CreateTempSubdirectory("scout-permissions-"); var kept = new PagePermissions(Path.Combine(folder.FullName, "permissions.json"));
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Widgets, ["es-MX"], () => new TextBlock(), SampleStatus) { PermissionsNow = () => kept.Shown([]), ChangePermission = kept.Change };
+        kept.Changed += () => page.RefreshPermissions();
+        var content = (FrameworkElement)page.Content; page.Content = null; page.ApplyGlassStyle(Brushes.Transparent); page.RefreshPermissions();
+        var window = Page(content, 760, 700); Pump(400);
+        var lines = Tree(content).OfType<PermissionLines>().Single(); lines.BringIntoView(); Pump(600); Draw(window, "permissions-1-none");
+        Check(!Tree(lines).OfType<CheckBox>().Any() && Tree(lines).OfType<TextBlock>().Single().ActualHeight > 0, "permissions: it says that no page has asked yet");
+        kept.Answered("https://documentos.example.com", PageAsk.Copied, false); kept.Answered("https://documentos.example.com", PageAsk.Notices, true); kept.Answered("https://noticias.example.org", PageAsk.Notices, false);
+        Pump(300); lines.BringIntoView(); Pump(600); Draw(window, "permissions-2-some");
+        CheckBox[] Switches() => Tree(lines).OfType<CheckBox>().ToArray(); var before = Switches();
+        Check(before.Select(one => one.IsChecked == true).SequenceEqual(new[] { false, true, false }) && before.All(one => System.Windows.Automation.AutomationProperties.GetName(one).Contains("example")), "permissions: a switch only for what each page asked, with its name");
+        before[0].IsChecked = true; Pump(100);
+        Check(kept.Of("https://documentos.example.com", PageAsk.Copied) == true && ReferenceEquals(Switches()[0], before[0]), "permissions: a no can be turned into a yes, and the switch keeps its place");
+        Tree(lines).OfType<Button>().First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(100);
+        Check(Switches().Length == 1 && kept.Waiting.Count == 2 && kept.Waiting.All(one => one.Allowed is null), "permissions: asking again takes the whole page off the list");
+        window.Close(); folder.Delete(true);
     }
 
     static void Tray()

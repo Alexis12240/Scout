@@ -14837,6 +14837,41 @@
       "scope": "Scout.App",
       "es-MX": "No permitir",
       "en-US": "Do not allow"
+    },
+    {
+      "key": "Settings.Permissions",
+      "field": "SettingsPermissions",
+      "scope": "Scout.App",
+      "es-MX": "Permisos de las páginas",
+      "en-US": "Page permissions"
+    },
+    {
+      "key": "Settings.PermissionsHint",
+      "field": "SettingsPermissionsHint",
+      "scope": "Scout.App",
+      "es-MX": "Lo que contestaste cuando una página te lo pidió. Puedes cambiarlo cuando quieras.",
+      "en-US": "What you answered when a page asked. You can change it whenever you want."
+    },
+    {
+      "key": "Settings.PermissionsNone",
+      "field": "SettingsPermissionsNone",
+      "scope": "Scout.App",
+      "es-MX": "Ninguna página ha pedido leer lo que copiaste ni mandarte avisos.",
+      "en-US": "No page has asked to read what you copied or to send you notices."
+    },
+    {
+      "key": "Settings.PermissionCopied",
+      "field": "SettingsPermissionCopied",
+      "scope": "Scout.App",
+      "es-MX": "Leer lo copiado",
+      "en-US": "Read copied"
+    },
+    {
+      "key": "Settings.PermissionAgain",
+      "field": "SettingsPermissionAgain",
+      "scope": "Scout.App",
+      "es-MX": "Volver a preguntar",
+      "en-US": "Ask again"
     }
   ]
 }

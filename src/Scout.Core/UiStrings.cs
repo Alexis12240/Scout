@@ -2125,4 +2125,9 @@ public static partial class UiStrings
     public static readonly UiString PermissionNoticesAfter=S("Permission.NoticesAfter","Scout recuerda tu respuesta para esta página.","Scout remembers your answer for this page.");
     public static readonly UiString PermissionAllow=S("Permission.Allow","Permitir","Allow");
     public static readonly UiString PermissionRefuse=S("Permission.Refuse","No permitir","Do not allow");
+    public static readonly UiString SettingsPermissions=S("Settings.Permissions","Permisos de las páginas","Page permissions");
+    public static readonly UiString SettingsPermissionsHint=S("Settings.PermissionsHint","Lo que contestaste cuando una página te lo pidió. Puedes cambiarlo cuando quieras.","What you answered when a page asked. You can change it whenever you want.");
+    public static readonly UiString SettingsPermissionsNone=S("Settings.PermissionsNone","Ninguna página ha pedido leer lo que copiaste ni mandarte avisos.","No page has asked to read what you copied or to send you notices.");
+    public static readonly UiString SettingsPermissionCopied=S("Settings.PermissionCopied","Leer lo copiado","Read copied");
+    public static readonly UiString SettingsPermissionAgain=S("Settings.PermissionAgain","Volver a preguntar","Ask again");
 }

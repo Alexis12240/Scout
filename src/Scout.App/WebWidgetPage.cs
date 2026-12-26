@@ -104,6 +104,8 @@ internal sealed class WebWidgetPage : IDisposable
             controller=made;
             made.DefaultBackgroundColor=Color.FromArgb(25,26,29);
             Listen(made);
+            await PagePermission.Sync(made.CoreWebView2);
+            if(disposed||!ReferenceEquals(controller,made))return;
             await AllowNotices(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
@@ -360,6 +362,7 @@ internal sealed class WebWidgetPage : IDisposable
     }
 
     /// <summary>Its browser, once it has played something: the buttons of the music island may have to ask it.</summary>
+    internal CoreWebView2? Core=>controller?.CoreWebView2;
     internal CoreWebView2? Player=>played?controller?.CoreWebView2:null;
 
     bool Playing
