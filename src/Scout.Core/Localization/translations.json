@@ -5228,6 +5228,13 @@
       "en-US": "This link requires another application."
     },
     {
+      "key": "Preview.PageOffline",
+      "field": "PreviewPageOffline",
+      "scope": "Scout.App",
+      "es-MX": "Este enlace va a internet y la vista previa funciona sin conexión.",
+      "en-US": "This link goes online, and the preview works offline."
+    },
+    {
       "key": "PreviewExtra.11",
       "field": "PreviewDoesNotSave",
       "scope": "Scout.App",
@@ -11225,6 +11232,265 @@
       "scope": "Scout.App",
       "es-MX": "Hoja sin celdas con datos.",
       "en-US": "Sheet has no data cells."
+    },
+    {
+      "key": "Video.Back",
+      "field": "VideoBack",
+      "scope": "Scout.App",
+      "es-MX": "Atrasar 10 segundos",
+      "en-US": "Back 10 seconds"
+    },
+    {
+      "key": "Video.Forward",
+      "field": "VideoForward",
+      "scope": "Scout.App",
+      "es-MX": "Adelantar 10 segundos",
+      "en-US": "Forward 10 seconds"
+    },
+    {
+      "key": "Video.Replay",
+      "field": "VideoReplay",
+      "scope": "Scout.App",
+      "es-MX": "Repetir",
+      "en-US": "Replay"
+    },
+    {
+      "key": "Video.FullScreen",
+      "field": "VideoFullScreen",
+      "scope": "Scout.App",
+      "es-MX": "Pantalla completa",
+      "en-US": "Full screen"
+    },
+    {
+      "key": "Video.LeaveFullScreen",
+      "field": "VideoLeaveFullScreen",
+      "scope": "Scout.App",
+      "es-MX": "Salir de pantalla completa",
+      "en-US": "Leave full screen"
+    },
+    {
+      "key": "Video.Opening",
+      "field": "VideoOpening",
+      "scope": "Scout.App",
+      "es-MX": "Abriendo…",
+      "en-US": "Opening…"
+    },
+    {
+      "key": "Video.CannotPlay",
+      "field": "VideoCannotPlay",
+      "scope": "Scout.App",
+      "es-MX": "Windows no puede abrir este archivo",
+      "en-US": "Windows cannot open this file"
+    },
+    {
+      "key": "Video.CannotPlayWhy",
+      "field": "VideoCannotPlayWhy",
+      "scope": "Scout.App",
+      "es-MX": "Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado.",
+      "en-US": "A codec may be missing, for example HEVC, or the file may be damaged."
+    },
+    {
+      "key": "Video.SoundOnly",
+      "field": "VideoSoundOnly",
+      "scope": "Scout.App",
+      "es-MX": "Windows solo encontró sonido en este archivo",
+      "en-US": "Windows only found sound in this file"
+    },
+    {
+      "key": "Video.OpenOutside",
+      "field": "VideoOpenOutside",
+      "scope": "Scout.App",
+      "es-MX": "Abrir con otro programa",
+      "en-US": "Open with another program"
+    },
+    {
+      "key": "Preview.OnePage",
+      "field": "PreviewOnePage",
+      "scope": "Scout.App",
+      "es-MX": "1 página",
+      "en-US": "1 page"
+    },
+    {
+      "key": "Preview.Pages",
+      "field": "PreviewPages",
+      "scope": "Scout.App",
+      "es-MX": "{0} páginas",
+      "en-US": "{0} pages"
+    },
+    {
+      "key": "Preview.PageStarts",
+      "field": "PreviewPageStarts",
+      "scope": "Scout.App",
+      "es-MX": "Página {0}",
+      "en-US": "Page {0}"
+    },
+    {
+      "key": "Preview.OneSheet",
+      "field": "PreviewOneSheet",
+      "scope": "Scout.App",
+      "es-MX": "1 hoja",
+      "en-US": "1 sheet"
+    },
+    {
+      "key": "Preview.Sheets",
+      "field": "PreviewSheets",
+      "scope": "Scout.App",
+      "es-MX": "{0} hojas",
+      "en-US": "{0} sheets"
+    },
+    {
+      "key": "Preview.OneSlide",
+      "field": "PreviewOneSlide",
+      "scope": "Scout.App",
+      "es-MX": "1 diapositiva",
+      "en-US": "1 slide"
+    },
+    {
+      "key": "Preview.Slides",
+      "field": "PreviewSlides",
+      "scope": "Scout.App",
+      "es-MX": "{0} diapositivas",
+      "en-US": "{0} slides"
+    },
+    {
+      "key": "Preview.OneLine",
+      "field": "PreviewOneLine",
+      "scope": "Scout.App",
+      "es-MX": "1 línea",
+      "en-US": "1 line"
+    },
+    {
+      "key": "Preview.Lines",
+      "field": "PreviewLines",
+      "scope": "Scout.App",
+      "es-MX": "{0} líneas",
+      "en-US": "{0} lines"
+    },
+    {
+      "key": "Preview.Fit",
+      "field": "PreviewFit",
+      "scope": "Scout.App",
+      "es-MX": "Ajustar",
+      "en-US": "Fit"
+    },
+    {
+      "key": "Preview.ActualSize",
+      "field": "PreviewActualSize",
+      "scope": "Scout.App",
+      "es-MX": "Tamaño real",
+      "en-US": "Actual size"
+    },
+    {
+      "key": "Preview.WrapLines",
+      "field": "PreviewWrapLines",
+      "scope": "Scout.App",
+      "es-MX": "Ajustar líneas",
+      "en-US": "Wrap lines"
+    },
+    {
+      "key": "Preview.None",
+      "field": "PreviewNone",
+      "scope": "Scout.App",
+      "es-MX": "Este formato no tiene vista previa",
+      "en-US": "This format has no preview"
+    },
+    {
+      "key": "Preview.NoneHint",
+      "field": "PreviewNoneHint",
+      "scope": "Scout.App",
+      "es-MX": "Ábrelo con su programa de siempre",
+      "en-US": "Open it with its usual program"
+    },
+    {
+      "key": "Preview.Failed",
+      "field": "PreviewFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo mostrar la vista previa",
+      "en-US": "The preview could not be shown"
+    },
+    {
+      "key": "Preview.FindInDocument",
+      "field": "PreviewFindInDocument",
+      "scope": "Scout.App",
+      "es-MX": "Buscar en el documento",
+      "en-US": "Find in document"
+    },
+    {
+      "key": "Preview.PreviousMatch",
+      "field": "PreviewPreviousMatch",
+      "scope": "Scout.App",
+      "es-MX": "Coincidencia anterior",
+      "en-US": "Previous match"
+    },
+    {
+      "key": "Preview.NextMatch",
+      "field": "PreviewNextMatch",
+      "scope": "Scout.App",
+      "es-MX": "Coincidencia siguiente",
+      "en-US": "Next match"
+    },
+    {
+      "key": "Preview.FindWithinPages",
+      "field": "PreviewFindWithinPages",
+      "scope": "Scout.App",
+      "es-MX": "en {0} páginas",
+      "en-US": "in {0} pages"
+    },
+    {
+      "key": "Preview.More",
+      "field": "PreviewMore",
+      "scope": "Scout.App",
+      "es-MX": "Más",
+      "en-US": "More"
+    },
+    {
+      "key": "Preview.Copy",
+      "field": "PreviewCopy",
+      "scope": "Scout.App",
+      "es-MX": "Copiar",
+      "en-US": "Copy"
+    },
+    {
+      "key": "Pdf.WholePage",
+      "field": "PdfWholePage",
+      "scope": "Scout.App",
+      "es-MX": "Página completa",
+      "en-US": "Whole page"
+    },
+    {
+      "key": "Pdf.CopyPage",
+      "field": "PdfCopyPage",
+      "scope": "Scout.App",
+      "es-MX": "Copiar la página",
+      "en-US": "Copy the page"
+    },
+    {
+      "key": "Pdf.Rotate",
+      "field": "PdfRotate",
+      "scope": "Scout.App",
+      "es-MX": "Girar",
+      "en-US": "Rotate"
+    },
+    {
+      "key": "Pdf.BackToResult",
+      "field": "PdfBackToResult",
+      "scope": "Scout.App",
+      "es-MX": "Volver al resultado",
+      "en-US": "Back to the result"
+    },
+    {
+      "key": "Pdf.ScannedPage",
+      "field": "PdfScannedPage",
+      "scope": "Scout.App",
+      "es-MX": "Esta página es una imagen. ¿Reconocer el texto?",
+      "en-US": "This page is an image. Recognize its text?"
+    },
+    {
+      "key": "Pdf.Size",
+      "field": "PdfSize",
+      "scope": "Scout.App",
+      "es-MX": "Tamaño",
+      "en-US": "Size"
     },
     {
       "key": "Preview.PreviousSlide",
