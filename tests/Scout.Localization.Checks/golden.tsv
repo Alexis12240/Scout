@@ -53,6 +53,48 @@ K	AppPreview.StartMenu	es-MX	Acceso del menú Inicio
 K	AppPreview.StartMenu	en-US	Start menu shortcut
 K	AppPreview.Store	es-MX	Catálogo de aplicaciones de Windows
 K	AppPreview.Store	en-US	Windows app catalog
+K	Ask.CloseAction	es-MX	Cerrar ventanas
+K	Ask.CloseAction	en-US	Close windows
+K	Ask.CloseMany	es-MX	¿Cerrar {0} ventanas?
+K	Ask.CloseMany	en-US	Close {0} windows?
+K	Ask.CloseManyAfter	es-MX	Las apps pueden pedirte guardar cambios. Ninguna se cierra a la fuerza.
+K	Ask.CloseManyAfter	en-US	Apps may ask you to save changes. None is forced to close.
+K	Ask.CloseOne	es-MX	¿Cerrar «{0}»?
+K	Ask.CloseOne	en-US	Close “{0}”?
+K	Ask.CloseOneAction	es-MX	Cerrar ventana
+K	Ask.CloseOneAction	en-US	Close window
+K	Ask.CloseOneAfter	es-MX	La app puede pedirte guardar cambios antes de cerrarse.
+K	Ask.CloseOneAfter	en-US	The app may ask you to save changes before it closes.
+K	Ask.Quit	es-MX	Salir
+K	Ask.Quit	en-US	Quit
+K	Ask.QuitAfter	es-MX	Deja de responder a su atajo hasta que lo abras otra vez.
+K	Ask.QuitAfter	en-US	Its shortcut stops working until you open it again.
+K	Ask.Recycle	es-MX	¿Mandar {0} archivos a la papelera?
+K	Ask.Recycle	en-US	Move {0} files to the Recycle Bin?
+K	Ask.RecycleAction	es-MX	Mandar a la papelera
+K	Ask.RecycleAction	en-US	Move to Recycle Bin
+K	Ask.RecycleAfter	es-MX	Son {0}. Puedes recuperarlos desde la papelera de Windows. Los que hayan cambiado o estén en uso se quedan donde están.
+K	Ask.RecycleAfter	en-US	They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are.
+K	Ask.RecycleOne	es-MX	¿Mandar 1 archivo a la papelera?
+K	Ask.RecycleOne	en-US	Move 1 file to the Recycle Bin?
+K	Ask.Reprocess	es-MX	¿Borrar lo aprendido y empezar de cero?
+K	Ask.Reprocess	en-US	Erase what was learned and start over?
+K	Ask.ReprocessAction	es-MX	Borrar y empezar
+K	Ask.ReprocessAction	en-US	Erase and start over
+K	Ask.ReprocessAfter	es-MX	Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran.
+K	Ask.ReprocessAfter	en-US	Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted.
+K	Ask.WindowsSearchOff	es-MX	¿Desactivar la búsqueda de Windows?
+K	Ask.WindowsSearchOff	en-US	Turn off Windows Search?
+K	Ask.WindowsSearchOffAction	es-MX	Desactivar
+K	Ask.WindowsSearchOffAction	en-US	Turn off
+K	Ask.WindowsSearchOffAfter	es-MX	Windows te va a pedir permiso de administrador. Puedes volver a activarla cuando quieras.
+K	Ask.WindowsSearchOffAfter	en-US	Windows will ask for administrator permission. You can turn it back on at any time.
+K	Ask.WindowsSearchOn	es-MX	¿Activar otra vez la búsqueda de Windows?
+K	Ask.WindowsSearchOn	en-US	Turn Windows Search back on?
+K	Ask.WindowsSearchOnAction	es-MX	Activar
+K	Ask.WindowsSearchOnAction	en-US	Turn on
+K	Ask.WindowsSearchOnAfter	es-MX	Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo.
+K	Ask.WindowsSearchOnAfter	en-US	Windows will ask for administrator permission. It starts by itself shortly after the computer turns on.
 K	Backdrop.AcrylicAccepted	es-MX	Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}%
 K	Backdrop.AcrylicAccepted	en-US	Acrylic active · DWM type {0} · NC composition {1} · tint {2}%
 K	Backdrop.HighContrast	es-MX	Alto contraste activo

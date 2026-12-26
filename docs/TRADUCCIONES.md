@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1762 (`es-MX` / `en-US`)  
-- `Scout.App`: 1310 claves
+**Total de claves sincronizadas:** 1783 (`es-MX` / `en-US`)  
+- `Scout.App`: 1331 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -1817,4 +1817,25 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Voice.StudioAllCaptured` | `Scout.App` | `VoiceStudioAllCaptured` | ¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout». | Profile 100% complete! Press Save profile to enable "Hey Scout". |
 | `Voice.StudioZeroSignalWarning` | `Scout.App` | `VoiceStudioZeroSignalWarning` | Sin señal del micrófono… verifica que no esté silenciado. | No microphone signal… check that it is not muted. |
 | `Voice.StudioMicNoSignal` | `Scout.App` | `VoiceStudioMicNoSignal` | Sin señal de audio | No audio signal |
+| `Ask.CloseOne` | `Scout.App` | `AskCloseOne` | ¿Cerrar «{0}»? | Close “{0}”? |
+| `Ask.CloseOneAfter` | `Scout.App` | `AskCloseOneAfter` | La app puede pedirte guardar cambios antes de cerrarse. | The app may ask you to save changes before it closes. |
+| `Ask.CloseMany` | `Scout.App` | `AskCloseMany` | ¿Cerrar {0} ventanas? | Close {0} windows? |
+| `Ask.CloseManyAfter` | `Scout.App` | `AskCloseManyAfter` | Las apps pueden pedirte guardar cambios. Ninguna se cierra a la fuerza. | Apps may ask you to save changes. None is forced to close. |
+| `Ask.CloseAction` | `Scout.App` | `AskCloseAction` | Cerrar ventanas | Close windows |
+| `Ask.CloseOneAction` | `Scout.App` | `AskCloseOneAction` | Cerrar ventana | Close window |
+| `Ask.QuitAfter` | `Scout.App` | `AskQuitAfter` | Deja de responder a su atajo hasta que lo abras otra vez. | Its shortcut stops working until you open it again. |
+| `Ask.Quit` | `Scout.App` | `AskQuit` | Salir | Quit |
+| `Ask.Recycle` | `Scout.App` | `AskRecycle` | ¿Mandar {0} archivos a la papelera? | Move {0} files to the Recycle Bin? |
+| `Ask.RecycleOne` | `Scout.App` | `AskRecycleOne` | ¿Mandar 1 archivo a la papelera? | Move 1 file to the Recycle Bin? |
+| `Ask.RecycleAfter` | `Scout.App` | `AskRecycleAfter` | Son {0}. Puedes recuperarlos desde la papelera de Windows. Los que hayan cambiado o estén en uso se quedan donde están. | They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are. |
+| `Ask.RecycleAction` | `Scout.App` | `AskRecycleAction` | Mandar a la papelera | Move to Recycle Bin |
+| `Ask.Reprocess` | `Scout.App` | `AskReprocess` | ¿Borrar lo aprendido y empezar de cero? | Erase what was learned and start over? |
+| `Ask.ReprocessAfter` | `Scout.App` | `AskReprocessAfter` | Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran. | Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted. |
+| `Ask.ReprocessAction` | `Scout.App` | `AskReprocessAction` | Borrar y empezar | Erase and start over |
+| `Ask.WindowsSearchOff` | `Scout.App` | `AskWindowsSearchOff` | ¿Desactivar la búsqueda de Windows? | Turn off Windows Search? |
+| `Ask.WindowsSearchOffAfter` | `Scout.App` | `AskWindowsSearchOffAfter` | Windows te va a pedir permiso de administrador. Puedes volver a activarla cuando quieras. | Windows will ask for administrator permission. You can turn it back on at any time. |
+| `Ask.WindowsSearchOffAction` | `Scout.App` | `AskWindowsSearchOffAction` | Desactivar | Turn off |
+| `Ask.WindowsSearchOn` | `Scout.App` | `AskWindowsSearchOn` | ¿Activar otra vez la búsqueda de Windows? | Turn Windows Search back on? |
+| `Ask.WindowsSearchOnAfter` | `Scout.App` | `AskWindowsSearchOnAfter` | Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo. | Windows will ask for administrator permission. It starts by itself shortly after the computer turns on. |
+| `Ask.WindowsSearchOnAction` | `Scout.App` | `AskWindowsSearchOnAction` | Activar | Turn on |
 <!-- END_TRANSLATION_INDEX -->

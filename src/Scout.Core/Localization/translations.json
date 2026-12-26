@@ -12338,6 +12338,153 @@
       "scope": "Scout.App",
       "es-MX": "Sin señal de audio",
       "en-US": "No audio signal"
+    },
+    {
+      "key": "Ask.CloseOne",
+      "field": "AskCloseOne",
+      "scope": "Scout.App",
+      "es-MX": "¿Cerrar «{0}»?",
+      "en-US": "Close “{0}”?"
+    },
+    {
+      "key": "Ask.CloseOneAfter",
+      "field": "AskCloseOneAfter",
+      "scope": "Scout.App",
+      "es-MX": "La app puede pedirte guardar cambios antes de cerrarse.",
+      "en-US": "The app may ask you to save changes before it closes."
+    },
+    {
+      "key": "Ask.CloseMany",
+      "field": "AskCloseMany",
+      "scope": "Scout.App",
+      "es-MX": "¿Cerrar {0} ventanas?",
+      "en-US": "Close {0} windows?"
+    },
+    {
+      "key": "Ask.CloseManyAfter",
+      "field": "AskCloseManyAfter",
+      "scope": "Scout.App",
+      "es-MX": "Las apps pueden pedirte guardar cambios. Ninguna se cierra a la fuerza.",
+      "en-US": "Apps may ask you to save changes. None is forced to close."
+    },
+    {
+      "key": "Ask.CloseAction",
+      "field": "AskCloseAction",
+      "scope": "Scout.App",
+      "es-MX": "Cerrar ventanas",
+      "en-US": "Close windows"
+    },
+    {
+      "key": "Ask.CloseOneAction",
+      "field": "AskCloseOneAction",
+      "scope": "Scout.App",
+      "es-MX": "Cerrar ventana",
+      "en-US": "Close window"
+    },
+    {
+      "key": "Ask.QuitAfter",
+      "field": "AskQuitAfter",
+      "scope": "Scout.App",
+      "es-MX": "Deja de responder a su atajo hasta que lo abras otra vez.",
+      "en-US": "Its shortcut stops working until you open it again."
+    },
+    {
+      "key": "Ask.Quit",
+      "field": "AskQuit",
+      "scope": "Scout.App",
+      "es-MX": "Salir",
+      "en-US": "Quit"
+    },
+    {
+      "key": "Ask.Recycle",
+      "field": "AskRecycle",
+      "scope": "Scout.App",
+      "es-MX": "¿Mandar {0} archivos a la papelera?",
+      "en-US": "Move {0} files to the Recycle Bin?"
+    },
+    {
+      "key": "Ask.RecycleOne",
+      "field": "AskRecycleOne",
+      "scope": "Scout.App",
+      "es-MX": "¿Mandar 1 archivo a la papelera?",
+      "en-US": "Move 1 file to the Recycle Bin?"
+    },
+    {
+      "key": "Ask.RecycleAfter",
+      "field": "AskRecycleAfter",
+      "scope": "Scout.App",
+      "es-MX": "Son {0}. Puedes recuperarlos desde la papelera de Windows. Los que hayan cambiado o estén en uso se quedan donde están.",
+      "en-US": "They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are."
+    },
+    {
+      "key": "Ask.RecycleAction",
+      "field": "AskRecycleAction",
+      "scope": "Scout.App",
+      "es-MX": "Mandar a la papelera",
+      "en-US": "Move to Recycle Bin"
+    },
+    {
+      "key": "Ask.Reprocess",
+      "field": "AskReprocess",
+      "scope": "Scout.App",
+      "es-MX": "¿Borrar lo aprendido y empezar de cero?",
+      "en-US": "Erase what was learned and start over?"
+    },
+    {
+      "key": "Ask.ReprocessAfter",
+      "field": "AskReprocessAfter",
+      "scope": "Scout.App",
+      "es-MX": "Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran.",
+      "en-US": "Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted."
+    },
+    {
+      "key": "Ask.ReprocessAction",
+      "field": "AskReprocessAction",
+      "scope": "Scout.App",
+      "es-MX": "Borrar y empezar",
+      "en-US": "Erase and start over"
+    },
+    {
+      "key": "Ask.WindowsSearchOff",
+      "field": "AskWindowsSearchOff",
+      "scope": "Scout.App",
+      "es-MX": "¿Desactivar la búsqueda de Windows?",
+      "en-US": "Turn off Windows Search?"
+    },
+    {
+      "key": "Ask.WindowsSearchOffAfter",
+      "field": "AskWindowsSearchOffAfter",
+      "scope": "Scout.App",
+      "es-MX": "Windows te va a pedir permiso de administrador. Puedes volver a activarla cuando quieras.",
+      "en-US": "Windows will ask for administrator permission. You can turn it back on at any time."
+    },
+    {
+      "key": "Ask.WindowsSearchOffAction",
+      "field": "AskWindowsSearchOffAction",
+      "scope": "Scout.App",
+      "es-MX": "Desactivar",
+      "en-US": "Turn off"
+    },
+    {
+      "key": "Ask.WindowsSearchOn",
+      "field": "AskWindowsSearchOn",
+      "scope": "Scout.App",
+      "es-MX": "¿Activar otra vez la búsqueda de Windows?",
+      "en-US": "Turn Windows Search back on?"
+    },
+    {
+      "key": "Ask.WindowsSearchOnAfter",
+      "field": "AskWindowsSearchOnAfter",
+      "scope": "Scout.App",
+      "es-MX": "Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo.",
+      "en-US": "Windows will ask for administrator permission. It starts by itself shortly after the computer turns on."
+    },
+    {
+      "key": "Ask.WindowsSearchOnAction",
+      "field": "AskWindowsSearchOnAction",
+      "scope": "Scout.App",
+      "es-MX": "Activar",
+      "en-US": "Turn on"
     }
   ]
 }

@@ -1768,4 +1768,25 @@ public static partial class UiStrings
     public static readonly UiString VoiceStudioAllCaptured=S("Voice.StudioAllCaptured","¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout».","Profile 100% complete! Press Save profile to enable \"Hey Scout\".");
     public static readonly UiString VoiceStudioZeroSignalWarning=S("Voice.StudioZeroSignalWarning","Sin señal del micrófono… verifica que no esté silenciado.","No microphone signal… check that it is not muted.");
     public static readonly UiString VoiceStudioMicNoSignal=S("Voice.StudioMicNoSignal","Sin señal de audio","No audio signal");
+    public static readonly UiString AskCloseOne=S("Ask.CloseOne","¿Cerrar «{0}»?","Close “{0}”?");
+    public static readonly UiString AskCloseOneAfter=S("Ask.CloseOneAfter","La app puede pedirte guardar cambios antes de cerrarse.","The app may ask you to save changes before it closes.");
+    public static readonly UiString AskCloseMany=S("Ask.CloseMany","¿Cerrar {0} ventanas?","Close {0} windows?");
+    public static readonly UiString AskCloseManyAfter=S("Ask.CloseManyAfter","Las apps pueden pedirte guardar cambios. Ninguna se cierra a la fuerza.","Apps may ask you to save changes. None is forced to close.");
+    public static readonly UiString AskCloseAction=S("Ask.CloseAction","Cerrar ventanas","Close windows");
+    public static readonly UiString AskCloseOneAction=S("Ask.CloseOneAction","Cerrar ventana","Close window");
+    public static readonly UiString AskQuitAfter=S("Ask.QuitAfter","Deja de responder a su atajo hasta que lo abras otra vez.","Its shortcut stops working until you open it again.");
+    public static readonly UiString AskQuit=S("Ask.Quit","Salir","Quit");
+    public static readonly UiString AskRecycle=S("Ask.Recycle","¿Mandar {0} archivos a la papelera?","Move {0} files to the Recycle Bin?");
+    public static readonly UiString AskRecycleOne=S("Ask.RecycleOne","¿Mandar 1 archivo a la papelera?","Move 1 file to the Recycle Bin?");
+    public static readonly UiString AskRecycleAfter=S("Ask.RecycleAfter","Son {0}. Puedes recuperarlos desde la papelera de Windows. Los que hayan cambiado o estén en uso se quedan donde están.","They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are.");
+    public static readonly UiString AskRecycleAction=S("Ask.RecycleAction","Mandar a la papelera","Move to Recycle Bin");
+    public static readonly UiString AskReprocess=S("Ask.Reprocess","¿Borrar lo aprendido y empezar de cero?","Erase what was learned and start over?");
+    public static readonly UiString AskReprocessAfter=S("Ask.ReprocessAfter","Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran.","Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted.");
+    public static readonly UiString AskReprocessAction=S("Ask.ReprocessAction","Borrar y empezar","Erase and start over");
+    public static readonly UiString AskWindowsSearchOff=S("Ask.WindowsSearchOff","¿Desactivar la búsqueda de Windows?","Turn off Windows Search?");
+    public static readonly UiString AskWindowsSearchOffAfter=S("Ask.WindowsSearchOffAfter","Windows te va a pedir permiso de administrador. Puedes volver a activarla cuando quieras.","Windows will ask for administrator permission. You can turn it back on at any time.");
+    public static readonly UiString AskWindowsSearchOffAction=S("Ask.WindowsSearchOffAction","Desactivar","Turn off");
+    public static readonly UiString AskWindowsSearchOn=S("Ask.WindowsSearchOn","¿Activar otra vez la búsqueda de Windows?","Turn Windows Search back on?");
+    public static readonly UiString AskWindowsSearchOnAfter=S("Ask.WindowsSearchOnAfter","Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo.","Windows will ask for administrator permission. It starts by itself shortly after the computer turns on.");
+    public static readonly UiString AskWindowsSearchOnAction=S("Ask.WindowsSearchOnAction","Activar","Turn on");
 }
