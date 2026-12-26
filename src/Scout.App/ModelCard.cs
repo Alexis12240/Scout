@@ -60,7 +60,8 @@ internal sealed class ModelCard : Border
         mark.Visibility = state is ModelState.Missing or ModelState.Partial ? Visibility.Collapsed : Visibility.Visible;
         bool have = state is ModelState.Installed or ModelState.InUse;
         Download.Visibility = have ? Visibility.Collapsed : Visibility.Visible;
-        Download.SetResourceReference(StyleProperty, state == ModelState.Downloading ? "SecondaryButton" : "PrimaryButton");
+        // A list full of tinted buttons has no main one: only what is ready to use is tinted.
+        Download.SetResourceReference(StyleProperty, "SecondaryButton");
         Download.Content = UiText.Get(state == ModelState.Downloading ? UiStrings.ModelsCancel : share > 0 ? UiStrings.ModelsResume : UiStrings.ModelsDownload);
         AutomationProperties.SetName(Download, (string)Download.Content + " " + Tag);
         // The one in use has no button: the check and the words say it.

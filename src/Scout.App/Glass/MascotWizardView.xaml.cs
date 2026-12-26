@@ -230,7 +230,7 @@ public partial class MascotWizardView : UserControl
                 {
                     Content = preset.Title,
                     Tag = preset.Id,
-                    Margin = new Thickness(0, 3, 0, 5)
+                    Margin = new Thickness(0, 3, 32, 5)
                 };
                 cb.SetResourceReference(StyleProperty, "SettingsToggle");
                 cb.Checked += OnWebWidgetToggled;
