@@ -14326,6 +14326,41 @@
       "scope": "Scout.App",
       "es-MX": "¿Buscas “{0}”?",
       "en-US": "Did you mean “{0}”?"
+    },
+    {
+      "key": "Storage.Duplicates",
+      "field": "StorageDuplicates",
+      "scope": "Scout.App",
+      "es-MX": "Buscar archivos repetidos",
+      "en-US": "Find repeated files"
+    },
+    {
+      "key": "Storage.Clutter",
+      "field": "StorageClutter",
+      "scope": "Scout.App",
+      "es-MX": "Buscar lo que ya no usas",
+      "en-US": "Find what you no longer use"
+    },
+    {
+      "key": "Ask.Unify",
+      "field": "AskUnify",
+      "scope": "Scout.App",
+      "es-MX": "¿Guardar una sola vez {0} archivos repetidos?",
+      "en-US": "Keep {0} repeated files only once?"
+    },
+    {
+      "key": "Ask.UnifyAfter",
+      "field": "AskUnifyAfter",
+      "scope": "Scout.App",
+      "es-MX": "Se liberan {0}. Los archivos siguen en su lugar, pero comparten el mismo contenido: si cambias uno, cambian los demás.",
+      "en-US": "This frees {0}. The files stay where they are but share the same content: changing one changes the others."
+    },
+    {
+      "key": "Ask.UnifyAction",
+      "field": "AskUnifyAction",
+      "scope": "Scout.App",
+      "es-MX": "Guardar una vez",
+      "en-US": "Keep once"
     }
   ]
 }

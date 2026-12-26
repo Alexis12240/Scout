@@ -18,7 +18,7 @@ public partial class MainWindow
         Address.GotKeyboardFocus -= Address_Focused; Address.GotKeyboardFocus += Address_Focused;
         Address.LostKeyboardFocus -= Address_Left; Address.LostKeyboardFocus += Address_Left;
         Address.PreviewMouseLeftButtonDown -= Address_Pressed; Address.PreviewMouseLeftButtonDown += Address_Pressed;
-        core.SourceChanged += (_, _) => ShowPageAddress(view.Source?.ToString() ?? "");
+        core.SourceChanged += (_, _) => { if (ReferenceEquals(browser, view)) ShowPageAddress(view.Source?.ToString() ?? ""); };
     }
 
     void ShowPageAddress(string url)
@@ -50,7 +50,7 @@ public partial class MainWindow
     void Browser_External(object sender, RoutedEventArgs e)
     {
         try { if (Queries.IsWeb(pageUrl)) Launcher.Open(pageUrl); }
-        catch (Exception error) { WebStatus.Text = PlainError.Text(error, UiText.Language); }
+        catch (Exception error) { SetWebStatus(PlainError.Text(error, UiText.Language)); }
     }
 
     async void Address_KeyDown(object sender, KeyEventArgs e)

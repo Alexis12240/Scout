@@ -33,8 +33,6 @@ public static class ContentReader
                 hasMediaReader: reader is not null);
         }
     }
-    public static bool SupportsContentExtraction(string path) =>
-        SupportsNonMediaExtraction(path) || MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path);
 
     internal static bool SupportsNonMediaExtraction(string path)
     {

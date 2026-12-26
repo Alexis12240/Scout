@@ -57,6 +57,13 @@ public sealed partial class IndexStore
 public sealed partial class IndexStore
 {
     public string DatabasePath=>Path.GetFullPath(new SqliteConnectionStringBuilder(connectionString).DataSource);
+    internal bool HasMissingCatalogLocations()
+    {
+        using var db = Open();
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT 1 FROM catalog_location WHERE availability='missing' LIMIT 1";
+        return c.ExecuteScalar() is not null;
+    }
     internal (string Identity, long Revision) MetadataGeneration()
     {
         using var db = Open();

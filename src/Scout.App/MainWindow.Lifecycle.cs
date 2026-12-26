@@ -111,11 +111,13 @@ public partial class MainWindow
     {
         if (Interlocked.Exchange(ref uiStallMonitorStarted, 1) != 0) return;
         var dispatcher = Dispatcher;
+        uint uiOsThreadId = UiThreadSampler.CurrentOsThreadId();
         // Store categories only. The worker never reads WPF properties or records input.
         string lastContext="startup";
         var thread = new Thread(() =>
         {
             using var ran = new ManualResetEventSlim();
+            var samples = new List<UiStallSample>(UiStallSampleFormatter.MaxSamples);
             while (!dispatcher.HasShutdownStarted && !exiting)
             {
                 if (systemResume.IsSuspended)
@@ -124,6 +126,7 @@ public partial class MainWindow
                     continue;
                 }
                 ran.Reset();
+                samples.Clear();
                 long beatEpoch = systemResume.Epoch;
                 var pauseAtPost=GC.GetTotalPauseDuration();
                 string atPost=lastContext;
@@ -132,7 +135,9 @@ public partial class MainWindow
                 DateTime ranAt = default;
                 try
                 {
-                    dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                    // Normal (9) sits above Render (7) so continuous 144 Hz rendering does not starve the probe,
+                    // while any real UI-thread block still delays the beat identically.
+                    dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
                     {
                         ranTicks = Stopwatch.GetTimestamp();
                         lastContext=!IsVisible?"hidden":internalPageOpen?"page":actionPanelOpen?"actions":
@@ -143,7 +148,17 @@ public partial class MainWindow
                 }
                 catch (InvalidOperationException) { return; }
                 // Wait for this beat before the next, so one long freeze counts once.
-                while (!ran.Wait(1000)) if (dispatcher.HasShutdownStarted || exiting) return;
+                // While stalled (>= 500 ms), capture bounded module+offset samples off-thread.
+                while (!ran.Wait(500))
+                {
+                    if (dispatcher.HasShutdownStarted || exiting) return;
+                    if (!systemResume.IsSuspended && samples.Count < UiStallSampleFormatter.MaxSamples)
+                    {
+                        long elapsedSoFarMs = (long)Stopwatch.GetElapsedTime(postedTicks).TotalMilliseconds;
+                        if (UiThreadSampler.TrySample(uiOsThreadId, elapsedSoFarMs) is { } sample)
+                            samples.Add(sample);
+                    }
+                }
                 if (!exiting && systemResume.ShouldObserveBeat(beatEpoch))
                 {
                     var elapsed = Stopwatch.GetElapsedTime(postedTicks, ranTicks);
@@ -154,7 +169,8 @@ public partial class MainWindow
                             "ui-stall",
                             component: "ui-loop",
                             stateTransition: $"stall-{atPost}-{lastContext}-gc{(long)(GC.GetTotalPauseDuration()-pauseAtPost).TotalMilliseconds}",
-                            elapsedMs: (long)Math.Round(stall.Duration.TotalMilliseconds));
+                            elapsedMs: (long)Math.Round(stall.Duration.TotalMilliseconds),
+                            stackOverride: UiStallSampleFormatter.Format(uiOsThreadId, samples));
                 }
                 Thread.Sleep(500);
             }

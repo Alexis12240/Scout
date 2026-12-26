@@ -817,7 +817,7 @@ public sealed class FarFieldAudioFrontEnd
 {
     public const int SampleRate = PcmAudioResampler.TargetSampleRate;
     public const int SubFrameSamples = 160; // 10 ms at 16 kHz
-    public const float DefaultHighPassCutoffHz = 80f;
+    public const float DefaultHighPassCutoffHz = 120f;
     public const float DefaultTargetRms = 0.10f; // -20 dBFS
     public const float DefaultMaxGain = 8.0f;
     public const float DefaultMinGain = 0.25f;

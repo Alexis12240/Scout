@@ -108,3 +108,54 @@ public sealed class UiStallMonitor(TimeSpan? threshold = null, int capacity = 64
 
     public IReadOnlyList<UiStall> Since(DateTime local) { lock (gate) return stalls.Where(s => s.StartedLocal >= local).ToArray(); }
 }
+
+/// <summary>One instruction-pointer sample captured while the UI message loop was stalled.</summary>
+public readonly record struct UiStallSample(long ElapsedMs, string? ModulePath, ulong Offset);
+
+/// <summary>
+/// Formats UI stall thread samples into a bounded, privacy-safe stack summary.
+/// Strips directory paths down to bare module filenames so local paths never reach logs.
+/// </summary>
+public static class UiStallSampleFormatter
+{
+    public const int MaxSamples = 8;
+
+    public static string SanitizeModuleName(string? modulePath)
+    {
+        if (string.IsNullOrWhiteSpace(modulePath)) return "unmapped";
+        int lastSlash = modulePath.LastIndexOfAny(['\\', '/']);
+        string raw = lastSlash >= 0 ? modulePath[(lastSlash + 1)..] : modulePath;
+        if (raw.Length == 0) return "unmapped";
+        Span<char> clean = stackalloc char[Math.Min(raw.Length, 64)];
+        int length = 0;
+        foreach (char c in raw)
+        {
+            if (length == clean.Length) break;
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c is '.' or '_' or '-')
+                clean[length++] = c;
+        }
+        return length == 0 ? "unmapped" : new string(clean[..length]);
+    }
+
+    public static string? Format(uint osThreadId, IReadOnlyList<UiStallSample> samples)
+    {
+        if (samples.Count == 0) return null;
+        int count = Math.Min(samples.Count, MaxSamples);
+        var builder = new System.Text.StringBuilder(count * 40 + 48);
+        builder.Append("ui-stall samples (os-tid=").Append(osThreadId).Append("):");
+        for (int i = 0; i < count; i++)
+        {
+            var sample = samples[i];
+            string module = SanitizeModuleName(sample.ModulePath);
+            builder.Append('\n')
+                .Append('+')
+                .Append(Math.Max(0L, sample.ElapsedMs))
+                .Append("ms ip=")
+                .Append(module)
+                .Append("+0x")
+                .Append(sample.Offset.ToString("X"));
+        }
+        return builder.ToString();
+    }
+}
+

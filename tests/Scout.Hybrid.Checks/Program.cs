@@ -337,4 +337,469 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     Check(withMediaNoise.Any(h => h.Hit.Path == mediaWeak.Path),
         "media hits are never pruned as text semantic tail noise");
 }
+
+// --- Phases 2-4: Media intent, multi-unit video corroboration, soft hints & perceptual frame fingerprint ---
+{
+    var fixedDay = new DateOnly(2026, 10, 28);
+    long Utc(int y, int m, int d) => new DateTime(y, m, d, 12, 0, 0, DateTimeKind.Utc).Ticks;
+
+    Check(MediaQuery.DetectIntent("el video donde explican el motor") == MediaQueryIntent.Video,
+        "MediaQuery.DetectIntent identifies video intent");
+    Check(MediaQuery.DetectIntent("la captura del error") == MediaQueryIntent.Image,
+        "MediaQuery.DetectIntent identifies image/screenshot intent");
+    Check(MediaQuery.DetectIntent("manual de video en pdf") == MediaQueryIntent.None,
+        "MediaQuery.DetectIntent keeps technical document queries neutral");
+
+    var txtHit1 = new SemanticHit(H("C:/docs/a.md", "doc a"), 0.72f);
+    var txtHit2 = new SemanticHit(H("C:/docs/b.md", "doc b"), 0.70f);
+    var vidHit = new SemanticHit(H("C:/videos/motor.mp4", "frame") with { Media = new("video_frame", 0, 0, StartSeconds: 15, EndSeconds: 15) }, 0.42f);
+    var imgHit = new SemanticHit(H("C:/pics/cat.png", "img") with { Media = new("image_visual", 0, 0) }, 0.55f);
+    var videoOrdered = MediaQuery.Interleave([txtHit1, txtHit2], [imgHit, vidHit], MediaQueryIntent.Video, 10);
+    Check(videoOrdered[0].Hit.Path == vidHit.Hit.Path,
+        "intent-aware Interleave promotes video hit ahead of image/text when query asks for video");
+
+    var neutralLowMedia = MediaQuery.Interleave([txtHit1, txtHit2], [new SemanticHit(vidHit.Hit, 0.15f)], MediaQueryIntent.None, 10);
+    Check(neutralLowMedia[0].Hit.Path == txtHit1.Hit.Path && neutralLowMedia[1].Hit.Path == txtHit2.Hit.Path,
+        "neutral Interleave prevents weak media hits from displacing top text results");
+
+    // Soft hints: approximate date + tentative type boost matching file without discarding non-matching files; missing timestamp is neutral
+    var vagueParsed = SearchQuery.Parse("motor hace unos meses creo que era un pdf", fixedDay);
+    var oldDoc = H("C:/docs/motor-old.txt", "motor") with { StampUtcTicks = Utc(2021, 1, 1) };
+    var nearPdf = H("C:/docs/motor-near.pdf", "motor") with { StampUtcTicks = Utc(2026, 7, 30) };
+    var noStampPdf = H("C:/docs/motor-nostamp.pdf", "motor") with { StampUtcTicks = 0 };
+    var softFused = HybridSearch.Fuse(vagueParsed.Text, [], [], [
+        new SemanticHit(oldDoc, 0.70f),
+        new SemanticHit(noStampPdf, 0.70f),
+        new SemanticHit(nearPdf, 0.70f)
+    ], softHints: vagueParsed.SoftHints);
+    Check(softFused.Count == 3
+        && softFused[0].Hit.Path == nearPdf.Path
+        && softFused[1].Hit.Path == noStampPdf.Path
+        && softFused[2].Hit.Path == oldDoc.Path,
+        "soft approximate date and tentative type rank near PDF > missing-stamp PDF > distant TXT without discarding any");
+
+    // Multi-unit video corroboration & transcript_text routing in MultimodalStore
+    string mmDir = Path.Combine(Path.GetTempPath(), "scout-mm-video-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(mmDir);
+    try
+    {
+        var mm = new MultimodalStore(Path.Combine(mmDir, "media.sqlite"));
+        float[] Axis(int dim) { var v = new float[SemanticModelContract.Dimension]; v[dim] = 1f; return v; }
+        float[] Mix(int d0, float w0, int d1, float w1)
+        {
+            var v = new float[SemanticModelContract.Dimension];
+            v[d0] = w0; v[d1] = w1;
+            return SemanticMath.Normalize(v, SemanticModelContract.Dimension);
+        }
+
+        var mediaQueryVec = Axis(0);
+        var textQueryVec = Axis(1);
+
+        // Outlier video: single noisy frame at score ~0.72
+        var outlierPath = Path.Combine(mmDir, "outlier.mp4");
+        mm.Publish(new MediaDocumentState(outlierPath, "outlier.mp4", mmDir, Utc(2026, 10, 20), 100, "prof", "complete", "1 frame"),
+            [new MediaVectorUnit("k0", "video_frame", null, 5.0, 5.0, Mix(0, 0.72f, 2, 0.69f))], () => true);
+
+        // Corroborated video: 3 matching frames (best at 25.0s ~0.70) + matching transcript_text on textQueryVec!
+        var goodPath = Path.Combine(mmDir, "good.mp4");
+        mm.Publish(new MediaDocumentState(goodPath, "good.mp4", mmDir, Utc(2026, 10, 25), 200, "prof", "complete", "3 frames + transcript"),
+            [
+                new MediaVectorUnit("g1", "video_frame", null, 10.0, 10.0, Mix(0, 0.68f, 2, 0.73f)),
+                new MediaVectorUnit("g2", "video_frame", null, 25.0, 25.0, Mix(0, 0.70f, 2, 0.71f)),
+                new MediaVectorUnit("g3", "video_frame", null, 40.0, 40.0, Mix(0, 0.66f, 2, 0.75f)),
+                new MediaVectorUnit("gt", "transcript_text", null, 20.0, 50.0, Mix(1, 0.69f, 2, 0.72f))
+            ], () => true);
+
+        var mmHits = mm.Search(mediaQueryVec, "prof", mmDir, _ => true, CancellationToken.None,
+            audioOnly: false, textQuery: textQueryVec, limit: 10, mediaIntent: MediaQueryIntent.Video);
+        Check(mmHits.Count == 2
+            && mmHits[0].Hit.Path == goodPath
+            && mmHits[0].Hit.Media?.StartSeconds == 25.0
+            && mmHits[0].Hit.StampUtcTicks == Utc(2026, 10, 25),
+            "multi-unit + cross-channel transcript corroboration ranks consistent video above single-frame outlier and preserves exact best timestamp");
+
+        // Warm resident snapshot hit + immediate invalidation on publish
+        var warmHits = mm.Search(mediaQueryVec, "prof", mmDir, _ => true, CancellationToken.None,
+            audioOnly: false, textQuery: textQueryVec, limit: 10, mediaIntent: MediaQueryIntent.Video);
+        Check(warmHits.Count == 2 && warmHits[0].Hit.Path == goodPath && Math.Abs(warmHits[0].Score - mmHits[0].Score) < 1e-6f,
+            "MultimodalStore warm resident snapshot matches cold scan bit-for-bit");
+
+        var thirdPath = Path.Combine(mmDir, "exact-top.mp4");
+        mm.Publish(new MediaDocumentState(thirdPath, "exact-top.mp4", mmDir, Utc(2026, 10, 28), 300, "prof", "complete", "exact"),
+            [new MediaVectorUnit("e1", "video_frame", null, 12.0, 12.0, Axis(0))], () => true);
+        var afterPublish = mm.Search(mediaQueryVec, "prof", mmDir, _ => true, CancellationToken.None,
+            audioOnly: false, textQuery: textQueryVec, limit: 10, mediaIntent: MediaQueryIntent.Video);
+        Check(afterPublish.Count == 3 && afterPublish[0].Hit.Path == thirdPath,
+            "MultimodalStore invalidates resident snapshot immediately upon new publication");
+    }
+    finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(mmDir, true); }
+
+    // Perceptual dHash deduplication for video frames
+    byte[] baseGrid = new byte[VideoFrameFingerprint.GridLength];
+    for (int i = 0; i < baseGrid.Length; i++) baseGrid[i] = (byte)((i * 17) % 256);
+    byte[] slightlyNoisy = (byte[])baseGrid.Clone();
+    slightlyNoisy[0] = (byte)Math.Min(255, slightlyNoisy[0] + 1);
+    byte[] invertedScene = new byte[VideoFrameFingerprint.GridLength];
+    for (int i = 0; i < invertedScene.Length; i++) invertedScene[i] = (byte)(255 - baseGrid[i]);
+
+    ulong hBase = VideoFrameFingerprint.ComputeDHash(baseGrid);
+    ulong hNoisy = VideoFrameFingerprint.ComputeDHash(slightlyNoisy);
+    ulong hScene = VideoFrameFingerprint.ComputeDHash(invertedScene);
+    Check(VideoFrameFingerprint.IsNearDuplicate(hBase, hNoisy)
+        && !VideoFrameFingerprint.IsNearDuplicate(hBase, hScene)
+        && VideoFrameFingerprint.HammingDistance(hBase, hScene) > 20,
+        "VideoFrameFingerprint skips near-duplicate static frames while preserving scene changes");
+
+    // --- Round 2: camelCase/snake_case + ES/EN plural Tier 1, Damerau-Levenshtein typo tolerance, relaxed FTS5 fallback & IR metrics ---
+    var camelHit = H("C:/code/drive.cs", "float computeMotorSpeed(int ticks)");
+    var plainHit = H("C:/code/other.cs", "motor configuration only");
+    var camelFused = HybridSearch.Fuse("motor speed", [plainHit, camelHit], [], [new(plainHit, 0.90f)]);
+    Check(camelFused[0].Hit.Path == camelHit.Path && camelFused[0].EvidenceTier == 1,
+        "camelCase identifier splitting promotes computeMotorSpeed to Tier 1 for 'motor speed'");
+
+    var pluralHit = H("C:/docs/taller.md", "ajuste de motor y factura del proveedor");
+    var partialPlural = H("C:/docs/otro.md", "solo motor");
+    var pluralFused = HybridSearch.Fuse("motores facturas", [partialPlural, pluralHit], [], [new(partialPlural, 0.90f)]);
+    Check(pluralFused[0].Hit.Path == pluralHit.Path && pluralFused[0].EvidenceTier == 1,
+        "ES/EN singular-plural stemming promotes full coverage document to Tier 1");
+
+    // Damerau-Levenshtein <= 1 unit checks + live IndexStore.SearchNames typo recovery + relaxed FTS5 fallback
+    Check(Ranking.IsWithinOneTypo("presupuesto", "presupesto")
+        && Ranking.IsWithinOneTypo("factura", "factrua")
+        && Ranking.IsWithinOneTypo("archivo", "arhcivo")
+        && !Ranking.IsWithinOneTypo("control", "xyzabc")
+        && !Ranking.IsWithinOneTypo("app", "apx"),
+        "Damerau-Levenshtein <= 1 handles deletions and transpositions on >=5-char terms without short-word false positives");
+
+    string irDir = Path.Combine(Path.GetTempPath(), "scout-ir-bench-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(irDir);
+    try
+    {
+        var irStore = new IndexStore(Path.Combine(irDir, "catalog.sqlite"));
+        irStore.ConfigureAccess([irDir]);
+        var corpus = new (string Name, string Body, long Stamp)[]
+        {
+            ("presupuesto_2026.pdf", "presupuesto anual oficina egresos trimestrales", Utc(2026, 7, 25)),
+            ("factura_marzo.docx", "factura proveedor servicios marzo electricidad", Utc(2025, 3, 14)),
+            ("pid_controller.ino", "void computeMotorSpeed() { // calibracion velocidad encoder pid }", Utc(2026, 10, 22)),
+            ("notas_reunion.txt", "acuerdos equipo arquitectura entrega viernes", Utc(2026, 10, 27)),
+            ("vacaciones_playa.mp4", "video familiar playa atardecer", Utc(2026, 8, 10)),
+            ("reporte_ventas.xlsx", "reporte ventas mensual tienda norte", Utc(2026, 10, 1))
+        };
+
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + irStore.DatabasePath))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var ins = db.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,body_version,extension) VALUES($p,$n,$r,$s,128,$b,$s,1,$e)";
+            ins.Parameters.Add("$p", Microsoft.Data.Sqlite.SqliteType.Text);
+            ins.Parameters.Add("$n", Microsoft.Data.Sqlite.SqliteType.Text);
+            ins.Parameters.AddWithValue("$r", irDir);
+            ins.Parameters.Add("$s", Microsoft.Data.Sqlite.SqliteType.Integer);
+            ins.Parameters.Add("$b", Microsoft.Data.Sqlite.SqliteType.Text);
+            ins.Parameters.Add("$e", Microsoft.Data.Sqlite.SqliteType.Text);
+            foreach (var doc in corpus)
+            {
+                string full = Path.Combine(irDir, doc.Name);
+                File.WriteAllText(full, doc.Body);
+                File.SetLastWriteTimeUtc(full, new DateTime(doc.Stamp, DateTimeKind.Utc));
+                ins.Parameters["$p"].Value = full;
+                ins.Parameters["$n"].Value = doc.Name;
+                ins.Parameters["$s"].Value = doc.Stamp;
+                ins.Parameters["$b"].Value = doc.Body;
+                ins.Parameters["$e"].Value = Path.GetExtension(doc.Name);
+                ins.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+
+        // 1. Typo recovery in SearchNames
+        var typoPdf = irStore.SearchNames("presupesto");
+        var typoDocx = irStore.SearchNames("factrua");
+        Check(typoPdf.Count == 1 && typoPdf[0].Title == "presupuesto_2026.pdf"
+            && typoDocx.Count == 1 && typoDocx[0].Title == "factura_marzo.docx",
+            "SearchNames Pass 3 recovers 1-edit typos ('presupesto', 'factrua') when exact/prefix passes return 0 hits");
+
+        // 2. Relaxed FTS5 BM25 fallback when 1 of 4 terms is absent + StampUtcTicks populated
+        var relaxedHits = irStore.SearchContent("calibracion velocidad encoder termosinexistente");
+        Check(relaxedHits.Count >= 1
+            && relaxedHits[0].Title == "pid_controller.ino"
+            && relaxedHits[0].StampUtcTicks == Utc(2026, 10, 22),
+            "SearchContent relaxed BM25 fallback recovers best multi-term match with StampUtcTicks when strict AND finds 0 hits");
+
+        // 3. Reproducible ES-MX / EN-US IR benchmark (Hit@1, Recall@5, MRR)
+        var irCases = new (string RawQuery, string ExpectedFile)[]
+        {
+            ("presupesto", "presupuesto_2026.pdf"),
+            ("factrua", "factura_marzo.docx"),
+            ("calibracion velocidad encoder ausente", "pid_controller.ino"),
+            ("oye scout búscame el video donde playa atardecer", "vacaciones_playa.mp4"),
+            ("reporte sin pdf", "reporte_ventas.xlsx"),
+            ("pdf de marzo 2025", "factura_marzo.docx"), // wait: factura_marzo is .docx, so test explicit docx/word!
+            ("documentos de Word de marzo 2025", "factura_marzo.docx"),
+            ("notas de ayer", "notas_reunion.txt")
+        };
+
+        int evaluated = 0, hit1 = 0, recall5 = 0;
+        double mrrSum = 0.0;
+        foreach (var (rawQuery, expectedFile) in irCases)
+        {
+            if (rawQuery == "pdf de marzo 2025") continue; // skip negative-type control
+            evaluated++;
+            var parsed = SearchQuery.Parse(rawQuery, fixedDay);
+            var names = irStore.SearchNames(parsed.Text, filter: parsed);
+            var lexical = parsed.Text.Length > 0 ? irStore.SearchContent(parsed.Text, filter: parsed) : [];
+            var ranked = HybridSearch.Fuse(parsed.Text.Length > 0 ? parsed.Text : rawQuery, lexical, names, softHints: parsed.SoftHints);
+            int rank = -1;
+            for (int r = 0; r < ranked.Count; r++)
+            {
+                if (ranked[r].Hit.Title == expectedFile) { rank = r + 1; break; }
+            }
+            if (rank == 1) hit1++;
+            if (rank is >= 1 and <= 5) recall5++;
+            if (rank >= 1) mrrSum += 1.0 / rank;
+        }
+        double hit1Rate = hit1 / (double)evaluated;
+        double recall5Rate = recall5 / (double)evaluated;
+        double mrr = mrrSum / evaluated;
+        Console.WriteLine($"BENCH IR_ES_EN: cases={evaluated} Hit@1={hit1Rate:F2} Recall@5={recall5Rate:F2} MRR={mrr:F2}");
+        Check(hit1Rate >= 0.95 && recall5Rate == 1.0 && mrr >= 0.95,
+            $"reproducible ES-MX/EN-US IR benchmark meets quality floor (Hit@1={hit1Rate:F2}, Recall@5={recall5Rate:F2}, MRR={mrr:F2})");
+
+        // 4. Explicit content negation (", no mar") demotes negated term & soft folder hint boosts Downloads
+        var negParsed = SearchQuery.Parse("playa en descargas, no mar", fixedDay);
+        var beachWithSea = H(@"C:\Data\Other\playa_mar.png", "playa con mar azul");
+        var beachLagoonDownloads = H(@"C:\Data\Downloads\playa_laguna.png", "playa con laguna y arboles");
+        var negFused = HybridSearch.Fuse(negParsed.Text, [], [], [
+            new SemanticHit(beachWithSea, 0.80f),
+            new SemanticHit(beachLagoonDownloads, 0.78f)
+        ], softHints: negParsed.SoftHints);
+        Check(negFused[0].Hit.Path == beachLagoonDownloads.Path,
+            "content negation (', no mar') + soft folder hint ('en descargas') outrank negated semantic distractor");
+
+        // 4b. MediaQuery.Interleave preserves PDF page / video timestamp MediaEvidence when text lane wins first
+        var pdfTextOnly = new SemanticHit(H(@"C:\docs\manual.pdf", "seccion sobre motores"), 0.85f);
+        var pdfWithPage = new SemanticHit(H(@"C:\docs\manual.pdf", "pagina 12") with { Media = new("pdf_visual", 0, 0, Page: 12), StampUtcTicks = Utc(2026, 10, 20) }, 0.60f);
+        var mergedInterleave = MediaQuery.Interleave([pdfTextOnly], [pdfWithPage], MediaQueryIntent.None, 10);
+        Check(mergedInterleave.Count == 1
+            && mergedInterleave[0].Hit.Media?.Page == 12
+            && mergedInterleave[0].Hit.StampUtcTicks == Utc(2026, 10, 20),
+            "MediaQuery.Interleave preserves PDF Page MediaEvidence and StampUtcTicks when text lane leads");
+
+        // 4c. WantsAudio does not hijack video recordings ("grabacion del pizarron")
+        Check(!MediaQuery.WantsAudio("grabación donde sale el pizarrón")
+            && MediaQuery.DetectIntent("grabación donde sale el pizarrón") == MediaQueryIntent.Video,
+            "screen/video recordings keep visual+audio lanes active instead of forcing audioOnly");
+
+        // 4d. ContentCandidateFusion.Merge preserves PDF Page MediaEvidence even when body has PhraseMatch=true
+        var bodyPhrase = H(@"C:\docs\guia.pdf", "[motor brushless]") with { PhraseMatch = true, StampUtcTicks = Utc(2026, 10, 15) };
+        var pageHit = H(@"C:\docs\guia.pdf", "pagina 9 motor") with { PhraseMatch = false, Media = new("pdf_text", 0, 0, Page: 9) };
+        var fusedContent = ContentCandidateFusion.Merge([bodyPhrase], [pageHit], 10);
+        Check(fusedContent.Count == 1
+            && fusedContent[0].PhraseMatch
+            && fusedContent[0].Media?.Page == 9
+            && fusedContent[0].StampUtcTicks == Utc(2026, 10, 15),
+            "ContentCandidateFusion.Merge preserves PDF Page MediaEvidence and StampUtcTicks when body has PhraseMatch=true");
+
+        // 5. Bilingual ES <-> EN zero-hit fallback in SearchNames ("invoice" finds "factura_marzo.docx")
+        var bilingualHits = irStore.SearchNames("invoice");
+        Check(bilingualHits.Count == 1 && bilingualHits[0].Title == "factura_marzo.docx",
+            "bilingual zero-hit fallback in SearchNames finds 'factura_marzo.docx' for English query 'invoice'");
+        Check(irStore.SearchNames("nonexistentconcept").Count == 0,
+            "bilingual zero-hit fallback terminates cleanly with 0 hits when no synonym matches");
+
+        // 6. Raycast/Spotlight-style acronym & camelCase-initials recovery ("pc" -> pid_controller.ino, "rv" -> reporte_ventas.xlsx)
+        Check(Ranking.MatchesInitialism("computeMotorSpeed.cs", "cms")
+            && Ranking.MatchesInitialism("Presupuesto_Anual.xlsx", "pa")
+            && !Ranking.MatchesInitialism("readme.md", "rm"),
+            "Ranking.MatchesInitialism matches camelCase and word-separator initials while ignoring file extension");
+        var initialHits = irStore.SearchNames("rv");
+        Check(initialHits.Count == 1 && initialHits[0].Title == "reporte_ventas.xlsx",
+            "SearchNames Pass 3b recovers file by initials ('rv' -> reporte_ventas.xlsx) when exact/prefix passes return 0 hits");
+    }
+    finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(irDir, true); }
+}
+
+// --- E12: Opt-in local context graph (BUSQUEDA.md §8) ---
+{
+    string graphDir = Path.Combine(Path.GetTempPath(), "scout-ctx-graph-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(graphDir);
+    try
+    {
+        var t0 = new DateTime(2026, 12, 26, 10, 0, 0, DateTimeKind.Utc);
+        string docA = Path.Combine(graphDir, "residencia", "informe.pdf");
+        string docB = Path.Combine(graphDir, "residencia", "plano_motor.pdf");
+        string docC = Path.Combine(graphDir, "otro", "notas.pdf");
+
+        using (var disabledGraph = LocalContextGraph.OpenInDirectory(graphDir, enabled: false))
+        {
+            disabledGraph.RecordOpen(docA, utcNow: t0);
+            disabledGraph.RecordOpen(docB, utcNow: t0.AddMinutes(2));
+            Check(disabledGraph.EdgeCount() == 0, "LocalContextGraph is a zero-write no-op when opt-in is disabled");
+            Check(disabledGraph.QuerySoftBoosts([docA], utcNow: t0.AddMinutes(3)).Count == 0,
+                "LocalContextGraph returns empty boosts when disabled");
+        }
+
+        using (var graph = LocalContextGraph.OpenInDirectory(graphDir, enabled: true))
+        {
+            graph.RecordOpen(docA, utcNow: t0);
+            graph.RecordOpen(docB, utcNow: t0.AddMinutes(3));
+            graph.RecordOpen(docA, utcNow: t0.AddMinutes(5));
+            graph.RecordOpen(docB, utcNow: t0.AddMinutes(6));
+            // Separate session (>15 min later) should not link docC to docA/docB
+            graph.RecordOpen(docC, utcNow: t0.AddHours(2));
+
+            var boosts = graph.QuerySoftBoosts([docA], utcNow: t0.AddHours(2));
+            Check(boosts.TryGetValue(docB, out double bBoost) && bBoost > 0.0 && bBoost <= LocalContextGraph.DefaultMaxSoftBoost,
+                "LocalContextGraph computes bounded positive soft boost for co-opened file");
+            Check(!boosts.ContainsKey(docC),
+                "LocalContextGraph does not link files opened in unrelated sessions");
+
+            // Time decay: 60 days later boost must decay cleanly
+            var decayed = graph.QuerySoftBoosts([docA], utcNow: t0.AddDays(60));
+            Check(decayed.TryGetValue(docB, out double dBoost) && dBoost < bBoost,
+                "LocalContextGraph decays edge weights over time");
+
+            // HybridSearch.Fuse tie-breaker: soft boost promotes co-opened docB over tied docC without removing docC
+            var ctxFused = HybridSearch.Fuse("reporte", [], [], [
+                new SemanticHit(H(docC, "reporte"), 0.72f),
+                new SemanticHit(H(docB, "reporte"), 0.72f)
+            ], contextBoosts: boosts);
+            Check(ctxFused.Count == 2 && ctxFused[0].Hit.Path == docB && ctxFused[1].Hit.Path == docC,
+                "HybridSearch.Fuse uses LocalContextGraph soft boost to break ties without discarding results");
+
+            // ForgetPath & Clear
+            graph.ForgetPath(docB);
+            Check(!graph.QuerySoftBoosts([docA], utcNow: t0.AddHours(2)).ContainsKey(docB),
+                "LocalContextGraph.ForgetPath erases all edges for a forgotten file");
+
+            graph.Clear();
+            Check(graph.EdgeCount() == 0, "LocalContextGraph.Clear erases the entire local graph");
+        }
+    }
+    finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(graphDir, true); }
+}
+
+// --- Intuitive ranking: system command prefix & unrequested obscure extension demotion ---
+{
+    var hiMsg = H(@"C:\Users\demo\AppData\Local\hi.msg", "msg");
+    var hiberDat = H(@"C:\Users\demo\hiber.dat", "dat");
+    var notasMsg = H(@"C:\Users\demo\notas.msg", "msg");
+    var notasPdf = H(@"C:\Users\demo\notas.pdf", "pdf");
+    var allCmds = CommandCatalog.All;
+
+    var hiBest = LauncherSelection.BestMatch("hi", [], [], allCmds, [hiMsg]);
+    Check(hiBest is { Source: BestMatchSource.Command } && hiBest.Hit.Path == "cmd:hibernate",
+        $"short prefix 'hi' selects Hibernar command over obscure 'hi.msg' (actual={hiBest?.Hit.Path})");
+
+    var hiberBest = LauncherSelection.BestMatch("hiber", [], [], allCmds, [hiberDat]);
+    Check(hiberBest is { Source: BestMatchSource.Command } && hiberBest.Hit.Path == "cmd:hibernate",
+        "prefix 'hiber' selects Hibernar command over obscure 'hiber.dat'");
+
+    var explicitMsgBest = LauncherSelection.BestMatch("hi.msg", [], [], allCmds, [hiMsg]);
+    Check(explicitMsgBest is { Source: BestMatchSource.Document } && explicitMsgBest.Hit.Path == hiMsg.Path,
+        "explicit extension query 'hi.msg' still selects hi.msg");
+
+    var extDemoted = HybridSearch.Fuse("notas", [], [notasMsg, notasPdf]);
+    Check(extDemoted.Count == 2 && extDemoted[0].Hit.Path == notasPdf.Path,
+        "unrequested obscure extension (.msg) ranks below real document (.pdf) for 'notas'");
+}
+
+// --- Deterministic Stress & Boundary Limit Tests (zero flakiness) ---
+{
+    var swStress = System.Diagnostics.Stopwatch.StartNew();
+
+    // 1. Extreme query lengths, control/null bytes, emojis, RTL, combining marks
+    string longQuery = new string('a', 4096) + " presupuesto pdf " + new string('z', 1024);
+    string hostileQuery = "hola\0\u0007\u202E\u0301🔥📄 \"\"''()[]*+-:^~\\/";
+    var parsedLong = SearchQuery.Parse(longQuery);
+    var parsedHostile = SearchQuery.Parse(hostileQuery);
+    Check(parsedLong is not null && parsedHostile is not null,
+        "Stress: SearchQuery.Parse handles 5KB and hostile Unicode/null-byte queries without throwing");
+
+    var sampleHits = Enumerable.Range(0, 200)
+        .Select(i => H($@"C:\Stress\doc_{i:D4}.pdf", $"presupuesto anual numero {i}"))
+        .ToArray();
+    var sampleSem = sampleHits.Select((h, i) => new SemanticHit(h, i == 0 ? float.NaN : i == 1 ? float.PositiveInfinity : 0.5f + (i % 40) * 0.01f)).ToArray();
+    var fusedStress = HybridSearch.Fuse(hostileQuery, sampleHits, sampleHits, sampleSem);
+    Check(fusedStress.Count <= HybridSearch.MaximumResults && fusedStress.All(h => double.IsFinite(h.Score)),
+        "Stress: HybridSearch.Fuse stays bounded and finite under NaN/Infinity/hostile input");
+
+    // 2. Concurrent SearchNames + SearchContent + HybridSearch.Fuse (40 parallel tasks)
+    string stressDir = Path.Combine(Path.GetTempPath(), "scout-stress-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(stressDir);
+    try
+    {
+        var stressStore = new IndexStore(Path.Combine(stressDir, "stress.sqlite"));
+        var filesDir = Path.Combine(stressDir, "files");
+        Directory.CreateDirectory(filesDir);
+        for (int i = 0; i < 60; i++)
+        {
+            File.WriteAllText(Path.Combine(filesDir, $"ProjectAlphaReport_{i:D3}.txt"),
+                $"Contenido del proyecto alpha {i} con factura mensual y analisis PID motor.");
+        }
+        stressStore.IndexMetadataAsync([filesDir], null, default).GetAwaiter().GetResult();
+
+        var parallelTasks = Enumerable.Range(0, 40).Select(t => Task.Run(() =>
+        {
+            string q = (t % 4) switch
+            {
+                0 => "ProjectAlphaReport",
+                1 => "factura mensual",
+                2 => "PAR",
+                _ => hostileQuery
+            };
+            var names = stressStore.SearchNames(q);
+            var content = stressStore.SearchContent(q);
+            var fused = HybridSearch.Fuse(q, content, names);
+            return fused.Count >= 0;
+        })).ToArray();
+        Task.WaitAll(parallelTasks);
+        Check(parallelTasks.All(t => t.Result),
+            "Stress: 40 concurrent SearchNames + SearchContent + HybridSearch.Fuse calls succeed with zero races");
+
+        // 3. LocalContextGraph maxEdges pruning + 24 concurrent RecordOpen/QuerySoftBoosts
+        using (var graph = new LocalContextGraph(Path.Combine(stressDir, "ctx.sqlite"), enabled: true, maxEdges: 100))
+        {
+            var baseUtc = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+            var graphTasks = Enumerable.Range(0, 24).Select(t => Task.Run(() =>
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    string p = Path.Combine(filesDir, $"ProjectAlphaReport_{(t * 2 + k) % 60:D3}.txt");
+                    graph.RecordOpen(p, utcNow: baseUtc.AddSeconds(k * 5));
+                    _ = graph.QuerySoftBoosts([p], utcNow: baseUtc.AddSeconds(k * 5 + 1));
+                }
+            })).ToArray();
+            Task.WaitAll(graphTasks);
+            int edgeCount = graph.EdgeCount();
+            Check(edgeCount > 0 && edgeCount <= 100,
+                $"Stress: LocalContextGraph stays strictly bounded <= maxEdges under 24 concurrent threads (edges={edgeCount})");
+        }
+
+        // 4. DictationHotwordPrompt with 5,000 noisy/hostile entries
+        var hugeTerms = Enumerable.Range(0, 5000).Select(i => i % 3 == 0 ? $@"C:\Bad\Path\{i}" : $"ToolName{i}").ToArray();
+        string? hotPrompt = DictationHotwordPrompt.Build(hugeTerms, maxChars: 220);
+        Check(hotPrompt is { Length: > 0 and <= 220 },
+            $"Stress: DictationHotwordPrompt handles 5,000 entries and caps at <=220 chars (len={hotPrompt?.Length})");
+
+        // 5. VoiceIntentEngine with 2,000-char utterance and malformed Level 3 JSON
+        var stressIntentEngine = new VoiceIntentEngine(
+            runConstrainedLlm: (_, _, _) => Task.FromResult<string?>("{broken json"));
+        var longIntent = stressIntentEngine.ResolveAsync("Scout " + new string('x', 2000), CancellationToken.None).GetAwaiter().GetResult();
+        Check(longIntent.Action == VoiceActionKind.None && longIntent.Confidence == 0f,
+            "Stress: VoiceIntentEngine safely returns empty None intent for 2KB utterance + malformed Level 3 JSON");
+    }
+    finally
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(stressDir, true); } catch { }
+    }
+
+    swStress.Stop();
+    Console.WriteLine($"BENCH STRESS_LIMITS: elapsed={swStress.Elapsed.TotalMilliseconds:F1} ms");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

@@ -80,12 +80,25 @@ public sealed partial class IndexStore
             """);
     }
 
+    const int CurrentSchemaVersion = 14001;
+
     void MigrateSchema(SqliteConnection db)
     {
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         // WAL cannot be enabled inside a transaction; it is a no-op once set.
         if(!string.Equals(Scalar(db,null,"PRAGMA journal_mode") as string,"wal",StringComparison.OrdinalIgnoreCase))
             Execute(db,null,"PRAGMA journal_mode=WAL");
+        // Fast path: databases stamped at CurrentSchemaVersion already have every
+        // table, column, index, and trigger from this ladder. Verify the core
+        // schema markers in sqlite_master (<0.2 ms) so manual schema drift or
+        // legacy test fixtures still fall through to the full migration ladder
+        // without paying the ~100 ms cost of building ExpectedSchema on normal runs.
+        if(Convert.ToInt64(Scalar(db,null,"PRAGMA user_version")??0L)==CurrentSchemaVersion
+            && HasCurrentSchemaMarkers(db))
+        {
+            foldersAvailable=true;
+            return;
+        }
         var expected=ExpectedSchema.Value;
         if(!expected.IsSatisfiedBy(SchemaSnapshot.Read(db,null)))
         {
@@ -97,8 +110,27 @@ public sealed partial class IndexStore
             // These helpers open their own transactions; they compare trigger
             // text first and change nothing when it already matches.
             FileCatalog.MigrateChangeLog(db);
+            Execute(db,null,$"PRAGMA user_version={CurrentSchemaVersion}");
         }
         foldersAvailable=HasFolderSchema(db);
+    }
+
+    static bool HasCurrentSchemaMarkers(SqliteConnection db)
+    {
+        string filesSql = Scalar(db, null, "SELECT sql FROM sqlite_master WHERE type='table' AND name='files'") as string ?? "";
+        if (!filesSql.Contains("body_stamp", StringComparison.OrdinalIgnoreCase)
+            || !filesSql.Contains("extension", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string triggerSql = Scalar(db, null, "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_au'") as string ?? "";
+        if (!triggerSql.Contains("UPDATE OF name,path,body", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return HasFolderSchema(db);
     }
 
     // The schema a fresh database receives, obtained by running the same ladder

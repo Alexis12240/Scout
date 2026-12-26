@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2046 (`es-MX` / `en-US`)  
-- `Scout.App`: 1628 claves
+**Total de claves sincronizadas:** 2051 (`es-MX` / `en-US`)  
+- `Scout.App`: 1633 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2101,4 +2101,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Edit.SelectAll` | `Scout.App` | `EditSelectAll` | Seleccionar todo | Select all |
 | `Empty.NothingWith` | `Scout.App` | `EmptyNothingWith` | Nada con “{0}”. | Nothing with “{0}”. |
 | `Empty.Meant` | `Scout.App` | `EmptyMeant` | ¿Buscas “{0}”? | Did you mean “{0}”? |
+| `Storage.Duplicates` | `Scout.App` | `StorageDuplicates` | Buscar archivos repetidos | Find repeated files |
+| `Storage.Clutter` | `Scout.App` | `StorageClutter` | Buscar lo que ya no usas | Find what you no longer use |
+| `Ask.Unify` | `Scout.App` | `AskUnify` | ¿Guardar una sola vez {0} archivos repetidos? | Keep {0} repeated files only once? |
+| `Ask.UnifyAfter` | `Scout.App` | `AskUnifyAfter` | Se liberan {0}. Los archivos siguen en su lugar, pero comparten el mismo contenido: si cambias uno, cambian los demás. | This frees {0}. The files stay where they are but share the same content: changing one changes the others. |
+| `Ask.UnifyAction` | `Scout.App` | `AskUnifyAction` | Guardar una vez | Keep once |
 <!-- END_TRANSLATION_INDEX -->

@@ -2052,4 +2052,9 @@ public static partial class UiStrings
     public static readonly UiString EditSelectAll=S("Edit.SelectAll","Seleccionar todo","Select all");
     public static readonly UiString EmptyNothingWith=S("Empty.NothingWith","Nada con “{0}”.","Nothing with “{0}”.");
     public static readonly UiString EmptyMeant=S("Empty.Meant","¿Buscas “{0}”?","Did you mean “{0}”?");
+    public static readonly UiString StorageDuplicates=S("Storage.Duplicates","Buscar archivos repetidos","Find repeated files");
+    public static readonly UiString StorageClutter=S("Storage.Clutter","Buscar lo que ya no usas","Find what you no longer use");
+    public static readonly UiString AskUnify=S("Ask.Unify","¿Guardar una sola vez {0} archivos repetidos?","Keep {0} repeated files only once?");
+    public static readonly UiString AskUnifyAfter=S("Ask.UnifyAfter","Se liberan {0}. Los archivos siguen en su lugar, pero comparten el mismo contenido: si cambias uno, cambian los demás.","This frees {0}. The files stay where they are but share the same content: changing one changes the others.");
+    public static readonly UiString AskUnifyAction=S("Ask.UnifyAction","Guardar una vez","Keep once");
 }
