@@ -37,7 +37,7 @@ internal static class FailureWindow
         if(Find("UiFont") is FontFamily font)window.FontFamily=font;else if(owner is not null)window.FontFamily=owner.FontFamily;
         window.SourceInitialized+=(_,_)=>{int round=2;_=DwmSetWindowAttribute(new WindowInteropHelper(window).Handle,33,ref round,sizeof(int));};
 
-        var page=new StackPanel{Margin=new Thickness(20),Background=Brushes.Transparent};window.Content=page;
+        var page=new StackPanel{Margin=new Thickness(20),Background=Brushes.Transparent};window.Content=new Border{Child=page};
         page.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed)window.DragMove();};
         var heading=new TextBlock{Text=title,Foreground=ink,FontSize=17,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
         AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level1);page.Children.Add(heading);
@@ -49,7 +49,7 @@ internal static class FailureWindow
         var row=new DockPanel{Margin=new Thickness(0,28,0,0),LastChildFill=false};page.Children.Add(row);
         var close=Make(Say(UiStrings.SetupClose),"LargePrimaryButton","Primary","#FFA594FF","#FF14121F");close.IsDefault=close.IsCancel=true;close.Click+=(_,_)=>window.Close();
         DockPanel.SetDock(close,Dock.Right);row.Children.Add(close);
-        var more=Make(Say(UiStrings.TechnicalDetails),"LargeQuietButton","Quiet","#00FFFFFF","#FFF2F1F7");DockPanel.SetDock(more,Dock.Left);row.Children.Add(more);
+        var more=Make(Say(UiStrings.TechnicalDetails),"LargeQuietButton","Quiet","#00FFFFFF","#FFF2F1F7");more.Margin=new Thickness(-12,0,0,0);DockPanel.SetDock(more,Dock.Left);row.Children.Add(more);
         more.Click+=(_,_)=>{details.Visibility=Visibility.Visible;more.Visibility=Visibility.Hidden;details.Focus();};
         window.Loaded+=(_,_)=>close.Focus();return window;
     }
