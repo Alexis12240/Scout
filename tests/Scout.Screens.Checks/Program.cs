@@ -161,7 +161,7 @@ internal static class Program
         Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Apps && SearchFilters.Step(SearchModes.Files, false) == SearchModes.Web, "filters: Tab walks them in order");
         Check(SearchFilters.Step(SearchModes.Web, false) is null && SearchFilters.Step(SearchModes.All, true) is null, "filters: past either end Tab goes on as usual");
         var row = SearchFilters.Create(); SearchFilters.Name(row); row.SelectedKey = SearchModes.Files; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
-        var window = new Window { Width = 520, Height = 64, WindowStyle = WindowStyle.None, Content = new Border { Child = row } };
+        var window = new Window { Width = 520, Height = 96, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         Offscreen(window); Pump(600);
         Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
         Draw(window, "filters"); window.Close();
