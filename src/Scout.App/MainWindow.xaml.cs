@@ -1041,7 +1041,7 @@ public partial class MainWindow : Window
             foreach(var widget in WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets))
             {
                 var selectedWidget=widget;
-                entries.Add(new(selectedWidget.Title,UiText.Get(UiStrings.MenuWebWidgets),selectedWidget.IconKey=="music"?"MusicIcon":"GlobeIcon",()=>OpenWebWidgetAsync(selectedWidget).Observe("web-widget"),"",null,forResult));
+                entries.Add(new(selectedWidget.Title,UiText.Get(UiStrings.MenuWebWidgets),selectedWidget.IconKey=="music"?"MusicIcon":"GlobeIcon",()=>OpenWebWindow(selectedWidget).Observe("web-widget"),"",null,forResult));
             }
             Add(UiStrings.MenuCenter,UiStrings.MenuGeneral,"CenterIcon",()=>{WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;});
             Add(UiStrings.TrayFolders,UiStrings.MenuIndex,"FolderIcon",async()=>await ChooseFolders());

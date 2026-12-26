@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace Scout;
 
@@ -39,11 +41,28 @@ internal sealed class ScoutTimer(Func<DateTime> utcNow)
     /// <summary>How long ago it ended; more than a moment when the computer was asleep.</summary>
     internal TimeSpan Late=>Due?utcNow()-ends:TimeSpan.Zero;
 
-    internal void Start(TimeSpan time,string? name){Total=time;Name=name;Active=true;Paused=false;ends=utcNow()+time;}
+    /// <summary>It started, stopped or changed its end; the seconds going by do not count.</summary>
+    internal event Action? Changed;
+
+    internal void Start(TimeSpan time,string? name){Total=time;Name=name;Active=true;Paused=false;ends=utcNow()+time;Changed?.Invoke();}
     internal void Restart(){if(Active)Start(Total,Name);}
-    internal void Pause(){if(!Active||Paused||Due)return;held=Left;Paused=true;}
-    internal void Resume(){if(!Active||!Paused)return;Paused=false;ends=utcNow()+held;}
-    internal void Clear(){Active=Paused=false;Total=held=TimeSpan.Zero;Name=null;}
+    internal void Pause(){if(!Active||Paused||Due)return;held=Left;Paused=true;Changed?.Invoke();}
+    internal void Resume(){if(!Active||!Paused)return;Paused=false;ends=utcNow()+held;Changed?.Invoke();}
+    internal void Clear(){Active=Paused=false;Total=held=TimeSpan.Zero;Name=null;Changed?.Invoke();}
+
+    /// <summary>What has to stay on disk for the countdown to go on when Scout opens again.</summary>
+    internal sealed record Kept(DateTime Ends,TimeSpan Total,TimeSpan? Held,string? Name);
+    internal Kept? Keep()=>Active?new(ends,Total,Paused?held:null,Name):null;
+
+    /// <summary>Takes it up where it was. One that ended more than a day ago no longer matters to anyone.</summary>
+    internal bool Restore(Kept? kept)
+    {
+        if(Active||kept is null||kept.Total<=TimeSpan.Zero||kept.Total>TimeSpan.FromHours(24))return false;
+        if(kept.Held is {} left?left<=TimeSpan.Zero||left>kept.Total:kept.Ends-utcNow()>kept.Total||utcNow()-kept.Ends>TimeSpan.FromDays(1))return false;
+        Total=kept.Total;Name=kept.Name;ends=DateTime.SpecifyKind(kept.Ends,DateTimeKind.Utc);
+        Paused=kept.Held is not null;held=kept.Held??TimeSpan.Zero;Active=true;
+        return true;
+    }
 }
 
 /// <summary>What the timer says.</summary>
@@ -88,4 +107,25 @@ internal static class TimerWords
     }
 
     static string Capital(string name)=>char.ToUpper(name[0],CultureInfo.CurrentCulture)+name[1..];
+}
+
+/// <summary>The countdown on disk, so closing Scout or restarting Windows does not lose it.</summary>
+internal static class TimerFile
+{
+    internal static ScoutTimer.Kept? Read(string file)
+    {
+        try{return File.Exists(file)?JsonSerializer.Deserialize<ScoutTimer.Kept>(File.ReadAllText(file)):null;}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException or NotSupportedException){return null;}
+    }
+
+    internal static void Write(string file,ScoutTimer.Kept? kept)
+    {
+        try
+        {
+            if(kept is null){File.Delete(file);return;}
+            File.WriteAllText(file+".new",JsonSerializer.Serialize(kept));
+            File.Move(file+".new",file,overwrite:true);
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
+    }
 }
