@@ -85,6 +85,7 @@ public partial class PreviewView : UserControl, IDisposable
     int currentSlideMatchIndex = -1;
     int currentSlide;
     int slideCount;
+    bool slideAskedFor;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
@@ -192,6 +193,7 @@ public partial class PreviewView : UserControl, IDisposable
         Glass.ScrollEdge.SetSize(PdfSidebar, 16);
         Glass.ScrollEdge.SetSize(SheetTabsScroller, 16);
         InitializeFind();
+        InitializeSlides();
         InitializePdfInput();
         Loaded += TrackWindowState;
         Unloaded += UntrackWindowState;

@@ -761,6 +761,7 @@ public partial class PreviewView
     void JumpToSlideIndex(int index)
     {
         if (index < 0 || index >= slideCount) return;
+        slideAskedFor = true;
         ShowSlideNumber(index);
         var entry = slideEntries[index];
         SlidesScroller.ScrollIntoView(entry);
@@ -779,6 +780,7 @@ public partial class PreviewView
         var entry = slideEntries[slideMatches[index].SlideIndex];
         var mark = MarkOf(index);
         mark?.Show(true);
+        slideAskedFor = true;
         ShowSlideNumber(slideMatches[index].SlideIndex);
         ShowCount();
         DrawSlideTicks();
@@ -802,6 +804,13 @@ public partial class PreviewView
 
     // The cards are measured as they are seen, so the place of a match is that of its slide.
     void DrawSlideTicks() => officeTicks.Show(slideMatches.Select(m => slideCount > 1 ? (double)m.SlideIndex / (slideCount - 1) : 0).ToArray(), currentSlideMatchIndex);
+
+    void InitializeSlides()
+    {
+        SlidesScroller.PreviewMouseWheel += (_, _) => slideAskedFor = false;
+        SlidesScroller.PreviewMouseDown += (_, _) => slideAskedFor = false;
+        SlidesScroller.PreviewKeyDown += (_, _) => slideAskedFor = false;
+    }
 
     void ShowSlideNumber(int index)
     {
@@ -835,8 +844,8 @@ public partial class PreviewView
             SlidesScroller.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement { IsVisible: true } card && view.IsAncestorOf(card)
                 ? (card.TransformToAncestor(view).Transform(new Point()).Y, card.TransformToAncestor(view).Transform(new Point(0, card.ActualHeight)).Y)
                 : null;
-        // The number stays while its slide is whole on screen: the last ones never reach the top.
-        if (Place(currentSlide) is { } now && now.Top >= -1 && now.Bottom <= view.ViewportHeight + 1) return;
+        // After a jump the number stays on the slide that was asked for: the last ones never reach the top.
+        if (slideAskedFor) return;
         double looked = view.ViewportHeight / 3;
         for (int i = 0; i < slideCount; i++)
             if (Place(i) is { } card && card.Top <= looked && card.Bottom > looked) { if (i != currentSlide) ShowSlideNumber(i); return; }
