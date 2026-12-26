@@ -19,6 +19,9 @@ internal sealed class OfficePackage(ZipArchive zip)
     readonly Dictionary<string, XElement?> parts = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Dictionary<string, (string Type, string Target)>> links = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Lets go of a large part that will not be read again.</summary>
+    public void Forget(string path) => parts.Remove(path);
+
     public bool Has(string path) => zip.GetEntry(path) is not null;
 
     /// <summary>The bytes of a picture of the presentation, or null if it is not there or is too large.</summary>
@@ -174,6 +177,14 @@ internal sealed class OfficeLook
             }
         }
         return ink;
+    }
+
+    /// <summary>Lighter with a positive number and darker with a negative one, as Excel keeps the shades of a colour.</summary>
+    public static Ink Tinted(Ink ink, double tint)
+    {
+        if (tint == 0) return ink;
+        var (h, s, l) = ToHsl(ink);
+        return FromHsl(h, s, Math.Clamp(tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint, 0, 1), ink.A);
     }
 
     static byte Byte(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
