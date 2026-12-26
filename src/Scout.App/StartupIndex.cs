@@ -84,7 +84,8 @@ public partial class MainWindow
                 // maintenance. Existing search remains usable while it runs.
                 if(changeJournal is null||catalogRefreshRequested)IndexNow().Observe("startup-index");
             }
-            ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();_ = RunAutomaticSemantics();
+            ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();RunAutomaticSemantics().Observe("startup-semantics");
+            PreWarmSemanticSearchAsync().Observe("startup-semantic-prewarm");
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
