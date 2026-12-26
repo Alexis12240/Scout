@@ -178,19 +178,20 @@ internal static class Program
    var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
-   host.Content=sheet;Layout(sheet,930,560);
-   if(empty.ActualHeight>130||full.ActualHeight<340||full.ActualHeight>470)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
+   host.Content=sheet;Layout(sheet,930,590);
+   if(empty.ActualHeight>165||full.ActualHeight<360||full.ActualHeight>505)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
     if(buttons.Length!=(ReferenceEquals(widgets,full)?7:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
+   foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
-   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,560);
-   var bitmap=new RenderTargetBitmap(1860,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,590);
+   var bitmap=new RenderTargetBitmap(1860,1180,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
   }

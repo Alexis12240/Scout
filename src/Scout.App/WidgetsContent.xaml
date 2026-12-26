@@ -22,9 +22,10 @@
   </Style>
   <Style x:Key="ShortcutButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
    <Style.Resources><CornerRadius x:Key="ButtonCorner">22</CornerRadius></Style.Resources>
-   <Setter Property="Width" Value="44"/><Setter Property="Height" Value="44"/><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="Padding" Value="0"/>
+   <Setter Property="Width" Value="44"/><Setter Property="Height" Value="44"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="Padding" Value="0"/>
    <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><Path Data="{Binding}" Width="22" Height="22" Stretch="Uniform" Fill="{DynamicResource Ink}"/></DataTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="ShortcutName" TargetType="TextBlock"><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="2,0,2,8"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="MaxHeight" Value="32"/></Style>
  </UserControl.Resources>
  <StackPanel Margin="12,16,12,10">
   <StackPanel x:Name="TaskSection" Style="{StaticResource Section}">

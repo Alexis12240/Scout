@@ -106,16 +106,19 @@ public partial class WidgetsContent : UserControl
     {
         Shortcuts.Children.Clear();
         foreach(var page in pages)
-            Add(page.Title,page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"},()=>WebOpened?.Invoke(page));
-        Add(English?"Choose pages":"Elegir páginas","AddGlyph",()=>AddRequested?.Invoke()).Opacity=0.7;
+            Add(page.Title,page.Title,page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"},()=>WebOpened?.Invoke(page));
+        Add(English?"Choose pages":"Elegir páginas",English?"Choose":"Elegir","AddGlyph",()=>AddRequested?.Invoke()).Opacity=0.7;
 
-        Button Add(string name,string icon,Action run)
+        StackPanel Add(string name,string caption,string icon,Action run)
         {
             var button=new Button{Style=(Style)Resources["ShortcutButton"],Content=Resources[icon],ToolTip=name};
             AutomationProperties.SetName(button,name);
             button.Click+=(_,_)=>run();
-            Shortcuts.Children.Add(button);
-            return button;
+            // Several services share an icon, so the name is always in sight. Long ones take a second line.
+            var text=new TextBlock{Text=caption,Style=(Style)Resources["ShortcutName"]};
+            var cell=new StackPanel{Children={button,text}};
+            Shortcuts.Children.Add(cell);
+            return cell;
         }
     }
 
