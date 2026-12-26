@@ -611,11 +611,39 @@ public partial class MainWindow
             string effectiveQuery=!string.IsNullOrWhiteSpace(queryPlan.Text)?queryPlan.Text:query;
             var queryRequest=new SearchDocumentRequest(effectiveQuery,root,queryPlan);
             string embeddingKind=queryRequest.EmbeddingKind,key=queryRequest.QueryVectorKey(profile);
+            bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
+            string mediaKey=profile+"\nmedia-similarity-v1\n"+effectiveQuery;
+            float[]? cachedMediaVector=null;
+            bool hasCachedMediaVector=useNativeMedia&&recentQueryVectors.TryGetValue(mediaKey,out cachedMediaVector);
+            bool hasMediaStore=useNativeMedia&&File.Exists(NativeMediaStorePath);
             if(!recentQueryVectors.TryGetValue(key,out var vector))
             {
-                vector=(await querySession.Embed(new[]{effectiveQuery},embeddingKind,token))[0];
-                if(recentQueryVectors.Count>=16)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                if(hasMediaStore&&!hasCachedMediaVector)
+                {
+                    // Single IPC + single GPU batch: encode the prefixed text query and the unprefixed
+                    // cross-modal similarity query together in one round-trip.
+                    var textKind=embeddingKind=="code"?EmbeddingInputKind.CodeQuery:EmbeddingInputKind.SearchQuery;
+                    string preparedTextPrompt=EmbeddingText.Prepare(effectiveQuery,textKind);
+                    var dual=await querySession.Embed([preparedTextPrompt,effectiveQuery],"similarity",token);
+                    vector=dual[0];
+                    cachedMediaVector=dual[1];
+                    hasCachedMediaVector=true;
+                    if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                    recentQueryVectors[mediaKey]=cachedMediaVector;
+                }
+                else
+                {
+                    vector=(await querySession.Embed([effectiveQuery],embeddingKind,token))[0];
+                }
+                if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                 recentQueryVectors[key]=vector;
+            }
+            else if(hasMediaStore&&!hasCachedMediaVector)
+            {
+                cachedMediaVector=(await querySession.Embed([effectiveQuery],"similarity",token))[0];
+                if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                recentQueryVectors[mediaKey]=cachedMediaVector;
+                hasCachedMediaVector=true;
             }
             Stage("embedding");semanticQueryEncodeMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var eligibility=await eligibilityTask;Stage("eligibility");
@@ -629,13 +657,9 @@ public partial class MainWindow
             IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter
                 ? eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToArray()
                 : eligibility.Documents;
-            bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
-            string mediaKey=profile+"\nmedia-similarity-v1\n"+effectiveQuery;
-            float[]? cachedMediaVector=null;
-            bool hasCachedMediaVector=useNativeMedia&&recentQueryVectors.TryGetValue(mediaKey,out cachedMediaVector);
             long? preCapturedRepairVersion=null;
-            // Overlap primary text, legacy text, and cached-vector native media scans
-            // across independent stores while keeping legacySearchStores strictly on WPF.
+            // Overlap primary text, legacy text, and native media scans across independent stores
+            // while keeping legacySearchStores strictly on WPF.
             primarySearchTask=Task.Run(()=>
             {
                 var current=vectorStore.CurrentPaths(liveDocs,profile);
@@ -643,16 +667,7 @@ public partial class MainWindow
             },token);
             ObserveFault(primarySearchTask);
             var mediaIntent=MediaQuery.DetectIntent(query,queryPlan);
-            if(useNativeMedia&&!hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
-            {
-                // Overlap media query embedding & resident multimodal scan with primarySearchTask
-                // instead of waiting until after text_revalidation to start multimodal retrieval.
-                cachedMediaVector=(await querySession.Embed(new[]{effectiveQuery},"similarity",token))[0];
-                if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
-                recentQueryVectors[mediaKey]=cachedMediaVector;
-                hasCachedMediaVector=true;
-            }
-            if(hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
+            if(hasCachedMediaVector&&hasMediaStore)
             {
                 preCapturedRepairVersion=mediaRepairVersion;
                 bool wantsAudio=MediaQuery.WantsAudio(query);
