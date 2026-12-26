@@ -170,15 +170,24 @@ public partial class MainWindow
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy){IdleTimeoutOverride=idleTimeout},session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
+        var cacheIdleWindow=!IsVisible?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(5);
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
-            &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>TimeSpan.FromMinutes(5))
+            &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>cacheIdleWindow)
         {
             clearingIdleSearchCaches=true;var clearedFor=cacheUse;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
             legacySearchStores.Clear();recentQueryVectors.Clear();
-            try{if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}}));idleCachesClearedFor=clearedFor;}
+            try
+            {
+                if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>
+                {
+                    foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}
+                    GC.Collect(2,GCCollectionMode.Optimized,blocking:false);
+                }));
+                idleCachesClearedFor=clearedFor;
+            }
             catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotReleaseSearch)+ex.Message;}
             finally{clearingIdleSearchCaches=false;}
         }
@@ -291,7 +300,7 @@ public partial class MainWindow
     // snapshot every query re-read all its vectors from SQLite: seconds warm, far
     // more after idle. The snapshot uses the same bounded budget as the current
     // index and is released with the other search caches after 5 idle minutes.
-    internal const long LegacySearchCacheBytes=384L*1024*1024;
+    internal const long LegacySearchCacheBytes=128L*1024*1024;
     static SemanticStore OpenLegacySearchStore(string path)=>new(path,LegacySearchCacheBytes,readOnly:true);
     bool InSemanticScope(string path)=>InSemanticScope(path,settings.SemanticScope);
     static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope==SemanticScopes.Documents);

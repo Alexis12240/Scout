@@ -348,8 +348,8 @@ public sealed partial class SemanticStore : IDisposable
     public void ClearConnectionPool(){using var db=new SqliteConnection(ConnectionString());SqliteConnection.ClearPool(db);}
     public SemanticSearchTiming? LastSearchTiming {get;private set;}
     public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}
-    public SemanticStore(string path,long searchCacheBytes=384L*1024*1024):this(path,searchCacheBytes,false){}
-    public SemanticStore(string path,bool readOnly):this(path,384L*1024*1024,readOnly){}
+    public SemanticStore(string path,long searchCacheBytes=256L*1024*1024):this(path,searchCacheBytes,false){}
+    public SemanticStore(string path,bool readOnly):this(path,256L*1024*1024,readOnly){}
     public SemanticStore(string path,long searchCacheBytes,bool readOnly):this(path,searchCacheBytes,readOnly,null){}
     public CoordinatorHealthSupervisor Health {get;}
     public SemanticStore(string path,long searchCacheBytes,bool readOnly,CoordinatorHealthSupervisor? health)
