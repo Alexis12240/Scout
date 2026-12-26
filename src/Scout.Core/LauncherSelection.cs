@@ -94,16 +94,6 @@ public static class LauncherSelection
             .Select(id => CommandCatalog.All.Single(c => c.Id == id))
             .ToArray());
 
-    static readonly string[] FeaturedHomeAppPrefixes =
-    [
-        "chatgpt",
-        "matlab",
-        "arduino",
-        "notepad",
-        "bloc de notas",
-        "visual studio code"
-    ];
-
     public static IReadOnlyList<Favorite> Favorites(IEnumerable<Favorite> favorites,string query)
         =>favorites.Where(f=>query.Length==0||(!string.IsNullOrWhiteSpace(f.Alias)&&FavoriteRules.Alias(f.Alias).StartsWith(FavoriteRules.Alias(query)))||Ranking.Score(f.Title,query)>int.MinValue)
             .OrderByDescending(f=>query.Length>0&&FavoriteRules.Alias(f.Alias)==FavoriteRules.Alias(query)).ToArray();
@@ -137,21 +127,9 @@ public static class LauncherSelection
             {
                 score += 180;
             }
-            if (emptyQuery)
+            if (emptyQuery && recent.Contains(h.Path))
             {
-                string normalizedTitle = Ranking.Normalize(h.Title);
-                for (int i = 0; i < FeaturedHomeAppPrefixes.Length; i++)
-                {
-                    if (normalizedTitle.StartsWith(FeaturedHomeAppPrefixes[i], StringComparison.Ordinal))
-                    {
-                        score += 150;
-                        break;
-                    }
-                }
-                if (recent.Contains(h.Path))
-                {
-                    score += 250;
-                }
+                score += 250;
             }
             return score;
         }
