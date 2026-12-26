@@ -122,15 +122,11 @@ public partial class MainWindow
     void RefreshSelectionPreview()
     {
         if (previewOpen || webVisible || internalPageOpen) return;
-        if (Results.SelectedItem is not ResultItem candidate || !CanShowBeside(candidate))
-        {
-            preview?.Dispose();
-            preview = null;
-            previewPath = previewSignature = null;
-            HidePreviewCard();
-            return;
-        }
-        if (PreviewHost.Visibility == Visibility.Visible && selectionCardSignature == BesideSignature(candidate)) return;
+        var candidate = Results.SelectedItem as ResultItem;
+        bool shows = candidate is not null && CanShowBeside(candidate);
+        // While a search is being filled in, what is selected goes away and comes back: the document waits a moment before leaving.
+        if (!shows && (PreviewHost.Visibility != Visibility.Visible || QueryBox.Text.Length == 0)) { LetBesideGo(); return; }
+        if (shows && PreviewHost.Visibility == Visibility.Visible && selectionCardSignature == BesideSignature(candidate!)) { previewSelectionTimer.Stop(); return; }
         if (!previewTimerReady)
         {
             previewTimerReady = true;
@@ -186,7 +182,16 @@ public partial class MainWindow
         // Hidden, nothing is read; it is asked again when Scout comes back.
         if (!IsVisible) return;
         if (Results.SelectedItem is ResultItem item && CanShowBeside(item) && FitsBeside(ResultsIsland.ActualWidth) && !compact && !webVisible && !internalPageOpen) await ShowBeside(item, token);
-        else HidePreviewCard();
+        else LetBesideGo();
+    }
+
+    void LetBesideGo()
+    {
+        PreviewHost.Children.Clear();
+        preview?.Dispose();
+        preview = null;
+        previewPath = previewSignature = null;
+        HidePreviewCard();
     }
 
     void ShowResultDetails(ResultItem item)

@@ -63,9 +63,9 @@ internal static partial class Program
             await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
             window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(f => f.Hit.Path == word);
             bool empty = false;
-            for (int i = 0; i < 200 && (ReferenceEquals(Get("preview"), first) || window.PreviewHost.Children.OfType<PreviewView>().Count() > 1); i++)
+            for (int i = 0; i < 400 && (Get("preview") is not PreviewView now || ReferenceEquals(now, first) || window.PreviewHost.Children.OfType<PreviewView>().Count() > 1); i++)
             {
-                empty |= !window.PreviewHost.Children.OfType<PreviewView>().Any(v => v.Opacity > 0);
+                empty |= !window.PreviewHost.IsVisible || !window.PreviewHost.Children.OfType<PreviewView>().Any(v => v.Opacity > 0);
                 await Task.Delay(10);
             }
             await Settle();
