@@ -1623,6 +1623,12 @@ public static partial class UiStrings
     public static readonly UiString PreviewOnePage=S("Preview.OnePage","1 página","1 page");
     public static readonly UiString PreviewPages=S("Preview.Pages","{0} páginas","{0} pages");
     public static readonly UiString PreviewPageStarts=S("Preview.PageStarts","Página {0}","Page {0}");
+    public static readonly UiString PreviewRecent=S("Preview.Recent","Lo más reciente","Most recent");
+    public static readonly UiString PreviewFolderEmpty=S("Preview.FolderEmpty","Esta carpeta está vacía","This folder is empty");
+    public static readonly UiString PreviewOneItem=S("Preview.OneItem","1 elemento","1 item");
+    public static readonly UiString PreviewItems=S("Preview.Items","{0:N0} elementos","{0:N0} items");
+    public static readonly UiString PreviewVersion=S("Preview.Version","Versión {0}","Version {0}");
+    public static readonly UiString PreviewWindowsApp=S("Preview.WindowsApp","Aplicación de Windows","Windows app");
     public static readonly UiString PreviewOneSheet=S("Preview.OneSheet","1 hoja","1 sheet");
     public static readonly UiString PreviewSheets=S("Preview.Sheets","{0} hojas","{0} sheets");
     public static readonly UiString PreviewOneSlide=S("Preview.OneSlide","1 diapositiva","1 slide");

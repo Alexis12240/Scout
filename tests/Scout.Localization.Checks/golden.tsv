@@ -1545,8 +1545,12 @@ K	Preview.FindWithinPages	es-MX	en {0} páginas
 K	Preview.FindWithinPages	en-US	in {0} pages
 K	Preview.Fit	es-MX	Ajustar
 K	Preview.Fit	en-US	Fit
+K	Preview.FolderEmpty	es-MX	Esta carpeta está vacía
+K	Preview.FolderEmpty	en-US	This folder is empty
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
+K	Preview.Items	es-MX	{0:N0} elementos
+K	Preview.Items	en-US	{0:N0} items
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
 K	Preview.JumpToMatch	en-US	Jump to match
 K	Preview.JumpToMatches	es-MX	Ir a coincidencias
@@ -1571,6 +1575,8 @@ K	Preview.NoneHint	es-MX	Ábrelo con su programa de siempre
 K	Preview.NoneHint	en-US	Open it with its usual program
 K	Preview.OmittedPreviousLines	es-MX	… ({0:N0} líneas anteriores omitidas)
 K	Preview.OmittedPreviousLines	en-US	… ({0:N0} previous lines omitted)
+K	Preview.OneItem	es-MX	1 elemento
+K	Preview.OneItem	en-US	1 item
 K	Preview.OneLine	es-MX	1 línea
 K	Preview.OneLine	en-US	1 line
 K	Preview.OnePage	es-MX	1 página
@@ -1623,6 +1629,8 @@ K	Preview.PreviousMatch	es-MX	Coincidencia anterior
 K	Preview.PreviousMatch	en-US	Previous match
 K	Preview.PreviousSlide	es-MX	Anterior
 K	Preview.PreviousSlide	en-US	Previous
+K	Preview.Recent	es-MX	Lo más reciente
+K	Preview.Recent	en-US	Most recent
 K	Preview.SheetCount	es-MX	{0} hojas
 K	Preview.SheetCount	en-US	{0} sheets
 K	Preview.SheetEmpty	es-MX	Hoja sin celdas con datos.
@@ -1659,8 +1667,12 @@ K	Preview.ToggleToMatches	es-MX	Ver coincidencias
 K	Preview.ToggleToMatches	en-US	View matches
 K	Preview.ToggleToVisual	es-MX	Vista visual
 K	Preview.ToggleToVisual	en-US	Visual view
+K	Preview.Version	es-MX	Versión {0}
+K	Preview.Version	en-US	Version {0}
 K	Preview.ViewMatchedExcerpt	es-MX	Ver fragmento
 K	Preview.ViewMatchedExcerpt	en-US	View matched excerpt
+K	Preview.WindowsApp	es-MX	Aplicación de Windows
+K	Preview.WindowsApp	en-US	Windows app
 K	Preview.WordHeadingCount	es-MX	{0} secciones
 K	Preview.WordHeadingCount	en-US	{0} sections
 K	Preview.WrapLines	es-MX	Ajustar líneas

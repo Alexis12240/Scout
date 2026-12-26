@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1769 (`es-MX` / `en-US`)  
-- `Scout.App`: 1315 claves
+**Total de claves sincronizadas:** 1775 (`es-MX` / `en-US`)  
+- `Scout.App`: 1321 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1672,6 +1672,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
 | `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
 | `Preview.PageStarts` | `Scout.App` | `PreviewPageStarts` | Página {0} | Page {0} |
+| `Preview.Recent` | `Scout.App` | `PreviewRecent` | Lo más reciente | Most recent |
+| `Preview.FolderEmpty` | `Scout.App` | `PreviewFolderEmpty` | Esta carpeta está vacía | This folder is empty |
+| `Preview.OneItem` | `Scout.App` | `PreviewOneItem` | 1 elemento | 1 item |
+| `Preview.Items` | `Scout.App` | `PreviewItems` | {0:N0} elementos | {0:N0} items |
+| `Preview.Version` | `Scout.App` | `PreviewVersion` | Versión {0} | Version {0} |
+| `Preview.WindowsApp` | `Scout.App` | `PreviewWindowsApp` | Aplicación de Windows | Windows app |
 | `Preview.OneSheet` | `Scout.App` | `PreviewOneSheet` | 1 hoja | 1 sheet |
 | `Preview.Sheets` | `Scout.App` | `PreviewSheets` | {0} hojas | {0} sheets |
 | `Preview.OneSlide` | `Scout.App` | `PreviewOneSlide` | 1 diapositiva | 1 slide |
