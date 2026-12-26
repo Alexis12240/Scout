@@ -213,16 +213,21 @@ internal sealed class StorageOptimizeView : UserControl
                 foreach (var item in report.Items.Take(200))
                 {
                     string kindLabel = ClutterLabel(item.Kind);
-                    string sizeText = item.IsDirectory ? "carpeta vacía" : StorageUsage.FormatBytes(item.Bytes);
+                    string sizeText = item.Kind == StorageClutterKind.EmptyDirectory ? "carpeta vacía" : StorageUsage.FormatBytes(item.Bytes);
                     string title = $"[{kindLabel}] {Path.GetFileName(item.Path)} · {sizeText}";
                     string detail = $"{item.Path}\nÚltima modificación: {item.LastWriteUtc.ToLocalTime():g}";
                     rows.Add(new OptimizeRow(title, detail, item.Bytes, null, null, item, UpdateSelection));
                 }
 
                 list.Items.Refresh();
+                string breakdown = string.Join(" · ", report.Items
+                    .GroupBy(i => i.Kind)
+                    .OrderByDescending(g => g.Sum(x => x.Bytes))
+                    .Select(g => $"{ClutterLabel(g.Key)}: {g.Count()} ({StorageUsage.FormatBytes(g.Sum(x => x.Bytes))})"));
                 status.Text = report.Items.Count == 0
                     ? $"No se encontró espacio recuperable seguro ({report.DirectoriesScanned:N0} carpetas revisadas en {report.ElapsedMs:F0} ms)."
                     : $"{report.Items.Count:N0} elementos · {StorageUsage.FormatBytes(report.TotalReclaimableBytes)} recuperables ({report.ElapsedMs:F0} ms)"
+                      + (breakdown.Length > 0 ? $"\n{breakdown}" : "")
                       + (report.Limited ? " · límite alcanzado" : "");
             }
         }
@@ -377,9 +382,13 @@ internal sealed class StorageOptimizeView : UserControl
                     }
                     else if (row.ClutterItem is { IsDirectory: true } dirItem)
                     {
-                        if (TryDeleteEmptyDirectory(dirItem.Path))
+                        bool ok = dirItem.Kind == StorageClutterKind.EmptyDirectory
+                            ? TryDeleteEmptyDirectory(dirItem.Path)
+                            : TryRecycleDirectory(dirItem.Path, handle);
+                        if (ok)
                         {
                             moved++;
+                            reclaimed += row.Bytes;
                             removed.Add(row);
                         }
                         else skipped++;
@@ -414,6 +423,46 @@ internal sealed class StorageOptimizeView : UserControl
             UpdateSelection();
         }
     }
+
+    static bool TryRecycleDirectory(string path, IntPtr owner)
+    {
+        try
+        {
+            if (!Directory.Exists(path)) return false;
+            var attrs = File.GetAttributes(path);
+            if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0 || StorageClutterAnalyzer.IsCloudOnlyPlaceholder(attrs))
+                return false;
+            var op = new ShFileOpStruct
+            {
+                hwnd = owner,
+                wFunc = 0x0003, // FO_DELETE
+                pFrom = path + "\0\0",
+                fFlags = 0x0040 | 0x0010 | 0x0400 | 0x0004 // FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT
+            };
+            return SHFileOperationW(ref op) == 0 && !op.fAnyOperationsAborted && !Directory.Exists(path);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    struct ShFileOpStruct
+    {
+        public IntPtr hwnd;
+        public uint wFunc;
+        public string pFrom;
+        public string? pTo;
+        public ushort fFlags;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        public bool fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        public string? lpszProgressTitle;
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SHFileOperationW(ref ShFileOpStruct fileOp);
 
     static bool TryDeleteEmptyDirectory(string path)
     {
@@ -453,6 +502,7 @@ internal sealed class StorageOptimizeView : UserControl
         StorageClutterKind.StaleLogOrDump => "Log/Volcado",
         StorageClutterKind.StaleArchiveOrInstaller => "Instalador/Archivo",
         StorageClutterKind.StaleBuildCache => "Caché compilación",
+        StorageClutterKind.ExtractedArchive => "ZIP ya extraído",
         StorageClutterKind.EmptyDirectory => "Carpeta vacía",
         _ => "Recuperable"
     };

@@ -37,7 +37,7 @@ public sealed record StorageUnifyResult(
     long ReclaimedBytes,
     string? Error = null);
 
-public enum StorageClutterKind { StaleTemporary, StaleLogOrDump, StaleArchiveOrInstaller, StaleBuildCache, EmptyDirectory }
+public enum StorageClutterKind { StaleTemporary, StaleLogOrDump, StaleArchiveOrInstaller, StaleBuildCache, ExtractedArchive, EmptyDirectory }
 
 public sealed record StorageClutterItem(
     StorageClutterKind Kind,
@@ -380,6 +380,75 @@ public static class StorageClutterAnalyzer
     static readonly HashSet<string> BuildCacheDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
     { "node_modules", "__pycache__", ".pytest_cache", "TestResults" };
 
+    static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".zip", ".7z", ".rar" };
+
+    const FileAttributes CloudPlaceholderMask =
+        FileAttributes.Offline
+        | (FileAttributes)0x00040000 // FILE_ATTRIBUTE_RECALL_ON_OPEN
+        | (FileAttributes)0x00400000; // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+
+    public static bool IsCloudOnlyPlaceholder(FileAttributes attributes) =>
+        (attributes & CloudPlaceholderMask) != 0;
+
+    static bool IsProjectBuildOutput(string parentDir, string dirName)
+    {
+        if (BuildCacheDirectoryNames.Contains(dirName)) return true;
+        if (dirName.Equals("bin", StringComparison.OrdinalIgnoreCase) || dirName.Equals("obj", StringComparison.OrdinalIgnoreCase))
+            return HasAnyPattern(parentDir, "*.csproj", "*.fsproj", "*.vbproj", "*.sln", "*.slnx");
+        if (dirName.Equals("target", StringComparison.OrdinalIgnoreCase))
+            return File.Exists(Path.Combine(parentDir, "Cargo.toml")) || File.Exists(Path.Combine(parentDir, "pom.xml"));
+        if (dirName.Equals("artifacts", StringComparison.OrdinalIgnoreCase) || dirName.Equals(".evaluation", StringComparison.OrdinalIgnoreCase))
+            return Directory.Exists(Path.Combine(parentDir, ".git"))
+                || File.Exists(Path.Combine(parentDir, ".git"))
+                || HasAnyPattern(parentDir, "*.csproj", "*.sln", "*.slnx");
+        return false;
+    }
+
+    static bool HasAnyPattern(string dir, params string[] patterns)
+    {
+        try
+        {
+            foreach (string pattern in patterns)
+                if (Directory.EnumerateFiles(dir, pattern, SearchOption.TopDirectoryOnly).Any())
+                    return true;
+        }
+        catch { }
+        return false;
+    }
+
+    static string StripCopySuffix(string baseName)
+    {
+        string trimmed = baseName.Trim();
+        int open = trimmed.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open > 0 && trimmed.EndsWith(')'))
+        {
+            string inner = trimmed[(open + 2)..^1];
+            if (inner.Length is > 0 and <= 4 && inner.All(char.IsDigit))
+                return trimmed[..open].TrimEnd();
+        }
+        return trimmed;
+    }
+
+    static bool HasExtractedSiblingFolder(string parentDir, FileInfo archiveFile, CancellationToken token)
+    {
+        string baseName = StripCopySuffix(Path.GetFileNameWithoutExtension(archiveFile.Name));
+        if (string.IsNullOrWhiteSpace(baseName)) return false;
+        string siblingPath = Path.Combine(parentDir, baseName);
+        try
+        {
+            if (!Directory.Exists(siblingPath)) return false;
+            var attrs = File.GetAttributes(siblingPath);
+            if ((attrs & FileAttributes.ReparsePoint) != 0 || IsCloudOnlyPlaceholder(attrs)) return false;
+            long siblingBytes = MeasureDirectoryBounded(siblingPath, 5_000, token);
+            return siblingBytes > 0 && siblingBytes >= archiveFile.Length / 2;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static StorageClutterReport Scan(
         IReadOnlyList<string> roots,
         DateTime nowUtc,
@@ -436,6 +505,7 @@ public static class StorageClutterAnalyzer
                     childCount++;
 
                     if ((entry.Attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0
+                        || IsCloudOnlyPlaceholder(entry.Attributes)
                         || entry.Name.StartsWith("Scout", StringComparison.OrdinalIgnoreCase))
                     {
                         skipped++;
@@ -444,7 +514,7 @@ public static class StorageClutterAnalyzer
 
                     if ((entry.Attributes & FileAttributes.Directory) != 0)
                     {
-                        if (BuildCacheDirectoryNames.Contains(entry.Name) && entry.LastWriteTimeUtc <= cacheCutoff)
+                        if (IsProjectBuildOutput(dir, entry.Name) && entry.LastWriteTimeUtc <= cacheCutoff)
                         {
                             long cacheBytes = MeasureDirectoryBounded(entry.FullName, 10_000, token);
                             if (cacheBytes > 0)
@@ -464,6 +534,10 @@ public static class StorageClutterAnalyzer
                             ? StorageClutterKind.StaleLogOrDump
                             : StorageClutterKind.StaleTemporary;
                         items.Add(new StorageClutterItem(kind, fi.FullName, fi.Length, fi.LastWriteTimeUtc, IsDirectory: false));
+                    }
+                    else if (ArchiveExtensions.Contains(ext) && fi.Length >= minLogBytes && HasExtractedSiblingFolder(dir, fi, token))
+                    {
+                        items.Add(new StorageClutterItem(StorageClutterKind.ExtractedArchive, fi.FullName, fi.Length, fi.LastWriteTimeUtc, IsDirectory: false));
                     }
                     else if (inDownloads && InstallerAndArchiveExtensions.Contains(ext) && fi.Length >= minLogBytes && fi.LastWriteTimeUtc <= downloadCutoff)
                     {
@@ -502,7 +576,7 @@ public static class StorageClutterAnalyzer
                 foreach (var e in new DirectoryInfo(d).EnumerateFileSystemInfos())
                 {
                     if (++seen >= maxEntries) break;
-                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0 || IsCloudOnlyPlaceholder(e.Attributes)) continue;
                     if ((e.Attributes & FileAttributes.Directory) != 0) q.Enqueue(e.FullName);
                     else if (e is FileInfo fi) total += fi.Length;
                 }
