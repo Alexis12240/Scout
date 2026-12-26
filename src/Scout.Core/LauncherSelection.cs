@@ -238,7 +238,8 @@ public static class LauncherSelection
         IEnumerable<Hit> applications,
         IEnumerable<CommandSpec> commands,
         IEnumerable<Hit> documents,
-        IReadOnlyDictionary<string, int>? uses = null)
+        IReadOnlyDictionary<string, int>? uses = null,
+        AssistantIntent? resolvedIntent = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -255,7 +256,7 @@ public static class LauncherSelection
         bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(trimmed);
         string? exactWindowsCommand = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(trimmed);
         string? exactScoutCommand = ScoutActions.Intent(trimmed);
-        var assistantIntent = AssistantIntentResolver.Resolve(trimmed);
+        var assistantIntent = resolvedIntent ?? AssistantIntentResolver.Resolve(trimmed);
         string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
             ? assistantIntent.CommandId
             : null;
@@ -505,7 +506,7 @@ public static class LauncherSelection
         prefix.Length >= 4 && word.StartsWith(prefix, StringComparison.Ordinal) && prefix.Length * 2 >= word.Length;
 
     /// <summary>Returns true when the user query expresses an explicit or clear Windows/Scout system command intent.</summary>
-    public static bool HasSystemCommandIntent(string query, CommandSpec? command = null)
+    public static bool HasSystemCommandIntent(string query, CommandSpec? command = null, AssistantIntent? resolvedIntent = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -520,7 +521,7 @@ public static class LauncherSelection
         {
             return true;
         }
-        if (AssistantIntentResolver.Resolve(trimmed) is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle })
+        if ((resolvedIntent ?? AssistantIntentResolver.Resolve(trimmed)) is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle })
         {
             return true;
         }
