@@ -236,6 +236,96 @@ public static partial class Ranking
         return false;
     }
 
+    public const int MinTypoTermLength = 5;
+
+    /// <summary>Allocation-free Damerau-Levenshtein distance &lt;= 1 (1 substitution, insertion, deletion,
+    /// or adjacent transposition) on normalized word tokens of length &gt;= 5.</summary>
+    public static bool IsWithinOneTypo(ReadOnlySpan<char> word, ReadOnlySpan<char> query)
+    {
+        if (query.Length < MinTypoTermLength || word.Length < MinTypoTermLength - 1)
+        {
+            return false;
+        }
+
+        int diff = word.Length - query.Length;
+        if (diff is < -1 or > 1)
+        {
+            return false;
+        }
+
+        int i = 0;
+        int j = 0;
+        while (i < word.Length && j < query.Length && word[i] == query[j])
+        {
+            i++;
+            j++;
+        }
+
+        if (i == word.Length && j == query.Length)
+        {
+            return true;
+        }
+
+        if (diff == 0)
+        {
+            // Adjacent transposition: ab vs ba
+            if (i + 1 < word.Length && word[i] == query[j + 1] && word[i + 1] == query[j])
+            {
+                return word.Slice(i + 2).SequenceEqual(query.Slice(j + 2));
+            }
+            // Single substitution
+            return word.Slice(i + 1).SequenceEqual(query.Slice(j + 1));
+        }
+
+        if (diff == 1)
+        {
+            // One extra character in word (deletion in query)
+            return word.Slice(i + 1).SequenceEqual(query.Slice(j));
+        }
+
+        // diff == -1: one extra character in query (insertion in query)
+        return word.Slice(i).SequenceEqual(query.Slice(j + 1));
+    }
+
+    /// <summary>Returns true if every query token matches a word in <paramref name="normalizedText"/>
+    /// by prefix or by Damerau-Levenshtein distance &lt;= 1 (for tokens &gt;= 5 chars).</summary>
+    public static bool MatchesAllTokensWithTypoTolerance(ReadOnlySpan<char> normalizedText, IReadOnlyList<string> normalizedQueryTokens)
+    {
+        if (normalizedQueryTokens.Count == 0)
+        {
+            return false;
+        }
+
+        for (int t = 0; t < normalizedQueryTokens.Count; t++)
+        {
+            var token = normalizedQueryTokens[t].AsSpan();
+            if (token.Length == 0) continue;
+
+            bool matched = false;
+            int i = 0;
+            while (i < normalizedText.Length)
+            {
+                while (i < normalizedText.Length && !char.IsLetterOrDigit(normalizedText[i])) i++;
+                if (i >= normalizedText.Length) break;
+                int start = i;
+                while (i < normalizedText.Length && char.IsLetterOrDigit(normalizedText[i])) i++;
+                var word = normalizedText.Slice(start, i - start);
+                if (word.StartsWith(token, StringComparison.Ordinal) || IsWithinOneTypo(word, token))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+
+            if (!matched)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     static readonly string[] AuxiliaryNames = ["activate ", "deactivate ", "uninstall", "desinstalar", "activation", "documentation", "release notes"];
 
     internal static int AuxiliaryPenalty(string normalizedTitle)

@@ -608,11 +608,12 @@ public partial class MainWindow
             // Eligibility reads only the catalog: overlap it with the query embedding.
             eligibilityTask=Task.Run(()=>store.CreateSemanticEligibility(token),token);
             ObserveFault(eligibilityTask);
-            var queryRequest=new SearchDocumentRequest(query,root,queryPlan);
+            string effectiveQuery=!string.IsNullOrWhiteSpace(queryPlan.Text)?queryPlan.Text:query;
+            var queryRequest=new SearchDocumentRequest(effectiveQuery,root,queryPlan);
             string embeddingKind=queryRequest.EmbeddingKind,key=queryRequest.QueryVectorKey(profile);
             if(!recentQueryVectors.TryGetValue(key,out var vector))
             {
-                vector=(await querySession.Embed(new[]{query},embeddingKind,token))[0];
+                vector=(await querySession.Embed(new[]{effectiveQuery},embeddingKind,token))[0];
                 if(recentQueryVectors.Count>=16)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                 recentQueryVectors[key]=vector;
             }
@@ -629,7 +630,7 @@ public partial class MainWindow
                 ? eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToArray()
                 : eligibility.Documents;
             bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
-            string mediaKey=profile+"\nmedia-similarity-v1\n"+query;
+            string mediaKey=profile+"\nmedia-similarity-v1\n"+effectiveQuery;
             float[]? cachedMediaVector=null;
             bool hasCachedMediaVector=useNativeMedia&&recentQueryVectors.TryGetValue(mediaKey,out cachedMediaVector);
             long? preCapturedRepairVersion=null;
@@ -711,7 +712,7 @@ public partial class MainWindow
                     if(hasCachedMediaVector)mediaVector=cachedMediaVector!;
                     else
                     {
-                        mediaVector=(await querySession.Embed(new[]{query},"similarity",token))[0];
+                        mediaVector=(await querySession.Embed(new[]{effectiveQuery},"similarity",token))[0];
                         if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                         recentQueryVectors[mediaKey]=mediaVector;
                     }

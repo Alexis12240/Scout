@@ -358,7 +358,60 @@ public sealed partial class IndexStore
                 });
                 AdmitRanked(pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
             }
+            // Pass 3 (zero-hit typo recovery): only runs when normal exact/prefix passes found nothing
+            // and at least one query token has >= 5 characters, adding 0 ns overhead to normal searches.
+            if (hits.Count == 0 && repeated.Count == 0 && queryTokens.Count > 0)
+            {
+                var typoTokens = new List<string>(queryTokens.Count);
+                bool hasEligibleTypoToken = false;
+                for (int t = 0; t < queryTokens.Count; t++)
+                {
+                    if (!queryTokens[t].IsPhrase && queryTokens[t].SinglePrefix.Length > 0)
+                    {
+                        typoTokens.Add(queryTokens[t].SinglePrefix);
+                        if (queryTokens[t].SinglePrefix.Length >= Ranking.MinTypoTermLength)
+                        {
+                            hasEligibleTypoToken = true;
+                        }
+                    }
+                }
+                if (hasEligibleTypoToken && typoTokens.Count == queryTokens.Count)
+                {
+                    var pass3 = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                        ref readonly var entry = ref entries[i];
+                        if (seen.Contains(entry.Path)) continue;
+                        if (root is not null && !StringComparer.Ordinal.Equals(root, entry.Root)) continue;
+                        if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
+                        if (Ranking.MatchesAllTokensWithTypoTolerance(entry.NormalizedName, typoTokens))
+                        {
+                            pass3.Add((entry, 200 - Math.Min(entry.Name.Length, 100)));
+                        }
+                    }
+                    if (pass3.Count > 0)
+                    {
+                        pass3.Sort(static (a, b) =>
+                        {
+                            int cmp = b.Score.CompareTo(a.Score);
+                            if (cmp != 0) return cmp;
+                            cmp = NameIndexCache.CompareAsciiNoCase(a.Entry.Name, b.Entry.Name);
+                            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Path, b.Entry.Path);
+                        });
+                        AdmitRanked(pass3, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                    }
+                }
+            }
             hits.AddRange(repeated.Take(limit-hits.Count));
+            // Zero-hit ambient-date fallback (e.g. "notas de ayer" when no file literally contains "ayer"):
+            // retry name search with the topic sans ambient date phrase; HybridSearch boosts matching dates via SoftHints.
+            if (hits.Count == 0
+                && filter?.SoftHints.AmbientDateStrippedText is { Length: > 0 } ambientTopic
+                && !string.Equals(ambientTopic, text, StringComparison.OrdinalIgnoreCase))
+            {
+                return SearchNames(ambientTopic, root, token, filter with { SoftHints = filter.SoftHints with { AmbientDateStrippedText = null } }, limit);
+            }
         }
 
         if(foldersAvailable)
@@ -444,7 +497,7 @@ public sealed partial class IndexStore
             // budget is full. A SQL LIMIT before ACL would starve valid results;
             // a filesystem UDF in WHERE checks every matching row before sort.
             command.CommandText = """
-                SELECT f.name,f.path,f.root,f.id
+                SELECT f.name,f.path,f.root,f.id,f.stamp
                 FROM search JOIN files f ON f.id=search.rowid
                 WHERE f.body_stamp=f.stamp AND search MATCH $query AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1
                 ORDER BY bm25(search,0.0,0.0,1.0),f.path
@@ -463,8 +516,8 @@ public sealed partial class IndexStore
             // were discarded before it saw them. Keep repeated paths eligible.
             int budget = limit - hits.Count;
             var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
-            var selected = new List<(string Name, string Path, string Root, long Id)>();
-            var repeated = new List<(string Name, string Path, string Root, long Id)>();
+            var selected = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
+            var repeated = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             while (selected.Count < budget && reader.Read())
             {
                 token.ThrowIfCancellationRequested();
@@ -475,7 +528,7 @@ public sealed partial class IndexStore
                     continue;
                 }
 
-                var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3));
+                var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
                 if (families.Add(DocumentNameRanking.Family(row.Name)))
                 {
                     selected.Add(row);
@@ -499,7 +552,8 @@ public sealed partial class IndexStore
                     hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
                         PhraseMatch = exact,
-                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null
+                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null,
+                        StampUtcTicks = row.Stamp
                     });
                 }
             }
@@ -575,7 +629,37 @@ public sealed partial class IndexStore
         {
             Read("body : (" + query + ")", false);
         }
+        // Relaxed BM25 coverage fallback for long natural queries (>= 3 terms) when strict AND returned 0 hits.
+        if (hits.Count == 0 && pages.Count == 0 && limit > 0)
+        {
+            string? relaxed = BuildRelaxedFtsOrQuery(query);
+            if (relaxed is not null)
+            {
+                Read("body : (" + relaxed + ")", false);
+            }
+        }
         return ContentCandidateFusion.Merge(hits, pages, limit);
+    }
+
+    static string? BuildRelaxedFtsOrQuery(string strictFtsQuery)
+    {
+        var tokens = NameIndexCache.ParseQueryTokens(strictFtsQuery);
+        if (tokens is null || tokens.Count < 3)
+        {
+            return null;
+        }
+
+        var parts = new List<string>(Math.Min(tokens.Count, 8));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < tokens.Count && parts.Count < 8; i++)
+        {
+            if (tokens[i].IsPhrase) continue;
+            string term = tokens[i].SinglePrefix;
+            if (term.Length < 3 || !seen.Add(term)) continue;
+            parts.Add($"\"{term.Replace("\"", "\"\"")}\"*");
+        }
+
+        return parts.Count >= 3 ? string.Join(" OR ", parts) : null;
     }
     List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null,int limit=100)
     {
