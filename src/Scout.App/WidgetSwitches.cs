@@ -46,9 +46,11 @@ internal sealed class WidgetSwitches : Grid
                 Put(check,row,column+1);
                 if(first is null){first=check;continue;}
                 var main=first;
-                check.IsEnabled=main.IsChecked==true;
-                main.Checked+=(_,_)=>check.IsEnabled=true;
-                main.Unchecked+=(_,_)=>check.IsEnabled=false;
+                void Follow()=>check.IsEnabled=main.IsChecked==true;
+                Follow();
+                // It asks the switch, not the event: a page the user kept on has already gone back.
+                main.Checked+=(_,_)=>Follow();
+                main.Unchecked+=(_,_)=>Follow();
             }
         }
     }
