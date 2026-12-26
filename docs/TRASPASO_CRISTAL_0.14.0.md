@@ -27,7 +27,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | PR | Rama | Qué trae | Falta |
 |---|---|---|---|
 | 37 | `feature/cristal-widgets` | Ventana sin reproductor ni volumen: Seguir leyendo, lo que Scout está haciendo, estado del equipo y accesos con su nombre y el icono de cada página (`PageIcons`) | Audífonos: no hay forma oficial de leer su batería |
-| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», y la cápsula de aviso (`NoticeWindow`) | Cómo quitar uno en marcha: pregunta abierta. La cuenta se pierde al cerrar Scout |
+| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | La cuenta se pierde al cerrar Scout |
 | 49 | `feature/cristal-ventanitas` | Una ventanita por página, con su navegador (`WebWidgetWindow`, `WebWidgetPage`) y `GlassPlate`. `MainWindow.SmallGlass.cs` reparte el fondo vivo: una ventana chica a la vez, las demás con escarcha | Cuadro fijo de la página dormida; la página lleva la esquina de Windows, no la de 18 |
 | 52 | `feature/cristal-avisos` | Avisos de las páginas (`WebNews`, `WebNap`), quinto icono y Novedades | Medir la memoria de dos páginas dormidas. Lo que una página lanza en segundo plano no llega a Scout |
 | 55 | `feature/cristal-copiado` | Lo último que copiaste (`CopiedTexts`, `ClipboardWatch` en su propio hilo), apagado de fábrica | Probarlo con un administrador de contraseñas |
