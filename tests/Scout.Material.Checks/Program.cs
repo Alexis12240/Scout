@@ -49,6 +49,7 @@ internal static class Program
   CheckBackdropCopy();
   CheckTintedButton();
   CheckGlassFrame();
+  CheckEffectsRun();
   app.Shutdown();
  }
  // The still bar and the same bar inside the joined glass are described to the shader with the same numbers.
@@ -81,6 +82,34 @@ internal static class Program
   if(Scout.Glass.GlassTouch.On(size,new Point(10,10),0.16).Power!=0.16||Math.Abs(Scout.Glass.GlassTouch.On(size,new Point(10,90),0.16).Power-0.056)>1e-9||Scout.Glass.GlassTouch.On(size,new Point(10,400),0.16).Power!=0)
    throw new Exception("La isla vecina recibe la luz al 35 %, y nada si está lejos.");
   Console.WriteLine("PASS: la isla quieta y la misma isla en la fusión comparten la descripción del cuadro");
+ }
+ // Every step that WPF takes to put an effect on screen, short of drawing it: the cloud has no graphics card.
+ static void CheckEffectsRun()
+ {
+  var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
+  PixelShader Load(string file)
+  {
+   var shader=new PixelShader();
+   using(var stream=File.OpenRead(Path.Combine(appRoot,"Glass",file)))shader.SetStreamSource(stream);
+   shader.Freeze();return shader;
+  }
+  var optics=new Scout.Glass.GlassOptics(1,1);
+  Scout.Glass.IslandGlass Island(Brush? tint,double top)=>new(Scout.Glass.IslandPose.Rest(new Rect(0,top,760,74),37),new Scout.Glass.GlassMaterial(tint,3.4,0.8,0.18,0.45,0.35,default));
+  var gradient=new LinearGradientBrush(Colors.Black,Colors.Transparent,90);gradient.Freeze();
+  var still=new Scout.Glass.LiquidGlassEffect(Load("LiquidGlass.ps"));
+  var joined=new Scout.Glass.LiquidFusionEffect(Load("LiquidFusion.ps"));
+  foreach(var tint in new Brush?[]{null,Brushes.Black,gradient})
+  {
+   still.Show(Island(tint,0),optics,1.5);
+   if(still.Ramp is not ImageBrush{ImageSource.Width:3})throw new Exception("La isla quieta no lleva una columna de tinte.");
+   joined.Show(new Scout.Glass.GlassFrame(Island(tint,0),new(Scout.Glass.IslandPose.None,default),Island(tint,86),optics),new Size(780,200),1.5,new Vector(10,10));
+   if(joined.Ramp is not ImageBrush{ImageSource.Width:9})throw new Exception("La fusión no lleva tres columnas de tinte.");
+  }
+  var icon=new System.Windows.Shapes.Path{Width=20,Height=20,Data=Geometry.Parse("M4 3h5v14h-5z"),Fill=Brushes.White};
+  icon.Measure(new Size(20,20));icon.Arrange(new Rect(0,0,20,20));
+  Scout.Glass.IconBend.Start(icon,Load("IconBend.ps"),[(0,1),(100,0)],[(0,1.3),(100,1)]);
+  if(icon.Effect is not Scout.Glass.IconBend)throw new Exception("El icono no recibió el doblez.");
+  Console.WriteLine("PASS: los tres efectos del cristal se crean y reciben sus valores");
  }
  // The main button follows the light behind it, and its text stays readable at both ends with the six accents.
  static void CheckTintedButton()
