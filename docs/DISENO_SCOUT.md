@@ -37,3 +37,14 @@ Decisiones vigentes frente a las guías previas de Liquid Glass: el fondo es **v
 ## Validación
 
 Comparar referencia e implementación juntas antes de aceptar cambios de diseño. Revisar tamaños habituales y estrechos, filtros, errores y navegación. Las pruebas de tema comprueban las seis paletas y la actualización de controles abiertos; las pruebas de preferencias cubren conservación de valores, guardado y accesibilidad. Un render de componente no demuestra transparencia Acrylic, composición DWM ni foco real del escritorio: esos puntos requieren revisión de la aplicación en ejecución.
+
+## Evaluación experimental del cristal de 0.14.0
+
+Las variantes descritas aquí se probaron localmente y se retiraron. Este registro no incorpora sus cambios de código ni modifica el diseño vigente.
+
+- Se ensayaron un tinte adaptativo más ligero en la cápsula, extremos aclarados según la curva, una lente HLSL común para reposo y fusión, parámetros compartidos por cuadro y tintes de botones según su función. La compilación Release y las pruebas Material, Layout y Theme pasaron en las variantes evaluadas. No se validaron todas las pantallas ni la suite Startup.
+- En una pantalla de 144 Hz, cinco pasadas alternadas por variante dieron medianas de 142 y 140 FPS en la barra y 75 y 76 FPS en el panel al pasar de 16 a 32 muestras. El percentil 95 del intervalo entre cuadros del panel fue de 15,4 ms en ambos casos.
+- En una escena WPF controlada con texto, redistribuir las 32 muestras redujo de 1,47 a 1,22 la variación RMS entre píxeles vecinos del canal verde. Un prefiltro adicional suavizó más la imagen, pero el panel bajó de 78 a 72 FPS en otra comparación. Falta aislar el coste de la redistribución sola.
+- Con el panel abierto y cuatro pasadas por modo, las medianas fueron 78 FPS en A (referencia), 90 en B (solo dibujo), 69 en C (solo movimiento), 85 en D (sin contenido), 88 en E (sin aviso previo a WPF) y 88 en F (ventana fija). B, C y D son diagnósticos que omiten trabajo necesario.
+- F mejoró la alineación del fondo pero mostró un cuadro vacío durante el cambio de tamaño. Una variante con una vista auxiliar viva evitó el cuadro vacío en ocho arrastres de 12 px. En una prueba de movimiento largo, el 99 % de las muestras válidas quedó a un píxel o menos, con máximos de 32 px en el panel y 53 px en la barra. Medir el desfase requirió exponer las vistas a captura sobre una escena controlada.
+- Una comparación posterior con mayor carga dio 66 FPS en A y 65 en la variante de F con el panel abierto. No se demostró una mejora repetible. Quedan pendientes la latencia de inicio, el vídeo de fondo, varias escalas y monitores y la aceptación visual.
