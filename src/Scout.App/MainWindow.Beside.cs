@@ -120,6 +120,14 @@ public partial class MainWindow
     static readonly Brush BesideLine = Frozen(new SolidColorBrush(Color.FromArgb(0x24, 255, 255, 255)));
     static Brush Frozen(Brush brush) { brush.Freeze(); return brush; }
 
+    /// <summary>Esc inside the document of the side gives the keyboard back to the search. False when it was already there.</summary>
+    bool LeaveBesideKeyboard()
+    {
+        if (preview is not { Beside: true } || !PreviewHost.IsKeyboardFocusWithin) return false;
+        QueryBox.Focus();
+        return true;
+    }
+
     /// <summary>Esc: from the whole screen to the panel, and from the panel to the list.</summary>
     void BackFromPreview() { if (preview?.BackOneStep() != true) ClosePreview(); }
 
