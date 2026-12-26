@@ -26,9 +26,13 @@ public sealed record ScoutPreparedUpdate(string Version,string Directory,string 
 /// the descriptor carries the archive length and SHA-256 and the manifest SHA-256,
 /// so matching them proves this is the published package. Redirects are followed by
 /// hand and only to hosts the configured source allows; the response is bounded by
-/// the declared length; extraction refuses paths that leave the work folder.</summary>
+/// the declared length; extraction refuses paths that leave the work folder. A download that was
+/// cut leaves <see cref="PartialName"/> in the work folder, and the next call with the same folder
+/// goes on from there: the hash always covers the whole archive, the part from before included.</summary>
 public sealed class ScoutUpdateDownloader : IDisposable
 {
+    /// <summary>The archive while it downloads. The only thing a work folder may already hold.</summary>
+    public const string PartialName="package.zip";
     const int MaximumRedirects=5;
     const long MaximumExtractedBytes=16L*1024*1024*1024;
     readonly ScoutUpdateSource source;readonly HttpClient client;
@@ -51,12 +55,20 @@ public sealed class ScoutUpdateDownloader : IDisposable
         release=release.Validated(source);
         if(release.RequiresDataMigration)throw new InvalidDataException("This release needs a data migration flow that Scout does not offer yet.");
         string work=Path.GetFullPath(workDirectory);
-        if(Directory.Exists(work)&&Directory.EnumerateFileSystemEntries(work).Any())throw new IOException("The update work folder must be new and empty.");
+        if(Directory.Exists(work)&&Directory.EnumerateFileSystemEntries(work).Any(entry=>Path.GetFileName(entry)!=PartialName))throw new IOException("The update work folder must be new, or hold only an unfinished download.");
         Directory.CreateDirectory(work);
-        string archive=Path.Combine(work,"package.zip");
-        await DownloadAsync(release,archive,progress,token).ConfigureAwait(false);
+        string archive=Path.Combine(work,PartialName);
+        // Bytes that cannot be the published package are of no use to a retry; a cut connection or a full disk leaves good ones.
+        try{await DownloadAsync(release,archive,progress,token).ConfigureAwait(false);}
+        catch(InvalidDataException){File.Delete(archive);throw;}
         string extracted=Path.Combine(work,"package");
-        await Task.Run(()=>Extract(archive,extracted,release,progress,token),token).ConfigureAwait(false);
+        try{await Task.Run(()=>Extract(archive,extracted,release,progress,token),token).ConfigureAwait(false);}
+        catch(Exception error)
+        {
+            if(error is InvalidDataException)File.Delete(archive);
+            if(Directory.Exists(extracted))Directory.Delete(extracted,true);
+            throw;
+        }
         File.Delete(archive);
         var (root,setup,payload)=Locate(extracted);
         string manifest=Path.Combine(payload,"scout-package.json");
@@ -68,39 +80,55 @@ public sealed class ScoutUpdateDownloader : IDisposable
 
     async Task DownloadAsync(ScoutUpdateRelease release,string target,IProgress<ScoutUpdateProgress>? progress,CancellationToken token)
     {
-        Uri uri=release.ArchiveUri;HttpResponseMessage? response=null;
-        try
+        await using var output=new FileStream(target,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1<<16,FileOptions.Asynchronous);
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer=new byte[1<<16];long done=0;long reported=0;int read;
+        void Report(){if(done-reported>=1<<20||done==release.ArchiveBytes){reported=done;progress?.Report(new(ScoutUpdateStage.Downloading,done,release.ArchiveBytes));}}
+        // What an earlier attempt left. It is read again, never trusted.
+        if(output.Length>release.ArchiveBytes)output.SetLength(0);
+        while((read=await output.ReadAsync(buffer,token).ConfigureAwait(false))>0){hash.AppendData(buffer,0,read);done+=read;}
+        if(done>0){reported=done;progress?.Report(new(ScoutUpdateStage.Downloading,done,release.ArchiveBytes));}
+        if(done<release.ArchiveBytes)
         {
-            for(int hop=0;;hop++)
+            using var response=await OpenAsync(release,done,token).ConfigureAwait(false);
+            if(done>0&&response.StatusCode!=HttpStatusCode.PartialContent)
             {
-                using var request=new HttpRequestMessage(HttpMethod.Get,uri);
-                request.Headers.UserAgent.ParseAdd("Scout-Updater/1");
-                response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
-                if((int)response.StatusCode is >=300 and <=399)
-                {
-                    var next=response.Headers.Location is {} location?(location.IsAbsoluteUri?location:new Uri(uri,location)):null;
-                    response.Dispose();response=null;
-                    if(next is null||hop>=MaximumRedirects||!source.Allows(next))throw new InvalidDataException("The update download redirected outside its allowed hosts.");
-                    uri=next;continue;
-                }
-                response.EnsureSuccessStatusCode();break;
+                // The server sends it whole again.
+                output.SetLength(0);hash.GetHashAndReset();done=reported=0;
             }
-            if(response.Content.Headers.ContentLength is long declared&&declared!=release.ArchiveBytes)throw new InvalidDataException("The update download has an unexpected length.");
+            else if(done>0&&(response.Content.Headers.ContentRange is not {From:long from}||from!=done))throw new InvalidDataException("The update download resumed at another place.");
+            if(response.Content.Headers.ContentLength is long declared&&declared!=release.ArchiveBytes-done)throw new InvalidDataException("The update download has an unexpected length.");
             using var input=await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            await using var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None,1<<16,FileOptions.Asynchronous);
-            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            byte[] buffer=new byte[1<<16];long done=0;long reported=0;int read;
             while((read=await input.ReadAsync(buffer,token).ConfigureAwait(false))>0)
             {
-                done+=read;if(done>release.ArchiveBytes)throw new InvalidDataException("The update download is larger than the signed release.");
+                if(done+read>release.ArchiveBytes)throw new InvalidDataException("The update download is larger than the signed release.");
                 hash.AppendData(buffer,0,read);await output.WriteAsync(buffer.AsMemory(0,read),token).ConfigureAwait(false);
-                if(done-reported>=1<<20||done==release.ArchiveBytes){reported=done;progress?.Report(new(ScoutUpdateStage.Downloading,done,release.ArchiveBytes));}
+                done+=read;Report();
             }
-            if(done!=release.ArchiveBytes)throw new InvalidDataException("The update download is incomplete.");
-            if(!Convert.ToHexString(hash.GetHashAndReset()).Equals(release.ArchiveSha256,StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The update download does not match the signed release.");
+            if(done!=release.ArchiveBytes)throw new HttpIOException(HttpRequestError.ResponseEnded,"The update download is incomplete.");
         }
-        finally{response?.Dispose();}
+        if(!Convert.ToHexString(hash.GetHashAndReset()).Equals(release.ArchiveSha256,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The update download does not match the signed release.");
+    }
+
+    async Task<HttpResponseMessage> OpenAsync(ScoutUpdateRelease release,long from,CancellationToken token)
+    {
+        Uri uri=release.ArchiveUri;
+        for(int hop=0;;hop++)
+        {
+            using var request=new HttpRequestMessage(HttpMethod.Get,uri);
+            request.Headers.UserAgent.ParseAdd("Scout-Updater/1");
+            if(from>0)request.Headers.Range=new(from,null);
+            var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+            if((int)response.StatusCode is not (>=300 and <=399))
+            {
+                try{return response.EnsureSuccessStatusCode();}catch{response.Dispose();throw;}
+            }
+            var next=response.Headers.Location is {} location?(location.IsAbsoluteUri?location:new Uri(uri,location)):null;
+            response.Dispose();
+            if(next is null||hop>=MaximumRedirects||!source.Allows(next))throw new InvalidDataException("The update download redirected outside its allowed hosts.");
+            uri=next;
+        }
     }
 
     static void Extract(string archive,string target,ScoutUpdateRelease release,IProgress<ScoutUpdateProgress>? progress,CancellationToken token)

@@ -62,15 +62,17 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 | PR | Rama | Qué trae | Falta |
 |---|---|---|---|
-| 41 | `feature/cristal-instalador` | Instalador y desinstalador, siempre oscuros, con anillo de avance | Papelera en «Desinstalar y borrar»; en ventanas pequeñas el texto se corta en vez de disolverse; el desinstalador no sigue el tamaño de texto de Windows |
-| 50 | `feature/cristal-actualizador` | Oferta, descarga, lista para reiniciar y fallo, con un botón principal | Reintentar vuelve a descargar desde cero |
-| 53 | `feature/cristal-ajustes` | Secciones a la izquierda y tarjetas con el control a la derecha (tabla `Groups`) | El estado de WSearch sale en inglés: es texto del back-end |
+| 41 | `feature/cristal-instalador` | Instalador y desinstalador, siempre oscuros, con anillo de avance | Una instalación real |
+| 50 | `feature/cristal-actualizador` | Oferta, descarga, lista para reiniciar y fallo, con un botón principal | Cortar el internet en una descarga real |
+| 53 | `feature/cristal-ajustes` | Secciones a la izquierda y tarjetas con el control a la derecha (tabla `Groups`) | Verla sobre el cristal real |
 | 54 | `feature/cristal-dialogos` | `ConfirmDialog.Ask` recibe un `Question`: pregunta, consecuencia y botón con el nombre de la acción | Ver el oscurecido sobre el panel real |
 | 57 | `feature/cristal-favoritos` | Acciones en la fila elegida (`PageRow`), una equis por carpeta y Deshacer | Arrastrar con el ratón |
 | 60 | `feature/cristal-diagnostico` | Tarjetas con anillo, estado y un botón; lo técnico plegado | Dibujar la limpieza |
 | 61 | `feature/cristal-paginas` | Modelos (`ModelCard`), voz, asistente de inicio y licencias en Acerca de | Micrófono y descarga reales |
 | 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
 | 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
+
+`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal.
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 
