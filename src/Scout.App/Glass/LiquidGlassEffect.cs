@@ -11,7 +11,7 @@ namespace Scout.Glass;
 
 /// <summary>
 /// WPF <see cref="ShaderEffect"/> wrapping the upgraded <c>ps_3_0</c> optical glass shader
-/// (lens measured on Apple's glass, corner dispersion and a 16-sample blur). Loads precompiled bytecode from the embedded <c>LiquidGlass.ps</c>
+/// (lens measured on Apple's glass, corner dispersion and the blur that <see cref="BackdropCopy"/> leaves to add). Loads precompiled bytecode from the embedded <c>LiquidGlass.ps</c>
 /// resource to avoid runtime <c>d3dcompiler_47.dll</c> JIT compilation, falling back to
 /// <see cref="TryCompileShader"/> only if the embedded resource is missing.
 /// </summary>
@@ -45,23 +45,17 @@ public sealed class LiquidGlassEffect : ShaderEffect
     // Precompiled into Glass/LiquidGlass.ps with D3DCOMPILE_OPTIMIZATION_LEVEL3.
     const string HlslSource = """
 // WPF ps_3_0. Inputs are premultiplied BGRA surfaces sampled as RGBA. Works in device pixels.
-// Only bends and softens the desktop; the tint and the edge light are drawn over it (see GlassRim).
+// The scene is the desktop already blurred (BackdropCopy). Only bends and softens it a little more; the tint and the edge light are drawn over it (see GlassRim).
 sampler2D scene : register(s0);
 float2 dimensions : register(c0);
 float2 settings : register(c1); // lens strength [0,1], chromatic dispersion [0,1]
-float2 optics : register(c2);   // blur sigma, optical height
+float2 optics : register(c2);   // blur sigma still to add, optical height
 float2 shape : register(c3);    // corner radius, device pixels per DIP
 
-// Offsets in sigmas.
-static const float2 disc[32] = {
-    float2(0.135, 0.113), float2(-0.307, 0.013), float2(0.284, -0.282), float2(-0.022, 0.477),
-    float2(-0.350, -0.419), float2(0.604, 0.081), float2(-0.548, 0.382), float2(0.159, -0.707),
-    float2(0.387, 0.676), float2(-0.792, -0.253), float2(0.802, -0.371), float2(-0.361, 0.862),
-    float2(-0.334, -0.927), float2(0.918, 0.482), float2(-1.051, 0.277), float2(0.616, -0.958),
-    float2(0.202, 1.174), float2(-0.984, -0.761), float2(1.294, -0.108), float2(-0.919, 0.994),
-    float2(0.006, -1.412), float2(0.990, 1.090), float2(-1.529, -0.141), float2(1.277, -0.970),
-    float2(-0.299, 1.648), float2(-0.934, -1.484), float2(1.774, 0.486), float2(-1.722, 0.884),
-    float2(0.711, -1.921), float2(0.824, 2.023), float2(-2.136, -1.012), float2(2.526, -0.780) };
+// Offsets in sigmas. The scene is already blurred, so few samples are enough and they leave no grain.
+static const float2 ring[8] = {
+    float2(1.433, 0.443), float2(0.700, 1.327), float2(-0.443, 1.433), float2(-1.327, 0.700),
+    float2(-1.433, -0.443), float2(-0.700, -1.327), float2(0.443, -1.433), float2(1.327, -0.700) };
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 size = max(dimensions, float2(1.0, 1.0));
@@ -88,13 +82,12 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float4 base = tex2D(scene, at);
     float3 rgb = float3(tex2D(scene, at + split).r, base.g, tex2D(scene, at - split).b);
 
-    // Samples spread like a Gaussian of that sigma, on a spiral so no copy of a letter lines up with another.
     float2 spread = pixel * optics.x;
-    for (int i = 0; i < 32; i++)
-        rgb += tex2D(scene, at + disc[i] * spread).rgb;
+    for (int i = 0; i < 8; i++)
+        rgb += tex2D(scene, at + ring[i] * spread).rgb;
 
     float coverage = saturate(0.5 - sd);
-    return float4(saturate(rgb / 33.0) * coverage, coverage);
+    return float4(saturate(rgb / 9.0) * coverage, coverage);
 }
 """;
 
@@ -178,7 +171,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         set => SetValue(SettingsProperty, value);
     }
 
-    /// <summary>Blur sigma and optical height, in device pixels.</summary>
+    /// <summary>Blur sigma still to add and optical height, in device pixels.</summary>
     public Point Optics
     {
         get => (Point)GetValue(OpticsProperty);
@@ -207,7 +200,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         Shape = new Point(Math.Max(0.0, cornerRadius), pixelsPerDip);
         Dimensions = new Point(Math.Max(1.0, width), Math.Max(1.0, height));
         Settings = new Point(LensStrength(power), Math.Clamp(dispersion, 0.0, 1.0));
-        Optics = new Point(blur + FrostBlur(power), Math.Max(1.0, Math.Min(height, OpticalHeightLimit * pixelsPerDip)));
+        Optics = new Point(BackdropCopy.Rest(blur + FrostBlur(power), BackdropCopy.Blur * pixelsPerDip), Math.Max(1.0, Math.Min(height, OpticalHeightLimit * pixelsPerDip)));
     }
 
     /// <summary>

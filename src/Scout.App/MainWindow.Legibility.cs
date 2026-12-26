@@ -13,19 +13,28 @@ public partial class MainWindow
 
     void AttachLegibility(LiquidBackdropCapture backdrop)
     {
-        // The bar is black behind its text already; giving tint back there would only bring the desktop into the letters.
-        barLegibility=new(BarTint,BarShadow,relief:0.0,LiquidBrushes.BarTextBottom);
-        panelLegibility=new(ResultsTint,ResultsShadow,relief:0.15);
-        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer,relief:0.15);
+        barLegibility=new(BarTint,BarShadow,BlackGlass.BarTextBottom);
+        panelLegibility=new(ResultsTint,ResultsShadow);
+        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer);
         backdrop.BackdropSampled+=OnBackdropSampled;
+        TintedFill.Placed+=RefreshTintedButtons;
     }
     void DetachLegibility(LiquidBackdropCapture backdrop)
     {
         backdrop.BackdropSampled-=OnBackdropSampled;
+        TintedFill.Placed-=RefreshTintedButtons;
+        TintedFill.Clear(this);
         StopLegibility();
+    }
+    bool tintedButtons;
+    void RefreshTintedButtons()
+    {
+        if(tintedButtons&&liquidBackdrop is not null)TintedFill.Update(this,liquidBackdrop);
     }
     void SetLegibilityBaselines(bool adapt,bool isDark,Brush bar,Brush panel)
     {
+        tintedButtons=adapt;
+        if(!adapt)TintedFill.Clear(this);
         // Secondary text is the first to become unreadable.
         var text=ThemePalette.OnGlass("Muted") is SolidColorBrush muted?(Color)muted.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         barLegibility?.SetBaseline(adapt?bar:null,isDark,text);
@@ -36,6 +45,7 @@ public partial class MainWindow
     {
         var island=ReferenceEquals(lens,LiquidBackdropLens)?barLegibility:ReferenceEquals(lens,ResultsBackdropLens)?panelLegibility:
             ReferenceEquals(lens,NowPlayingStrip?.BackdropLensBorder)?playerLegibility:null;
+        if(ReferenceEquals(lens,ResultsBackdropLens))RefreshTintedButtons();
         if(island is not null)island.Observe(sample);
         else if(widgetsPanel is not null)widgetsPanel.Observe(lens,sample);
         else return;
