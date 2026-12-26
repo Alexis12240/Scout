@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1741 (`es-MX` / `en-US`)  
-- `Scout.App`: 1289 claves
+**Total de claves sincronizadas:** 1762 (`es-MX` / `en-US`)  
+- `Scout.App`: 1310 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -207,8 +207,28 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.FontHint` | `Scout.App` | `SettingsFontHint` | Fuente para la interfaz de Scout. | Font for the Scout interface. |
 | `Settings.Transparency` | `Scout.App` | `SettingsTransparency` | Transparencia | Transparency |
 | `Settings.TransparencyHint` | `Scout.App` | `SettingsTransparencyHint` | Cristal y efectos de transparencia en Windows 11. | Glass and transparency effects in Windows 11. |
-| `Settings.Tint` | `Scout.App` | `SettingsTint` | Oscurecimiento | Glass tint |
+| `Settings.TransparencyHint.Brief` | `Scout.App` | `SettingsTransparencyHintBrief` | Deja ver lo que hay detrás. | Lets what is behind show through. |
+| `Settings.Tint` | `Scout.App` | `SettingsTint` | Tinte del cristal | Glass tint |
+| `Settings.Tint.Former` | `Scout.App` | `SettingsTintFormer` | Oscurecimiento | Glass tint |
 | `Settings.TintHint` | `Scout.App` | `SettingsTintHint` | Cuánto se oscurece el cristal de la interfaz. | How much tint is applied to the interface glass. |
+| `Settings.TintHint.Brief` | `Scout.App` | `SettingsTintHintBrief` | Más claro deja ver; más teñido se lee mejor. | Clearer shows more; deeper reads better. |
+| `Tint.Clear` | `Scout.App` | `TintClear` | Claro | Clear |
+| `Tint.Normal` | `Scout.App` | `TintNormal` | Normal | Normal |
+| `Tint.Deep` | `Scout.App` | `TintDeep` | Teñido | Tinted |
+| `Tint.Recommended` | `Scout.App` | `TintRecommended` | Recomendado | Recommended |
+| `Group.Scout` | `Scout.App` | `GroupScout` | En tu equipo | On your PC |
+| `Group.Glass` | `Scout.App` | `GroupGlass` | Cristal | Glass |
+| `Group.ColorMotion` | `Scout.App` | `GroupColorMotion` | Color y movimiento | Color and motion |
+| `Group.TextIcons` | `Scout.App` | `GroupTextIcons` | Letra, iconos y barra | Font, icons and bar |
+| `Group.Learning` | `Scout.App` | `GroupLearning` | Lo que aprende de ti | What it learns from you |
+| `Group.Files` | `Scout.App` | `GroupFiles` | Lectura del disco | Reading the disk |
+| `Group.Analysis` | `Scout.App` | `GroupAnalysis` | Qué analiza | What it analyzes |
+| `Group.Engine` | `Scout.App` | `GroupEngine` | Motor | Engine |
+| `Group.Opening` | `Scout.App` | `GroupOpening` | Abrir Scout | Opening Scout |
+| `Group.HeyScout` | `Scout.App` | `GroupHeyScout` | Hey Scout | Hey Scout |
+| `Group.Dictation` | `Scout.App` | `GroupDictation` | Dictado | Dictation |
+| `Group.Versions` | `Scout.App` | `GroupVersions` | Versiones | Versions |
+| `Group.GettingToKnow` | `Scout.App` | `GroupGettingToKnow` | Conocer Scout | Getting to know Scout |
 | `Settings.Back` | `Scout.App` | `SettingsBack` | Volver | Back |
 | `Settings.Done` | `Scout.App` | `SettingsDone` | Listo  ↵ | Done  ↵ |
 | `Settings.Retry` | `Scout.App` | `SettingsRetry` | Reintentar | Retry |
@@ -338,6 +358,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.ScopeHint` | `Scout.App` | `SettingsScopeHint` | Documentos omite código y datos. Los cambios se guardan para las siguientes tareas. | Documents excludes code and data. Changes are saved for subsequent tasks. |
 | `Settings.ProcessingHint` | `Scout.App` | `SettingsProcessingHint` | Ajusta el uso de CPU, disco, lotes de llama.cpp y retiro en reposo (Ligero, Automático o Máximo rendimiento). | Controls CPU, disk, llama.cpp batching, and idle retirement (Light, Automatic, or Maximum performance). |
 | `Settings.ColorHint` | `Scout.App` | `SettingsColorHint` | Se aplica a la mascota, las ventanas, la bandeja y los accesos. | Applies to the mascot, windows, tray, and shortcuts. |
+| `Settings.ColorHint.Brief` | `Scout.App` | `SettingsColorHintBrief` | El de Abrir, los interruptores y la mascota. | The one for Open, the switches and the mascot. |
 | `Settings.MascotHint` | `Scout.App` | `SettingsMascotHint` | El mismo símbolo en toda la aplicación. | The same symbol throughout the application. |
 | `Search.ExecutableKind` | `Scout.App` | `SearchExecutableKind` | Ejecutable | Executable |
 | `Search.ExecutableFile` | `Scout.App` | `SearchExecutableFile` | Archivo ejecutable · {0} | Executable file · {0} |

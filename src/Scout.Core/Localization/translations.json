@@ -1070,8 +1070,22 @@
       "en-US": "Glass and transparency effects in Windows 11."
     },
     {
+      "key": "Settings.TransparencyHint.Brief",
+      "field": "SettingsTransparencyHintBrief",
+      "scope": "Scout.App",
+      "es-MX": "Deja ver lo que hay detrás.",
+      "en-US": "Lets what is behind show through."
+    },
+    {
       "key": "Settings.Tint",
       "field": "SettingsTint",
+      "scope": "Scout.App",
+      "es-MX": "Tinte del cristal",
+      "en-US": "Glass tint"
+    },
+    {
+      "key": "Settings.Tint.Former",
+      "field": "SettingsTintFormer",
       "scope": "Scout.App",
       "es-MX": "Oscurecimiento",
       "en-US": "Glass tint"
@@ -1082,6 +1096,132 @@
       "scope": "Scout.App",
       "es-MX": "Cuánto se oscurece el cristal de la interfaz.",
       "en-US": "How much tint is applied to the interface glass."
+    },
+    {
+      "key": "Settings.TintHint.Brief",
+      "field": "SettingsTintHintBrief",
+      "scope": "Scout.App",
+      "es-MX": "Más claro deja ver; más teñido se lee mejor.",
+      "en-US": "Clearer shows more; deeper reads better."
+    },
+    {
+      "key": "Tint.Clear",
+      "field": "TintClear",
+      "scope": "Scout.App",
+      "es-MX": "Claro",
+      "en-US": "Clear"
+    },
+    {
+      "key": "Tint.Normal",
+      "field": "TintNormal",
+      "scope": "Scout.App",
+      "es-MX": "Normal",
+      "en-US": "Normal"
+    },
+    {
+      "key": "Tint.Deep",
+      "field": "TintDeep",
+      "scope": "Scout.App",
+      "es-MX": "Teñido",
+      "en-US": "Tinted"
+    },
+    {
+      "key": "Tint.Recommended",
+      "field": "TintRecommended",
+      "scope": "Scout.App",
+      "es-MX": "Recomendado",
+      "en-US": "Recommended"
+    },
+    {
+      "key": "Group.Scout",
+      "field": "GroupScout",
+      "scope": "Scout.App",
+      "es-MX": "En tu equipo",
+      "en-US": "On your PC"
+    },
+    {
+      "key": "Group.Glass",
+      "field": "GroupGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal",
+      "en-US": "Glass"
+    },
+    {
+      "key": "Group.ColorMotion",
+      "field": "GroupColorMotion",
+      "scope": "Scout.App",
+      "es-MX": "Color y movimiento",
+      "en-US": "Color and motion"
+    },
+    {
+      "key": "Group.TextIcons",
+      "field": "GroupTextIcons",
+      "scope": "Scout.App",
+      "es-MX": "Letra, iconos y barra",
+      "en-US": "Font, icons and bar"
+    },
+    {
+      "key": "Group.Learning",
+      "field": "GroupLearning",
+      "scope": "Scout.App",
+      "es-MX": "Lo que aprende de ti",
+      "en-US": "What it learns from you"
+    },
+    {
+      "key": "Group.Files",
+      "field": "GroupFiles",
+      "scope": "Scout.App",
+      "es-MX": "Lectura del disco",
+      "en-US": "Reading the disk"
+    },
+    {
+      "key": "Group.Analysis",
+      "field": "GroupAnalysis",
+      "scope": "Scout.App",
+      "es-MX": "Qué analiza",
+      "en-US": "What it analyzes"
+    },
+    {
+      "key": "Group.Engine",
+      "field": "GroupEngine",
+      "scope": "Scout.App",
+      "es-MX": "Motor",
+      "en-US": "Engine"
+    },
+    {
+      "key": "Group.Opening",
+      "field": "GroupOpening",
+      "scope": "Scout.App",
+      "es-MX": "Abrir Scout",
+      "en-US": "Opening Scout"
+    },
+    {
+      "key": "Group.HeyScout",
+      "field": "GroupHeyScout",
+      "scope": "Scout.App",
+      "es-MX": "Hey Scout",
+      "en-US": "Hey Scout"
+    },
+    {
+      "key": "Group.Dictation",
+      "field": "GroupDictation",
+      "scope": "Scout.App",
+      "es-MX": "Dictado",
+      "en-US": "Dictation"
+    },
+    {
+      "key": "Group.Versions",
+      "field": "GroupVersions",
+      "scope": "Scout.App",
+      "es-MX": "Versiones",
+      "en-US": "Versions"
+    },
+    {
+      "key": "Group.GettingToKnow",
+      "field": "GroupGettingToKnow",
+      "scope": "Scout.App",
+      "es-MX": "Conocer Scout",
+      "en-US": "Getting to know Scout"
     },
     {
       "key": "Settings.Back",
@@ -1985,6 +2125,13 @@
       "scope": "Scout.App",
       "es-MX": "Se aplica a la mascota, las ventanas, la bandeja y los accesos.",
       "en-US": "Applies to the mascot, windows, tray, and shortcuts."
+    },
+    {
+      "key": "Settings.ColorHint.Brief",
+      "field": "SettingsColorHintBrief",
+      "scope": "Scout.App",
+      "es-MX": "El de Abrir, los interruptores y la mascota.",
+      "en-US": "The one for Open, the switches and the mascot."
     },
     {
       "key": "Settings.MascotHint",

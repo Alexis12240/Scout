@@ -907,6 +907,8 @@ K	Footer.ShortcutBusy	es-MX	Atajo ocupado: usa la bandeja
 K	Footer.ShortcutBusy	en-US	Shortcut unavailable: use the tray
 K	Footer.Web	es-MX	Internet integrado
 K	Footer.Web	en-US	Built-in browser
+K	Group.Analysis	es-MX	Qué analiza
+K	Group.Analysis	en-US	What it analyzes
 K	Group.Applications	es-MX	Aplicaciones
 K	Group.Applications	en-US	Applications
 K	Group.Audio	es-MX	Audio y video
@@ -919,24 +921,48 @@ K	Group.ByMeaning	es-MX	Por significado
 K	Group.ByMeaning	en-US	By meaning
 K	Group.Calculator	es-MX	Calculadora
 K	Group.Calculator	en-US	Calculator
+K	Group.ColorMotion	es-MX	Color y movimiento
+K	Group.ColorMotion	en-US	Color and motion
 K	Group.Commands	es-MX	Comandos
 K	Group.Commands	en-US	Commands
 K	Group.ContentMatches	es-MX	Coincidencias de contenido
 K	Group.ContentMatches	en-US	Content matches
+K	Group.Dictation	es-MX	Dictado
+K	Group.Dictation	en-US	Dictation
 K	Group.Documents	es-MX	Documentos
 K	Group.Documents	en-US	Documents
+K	Group.Engine	es-MX	Motor
+K	Group.Engine	en-US	Engine
 K	Group.FileNames	es-MX	Archivos · nombre
 K	Group.FileNames	en-US	Files · name
 K	Group.FilePaths	es-MX	Archivos · ruta
 K	Group.FilePaths	en-US	Files · path
+K	Group.Files	es-MX	Lectura del disco
+K	Group.Files	en-US	Reading the disk
+K	Group.GettingToKnow	es-MX	Conocer Scout
+K	Group.GettingToKnow	en-US	Getting to know Scout
+K	Group.Glass	es-MX	Cristal
+K	Group.Glass	en-US	Glass
+K	Group.HeyScout	es-MX	Hey Scout
+K	Group.HeyScout	en-US	Hey Scout
+K	Group.Learning	es-MX	Lo que aprende de ti
+K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
+K	Group.Opening	es-MX	Abrir Scout
+K	Group.Opening	en-US	Opening Scout
 K	Group.Pinned	es-MX	Fijados
 K	Group.Pinned	en-US	Pinned
+K	Group.Scout	es-MX	En tu equipo
+K	Group.Scout	en-US	On your PC
 K	Group.Suggestions	es-MX	Sugerencias
 K	Group.Suggestions	en-US	Suggestions
 K	Group.Text	es-MX	Coincidencias de texto
 K	Group.Text	en-US	Text matches
+K	Group.TextIcons	es-MX	Letra, iconos y barra
+K	Group.TextIcons	en-US	Font, icons and bar
+K	Group.Versions	es-MX	Versiones
+K	Group.Versions	en-US	Versions
 K	Health.Attention	es-MX	Hay algo que conviene revisar.
 K	Health.Attention	en-US	Something is worth a look.
 K	Health.Engine	es-MX	Motor
@@ -2115,6 +2141,8 @@ K	Settings.Color	es-MX	Color de Scout
 K	Settings.Color	en-US	Scout color
 K	Settings.ColorHint	es-MX	Se aplica a la mascota, las ventanas, la bandeja y los accesos.
 K	Settings.ColorHint	en-US	Applies to the mascot, windows, tray, and shortcuts.
+K	Settings.ColorHint.Brief	es-MX	El de Abrir, los interruptores y la mascota.
+K	Settings.ColorHint.Brief	en-US	The one for Open, the switches and the mascot.
 K	Settings.Compact	es-MX	Barra compacta
 K	Settings.Compact	en-US	Compact bar
 K	Settings.CompactHint	es-MX	Abrir Scout como barra de búsqueda.
@@ -2399,16 +2427,22 @@ K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
 K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
-K	Settings.Tint	es-MX	Oscurecimiento
+K	Settings.Tint	es-MX	Tinte del cristal
 K	Settings.Tint	en-US	Glass tint
+K	Settings.Tint.Former	es-MX	Oscurecimiento
+K	Settings.Tint.Former	en-US	Glass tint
 K	Settings.TintAccessible	es-MX	Oscurecimiento del cristal
 K	Settings.TintAccessible	en-US	Glass tint level
 K	Settings.TintHint	es-MX	Cuánto se oscurece el cristal de la interfaz.
 K	Settings.TintHint	en-US	How much tint is applied to the interface glass.
+K	Settings.TintHint.Brief	es-MX	Más claro deja ver; más teñido se lee mejor.
+K	Settings.TintHint.Brief	en-US	Clearer shows more; deeper reads better.
 K	Settings.Transparency	es-MX	Transparencia
 K	Settings.Transparency	en-US	Transparency
 K	Settings.TransparencyHint	es-MX	Cristal y efectos de transparencia en Windows 11.
 K	Settings.TransparencyHint	en-US	Glass and transparency effects in Windows 11.
+K	Settings.TransparencyHint.Brief	es-MX	Deja ver lo que hay detrás.
+K	Settings.TransparencyHint.Brief	en-US	Lets what is behind show through.
 K	Settings.VoiceEnrollment	es-MX	Perfil de voz «Hey Scout»
 K	Settings.VoiceEnrollment	en-US	"Hey Scout" voice profile
 K	Settings.VoiceEnrollmentConfigure	es-MX	Entrenar voz…
@@ -3275,6 +3309,14 @@ K	Telemetry.TimingHeader	es-MX	\nDesglose persistido por etapa (ventana 128; tie
 K	Telemetry.TimingHeader	en-US	\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n
 K	Telemetry.TimingRow	es-MX	{0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
 K	Telemetry.TimingRow	en-US	{0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
+K	Tint.Clear	es-MX	Claro
+K	Tint.Clear	en-US	Clear
+K	Tint.Deep	es-MX	Teñido
+K	Tint.Deep	en-US	Tinted
+K	Tint.Normal	es-MX	Normal
+K	Tint.Normal	en-US	Normal
+K	Tint.Recommended	es-MX	Recomendado
+K	Tint.Recommended	en-US	Recommended
 K	Tray.Appearance	es-MX	Apariencia y atajo…
 K	Tray.Appearance	en-US	Appearance and shortcut…
 K	Tray.CancelSemantic	es-MX	Cancelar tarea semántica
@@ -5679,13 +5721,13 @@ C	scout-pref-ocr-selectivo-de-paginas-pdf	Category	en-US	Scout
 C	scout-pref-ocr-selectivo-de-paginas-pdf	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-ocr-selectivo-de-paginas-pdf	Detail	en-US	Open this Scout setting.
 C	scout-pref-ocr-selectivo-de-paginas-pdf	Aliases	*	scout OCR selectivo de páginas PDF Selective PDF page OCR   Selective PDF page OCR · Scout
-C	scout-pref-oscurecimiento	Title	es-MX	Oscurecimiento · Scout
+C	scout-pref-oscurecimiento	Title	es-MX	Tinte del cristal · Scout
 C	scout-pref-oscurecimiento	Title	en-US	Glass tint · Scout
 C	scout-pref-oscurecimiento	Category	es-MX	Scout
 C	scout-pref-oscurecimiento	Category	en-US	Scout
 C	scout-pref-oscurecimiento	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-oscurecimiento	Detail	en-US	Open this Scout setting.
-C	scout-pref-oscurecimiento	Aliases	*	scout Oscurecimiento Glass tint opacidad tinte opacity tint  Glass tint · Scout
+C	scout-pref-oscurecimiento	Aliases	*	scout Tinte del cristal Glass tint opacidad tinte opacity tint  Glass tint · Scout
 C	scout-pref-preferencias-de-busqueda-locales	Title	es-MX	Preferencias de búsqueda locales · Scout
 C	scout-pref-preferencias-de-busqueda-locales	Title	en-US	Local search preferences · Scout
 C	scout-pref-preferencias-de-busqueda-locales	Category	es-MX	Scout
