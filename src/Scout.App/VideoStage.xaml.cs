@@ -81,9 +81,18 @@ public partial class VideoStage : UserControl
         Film.IsMuted = true;
         ShowSound();
         playing = resume = true;
-        Film.Source = file;
-        if (suspended) Film.Pause();
-        else Film.Play();
+        try
+        {
+            Film.Source = file;
+            if (suspended) Film.Pause();
+            else Film.Play();
+        }
+        catch (InvalidWmpVersionException error)
+        {
+            // A Windows without its media player, such as the N editions.
+            Film.Source = null;
+            Fail(error.Message);
+        }
     }
 
     /// <summary>What the search found inside, in seconds, with what was said.</summary>
