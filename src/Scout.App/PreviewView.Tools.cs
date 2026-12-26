@@ -96,6 +96,7 @@ public partial class PreviewView
     void InitializeTools()
     {
         TextPanel.Children.Add(matchBorder);
+        InitializePlaces();
         loading.Tick += (_, _) =>
         {
             loading.Stop();

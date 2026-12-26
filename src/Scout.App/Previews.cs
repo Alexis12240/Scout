@@ -90,14 +90,16 @@ public partial class MainWindow
             Notify(UiText.Get(UiStrings.SelectApplicationFileView));
             return;
         }
-        if (item.Hit.Kind != HitKinds.File) { ShowResultDetails(item); return; }
-        if (!await EnsureIndexReady() || !await Task.Run(() => store.CanAccessPath(item.Hit.Path)))
+        bool isFile = item.Hit.Kind == HitKinds.File, ready = item.Hit.Kind == HitKinds.App || await EnsureIndexReady();
+        // Without the index it is not known which folders can be shown.
+        if (!ready && !isFile) { ShowResultDetails(item); return; }
+        if (isFile && (!ready || !await Task.Run(() => store.CanAccessPath(item.Hit.Path))))
         {
             Notify(UiText.Get(UiStrings.FileNoLongerAvailable));
             return;
         }
         string requested = PreviewSignature(item);
-        if ((!LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
         previewCardCancellation?.Cancel();
         previewOpen = true;
         OpenPreviewPanel();
@@ -116,6 +118,7 @@ public partial class MainWindow
         previewSignature = signature;
         var view = preview;
         view.CloseRequested += ClosePreview;
+        if (!isFile) view.OpenRequested += () => ExecuteItem(item).Observe("preview-open");
         view.MaximizeRequested += () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         PreviewHost.Children.Clear();
         PreviewHost.Children.Add(view);
