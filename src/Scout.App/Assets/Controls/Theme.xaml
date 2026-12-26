@@ -237,23 +237,24 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <!-- Rail of 6, thumb of 28 by 18 that turns to glass while it is held, and 32 to press on. -->
  <Style x:Key="ModernSlider" TargetType="Slider">
-  <Setter Property="Foreground" Value="{DynamicResource Accent}"/><Setter Property="Background" Value="{DynamicResource ControlTrackBrush}"/><Setter Property="Height" Value="44"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
+  <Setter Property="Foreground" Value="{DynamicResource Accent}"/><Setter Property="Background" Value="{DynamicResource ControlTrackBrush}"/><Setter Property="Height" Value="32"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
    <Border x:Name="Root" BorderBrush="Transparent" BorderThickness="1" CornerRadius="16" Padding="7,0">
     <Grid Background="Transparent">
-     <Border x:Name="Rail" Background="{DynamicResource ControlTrackBrush}" Opacity="0.6" CornerRadius="3" Height="5" VerticalAlignment="Center"/>
+     <Border x:Name="Rail" Background="{DynamicResource ControlTrackBrush}" CornerRadius="3" Height="6" VerticalAlignment="Center"/>
      <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="{TemplateBinding IsDirectionReversed}" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{Binding Value,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
-      <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="5" Margin="0,0,-16,0" Background="{DynamicResource Accent}" CornerRadius="2"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
-      <Track.Thumb><Thumb x:Name="FallbackThumb" Width="32" Height="22" Opacity="0" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Knob" Width="24" Height="16" CornerRadius="16" Background="{DynamicResource Ink}" BorderThickness="1.5" BorderBrush="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Knob" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Knob" Property="Background" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="6" Margin="0,0,-14,0" Background="{DynamicResource Accent}" CornerRadius="3"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb x:Name="FallbackThumb" Width="28" Height="18" Opacity="0" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Knob" Width="28" Height="18" CornerRadius="9" Background="{DynamicResource Ink}" BorderThickness="1.5" BorderBrush="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Knob" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Knob" Property="Background" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
      </Track>
-     <Image x:Name="PART_Glass" HorizontalAlignment="Left" VerticalAlignment="Center" Width="32" Height="22" Stretch="Fill" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
+     <Image x:Name="PART_Glass" HorizontalAlignment="Left" VerticalAlignment="Center" Width="28" Height="18" Stretch="Fill" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
     </Grid>
    </Border>
    <ControlTemplate.Triggers>
     <DataTrigger Binding="{Binding Source, ElementName=PART_Glass}" Value="{x:Null}"><Setter TargetName="FallbackThumb" Property="Opacity" Value="1"/></DataTrigger>
-    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter TargetName="PART_Glass" Property="Visibility" Value="Collapsed"/><Setter TargetName="FallbackThumb" Property="Opacity" Value="1"/><Setter TargetName="Rail" Property="Opacity" Value="1"/></DataTrigger>
+    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter TargetName="PART_Glass" Property="Visibility" Value="Collapsed"/><Setter TargetName="FallbackThumb" Property="Opacity" Value="1"/></DataTrigger>
     <MultiDataTrigger>
      <MultiDataTrigger.Conditions>
       <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
