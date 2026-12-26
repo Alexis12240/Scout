@@ -354,7 +354,12 @@ public partial class WidgetsPanel : Popup
 
     void Close_Click(object sender,RoutedEventArgs e)=>Leave();
     void Source_Click(object sender,RoutedEventArgs e)=>owner.OpenPlayingSource();
-    void Play_Click(object sender,RoutedEventArgs e)=>Task.Run(()=>media?.TryTogglePlayPauseAsync()??Task.FromResult(false)).Observe("widgets-play");
+    void Play_Click(object sender,RoutedEventArgs e)=>TogglePlayPauseAsync().Observe("widgets-play");
+    async Task TogglePlayPauseAsync()
+    {
+        bool ok=media is not null && await Task.Run(()=>media.TryTogglePlayPauseAsync());
+        if(!ok)await owner.TryTogglePlayPauseWebTabAsync();
+    }
     void Previous_Click(object sender,RoutedEventArgs e)=>Task.Run(()=>media?.TryPreviousAsync()??Task.FromResult(false)).Observe("widgets-previous");
     void Next_Click(object sender,RoutedEventArgs e)=>Task.Run(()=>media?.TryNextAsync()??Task.FromResult(false)).Observe("widgets-next");
 
