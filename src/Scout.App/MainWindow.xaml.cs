@@ -1170,7 +1170,7 @@ public partial class MainWindow : Window
         Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
-    void SuspendBrowserAndScheduleTeardown()
+    void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = true)
     {
         if(exiting||(webVisible&&IsVisible))return;
         if(browser is null&&browserInitialization is null)return;
@@ -1182,7 +1182,7 @@ public partial class MainWindow : Window
         }
         webIdleTeardownTimer.Stop();
         webIdleTeardownTimer.Start();
-        if(browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
+        if(immediateSuspend&&browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
     }
     async Task SuspendBrowserCoreAsync(CoreWebView2 core)
     {
@@ -1281,7 +1281,9 @@ public partial class MainWindow : Window
         {
             if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)
             {
-                SuspendBrowserAndScheduleTeardown();
+                // Keep the media session alive for the idle grace window (3 min) so Play/Pause
+                // from the player island resumes instantly without freezing WebView2.
+                SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
             }
         };
         createdBrowser.PreviewKeyDown+=(_,e)=>
@@ -1296,7 +1298,7 @@ public partial class MainWindow : Window
         };
         if(!exiting&&(!webVisible||!IsVisible))SuspendBrowserAndScheduleTeardown();
     }
-    async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null)
+    async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null,bool reuseSameOrigin=false)
     {
         if(!Queries.IsWeb(url))return;if(previewOpen)ClosePreview();
         CancelBackgroundBootGrace();
@@ -1304,9 +1306,26 @@ public partial class MainWindow : Window
         // Navigation preserves the window bounds; only the user changes the size.
         webVisible=true;ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
         if(browser is not null)AttachBrowserHost(browser);
-        try{browserInitialization??=EnsureBrowser(profileFolder);await browserInitialization;if(!exiting&&browser?.CoreWebView2 is {} core)core.Navigate(url);}
+        try
+        {
+            browserInitialization??=EnsureBrowser(profileFolder);
+            await browserInitialization;
+            if(!exiting&&browser?.CoreWebView2 is {} core)
+            {
+                if(reuseSameOrigin&&IsSameWebOrigin(core.Source,url))return;
+                core.Navigate(url);
+            }
+        }
         catch(OperationCanceledException){}
         catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
+    }
+    static bool IsSameWebOrigin(string? currentUrl,string targetUrl)
+    {
+        if(string.IsNullOrWhiteSpace(currentUrl)||string.IsNullOrWhiteSpace(targetUrl))return false;
+        if(!Uri.TryCreate(currentUrl,UriKind.Absolute,out var current)||!Uri.TryCreate(targetUrl,UriKind.Absolute,out var target))return false;
+        return string.Equals(current.Scheme,target.Scheme,StringComparison.OrdinalIgnoreCase)
+            && string.Equals(current.Host,target.Host,StringComparison.OrdinalIgnoreCase)
+            && current.Port==target.Port;
     }
     static bool IsAllowedBrowserNavigation(string? uri)
     {
@@ -1320,8 +1339,8 @@ public partial class MainWindow : Window
     {
         if(!WebWidgetCatalog.IsAllowedWidgetUrl(widget.Url))return Task.CompletedTask;
         // Share the unified WebProfile so Google/YouTube/YouTube Music/Calendar/WhatsApp/Spotify
-        // reuse cookies and never tear down the active browser when switching between them.
-        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title);
+        // reuse cookies and never tear down or reload the active widget when already open on it.
+        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true);
     }
     bool IsDictationActive=>dictation?.State is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
     void CancelDictationSynchronously()
