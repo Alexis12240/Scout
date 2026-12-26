@@ -90,19 +90,22 @@ public partial class MainWindow
             Notify(UiText.Get(UiStrings.SelectApplicationFileView));
             return;
         }
-        if (item.Hit.Kind != HitKinds.File) { ShowResultDetails(item); return; }
-        if (!await EnsureIndexReady() || !await Task.Run(() => store.CanAccessPath(item.Hit.Path)))
+        bool isFile = item.Hit.Kind == HitKinds.File, ready = item.Hit.Kind == HitKinds.App || await EnsureIndexReady();
+        // Without the index it is not known which folders can be shown.
+        if (!ready && !isFile) { ShowResultDetails(item); return; }
+        if (isFile && (!ready || !await Task.Run(() => store.CanAccessPath(item.Hit.Path))))
         {
             Notify(UiText.Get(UiStrings.FileNoLongerAvailable));
             return;
         }
         string requested = PreviewSignature(item);
-        if ((!LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
-        await OpenPreview(item.Hit, PreviewSignature(item));
+        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        await OpenPreview(item.Hit, PreviewSignature(item), isFile ? null : () => ExecuteItem(item).Observe("preview-open"));
     }
 
     /// <summary>Opens a file that Scout is allowed to read, whether or not it is in the results.</summary>
-    async Task OpenPreview(Hit hit, string signature)
+    /// <param name="open">What the open button does, when it is not opening the file itself.</param>
+    async Task OpenPreview(Hit hit, string signature, Action? open = null)
     {
         previewCardCancellation?.Cancel();
         previewOpen = true;
@@ -121,6 +124,7 @@ public partial class MainWindow
         previewSignature = signature;
         var view = preview;
         view.CloseRequested += ClosePreview;
+        if (open is not null) view.OpenRequested += open;
         view.MaximizeRequested += () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         PreviewHost.Children.Clear();
         PreviewHost.Children.Add(view);

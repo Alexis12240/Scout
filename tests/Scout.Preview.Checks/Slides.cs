@@ -142,7 +142,11 @@ internal static partial class Program
             ("ppt/charts/chart1.xml", Chart("<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>" + Series("Litros", months, "65", "125", "185", "150") + Series("Meta", months, "80", "120", "160", "170") + "</c:barChart>", "Litros por mes")),
             ("ppt/charts/chart2.xml", Chart("<c:pieChart>" + Series("Gasto", ["Sensores", "Bomba", "Cables"], "50", "30", "20") + "<c:dLbls><c:showPercent val=\"1\"/></c:dLbls></c:pieChart>", "Reparto del gasto")),
             ("ppt/charts/chart3.xml", Chart("<c:lineChart><c:grouping val=\"standard\"/>" + Series("Agua", months, "21.4", "22", "22.3", "21.8") + Series("Ambiente", months, "25", "24", "26", "27") + "</c:lineChart>", "Temperatura")));
+        AddPicture(path, "ppt/media/foto.png");
+    }
 
+    static void AddPicture(string path, string name)
+    {
         // A landscape of a few shapes, to see that a picture has its place and its cut.
         var scene = new DrawingVisual();
         using (var pen = scene.RenderOpen())
@@ -159,7 +163,7 @@ internal static partial class Program
         using var bytes = new MemoryStream();
         encoder.Save(bytes);
         using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
-        using var into = zip.CreateEntry("ppt/media/foto.png").Open();
+        using var into = zip.CreateEntry(name).Open();
         into.Write(bytes.ToArray());
     }
 }

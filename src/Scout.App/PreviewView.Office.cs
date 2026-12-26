@@ -25,6 +25,28 @@ public partial class PreviewView
         activeOfficeQuery = query;
         activeOfficeExt = ext;
 
+        if (ext == ".xlsx")
+        {
+            workbookLook = await Task.Run(() => ReadWorkbook(hit.Path, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+            if (workbookLook is not null)
+            {
+                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                return;
+            }
+        }
+
+        if (ext == ".docx")
+        {
+            wordSheet = await Task.Run(() => ReadSheet(hit.Path, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+            if (wordSheet is not null)
+            {
+                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                return;
+            }
+        }
+
         // Slides that Scout can draw need no other program: they open at once, and their words can be marked and copied.
         if (ext == ".pptx")
         {
@@ -290,9 +312,80 @@ public partial class PreviewView
         }
 
         ShowSurface(PreviewSurface.Text);
+        if (wordSheet is { } sheet)
+        {
+            var pictures = new OfficePictures(hit.Path, cancellation.Token);
+            DrawWordSheet(sheet, pictures, model, hit, query, null, cancellation.Token);
+            if (sheet.Pages > 0) ShowFact(Counted(sheet.Pages, UiStrings.PreviewOnePage, UiStrings.PreviewPages)); else _ = ShowFileSize(hit.Path);
+            OpenFind(query, (typed, token) =>
+            {
+                DrawWordSheet(sheet, pictures, model, hit, query, typed, token);
+                return Task.CompletedTask;
+            });
+            return;
+        }
         await RenderWordDocumentAsync(model, hit, query, null, cancellation.Token);
         _ = ShowFileSize(hit.Path);
         if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderWordDocumentAsync(model, hit, query, typed, token));
+    }
+
+    static WordSheet? ReadSheet(string path, CancellationToken token)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return WordSheet.Read(file, 2500, token);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or FormatException) { return null; }
+    }
+
+    /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
+    void DrawWordSheet(WordSheet sheet, OfficePictures pictures, WordDocumentModel model, Hit hit, string query, string? typed, CancellationToken token)
+    {
+        ResetTextCardFrame(documentSheet: true, codeSheet: false);
+        textBarIsWordDocument = true;
+        matchAnchors.Clear();
+        syntaxRuns.Clear();
+        primaryWashParagraphs.Clear();
+        primaryMatchParagraph = null;
+        currentMatchIndex = 0;
+
+        var terms = typed is null ? DocumentTerms(hit, query, words => WordPaper.Texts(sheet).Any(text => ContainsAnyTerm(text, words))) : [typed];
+        string? section = typed is not null ? null : model.FindMatchingSection(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : query) ?? (string.IsNullOrWhiteSpace(query) ? null : model.FindMatchingSection(query));
+        var document = WordPaper.Draw(sheet, pictures, terms, (paragraph, mark, place, heading) => matchAnchors.Add((paragraph, mark, place, heading)));
+        if (sheet.Truncated)
+        {
+            var notice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { FontSize = 11 };
+            notice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            document.Blocks.Add(notice);
+        }
+        Text.Document = document;
+        shownPaper = sheet;
+        FitPaper();
+
+        matchesArePartial = sheet.Truncated;
+        WrapButton.Visibility = Visibility.Collapsed;
+        ShowWrap();
+        TextLineLabel.Text = string.IsNullOrWhiteSpace(section) ? "" : UiText.Get(UiStrings.PillReasonSection, TruncateLabel(section, 48));
+        int start = section is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, section, StringComparison.OrdinalIgnoreCase));
+        ShowFirstTextMatch(Math.Max(0, start), token);
+    }
+
+    /// <summary>The paper takes the width there is. When it is little, first its margins give way and then the whole sheet is seen smaller.</summary>
+    void FitPaper()
+    {
+        if (shownPaper is not { } sheet || TextPanel.ActualWidth < 40) return;
+        const double bar = 20, least = 28, most = 1.25;
+        double room = Math.Min(TextPanel.ActualWidth, (sheet.Width + bar) * most), sides = sheet.Margins.Left + sheet.Margins.Right, text = sheet.Width - sides;
+        double width = Math.Clamp(room - bar, Math.Min(sheet.Width, text + 2 * least), sheet.Width), kept = sides > 0 ? (width - text) / sides : 0;
+        TextCardFrame.Width = room;
+        TextCardFrame.HorizontalAlignment = HorizontalAlignment.Center;
+        TextCardFrame.Padding = new Thickness(0);
+        double zoom = (room - 2) / (width + bar);
+        Text.LayoutTransform = new ScaleTransform(zoom, zoom);
+        TextOptions.SetTextFormattingMode(Text, TextFormattingMode.Ideal);
+        Text.Document.PagePadding = new Thickness(sheet.Margins.Left * kept, Math.Min(sheet.Margins.Top, 56), sheet.Margins.Right * kept, Math.Min(sheet.Margins.Bottom, 56));
+        DrawTextTicks();
     }
 
     static IEnumerable<string> WordTexts(WordDocumentModel model) => model.Blocks.SelectMany(block => block switch
@@ -554,7 +647,7 @@ public partial class PreviewView
         }
 
         slideDeck = deck;
-        slidePictures = deck is null ? null : new SlidePictures(hit.Path, cancellation.Token);
+        slidePictures = deck is null ? null : new OfficePictures(hit.Path, cancellation.Token);
         officeIsPowerPoint = true;
         ShowSurface(PreviewSurface.Office);
         SheetGridHost.Visibility = Visibility.Collapsed;
@@ -920,6 +1013,12 @@ public partial class PreviewView
 
     async Task LoadExcelPreviewAsync(Hit hit, IndexStore store, string query)
     {
+        if (workbookLook is { } book)
+        {
+            await ShowWorkbookAsync(book, hit, query);
+            return;
+        }
+
         WorkbookModel? model = null;
         try
         {
@@ -948,18 +1047,7 @@ public partial class PreviewView
         ShowFact(Counted(model.Sheets.Count, UiStrings.PreviewOneSheet, UiStrings.PreviewSheets));
 
         activeWorkbook = model;
-        sheetTabButtons.Clear();
-        SheetTabsPanel.Children.Clear();
-        activeSheetIndex = -1;
-        for (int s = 0; s < model.Sheets.Count; s++)
-        {
-            int sheetIdx = s;
-            var tab = new Button();
-            tab.SetResourceReference(StyleProperty, "LabelButton");
-            tab.Click += (_, _) => SelectExcelSheet(sheetIdx);
-            sheetTabButtons.Add(tab);
-            SheetTabsPanel.Children.Add(tab);
-        }
+        AddSheetTabs(model.Sheets.Count);
 
         string? preferredName = ParseSheetNameHint(hit.Preview);
         int preferredSheet = preferredName is null ? -1 : model.Sheets.ToList().FindIndex(s => string.Equals(s.Name, preferredName, StringComparison.OrdinalIgnoreCase));
@@ -1003,7 +1091,7 @@ public partial class PreviewView
 
     void SelectExcelSheet(int sheetIndex)
     {
-        if (activeWorkbook is null || sheetIndex < 0 || sheetIndex >= activeWorkbook.Sheets.Count) return;
+        if (sheetIndex < 0 || sheetIndex >= (workbookLook?.Sheets.Count ?? activeWorkbook?.Sheets.Count ?? 0)) return;
         activeSheetIndex = sheetIndex;
         DrawSheetTicks();
 
@@ -1026,8 +1114,15 @@ public partial class PreviewView
         activeSheetList = null;
         activeSheetScroller = null;
         activeSheetRows = null;
+        sheetBoard = null;
+        if (workbookLook is { } book)
+        {
+            DrawSheet(book.Sheets[sheetIndex]);
+            DrawSheetTicks();
+            return;
+        }
 
-        var sheet = activeWorkbook.Sheets[sheetIndex];
+        var sheet = activeWorkbook!.Sheets[sheetIndex];
         if (sheet.Rows.Count == 0)
         {
             var empty = new TextBlock
@@ -1211,7 +1306,9 @@ public partial class PreviewView
 
     void JumpToCellMatch(int index)
     {
-        if (index < 0 || index >= excelMatches.Count || activeWorkbook is null) return;
+        if (index < 0 || index >= excelMatches.Count) return;
+        if (workbookLook is not null) { ShowCellMatch(index); return; }
+        if (activeWorkbook is null) return;
         if (currentExcelMatchIndex >= 0 && excelMatches[currentExcelMatchIndex] is var before && before.SheetIndex == activeSheetIndex && activeSheetRows is not null)
             activeSheetRows[before.RowIndex].CurrentColumn = -1;
         currentExcelMatchIndex = index;
@@ -1236,14 +1333,15 @@ public partial class PreviewView
 
     void DrawSheetTicks()
     {
-        if (activeWorkbook is null || activeSheetIndex < 0) return;
-        int rows = Math.Max(1, activeWorkbook.Sheets[activeSheetIndex].Rows.Count - 1);
+        if (activeSheetIndex < 0 || workbookLook is null && activeWorkbook is null) return;
+        var board = sheetBoard;
+        double rows = Math.Max(1, (activeWorkbook?.Sheets[activeSheetIndex].Rows.Count ?? 0) - 1);
         int first = excelMatches.FindIndex(m => m.SheetIndex == activeSheetIndex);
-        officeTicks.Show(excelMatches.Where(m => m.SheetIndex == activeSheetIndex).Select(m => (double)m.RowIndex / rows).ToArray(),
+        officeTicks.Show(excelMatches.Where(m => m.SheetIndex == activeSheetIndex).Select(m => board?.PlaceOf(m.RowIndex) ?? m.RowIndex / rows).ToArray(),
             first < 0 || currentExcelMatchIndex < first ? -1 : currentExcelMatchIndex - first);
     }
 
-    static string ColumnLetter(int zeroBasedIndex)
+    internal static string ColumnLetter(int zeroBasedIndex)
     {
         var sb = new StringBuilder(3);
         int n = zeroBasedIndex;
