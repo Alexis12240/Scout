@@ -452,8 +452,8 @@ public sealed class LiquidSegments : Border
         lastTickTime = now;
 
         double goal = tracking ? segmentTarget : selectedIndex;
-        LiquidSpring.Step(ref segmentPos, ref segmentVel, goal, dt, clampUnit: false);
-        LiquidSpring.Step(ref segmentLift, ref liftVel, tracking ? 1.0 : 0.0, dt, clampUnit: true);
+        LiquidSpring.Step(ref segmentPos, ref segmentVel, goal, tracking ? Spring.Response : Spring.Shape, dt);
+        LiquidSpring.Step(ref segmentLift, ref liftVel, tracking ? 1.0 : 0.0, Spring.Shape, dt);
 
         PaintCapsule(segmentPos);
 

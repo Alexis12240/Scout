@@ -61,7 +61,7 @@ internal sealed class StorageView : UserControl
         var header=new Grid();header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});header.ColumnDefinitions.Add(new());header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
         diskRing.SetResourceReference(GlowRing.ColorBrushProperty,"Accent");diskSummary.VerticalAlignment=VerticalAlignment.Center;
         header.Children.Add(diskRing);Grid.SetColumn(diskSummary,1);header.Children.Add(diskSummary);Grid.SetColumn(refresh,2);header.Children.Add(refresh);
-        refresh.VerticalAlignment=VerticalAlignment.Top;refresh.Margin=new Thickness(12,5,0,0);refresh.Padding=new Thickness(8,4,8,4);
+        refresh.VerticalAlignment=VerticalAlignment.Top;refresh.Margin=new Thickness(12,5,0,0);
         var overview=new StackPanel();overview.Children.Add(volumes);overview.Children.Add(header);overview.Children.Add(categoryHint);overview.Children.Add(map);overview.Children.Add(legend);overview.Children.Add(categoryDetails);
         card=new Border{Padding=new Thickness(0),Background=Brushes.Transparent,Child=overview};
         var scanActions=new WrapPanel();scanActions.Children.Add(cleanup);scanActions.Children.Add(expandedScan);
