@@ -97,6 +97,7 @@ internal static class Program
   Scout.ThemePalette.Apply(app.Resources,"Oscuro","ShellCyan",new(false,false));
   RenderButtons();
   RenderResults();
+  RenderEdges();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -157,6 +158,38 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(1280,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"results.png"));encoder.Save(stream);
    Console.WriteLine("PASS Resultados: una sola fila alta, con un botón que lleva color mientras está elegida.");
+  }
+  // A list cut at both ends, and the same list resting at the top, inside a window that asks for the band.
+  void RenderEdges()
+  {
+   ListBox Rows()
+   {
+    var rows=new ListBox{Height=200,Background=Brushes.Transparent,BorderThickness=new Thickness(0),ItemsSource=Enumerable.Range(1,40).Select(n=>"Presupuesto "+n+".xlsx").ToArray()};
+    ScrollViewer.SetHorizontalScrollBarVisibility(rows,ScrollBarVisibility.Disabled);VirtualizingPanel.SetScrollUnit(rows,ScrollUnit.Pixel);return rows;
+   }
+   var middle=Rows();var start=Rows();var none=Rows();var fits=Rows();fits.ItemsSource=new[]{"Una","Dos"};Scout.Glass.ScrollEdge.SetSize(none,0);
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(20,20,20))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var rows in new[]{middle,start,none,fits})sheet.Children.Add(new Border{Margin=new Thickness(12),Child=rows});
+   Scout.Glass.ScrollEdge.SetSize(sheet,24);
+   host.Content=sheet;Layout(sheet,420,900);
+   Find<ScrollViewer>(middle).First().ScrollToVerticalOffset(210);Layout(sheet,420,900);
+   LinearGradientBrush? MaskOf(ListBox rows)
+   {
+    var viewer=Find<ScrollViewer>(rows).First();
+    if(viewer.OpacityMask is not null)throw new Exception("La máscara tapa también la barra de desplazamiento.");
+    return Find<ScrollContentPresenter>(viewer).First().OpacityMask as LinearGradientBrush;
+   }
+   byte At(LinearGradientBrush mask,double offset)=>mask.GradientStops.Single(stop=>Math.Abs(stop.Offset-offset)<1e-6).Color.A;
+   var both=MaskOf(middle)??throw new Exception("Una lista a medio recorrido no se disuelve.");
+   if(At(both,0)!=0||At(both,1)!=0)throw new Exception("La orilla no llega a cero.");
+   var band=both.GradientStops.Where(stop=>stop.Offset<.5).Max(stop=>stop.Offset)*both.EndPoint.Y;
+   if(Math.Abs(band-24)>.5)throw new Exception("La franja mide "+band+" y no 24.");
+   var top=MaskOf(start)??throw new Exception("La lista que sigue abajo no se disuelve.");
+   if(At(top,0)!=255||At(top,1)!=0)throw new Exception("Arriba del todo la primera fila debe verse completa.");
+   if(MaskOf(none) is not null||MaskOf(fits) is not null)throw new Exception("Hay máscara donde no toca.");
+   var bitmap=new RenderTargetBitmap(840,1800,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"edges.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Orillas: 24 de franja hasta cero, primera fila completa y barra de desplazamiento intacta.");
   }
   // The window is never shown, so IsVisible is always false here.
   static bool Shown(DependencyObject? node)

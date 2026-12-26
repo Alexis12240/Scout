@@ -1,4 +1,4 @@
-<UserControl x:Class="Scout.ActionPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="340" UseLayoutRounding="True" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource Ink}" PreviewKeyDown="Panel_KeyDown">
+<UserControl x:Class="Scout.ActionPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:glass="clr-namespace:Scout.Glass" glass:ScrollEdge.Size="16" Width="340" UseLayoutRounding="True" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource Ink}" PreviewKeyDown="Panel_KeyDown">
  <UserControl.Resources>
   <Style x:Key="LiquidActionItem" TargetType="ListBoxItem">
    <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>

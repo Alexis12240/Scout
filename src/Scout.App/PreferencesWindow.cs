@@ -19,7 +19,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly MethodInfo? SetLiquidThumbEnabledMethod=LiquidThumbType?.GetMethod("SetIsEnabled",BindingFlags.Public|BindingFlags.Static,null,new[]{typeof(DependencyObject),typeof(bool)},null);
     static readonly Type? LiquidBrushesType=typeof(PreferencesWindow).Assembly.GetType("Scout.Glass.LiquidBrushes");
     static readonly MethodInfo? CreatePanelTintMethod=LiquidBrushesType?.GetMethod("CreatePanelTint",BindingFlags.Public|BindingFlags.Static,null,new[]{typeof(bool?)},null);
-    static readonly MethodInfo? AttachScrollFadeMethod=LiquidBrushesType?.GetMethod("AttachScrollFadeMask",BindingFlags.Public|BindingFlags.Static,null,new[]{typeof(ScrollViewer),typeof(double),typeof(double)},null);
     static readonly Type? AudioCaptureServiceType=typeof(PreferencesWindow).Assembly.GetType("Scout.AudioCaptureService");
     static readonly MethodInfo? EnumerateMicrophonesMethod=AudioCaptureServiceType?.GetMethod("EnumerateMicrophones",BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Static,null,Type.EmptyTypes,null);
     static readonly SolidColorBrush DarkGlassDivider=CreateFrozenBrush(Color.FromArgb(0x22,0xFF,0xFF,0xFF));
@@ -41,7 +40,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
         SetLiquidThumbEnabledMethod.Invoke(null,new object[]{control,true});
     }
     static Brush? TryCreatePanelTint()=>CreatePanelTintMethod?.Invoke(null,new object?[]{null}) as Brush;
-    static IDisposable? TryAttachScrollFadeMask(ScrollViewer scrollViewer)=>AttachScrollFadeMethod?.Invoke(null,new object[]{scrollViewer,0.045,12.0}) as IDisposable;
     static IReadOnlyList<(string Id,string FriendlyName)> TryEnumerateMicrophones()
     {
         if(EnumerateMicrophonesMethod?.Invoke(null,null) is not System.Collections.IEnumerable devices)return Array.Empty<(string,string)>();
@@ -112,7 +110,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly StackPanel rows=new();
     readonly List<Border> rowBorders=new();
     readonly Border stateChip;
-    IDisposable? scrollFadeAttachment;
     readonly List<(PreferenceSection Section,string Search,FrameworkElement Row)> entries=new();
     readonly Dictionary<PreferenceSection,Button> sections=new();
     readonly List<ComboBox> choices=new();
@@ -180,7 +177,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         stateChip=new Border{Child=saveStatus,Padding=new Thickness(10,5,10,5),CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)};stateChip.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");DockPanel.SetDock(stateChip,Dock.Right);navigationLine.Children.Add(stateChip);
         var navigation=new StackPanel{Width=160,Margin=new Thickness(0,4,12,0)};
         
-        root.Children.Add(new ScrollViewer{Content=navigation,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+        var sectionScroll=new ScrollViewer{Content=navigation,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};Glass.ScrollEdge.SetSize(sectionScroll,16);root.Children.Add(sectionScroll);
         var heading=new TextBlock{FontSize=19,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
         UiText.Bind(heading,TextBlock.TextProperty,UiStrings.KindSettings);
         DockPanel.SetDock(heading,Dock.Left);navigationLine.Children.Add(heading);
@@ -197,7 +194,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         saveError.SetResourceReference(TextBlock.ForegroundProperty,"Ink");top.Children.Add(saveError);
         retrySave.Click+=(_,_)=>{pending=true;Flush();};state.Children.Add(retrySave);
         var contentScroll=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        contentViewer=contentScroll;scrollFadeAttachment=TryAttachScrollFadeMask(contentScroll);
+        contentViewer=contentScroll;
         var pane=new Border{CornerRadius=new CornerRadius(20),Padding=new Thickness(10,4,6,4),Child=contentScroll};
         if(!SystemParameters.HighContrast)pane.Background=new SolidColorBrush(Color.FromArgb(22,170,170,170));
         root.Children.Add(pane);
@@ -432,7 +429,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         rows.Children.Add(identity);
         foreach(var control in engineControls)engineTooltips[control]=control.ToolTip;UpdateEngineAvailability();
         rows.Children.Add(empty);empty.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
-        filter.TextChanged+=(_,_)=>ApplyFilter();saveTimer.Tick+=(_,_)=>Flush();Closed+=(_,_)=>{Flush();scrollFadeAttachment?.Dispose();scrollFadeAttachment=null;CaptureEnded?.Invoke();};SelectSection(section,false);
+        filter.TextChanged+=(_,_)=>ApplyFilter();saveTimer.Tick+=(_,_)=>Flush();Closed+=(_,_)=>{Flush();CaptureEnded?.Invoke();};SelectSection(section,false);
         foreach(var pair in sections)
         {
             var line=new StackPanel{Orientation=Orientation.Horizontal,Width=132};

@@ -1,5 +1,5 @@
 <Window x:Class="Scout.UpdaterWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:Scout"
+        xmlns:local="clr-namespace:Scout" xmlns:glass="clr-namespace:Scout.Glass" glass:ScrollEdge.Size="24"
         Title="Scout" Width="680" Height="480" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="False" Background="{DynamicResource SurfaceBrush}" ShowInTaskbar="True" UseLayoutRounding="True" SnapsToDevicePixels="True"
         Foreground="{DynamicResource Ink}" FontFamily="{DynamicResource UiFont}">

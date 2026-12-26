@@ -1093,6 +1093,11 @@ public partial class PreviewView
         VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
         VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
 
+        // The column letters stay fixed above: the rows end there with a line, and dissolve only at the bottom.
+        double edge = Glass.ScrollEdge.GetSize(this);
+        Glass.ScrollEdge.SetSize(list, edge);
+        Glass.ScrollEdge.SetHardTop(list, true);
+
         list.ItemContainerStyle = ExcelRowContainerStyle.Value;
 
         var rowHostFactory = new FrameworkElementFactory(typeof(Border));
@@ -1153,6 +1158,8 @@ public partial class PreviewView
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = grid
         };
+        // Sideways the row numbers and the letters would fade along with the cells.
+        Glass.ScrollEdge.SetSize(horizontalScroller, 0);
         var sheetFrame = new Border
         {
             CornerRadius = new CornerRadius(8),

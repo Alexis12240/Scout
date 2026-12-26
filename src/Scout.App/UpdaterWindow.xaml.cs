@@ -39,7 +39,6 @@ public partial class UpdaterWindow : Window
     long revision;
     HwndSource? hwndSource;
     IDisposable? liquidReliefAttachment;
-    IDisposable? scrollFadeAttachment;
 
     [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", EntryPoint = "DefWindowProcW")] static extern IntPtr FrameDefWindowProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
@@ -71,7 +70,6 @@ public partial class UpdaterWindow : Window
         ApplyLiquidTheme();
 
         liquidReliefAttachment = LiquidRelief.Attach(LiquidReliefLayer, cornerRadius: 23, opacity: 0.20);
-        scrollFadeAttachment = LiquidBrushes.AttachScrollFadeMask(ChangelogScroll, fadeBand: 0.06, rampPixels: 14.0);
 
         CloseButton.Click += (_, _) => Close();
         LaterButton.Click += (_, _) => Close();
@@ -90,8 +88,6 @@ public partial class UpdaterWindow : Window
             ThemePalette.Changed -= OnThemeChanged;
             liquidReliefAttachment?.Dispose();
             liquidReliefAttachment = null;
-            scrollFadeAttachment?.Dispose();
-            scrollFadeAttachment = null;
             hwndSource?.RemoveHook(FrameMessage);
             hwndSource = null;
             cancellation.Cancel();
