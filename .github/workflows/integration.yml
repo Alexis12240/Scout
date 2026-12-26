@@ -2,7 +2,8 @@ name: Pruebas completas
 
 # Corre todas las suites, también las de escritorio y la de arranque, sobre la
 # unión y sobre las dos ramas de las que sale: así se sabe si un fallo es de la
-# unión o venía de antes.
+# unión o venía de antes. El back-end solo corre al pedirlo a mano: su comparación
+# ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
     branches: [ feature/cristal-integracion ]
@@ -22,15 +23,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [ union, back-end ]
+        source: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["union","back-end"]' || '["union"]') }}
         part: [ 0, 1, 2, 3 ]
-        include:
-          - { source: back-end, ref: feature/scout-0.14.0-backend }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref }}
+          ref: ${{ matrix.source == 'back-end' && 'feature/scout-0.14.0-backend' || '' }}
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
