@@ -349,8 +349,17 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         bool conservativeBattery=preference==SemanticDevicePreference.Auto&&!integratedAuto&&onBattery;
         if(preference!=SemanticDevicePreference.Cpu&&!forceCpuAfterFailure&&!conservativeBattery)
         {
-            var probed=await runtime.EnumerateDevicesAsync(token).ConfigureAwait(false);
-            lock(lifecycle)devices??=probed;
+            bool forceRefresh=false;
+            lock(lifecycle)
+            {
+                if(devices is not null&&preference==SemanticDevicePreference.Nvidia
+                    &&!devices.Any(d=>d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)||d.Id.StartsWith("CUDA",StringComparison.OrdinalIgnoreCase)))
+                {
+                    forceRefresh=true;
+                }
+            }
+            var probed=await runtime.EnumerateDevicesAsync(token,forceRefresh).ConfigureAwait(false);
+            lock(lifecycle)devices=probed;
         }
         LlamaDevice[] available;
         bool gpuCoolingDown;
