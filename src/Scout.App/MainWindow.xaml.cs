@@ -1176,19 +1176,41 @@ public partial class MainWindow : Window
         Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
-    void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = true)
+    void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = false)
     {
         if(exiting||(webVisible&&IsVisible))return;
-        if(browser is null&&browserInitialization is null)return;
-        // Never freeze or tear down the browser while YouTube/Music/Spotify is actively playing audio.
-        if(browser?.CoreWebView2 is {IsDocumentPlayingAudio:true})
+        if(browser is null&&browserInitialization is null&&webTabs.Count==0)return;
+        // Never freeze or tear down while any browser/widget tab is actively playing audio.
+        foreach(var tab in webTabs.Values)
         {
-            webIdleTeardownTimer.Stop();
-            return;
+            if(tab.CoreWebView2 is {IsDocumentPlayingAudio:true})
+            {
+                webIdleTeardownTimer.Stop();
+                return;
+            }
         }
         webIdleTeardownTimer.Stop();
         webIdleTeardownTimer.Start();
-        if(immediateSuspend&&browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
+        if(immediateSuspend&&browser?.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
+    }
+    async Task ResumeSuspendedWebTabsAsync()
+    {
+        if(exiting||Dispatcher.HasShutdownStarted)return;
+        bool resumedAny=false;
+        await Dispatcher.InvokeAsync(()=>
+        {
+            if(exiting)return;
+            webIdleTeardownTimer.Stop();
+            foreach(var tab in webTabs.Values)
+            {
+                if(tab.CoreWebView2 is {IsSuspended:true} core)
+                {
+                    try{core.Resume();resumedAny=true;}
+                    catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
+                }
+            }
+        });
+        if(resumedAny)await Task.Delay(60).ConfigureAwait(false);
     }
     async Task SuspendBrowserCoreAsync(CoreWebView2 core)
     {
@@ -1428,6 +1450,26 @@ public partial class MainWindow : Window
             }
         }
         catch{}
+    }
+    internal async Task<bool> TryTogglePlayPauseWebTabAsync()
+    {
+        if(exiting)return false;
+        const string script=
+            "(()=>{const ms=[...document.querySelectorAll('audio,video')].filter(m=>isFinite(m.duration)&&m.duration>0);" +
+            "const playing=ms.find(m=>!m.paused);if(playing){playing.pause();return true;}" +
+            "const paused=ms[0];if(!paused)return false;paused.play().catch(()=>{});return true;})()";
+        WebView2? target=null;
+        foreach(var tab in webTabs.Values)
+            if(tab.CoreWebView2?.IsDocumentPlayingAudio==true){target=tab;break;}
+        target??=browser;
+        if(target?.CoreWebView2 is null)return false;
+        try
+        {
+            if(target.CoreWebView2.IsSuspended){target.CoreWebView2.Resume();await Task.Delay(60);}
+            string res=await target.CoreWebView2.ExecuteScriptAsync(script);
+            return string.Equals(res,"true",StringComparison.OrdinalIgnoreCase);
+        }
+        catch{return false;}
     }
     internal async Task<bool> TrySeekPlayingWebTabAsync(TimeSpan position)
     {
@@ -2238,7 +2280,7 @@ public partial class MainWindow : Window
     void InitializeMediaAndHardwareWidgets()
     {
         if(mediaWidgetService is not null||exiting)return;
-        mediaWidgetService=new SystemMediaWidgetService();
+        mediaWidgetService=new SystemMediaWidgetService{BeforeTransportActionAsync=ResumeSuspendedWebTabsAsync};
         hardwareSliderService=new HardwareSliderService();
         if(!SystemParameters.HighContrast)LiquidThumb.SetIsEnabled(LevelSlider,true);
         hardwareSliderService.LevelsChanged+=HardwareUpdated;
