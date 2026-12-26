@@ -11,7 +11,7 @@ namespace Scout;
 internal sealed class PageIcons(string folder)
 {
     const int LargestFile=1<<20;
-    static readonly TimeSpan Fresh=TimeSpan.FromDays(30);
+    static readonly TimeSpan Fresh=TimeSpan.FromDays(30),FreshSmall=TimeSpan.FromDays(1);
     readonly Dictionary<string,BitmapSource> icons=new(StringComparer.OrdinalIgnoreCase);
 
     internal BitmapSource? Find(WebWidgetDescriptor page)=>icons.GetValueOrDefault(page.Id);
@@ -31,12 +31,12 @@ internal sealed class PageIcons(string folder)
         }
     }
 
-    /// <summary>Whether to ask the page for its icon: there is none, it is too small to look sharp, or it is old enough that
-    /// the page may have changed it.</summary>
+    /// <summary>Whether to ask the page for its icon: there is none, or it is old enough that the page may
+    /// have changed it. One too small to look sharp is asked for again sooner.</summary>
     internal bool Wants(WebWidgetDescriptor page)
     {
-        if(Find(page) is not {} icon||icon.PixelWidth<PageIconSource.Enough)return true;
-        try{return DateTime.UtcNow-File.GetLastWriteTimeUtc(PathOf(page))>Fresh;}
+        if(Find(page) is not {} icon)return true;
+        try{return DateTime.UtcNow-File.GetLastWriteTimeUtc(PathOf(page))>(icon.PixelWidth<PageIconSource.Enough?FreshSmall:Fresh);}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}
     }
 

@@ -25,6 +25,12 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
     const string Browser="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
     readonly HttpClient client=new(handler??new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(15),MaxResponseContentBufferSize=MostBytes};
 
+    /// <summary>Signed out, Google Calendar only leads to the page that signs in. These are its own icon on Google's site.</summary>
+    static readonly Dictionary<string,(string? Manifest,string Icon)> Elsewhere=new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["google-calendar"]=("https://calendar.google.com/calendar/manifest.json","https://www.google.com/images/branding/product/2x/calendar_2020q4_48dp.png")
+    };
+
     internal readonly record struct Named(Uri Address,int Size,bool Phone);
 
     /// <summary>The best icon as PNG, or nothing when the page does not give one that can be read.</summary>
@@ -39,6 +45,11 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
             var (icons,manifest)=await Task.Run(()=>Read(text,answer.From));
             named.AddRange(icons);
             if(manifest is not null&&await Get(manifest,home) is {} list)named.AddRange(ReadManifest(list.Body,list.From));
+        }
+        if(named.Count==0&&Elsewhere.TryGetValue(page.Id,out var known))
+        {
+            if(known.Manifest is {} other&&await Get(new(other),home) is {} list)named.AddRange(ReadManifest(list.Body,list.From));
+            named.Add(new(new(known.Icon),0,false));
         }
         named.Add(new(new(home,"/favicon.ico"),0,false));
         (byte[] Png,int Side)? best=null;

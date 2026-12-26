@@ -47,9 +47,12 @@ static class PageIconChecks
         // Kept: a small one given on opening does not take the place of the large one, and what is sharp and new is not asked again.
         string folder=Path.Combine(AppContext.BaseDirectory,"icons-asked");if(Directory.Exists(folder))Directory.Delete(folder,true);
         var icons=new Scout.PageIcons(folder);
-        if(!icons.Wants(page)||!icons.Keep(page,Draw(16))||!icons.Wants(page)||!icons.Keep(page,Draw(96),asked:true)||icons.Keep(page,Draw(16))||icons.Wants(page))throw new Exception("No se guarda el icono más nítido.");
+        if(!icons.Wants(page)||!icons.Keep(page,Draw(16))||!icons.Keep(page,Draw(96),asked:true)||icons.Keep(page,Draw(16))||icons.Wants(page))throw new Exception("No se guarda el icono más nítido.");
         File.SetLastWriteTimeUtc(Path.Combine(folder,page.Id+".png"),DateTime.UtcNow.AddDays(-31));
         if(!icons.Wants(page))throw new Exception("Un icono viejo no se vuelve a pedir.");
+        if(!icons.Keep(page,Draw(16),asked:true)||icons.Wants(page))throw new Exception("Un icono chico se pide cada vez.");
+        File.SetLastWriteTimeUtc(Path.Combine(folder,page.Id+".png"),DateTime.UtcNow.AddDays(-2));
+        if(!icons.Wants(page))throw new Exception("Un icono chico no se vuelve a pedir al otro día.");
         Console.WriteLine("PASS Iconos de las páginas: el más nítido, solo de su propio sitio, y el dibujo cuando no hay.");
     }
 
