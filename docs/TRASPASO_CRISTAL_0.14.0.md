@@ -113,7 +113,14 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
 
-Cuatro pruebas se habían quedado atrás del código y se pusieron al día: el número de versión, «buscar» como palabra que ya no se busca, un argumento nuevo y el número de esquema de un catálogo antiguo. Si un catálogo ya trae el número de esquema de hoy, el arranque ya no repara sus disparadores: es la vía rápida del back-end. Fallan también en el back-end solo, o se deben a cómo lee ahora varios archivos por turno: `Scout.Extraction.Checks` (tiempo por turno) y `Scout.Jobs.Checks` (archivo bloqueado).
+Pruebas que ya fallaban en el back-end solo, y su causa:
+
+- `Metadata`: era un fallo de Scout. La vía rápida al abrir el catálogo daba por buenos los disparadores con solo ver uno; ahora mira los nueve que sabe reparar.
+- `Extraction` y `Jobs`: el back-end ya lee varios archivos a la vez y las pruebas contaban uno por turno. De paso apareció un fallo de Scout: al cancelar un turno, solo el primer archivo recién cambiado volvía al frente de la cola, y los otros perdían su lugar. Tiene su propia prueba.
+- `Actions`: era un fallo de Scout. «oscurecimiento» ya no encontraba su ajuste.
+- `Health`, `Core01` y `KeyBridge`: las pruebas se habían quedado atrás de cambios hechos a propósito (un argumento nuevo, «buscar» no se busca, un cuadro de video se abre en su propio instante, el número de versión, que ahora se lee del repositorio).
+
+Una página del navegador o de una ventanita pregunta antes de leer lo copiado o mandar avisos (`PagePermission`). La respuesta se guarda con la sesión.
 
 ## Dónde está todo
 

@@ -17,12 +17,15 @@ internal static partial class Program
         {
             // The same way a page opens for real: the browser only starts once it can be seen.
             await ((Task)Call(window,"Navigate",site,"WebProfile",null,false,id)!).WaitAsync(limit);
-            return tabs[id].CoreWebView2;
+            var core=tabs[id].CoreWebView2;
+            // The site exists nowhere: wait for that failure, or it would arrive on top of what comes next.
+            await Until(async()=>await core.ExecuteScriptAsync("location.protocol+document.readyState")=="\"chrome-error:complete\"","the first load ends");
+            return core;
         }
-        async Task Until(Func<Task<bool>> ready,string what)
+        async Task Until(Func<Task<bool>> ready,string what,Func<Task<string>>? state=null)
         {
             var end=DateTime.UtcNow+limit;
-            while(!await ready()){if(DateTime.UtcNow>end)throw new TimeoutException(what);await Task.Delay(100);}
+            while(!await ready()){if(DateTime.UtcNow>end)throw new TimeoutException(what+(state is null?"":": "+await state()));await Task.Delay(100);}
         }
 
         var large=await Large("probe");
@@ -41,7 +44,7 @@ internal static partial class Program
         Array.Fill(wave,(byte)128,44,8000);
         large.NavigateToString($"<audio loop preload='auto' src='data:audio/wav;base64,{Convert.ToBase64String(wave)}'></audio>");
         Task<string> Ask(string script)=>large.ExecuteScriptAsync(script);
-        await Until(async()=>await Ask("document.querySelector('audio')?.duration>0")=="true","audio ready");
+        await Until(async()=>await Ask("document.querySelector('audio')?.duration>0")=="true","audio ready",async()=>window.IsVisible+" "+await Ask("location.href+' '+document.readyState+' '+document.querySelector('audio')?.readyState+' '+document.querySelector('audio')?.error?.message"));
         Task<bool> Toggle()=>((Task<bool>)Call(window,"TryTogglePlayPauseWebTabAsync")!).WaitAsync(limit);
         Check(await Toggle()&&await Ask("document.querySelector('audio').paused")=="false","the page itself plays when Windows cannot ask it");
         Check(await Toggle()&&await Ask("document.querySelector('audio').paused")=="true","the page itself pauses when Windows cannot ask it");
