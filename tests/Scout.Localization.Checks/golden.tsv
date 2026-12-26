@@ -53,6 +53,48 @@ K	AppPreview.StartMenu	es-MX	Acceso del menú Inicio
 K	AppPreview.StartMenu	en-US	Start menu shortcut
 K	AppPreview.Store	es-MX	Catálogo de aplicaciones de Windows
 K	AppPreview.Store	en-US	Windows app catalog
+K	Ask.CloseAction	es-MX	Cerrar ventanas
+K	Ask.CloseAction	en-US	Close windows
+K	Ask.CloseMany	es-MX	¿Cerrar {0} ventanas?
+K	Ask.CloseMany	en-US	Close {0} windows?
+K	Ask.CloseManyAfter	es-MX	Las apps pueden pedirte guardar cambios. Ninguna se cierra a la fuerza.
+K	Ask.CloseManyAfter	en-US	Apps may ask you to save changes. None is forced to close.
+K	Ask.CloseOne	es-MX	¿Cerrar «{0}»?
+K	Ask.CloseOne	en-US	Close “{0}”?
+K	Ask.CloseOneAction	es-MX	Cerrar ventana
+K	Ask.CloseOneAction	en-US	Close window
+K	Ask.CloseOneAfter	es-MX	La app puede pedirte guardar cambios antes de cerrarse.
+K	Ask.CloseOneAfter	en-US	The app may ask you to save changes before it closes.
+K	Ask.Quit	es-MX	Salir
+K	Ask.Quit	en-US	Quit
+K	Ask.QuitAfter	es-MX	Deja de responder a su atajo hasta que lo abras otra vez.
+K	Ask.QuitAfter	en-US	Its shortcut stops working until you open it again.
+K	Ask.Recycle	es-MX	¿Mandar {0} archivos a la papelera?
+K	Ask.Recycle	en-US	Move {0} files to the Recycle Bin?
+K	Ask.RecycleAction	es-MX	Mandar a la papelera
+K	Ask.RecycleAction	en-US	Move to Recycle Bin
+K	Ask.RecycleAfter	es-MX	Son {0}. Puedes recuperarlos desde la papelera de Windows. Los que hayan cambiado o estén en uso se quedan donde están.
+K	Ask.RecycleAfter	en-US	They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are.
+K	Ask.RecycleOne	es-MX	¿Mandar 1 archivo a la papelera?
+K	Ask.RecycleOne	en-US	Move 1 file to the Recycle Bin?
+K	Ask.Reprocess	es-MX	¿Borrar lo aprendido y empezar de cero?
+K	Ask.Reprocess	en-US	Erase what was learned and start over?
+K	Ask.ReprocessAction	es-MX	Borrar y empezar
+K	Ask.ReprocessAction	en-US	Erase and start over
+K	Ask.ReprocessAfter	es-MX	Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran.
+K	Ask.ReprocessAfter	en-US	Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted.
+K	Ask.WindowsSearchOff	es-MX	¿Desactivar la búsqueda de Windows?
+K	Ask.WindowsSearchOff	en-US	Turn off Windows Search?
+K	Ask.WindowsSearchOffAction	es-MX	Desactivar
+K	Ask.WindowsSearchOffAction	en-US	Turn off
+K	Ask.WindowsSearchOffAfter	es-MX	Windows te va a pedir permiso de administrador. Puedes volver a activarla cuando quieras.
+K	Ask.WindowsSearchOffAfter	en-US	Windows will ask for administrator permission. You can turn it back on at any time.
+K	Ask.WindowsSearchOn	es-MX	¿Activar otra vez la búsqueda de Windows?
+K	Ask.WindowsSearchOn	en-US	Turn Windows Search back on?
+K	Ask.WindowsSearchOnAction	es-MX	Activar
+K	Ask.WindowsSearchOnAction	en-US	Turn on
+K	Ask.WindowsSearchOnAfter	es-MX	Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo.
+K	Ask.WindowsSearchOnAfter	en-US	Windows will ask for administrator permission. It starts by itself shortly after the computer turns on.
 K	Backdrop.AcrylicAccepted	es-MX	Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}%
 K	Backdrop.AcrylicAccepted	en-US	Acrylic active · DWM type {0} · NC composition {1} · tint {2}%
 K	Backdrop.HighContrast	es-MX	Alto contraste activo
@@ -907,6 +949,8 @@ K	Footer.ShortcutBusy	es-MX	Atajo ocupado: usa la bandeja
 K	Footer.ShortcutBusy	en-US	Shortcut unavailable: use the tray
 K	Footer.Web	es-MX	Internet integrado
 K	Footer.Web	en-US	Built-in browser
+K	Group.Analysis	es-MX	Qué analiza
+K	Group.Analysis	en-US	What it analyzes
 K	Group.Applications	es-MX	Aplicaciones
 K	Group.Applications	en-US	Applications
 K	Group.Audio	es-MX	Audio y video
@@ -919,24 +963,48 @@ K	Group.ByMeaning	es-MX	Por significado
 K	Group.ByMeaning	en-US	By meaning
 K	Group.Calculator	es-MX	Calculadora
 K	Group.Calculator	en-US	Calculator
+K	Group.ColorMotion	es-MX	Color y movimiento
+K	Group.ColorMotion	en-US	Color and motion
 K	Group.Commands	es-MX	Comandos
 K	Group.Commands	en-US	Commands
 K	Group.ContentMatches	es-MX	Coincidencias de contenido
 K	Group.ContentMatches	en-US	Content matches
+K	Group.Dictation	es-MX	Dictado
+K	Group.Dictation	en-US	Dictation
 K	Group.Documents	es-MX	Documentos
 K	Group.Documents	en-US	Documents
+K	Group.Engine	es-MX	Motor
+K	Group.Engine	en-US	Engine
 K	Group.FileNames	es-MX	Archivos · nombre
 K	Group.FileNames	en-US	Files · name
 K	Group.FilePaths	es-MX	Archivos · ruta
 K	Group.FilePaths	en-US	Files · path
+K	Group.Files	es-MX	Lectura del disco
+K	Group.Files	en-US	Reading the disk
+K	Group.GettingToKnow	es-MX	Conocer Scout
+K	Group.GettingToKnow	en-US	Getting to know Scout
+K	Group.Glass	es-MX	Cristal
+K	Group.Glass	en-US	Glass
+K	Group.HeyScout	es-MX	Hey Scout
+K	Group.HeyScout	en-US	Hey Scout
+K	Group.Learning	es-MX	Lo que aprende de ti
+K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
+K	Group.Opening	es-MX	Abrir Scout
+K	Group.Opening	en-US	Opening Scout
 K	Group.Pinned	es-MX	Fijados
 K	Group.Pinned	en-US	Pinned
+K	Group.Scout	es-MX	En tu equipo
+K	Group.Scout	en-US	On your PC
 K	Group.Suggestions	es-MX	Sugerencias
 K	Group.Suggestions	en-US	Suggestions
 K	Group.Text	es-MX	Coincidencias de texto
 K	Group.Text	en-US	Text matches
+K	Group.TextIcons	es-MX	Letra, iconos y barra
+K	Group.TextIcons	en-US	Font, icons and bar
+K	Group.Versions	es-MX	Versiones
+K	Group.Versions	en-US	Versions
 K	Health.Attention	es-MX	Hay algo que conviene revisar.
 K	Health.Attention	en-US	Something is worth a look.
 K	Health.Engine	es-MX	Motor
@@ -1209,6 +1277,8 @@ K	Menu.Storage	es-MX	Almacenamiento…
 K	Menu.Storage	en-US	Storage…
 K	Menu.WebWidgets	es-MX	Widgets web
 K	Menu.WebWidgets	en-US	Web widgets
+K	Menu.Widgets	es-MX	Widgets
+K	Menu.Widgets	en-US	Widgets
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
 K	Mode.Apps	es-MX	Apps
@@ -2113,6 +2183,8 @@ K	Settings.Color	es-MX	Color de Scout
 K	Settings.Color	en-US	Scout color
 K	Settings.ColorHint	es-MX	Se aplica a la mascota, las ventanas, la bandeja y los accesos.
 K	Settings.ColorHint	en-US	Applies to the mascot, windows, tray, and shortcuts.
+K	Settings.ColorHint.Brief	es-MX	El de Abrir, los interruptores y la mascota.
+K	Settings.ColorHint.Brief	en-US	The one for Open, the switches and the mascot.
 K	Settings.Compact	es-MX	Barra compacta
 K	Settings.Compact	en-US	Compact bar
 K	Settings.CompactHint	es-MX	Abrir Scout como barra de búsqueda.
@@ -2397,16 +2469,22 @@ K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
 K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
-K	Settings.Tint	es-MX	Oscurecimiento
+K	Settings.Tint	es-MX	Tinte del cristal
 K	Settings.Tint	en-US	Glass tint
+K	Settings.Tint.Former	es-MX	Oscurecimiento
+K	Settings.Tint.Former	en-US	Glass tint
 K	Settings.TintAccessible	es-MX	Oscurecimiento del cristal
 K	Settings.TintAccessible	en-US	Glass tint level
 K	Settings.TintHint	es-MX	Cuánto se oscurece el cristal de la interfaz.
 K	Settings.TintHint	en-US	How much tint is applied to the interface glass.
+K	Settings.TintHint.Brief	es-MX	Más claro deja ver; más teñido se lee mejor.
+K	Settings.TintHint.Brief	en-US	Clearer shows more; deeper reads better.
 K	Settings.Transparency	es-MX	Transparencia
 K	Settings.Transparency	en-US	Transparency
 K	Settings.TransparencyHint	es-MX	Cristal y efectos de transparencia en Windows 11.
 K	Settings.TransparencyHint	en-US	Glass and transparency effects in Windows 11.
+K	Settings.TransparencyHint.Brief	es-MX	Deja ver lo que hay detrás.
+K	Settings.TransparencyHint.Brief	en-US	Lets what is behind show through.
 K	Settings.VoiceEnrollment	es-MX	Perfil de voz «Hey Scout»
 K	Settings.VoiceEnrollment	en-US	"Hey Scout" voice profile
 K	Settings.VoiceEnrollmentConfigure	es-MX	Entrenar voz…
@@ -2499,32 +2577,28 @@ K	Setup.Installer.FailedDataPreserved	es-MX	Tus índices, modelos y preferencias
 K	Setup.Installer.FailedDataPreserved	en-US	Your indexes, models, and preferences were not touched.
 K	Setup.Installer.FilesProgress	es-MX	{0}/{1} archivos · {2} / {3}
 K	Setup.Installer.FilesProgress	en-US	{0}/{1} files · {2} / {3}
-K	Setup.Installer.FinishKeyboardPending	es-MX	Integración de teclado pendiente.
-K	Setup.Installer.FinishKeyboardPending	en-US	Keyboard integration pending.
 K	Setup.Installer.FinishPreservedLead	es-MX	Scout está listo. Tus índices y modelos se conservan.
 K	Setup.Installer.FinishPreservedLead	en-US	Scout is ready. Your indexes and models are preserved.
 K	Setup.Installer.FinishTitle	es-MX	Scout está instalado
 K	Setup.Installer.FinishTitle	en-US	Scout is installed
-K	Setup.Installer.IndexHint	es-MX	Windows pedirá permiso; luego eliges tus carpetas en Scout.
-K	Setup.Installer.IndexHint	en-US	Windows will ask for permission; choose your folders in Scout.
-K	Setup.Installer.IndexTitle	es-MX	Indexación rápida NTFS
-K	Setup.Installer.IndexTitle	en-US	Fast NTFS indexing
+K	Setup.Installer.IndexHint	es-MX	Luego eliges tus carpetas en Scout.
+K	Setup.Installer.IndexHint	en-US	You choose your folders later, in Scout.
 K	Setup.Installer.Install	es-MX	Instalar
 K	Setup.Installer.Install	en-US	Install
 K	Setup.Installer.InstallFailedTitle	es-MX	No se completó la instalación
 K	Setup.Installer.InstallFailedTitle	en-US	Installation did not complete
-K	Setup.Installer.InstalledPendingConfigTitle	es-MX	Scout instalado; configuración pendiente
-K	Setup.Installer.InstalledPendingConfigTitle	en-US	Scout installed; configuration pending
 K	Setup.Installer.KeyboardPrefix	es-MX	Teclado: 
 K	Setup.Installer.KeyboardPrefix	en-US	Keyboard: 
 K	Setup.Installer.Label	es-MX	Instalador
 K	Setup.Installer.Label	en-US	Installer
 K	Setup.Installer.MissingManifest	es-MX	Falta el manifiesto del paquete de instalación.
 K	Setup.Installer.MissingManifest	en-US	The installer package manifest is missing.
-K	Setup.Installer.OpenOfficialWebsite	es-MX	Abrir sitio oficial: 
-K	Setup.Installer.OpenOfficialWebsite	en-US	Open official website: 
+K	Setup.Installer.MissingTitle	es-MX	Qué falta
+K	Setup.Installer.MissingTitle	en-US	What is missing
 K	Setup.Installer.OpenScout	es-MX	Abrir Scout
 K	Setup.Installer.OpenScout	en-US	Open Scout
+K	Setup.Installer.OpenSite	es-MX	Abrir sitio
+K	Setup.Installer.OpenSite	en-US	Open site
 K	Setup.Installer.PathCaption	es-MX	Ubicación por usuario
 K	Setup.Installer.PathCaption	en-US	User installation location
 K	Setup.Installer.PermissionDescription	es-MX	Scout está instalado, pero falta completar su integración con Windows.
@@ -2535,10 +2609,6 @@ K	Setup.Installer.PermissionFact2	es-MX	• Completa la autorización desde Scou
 K	Setup.Installer.PermissionFact2	en-US	• Complete authorization from Scout when ready
 K	Setup.Installer.PermissionTitle	es-MX	Scout instalado;\nintegración pendiente
 K	Setup.Installer.PermissionTitle	en-US	Scout installed;\nintegration pending
-K	Setup.Installer.PreparationWindowDetail	es-MX	Scout está instalado. Autoriza el acceso NTFS de Windows para habilitar la indexación rápida.
-K	Setup.Installer.PreparationWindowDetail	en-US	Scout is installed. Authorize Windows NTFS access to enable fast indexing.
-K	Setup.Installer.PreparationWindowTitle	es-MX	Scout — Preparación
-K	Setup.Installer.PreparationWindowTitle	en-US	Scout — Preparation
 K	Setup.Installer.ProgressTitle	es-MX	Instalando Scout
 K	Setup.Installer.ProgressTitle	en-US	Installing Scout
 K	Setup.Installer.StageCancelling	es-MX	Cancelando instalación…
@@ -2573,6 +2643,8 @@ K	Setup.Installer.TryAgain	es-MX	Volver a intentar
 K	Setup.Installer.TryAgain	en-US	Try again
 K	Setup.Installer.UninstallRegPending	es-MX	Desinstalación en Windows pendiente: 
 K	Setup.Installer.UninstallRegPending	en-US	Windows uninstall registration pending: 
+K	Setup.Installer.UpdatingTitle	es-MX	Actualizando Scout
+K	Setup.Installer.UpdatingTitle	en-US	Updating Scout
 K	Setup.Installer.WelcomeSubtitle	es-MX	Tu búsqueda, a un instante de distancia.
 K	Setup.Installer.WelcomeSubtitle	en-US	Your search, just a moment away.
 K	Setup.Installer.WelcomeTitle	es-MX	Bienvenido a\nScout
@@ -2595,12 +2667,12 @@ K	Setup.Integration.KeyboardComponentMissing	es-MX	Falta el componente de teclad
 K	Setup.Integration.KeyboardComponentMissing	en-US	This package is missing the keyboard component. Repair with a full installer.
 K	Setup.Integration.KeyboardPendingCode	es-MX	Integración de teclado pendiente ({0}).
 K	Setup.Integration.KeyboardPendingCode	en-US	Keyboard integration pending ({0}).
-K	Setup.Integration.MissingDotnetRuntime	es-MX	Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0
-K	Setup.Integration.MissingDotnetRuntime	en-US	.NET 10 Desktop Runtime x64 is missing: https://dotnet.microsoft.com/download/dotnet/10.0
+K	Setup.Integration.MissingDotnetRuntime	es-MX	Scout lo necesita para abrir.
+K	Setup.Integration.MissingDotnetRuntime	en-US	Scout needs it to open.
 K	Setup.Integration.MissingNtfsComponent	es-MX	Falta el componente NTFS en este paquete. Usa un instalador completo para repararlo.
 K	Setup.Integration.MissingNtfsComponent	en-US	This package is missing the NTFS component. Use a full installer to repair it.
-K	Setup.Integration.MissingWebView2	es-MX	WebView2 no detectado; el navegador integrado puede requerir preparación: https://developer.microsoft.com/microsoft-edge/webview2/
-K	Setup.Integration.MissingWebView2	en-US	WebView2 was not detected; the integrated browser may require preparation: https://developer.microsoft.com/microsoft-edge/webview2/
+K	Setup.Integration.MissingWebView2	es-MX	El navegador integrado puede requerir preparación.
+K	Setup.Integration.MissingWebView2	en-US	The built-in browser may need preparation.
 K	Setup.Integration.NoFreeShortcutName	es-MX	No hay un nombre libre para el acceso directo.
 K	Setup.Integration.NoFreeShortcutName	en-US	No unused shortcut name is available.
 K	Setup.Integration.NoLinkedSettingsOrShortcuts	es-MX	No se escriben preferencias o accesos directos a través de enlaces.
@@ -2675,6 +2747,8 @@ K	Setup.Uninstaller.RemovingScout	es-MX	Retirando Scout
 K	Setup.Uninstaller.RemovingScout	en-US	Removing Scout
 K	Setup.Uninstaller.RepairButton	es-MX	Reparar
 K	Setup.Uninstaller.RepairButton	en-US	Repair
+K	Setup.Uninstaller.RepairDamaged	es-MX	Hay archivos dañados
+K	Setup.Uninstaller.RepairDamaged	en-US	Some files are damaged
 K	Setup.Uninstaller.RepairDetail	es-MX	Comprueba los archivos y vuelve a registrar Scout en Windows.
 K	Setup.Uninstaller.RepairDetail	en-US	Checks the files and registers Scout with Windows again.
 K	Setup.Uninstaller.RepairFailed	es-MX	No se completó la reparación
@@ -3277,6 +3351,14 @@ K	Telemetry.TimingHeader	es-MX	\nDesglose persistido por etapa (ventana 128; tie
 K	Telemetry.TimingHeader	en-US	\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n
 K	Telemetry.TimingRow	es-MX	{0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
 K	Telemetry.TimingRow	en-US	{0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
+K	Tint.Clear	es-MX	Claro
+K	Tint.Clear	en-US	Clear
+K	Tint.Deep	es-MX	Teñido
+K	Tint.Deep	en-US	Tinted
+K	Tint.Normal	es-MX	Normal
+K	Tint.Normal	en-US	Normal
+K	Tint.Recommended	es-MX	Recomendado
+K	Tint.Recommended	en-US	Recommended
 K	Tray.Appearance	es-MX	Apariencia y atajo…
 K	Tray.Appearance	en-US	Appearance and shortcut…
 K	Tray.CancelSemantic	es-MX	Cancelar tarea semántica
@@ -3309,32 +3391,52 @@ K	Tray.Update	es-MX	Actualizar índice
 K	Tray.Update	en-US	Update index
 K	Tray.Updating	es-MX	Actualizando índice…
 K	Tray.Updating	en-US	Updating index…
-K	Updater.Apply	es-MX	Reiniciar y actualizar
-K	Updater.Apply	en-US	Restart and update
-K	Updater.Checking	es-MX	Comprobando la versión firmada…
-K	Updater.Checking	en-US	Checking the signed release…
-K	Updater.Downloading	es-MX	Descargando · {0} de {1}
-K	Updater.Downloading	en-US	Downloading · {0} of {1}
+K	Updater.Apply	es-MX	Reiniciar
+K	Updater.Apply	en-US	Restart
+K	Updater.BadPackage	es-MX	Lo que llegó no coincide con la versión publicada, así que se descartó.
+K	Updater.BadPackage	en-US	What arrived does not match the published version, so it was discarded.
+K	Updater.Downloading	es-MX	{0} % · {1} de {2}
+K	Updater.Downloading	en-US	{0}% · {1} of {2}
+K	Updater.DownloadingTitle	es-MX	Descargando Scout {0}
+K	Updater.DownloadingTitle	en-US	Downloading Scout {0}
 K	Updater.Failed	es-MX	No se pudo preparar la actualización
 K	Updater.Failed	en-US	The update could not be prepared
-K	Updater.Headline	es-MX	Scout {0} está disponible
-K	Updater.Headline	en-US	Scout {0} is available
+K	Updater.FailedDetail	es-MX	La descarga no se completó. Scout sigue funcionando como siempre.
+K	Updater.FailedDetail	en-US	The download did not finish. Scout keeps working as usual.
+K	Updater.Headline	es-MX	Scout {0} está lista
+K	Updater.Headline	en-US	Scout {0} is ready
 K	Updater.Label	es-MX	Actualizador
 K	Updater.Label	en-US	Updater
-K	Updater.Later	es-MX	Después
+K	Updater.Later	es-MX	Más tarde
 K	Updater.Later	en-US	Later
-K	Updater.PreparingButton	es-MX	Preparando…
-K	Updater.PreparingButton	en-US	Preparing…
-K	Updater.PreparingSubtitle	es-MX	Puedes seguir usando Scout mientras se prepara.
-K	Updater.PreparingSubtitle	en-US	You can keep using Scout while it gets ready.
-K	Updater.ReadyStatus	es-MX	Listo para instalar
-K	Updater.ReadyStatus	en-US	Ready to install
+K	Updater.LaunchFailed	es-MX	No se pudo abrir el instalador. Inténtalo de nuevo.
+K	Updater.LaunchFailed	en-US	The installer could not be opened. Try again.
+K	Updater.LessThanMinute	es-MX	falta menos de un minuto
+K	Updater.LessThanMinute	en-US	less than a minute left
+K	Updater.MinutesLeft	es-MX	faltan unos {0} minutos
+K	Updater.MinutesLeft	en-US	about {0} minutes left
+K	Updater.NoConnection	es-MX	Se perdió la conexión a internet. Cuando vuelva, inténtalo de nuevo.
+K	Updater.NoConnection	en-US	The internet connection was lost. Try again when it is back.
+K	Updater.NoNotes	es-MX	Mejoras de estabilidad, rendimiento y experiencia.
+K	Updater.NoNotes	en-US	Stability, performance and experience improvements.
+K	Updater.NoSpace	es-MX	No queda espacio en el disco para la descarga.
+K	Updater.NoSpace	en-US	There is no disk space left for the download.
+K	Updater.OfferDetail	es-MX	{0}. Puedes seguir usando Scout mientras se descarga.
+K	Updater.OfferDetail	en-US	{0}. You can keep using Scout while it downloads.
+K	Updater.OnExit	es-MX	Al cerrar Scout
+K	Updater.OnExit	en-US	When Scout closes
 K	Updater.ReadySubtitle	es-MX	Scout se cerrará, se actualizará y volverá a abrirse. Tus índices y preferencias se conservan.
 K	Updater.ReadySubtitle	en-US	Scout will close, update and reopen. Your indexes and preferences are kept.
+K	Updater.ReadyTitle	es-MX	Todo listo
+K	Updater.ReadyTitle	en-US	All set
 K	Updater.Retry	es-MX	Reintentar
 K	Updater.Retry	en-US	Retry
-K	Updater.Verifying	es-MX	Verificando el paquete…
-K	Updater.Verifying	en-US	Verifying the package…
+K	Updater.Start	es-MX	Actualizar
+K	Updater.Start	en-US	Update
+K	Updater.Verifying	es-MX	Comprobando el paquete…
+K	Updater.Verifying	en-US	Checking the package…
+K	Updater.WhatsNew	es-MX	Lo nuevo
+K	Updater.WhatsNew	en-US	What’s new
 K	Updates.Available	es-MX	Scout {0} está disponible. Puedes revisar los detalles de la versión.
 K	Updates.Available	en-US	Scout {0} is available. You can review the release details.
 K	Updates.ChannelAll	es-MX	Todos (alfa, beta y estable)
@@ -3355,8 +3457,10 @@ K	Updates.Current	es-MX	No hay actualizaciones publicadas para tu versión en es
 K	Updates.Current	en-US	No updates are currently offered for your version on this channel.
 K	Updates.Failed	es-MX	No se pudo comprobar la versión. Puedes reintentar; Scout sigue disponible.
 K	Updates.Failed	en-US	Could not check for updates. You can retry; Scout remains available.
-K	Updates.Install	es-MX	Actualizar
-K	Updates.Install	en-US	Update
+K	Updates.Install	es-MX	Ver lo nuevo
+K	Updates.Install	en-US	See what’s new
+K	Updates.Latest	es-MX	Tienes la versión más reciente.
+K	Updates.Latest	en-US	You have the latest version.
 K	Updates.Notice	es-MX	Scout {0} está disponible. Abre el aviso para revisar la versión.
 K	Updates.Notice	en-US	Scout {0} is available. Open this notice to review the release.
 K	Updates.Notify	es-MX	Avisar
@@ -3375,6 +3479,8 @@ K	Updates.PrivacyHint	es-MX	Instalador público; tus archivos permanecen en tu P
 K	Updates.PrivacyHint	en-US	Public installer; your files stay on your PC.
 K	Updates.Ready	es-MX	Puedes comprobar si hay una nueva versión.
 K	Updates.Ready	en-US	You can check for a new version.
+K	Updates.ReadyNotice	es-MX	Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras.
+K	Updates.ReadyNotice	en-US	Scout {0} is downloaded. Open this notice to install it whenever you like.
 K	Updates.Title	es-MX	Actualizaciones
 K	Updates.Title	en-US	Updates
 K	Updates.Unconfigured	es-MX	El canal público todavía no está configurado. Scout no puede comprobar nuevas versiones hasta que se publique y verifique la fuente de distribución.
@@ -5657,13 +5763,13 @@ C	scout-pref-ocr-selectivo-de-paginas-pdf	Category	en-US	Scout
 C	scout-pref-ocr-selectivo-de-paginas-pdf	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-ocr-selectivo-de-paginas-pdf	Detail	en-US	Open this Scout setting.
 C	scout-pref-ocr-selectivo-de-paginas-pdf	Aliases	*	scout OCR selectivo de páginas PDF Selective PDF page OCR   Selective PDF page OCR · Scout
-C	scout-pref-oscurecimiento	Title	es-MX	Oscurecimiento · Scout
+C	scout-pref-oscurecimiento	Title	es-MX	Tinte del cristal · Scout
 C	scout-pref-oscurecimiento	Title	en-US	Glass tint · Scout
 C	scout-pref-oscurecimiento	Category	es-MX	Scout
 C	scout-pref-oscurecimiento	Category	en-US	Scout
 C	scout-pref-oscurecimiento	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-oscurecimiento	Detail	en-US	Open this Scout setting.
-C	scout-pref-oscurecimiento	Aliases	*	scout Oscurecimiento Glass tint opacidad tinte opacity tint  Glass tint · Scout
+C	scout-pref-oscurecimiento	Aliases	*	scout Tinte del cristal Glass tint opacidad tinte opacity tint  Glass tint · Scout
 C	scout-pref-preferencias-de-busqueda-locales	Title	es-MX	Preferencias de búsqueda locales · Scout
 C	scout-pref-preferencias-de-busqueda-locales	Title	en-US	Local search preferences · Scout
 C	scout-pref-preferencias-de-busqueda-locales	Category	es-MX	Scout

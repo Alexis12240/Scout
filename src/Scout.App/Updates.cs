@@ -14,7 +14,7 @@ public partial class MainWindow
 {
     ScoutUpdateChecker? releaseChecker;
     readonly List<ScoutHttpsUpdateFeed> releaseFeeds=[];
-    ScoutUpdateSource? releaseSource;UpdaterWindow? updater;
+    ScoutUpdateSource? releaseSource;UpdaterWindow? updater;UpdateDownload? updateDownload;
     readonly DispatcherTimer releaseTimer=new(){Interval=TimeSpan.FromMinutes(30)};
     static readonly TimeSpan ReleaseCheckInterval=TimeSpan.FromHours(1);
     void InitializeReleaseUpdates()
@@ -77,12 +77,21 @@ public partial class MainWindow
     void OpenUpdater(ScoutUpdateRelease offer,ScoutUpdateSource origin)
     {
         if(updater is {IsLoaded:true}){updater.Activate();return;}
-        updater=new UpdaterWindow(offer,origin,settings.BrandColor,ExitScoutAsync);
+        // Another version came out while an earlier one was waiting: what was downloaded is no longer useful.
+        if(updateDownload is not null&&updateDownload.Release.OfferId!=offer.OfferId){updateDownload.Changed-=NoticeDownloaded;updateDownload.Close();updateDownload=null;}
+        if(updateDownload is null){updateDownload=new(offer,origin);updateDownload.Changed+=NoticeDownloaded;}
+        updater=new UpdaterWindow(updateDownload,settings.BrandColor,ExitScoutAsync);
         updater.Closed+=(_,_)=>updater=null;updater.Show();
+    }
+    /// <summary>The window was closed while it downloaded: say once that it can be installed.</summary>
+    void NoticeDownloaded()
+    {
+        if(exiting||updater is not null||updateDownload is not {Step:UpdateStep.Ready} ready)return;
+        tray.ShowBalloonTip(8000,"Scout",UiText.Get(UiStrings.UpdatesReadyNotice,ready.Release.Version),System.Windows.Forms.ToolTipIcon.Info);
     }
     async Task StopReleaseUpdates()
     {
-        releaseTimer.Stop();await StopReleaseCheckerOnlyAsync();
+        releaseTimer.Stop();updateDownload?.Close();await StopReleaseCheckerOnlyAsync();
     }
     void ShowReleaseUpdates()=>ShowReleaseUpdatesCore(false);
     void ShowReleaseUpdatesCore(bool checkNow)
@@ -91,7 +100,7 @@ public partial class MainWindow
         var state=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)};
         var check=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160};
         var open=new Button{Content=UiText.Get(UiStrings.UpdatesOpenRelease),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};
-        var install=new Button{Content=UiText.Get(UiStrings.UpdatesInstall),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};
+        var install=new Button{Content=UiText.Get(UiStrings.UpdatesInstall),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};install.SetResourceReference(FrameworkElement.StyleProperty,"PrimaryButton");
         var detail=new TextBlock{Text=UiText.Get(UiStrings.UpdatesPolicy),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         panel.Children.Add(state);panel.Children.Add(check);panel.Children.Add(install);panel.Children.Add(open);panel.Children.Add(detail);
         ScoutUpdateRelease? current=null;ScoutUpdateSource? currentSource=null;
@@ -104,12 +113,25 @@ public partial class MainWindow
             {
                 ScoutUpdateState.SourceNotConfigured=>UiText.Get(UiStrings.UpdatesUnconfigured),
                 ScoutUpdateState.Checking=>UiText.Get(UiStrings.UpdatesChecking),
-                ScoutUpdateState.UpToDate=>UiText.Get(UiStrings.UpdatesCurrent),
+                ScoutUpdateState.UpToDate=>UiText.Get(UiStrings.UpdatesLatest),
                 ScoutUpdateState.Available=>UiText.Get(UiStrings.UpdatesAvailable,current!.Version),
                 ScoutUpdateState.Failed=>UiText.Get(UiStrings.UpdatesFailed),
                 _=>UiText.Get(UiStrings.UpdatesReady)
             };
+            // The window can be closed meanwhile; this page still says how it goes.
+            if(updateDownload is {} running&&current?.OfferId==running.Release.OfferId)state.Text=running.Step switch
+            {
+                UpdateStep.Downloading=>UiText.Get(UiStrings.UpdaterDownloadingTitle,running.Release.Version)+"\n"+UpdaterWindow.Progress(running),
+                UpdateStep.Verifying=>UiText.Get(UiStrings.UpdaterVerifying),
+                UpdateStep.Ready=>UiText.Get(UiStrings.UpdaterReadyTitle)+". "+UiText.Get(UiStrings.UpdaterReadySubtitle),
+                _=>state.Text
+            };
         }
+        void Follow()=>Render(releaseChecker?.Snapshot);
+        UpdateDownload? followed=null;
+        void Watch(){if(followed==updateDownload)return;if(followed is not null)followed.Changed-=Follow;followed=updateDownload;if(followed is not null)followed.Changed+=Follow;}
+        panel.Loaded+=(_,_)=>{Watch();Follow();};
+        panel.Unloaded+=(_,_)=>{if(followed is not null)followed.Changed-=Follow;followed=null;};
         check.Click+=async(_,_)=>
         {
             check.IsEnabled=false;state.Text=UiText.Get(UiStrings.UpdatesChecking);
@@ -122,7 +144,7 @@ public partial class MainWindow
         open.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){state.Text=UiText.Get(UiStrings.UpdatesOpenFailed)+" "+error.Message;}};
         // The user's choice opens the updater; it downloads and verifies first and
         // asks again ("Restart and update") before anything is installed.
-        install.Click+=(_,_)=>{if(current is {} offer&&currentSource is {} origin)OpenUpdater(offer,origin);};
+        install.Click+=(_,_)=>{if(current is {} offer&&currentSource is {} origin){OpenUpdater(offer,origin);Watch();}};
         Render(releaseChecker?.Snapshot);
         ShowInternalPage(UiText.Get(UiStrings.UpdatesTitle),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         if(checkNow)check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
