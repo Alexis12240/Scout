@@ -66,7 +66,7 @@ public partial class MainWindow
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
             ResetWatchers(recordGap:!journalSessionInitialized);ApplyTimerCadence();fileChangesTimer.Start();
-            await RefreshResults();
+            if(IsVisible||QueryBox.Text.Length>0)await RefreshResults();
             if(settings.Roots.Count>0)
             {
                 await ApplyJournalChangesAsync();
