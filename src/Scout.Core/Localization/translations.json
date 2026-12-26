@@ -9512,6 +9512,328 @@
       "en-US": "Scout could not start"
     },
     {
+      "key": "Wizard.SearchAbsent",
+      "field": "WizardSearchAbsent",
+      "scope": "Scout.App",
+      "es-MX": "El buscador de Windows no está instalado. No hay nada que ajustar.",
+      "en-US": "Windows Search is not installed. Nothing to adjust."
+    },
+    {
+      "key": "Wizard.SearchActive",
+      "field": "WizardSearchActive",
+      "scope": "Scout.App",
+      "es-MX": "El buscador de Windows también lee tus archivos. Puedes apagarlo y volver a encenderlo cuando quieras. Windows te pedirá permiso.",
+      "en-US": "Windows Search also reads your files. You can turn it off and back on whenever you like. Windows will ask for permission."
+    },
+    {
+      "key": "Wizard.SearchTurnOff",
+      "field": "WizardSearchTurnOff",
+      "scope": "Scout.App",
+      "es-MX": "Apagar el buscador de Windows",
+      "en-US": "Turn off Windows Search"
+    },
+    {
+      "key": "Wizard.SearchOff",
+      "field": "WizardSearchOff",
+      "scope": "Scout.App",
+      "es-MX": "El buscador de Windows está apagado. Tus archivos los lee solo Scout.",
+      "en-US": "Windows Search is off. Only Scout reads your files."
+    },
+    {
+      "key": "Wizard.SearchTurnOn",
+      "field": "WizardSearchTurnOn",
+      "scope": "Scout.App",
+      "es-MX": "Encender el buscador de Windows",
+      "en-US": "Turn on Windows Search"
+    },
+    {
+      "key": "Wizard.SearchManual",
+      "field": "WizardSearchManual",
+      "scope": "Scout.App",
+      "es-MX": "El buscador de Windows está detenido. No hay nada que ajustar.",
+      "en-US": "Windows Search is stopped. Nothing to adjust."
+    },
+    {
+      "key": "Wizard.VoiceKnown",
+      "field": "WizardVoiceKnown",
+      "scope": "Scout.App",
+      "es-MX": "Scout ya reconoce tu voz. Puedes volver a grabarla cuando quieras.",
+      "en-US": "Scout already knows your voice. You can record it again anytime."
+    },
+    {
+      "key": "Wizard.VoiceUnknown",
+      "field": "WizardVoiceUnknown",
+      "scope": "Scout.App",
+      "es-MX": "Scout aún no conoce tu voz. El audio nunca se guarda.",
+      "en-US": "Scout does not know your voice yet. The audio is never saved."
+    },
+    {
+      "key": "Wizard.ThemeSystem",
+      "field": "WizardThemeSystem",
+      "scope": "Scout.App",
+      "es-MX": "Igual que Windows",
+      "en-US": "Same as Windows"
+    },
+    {
+      "key": "Wizard.ThemeLight",
+      "field": "WizardThemeLight",
+      "scope": "Scout.App",
+      "es-MX": "Claro",
+      "en-US": "Light"
+    },
+    {
+      "key": "Wizard.ThemeDark",
+      "field": "WizardThemeDark",
+      "scope": "Scout.App",
+      "es-MX": "Oscuro",
+      "en-US": "Dark"
+    },
+    {
+      "key": "Wizard.LanguageAuto",
+      "field": "WizardLanguageAuto",
+      "scope": "Scout.App",
+      "es-MX": "Automático",
+      "en-US": "Automatic"
+    },
+    {
+      "key": "Wizard.LanguageSpanish",
+      "field": "WizardLanguageSpanish",
+      "scope": "Scout.App",
+      "es-MX": "Español",
+      "en-US": "Spanish"
+    },
+    {
+      "key": "Wizard.LanguageEnglish",
+      "field": "WizardLanguageEnglish",
+      "scope": "Scout.App",
+      "es-MX": "Inglés",
+      "en-US": "English"
+    },
+    {
+      "key": "Wizard.Back",
+      "field": "WizardBack",
+      "scope": "Scout.App",
+      "es-MX": "Atrás",
+      "en-US": "Back"
+    },
+    {
+      "key": "Wizard.ThemeLabel",
+      "field": "WizardThemeLabel",
+      "scope": "Scout.App",
+      "es-MX": "Tema",
+      "en-US": "Theme"
+    },
+    {
+      "key": "Wizard.Glass",
+      "field": "WizardGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal vivo",
+      "en-US": "Live glass"
+    },
+    {
+      "key": "Wizard.GlassNote",
+      "field": "WizardGlassNote",
+      "scope": "Scout.App",
+      "es-MX": "Scout deja ver tu escritorio a través de sus ventanas. Ninguna imagen sale de tu equipo.",
+      "en-US": "Scout shows your desktop through its windows. No image ever leaves your PC."
+    },
+    {
+      "key": "Wizard.ShortcutNote",
+      "field": "WizardShortcutNote",
+      "scope": "Scout.App",
+      "es-MX": "Puedes cambiarlo después en Ajustes.",
+      "en-US": "You can change it later in Settings."
+    },
+    {
+      "key": "Wizard.SearchHeader",
+      "field": "WizardSearchHeader",
+      "scope": "Scout.App",
+      "es-MX": "Buscador de Windows",
+      "en-US": "Windows Search"
+    },
+    {
+      "key": "Wizard.VoiceLanguage",
+      "field": "WizardVoiceLanguage",
+      "scope": "Scout.App",
+      "es-MX": "Idioma en el que hablas",
+      "en-US": "Language you speak"
+    },
+    {
+      "key": "Wizard.Noise",
+      "field": "WizardNoise",
+      "scope": "Scout.App",
+      "es-MX": "Quitar el ruido de fondo",
+      "en-US": "Remove background noise"
+    },
+    {
+      "key": "Wizard.Wake",
+      "field": "WizardWake",
+      "scope": "Scout.App",
+      "es-MX": "Abrir Scout al decir «Hey Scout»",
+      "en-US": "Open Scout when you say \"Hey Scout\""
+    },
+    {
+      "key": "Wizard.WakeProfile",
+      "field": "WizardWakeProfile",
+      "scope": "Scout.App",
+      "es-MX": "Tu voz",
+      "en-US": "Your voice"
+    },
+    {
+      "key": "Wizard.WakeRecord",
+      "field": "WizardWakeRecord",
+      "scope": "Scout.App",
+      "es-MX": "Grabar mi voz",
+      "en-US": "Record my voice"
+    },
+    {
+      "key": "Wizard.Media",
+      "field": "WizardMedia",
+      "scope": "Scout.App",
+      "es-MX": "Música, volumen y brillo",
+      "en-US": "Music, volume and brightness"
+    },
+    {
+      "key": "Wizard.MediaNote",
+      "field": "WizardMediaNote",
+      "scope": "Scout.App",
+      "es-MX": "Se manejan desde la barra de Scout, suene donde suene.",
+      "en-US": "Control them from the Scout bar, whatever app is playing."
+    },
+    {
+      "key": "Wizard.WebWidgets",
+      "field": "WizardWebWidgets",
+      "scope": "Scout.App",
+      "es-MX": "Páginas que quieras a la mano",
+      "en-US": "Pages to keep at hand"
+    },
+    {
+      "key": "Wizard.WebWidgetsNote",
+      "field": "WizardWebWidgetsNote",
+      "scope": "Scout.App",
+      "es-MX": "Se cierran solas cuando no las usas.",
+      "en-US": "They close by themselves when you do not use them."
+    },
+    {
+      "key": "Wizard.Finish",
+      "field": "WizardFinish",
+      "scope": "Scout.App",
+      "es-MX": "Listo",
+      "en-US": "Done"
+    },
+    {
+      "key": "Wizard.Next",
+      "field": "WizardNext",
+      "scope": "Scout.App",
+      "es-MX": "Siguiente",
+      "en-US": "Next"
+    },
+    {
+      "key": "Wizard.Skip",
+      "field": "WizardSkip",
+      "scope": "Scout.App",
+      "es-MX": "Omitir",
+      "en-US": "Skip"
+    },
+    {
+      "key": "Wizard.Step",
+      "field": "WizardStep",
+      "scope": "Scout.App",
+      "es-MX": "PASO {0} DE {1}",
+      "en-US": "STEP {0} OF {1}"
+    },
+    {
+      "key": "Wizard.TitleWelcome",
+      "field": "WizardTitleWelcome",
+      "scope": "Scout.App",
+      "es-MX": "Bienvenido a Scout",
+      "en-US": "Welcome to Scout"
+    },
+    {
+      "key": "Wizard.NoteWelcome",
+      "field": "WizardNoteWelcome",
+      "scope": "Scout.App",
+      "es-MX": "Deja Scout a tu gusto en menos de un minuto.",
+      "en-US": "Make Scout yours in under a minute."
+    },
+    {
+      "key": "Wizard.TitleOpen",
+      "field": "WizardTitleOpen",
+      "scope": "Scout.App",
+      "es-MX": "Cómo abrir Scout",
+      "en-US": "How to open Scout"
+    },
+    {
+      "key": "Wizard.NoteOpen",
+      "field": "WizardNoteOpen",
+      "scope": "Scout.App",
+      "es-MX": "Elige las teclas que lo abren desde cualquier parte.",
+      "en-US": "Choose the keys that open it from anywhere."
+    },
+    {
+      "key": "Wizard.TitleVoice",
+      "field": "WizardTitleVoice",
+      "scope": "Scout.App",
+      "es-MX": "Háblale a Scout",
+      "en-US": "Talk to Scout"
+    },
+    {
+      "key": "Wizard.NoteVoice",
+      "field": "WizardNoteVoice",
+      "scope": "Scout.App",
+      "es-MX": "Dicta lo que buscas o ábrelo con tu voz.",
+      "en-US": "Dictate what you search for or open it with your voice."
+    },
+    {
+      "key": "Wizard.TitleReady",
+      "field": "WizardTitleReady",
+      "scope": "Scout.App",
+      "es-MX": "Todo listo",
+      "en-US": "All set"
+    },
+    {
+      "key": "Wizard.NoteReady",
+      "field": "WizardNoteReady",
+      "scope": "Scout.App",
+      "es-MX": "Elige qué páginas quieres dentro de Scout y empieza.",
+      "en-US": "Choose which pages you want inside Scout and start."
+    },
+    {
+      "key": "Voice.Sample.Short",
+      "field": "VoiceSampleShort",
+      "scope": "Scout.App",
+      "es-MX": "Fue muy corta. Di la frase completa.",
+      "en-US": "It was too short. Say the whole phrase."
+    },
+    {
+      "key": "Voice.Sample.Quiet",
+      "field": "VoiceSampleQuiet",
+      "scope": "Scout.App",
+      "es-MX": "Casi no se oyó. Acércate al micrófono o sube su volumen en Windows.",
+      "en-US": "It was barely heard. Move closer to the microphone or raise its volume in Windows."
+    },
+    {
+      "key": "Voice.Sample.Limit",
+      "field": "VoiceSampleLimit",
+      "scope": "Scout.App",
+      "es-MX": "Ya no hacen falta más. Guarda tu voz o empieza de nuevo.",
+      "en-US": "No more are needed. Save your voice or start over."
+    },
+    {
+      "key": "Voice.Sample.Failed",
+      "field": "VoiceSampleFailed",
+      "scope": "Scout.App",
+      "es-MX": "No salió bien. Grábala otra vez.",
+      "en-US": "That did not work. Record it again."
+    },
+    {
+      "key": "NowPlaying.System",
+      "field": "NowPlayingSystem",
+      "scope": "Scout.App",
+      "es-MX": "Audio del equipo",
+      "en-US": "PC audio"
+    },
+    {
       "key": "Error.Missing",
       "field": "ErrorMissing",
       "scope": "Scout.App",

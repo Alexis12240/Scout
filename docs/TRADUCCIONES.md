@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1989 (`es-MX` / `en-US`)  
-- `Scout.App`: 1571 claves
+**Total de claves sincronizadas:** 2035 (`es-MX` / `en-US`)  
+- `Scout.App`: 1617 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1413,6 +1413,52 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `App.DataDirectoryMissingArg` | `Scout.App` | `AppDataDirectoryMissingArg` | Falta la carpeta para --data-directory. | Missing folder for --data-directory. |
 | `App.DataDirectoryTitle` | `Scout.App` | `AppDataDirectoryTitle` | Carpeta de datos de Scout | Scout data folder |
 | `App.StartupFailedTitle` | `Scout.App` | `AppStartupFailedTitle` | Scout no pudo iniciar | Scout could not start |
+| `Wizard.SearchAbsent` | `Scout.App` | `WizardSearchAbsent` | El buscador de Windows no está instalado. No hay nada que ajustar. | Windows Search is not installed. Nothing to adjust. |
+| `Wizard.SearchActive` | `Scout.App` | `WizardSearchActive` | El buscador de Windows también lee tus archivos. Puedes apagarlo y volver a encenderlo cuando quieras. Windows te pedirá permiso. | Windows Search also reads your files. You can turn it off and back on whenever you like. Windows will ask for permission. |
+| `Wizard.SearchTurnOff` | `Scout.App` | `WizardSearchTurnOff` | Apagar el buscador de Windows | Turn off Windows Search |
+| `Wizard.SearchOff` | `Scout.App` | `WizardSearchOff` | El buscador de Windows está apagado. Tus archivos los lee solo Scout. | Windows Search is off. Only Scout reads your files. |
+| `Wizard.SearchTurnOn` | `Scout.App` | `WizardSearchTurnOn` | Encender el buscador de Windows | Turn on Windows Search |
+| `Wizard.SearchManual` | `Scout.App` | `WizardSearchManual` | El buscador de Windows está detenido. No hay nada que ajustar. | Windows Search is stopped. Nothing to adjust. |
+| `Wizard.VoiceKnown` | `Scout.App` | `WizardVoiceKnown` | Scout ya reconoce tu voz. Puedes volver a grabarla cuando quieras. | Scout already knows your voice. You can record it again anytime. |
+| `Wizard.VoiceUnknown` | `Scout.App` | `WizardVoiceUnknown` | Scout aún no conoce tu voz. El audio nunca se guarda. | Scout does not know your voice yet. The audio is never saved. |
+| `Wizard.ThemeSystem` | `Scout.App` | `WizardThemeSystem` | Igual que Windows | Same as Windows |
+| `Wizard.ThemeLight` | `Scout.App` | `WizardThemeLight` | Claro | Light |
+| `Wizard.ThemeDark` | `Scout.App` | `WizardThemeDark` | Oscuro | Dark |
+| `Wizard.LanguageAuto` | `Scout.App` | `WizardLanguageAuto` | Automático | Automatic |
+| `Wizard.LanguageSpanish` | `Scout.App` | `WizardLanguageSpanish` | Español | Spanish |
+| `Wizard.LanguageEnglish` | `Scout.App` | `WizardLanguageEnglish` | Inglés | English |
+| `Wizard.Back` | `Scout.App` | `WizardBack` | Atrás | Back |
+| `Wizard.ThemeLabel` | `Scout.App` | `WizardThemeLabel` | Tema | Theme |
+| `Wizard.Glass` | `Scout.App` | `WizardGlass` | Cristal vivo | Live glass |
+| `Wizard.GlassNote` | `Scout.App` | `WizardGlassNote` | Scout deja ver tu escritorio a través de sus ventanas. Ninguna imagen sale de tu equipo. | Scout shows your desktop through its windows. No image ever leaves your PC. |
+| `Wizard.ShortcutNote` | `Scout.App` | `WizardShortcutNote` | Puedes cambiarlo después en Ajustes. | You can change it later in Settings. |
+| `Wizard.SearchHeader` | `Scout.App` | `WizardSearchHeader` | Buscador de Windows | Windows Search |
+| `Wizard.VoiceLanguage` | `Scout.App` | `WizardVoiceLanguage` | Idioma en el que hablas | Language you speak |
+| `Wizard.Noise` | `Scout.App` | `WizardNoise` | Quitar el ruido de fondo | Remove background noise |
+| `Wizard.Wake` | `Scout.App` | `WizardWake` | Abrir Scout al decir «Hey Scout» | Open Scout when you say "Hey Scout" |
+| `Wizard.WakeProfile` | `Scout.App` | `WizardWakeProfile` | Tu voz | Your voice |
+| `Wizard.WakeRecord` | `Scout.App` | `WizardWakeRecord` | Grabar mi voz | Record my voice |
+| `Wizard.Media` | `Scout.App` | `WizardMedia` | Música, volumen y brillo | Music, volume and brightness |
+| `Wizard.MediaNote` | `Scout.App` | `WizardMediaNote` | Se manejan desde la barra de Scout, suene donde suene. | Control them from the Scout bar, whatever app is playing. |
+| `Wizard.WebWidgets` | `Scout.App` | `WizardWebWidgets` | Páginas que quieras a la mano | Pages to keep at hand |
+| `Wizard.WebWidgetsNote` | `Scout.App` | `WizardWebWidgetsNote` | Se cierran solas cuando no las usas. | They close by themselves when you do not use them. |
+| `Wizard.Finish` | `Scout.App` | `WizardFinish` | Listo | Done |
+| `Wizard.Next` | `Scout.App` | `WizardNext` | Siguiente | Next |
+| `Wizard.Skip` | `Scout.App` | `WizardSkip` | Omitir | Skip |
+| `Wizard.Step` | `Scout.App` | `WizardStep` | PASO {0} DE {1} | STEP {0} OF {1} |
+| `Wizard.TitleWelcome` | `Scout.App` | `WizardTitleWelcome` | Bienvenido a Scout | Welcome to Scout |
+| `Wizard.NoteWelcome` | `Scout.App` | `WizardNoteWelcome` | Deja Scout a tu gusto en menos de un minuto. | Make Scout yours in under a minute. |
+| `Wizard.TitleOpen` | `Scout.App` | `WizardTitleOpen` | Cómo abrir Scout | How to open Scout |
+| `Wizard.NoteOpen` | `Scout.App` | `WizardNoteOpen` | Elige las teclas que lo abren desde cualquier parte. | Choose the keys that open it from anywhere. |
+| `Wizard.TitleVoice` | `Scout.App` | `WizardTitleVoice` | Háblale a Scout | Talk to Scout |
+| `Wizard.NoteVoice` | `Scout.App` | `WizardNoteVoice` | Dicta lo que buscas o ábrelo con tu voz. | Dictate what you search for or open it with your voice. |
+| `Wizard.TitleReady` | `Scout.App` | `WizardTitleReady` | Todo listo | All set |
+| `Wizard.NoteReady` | `Scout.App` | `WizardNoteReady` | Elige qué páginas quieres dentro de Scout y empieza. | Choose which pages you want inside Scout and start. |
+| `Voice.Sample.Short` | `Scout.App` | `VoiceSampleShort` | Fue muy corta. Di la frase completa. | It was too short. Say the whole phrase. |
+| `Voice.Sample.Quiet` | `Scout.App` | `VoiceSampleQuiet` | Casi no se oyó. Acércate al micrófono o sube su volumen en Windows. | It was barely heard. Move closer to the microphone or raise its volume in Windows. |
+| `Voice.Sample.Limit` | `Scout.App` | `VoiceSampleLimit` | Ya no hacen falta más. Guarda tu voz o empieza de nuevo. | No more are needed. Save your voice or start over. |
+| `Voice.Sample.Failed` | `Scout.App` | `VoiceSampleFailed` | No salió bien. Grábala otra vez. | That did not work. Record it again. |
+| `NowPlaying.System` | `Scout.App` | `NowPlayingSystem` | Audio del equipo | PC audio |
 | `Error.Missing` | `Scout.App` | `ErrorMissing` | Ya no está donde estaba. Puede que se haya movido o borrado. | It is no longer where it was. It may have been moved or deleted. |
 | `Error.NoPermission` | `Scout.App` | `ErrorNoPermission` | Windows no dio permiso. | Windows did not allow it. |
 | `Error.NoApp` | `Scout.App` | `ErrorNoApp` | Ningún programa de este equipo lo abre. | No program on this PC opens it. |
