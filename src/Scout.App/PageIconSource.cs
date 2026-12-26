@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
@@ -40,14 +41,14 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
             if(manifest is not null&&await Get(manifest,home) is {} list)named.AddRange(ReadManifest(list.Body,list.From));
         }
         named.Add(new(new(home,"/favicon.ico"),0,false));
-        BitmapSource? best=null;
+        (byte[] Png,int Side)? best=null;
         foreach(var one in Order(named).Take(8))
         {
             if(await Get(one.Address,home) is not {} file||file.Body.Length>MostIcon||await Task.Run(()=>Largest(file.Body)) is not {} icon)continue;
-            if(best is null||icon.PixelWidth>best.PixelWidth)best=icon;
-            if(best.PixelWidth>=Enough)break;
+            if(best is null||icon.Side>best.Value.Side)best=icon;
+            if(best.Value.Side>=Enough)break;
         }
-        return best is null?null:Png(best);
+        return best?.Png;
     }
 
     /// <summary>The page's own icons first, the largest before; then those for phones, and last those without a size.</summary>
@@ -115,6 +116,12 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
                 using var ask=new HttpRequestMessage(HttpMethod.Get,address);
                 ask.Headers.TryAddWithoutValidation("User-Agent",Browser);
                 ask.Headers.TryAddWithoutValidation("Accept","text/html,application/xhtml+xml,image/png,image/*,*/*;q=0.8");
+                // What a browser says of an address someone typed; WhatsApp does not answer without it.
+                ask.Headers.TryAddWithoutValidation("Sec-Fetch-Dest","document");
+                ask.Headers.TryAddWithoutValidation("Sec-Fetch-Mode","navigate");
+                ask.Headers.TryAddWithoutValidation("Sec-Fetch-Site","none");
+                ask.Headers.TryAddWithoutValidation("Sec-Fetch-User","?1");
+                ask.Headers.TryAddWithoutValidation("Upgrade-Insecure-Requests","1");
                 ask.Headers.TryAddWithoutValidation("Accept-Language",UiText.Language+",en;q=0.5");
                 using var answer=await client.SendAsync(ask);
                 if((int)answer.StatusCode is >=300 and <400&&answer.Headers.Location is {} next){address=new(address,next);continue;}
@@ -125,23 +132,38 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
         return null;
     }
 
-    /// <summary>An .ico carries several sizes.</summary>
-    static BitmapSource? Largest(byte[] file)
+    /// <summary>The largest picture in the file, as PNG. An .ico carries several.</summary>
+    static (byte[] Png,int Side)? Largest(byte[] file)
     {
         try
         {
             using var stream=new MemoryStream(file);
             var frame=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames.OrderByDescending(frame=>frame.PixelWidth).ThenByDescending(frame=>frame.Format.BitsPerPixel).First();
-            frame.Freeze();
-            return frame.PixelWidth==frame.PixelHeight?frame:null;
+            int side=frame.PixelWidth;
+            if(side!=frame.PixelHeight||side>1024)return null;
+            var pixels=new byte[side*side*4];
+            new FormatConvertedBitmap(frame,PixelFormats.Bgra32,null,0).CopyPixels(pixels,side*4,0);
+            RoundCorners(pixels,side);
+            var encoder=new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(side,side,96,96,PixelFormats.Bgra32,null,pixels,side*4)));
+            using var png=new MemoryStream();encoder.Save(png);
+            return (png.ToArray(),side);
         }
         catch(Exception error) when(error is NotSupportedException or IOException or ArgumentException or InvalidOperationException or COMException or OverflowException){return null;}
     }
 
-    static byte[] Png(BitmapSource icon)
+    /// <summary>An icon that fills its square is meant to be cut by whoever shows it, as phones do.</summary>
+    internal static void RoundCorners(byte[] pixels,int side)
     {
-        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(icon));
-        using var stream=new MemoryStream();encoder.Save(stream);
-        return stream.ToArray();
+        int last=side-1;
+        if(new[]{0,last,last*side,last*side+last}.Any(at=>pixels[at*4+3]<250))return;
+        double radius=side*0.225,middle=side/2.0,flat=middle-radius;
+        for(int y=0;y<side;y++)
+            for(int x=0;x<side;x++)
+            {
+                double dx=Math.Abs(x+0.5-middle)-flat,dy=Math.Abs(y+0.5-middle)-flat;
+                if(dx<=0||dy<=0)continue;
+                pixels[(y*side+x)*4+3]=(byte)Math.Round(pixels[(y*side+x)*4+3]*Math.Clamp(radius-Math.Sqrt(dx*dx+dy*dy)+0.5,0,1));
+            }
     }
 }
