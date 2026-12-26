@@ -307,23 +307,43 @@ public static partial class StorageDuplicateAnalyzer
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, PartialSampleBytes);
-            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            byte[] buf = new byte[PartialSampleBytes];
-            int headRead = ReadFully(stream, buf);
-            sha.AppendData(buf, 0, headRead);
+            // Sample head + middle + tail into a single contiguous buffer and pre-filter with
+            // SIMD XXH3-128 (46 GB/s native / identical managed fallback). Stage 3 still verifies
+            // full-file SHA-256 before reporting or hard-link unifying.
+            byte[] buf = new byte[PartialSampleBytes * 3];
+            int total = ReadFully(stream, buf.AsSpan(0, PartialSampleBytes));
+            if (size > PartialSampleBytes * 2)
+            {
+                long midOffset = Math.Max(total, (size - PartialSampleBytes) / 2);
+                stream.Seek(midOffset, SeekOrigin.Begin);
+                total += ReadFully(stream, buf.AsSpan(total, PartialSampleBytes));
+            }
             if (size > PartialSampleBytes)
             {
-                long tailOffset = Math.Max(headRead, size - PartialSampleBytes);
+                long tailOffset = Math.Max(PartialSampleBytes, size - PartialSampleBytes);
                 stream.Seek(tailOffset, SeekOrigin.Begin);
-                int tailRead = ReadFully(stream, buf);
-                sha.AppendData(buf, 0, tailRead);
+                total += ReadFully(stream, buf.AsSpan(total, PartialSampleBytes));
             }
-            return Convert.ToHexString(sha.GetHashAndReset());
+            Span<byte> digest = stackalloc byte[16];
+            NativeHashing.ComputeXxHash128(buf.AsSpan(0, total), digest);
+            return Convert.ToHexString(digest);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    static int ReadFully(Stream stream, Span<byte> buffer)
+    {
+        int total = 0;
+        while (total < buffer.Length)
+        {
+            int n = stream.Read(buffer[total..]);
+            if (n == 0) break;
+            total += n;
+        }
+        return total;
     }
 
     static string? TryHashFull(string path, CancellationToken token)
