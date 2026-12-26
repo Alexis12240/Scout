@@ -278,6 +278,7 @@ internal static class Program
         File.WriteAllText(broken, "no es una imagen");
         var store = new IndexStore(Path.Combine(root, "scout.db"));
         store.ConfigureAccess([library]);
+        await store.UpdatePathsAsync([picture, plan, broken], [library]);
 
         async Task Open(string name, string save, Func<PreviewView, Task> look)
         {
