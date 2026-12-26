@@ -72,21 +72,6 @@ public static class SqliteStorageConversion
         return Result(Pragma(db, "auto_vacuum") == 2 ? StorageConversionOutcome.Converted : StorageConversionOutcome.SkippedBusy);
     }
 
-    /// <summary>Converts each existing database in order, reporting each result as it ends.</summary>
-    public static IReadOnlyList<StorageConversionResult> ConvertAll(IEnumerable<string> paths, IProgress<StorageConversionResult>? progress = null, Func<string, long>? availableBytes = null, CancellationToken token = default)
-    {
-        ArgumentNullException.ThrowIfNull(paths);
-        var results = new List<StorageConversionResult>();
-        foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            token.ThrowIfCancellationRequested();
-            var result = Convert(path, availableBytes, token);
-            results.Add(result);
-            progress?.Report(result);
-        }
-        return results;
-    }
-
     /// <summary>True when the database exists and still needs the one-time conversion.</summary>
     public static bool Pending(string path)
     {

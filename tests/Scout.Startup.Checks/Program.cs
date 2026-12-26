@@ -83,6 +83,16 @@ internal static partial class Program
                 try{_=await Scout.QuickSettings.StateAsync("probe-off-ui-thread");}
                 finally{Scout.QuickSettings.OnReadStateThread=null;}
                 Check(quickSettingsThreadId!=0&&quickSettingsThreadId!=uiThreadId,"QuickSettings.StateAsync queries Windows off the WPF interface thread");
+                uint targetTid=0;
+                using(var ready=new ManualResetEventSlim())using(var done=new ManualResetEventSlim())
+                {
+                    var probe=new Thread(()=>{targetTid=Scout.UiThreadSampler.CurrentOsThreadId();ready.Set();done.Wait(5000);}){IsBackground=true};
+                    probe.Start();ready.Wait(5000);
+                    var sample=Scout.UiThreadSampler.TrySample(targetTid,500);
+                    done.Set();probe.Join(2000);
+                    string formatted=sample is {} s?UiStallSampleFormatter.Format(targetTid,[s])??"":"";
+                    Check(sample is not null&&formatted.Contains("+0x")&&!formatted.Contains(":\\"),"UiThreadSampler captures native module+offset without leaking local paths");
+                }
                 phases.Add(new{phase="index-pending",app_visible=Hits(window).Any(h=>h.Kind=="App"),index_ready=false});
                 await ((Task)Call(window,"InitializeIndex")!).WaitAsync(TimeSpan.FromSeconds(20));
                 Check((bool)Get(window,"indexReady")!,"production InitializeIndex opens isolated SQLite");
