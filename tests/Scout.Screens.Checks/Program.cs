@@ -349,6 +349,14 @@ internal static class Program
                 Check(Tree(optimize).OfType<TextBlock>().All(t => t.FontSize >= 12), $"{draw}: nothing is written under 12");
                 found[0].IsChecked = true; Pump(200); Draw(window, draw); window.Close();
             }
+            // For real, with files made here: what is sent away leaves its folder and is in the bin, not erased.
+            string build = Path.Combine(folder, "obj"); Directory.CreateDirectory(build); File.WriteAllBytes(Path.Combine(build, "salida.bin"), new byte[5000]);
+            int InBin() => StorageRecycle.Usage(Path.GetPathRoot(folder)!)?.Items ?? 0;
+            int before = InBin();
+            var folderSent = typeof(StorageOptimizeView).GetMethod("TryRecycleDirectory", BindingFlags.Static | BindingFlags.NonPublic)!;
+            Check((bool)folderSent.Invoke(null, [build, IntPtr.Zero])! && !Directory.Exists(build) && InBin() == before + 1, "storage: a folder that is not empty goes to the Recycle Bin");
+            var review = policy.Review([old], default);
+            Check(StorageRecycle.Move(review.Files[0], policy) && !File.Exists(old) && InBin() == before + 2, "storage: a file goes to the Recycle Bin");
         }
         finally { Directory.Delete(folder, true); }
         object? Field(object owner, string name) => owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner);
