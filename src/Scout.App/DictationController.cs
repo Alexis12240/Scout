@@ -20,9 +20,9 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     static readonly TimeSpan WorkerStartupTimeout = TimeSpan.FromSeconds(30);
     static readonly TimeSpan TranscribeRequestTimeout = TimeSpan.FromSeconds(45);
     static readonly TimeSpan DefaultCrashCooldown = TimeSpan.FromSeconds(15);
-    static readonly TimeSpan DefaultPartialInterval = TimeSpan.FromMilliseconds(600);
-    const int MinPartialNewSamples = 4000;   // ~250 ms of fresh 16 kHz audio
-    const int MinPartialTotalSamples = 6400; // ~400 ms minimum before first partial pass
+    static readonly TimeSpan DefaultPartialInterval = TimeSpan.FromMilliseconds(300);
+    const int MinPartialNewSamples = 2400;   // ~150 ms of fresh 16 kHz audio
+    const int MinPartialTotalSamples = 4800; // ~300 ms minimum before first partial pass
     const int CrashCooldownThreshold = 2;
 
     readonly Func<DictationOptions, DictationWorkerInit?> assetResolver;
@@ -48,7 +48,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     bool disposed;
 
     /// <summary>Interval between non-blocking streaming partial transcription passes while listening
-    /// (default 600 ms, clamped to 250–3000 ms).</summary>
+    /// (default 300 ms, clamped to 200–3000 ms).</summary>
     public TimeSpan PartialTranscribeInterval { get; set; } = DefaultPartialInterval;
 
     /// <summary>Enables progressive word-by-word partial transcription events while listening.</summary>
@@ -418,7 +418,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
 
         TimeSpan interval = TimeSpan.FromMilliseconds(
-            Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 250, 3000));
+            Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 200, 3000));
         long lastSamplePosition = 0;
         string lastEmittedText = string.Empty;
 
