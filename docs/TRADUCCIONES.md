@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1805 (`es-MX` / `en-US`)  
-- `Scout.App`: 1353 claves
+**Total de claves sincronizadas:** 1807 (`es-MX` / `en-US`)  
+- `Scout.App`: 1355 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -1860,4 +1860,6 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `About.Licenses` | `Scout.App` | `AboutLicenses` | Licencias | Licenses |
 | `About.LicenseTexts` | `Scout.App` | `AboutLicenseTexts` | Ver los textos completos | See the full texts |
 | `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typeface: Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
+| `Browser.EscapeHint` | `Scout.App` | `BrowserEscapeHint` | Esc vuelve a los resultados | Esc goes back to the results |
+| `Browser.Secure` | `Scout.App` | `BrowserSecure` | Conexión segura | Secure connection |
 <!-- END_TRANSLATION_INDEX -->

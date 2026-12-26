@@ -129,6 +129,8 @@ K	Browser.Address	es-MX	Dirección web
 K	Browser.Address	en-US	Web address
 K	Browser.Blocked	es-MX	Enlace externo bloqueado. Usa Mi navegador si necesitas abrir otra aplicación.
 K	Browser.Blocked	en-US	External link blocked. Use your default browser to open another application.
+K	Browser.EscapeHint	es-MX	Esc vuelve a los resultados
+K	Browser.EscapeHint	en-US	Esc goes back to the results
 K	Browser.External	es-MX	Abrir en navegador habitual
 K	Browser.External	en-US	Open in default browser
 K	Browser.InitError	es-MX	No se pudo iniciar WebView2: {0}
@@ -149,6 +151,8 @@ K	Browser.ResultsHint	es-MX	Volver a los resultados · Escape
 K	Browser.ResultsHint	en-US	Back to results · Escape
 K	Browser.Return	es-MX	Volver al lanzador
 K	Browser.Return	en-US	Back to launcher
+K	Browser.Secure	es-MX	Conexión segura
+K	Browser.Secure	en-US	Secure connection
 K	Build.FileIdentityLine	es-MX	Identidad de archivos: {0} · lecturas Rust: {1}
 K	Build.FileIdentityLine	en-US	File identity: {0} · Rust reads: {1}
 K	Category.0	es-MX	Sesión

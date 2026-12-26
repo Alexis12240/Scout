@@ -1811,4 +1811,6 @@ public static partial class UiStrings
     public static readonly UiString AboutLicenses=S("About.Licenses","Licencias","Licenses");
     public static readonly UiString AboutLicenseTexts=S("About.LicenseTexts","Ver los textos completos","See the full texts");
     public static readonly UiString AboutCredits=S("About.Credits","Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.","Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypeface: Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.");
+    public static readonly UiString BrowserEscapeHint=S("Browser.EscapeHint","Esc vuelve a los resultados","Esc goes back to the results");
+    public static readonly UiString BrowserSecure=S("Browser.Secure","Conexión segura","Secure connection");
 }
