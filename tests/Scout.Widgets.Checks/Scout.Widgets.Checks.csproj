@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />
   </ItemGroup>
 </Project>
