@@ -254,7 +254,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         accessibleNames[edge]=UiStrings.GlassRelief;
                 var edgeValue=new TextBlock{Text=$"{GlassRelief} %"};
         var edgePanel=WithValue(edge,edgeValue);
-        glassRows[2]=Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");ShowGlassRows();
+        glassRows[2]=Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");ShowGlassRows();ShowGlassPreview();
         edge.ValueChanged+=(_,_)=>{GlassRelief=(int)Math.Round(edge.Value);edgeValue.Text=$"{GlassRelief} %";MarkChanged(true);};
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Google Sans","Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"material:play",Animations,value=>Animations=value);
@@ -842,8 +842,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
         double from=saveStatus.Opacity,to=on?1:0;saveStatus.Opacity=to;
         saveStatus.BeginAnimation(OpacityProperty,on||!Animations||SystemParameters.HighContrast?null:new System.Windows.Media.Animation.DoubleAnimation(from,to,TimeSpan.FromMilliseconds(200)){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
     }
+    void ShowGlassPreview()=>glassPreview.Show(Tint,LiquidGlassIntensity,GlassRelief,Backdrop,FrostFromDesktop);
     void MarkChanged(bool debounce=false)
     {
+        ShowGlassPreview();
         if(restoringEngine)return;
         pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=UiText.Get(debounce?UiStrings.PendingApplication:UiStrings.Applying);retrySave.Visibility=Visibility.Collapsed;ShowStatus(true);saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
     }

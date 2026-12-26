@@ -47,6 +47,8 @@ internal static class Program
         Nothing();
         Plain();
         ScrollBars();
+        Music();
+        Sample();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -112,8 +114,14 @@ internal static class Program
         var glass = Tree(window).OfType<CheckBox>().Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(UiStrings.SettingsTransparency));
         int sliders() => Tree(window).OfType<Slider>().Count(slider => slider.IsVisible);
         Check(sliders() == 3, "settings: with glass, its three sliders are at hand");
+        var sample = Tree(window).OfType<GlassSample>().Single();
+        Check(sample.IsVisible && sample.UseBackdrop && sample.BackdropTint == page.Tint && sample.LiquidGlassIntensity == page.LiquidGlassIntensity && sample.GlassRelief == page.GlassRelief, "settings: the sample shows the glass that is chosen");
+        void Move(string name, double value) => Tree(content).OfType<Slider>().Single(slider => slider.Name == name).Value = value;
+        int before = page.LiquidGlassIntensity;
+        Move("LiquidGlassIntensity", 0); Pump(80); Check(sample.LiquidGlassIntensity == 0, "settings: the sample follows the slider while it moves"); Draw(window, "settings-1-no-lens");
+        Move("LiquidGlassIntensity", before); Pump(80);
         glass.IsChecked = false; Pump(120);
-        Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
+        Check(sliders() == 0 && sample.IsVisible && !sample.UseBackdrop, "settings: without glass its sliders leave and the sample turns solid"); Draw(window, "settings-1-solid");
         glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
         double[] Ends() => Tree(content).OfType<FrameworkElement>().Where(c => c is CheckBox or ComboBox or Scout.Glass.LiquidSegments && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
         Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
@@ -605,6 +613,51 @@ internal static class Program
         Draw(window, "common-8-scroll-bar");
         Pump(1500);
         Check(thumb.Opacity == 0, "scroll bar: it leaves a second after the list stops");
+        window.Close();
+    }
+
+    static void Music()
+    {
+        var bar = new NowPlayingBar { VerticalAlignment = VerticalAlignment.Top };
+        var window = Page(bar, 720, 150);
+        Check(!bar.HasTrack, "music: nothing has played yet");
+        bar.SetExpanded(true);
+        var song = new NowPlayingSnapshot(true, "demo", "Reproductor", "Un título tan largo que no cabe entero en la isla de música por más ancha que sea la ventana de Scout", "Una orquesta con un nombre igual de largo, su coro invitado y tres solistas más que nadie conoce", "", MediaPlaybackState.Playing, true, true, true, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(200));
+        bar.ApplyMediaSnapshot(song); Pump(700);
+        var title = Tree(bar).OfType<TextBlock>().First(text => text.Text == song.Title);
+        var strip = (ScrollViewer)title.Parent;
+        Check(title.TextTrimming == TextTrimming.None && strip.ScrollableWidth > 0 && strip.HorizontalOffset == 0, "music: a long title is cut by the edge, without dots and without walking");
+        Check(!strip.Focusable && !strip.IsHitTestVisible, "music: the text does not take the wheel or the focus");
+        Draw(window, "common-9-music-long");
+        bar.ApplyMediaSnapshot(NowPlayingSnapshot.Empty); Pump(300);
+        Check(bar.HasTrack && title.Text == song.Title, "music: the last song stays when its application closes");
+        Check(Tree(bar).OfType<Button>().Where(button => button.IsVisible).All(button => !button.IsEnabled), "music: and there is nothing left to press");
+        Draw(window, "common-10-music-closed");
+        window.Close();
+    }
+
+    static void Sample()
+    {
+        static GlassLook Look(int intensity, bool transparency = true, bool frost = false, bool contrast = false, bool effects = true, bool unread = false)
+            => new GlassChoice(60, intensity, 72, transparency, frost).Look(contrast, effects, unread);
+        Check(Look(90) is { Live: true, Frosted: false, Power: 90, Edge: 1 }, "sample: glass as designed");
+        Check(Look(10) is { Live: false, Frosted: true } && Look(10, frost: true) is { Live: true, Power: 0 }, "sample: too little intensity is solid, or only blurs");
+        Check(Look(90, transparency: false) is { Live: false, Frosted: true } && Look(90, effects: false).Frosted && Look(90, contrast: true) is { Live: false, Frosted: false, Edge: 0 }, "sample: no glass without transparency or in high contrast");
+        Check(Look(90, unread: true) is { Wanted: true, Live: false, Frosted: true }, "sample: a desktop that cannot be read is solid until it can");
+
+        var rows = new StackPanel();
+        foreach (var (tint, intensity, transparency, frost) in new[] { (60, 90, true, false), (10, 0, true, true), (100, 90, true, false), (60, 90, false, false) })
+        {
+            var scene = new System.Windows.Shapes.Rectangle { Width = 420, Height = 76, Fill = new LinearGradientBrush(Colors.OrangeRed, Colors.DeepSkyBlue, 0) };
+            var sample = new GlassSample { Width = 340, Height = 48, Scene = scene, BackdropTint = tint, LiquidGlassIntensity = intensity, UseBackdrop = transparency, FrostFromDesktop = frost };
+            rows.Children.Add(new Grid { Children = { scene, sample } });
+        }
+        var window = Page(rows, 460, 340); Pump(300);
+        var first = Tree(rows).OfType<GlassSample>().First();
+        first.BackdropTint = 0; first.GlassRelief = 0; Pump(100);
+        Check(Tree(first).OfType<GlassRim>().Single().Opacity == 0, "sample: it follows the settings while they change");
+        first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
+        Draw(window, "common-11-glass-sample");
         window.Close();
     }
 

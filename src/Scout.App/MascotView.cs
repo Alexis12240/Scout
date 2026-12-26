@@ -10,7 +10,6 @@ namespace Scout;
 internal static class ScoutMotion
 {
     internal static bool Enabled=>Glass.Motion.Enabled;
-    internal static void Arrive(FrameworkElement stage)=>Glass.Motion.Arrive(stage);
     internal static void Reveal(UIElement element)=>Glass.Motion.Reveal(element);
 }
 public sealed class MascotView : FrameworkElement

@@ -42,7 +42,10 @@ public partial class MainWindow
         AttachRoundedClip(BarLensMask,LiquidIslandMotion.BarCornerRadius);
         AttachRoundedClip(ResultsLensMask,LiquidIslandMotion.PanelCornerRadius);
 
-        BarGlow.Allowed=()=>glassLive&&!windowDragging;
+        BarGlow.Allowed=()=>!windowDragging;
+        BarGlow.OnGlass=()=>glassLive;
+        AttachPresence();
+        SettingsButton.MouseRightButtonUp+=Settings_RightClick;
         AttachTouch();
         LiquidPress.LitByIsland=button=>TouchAllowed&&liquidBackdrop?.ActiveBackend==LiquidGlassBackend.GpuShader&&Stage.IsAncestorOf(button);
         LiquidPress.Register();
@@ -102,7 +105,12 @@ public partial class MainWindow
     }
 
     void OnGlassSceneChanged()=>Fusion.RefreshScene(liquidBackdrop);
-    void OnGlassStateChanged(object? sender,EventArgs e)=>widgetsPanel?.FollowCapture();
+    void OnGlassStateChanged(object? sender,EventArgs e)
+    {
+        widgetsPanel?.FollowCapture();
+        // With battery saver or a remote desktop nothing behind Scout can be read, and the glass alone would not protect the text.
+        if(liquidBackdrop is {} backdrop&&lastLiquidRefractionSnapshot is {} last&&last.Unread!=backdrop.CannotRead)ApplyLiquidRefractionState();
+    }
 
     // One clock moves every island, so the player and the results can part, merge or reverse in the same frame.
     IslandFrameClock islandClock;
@@ -113,7 +121,8 @@ public partial class MainWindow
     double ownGlass=1.0; // 1: each island draws its own glass. 0: the fusion draws all of them.
     Action? resultsCollapseCompleted;
     readonly RectangleGeometry resultsRevealClip=new();
-    bool resultsRevealFolding=>panelMoving&&!panelOpening;
+    StillFade resultsFade=>field??=new(ResultsIsland,ResultsShadow);
+    bool resultsRevealFolding=>panelMoving&&!panelOpening||resultsFade.Leaving;
     internal bool IslandsInMotion=>islandsTicking;
 
     void OnPlayerMotionRequested()
@@ -123,7 +132,6 @@ public partial class MainWindow
         {
             playerMoving=false;
             FitCompactHeight();
-            if(NowPlayingStrip.IsExpanded)Motion.Reveal(NowPlayingStrip);
             liquidBackdrop?.UpdateCrops();
             return;
         }
@@ -147,7 +155,7 @@ public partial class MainWindow
     {
         if(ResultsIsland is null||exiting)return;
         resultsCollapseCompleted=null;
-        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();Motion.Reveal(ResultsIsland);return;}
+        if(!LiquidSpring.MotionEnabled){StopResultsIslandMotion();resultsFade.Come();return;}
         if(!panelMoving)panelProgress=panelClosing=0.0;
         panelMoving=panelOpening=true;
         StartIslandMotion();
@@ -155,6 +163,12 @@ public partial class MainWindow
 
     void BeginResultsIslandCollapse(Action onCompleted)
     {
+        if(ResultsIsland is not null&&!exiting&&!LiquidSpring.MotionEnabled&&Motion.Level!=MotionLevel.None)
+        {
+            StopResultsIslandMotion();
+            resultsFade.Leave(onCompleted);
+            return;
+        }
         if(ResultsIsland is null||exiting||!LiquidSpring.MotionEnabled)
         {
             StopResultsIslandReveal();
@@ -168,6 +182,11 @@ public partial class MainWindow
     }
 
     void StopResultsIslandReveal()
+    {
+        resultsFade.Stop();
+        StopResultsIslandMotion();
+    }
+    void StopResultsIslandMotion()
     {
         panelMoving=false;
         panelProgress=1.0;
@@ -304,7 +323,8 @@ public partial class MainWindow
         bool UseBackdrop,
         bool FrostFromDesktop,
         bool HasBackdropCapture,
-        bool Transparency);
+        bool Transparency,
+        bool Unread);
 
     readonly record struct BackdropSnapshot(
         bool UseBackdrop,
@@ -318,8 +338,6 @@ public partial class MainWindow
         bool FrostFromDesktop,
         bool HasBackdropCapture);
 
-    /// <summary>Relief setting at which the edge looks as designed.</summary>
-    const int DesignedRelief=72;
     LiquidRefractionSnapshot? lastLiquidRefractionSnapshot;
     BackdropSnapshot? lastBackdropSnapshot;
 
@@ -332,9 +350,11 @@ public partial class MainWindow
         int intensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);
         int relief=Math.Clamp(settings.GlassRelief,0,100);
         settings.LiquidGlassIntensity=intensity;
-        settings.LiquidRefraction=intensity>=15;
+        var choice=new GlassChoice(tint,intensity,relief,settings.UseBackdrop,settings.FrostFromDesktop);
+        settings.LiquidRefraction=choice.Bends;
         bool isDark=LiquidBrushes.IsDark;
         bool transparency=WindowMaterial.TransparencyEnabled;
+        bool unread=liquidBackdrop?.CannotRead==true;
         var snapshot=new LiquidRefractionSnapshot(
             highContrast,
             isDark,
@@ -345,7 +365,8 @@ public partial class MainWindow
             settings.UseBackdrop,
             settings.FrostFromDesktop,
             liquidBackdrop is not null,
-            transparency);
+            transparency,
+            unread);
         if(!force&&lastLiquidRefractionSnapshot==snapshot)return;
         lastLiquidRefractionSnapshot=snapshot;
 
@@ -356,13 +377,14 @@ public partial class MainWindow
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
-        var borderThickness=highContrast?new Thickness(1):new Thickness(0);
+        var look=choice.Look(highContrast,transparency,unread);
+        var borderThickness=look.Border;
 
-        // With Windows' "Transparency effects" off the glass turns to frost and nothing behind it is read.
-        bool frosted=!highContrast&&(plain||!transparency||intensity<15&&!settings.FrostFromDesktop);
+        // With Windows' "Transparency effects" off, and wherever the desktop cannot be read, an almost solid black takes its place.
+        bool frosted=look.Frosted;
         if(frosted)
         {
-            barTint=panelTint=LiquidBrushes.CreateFrost(isDark);
+            barTint=panelTint=LiquidBrushes.CreateFrost(isDark,unread);
         }
         BarTint.Background=barTint;
         Surface.BorderThickness=borderThickness;
@@ -378,16 +400,17 @@ public partial class MainWindow
         if(frosted&&NowPlayingStrip is not null)NowPlayingStrip.GlassTint.Background=panelTint;
         SetLegibilityBaselines(adapt:!highContrast&&!frosted,isDark,barTint,panelTint);
 
-        double edge=highContrast?0.0:Math.Min(1.0,relief/(double)DesignedRelief);
+        double edge=look.Edge;
+        BarRim.Flat=ResultsRim.Flat=frosted;
+        if(NowPlayingStrip is not null)NowPlayingStrip.Rim.Flat=frosted;
         BarRim.Show(edge);
         ResultsRim.Show(edge);
         NowPlayingStrip?.ShowEdge(edge);
-        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop)&&!plain&&!highContrast&&transparency;
-        glassLive=wantRefraction;
+        glassLive=look.Live;
         if(!glassLive)BarGlow.Cancel();
-        if(wantRefraction&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
+        if(look.Wanted&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
         {
-            liquidBackdrop.Power=intensity>=15?intensity:0;
+            liquidBackdrop.Power=look.Power;
             LiquidBackdropLens.Visibility=Visibility.Visible;
             if(ResultsBackdropLens is not null)ResultsBackdropLens.Visibility=Visibility.Visible;
             NowPlayingStrip?.SetBackdropLensVisible(true);
@@ -431,6 +454,7 @@ public partial class MainWindow
             liquidBackdrop=null;
         }
         StopBarBlur();
+        DetachPresence();
         BarGlow.Cancel();
     }
 

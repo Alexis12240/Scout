@@ -13,7 +13,8 @@ namespace Scout.Glass;
 /// <param name="Shadow">Strength of its shadow; see <see cref="ContactShadow.Strength"/>.</param>
 /// <param name="Sides">How much the tint opens towards both ends, 0 to 1.</param>
 /// <param name="Touch">Light of the pointer that falls on it.</param>
-public readonly record struct GlassMaterial(Brush? Tint, double Blur, double Edge, double EdgeTop, double Shadow, double Sides, GlassTouch Touch)
+/// <param name="Presence">How much of the glass is there; see <see cref="GlassPresence"/>.</param>
+public readonly record struct GlassMaterial(Brush? Tint, double Blur, double Edge, double EdgeTop, double Shadow, double Sides, GlassTouch Touch, GlassPresence Presence)
 {
     /// <summary>How dark the shadow is against the edge at full strength: the eight outlines of <see cref="ContactShadow"/> together.</summary>
     internal const double ShadowAtEdge = 0.156;
@@ -59,9 +60,9 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
         c[Units] = new(width, height, pixelsPerDip, 0.0);
         c[BarBox] = new(width * 0.5, height * 0.5, width * 0.5, height * 0.5);
         c[Radii] = new(Math.Clamp(island.Pose.Radius, 0.0, Math.Min(width, height) * 0.5), 0.0, 0.0, material.Edge);
-        c[Shape] = new(0.0, 0.0, optics.Lens, Math.Clamp(optics.Dispersion, 0.0, 1.0));
+        c[Shape] = new(0.0, 0.0, optics.Lens * material.Presence.Lens, Math.Clamp(optics.Dispersion, 0.0, 1.0));
         c[Lens] = new(optics.Rest(material.Blur, pixelsPerDip), 0.0, 0.0, GlassOptics.HeightLimit);
-        c[Rims] = new(material.EdgeTop, 0.0, 0.0, 0.0);
+        c[Rims] = new(material.EdgeTop, 0.0, material.Presence.Light, 0.0);
         c[Ends] = new(material.Sides, 0.0, 0.0, 0.0);
         c[Touch] = new(material.Touch.At.X, material.Touch.At.Y, GlassTouch.Reach, 0.0);
         c[Touched] = new(material.Touch.Power, 0.0, 0.0, 0.0);
@@ -78,13 +79,13 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
         c[PanelBox] = ToBox(Panel.Pose, offset);
         c[Radii] = new(Corner(Bar.Pose), Corner(Player.Pose), Corner(Panel.Pose), Bar.Material.Edge);
         c[Shape] = new(Player.Pose.Visible ? Player.Pose.Cohesion : 0.0, Panel.Pose.Visible ? Panel.Pose.Cohesion : 0.0,
-            Optics.Lens, Math.Clamp(Optics.Dispersion, 0.0, 1.0));
+            Optics.Lens * Bar.Material.Presence.Lens, Math.Clamp(Optics.Dispersion, 0.0, 1.0));
         c[NeckA] = ToNeck(Player.Pose, offset);
         c[NeckB] = ToNeck(Panel.Pose, offset);
         c[Tips] = new(Middle(Player.Pose, offset), Player.Pose.Neck.Retract, Middle(Panel.Pose, offset), Panel.Pose.Neck.Retract);
         c[Lens] = new(Optics.Rest(Bar.Material.Blur, pixelsPerDip), Optics.Rest(Panel.Material.Blur, pixelsPerDip),
             GlassMaterial.ShadowAtEdge * Bar.Material.Shadow, GlassOptics.HeightLimit);
-        c[Rims] = new(Bar.Material.EdgeTop, Panel.Material.EdgeTop, 0.0, 0.0);
+        c[Rims] = new(Bar.Material.EdgeTop, Panel.Material.EdgeTop, Bar.Material.Presence.Light, Panel.Material.Presence.Light);
         c[Ends] = new(Bar.Material.Sides, Player.Material.Sides, Panel.Material.Sides, 0.0);
         // It is the same light on all of them; the one that has most of it knows best where it is.
         var lit = Bar;

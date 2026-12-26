@@ -56,7 +56,7 @@ internal static class Program
  static void CheckGlassFrame()
  {
   const int radii=Scout.Glass.GlassFrame.Radii,shape=Scout.Glass.GlassFrame.Shape,lens=Scout.Glass.GlassFrame.Lens,rims=Scout.Glass.GlassFrame.Rims;
-  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35,new Scout.Glass.GlassTouch(new Point(100,20),Scout.Glass.GlassTouch.Pressed));
+  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35,new Scout.Glass.GlassTouch(new Point(100,20),Scout.Glass.GlassTouch.Pressed),Scout.Glass.GlassPresence.Unfocused);
   var bar=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.Rest(new Rect(0,0,760,74),37),material);
   var absent=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.None,default);
   foreach(double power in new[]{0.15,0.72,1.0})foreach(double scale in new[]{1.0,1.5,2.0})
@@ -65,13 +65,16 @@ internal static class Program
    var still=Scout.Glass.GlassFrame.Still(bar,optics,scale);
    var joined=new Scout.Glass.GlassFrame(bar,absent,absent,optics).Joined(new Size(780,94),scale,new Vector(10,10));
    if(still[radii].X!=joined[radii].X||still[radii].W!=joined[radii].W||still[shape].Z!=joined[shape].Z||still[shape].W!=joined[shape].W
-    ||still[lens].X!=joined[lens].X||still[lens].W!=joined[lens].W||still[rims].X!=joined[rims].X||still[Scout.Glass.GlassFrame.Ends].X!=joined[Scout.Glass.GlassFrame.Ends].X)
+    ||still[lens].X!=joined[lens].X||still[lens].W!=joined[lens].W||still[rims].X!=joined[rims].X||still[rims].Z!=joined[rims].Z||still[rims].Z!=0.6||still[Scout.Glass.GlassFrame.Ends].X!=joined[Scout.Glass.GlassFrame.Ends].X)
     throw new Exception($"La barra quieta y la barra en la fusión no se describen igual (fuerza {power}, escala {scale}).");
    if(joined[Scout.Glass.GlassFrame.BarBox]!=new System.Windows.Media.Media3D.Point4D(390,47,380,37)||joined[Scout.Glass.GlassFrame.PanelBox].X>-1000)
     throw new Exception("Una isla no está donde se dibuja, o una que falta sí aparece.");
    if(still[Scout.Glass.GlassFrame.Touch].X!=100||joined[Scout.Glass.GlassFrame.Touch].X!=110||joined[Scout.Glass.GlassFrame.Touch].Y!=30||still[Scout.Glass.GlassFrame.Touched].X!=joined[Scout.Glass.GlassFrame.Touched].X)
     throw new Exception("La luz del toque no cae en el mismo punto con la isla quieta y en la fusión.");
   }
+  var first=Scout.Glass.GlassPresence.Arriving(Scout.Glass.GlassPresence.Arrived(0));
+  if(first!=new Scout.Glass.GlassPresence(0.25,0.30,0.40)||Scout.Glass.GlassPresence.Arriving(Scout.Glass.GlassPresence.Arrived(0.130))!=Scout.Glass.GlassPresence.Full||Scout.Glass.GlassPresence.Focused(1)!=Scout.Glass.GlassPresence.Full||Scout.Glass.GlassPresence.Focused(0)!=Scout.Glass.GlassPresence.Unfocused)
+   throw new Exception("El cristal no se enciende en 130 ms desde un cuarto de lente, o no vuelve entero con el foco.");
   var light=new Scout.Glass.TouchLight();
   light.Aim(new Point(50,10),Scout.Glass.GlassTouch.Pressed);
   for(int i=0;i<9;i++)light.Advance(0.01);
@@ -94,7 +97,7 @@ internal static class Program
    shader.Freeze();return shader;
   }
   var optics=new Scout.Glass.GlassOptics(1,1);
-  Scout.Glass.IslandGlass Island(Brush? tint,double top)=>new(Scout.Glass.IslandPose.Rest(new Rect(0,top,760,74),37),new Scout.Glass.GlassMaterial(tint,3.4,0.8,0.18,0.45,0.35,default));
+  Scout.Glass.IslandGlass Island(Brush? tint,double top)=>new(Scout.Glass.IslandPose.Rest(new Rect(0,top,760,74),37),new Scout.Glass.GlassMaterial(tint,3.4,0.8,0.18,0.45,0.35,default,Scout.Glass.GlassPresence.Full));
   var gradient=new LinearGradientBrush(Colors.Black,Colors.Transparent,90);gradient.Freeze();
   var still=new Scout.Glass.LiquidGlassEffect(Load("LiquidGlass.ps"));
   var joined=new Scout.Glass.LiquidFusionEffect(Load("LiquidFusion.ps"));

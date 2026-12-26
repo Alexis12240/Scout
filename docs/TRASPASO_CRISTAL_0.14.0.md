@@ -16,9 +16,23 @@ Seis ramas apiladas, cada una sale de la anterior. Se unen en este orden, solo c
 | 33 | `feature/cristal-botones` | Un solo sistema en `Theme.xaml`; el principal es cristal teñido (`TintedFill`); ninguna letra roja | Instalador, orden de las barras de la vista previa, Favoritos y Carpetas, nombre de la acción en los diálogos de salir y de sistema |
 | 34 | `feature/cristal-fila-alta` | Fila de 70 para el mejor resultado, con su botón. Un empate deja a todos iguales | Avisos en cápsula con Deshacer y Reintentar |
 | 35 | `feature/cristal-disolver` | `ScrollEdge.Size` se hereda desde la ventana: 24, y 16 en menús y barras laterales. La máscara va en el contenido, no en la barra de desplazamiento | Medir un PDF de 500 páginas |
-| 36 | `feature/cristal-musica` | Línea de avance (`TrackLine`), luz de la portada y sombra más ligera (`ContactShadow`, `LiquidLegibility`) | Hora de medición y velocidad en `NowPlayingSnapshot`, que es del back-end; título largo que se disuelve; aviso «No hay música sonando» |
+| 36 | `feature/cristal-musica` | Línea de avance (`TrackLine`), luz de la portada y sombra más ligera (`ContactShadow`, `LiquidLegibility`) | Hora de medición y velocidad en `NowPlayingSnapshot`, que es del back-end |
 
 **Nada de esto se ha visto sobre el cristal real.** Las suites pasan en Windows sin tarjeta gráfica: comprueban medidas, colores y reglas, no la lente. Donde el resto de este archivo hable de gris 24, `BarGlassStops`, desenfoque de 8 o la máscara corta, manda esta tabla.
+
+## Etapa 2 del manual y repaso de las dos: en el código, sin unir y sin verse en la laptop
+
+PR 38, 39, 40, 42, 44 y 46 (sombreador, `GlassFrame`, lados claros, movimiento, luz del toque, iconos que se doblan). El repaso va encima, en `feature/cristal-pulido`, que sale de `feature/cristal-todo-junto`:
+
+- **Presencia** (`GlassPresence`, `MainWindow.Presence.cs`): la lente se enciende en 130 ms al abrir; sin foco, lente, luz y sombra bajan y el contenido queda a la mitad. La luz de la orilla baja al 40 % solo mientras hay otra luz.
+- **Material sólido:** si no se puede leer el fondo (escritorio remoto, ahorro de batería), casi negro con línea pareja; en contraste alto, negro y línea de 2 px.
+- **Sin animaciones** (`StillFade`): islas en 120 ms y menús en 80, en su sitio. La orilla se queda quieta.
+- **Menús:** con teclado, 180 ms sin rebote. Al elegir, la fila parpadea y no vuelve al botón. En la barra sola se recoge hacia la barra.
+- **Al abrir un resultado** la fila parpadea y Scout se desvanece en 90 ms (`MainWindow.Leaving.cs`).
+- **Música:** títulos largos que se disuelven, última canción en pausa si se cierra su aplicación y aviso «No hay música sonando».
+- **Lector de pantalla:** dice cuántos resultados hay y cuál es el primero.
+
+Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), texto de Windows hasta 225 %, que el botón se funda en su menú, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
 
 ## Etapa 3 del manual, vista previa y video: en el código, sin unir y sin verse en la laptop
 
@@ -72,7 +86,7 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 | 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
 | 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
 
-`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal.
+`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal. La muestra del cristal en Ajustes (`GlassPreview`) usa `GlassSample`, de `feature/cristal-muestra`, con un fondo inventado: el manual pide el mismo sombreador pero no dibuja la muestra.
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 

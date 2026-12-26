@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Scout.Core;
+using Scout.Glass;
 
 namespace Scout;
 
@@ -23,11 +24,18 @@ internal sealed class GlassPreview : Grid
         Children.Add(Bar());
     }
 
-    /// <summary>What the glass bends.</summary>
-    internal FrameworkElement Scene => scene;
+    /// <summary>The values that are on the screen, saved or not.</summary>
+    internal void Show(int tint, int intensity, int relief, bool transparency, bool frost)
+    {
+        glass.BackdropTint = tint;
+        glass.LiquidGlassIntensity = intensity;
+        glass.GlassRelief = relief;
+        glass.UseBackdrop = transparency;
+        glass.FrostFromDesktop = frost;
+    }
 
-    /// <summary>Where the glass goes: behind the icon and the words, so it does not bend them.</summary>
-    internal Decorator Slot { get; } = new() { Height = BarHeight, Margin = new Thickness(BarMargin, 0, BarMargin, 0), VerticalAlignment = VerticalAlignment.Center };
+    // Behind the icon and the words, so it does not bend them.
+    readonly GlassSample glass = new() { Height = BarHeight, Margin = new Thickness(BarMargin, 0, BarMargin, 0), VerticalAlignment = VerticalAlignment.Center };
 
     // Large shapes for the colour that comes through, and thin lines that show how the edge bends.
     void Paint()
@@ -48,7 +56,8 @@ internal sealed class GlassPreview : Grid
     UIElement Bar()
     {
         var bar = new Grid();
-        bar.Children.Add(Slot);
+        glass.Scene = scene;
+        bar.Children.Add(glass);
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(BarMargin + 18, 0, BarMargin + 18, 0) };
         var icon = new Path { Width = 17, Height = 17, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
         icon.SetResourceReference(Path.DataProperty, "SearchMaterialIcon");

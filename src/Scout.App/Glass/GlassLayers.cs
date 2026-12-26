@@ -17,6 +17,7 @@ public sealed class GlassLayers
     readonly ContactShadow? shadow;
     double blur = LiquidBackdropCapture.PanelBlur;
     GlassTouch touch;
+    GlassPresence presence = GlassPresence.Full;
 
     /// <param name="lens">Shows the desktop behind the island.</param>
     /// <param name="tint">Tint drawn over the lens. It hides while the shader paints it.</param>
@@ -66,7 +67,24 @@ public sealed class GlassLayers
         }
     }
 
-    public GlassMaterial Material => new(tint?.Background, blur, rim?.Opacity ?? 0.0, rim?.Top ?? 0.0, shadow?.Strength ?? 0.0, Sides, touch);
+    /// <summary>How much of the glass is there. The tint never changes with it, so the text is always protected.</summary>
+    public GlassPresence Presence
+    {
+        get => presence;
+        set
+        {
+            if (presence == value)
+                return;
+            presence = value;
+            if (rim is not null)
+                rim.Light = value.Light;
+            if (shadow is not null)
+                shadow.Presence = value.Shadow;
+            Changed?.Invoke();
+        }
+    }
+
+    public GlassMaterial Material => new(tint?.Background, blur, rim is { Flat: false } ? rim.Opacity : 0.0, rim?.Top ?? 0.0, shadow?.Shown ?? 0.0, Sides, touch, presence);
 
     /// <summary>The tint and the edge are painted once: by the shader, or by their own layers when it has no picture to bend.</summary>
     internal void LetShaderPaint(bool shaded)

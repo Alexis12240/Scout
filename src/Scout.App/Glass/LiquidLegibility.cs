@@ -57,7 +57,8 @@ public sealed class LiquidLegibility
         if (baseline is null)
         {
             Settled = true;
-            if (shadow is not null) shadow.Strength = slim ? ContactShadow.BarRest : ContactShadow.PanelRest;
+            // The solid material has the same shadow over everything.
+            if (shadow is not null) shadow.Strength = ContactShadow.SolidRest;
             return;
         }
         if (sampled) Show();

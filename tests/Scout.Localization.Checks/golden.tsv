@@ -1607,6 +1607,8 @@ K	Models.UseBundled	es-MX	Usar modelo incluido
 K	Models.UseBundled	en-US	Use bundled model
 K	NowPlaying.Next	es-MX	Pista siguiente
 K	NowPlaying.Next	en-US	Next track
+K	NowPlaying.Nothing	es-MX	No hay música sonando.
+K	NowPlaying.Nothing	en-US	No music is playing.
 K	NowPlaying.NothingPlaying	es-MX	Nada en reproducción
 K	NowPlaying.NothingPlaying	en-US	Nothing playing
 K	NowPlaying.PlayPause	es-MX	Reproducir o pausar
@@ -2403,6 +2405,10 @@ K	Remaining.9	es-MX	Preparando el núcleo NTFS · esperando autorización de Win
 K	Remaining.9	en-US	Preparing NTFS core · waiting for Windows authorization…
 K	Result.Gone	es-MX	No se encontró en ese lugar. Puede haberse movido o borrado.
 K	Result.Gone	en-US	It was not found there. It may have been moved or deleted.
+K	Results.Many	es-MX	{0} resultados.
+K	Results.Many	en-US	{0} results.
+K	Results.One	es-MX	1 resultado.
+K	Results.One	en-US	1 result.
 K	Search.Accessible	es-MX	Buscar apps, archivos o comandos
 K	Search.Accessible	en-US	Search apps, files or commands
 K	Search.AllFolders	es-MX	Todas las carpetas

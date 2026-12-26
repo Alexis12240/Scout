@@ -51,7 +51,7 @@ internal sealed class GlassPlate : Grid
         tint.Background=material;
         tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
         tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
-        rim.Show(edge);
+        rim.Flat=live is null;rim.Show(edge);
         var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         legibility.SetBaseline(live is null||LiquidBrushes.IsHighContrast?null:material,true,muted);
         if(!ReferenceEquals(backdrop,live))
