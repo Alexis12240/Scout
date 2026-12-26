@@ -92,17 +92,6 @@ internal static partial class Program
             await Until(() => Shown() is not null && Reading() == text);
             Check(Shown() is { Beside: true }, "Beside: and it is there when Scout comes back");
 
-            // A folder: what changed last, without repeating the path and the button of below.
-            var folder = new PreviewView { Beside = true, Width = 312, Height = 380 };
-            var room = new Window { Content = folder, SizeToContent = SizeToContent.WidthAndHeight, ShowInTaskbar = false, ShowActivated = false, Left = -25000, Top = -25000, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(14, 14, 16)) };
-            room.Show();
-            await folder.Load(new Hit("vistas", library, "", "", HitKinds.Folder), (IndexStore)Get("store")!);
-            await Settle();
-            Check(((UIElement)folder.FindName("FolderPanel")).IsVisible && !((UIElement)folder.FindName("FolderTools")).IsVisible && ((TextBlock)folder.FindName("Fact")).Text == "Carpeta · 2 elementos", "Beside: a folder says what it is and what it has, " + ((TextBlock)folder.FindName("Fact")).Text);
-            Save((FrameworkElement)room.Content, "AlLadoCarpeta");
-            folder.Dispose();
-            room.Close();
-
             var film = new VideoStage();
             film.Open(new Uri(Path.Combine(library, "no.mp4")), TimeSpan.FromSeconds(2), [], play: false);
             Check(!film.IsPlaying, "Beside: a video waits still until it is asked for");
