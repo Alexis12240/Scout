@@ -60,7 +60,7 @@ public partial class PreviewView : UserControl, IDisposable
     bool playing, updating;
     TimeSpan? initialMediaPosition;
 
-    readonly List<(Paragraph Paragraph, Run Run, int LineNumber, string? Label)> matchAnchors = new();
+    readonly List<(Paragraph Paragraph, MatchMark Mark, int LineNumber, string? Label)> matchAnchors = new();
     readonly List<(SyntaxKind Kind, Run Run)> syntaxRuns = new();
     readonly List<Paragraph> primaryWashParagraphs = new();
     readonly List<(double Seconds, Button Pill)> mediaMomentButtons = new();
@@ -70,24 +70,31 @@ public partial class PreviewView : UserControl, IDisposable
     Brush? activeMatchBrush, inactiveMatchBrush, lineWashBrush;
 
     // PowerPoint / Excel viewer state
-    sealed class SlideCardEntry(Func<UIElement> buildVisual)
+    sealed class SlideCardEntry(string title, Func<List<MatchMark>, UIElement> buildVisual)
     {
         UIElement? visual;
-        public UIElement Visual => visual ??= buildVisual();
+        public string Title => title;
+        /// <summary>The matches of this slide, in reading order. Empty until the slide is drawn.</summary>
+        public List<MatchMark> Marks { get; } = new();
+        public UIElement Visual => visual ??= buildVisual(Marks);
     }
 
     readonly List<SlideCardEntry> slideEntries = new();
-    readonly List<(int SlideIndex, int SlideNumber)> slideMatches = new();
-    int currentSlideMatchIndex;
-    bool updatingSlideSelector;
+    /// <summary>Every match of the presentation: its slide and which of the matches of that slide it is.</summary>
+    readonly List<(int SlideIndex, int Ordinal)> slideMatches = new();
+    int currentSlideMatchIndex = -1;
+    int currentSlide;
+    int slideCount;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
     readonly List<Button> sheetTabButtons = new();
-    readonly List<(int SheetIndex, int RowIndex)> excelMatches = new();
+    readonly List<(int SheetIndex, int RowIndex, int ColumnIndex)> excelMatches = new();
     int currentExcelMatchIndex;
     int activeSheetIndex = -1;
     ListBox? activeSheetList;
+    ScrollViewer? activeSheetScroller;
+    double[] activeColumnWidths = [];
     List<SheetRowItem>? activeSheetRows;
     bool officeIsPowerPoint;
 
@@ -184,6 +191,7 @@ public partial class PreviewView : UserControl, IDisposable
         // The pages take the 24 of the window; what is narrower beside them asks for less.
         Glass.ScrollEdge.SetSize(PdfSidebar, 16);
         Glass.ScrollEdge.SetSize(SheetTabsScroller, 16);
+        InitializeFind();
         InitializePdfInput();
         Loaded += TrackWindowState;
         Unloaded += UntrackWindowState;
@@ -211,12 +219,7 @@ public partial class PreviewView : UserControl, IDisposable
             if (brush is not null) run.Foreground = brush;
             else run.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         }
-        for (int i = 0; i < matchAnchors.Count; i++)
-        {
-            var anchor = matchAnchors[i];
-            anchor.Run.Background = i == currentMatchIndex ? activeMatchBrush : inactiveMatchBrush;
-            if (ThemePalette.HighContrast) anchor.Run.Foreground = SystemColors.HighlightTextBrush;
-        }
+        for (int i = 0; i < matchAnchors.Count; i++) matchAnchors[i].Mark.Show(i == currentMatchIndex);
         foreach (var p in primaryWashParagraphs)
         {
             p.Background = lineWashBrush;
@@ -228,7 +231,10 @@ public partial class PreviewView : UserControl, IDisposable
         currentSurface = surface;
         TextPanel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
-        if (surface != PreviewSurface.Text) TextMatchBar.Visibility = Visibility.Collapsed;
+        ShowTools();
+        TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        SlideNavPanel.Visibility = surface == PreviewSurface.Office && officeIsPowerPoint ? Visibility.Visible : Visibility.Collapsed;
+        SheetTabsScroller.Visibility = surface == PreviewSurface.Office && !officeIsPowerPoint ? Visibility.Visible : Visibility.Collapsed;
         OfficePanel.Visibility = surface == PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
         ShellSurface.Visibility = surface == PreviewSurface.Shell ? Visibility.Visible : Visibility.Collapsed;
         if (surface != PreviewSurface.Shell) ShellMatchJumpPill.Visibility = Visibility.Collapsed;
@@ -280,6 +286,7 @@ public partial class PreviewView : UserControl, IDisposable
         structuredOfficeLoaded = false;
         switchingOfficeMode = false;
         shellMatchPillText = null;
+        CloseFind();
         OfficeModeToggleButton.Visibility = Visibility.Collapsed;
         ShellMatchJumpPill.Visibility = Visibility.Collapsed;
 
@@ -365,7 +372,7 @@ public partial class PreviewView : UserControl, IDisposable
                     SetPlainText(UiText.Get(UiStrings.PreviewEmptyDocument));
                     return;
                 }
-                await RenderRichTextDocumentAsync(content, hit, query, cancellation.Token);
+                await ShowTextDocumentAsync(content, hit, query);
                 return;
             }
 
@@ -415,6 +422,7 @@ public partial class PreviewView : UserControl, IDisposable
     {
         ThemePalette.Changed -= OnThemeChanged;
         DetachPdfInput();
+        CloseFind();
         cancellation.Cancel();
         DisposeShellPreview();
         activeOfficeHit = null;
@@ -447,6 +455,7 @@ public partial class PreviewView : UserControl, IDisposable
         SheetGridHost.Children.Clear();
         activeWorkbook = null;
         activeSheetList = null;
+        activeSheetScroller = null;
         activeSheetRows = null;
         excelMatches.Clear();
     }
