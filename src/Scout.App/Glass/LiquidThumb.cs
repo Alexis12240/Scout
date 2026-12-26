@@ -38,6 +38,9 @@ public sealed class LiquidThumb : IDisposable
     const int BitmapWidth = 88;
     const int BitmapHeight = 60;
 
+    /// <summary>What the rail gives in when it is dragged past its end.</summary>
+    const double MaxGive = 6.0;
+
     static readonly Stopwatch Clock = Stopwatch.StartNew();
 
     readonly Control control;
@@ -59,6 +62,11 @@ public sealed class LiquidThumb : IDisposable
     double lastTarget;
     double stretch;
     double flow;
+    /// <summary>How far the rail has given in at an end, in DIPs.</summary>
+    double give;
+    double giveVel;
+    double pull;
+    readonly TranslateTransform? yield;
     bool pressed;
     bool dragging;
     bool running;
@@ -191,7 +199,7 @@ public sealed class LiquidThumb : IDisposable
 
     /// <summary>Creates a compact or standard Liquid Glass <see cref="Slider"/> <see cref="ControlTemplate"/>
     /// using Scout's <c>DynamicResource Accent</c> and <c>ControlTrackBrush</c>.</summary>
-    public static ControlTemplate CreateSliderTemplate(double trackHeight = 4.0, double thumbWidth = 28.0, double thumbHeight = 18.0)
+    public static ControlTemplate CreateSliderTemplate(double trackHeight = 6.0, double thumbWidth = 28.0, double thumbHeight = 18.0)
     {
         string th = trackHeight.ToString("0.##", CultureInfo.InvariantCulture);
         string tr = (trackHeight * 0.5).ToString("0.##", CultureInfo.InvariantCulture);
@@ -204,7 +212,7 @@ public sealed class LiquidThumb : IDisposable
                  xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
                  TargetType=""Slider"">
   <Grid Background=""Transparent"" Margin=""4,0"">
-    <Border Background=""{{DynamicResource ControlTrackBrush}}"" Opacity=""0.55"" CornerRadius=""{tr}"" Height=""{th}"" VerticalAlignment=""Center""/>
+    <Border Background=""{{DynamicResource ControlTrackBrush}}"" CornerRadius=""{tr}"" Height=""{th}"" VerticalAlignment=""Center""/>
     <Track x:Name=""PART_Track"" Orientation=""Horizontal"">
       <Track.DecreaseRepeatButton>
         <RepeatButton Focusable=""False"" Command=""{{x:Static Slider.DecreaseLarge}}"">
@@ -303,6 +311,8 @@ public sealed class LiquidThumb : IDisposable
         this.image = image;
 
         image.RenderTransform = transform;
+        if (slider?.Template?.FindName("Root", slider) is FrameworkElement root)
+            root.RenderTransform = yield = new TranslateTransform();
 
         pos = lastTarget = ReadNormalizedTarget();
 
@@ -421,6 +431,7 @@ public sealed class LiquidThumb : IDisposable
 
         control.Focus();
         pressed = true;
+        pull = 0.0;
         dragging = false;
         downX = e.GetPosition(control).X;
         dragValue = ReadNormalizedTarget();
@@ -445,6 +456,9 @@ public sealed class LiquidThumb : IDisposable
         {
             double halfThumb = ThumbWidth * 0.5 + 8.0;
             WriteNormalizedValue((x - halfThumb) / Range());
+            // The further it is pulled, the less it gives.
+            double past = x < halfThumb ? x - halfThumb : Math.Max(0.0, x - halfThumb - Range());
+            pull = Math.Sign(past) * MaxGive * (1.0 - Math.Exp(-Math.Abs(past) / 60.0));
         }
         else if (dragging || Math.Abs(x - downX) > 3.0)
         {
@@ -518,28 +532,32 @@ public sealed class LiquidThumb : IDisposable
         previousTime = now;
 
         double target = pressed && dragging ? dragValue : ReadNormalizedTarget();
+        double goalGive = pressed && yield is not null && LiquidSpring.MotionEnabled ? pull : 0.0;
         double goalLift = pressed ? 1.0 : (control.IsMouseOver ? 0.25 : 0.0);
 
         if (!control.IsVisible || !LiquidSpring.MotionEnabled)
         {
             pos = target;
             lift = goalLift;
-            velocity = liftVel = flow = stretch = 0.0;
+            velocity = liftVel = flow = stretch = give = giveVel = 0.0;
         }
         else
         {
-            LiquidSpring.Integrate(ref pos, ref velocity, target, pressed ? 3200.0 : 630.0, pressed ? 95.0 : 39.0, dt);
-            LiquidSpring.Integrate(ref lift, ref liftVel, goalLift, 630.0, 37.0, dt);
+            LiquidSpring.Step(ref pos, ref velocity, target, pressed ? Spring.Response : Spring.Shape, dt);
+            LiquidSpring.Step(ref lift, ref liftVel, goalLift, Spring.Shape, dt);
+            LiquidSpring.Step(ref give, ref giveVel, goalGive, pressed ? Spring.Response : Spring.Shape, dt);
             double rawFlow = Math.Clamp((target - lastTarget) * Range() / (dt * 710.0), -1.0, 1.0);
             flow += (rawFlow - flow) * (1.0 - Math.Exp(-dt * 24.0));
             stretch = Math.Abs(flow);
         }
 
         lastTarget = target;
+        if (yield is not null)
+            yield.X = give;
         if (control.IsVisible)
             Paint(LiquidSpring.Sat(lift), stretch);
 
-        if (pos == target && lift == goalLift && stretch < 0.005)
+        if (pos == target && lift == goalLift && give == goalGive && stretch < 0.005)
             StopLoop();
     }
 
@@ -611,7 +629,7 @@ public sealed class LiquidThumb : IDisposable
                 double band;
                 if (!isSwitch)
                 {
-                    double halfTrack = 2.5 + depth * (0.15 + 2.1 * edgePower);
+                    double halfTrack = 3.0 + depth * (0.15 + 2.1 * edgePower);
                     band = LiquidSpring.Sat(halfTrack + 0.5 - Math.Abs(py))
                         * LiquidSpring.Sat(px + cx + ThumbWidth * 0.5)
                         * LiquidSpring.Sat(length + ThumbWidth * 0.5 - px - cx);

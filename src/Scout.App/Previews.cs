@@ -90,18 +90,26 @@ public partial class MainWindow
             Notify(UiText.Get(UiStrings.SelectApplicationFileView));
             return;
         }
-        if (item.Hit.Kind != HitKinds.File) { ShowResultDetails(item); return; }
-        if (!await EnsureIndexReady() || !await Task.Run(() => store.CanAccessPath(item.Hit.Path)))
+        bool isFile = item.Hit.Kind == HitKinds.File, ready = item.Hit.Kind == HitKinds.App || await EnsureIndexReady();
+        // Without the index it is not known which folders can be shown.
+        if (!ready && !isFile) { ShowResultDetails(item); return; }
+        if (isFile && (!ready || !await Task.Run(() => store.CanAccessPath(item.Hit.Path))))
         {
-            Notify(UiText.Get(UiStrings.FileNoLongerAvailable));
+            NotifyFailure(UiText.Get(UiStrings.FileNoLongerAvailable));
             return;
         }
         string requested = PreviewSignature(item);
-        if ((!LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        await OpenPreview(item.Hit, PreviewSignature(item), isFile ? null : () => ExecuteItem(item).Observe("preview-open"));
+    }
+
+    /// <summary>Opens a file that Scout is allowed to read, whether or not it is in the results.</summary>
+    /// <param name="open">What the open button does, when it is not opening the file itself.</param>
+    async Task OpenPreview(Hit hit, string signature, Action? open = null)
+    {
         previewCardCancellation?.Cancel();
         previewOpen = true;
         OpenPreviewPanel();
-        var signature = PreviewSignature(item);
         if (preview is not null && previewSignature == signature)
         {
             PreviewHost.Children.Clear();
@@ -112,15 +120,16 @@ public partial class MainWindow
         }
         preview?.Dispose();
         preview = new PreviewView(settings);
-        previewPath = item.Hit.Path;
+        previewPath = hit.Path;
         previewSignature = signature;
         var view = preview;
         view.CloseRequested += ClosePreview;
+        if (open is not null) view.OpenRequested += open;
         view.MaximizeRequested += () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         PreviewHost.Children.Clear();
         PreviewHost.Children.Add(view);
         view.Focus();
-        await view.Load(item.Hit, store, SearchQuery.Parse(QueryBox.Text).Text);
+        await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
     }
 
     void RefreshSelectionPreview()
@@ -340,24 +349,20 @@ public partial class MainWindow
         var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
         var expand = new Button
         {
-            Content = canPreview ? UiText.Get(UiStrings.PreviewEnterButton) : UiText.Get(UiStrings.Information),
-            Margin = new Thickness(0, 0, 6, 6)
+            Content = canPreview ? ButtonContent.WithKey(UiText.Get(UiStrings.MenuPreview), "↵") : UiText.Get(UiStrings.Information),
+            Margin = new Thickness(0, 0, 8, 8)
         };
         if (canPreview)
         {
             expand.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
-            expand.FontSize = 12;
-            expand.Padding = new Thickness(12, 7, 12, 7);
+            System.Windows.Automation.AutomationProperties.SetName(expand, UiText.Get(UiStrings.MenuPreview));
         }
         expand.Click += async (_, _) => await ShowPreview();
         buttons.Children.Add(expand);
 
-        var open = new Button { Content = UiText.Get(UiStrings.ActionOpen), Margin = new Thickness(0, 0, 6, 6) };
+        var open = new Button { Content = UiText.Get(UiStrings.ActionOpen), Margin = new Thickness(0, 0, 8, 8) };
         if (canPreview)
         {
-            open.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
-            open.FontSize = 12;
-            open.Padding = new Thickness(12, 7, 12, 7);
             open.ToolTip = UiText.Get(UiStrings.OpenWithDefaultApp);
             open.Click += (_, _) =>
             {
@@ -368,7 +373,7 @@ public partial class MainWindow
                     Remember(item);
                     Hide();
                 }
-                catch (Exception ex) { Notify(ex.Message); }
+                catch (Exception ex) { NotifyFailure(PlainError.Text(ex,UiText.Language)); }
             };
         }
         else
@@ -379,17 +384,11 @@ public partial class MainWindow
 
         if (facts.Exists)
         {
-            var location = new Button { Content = UiText.Get(UiStrings.ShowLocation), Margin = new Thickness(0, 0, 6, 6) };
-            if (canPreview)
-            {
-                location.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
-                location.FontSize = 12;
-                location.Padding = new Thickness(12, 7, 12, 7);
-            }
+            var location = new Button { Content = UiText.Get(UiStrings.ShowLocation), Margin = new Thickness(0, 0, 8, 8) };
             location.Click += (_, _) =>
             {
                 try { Launcher.Reveal(item.Hit.Path); }
-                catch (Exception ex) { Notify(ex.Message); }
+                catch (Exception ex) { NotifyFailure(PlainError.Text(ex,UiText.Language)); }
             };
             buttons.Children.Add(location);
         }
@@ -1129,36 +1128,22 @@ public partial class MainWindow
         previewOpen = true;
         PreviewHost.Children.Clear();
         OpenPreviewPanel();
-        var panel = new StackPanel { Margin = new Thickness(24) };
-        var close = new Button { Content = UiText.Get(UiStrings.BackEsc), HorizontalAlignment = HorizontalAlignment.Right };
-        close.Click += (_, _) => ClosePreview();
-        panel.Children.Add(close);
-        var icon = new Image { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 18, 0, 16) };
-        icon.SetBinding(Image.SourceProperty, new Binding(nameof(ResultItem.Icon)) { Source = item });
-        panel.Children.Add(icon);
-        panel.Children.Add(new TextBlock { Text = item.Title, FontSize = 22, TextWrapping = TextWrapping.Wrap });
-        void Detail(UiString label, string value)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            panel.Children.Add(new TextBlock { Text = UiText.Get(label), FontSize = 11, Margin = new Thickness(0, 16, 0, 5) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
-            panel.Children.Add(new TextBox { Text = value, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, Padding = new Thickness(0), BorderThickness = new Thickness(0) });
-        }
-        Detail(UiStrings.Type, item.Kind);
-        Detail(UiStrings.Location, item.Hit.Path);
-        if (item.Hit.Kind == HitKinds.App)
+        var details = new List<(UiString, string)>();
+        // «cmd:shutdown» or «shell:…» is how Scout names it, not a place that can be visited.
+        bool place = Path.IsPathFullyQualified(item.Hit.Path);
+        if (place) details.Add((UiStrings.Location, item.Hit.Path));
+        if (place && item.Hit.Kind == HitKinds.App)
         {
             try
             {
                 var metadata = ShortcutMetadata.Read(item.Hit.Path);
-                if (!string.Equals(metadata.Target, item.Hit.Path, StringComparison.OrdinalIgnoreCase)) Detail(UiStrings.Target, metadata.Target);
+                if (!string.Equals(metadata.Target, item.Hit.Path, StringComparison.OrdinalIgnoreCase)) details.Add((UiStrings.Target, metadata.Target));
             }
             catch { /* Optional detail: arbitrary .lnk files can fail shell-link parsing in many ways. */ }
         }
-        Detail(UiStrings.Information, ResultText.Preview(item.Hit));
-        var open = new Button { Content = UiText.Get(UiStrings.ActionOpen), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 20, 0, 0) };
-        open.Click += async (_, _) => await ExecuteItem(item);
-        panel.Children.Add(open);
-        PreviewHost.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        void Reveal() { try { Launcher.Reveal(item.Hit.Path); } catch (Exception error) { FailureLog.RecordTolerated(error, "result-reveal"); NotifyFailure(UiText.Get(UiStrings.ResultGone)); } }
+        PreviewHost.Children.Add(ResultSheet.Build(item.Icon, item.Title, item.Kind, ResultText.Preview(item.Hit), details,
+            () => ExecuteItem(item).Observe("result-open"), place ? Reveal : null, ClosePreview));
     }
 
     void ClosePreview()

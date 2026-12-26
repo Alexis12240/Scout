@@ -1,0 +1,94 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Scout;
+using Scout.Core;
+
+internal static partial class Program
+{
+    /// <summary>A folder shows what changed last in it; an application, its icon, its version and its place.</summary>
+    static async Task Places(string root)
+    {
+        string library = Directory.CreateDirectory(Path.Combine(root, "library")).FullName, project = Directory.CreateDirectory(Path.Combine(library, "Proyecto agua")).FullName;
+        string inner = Directory.CreateDirectory(Path.Combine(project, "Fotos")).FullName, empty = Directory.CreateDirectory(Path.Combine(project, "Vacía")).FullName;
+        var now = DateTime.Now;
+        string[] names = ["presupuesto.xlsx", "informe final.docx", "avance.pptx", "medidor.pdf", "notas.txt"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            string file = Path.Combine(project, names[i]);
+            File.WriteAllBytes(file, new byte[(i + 1) * 40_000]);
+            File.SetLastWriteTime(file, i == 0 ? now : now.AddDays(-3 * i));
+        }
+        string hidden = Path.Combine(project, "oculto.txt");
+        File.WriteAllText(hidden, "x");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        Directory.SetLastWriteTime(inner, now.AddDays(-1));
+        Directory.SetLastWriteTime(empty, now.AddDays(-400));
+
+        var store = new IndexStore(Path.Combine(root, "lugares.db"));
+        store.ConfigureAccess([library]);
+        await store.IndexMetadataAsync([library], null, default);
+
+        string opened = "";
+        PreviewView.OpenPath = path => opened = path;
+        await See(store, project, HitKinds.Folder, "Carpeta", async view =>
+        {
+            var list = (ListBox)view.FindName("FolderItems");
+            var rows = list.Items.OfType<PreviewView.PlaceEntry>().ToList();
+            Check(string.Join("|", rows.Select(r => r.Name)) == "presupuesto.xlsx|Fotos|informe final.docx|avance.pptx|medidor.pdf|notas.txt|Vacía", "Folder: the last that changed goes first and what is hidden is left out, " + string.Join("|", rows.Select(r => r.Name)));
+            Check(((TextBlock)view.FindName("Fact")).Text == "7 elementos" && rows[1] is { Folder: true, Detail: "" } && rows[0].Detail.Length > 0, "Folder: it says how many there are and how big the files are");
+            list.SelectedIndex = 2;
+            list.UpdateLayout();
+            Send(list, Key.Enter);
+            Check(opened == Path.Combine(project, "informe final.docx"), "Folder: Enter opens the chosen one, " + opened);
+            bool whole = false;
+            view.OpenRequested += () => whole = true;
+            Visuals((DependencyObject)view.FindName("FolderPanel")).OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(whole, "Folder: Open is asked to the list of results");
+            await Task.CompletedTask;
+        });
+        await See(store, empty, HitKinds.Folder, "Carpeta-vacia", view =>
+        {
+            Check(((TextBlock)view.FindName("FolderEmpty")).IsVisible && !((TextBlock)view.FindName("FolderRecentLabel")).IsVisible && ((TextBlock)view.FindName("Fact")).Text == "0 elementos", "Folder: an empty one says so");
+            return Task.CompletedTask;
+        });
+        string outside = Directory.CreateDirectory(Path.Combine(root, "privada")).FullName;
+        File.WriteAllText(Path.Combine(outside, "secreto.txt"), "x");
+        await See(store, outside, HitKinds.Folder, "Carpeta-fuera", view =>
+        {
+            Check(((ListBox)view.FindName("FolderItems")).Items.Count == 0 && ((TextBlock)view.FindName("Fact")).Text == "" && ((TextBlock)view.FindName("FolderEmpty")).Text.StartsWith("Scout no busca"), "Folder: nothing is told of one that is not searched");
+            return Task.CompletedTask;
+        });
+
+        string program = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+        await See(store, program, HitKinds.App, "Aplicacion", view =>
+        {
+            Check(((Image)view.FindName("AppIcon")).Source is not null && ((TextBlock)view.FindName("AppVersion")).Text.StartsWith("Versión 1"), "Application: its icon and its version, " + ((TextBlock)view.FindName("AppVersion")).Text);
+            Check(((TextBox)view.FindName("AppLocation")).Text == program && ((Button)view.FindName("AppShowLocation")).IsVisible, "Application: and where it is");
+            return Task.CompletedTask;
+        });
+        Check(PreviewView.ReadApp(Path.Combine(Environment.SystemDirectory, "cmd.exe")).Version == "", "Application: a program that starts others does not lend its version");
+        Check(PreviewView.ReadApp(@"shell:AppsFolder\No.Existe_0000000000000!App") is { Version: "", OnDisk: false }, "Application: one of Windows without a file still opens its card");
+        Check(PreviewView.ShortVersion("10, 0, 2, 5") == "10.0.2.5" && PreviewView.ShortVersion("2.4.1+a1b2c3") == "2.4.1" && PreviewView.ShortVersion("0.0.0.0") == "" && PreviewView.ShortVersion(null) == "", "Application: only the number of the version is shown");
+    }
+
+    static async Task See(IndexStore store, string path, string kind, string name, Func<PreviewView, Task> look)
+    {
+        using var view = new PreviewView();
+        var window = Host(view);
+        await view.Load(new Hit(Path.GetFileNameWithoutExtension(path), path, "", "", kind), store, "");
+        await Settle();
+        await Task.Delay(400);
+        await Settle();
+        try { await look(view); }
+        finally { Save((FrameworkElement)view.Parent, name); }
+        window.Close();
+    }
+
+    static void Send(UIElement target, Key key) => target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+}

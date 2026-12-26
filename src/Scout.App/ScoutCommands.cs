@@ -39,7 +39,7 @@ public partial class MainWindow
             case "scout-semantic-pause":if(semanticBusy&&!semanticPaused)ToggleSemanticPause();return true;
             case "scout-semantic-resume":if(semanticBusy&&semanticPaused)ToggleSemanticPause();return true;
             case "scout-semantic-cancel":StopSemanticIndexing();return true;
-            case "scout-release-model":if(semanticBusy||queryBusy)Notify(UiText.Get(UiStrings.WaitTaskQueryFinish));else{ReleaseWorker();Notify(UiText.Get(UiStrings.ModelReleased));}return true;
+            case "scout-release-model":if(semanticBusy||queryBusy)Notify(UiText.Get(UiStrings.WaitTaskQueryFinish));else{ReleaseWorker();NotifyDone(UiText.Get(UiStrings.ModelReleased));}return true;
             default:return false;
         }
     }
