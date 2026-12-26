@@ -1804,4 +1804,11 @@ public static partial class UiStrings
     public static readonly UiString UpdateSee=S("Update.See","Ver","View");
     public static readonly UiString CleanupSendMany=S("Cleanup.SendMany","Mandar {0} archivos a la papelera","Move {0} files to the Recycle Bin");
     public static readonly UiString CleanupSendOne=S("Cleanup.SendOne","Mandar 1 archivo a la papelera","Move 1 file to the Recycle Bin");
+    public static readonly UiString AskRemoveModel=S("Ask.RemoveModel","¿Quitar {0}?","Remove {0}?");
+    public static readonly UiString AskRemoveModelAfter=S("Ask.RemoveModelAfter","Se liberan {0}. Puedes descargarlo otra vez cuando quieras.","This frees {0}. You can download it again at any time.");
+    public static readonly UiString AskRemoveModelAction=S("Ask.RemoveModelAction","Quitar modelo","Remove model");
+    public static readonly UiString ModelsInUseNow=S("Models.InUseNow","En uso","In use");
+    public static readonly UiString AboutLicenses=S("About.Licenses","Licencias","Licenses");
+    public static readonly UiString AboutLicenseTexts=S("About.LicenseTexts","Ver los textos completos","See the full texts");
+    public static readonly UiString AboutCredits=S("About.Credits","Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.","Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypeface: Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.");
 }

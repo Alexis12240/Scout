@@ -12590,6 +12590,55 @@
       "scope": "Scout.App",
       "es-MX": "Mandar 1 archivo a la papelera",
       "en-US": "Move 1 file to the Recycle Bin"
+    },
+    {
+      "key": "Ask.RemoveModel",
+      "field": "AskRemoveModel",
+      "scope": "Scout.App",
+      "es-MX": "¿Quitar {0}?",
+      "en-US": "Remove {0}?"
+    },
+    {
+      "key": "Ask.RemoveModelAfter",
+      "field": "AskRemoveModelAfter",
+      "scope": "Scout.App",
+      "es-MX": "Se liberan {0}. Puedes descargarlo otra vez cuando quieras.",
+      "en-US": "This frees {0}. You can download it again at any time."
+    },
+    {
+      "key": "Ask.RemoveModelAction",
+      "field": "AskRemoveModelAction",
+      "scope": "Scout.App",
+      "es-MX": "Quitar modelo",
+      "en-US": "Remove model"
+    },
+    {
+      "key": "Models.InUseNow",
+      "field": "ModelsInUseNow",
+      "scope": "Scout.App",
+      "es-MX": "En uso",
+      "en-US": "In use"
+    },
+    {
+      "key": "About.Licenses",
+      "field": "AboutLicenses",
+      "scope": "Scout.App",
+      "es-MX": "Licencias",
+      "en-US": "Licenses"
+    },
+    {
+      "key": "About.LicenseTexts",
+      "field": "AboutLicenseTexts",
+      "scope": "Scout.App",
+      "es-MX": "Ver los textos completos",
+      "en-US": "See the full texts"
+    },
+    {
+      "key": "About.Credits",
+      "field": "AboutCredits",
+      "scope": "Scout.App",
+      "es-MX": "Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.",
+      "en-US": "Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypeface: Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license."
     }
   ]
 }

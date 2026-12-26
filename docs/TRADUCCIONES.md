@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1798 (`es-MX` / `en-US`)  
-- `Scout.App`: 1346 claves
+**Total de claves sincronizadas:** 1805 (`es-MX` / `en-US`)  
+- `Scout.App`: 1353 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -1853,4 +1853,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Update.See` | `Scout.App` | `UpdateSee` | Ver | View |
 | `Cleanup.SendMany` | `Scout.App` | `CleanupSendMany` | Mandar {0} archivos a la papelera | Move {0} files to the Recycle Bin |
 | `Cleanup.SendOne` | `Scout.App` | `CleanupSendOne` | Mandar 1 archivo a la papelera | Move 1 file to the Recycle Bin |
+| `Ask.RemoveModel` | `Scout.App` | `AskRemoveModel` | ¿Quitar {0}? | Remove {0}? |
+| `Ask.RemoveModelAfter` | `Scout.App` | `AskRemoveModelAfter` | Se liberan {0}. Puedes descargarlo otra vez cuando quieras. | This frees {0}. You can download it again at any time. |
+| `Ask.RemoveModelAction` | `Scout.App` | `AskRemoveModelAction` | Quitar modelo | Remove model |
+| `Models.InUseNow` | `Scout.App` | `ModelsInUseNow` | En uso | In use |
+| `About.Licenses` | `Scout.App` | `AboutLicenses` | Licencias | Licenses |
+| `About.LicenseTexts` | `Scout.App` | `AboutLicenseTexts` | Ver los textos completos | See the full texts |
+| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typeface: Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
 <!-- END_TRANSLATION_INDEX -->

@@ -1,8 +1,14 @@
 # Scout localization golden snapshot (UTF-8, LF; \\ \t \n \r escaped). Regenerate only for reviewed text changes; es-MX rows never change.
+K	About.Credits	es-MX	Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.
+K	About.Credits	en-US	Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypeface: Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.
 K	About.Description	es-MX	Lanzador y búsqueda local para Windows.\n\nArchivos, aplicaciones y acciones en un mismo buscador.\nBúsqueda por significado con EmbeddingGemma 2 opcional.\n\nVersión {0} · desarrollo sin firma de editor.
 K	About.Description	en-US	Launcher and local search for Windows.\n\nFiles, applications and actions in one search box.\nOptional semantic search with EmbeddingGemma 2.\n\nVersion {0} · development build without publisher signing.
 K	About.Done	es-MX	Listo
 K	About.Done	en-US	Done
+K	About.LicenseTexts	es-MX	Ver los textos completos
+K	About.LicenseTexts	en-US	See the full texts
+K	About.Licenses	es-MX	Licencias
+K	About.Licenses	en-US	Licenses
 K	About.Summary	es-MX	Archivos, apps y acciones en un solo buscador para Windows.
 K	About.Summary	en-US	Files, apps and actions in one search box for Windows.
 K	About.Title	es-MX	Acerca de Scout
@@ -77,6 +83,12 @@ K	Ask.RecycleAfter	es-MX	Son {0}. Puedes recuperarlos desde la papelera de Windo
 K	Ask.RecycleAfter	en-US	They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are.
 K	Ask.RecycleOne	es-MX	¿Mandar 1 archivo a la papelera?
 K	Ask.RecycleOne	en-US	Move 1 file to the Recycle Bin?
+K	Ask.RemoveModel	es-MX	¿Quitar {0}?
+K	Ask.RemoveModel	en-US	Remove {0}?
+K	Ask.RemoveModelAction	es-MX	Quitar modelo
+K	Ask.RemoveModelAction	en-US	Remove model
+K	Ask.RemoveModelAfter	es-MX	Se liberan {0}. Puedes descargarlo otra vez cuando quieras.
+K	Ask.RemoveModelAfter	en-US	This frees {0}. You can download it again at any time.
 K	Ask.Reprocess	es-MX	¿Borrar lo aprendido y empezar de cero?
 K	Ask.Reprocess	en-US	Erase what was learned and start over?
 K	Ask.ReprocessAction	es-MX	Borrar y empezar
@@ -1345,6 +1357,8 @@ K	Models.HardwareGpu	es-MX	El más preciso; requiere tarjeta gráfica.
 K	Models.HardwareGpu	en-US	Most accurate; requires a graphics card.
 K	Models.InUse	es-MX	En uso: {0}
 K	Models.InUse	en-US	In use: {0}
+K	Models.InUseNow	es-MX	En uso
+K	Models.InUseNow	en-US	In use
 K	Models.Installed	es-MX	Descargado
 K	Models.Installed	en-US	Downloaded
 K	Models.Intro	es-MX	Descarga modelos opcionales para transcribir audio y video. Solo se descargan cuando lo pides.
