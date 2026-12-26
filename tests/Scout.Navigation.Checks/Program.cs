@@ -57,6 +57,7 @@ namespace Scout
     internal sealed class ActionPanel:UserControl{internal void Close(){}internal void LimitHeight(double height){MaxHeight=height;}internal void UseOverlaySurface(bool overlay){}internal bool FoldAway(Action done)=>false;}
     internal sealed class SmoothScroll:IDisposable{internal SmoothScroll(ScrollViewer view){}internal bool Enabled{get;set;}public void Dispose(){}}
     internal static class ScoutMotion{internal static void Reveal(FrameworkElement element){}}
+    internal sealed class ServicesCard:UserControl{}
     namespace Glass
     {
         internal sealed class NowPlayingBar{internal const double IslandGap=10;}

@@ -10,12 +10,20 @@ namespace Scout;
 internal sealed record WidgetSwitch(bool Value,Action<bool> Set,Func<bool>? MayTurnOff=null);
 /// <param name="Switches">One for each column, or null where it does not apply. The first one turns the widget on and off,
 /// and the others only count while it is on.</param>
-internal sealed record WidgetLine(UiString? Name,string Title,params WidgetSwitch?[] Switches);
+internal sealed record WidgetLine(UiString? Name,string Title,params WidgetSwitch?[] Switches)
+{
+    /// <summary>How its account is, under the name and only while it is on.</summary>
+    internal AccountLine? Account{get;init;}
+    internal Func<FrameworkElement>? Badge{get;init;}
+}
 
 /// <summary>The widgets in Settings: a line for each one, with its switches under the same headings.</summary>
 internal sealed class WidgetSwitches : Grid
 {
     const double SwitchWidth=78;
+    Action refresh=()=>{};
+    /// <summary>The icons and the accounts, which change by themselves.</summary>
+    internal void Refresh()=>refresh();
 
     internal WidgetSwitches(IReadOnlyList<UiString> heads,IReadOnlyList<WidgetLine> lines)
     {
@@ -34,7 +42,8 @@ internal sealed class WidgetSwitches : Grid
             RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
             var name=new TextBlock{Text=line.Title,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,2,8,2)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
             if(line.Name is {} title)UiText.Bind(name,TextBlock.TextProperty,title);
-            Put(name,row,0);
+            var under=Named(line,name);
+            Put(under.Cell,row,0);
             CheckBox? first=null;
             for(int column=0;column<line.Switches.Length;column++)
             {
@@ -44,7 +53,16 @@ internal sealed class WidgetSwitches : Grid
                 AutomationProperties.SetHelpText(check,UiText.Get(heads[column]));
                 AutomationProperties.SetName(check,(line.Name is {} own?UiText.Get(own):line.Title)+", "+UiText.Get(heads[column]));
                 Put(check,row,column+1);
-                if(first is null){first=check;continue;}
+                if(first is null)
+                {
+                    first=check;
+                    if(under.Account is {} account)
+                    {
+                        void Show()=>account.Visibility=check.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
+                        Show();check.Checked+=(_,_)=>Show();check.Unchecked+=(_,_)=>Show();
+                    }
+                    continue;
+                }
                 var main=first;
                 void Follow()=>check.IsEnabled=main.IsChecked==true;
                 Follow();
@@ -53,6 +71,29 @@ internal sealed class WidgetSwitches : Grid
                 main.Unchecked+=(_,_)=>Follow();
             }
         }
+    }
+
+    (FrameworkElement Cell,FrameworkElement? Account) Named(WidgetLine line,TextBlock name)
+    {
+        StackPanel? account=null;
+        if(line.Account is {} one)
+        {
+            one.Act.HorizontalAlignment=HorizontalAlignment.Left;one.Act.Margin=new Thickness(0,8,0,0);
+            account=new StackPanel{Margin=new Thickness(0,0,8,4),Children={one.State,one.Act}};
+            refresh+=one.Refresh;
+        }
+        if(line.Badge is not {} make&&account is null)return(name,null);
+        var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={name}};
+        if(account is not null)words.Children.Add(account);
+        var cell=new DockPanel{MinHeight=50,Margin=new Thickness(0,4,0,4)};
+        if(line.Badge is {} badge)
+        {
+            var place=new ContentControl{Focusable=false,Content=badge()};
+            refresh+=()=>place.Content=badge();
+            DockPanel.SetDock(place,Dock.Left);cell.Children.Add(place);
+        }
+        cell.Children.Add(words);
+        return(cell,account);
     }
 
     static CheckBox Switch(WidgetSwitch one)
