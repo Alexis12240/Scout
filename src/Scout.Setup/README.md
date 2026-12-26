@@ -2,9 +2,11 @@
 
 Proyecto WPF .NET 10 derivado del diseño nativo aportado en el ZIP v3.5. El recorrido
 productivo no incluye el sandbox ni el actualizador de demostración. Conserva Inter
-con su licencia, geometrías/colores de Scout, animación, tema Windows, layout adaptable,
-PerMonitorV2 y ajuste de texto accesible. Los únicos timers son tema/accesibilidad y
-animación; progreso proviene del motor, coalescido a un callback de UI pendiente.
+con su licencia, geometrías/colores de Scout, animación, layout adaptable, PerMonitorV2 y
+ajuste de texto accesible. Instalador y desinstalador son siempre oscuros, también con
+Windows en claro; en contraste alto todos los colores vienen de Windows. Lo que comparten
+(botones, tarjetas, interruptores) está en `SetupStyles.xaml` y sus colores en
+`VisualComponents.cs`. Los únicos timers son tema/accesibilidad y animación; progreso proviene del motor, coalescido a un callback de UI pendiente.
 
 Abrir `Scout.Setup.exe` directamente (detecta automáticamente `.\payload` o `..\payload`), o ejecutar:
 
@@ -32,8 +34,9 @@ conserva la aplicación y muestra preparación pendiente. Tras retorno 0/1223 se
 el recibo `ntfs-preparation.json` separado de preferencias; no prueba acceso al journal,
 sólo evita repetir un intento automático. Scout verifica el journal al abrir.
 
-El panel no descarga ejecutables, runtime ni modelos. Si detecta requisitos pendientes
-ofrece enlaces oficiales a .NET Desktop Runtime y WebView2. Una distribución
+El panel no descarga ejecutables, runtime ni modelos. Cada requisito pendiente sale en su
+tarjeta, y «Ver detalles» abre dentro de la misma ventana los enlaces oficiales a
+.NET Desktop Runtime y WebView2. Una distribución
 self-contained de Scout no necesita un .NET Desktop Runtime global.
 
 Cierre/cancelación drenan copia/rollback y preparación elevada. No se mata el proceso

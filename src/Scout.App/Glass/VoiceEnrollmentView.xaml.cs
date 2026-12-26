@@ -50,7 +50,6 @@ public partial class VoiceEnrollmentView : UserControl
     bool isRecording;
     double targetAudioLevel;
     double displayedLevel;
-    double displayedMemoryProgress;
     float peakRmsDuringCapture;
     DateTimeOffset captureStartedUtc;
     bool zeroSignalWarningShown;
@@ -251,7 +250,6 @@ public partial class VoiceEnrollmentView : UserControl
     {
         TitleText.Text = UiText.Get(UiStrings.VoiceEnrollmentTitle);
         SubtitleText.Text = UiText.Get(UiStrings.VoiceStudioSubtitle);
-        MemoryLabelText.Text = UiText.Get(UiStrings.VoiceStudioMemoryLabel);
 
         Step1ToneText.Text = UiText.Get(UiStrings.VoiceStudioStep1Tone);
         Step1PromptText.Text = GetStepPrompt(0);
@@ -668,14 +666,6 @@ public partial class VoiceEnrollmentView : UserControl
                 displayedLevel = 0.0;
         }
 
-        // Smoothly interpolate Voiceprint Memory confidence bar (0 -> 33% -> 67% -> 100%).
-        double targetMemory = Math.Clamp((double)session.SampleCount / VoiceWakeProfile.RequiredSamples, 0.0, 1.0);
-        if (Math.Abs(targetMemory - displayedMemoryProgress) > 0.002)
-            displayedMemoryProgress += (targetMemory - displayedMemoryProgress) * 0.22;
-        else
-            displayedMemoryProgress = targetMemory;
-        MemoryProgressScale.ScaleX = LiquidSpring.Sat(displayedMemoryProgress);
-
         ApplyAudioVisuals(displayedLevel, frameClock.Elapsed.TotalSeconds);
     }
 
@@ -729,11 +719,9 @@ public partial class VoiceEnrollmentView : UserControl
     {
         UpdateStepCards();
 
-        int pct = (int)Math.Round(Math.Clamp((double)session.SampleCount / VoiceWakeProfile.RequiredSamples, 0.0, 1.0) * 100.0);
-        MemoryPercentText.Text = $"{pct} %";
-
         RecordButton.IsEnabled = !session.IsReady || isRecording;
         RecordButtonLabel.Text = isRecording ? UiText.Get(UiStrings.VoiceStudioStop) : UiText.Get(UiStrings.VoiceStudioRecord);
+        System.Windows.Automation.AutomationProperties.SetName(RecordButton, RecordButtonLabel.Text);
         if (isRecording)
             RecordIconPath.Data = StopSymbolGeometry;
         else
@@ -741,25 +729,25 @@ public partial class VoiceEnrollmentView : UserControl
 
         RetryButton.IsEnabled = !isRecording && session.SampleCount > 0;
         SaveButton.IsEnabled = !isRecording && session.IsReady;
+        // The accent travels with the step: the microphone while there are samples left to record, then Save.
+        RecordButton.SetResourceReference(StyleProperty, SaveButton.IsEnabled ? "LargeButton" : "LargePrimaryButton");
     }
 
     void UpdateStepCards()
     {
         int count = session.SampleCount;
-        Border[] cards = [StepCard1, StepCard2, StepCard3];
         Border[] badges = [StepBadge1, StepBadge2, StepBadge3];
         TextBlock[] badgeTexts = [StepBadge1Text, StepBadge2Text, StepBadge3Text];
         TextBlock[] toneTexts = [Step1ToneText, Step2ToneText, Step3ToneText];
         TextBlock[] promptTexts = [Step1PromptText, Step2PromptText, Step3PromptText];
 
-        for (int i = 0; i < cards.Length; i++)
+        for (int i = 0; i < badges.Length; i++)
         {
             bool completed = i < count;
             bool active = i == count && !session.IsReady;
 
             if (completed)
             {
-                cards[i].Background = Brushes.Transparent;
                 badges[i].SetResourceReference(Border.BackgroundProperty, "Accent");
                 badges[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
                 badgeTexts[i].Text = "✓";
@@ -769,7 +757,6 @@ public partial class VoiceEnrollmentView : UserControl
             }
             else if (active)
             {
-                cards[i].SetResourceReference(Border.BackgroundProperty, "AccentSoft");
                 badges[i].Background = Brushes.Transparent;
                 badges[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
                 badgeTexts[i].Text = (i + 1).ToString();
@@ -779,7 +766,6 @@ public partial class VoiceEnrollmentView : UserControl
             }
             else
             {
-                cards[i].Background = Brushes.Transparent;
                 badges[i].Background = Brushes.Transparent;
                 badges[i].SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
                 badgeTexts[i].Text = (i + 1).ToString();
