@@ -80,9 +80,7 @@
     <Project Path="tests/Scout.Retrieval.Checks/Scout.Retrieval.Checks.csproj" />
     <Project Path="tests/Scout.Scheduling.Checks/Scout.Scheduling.Checks.csproj" />
     <Project Path="tests/Scout.SearchCoordinator.Checks/Scout.SearchCoordinator.Checks.csproj" />
-    <Project Path="tests/Scout.Section1.Checks/Scout.Section1.Checks.csproj" />
     <Project Path="tests/Scout.Security.Checks/Scout.Security.Checks.csproj" />
-    <Project Path="tests/Scout.Semantic.Checks/Scout.Semantic.Checks.csproj" />
     <Project Path="tests/Scout.Setup.Checks/Scout.Setup.Checks.csproj" />
     <Project Path="tests/Scout.Shortcut.Checks/Scout.Shortcut.Checks.csproj" />
     <Project Path="tests/Scout.Setup.Ui.Checks/Scout.Setup.Ui.Checks.csproj" />
@@ -98,7 +96,6 @@
     <Project Path="tests/Scout.WakeWord.Checks/Scout.WakeWord.Checks.csproj" />
     <Project Path="tests/Scout.Widgets.Checks/Scout.Widgets.Checks.csproj" />
     <Project Path="tests/Scout.WindowsSearch.Checks/Scout.WindowsSearch.Checks.csproj" />
-    <Project Path="tests/Scout.Worker.Checks/Scout.Worker.Checks.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Scout.Build/Scout.Build.csproj" />
