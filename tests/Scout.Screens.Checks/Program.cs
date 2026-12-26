@@ -31,6 +31,7 @@ internal static class Program
         FavoritesAndFolders();
         Status();
         Pages();
+        Tray();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -182,6 +183,21 @@ internal static class Program
 
         var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
         Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
+    }
+
+    static void Tray()
+    {
+        var owner = new Window(); var popup = new TrayPopup { Width = 250, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
+        var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
+        popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
+        void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
+        Row(UiStrings.TrayOpen, true); Row(UiStrings.TrayDiagnostics); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
+        menu.Items.Add(new Separator()); Row(UiStrings.TrayUpdate); menu.Items.Add(new Separator());
+        var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
+        Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
+        Offscreen(popup); Pump(200); Draw(popup, "tray");
+        Check(menu.Items.OfType<MenuItem>().All(row => row.ActualHeight == 36), "tray: every row is as tall as in the other menus");
+        popup.Dismiss(); owner.Close();
     }
 
     static Window Page(FrameworkElement content, double width, double height)
