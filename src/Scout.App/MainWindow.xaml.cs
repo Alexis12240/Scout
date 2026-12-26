@@ -151,7 +151,7 @@ public partial class MainWindow : Window
         Loaded+=async(_,_)=>
         {
             InitializeLiquidGlassShell();
-            var viewer=resultsScrollViewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null){scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};resultsScrollFadeAttachment??=LiquidBrushes.AttachScrollFadeMask(viewer);}
+            var viewer=resultsScrollViewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null){scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};}
             if(!startedHidden&&!initialLayoutPrepared)RestoreWindow();
             _ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);
             if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
@@ -393,7 +393,7 @@ public partial class MainWindow : Window
             // Compiling the query expressions needs no interface thread.
             _ = System.Threading.Tasks.Task.Run(()=>LauncherQueryPlan.Resolve("a",SearchModes.All));
             double warmPos=0.0,warmVel=0.0;
-            _ = LiquidSpring.Step(ref warmPos,ref warmVel,1.0,1.0/60.0);
+            LiquidSpring.Step(ref warmPos,ref warmVel,1.0,Spring.Shape,1.0/60.0);
         }
         catch(Exception error)
         {
@@ -462,6 +462,7 @@ public partial class MainWindow : Window
         Action refreshDialogGlass=()=>{if(!exiting)dialog.ApplyGlassStyle(LiquidBrushes.CreateGlassBorder());};
         ThemePalette.Changed+=refreshDialogGlass;
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
+        ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
@@ -555,6 +556,7 @@ public partial class MainWindow : Window
             }
         }
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
+        if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
         if(plan.Favorites)
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
@@ -688,7 +690,7 @@ public partial class MainWindow : Window
     {
         var previousSelection=Results.SelectedItem;
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
-        IEnumerable<ResultItem> ranked=bestMatch.Apply(hits,selectedMode,query);
+        IEnumerable<ResultItem> ranked=bestMatch.Apply(hits,selectedMode,query,results.UserSelected);
         if(directPathItem is { } directHit)ranked=new[]{directHit}.Concat(ranked.Where(r=>r.Group!=ResultGroups.BestMatch));
         var plan=results.Plan(ranked,new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
         var queryKey=plan.Query.Key;bool queryChanged=plan.QueryChanged;
@@ -741,9 +743,9 @@ public partial class MainWindow : Window
         {
             lastOpenButtonLabel=label;
             var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-            footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=10}.UseTheme(TextBlock.ForegroundProperty,"Muted")});OpenButton.Content=footer;
+            footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=10}});OpenButton.Content=footer;
         }
-        OpenButton.IsEnabled=item is not null;UpdateStatus();RefreshSelectionPreview();
+        OpenButton.IsEnabled=item is not null;ShowFooterEmphasis(item);UpdateStatus();RefreshSelectionPreview();
     }
     // Progress callbacks (one per fragment, page or scan batch) call UpdateStatus far
     // more often than a footer can be read; each call rebuilt the footer, its tooltip
@@ -891,6 +893,7 @@ public partial class MainWindow : Window
         CancelBackgroundBootGrace();
         try
         {
+            if(TryStartCountdown(item))return;
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
             bool isDirectPath=directPathItem is not null&&string.Equals(directPathItem.Hit.Path,item.Hit.Path,StringComparison.OrdinalIgnoreCase);
@@ -1465,11 +1468,14 @@ public partial class MainWindow : Window
             scale.ScaleY=1.0;
         }
     }
+    bool dictateShownActive;
     void ApplyDictateButtonVisual(DictationState state)
     {
         if(DictateButton is null)return;
         if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
+        if(active&&!dictateShownActive)Glass.IconBend.Tap(DictateButton);
+        dictateShownActive=active;
         DictateButton.ToolTip=UiText.Get(active?UiStrings.VoiceDictateStopHint:UiStrings.VoiceDictateHint);
         if(active)
         {

@@ -23,6 +23,7 @@ public partial class MainWindow
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
         popup.Surface.Padding=new Thickness(5);
         popup.Surface.Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        Glass.ScrollEdge.SetSize(popup,16);
         trayMenu=popup;
         var brand=new DockPanel{Margin=new Thickness(10,8,10,10)};
         var image=new Image{Source=BrandImage.Source,Width=28,Height=28,Margin=new Thickness(0,0,10,0)};brand.Children.Add(image);

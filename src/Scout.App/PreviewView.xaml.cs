@@ -181,6 +181,9 @@ public partial class PreviewView : UserControl, IDisposable
     {
         preferences = settings;
         InitializeComponent();
+        // The pages take the 24 of the window; what is narrower beside them asks for less.
+        Glass.ScrollEdge.SetSize(PdfSidebar, 16);
+        Glass.ScrollEdge.SetSize(SheetTabsScroller, 16);
         InitializePdfInput();
         Loaded += TrackWindowState;
         Unloaded += UntrackWindowState;
