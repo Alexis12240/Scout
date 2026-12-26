@@ -48,6 +48,12 @@ internal sealed class WebWidgetWindow : Window
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
     internal event Action? ExpandRequested;
+    internal event Action<bool>? AccountSeen;
+    /// <summary>The page did not let the user in, or is being tried again.</summary>
+    internal event Action<bool>? Refused;
+    bool signingIn;
+    /// <summary>It was opened to sign in, and has not been able to yet.</summary>
+    internal bool SigningIn{get=>signingIn;set{signingIn=value;ShowState();}}
 
     /// <param name="place">Corner on the screen, in pixels, for a size in pixels and a scale.</param>
     internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,(Point,bool)> place)
@@ -70,7 +76,9 @@ internal sealed class WebWidgetWindow : Window
         glass.Unsettled+=StartTicking;
         frame.CloseRequested+=()=>Leave();
         frame.ExpandRequested+=()=>ExpandRequested?.Invoke();
-        frame.RetryRequested+=()=>this.page?.Retry();
+        frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
+        frame.RefusalRequested+=()=>this.page?.Refuse();
+        frame.OutsideRequested+=()=>{MainWindow.OpenOutside(page);Leave();};
         frame.PinRequested+=()=>{Pinned=!Pinned;frame.ShowPinned(Pinned);};
         frame.Handle.MouseLeftButtonDown+=(_,e)=>
         {
@@ -90,7 +98,8 @@ internal sealed class WebWidgetWindow : Window
         {
             var made=new WebWidgetPage(page,asked,icons,Handle);
             this.page=made;
-            made.StateChanged+=_=>ShowState();
+            made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();};
+            made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
             made.EscapePressed+=()=>Leave();
             made.Unloaded+=Finish;
@@ -131,7 +140,7 @@ internal sealed class WebWidgetWindow : Window
         if(!visible&&!moved)Follow();
         Activate();
         page!.Wake();
-        if(page.State is WebPageState.Offline or WebPageState.Failed)page.Retry();else page.Start().Observe("web-widget");
+        if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();else page.Start().Observe("web-widget");
         if(growth!=1)StartTicking();else Landed();
     }
 
@@ -149,6 +158,7 @@ internal sealed class WebWidgetWindow : Window
     {
         if(gone||page is null)return;
         frame.ShowState(page.State);
+        frame.ShowSignIn(signingIn&&page.State==WebPageState.Ready);
         if(page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible){FitPage();page.Show();}
         else page.Hide(sleep:false);
     }
@@ -158,6 +168,7 @@ internal sealed class WebWidgetWindow : Window
     {
         if(gone||!IsVisible)return;
         if(!atOnce&&closing>=0)return;
+        signingIn=false;
         page?.Hide(sleep:true);
         if(atOnce||!ScoutMotion.Enabled){Away();return;}
         closing=0;closingFrom=Math.Clamp(growth,0,1);

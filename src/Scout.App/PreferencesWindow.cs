@@ -101,6 +101,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
     /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
     internal Func<string,IReadOnlyList<string>,bool>? MayTurnOffPage { get; set; }
+    /// <summary>How the account of a web page is, its icon, and what its button does.</summary>
+    internal Func<string,WebAccount>? AccountOf { get; set; }
+    internal Func<WebWidgetDescriptor,System.Windows.Media.Imaging.BitmapSource?>? PageIcon { get; set; }
+    internal Action<string>? PressAccount { get; set; }
+    internal Action RefreshAccounts { get; private set; }=()=>{};
     internal bool FrostFromDesktop;
     internal int Tint,LiquidGlassIntensity,GlassRelief;
     Action? refreshGlassIntensityLabel;
@@ -540,9 +545,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
             Own(UiStrings.SettingsWidgetCopied,ScoutSettings.CopiedWidget,false)
         ])),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
         AddCalendarRow();
-        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
+        var pages=Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
             [..WebWidgetCatalog.Presets.Select(page=>new WidgetLine(null,page.Title,On(EnabledWebWidgets,page.Id,()=>MayTurnOffPage?.Invoke(page.Id,EnabledWebWidgets)??true),
-                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)))])),"whatsapp spotify apple music calendar widgets web avisos notices");
+                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)){Account=new(page.Title,()=>AccountOf?.Invoke(page.Id)??WebAccount.None,()=>PressAccount?.Invoke(page.Id),signOut:true),Badge=()=>PageBadge.Make(page,PageIcon?.Invoke(page))})]));
+        RefreshAccounts=pages.Refresh;
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",pages,"iniciar cerrar sesion cuenta sign in account whatsapp spotify apple music calendar widgets web avisos notices");
     }
     static WidgetSwitches Lively(WidgetSwitches switches){foreach(var check in switches.Children.OfType<CheckBox>())EnableLiquidThumb(check);return switches;}
     void AddCalendarRow()

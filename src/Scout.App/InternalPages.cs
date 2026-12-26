@@ -79,7 +79,7 @@ public partial class MainWindow
         internalPageOpen=true;internalPageClosed=closed;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
-        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView})
+        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView or ServicesCard})
         {
             previousPageHeight=Height;
             Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));

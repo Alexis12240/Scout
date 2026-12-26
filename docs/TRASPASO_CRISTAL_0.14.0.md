@@ -76,6 +76,14 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 69 | `feature/cristal-iconos-web` | Sale de `feature/cristal-todo-junto`. `PageIconSource` pide a cada página encendida su icono, sin abrirla y solo a su propio sitio (`www.gstatic.com` para Google Calendar) | Verlo en la laptop. El de Outlook solo existe a 32 px |
 | 70 | `feature/cristal-widgets-pulido` | Sale de `feature/cristal-todo-junto`. La cuenta del temporizador se guarda (`TimerFile`), icono junto al título de cada widget, las páginas del menú abren su ventanita, y con Scout oculto la ventana chica lee el escritorio por su cuenta (`AwayGlass`) | Ver el cristal con Scout oculto. Ajuste general de las tres formas de avisar: pide un campo en `Models.cs` |
 
+**Entrar en tus servicios** (`feature/cristal-conectar-servicios`, sale de `feature/cristal-pulido-etapa-5`). Lo pidió Alexis.
+- `ServicesCard`: tarjeta que sale una sola vez al terminar el asistente (no al omitirlo), con las páginas encendidas. El asistente no cambia.
+- Ajustes, Widgets, Accesos web: `AccountLine` pone el estado y un botón bajo cada página encendida. Cerrar una sesión pregunta antes y nombra lo que se cierra con ella.
+- `WebSession` sabe si hay sesión por el nombre de una cookie, sin leer su valor. WhatsApp y Outlook no dejan una señal fiable: ahí solo se dice «Ya la abriste».
+- Se entra en la página real, dentro de la ventanita. Si no deja entrar, ofrece abrirla en el navegador de siempre.
+- `WebSession.SharedWithBrowser` pasa a `true` si las ventanitas y el navegador de Scout comparten perfil.
+- Falta probar con cuentas reales cada servicio. Google puede rechazar navegadores dentro de otra app.
+
 Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
 ## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
