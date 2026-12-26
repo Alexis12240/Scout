@@ -8,7 +8,8 @@ using System.Windows.Media.Effects;
 namespace Scout.Glass;
 
 /// <summary>Bends the icon of a round button for an instant when it is born or changes state, as if the glass were forming it.
-/// The effect leaves by itself, so a still icon is always the sharp drawing. Only for buttons with an icon and no text.</summary>
+/// The effect leaves by itself, so a still icon is always the sharp drawing. It takes a button that has an icon and no text,
+/// or the icon itself.</summary>
 public sealed class IconBend : ShaderEffect
 {
     internal const string Source = """
@@ -66,21 +67,21 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     }
 
     /// <summary>Born: it enters bent and large and is straight after 563 ms.</summary>
-    internal static void Appear(Button button)
+    internal static void Appear(FrameworkElement target)
     {
         const double large = 0.667 * Growth;
-        Run(button,
+        Run(target,
             [(0, 1.0), (292, 1.0), (382, 0.45), (467, 0.08), (563, 0.0)],
             [(0, 1.0 + large), (292, 1.0 + large), (382, 1.0 + 0.40 * large), (467, 1.0 + 0.10 * large), (563, 1.0)]);
     }
 
     /// <summary>Touched: it bends about half as much and comes back.</summary>
-    internal static void Tap(Button button) =>
-        Run(button, [(0, 0.0), (90, 0.62), (350, 0.0)], [(0, 1.0), (90, 1.0 + 0.42 * Growth), (350, 1.0)]);
+    internal static void Tap(FrameworkElement target) =>
+        Run(target, [(0, 0.0), (90, 0.62), (350, 0.0)], [(0, 1.0), (90, 1.0 + 0.42 * Growth), (350, 1.0)]);
 
-    static void Run(Button button, (double At, double Value)[] amount, (double At, double Value)[] grow)
+    static void Run(FrameworkElement target, (double At, double Value)[] amount, (double At, double Value)[] grow)
     {
-        if (!Motion.Enabled || !button.IsVisible || Icon(button) is not { ActualWidth: > 0, ActualHeight: > 0 } icon || Program.TryGet(out _) is not { } shader)
+        if (!Motion.Enabled || !target.IsVisible || (target is Button ? Icon(target) : target) is not { ActualWidth: > 0, ActualHeight: > 0 } icon || Program.TryGet(out _) is not { } shader)
             return;
         var bend = new IconBend(shader);
         EventHandler surround = (_, _) => bend.Surround(icon);
