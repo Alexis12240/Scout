@@ -31,6 +31,10 @@ internal sealed class WebWidgetWindow : Window
 
     internal WebWidgetDescriptor Page{get;}
     internal bool Pinned{get;private set;}
+    internal WebNews News=>page?.News??nothing;
+    static readonly WebNews nothing=new(()=>DateTime.UtcNow);
+    internal bool Announces{get=>page?.Announces??false;set{Prepare();page!.Announces=value;}}
+    internal event Action<bool>? NewsChanged;
     internal bool Leaving=>closing>=0;
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
 
@@ -85,9 +89,15 @@ internal sealed class WebWidgetWindow : Window
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
             made.EscapePressed+=()=>Leave();
             made.Unloaded+=Finish;
+            made.NewsChanged+=announce=>NewsChanged?.Invoke(announce);
         };
         NetworkChange.NetworkAvailabilityChanged+=OnNetwork;
     }
+
+    void Prepare(){if(page is null&&!gone)new WindowInteropHelper(this).EnsureHandle();}
+
+    /// <summary>The page loads and sleeps with the window never shown.</summary>
+    internal void StartAsleep(){Prepare();page?.StartAsleep().Observe("web-widget-asleep");}
 
     // --- Opening and closing
 
@@ -97,7 +107,8 @@ internal sealed class WebWidgetWindow : Window
         bool visible=IsVisible;
         closing=-1;
         if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;}
-        new WindowInteropHelper(this).EnsureHandle();
+        Prepare();
+        sizes.MarkOpened(Page.Id);
         ShowGlass(live,material,edge);
         Pose(growth);
         if(!visible&&!moved)Follow();

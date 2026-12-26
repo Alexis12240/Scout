@@ -76,7 +76,7 @@ public partial class MainWindow
         if(!countdown.Due)return;
         var said=new Notice("TimerGlyph",EnglishLevels?"Time is up":"Se acabó el tiempo",TimerWords.Over(countdown,EnglishLevels),EnglishLevels?"5 more":"5 más",Stays:true);
         if(countdownNotice is {} shown){shown.Update(said);return;}
-        var window=new NoticeWindow(said,NoticePlace);
+        var window=new NoticeWindow(said,scale=>NoticePlace(scale));
         countdownNotice=window;
         window.Finished+=()=>
         {
@@ -92,20 +92,22 @@ public partial class MainWindow
     }
 
     /// <summary>Under the right end of the bar; above it when the music or the results are already there.</summary>
-    Point NoticePlace(double scale)
+    /// <param name="row">How many notices are already there.</param>
+    Point NoticePlace(double scale,int row=0)
     {
         double width=NoticeWindow.CapsuleWidth*scale,height=NoticeWindow.CapsuleHeight*scale;
         if(PresentationSource.FromVisual(this) is null||BarIsland.ActualWidth<=0)
         {
             // Scout has not been on screen yet: the top of the main screen.
             var main=System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea??new(0,0,1280,720);
-            return new(main.Left+(main.Width-width)/2,main.Top+main.Height*0.12);
+            return new(main.Left+(main.Width-width)/2,main.Top+main.Height*0.12+row*(height+LiquidIslandMotion.Gap*scale));
         }
         var bar=BarBounds;
         var top=PointToScreen(bar.TopRight);var bottom=PointToScreen(bar.BottomRight);
         double gap=LiquidIslandMotion.Gap*scale;
         bool taken=IsVisible&&(ResultsIsland.IsVisible||NowPlayingStrip?.IsVisible==true);
         double y=!IsVisible?top.Y:taken?top.Y-gap-height:bottom.Y+gap;
+        y+=row*(height+gap)*(taken?-1:1);
         var area=System.Windows.Forms.Screen.FromPoint(new((int)top.X-1,(int)top.Y+1)).WorkingArea;
         return new(Math.Clamp(top.X-width,area.Left,Math.Max(area.Left,area.Right-width)),Math.Clamp(y,area.Top,Math.Max(area.Top,area.Bottom-height)));
     }

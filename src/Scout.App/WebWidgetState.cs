@@ -17,11 +17,19 @@ internal sealed class WebWidgetState(string file)
     internal void Keep(string page,double width,double height)
     {
         var size=Fit(new(Math.Round(width),Math.Round(height)));
-        if(SizeOf(page)==size)return;
+        if(!Opened(page)||SizeOf(page)!=size)Write(page,size);
+    }
+
+    void Write(string page,Size size)
+    {
         Sizes[page]=size;
         try{Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file,JsonSerializer.Serialize(sizes));}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
     }
+
+    /// <summary>Whether the user has ever opened it here: until then there is no session that could have news.</summary>
+    internal bool Opened(string page)=>Sizes.ContainsKey(page);
+    internal void MarkOpened(string page){if(!Opened(page))Write(page,new(DefaultWidth,DefaultHeight));}
 
     Dictionary<string,Size> Sizes=>sizes??=Read();
 

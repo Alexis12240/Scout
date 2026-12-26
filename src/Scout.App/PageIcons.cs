@@ -2,14 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
 
 /// <summary>The icon each web page gives itself, kept so the shortcuts can show it before the page is opened again.
 /// It comes from the page the user opened: Scout never goes out to look for one.</summary>
-internal sealed partial class PageIcons(string folder)
+internal sealed class PageIcons(string folder)
 {
     const int LargestFile=1<<20;
     readonly Dictionary<string,BitmapSource> icons=new(StringComparer.OrdinalIgnoreCase);
@@ -53,10 +52,7 @@ internal sealed partial class PageIcons(string folder)
     }
 
     /// <summary>With unread messages some pages draw the count on their icon; kept, it would show an old number.</summary>
-    internal static bool HasCount(string? title)=>title is not null&&Count().IsMatch(title);
-
-    [GeneratedRegex(@"^\s*\(\d+\+?\)")]
-    private static partial Regex Count();
+    internal static bool HasCount(string? title)=>WebNews.CountFrom(title)>0;
 
     string PathOf(WebWidgetDescriptor page)=>Path.Combine(folder,page.Id+".png");
 

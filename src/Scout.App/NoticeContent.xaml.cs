@@ -6,8 +6,9 @@ using System.Windows.Input;
 using System.Windows.Media;
 namespace Scout;
 
+/// <param name="Own">The icon of the page it is about, instead of the drawing.</param>
 /// <param name="Stays">Waits to be touched instead of leaving by itself.</param>
-internal sealed record Notice(string Icon,string Title,string Detail,string Action,bool Stays=false);
+internal sealed record Notice(string Icon,string Title,string Detail,string Action,bool Stays=false,ImageSource? Own=null);
 
 /// <summary>What a notice says. The button does what it reads; a click anywhere else only dismisses it.</summary>
 public partial class NoticeContent : UserControl
@@ -26,6 +27,8 @@ public partial class NoticeContent : UserControl
     internal void Show(Notice notice)
     {
         Icon.Data=(Geometry)Resources[notice.Icon];
+        Own.Source=notice.Own;
+        Icon.Visibility=notice.Own is null?Visibility.Visible:Visibility.Collapsed;
         Title.Text=notice.Title;
         Detail.Text=notice.Detail;
         Action.Content=notice.Action;

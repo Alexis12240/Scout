@@ -20,16 +20,45 @@ internal sealed class WebWidgetPage : IDisposable
     readonly string profile;
     readonly PageIcons icons;
     readonly HwndSource host;
-    readonly DispatcherTimer idle=new(DispatcherPriority.Background);
+    readonly DispatcherTimer idle=new(DispatcherPriority.Background),nap=new(DispatcherPriority.Background),settle=new(DispatcherPriority.Background){Interval=WebNews.Doubt+TimeSpan.FromMilliseconds(200)};
+    DateTime used=DateTime.UtcNow;
+    bool announces,looking;
     CoreWebView2Controller? controller;
     Task? starting;
     bool shown,awake,disposed;
 
     internal event Action<WebPageState>? StateChanged;
+    /// <summary>The count changed; true when it is to be announced.</summary>
+    internal event Action<bool>? NewsChanged;
     internal event Action? IconChanged,EscapePressed,Unloaded;
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
+    internal WebNews News{get;}=new(()=>DateTime.UtcNow);
+
+    /// <summary>It goes on sleeping when it is closed, and wakes now and then to see whether something arrived.</summary>
+    internal bool Announces
+    {
+        get=>announces;
+        set
+        {
+            if(announces==value||disposed)return;
+            announces=value;
+            if(controller is not null)AllowNotices(controller.CoreWebView2).Observe("web-widget-notices");
+            if(!awake)Rest();
+        }
+    }
+
+    /// <summary>With the battery saver on, or without a network, nothing is woken.</summary>
+    internal static bool Paused
+    {
+        get
+        {
+            if(!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())return true;
+            try{return Windows.System.Power.PowerManager.EnergySaverStatus==Windows.System.Power.EnergySaverStatus.On;}
+            catch(Exception error) when(error is COMException or TypeLoadException){return false;}
+        }
+    }
 
     internal WebWidgetPage(WebWidgetDescriptor page,string profile,PageIcons icons,IntPtr frame)
     {
@@ -45,6 +74,8 @@ internal sealed class WebWidgetPage : IDisposable
             _=DwmSetWindowAttribute(host.Handle,33,ref round,sizeof(int));
         }
         idle.Tick+=(_,_)=>UnloadWhenQuiet();
+        nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
+        settle.Tick+=(_,_)=>{settle.Stop();if(News.Settle())NewsChanged?.Invoke(false);};
     }
 
     internal Task Start()=>starting??=StartCore();
@@ -62,6 +93,8 @@ internal sealed class WebWidgetPage : IDisposable
             controller=made;
             made.DefaultBackgroundColor=Color.FromArgb(25,26,29);
             Listen(made);
+            await AllowNotices(made.CoreWebView2);
+            if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
             made.IsVisible=awake;
             made.CoreWebView2.Navigate(page.Url);
@@ -98,6 +131,14 @@ internal sealed class WebWidgetPage : IDisposable
             try{Launcher.Open(e.Uri);}
             catch(Exception error) when(error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-widget-link");}
         };
+        core.DocumentTitleChanged+=(_,_)=>Heard(News.Title(core.DocumentTitle));
+        core.NotificationReceived+=(_,e)=>
+        {
+            // Scout draws the notice, not Windows. What it says is not kept: it may be a private message.
+            e.Handled=true;
+            Tolerate(e.Notification.ReportShown);
+            if(announces)Heard(News.Notice(core.DocumentTitle));
+        };
         core.FaviconChanged+=(_,_)=>KeepIcon(core).Observe("web-widget-icon");
         core.ProcessFailed+=(_,e)=>
         {
@@ -110,6 +151,20 @@ internal sealed class WebWidgetPage : IDisposable
             e.Handled=true;
             host.Dispatcher.BeginInvoke(()=>EscapePressed?.Invoke());
         };
+    }
+
+    void Heard(bool more)
+    {
+        if(disposed)return;
+        if(awake)News.Seen();
+        settle.Stop();settle.Start();
+        NewsChanged?.Invoke(more&&announces&&!awake);
+    }
+
+    async Task AllowNotices(CoreWebView2 core)
+    {
+        try{await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications,new Uri(page.Url).GetLeftPart(UriPartial.Authority),announces?CoreWebView2PermissionState.Allow:CoreWebView2PermissionState.Deny);}
+        catch(Exception error) when(error is COMException or InvalidOperationException or ArgumentException or NotImplementedException or ObjectDisposedException){}
     }
 
     async Task KeepIcon(CoreWebView2 core)
@@ -167,8 +222,9 @@ internal sealed class WebWidgetPage : IDisposable
     internal void Wake()
     {
         if(disposed)return;
-        idle.Stop();
-        awake=true;
+        idle.Stop();nap.Stop();
+        awake=true;used=DateTime.UtcNow;
+        News.Seen();NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
     }
 
@@ -184,11 +240,52 @@ internal sealed class WebWidgetPage : IDisposable
             ShowWindow(host.Handle,Hidden);
         }
         if(!sleep)return;
+        if(awake)used=DateTime.UtcNow;
         awake=false;
-        idle.Interval=TimeSpan.FromSeconds(Math.Max(WebWidgetCatalog.MinUnloadAfterIdleSeconds,page.UnloadAfterIdleSeconds));
-        idle.Start();
+        Rest();
         Tolerate(()=>{if(controller is not null)controller.IsVisible=false;});
         Sleep().Observe("web-widget-sleep");
+    }
+
+    void Rest()
+    {
+        idle.Stop();nap.Stop();
+        if(announces){nap.Interval=WebNap.Every(DateTime.UtcNow-used);nap.Start();return;}
+        idle.Interval=TimeSpan.FromSeconds(Math.Max(WebWidgetCatalog.MinUnloadAfterIdleSeconds,page.UnloadAfterIdleSeconds));
+        idle.Start();
+    }
+
+    /// <summary>Loads it out of sight, long enough to say whether it has news, and puts it to sleep.</summary>
+    internal async Task StartAsleep()
+    {
+        await Start();
+        await Task.Delay(WebNap.FirstLook);
+        if(disposed||awake)return;
+        Rest();
+        await Sleep();
+    }
+
+    async Task Look()
+    {
+        nap.Stop();
+        if(disposed||awake||looking||!announces)return;
+        looking=true;
+        try
+        {
+            if(!Paused)
+            {
+                if(controller?.CoreWebView2 is not {} core)await Start();
+                else if(State is WebPageState.Offline or WebPageState.Failed)Retry();
+                else Tolerate(core.Resume);
+                await Task.Delay(WebNap.Awake);
+                if(!disposed&&!awake)await Sleep();
+            }
+        }
+        finally
+        {
+            looking=false;
+            if(!disposed&&!awake)Rest();
+        }
     }
 
     bool Playing
@@ -225,7 +322,7 @@ internal sealed class WebWidgetPage : IDisposable
     {
         if(disposed)return;
         disposed=true;
-        idle.Stop();
+        idle.Stop();nap.Stop();settle.Stop();
         Close();
         host.Dispose();
     }

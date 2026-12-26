@@ -36,6 +36,10 @@
   <Style x:Key="ShortcutName" TargetType="TextBlock"><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="2,0,2,8"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="MaxHeight" Value="32"/></Style>
  </UserControl.Resources>
  <StackPanel Margin="12,16,12,10">
+  <StackPanel x:Name="NewsSection" Style="{StaticResource Section}">
+   <TextBlock x:Name="NewsLabel" Style="{StaticResource SectionTitle}"/>
+   <StackPanel x:Name="NewsRows"/>
+  </StackPanel>
   <StackPanel x:Name="TaskSection" Style="{StaticResource Section}">
    <TextBlock x:Name="TaskLabel" Style="{StaticResource SectionTitle}"/>
    <Border Style="{StaticResource Card}">

@@ -46,7 +46,7 @@ public partial class NoticeWindow : Window
 
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
 
-    internal void Update(Notice next){if(next==notice)return;notice=next;Contents.Show(next);}
+    internal void Update(Notice next){if(next==notice)return;notice=next;Contents.Show(next);if(!next.Stays&&closing<0&&!IsMouseOver){leaving.Stop();leaving.Start();}}
 
     internal void Open(LiquidBackdropCapture? live,Brush material,double edge)
     {

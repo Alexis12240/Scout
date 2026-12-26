@@ -101,6 +101,7 @@ internal static class Program
   RenderWidgets();
   RenderNotice();
   RenderWebFrames();
+  RenderNews();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -211,6 +212,36 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(1860,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
+  }
+  // The fifth icon with one page and with two, what the capsule says, and the news inside the widgets.
+  void RenderNews()
+  {
+   var pages=Scout.Core.WebWidgetCatalog.Presets;
+   var one=new Scout.NewsBell();one.Show(pages[0],null,3,false);
+   var two=new Scout.NewsBell();two.Show(null,null,5,false);
+   var many=new Scout.NewsBell();many.Show(pages[3],null,120,false);
+   int pressed=0;foreach(var bell in new[]{one,two,many})bell.Pressed+=()=>pressed++;
+   var said=new Scout.NoticeContent();said.Show(new("ChatGlyph",pages[0].Title,Scout.WebNap.Words(pages[0],3,false),"Abrir"));
+   var widgets=new Scout.WidgetsContent{Width=400};
+   widgets.ShowNews([new(pages[0],Scout.WebNap.Words(pages[0],3,false)),new(pages[3],Scout.WebNap.Words(pages[3],2,false))],_=>null);
+   widgets.ShowShortcuts([..pages.Take(4)]);
+   Border Black(FrameworkElement child,double radius)=>new(){CornerRadius=new CornerRadius(radius),Margin=new Thickness(12),HorizontalAlignment=HorizontalAlignment.Left,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=child};
+   var bells=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(12),Children={one,two,many}};
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Children={Black(bells,30),Black(new Border{Width=349,Child=said},31),Black(widgets,30)}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   host.Content=sheet;Layout(sheet,424,560);
+   if(one.Number!="3"||two.Number!="5"||many.Number!="99+")throw new Exception("La cuenta del icono de avisos no es la suya.");
+   foreach(var bell in new[]{one,two,many})
+   {
+    if(bell.Button.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(bell.Button)))throw new Exception("El icono de avisos es chico o no tiene nombre.");
+    bell.Button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(pressed!=3)throw new Exception("El icono de avisos no responde.");
+   string? opened=null;widgets.WebOpened+=page=>opened=page.Id;
+   Find<Button>(widgets).First(b=>System.Windows.Automation.AutomationProperties.GetName(b).Contains("sin leer")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(opened!=pages[0].Id)throw new Exception("La novedad no abre su página.");
+   var bitmap=new RenderTargetBitmap(848,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"news.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Avisos web: un solo icono con su cuenta, la cápsula y las novedades de la lista.");
   }
   // The window of a web page in what it says by itself, and with a page, which here is only a grey block.
   void RenderWebFrames()

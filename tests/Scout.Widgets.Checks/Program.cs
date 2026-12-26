@@ -340,10 +340,43 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
         Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(320, 520), "A size that makes no sense is corrected");
         Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
+        Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
+        sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
+        Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
         File.WriteAllText(file, "{ broken");
         Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A damaged file goes back to the first size");
     }
     finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+}
+
+// 15. News of the web pages
+{
+    Check(WebNews.CountFrom("(3) WhatsApp") == 3 && WebNews.CountFrom(" (12+) Correo") == 12 && WebNews.CountFrom("WhatsApp") == 0 && WebNews.CountFrom("Informe (3)") == 0 && WebNews.CountFrom("(2026) Agenda") == 0 && WebNews.CountFrom(null) == 0, "The count is read from the start of the title");
+    var now = new DateTime(2026, 12, 26, 16, 0, 0, DateTimeKind.Utc);
+    var news = new WebNews(() => now);
+    Check(!news.Title("WhatsApp") && !news.Any, "A page without a count has no news");
+    Check(news.Title("(2) WhatsApp") && news.Any && news.Unread == 2, "A higher count is announced");
+    Check(!news.Title("(2) WhatsApp"), "The same count is not announced twice");
+    news.Title("WhatsApp"); now = now.AddSeconds(1);
+    Check(!news.Title("(2) WhatsApp") && news.Unread == 2, "A title that blinks is not news again");
+    Check(news.Title("(3) WhatsApp"), "One more is");
+    news.Seen();
+    Check(!news.Any && news.Unread == 3, "What was in front of the user is not news");
+    Check(news.Title("(4) WhatsApp") && news.Any, "What comes after is");
+    news.Title("(1) WhatsApp"); now = now.AddSeconds(6);
+    Check(news.Settle() && news.Unread == 1 && !news.Any, "Read on the phone, it goes away by itself");
+    Check(news.Title("(2) WhatsApp"), "And the next one is announced");
+    var quiet = new WebNews(() => now);
+    Check(quiet.Notice("Calendario") && quiet.Unread == 1 && quiet.Notice("Calendario") && quiet.Unread == 2, "Without a count in the title, each notice of the page adds one");
+    var both = new WebNews(() => now);
+    both.Title("(5) WhatsApp");
+    Check(!both.Notice("(5) WhatsApp") && both.Unread == 5, "A notice already counted in the title is not counted twice");
+
+    Check(WebNap.Every(TimeSpan.FromMinutes(10)) == TimeSpan.FromMinutes(2) && WebNap.Every(TimeSpan.FromHours(2)) == TimeSpan.FromMinutes(5), "It looks every two minutes, and every five after an hour unused");
+    var all = WebWidgetCatalog.Presets;
+    Check(WebNap.Watched(all, _ => true).Select(p => p.Id).SequenceEqual(["whatsapp-web", "google-calendar"]), "Two pages at most are watched, and never music");
+    Check(WebNap.Watched(all, id => id == "outlook-calendar").Single().Id == "outlook-calendar" && WebNap.Watched(all, _ => false).Count == 0, "A page never opened is not watched");
+    Check(WebNap.Words(all[0], 1, false) == "1 mensaje sin leer" && WebNap.Words(all[0], 3, false) == "3 mensajes sin leer" && WebNap.Words(all[3], 2, false) == "2 avisos nuevos", "The words agree with the number");
 }
 
 Console.WriteLine($"OK {checks} checks passed.");

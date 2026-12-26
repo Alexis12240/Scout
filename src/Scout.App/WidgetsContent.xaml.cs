@@ -10,6 +10,9 @@ using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
 
+/// <summary>A page with something new, and how much.</summary>
+internal sealed record PageNews(WebWidgetDescriptor Page,string Text);
+
 /// <summary>What is inside the widgets window. A section only shows when it has something to say; the row of shortcuts is
 /// always there. It draws what it is given and knows nothing about where it comes from.</summary>
 public partial class WidgetsContent : UserControl
@@ -39,8 +42,36 @@ public partial class WidgetsContent : UserControl
         MachineLabel.Text=English?"This computer":"Estado del equipo";
         OpenLabel.Text=English?"Open":"Abrir";
         BatteryName.Text=English?"Battery":"Batería";
-        TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
+        NewsLabel.Text=English?"What is new":"Novedades";
+        NewsSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
         Unloaded+=(_,_)=>Turn(false);
+    }
+
+    internal void ShowNews(IReadOnlyList<PageNews> news,Func<WebWidgetDescriptor,BitmapSource?> pageIcon)
+    {
+        NewsSection.Visibility=news.Count>0?Visibility.Visible:Visibility.Collapsed;
+        NewsRows.Children.Clear();
+        foreach(var (page,text) in news)
+        {
+            FrameworkElement icon;
+            if(pageIcon(page) is {} own)
+            {
+                icon=new Image{Source=own,Width=24,Height=24};
+                RenderOptions.SetBitmapScalingMode(icon,BitmapScalingMode.HighQuality);
+            }
+            else
+            {
+                var drawing=new System.Windows.Shapes.Path{Data=(Geometry)Resources[page.IconKey=="calendar"?"CalendarGlyph":"ChatGlyph"],Width=22,Height=22,Stretch=Stretch.Uniform};
+                drawing.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Ink");
+                icon=drawing;
+            }
+            var words=new StackPanel{Margin=new Thickness(14,0,0,0),Children={new TextBlock{Text=page.Title,Style=(Style)Resources["CardTitle"]},new TextBlock{Text=text,Style=(Style)Resources["CardText"]}}};
+            var row=new DockPanel{Children={icon,words}};
+            var button=new Button{Style=(Style)Resources["CardButton"],Content=row,Margin=new Thickness(0,NewsRows.Children.Count>0?8:0,0,0)};
+            AutomationProperties.SetName(button,page.Title+", "+text);
+            button.Click+=(_,_)=>WebOpened?.Invoke(page);
+            NewsRows.Children.Add(button);
+        }
     }
 
     internal void ShowTask(ScoutTask? task,bool animate)

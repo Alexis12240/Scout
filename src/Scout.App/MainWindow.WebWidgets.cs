@@ -22,33 +22,40 @@ public partial class MainWindow
     Task OpenWebWindow(WebWidgetDescriptor page)
     {
         if(exiting||!WebWidgetCatalog.IsAllowedWidgetUrl(page.Url))return Task.CompletedTask;
-        WatchWebWidgets();
         widgetsPanel?.Leave(atOnce:true);
         // One at a time beside the bar; a pinned one stays where it is.
         if(webWidget is {Pinned:false} other&&other.Page.Id!=page.Id)other.Leave(atOnce:true);
-        if(!webWidgets.TryGetValue(page.Id,out var window))
-        {
-            pageIcons.Load([page]);
-            window=new WebWidgetWindow(page,WebWidgetProfile,pageIcons,webWidgetSizes,WebWidgetPlace);
-            webWidgets[page.Id]=window;
-            window.Slept+=()=>ForgetOnScreen(window);
-            window.Finished+=()=>
-            {
-                if(webWidgets.TryGetValue(page.Id,out var kept)&&ReferenceEquals(kept,window))webWidgets.Remove(page.Id);
-                ForgetOnScreen(window);
-            };
-            window.ExpandRequested+=()=>
-            {
-                window.Leave(atOnce:true);
-                if(!IsVisible)ShowScout();
-                OpenWebWidgetAsync(page).Observe("web-widget-expand");
-            };
-        }
+        var window=WebWindowFor(page);
         webWidget=window;
         var (live,material,edge)=SmallGlass(window);
         window.Open(live,material,edge);
         RefreshSmallGlass();
+        newsNotice?.Leave();
         return Task.CompletedTask;
+    }
+
+    WebWidgetWindow WebWindowFor(WebWidgetDescriptor page)
+    {
+        if(webWidgets.TryGetValue(page.Id,out var known))return known;
+        WatchWebWidgets();
+        pageIcons.Load([page]);
+        var window=new WebWidgetWindow(page,WebWidgetProfile,pageIcons,webWidgetSizes,WebWidgetPlace);
+        webWidgets[page.Id]=window;
+        window.NewsChanged+=announce=>OnWebNews(window,announce);
+        window.Slept+=()=>ForgetOnScreen(window);
+        window.Finished+=()=>
+        {
+            if(webWidgets.TryGetValue(page.Id,out var kept)&&ReferenceEquals(kept,window))webWidgets.Remove(page.Id);
+            ForgetOnScreen(window);
+            if(!exiting)RefreshNews();
+        };
+        window.ExpandRequested+=()=>
+        {
+            window.Finish();
+            if(!IsVisible)ShowScout();
+            OpenWebWidgetAsync(page).Observe("web-widget-expand");
+        };
+        return window;
     }
 
     void ForgetOnScreen(WebWidgetWindow window)
