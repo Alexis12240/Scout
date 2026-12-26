@@ -26,10 +26,10 @@ public partial class WidgetsContent : UserControl
     internal event Action<ReadingItem>? ReadingOpened;
     internal event Action<WebWidgetDescriptor>? WebOpened;
     internal event Action? AddRequested;
-    internal event Action? TimerPauseRequested,TimerRestartRequested;
     /// <summary>Copies the text again and says whether it could.</summary>
     internal Func<string,bool>? CopyAgain;
     internal event Action? CopiedCleared;
+    internal event Action? TimerPauseRequested,TimerRestartRequested,TimerRemoveRequested;
 
     internal ScoutTask? Task{get;private set;}
     internal ReadingItem? Reading{get;private set;}
@@ -43,6 +43,8 @@ public partial class WidgetsContent : UserControl
         TimerLabel.Text=English?"Timer":"Temporizador";
         AutomationProperties.SetName(TimerRestart,English?"Start the timer again":"Volver a empezar el temporizador");
         TimerRestart.ToolTip=English?"Start again":"Volver a empezar";
+        AutomationProperties.SetName(TimerRemove,English?"Remove the timer":"Quitar el temporizador");
+        TimerRemove.ToolTip=English?"Remove":"Quitar";
         ReadingLabel.Text=English?"Keep reading":"Seguir leyendo";
         MachineLabel.Text=English?"This computer":"Estado del equipo";
         OpenLabel.Text=English?"Open":"Abrir";
@@ -215,5 +217,6 @@ public partial class WidgetsContent : UserControl
     void TimerPause_Click(object sender,RoutedEventArgs e)=>TimerPauseRequested?.Invoke();
     void TimerRestart_Click(object sender,RoutedEventArgs e)=>TimerRestartRequested?.Invoke();
     void CopiedClear_Click(object sender,RoutedEventArgs e)=>CopiedCleared?.Invoke();
+    void TimerRemove_Click(object sender,RoutedEventArgs e)=>TimerRemoveRequested?.Invoke();
     void Reading_Click(object sender,RoutedEventArgs e){if(Reading is {} item)ReadingOpened?.Invoke(item);}
 }
