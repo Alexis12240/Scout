@@ -40,6 +40,10 @@ static class PageIconChecks
         Same(Ask(new(){[Home]=signIn,["https://accounts.youtube.com/in"]=Html("<link rel=icon href=/in.png sizes=96x96>"),["https://accounts.youtube.com/in.png"]=Picture(96),[Home+"favicon.ico"]=Picture(32)},out _),32,"el icono del sitio y no el de entrar");
         // Something that is not an icon, and no answer at all: the drawing stays.
         if(Ask(new(){[Home]=Html("<link rel=icon href=/bad.png sizes=96x96>"),[Home+"bad.png"]=Text("no soy un icono")},out _) is not null||Ask([],out _) is not null)throw new Exception("Se aceptó algo que no es un icono.");
+        // One that fills its square is cut at the corners, and one with its own shape is left alone.
+        var full=Enumerable.Repeat((byte)255,48*48*4).ToArray();Scout.PageIconSource.RoundCorners(full,48);
+        var shaped=Enumerable.Repeat((byte)255,48*48*4).ToArray();shaped[3]=0;var before=shaped.ToArray();Scout.PageIconSource.RoundCorners(shaped,48);
+        if(full[3]!=0||full[(24*48+24)*4+3]!=255||full[24*4+3]!=255||!shaped.SequenceEqual(before))throw new Exception("Las esquinas del icono no quedan bien.");
         // Kept: a small one given on opening does not take the place of the large one, and what is sharp and new is not asked again.
         string folder=Path.Combine(AppContext.BaseDirectory,"icons-asked");if(Directory.Exists(folder))Directory.Delete(folder,true);
         var icons=new Scout.PageIcons(folder);

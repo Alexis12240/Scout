@@ -36,7 +36,11 @@ static class RealIconLook
     {
         using var client=new HttpClient(new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=System.Net.DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(15)};
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0");
-        foreach(var start in new[]{new Uri(page.Url),new Uri(new Uri(page.Url),"/favicon.ico")})
+        foreach(string line in new[]{"Sec-Fetch-Dest:document","Sec-Fetch-Mode:navigate","Sec-Fetch-Site:none","Sec-Fetch-User:?1","Upgrade-Insecure-Requests:1"})client.DefaultRequestHeaders.TryAddWithoutValidation(line.Split(':')[0],line.Split(':')[1]);
+        var starts=new List<Uri>{new(page.Url),new(new Uri(page.Url),"/favicon.ico")};
+        if(page.Id=="google-calendar")foreach(string more in new[]{"https://calendar.google.com/googlecalendar/images/favicon_v2014_31.ico","https://www.google.com/images/branding/product/2x/calendar_2020q4_48dp.png","https://www.google.com/images/branding/product/1x/calendar_2020q4_48dp.png","https://workspace.google.com/products/calendar/","https://calendar.google.com/manifest.json","https://calendar.google.com/calendar/manifest.json","https://calendar.google.com/calendar/about/","https://calendar.google.com/calendar/embed"})starts.Add(new(more));
+        if(page.Id=="outlook-calendar")foreach(string more in new[]{"https://outlook.live.com/manifest.json","https://outlook.live.com/calendar/manifest.json","https://outlook.live.com/calendar/favicon.ico","https://outlook.live.com/owa/favicon.ico"})starts.Add(new(more));
+        foreach(var start in starts)
         {
             var at=start;
             for(int hop=0;hop<7;hop++)
