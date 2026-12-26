@@ -461,7 +461,7 @@ internal static class Program
         foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
         var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
         root.Elements().Single().SetAttributeValue("Visibility", null);
-        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged").ToList()) handler.Remove();
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged" or "MouseLeftButtonDown").ToList()) handler.Remove();
         var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
         var result = (T)grid.Children[0];
         // The names belong to the grid that was read, so it stays as the parent.
