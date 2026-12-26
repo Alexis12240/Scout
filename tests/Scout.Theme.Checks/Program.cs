@@ -286,11 +286,14 @@ internal static class Program
     Copy("secreto b","CanIncludeInClipboardHistory",0);
     Copy("secreto c","Clipboard Viewer Ignore",1);
     Copy("dos","CanIncludeInClipboardHistory",1);
+    // Many in a row: listening must never make a copy fail.
+    for(int n=0;n<25;n++)Clipboard.SetDataObject("tres",true);
+    System.Threading.Thread.Sleep(600);
    }
    System.Threading.Thread.Sleep(400);
    Copy("después");
    string all=string.Join("|",heard.Distinct());
-   if(all!="uno|dos")throw new Exception("Del portapapeles se oyó: "+all);
+   if(all!="uno|dos|tres")throw new Exception("Del portapapeles se oyó: "+all);
    Console.WriteLine("PASS Portapapeles: oye lo copiado, respeta las marcas de contraseña y calla al apagarse.");
   }
   // The window of a web page in what it says by itself, and with a page, which here is only a grey block.
