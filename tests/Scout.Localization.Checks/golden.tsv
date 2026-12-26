@@ -1423,6 +1423,24 @@ K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
 K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
+K	Page.Add	es-MX	Añadir
+K	Page.Add	en-US	Add
+K	Page.ExclusionHint	es-MX	Scout no busca en estas carpetas, aunque estén dentro de otra que sí.
+K	Page.ExclusionHint	en-US	Scout does not search in these folders, even inside one it does search.
+K	Page.ExclusionRemoved	es-MX	Scout vuelve a buscar en {0}.
+K	Page.ExclusionRemoved	en-US	Scout searches in {0} again.
+K	Page.FolderKeeps	es-MX	Quitar de la lista. Tus archivos no se borran
+K	Page.FolderKeeps	en-US	Remove from the list. Your files are not deleted
+K	Page.FolderRemoved	es-MX	Scout deja de buscar en {0}. Tus archivos no se borran.
+K	Page.FolderRemoved	en-US	Scout stops searching in {0}. Your files are not deleted.
+K	Page.MoveHelp	es-MX	Arrastra para mover, o usa Alt y las flechas
+K	Page.MoveHelp	en-US	Drag to move, or use Alt and the arrow keys
+K	Page.NoExclusions	es-MX	No hay carpetas excluidas.
+K	Page.NoExclusions	en-US	There are no excluded folders.
+K	Page.NoFolders	es-MX	Todavía no hay carpetas. Añade una y Scout busca en sus documentos.
+K	Page.NoFolders	en-US	No folders yet. Add one and Scout searches its documents.
+K	Page.Undo	es-MX	Deshacer
+K	Page.Undo	en-US	Undo
 K	Pdf.Changed	es-MX	El PDF cambió; vuelve a abrir su vista previa.
 K	Pdf.Changed	en-US	The PDF changed; reopen its preview.
 K	Pdf.Copied	es-MX	Texto seleccionado copiado.

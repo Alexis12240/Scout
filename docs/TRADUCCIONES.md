@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1783 (`es-MX` / `en-US`)  
-- `Scout.App`: 1331 claves
+**Total de claves sincronizadas:** 1792 (`es-MX` / `en-US`)  
+- `Scout.App`: 1340 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -1838,4 +1838,13 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Ask.WindowsSearchOn` | `Scout.App` | `AskWindowsSearchOn` | ¿Activar otra vez la búsqueda de Windows? | Turn Windows Search back on? |
 | `Ask.WindowsSearchOnAfter` | `Scout.App` | `AskWindowsSearchOnAfter` | Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo. | Windows will ask for administrator permission. It starts by itself shortly after the computer turns on. |
 | `Ask.WindowsSearchOnAction` | `Scout.App` | `AskWindowsSearchOnAction` | Activar | Turn on |
+| `Page.Add` | `Scout.App` | `PageAdd` | Añadir | Add |
+| `Page.Undo` | `Scout.App` | `PageUndo` | Deshacer | Undo |
+| `Page.MoveHelp` | `Scout.App` | `PageMoveHelp` | Arrastra para mover, o usa Alt y las flechas | Drag to move, or use Alt and the arrow keys |
+| `Page.FolderRemoved` | `Scout.App` | `PageFolderRemoved` | Scout deja de buscar en {0}. Tus archivos no se borran. | Scout stops searching in {0}. Your files are not deleted. |
+| `Page.ExclusionRemoved` | `Scout.App` | `PageExclusionRemoved` | Scout vuelve a buscar en {0}. | Scout searches in {0} again. |
+| `Page.FolderKeeps` | `Scout.App` | `PageFolderKeeps` | Quitar de la lista. Tus archivos no se borran | Remove from the list. Your files are not deleted |
+| `Page.ExclusionHint` | `Scout.App` | `PageExclusionHint` | Scout no busca en estas carpetas, aunque estén dentro de otra que sí. | Scout does not search in these folders, even inside one it does search. |
+| `Page.NoFolders` | `Scout.App` | `PageNoFolders` | Todavía no hay carpetas. Añade una y Scout busca en sus documentos. | No folders yet. Add one and Scout searches its documents. |
+| `Page.NoExclusions` | `Scout.App` | `PageNoExclusions` | No hay carpetas excluidas. | There are no excluded folders. |
 <!-- END_TRANSLATION_INDEX -->

@@ -12485,6 +12485,69 @@
       "scope": "Scout.App",
       "es-MX": "Activar",
       "en-US": "Turn on"
+    },
+    {
+      "key": "Page.Add",
+      "field": "PageAdd",
+      "scope": "Scout.App",
+      "es-MX": "Añadir",
+      "en-US": "Add"
+    },
+    {
+      "key": "Page.Undo",
+      "field": "PageUndo",
+      "scope": "Scout.App",
+      "es-MX": "Deshacer",
+      "en-US": "Undo"
+    },
+    {
+      "key": "Page.MoveHelp",
+      "field": "PageMoveHelp",
+      "scope": "Scout.App",
+      "es-MX": "Arrastra para mover, o usa Alt y las flechas",
+      "en-US": "Drag to move, or use Alt and the arrow keys"
+    },
+    {
+      "key": "Page.FolderRemoved",
+      "field": "PageFolderRemoved",
+      "scope": "Scout.App",
+      "es-MX": "Scout deja de buscar en {0}. Tus archivos no se borran.",
+      "en-US": "Scout stops searching in {0}. Your files are not deleted."
+    },
+    {
+      "key": "Page.ExclusionRemoved",
+      "field": "PageExclusionRemoved",
+      "scope": "Scout.App",
+      "es-MX": "Scout vuelve a buscar en {0}.",
+      "en-US": "Scout searches in {0} again."
+    },
+    {
+      "key": "Page.FolderKeeps",
+      "field": "PageFolderKeeps",
+      "scope": "Scout.App",
+      "es-MX": "Quitar de la lista. Tus archivos no se borran",
+      "en-US": "Remove from the list. Your files are not deleted"
+    },
+    {
+      "key": "Page.ExclusionHint",
+      "field": "PageExclusionHint",
+      "scope": "Scout.App",
+      "es-MX": "Scout no busca en estas carpetas, aunque estén dentro de otra que sí.",
+      "en-US": "Scout does not search in these folders, even inside one it does search."
+    },
+    {
+      "key": "Page.NoFolders",
+      "field": "PageNoFolders",
+      "scope": "Scout.App",
+      "es-MX": "Todavía no hay carpetas. Añade una y Scout busca en sus documentos.",
+      "en-US": "No folders yet. Add one and Scout searches its documents."
+    },
+    {
+      "key": "Page.NoExclusions",
+      "field": "PageNoExclusions",
+      "scope": "Scout.App",
+      "es-MX": "No hay carpetas excluidas.",
+      "en-US": "There are no excluded folders."
     }
   ]
 }

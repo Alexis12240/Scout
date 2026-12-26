@@ -1789,4 +1789,13 @@ public static partial class UiStrings
     public static readonly UiString AskWindowsSearchOn=S("Ask.WindowsSearchOn","¿Activar otra vez la búsqueda de Windows?","Turn Windows Search back on?");
     public static readonly UiString AskWindowsSearchOnAfter=S("Ask.WindowsSearchOnAfter","Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo.","Windows will ask for administrator permission. It starts by itself shortly after the computer turns on.");
     public static readonly UiString AskWindowsSearchOnAction=S("Ask.WindowsSearchOnAction","Activar","Turn on");
+    public static readonly UiString PageAdd=S("Page.Add","Añadir","Add");
+    public static readonly UiString PageUndo=S("Page.Undo","Deshacer","Undo");
+    public static readonly UiString PageMoveHelp=S("Page.MoveHelp","Arrastra para mover, o usa Alt y las flechas","Drag to move, or use Alt and the arrow keys");
+    public static readonly UiString PageFolderRemoved=S("Page.FolderRemoved","Scout deja de buscar en {0}. Tus archivos no se borran.","Scout stops searching in {0}. Your files are not deleted.");
+    public static readonly UiString PageExclusionRemoved=S("Page.ExclusionRemoved","Scout vuelve a buscar en {0}.","Scout searches in {0} again.");
+    public static readonly UiString PageFolderKeeps=S("Page.FolderKeeps","Quitar de la lista. Tus archivos no se borran","Remove from the list. Your files are not deleted");
+    public static readonly UiString PageExclusionHint=S("Page.ExclusionHint","Scout no busca en estas carpetas, aunque estén dentro de otra que sí.","Scout does not search in these folders, even inside one it does search.");
+    public static readonly UiString PageNoFolders=S("Page.NoFolders","Todavía no hay carpetas. Añade una y Scout busca en sus documentos.","No folders yet. Add one and Scout searches its documents.");
+    public static readonly UiString PageNoExclusions=S("Page.NoExclusions","No hay carpetas excluidas.","There are no excluded folders.");
 }
