@@ -74,6 +74,10 @@ public partial class PreviewView : UserControl, IDisposable
     int currentSlide;
     int slideCount;
     bool slideAskedFor;
+    /// <summary>How the slides look, in the same order as those of the text. Null when the file does not say it.</summary>
+    SlideDeck? slideDeck;
+    SlidePictures? slidePictures;
+    SlideSelection? slideSelection;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
@@ -437,6 +441,9 @@ public partial class PreviewView : UserControl, IDisposable
         SlidesScroller.ItemsSource = null;
         slideEntries.Clear();
         slideMatches.Clear();
+        slideDeck = null;
+        slidePictures = null;
+        slideSelection = null;
         SheetTabsPanel.Children.Clear();
         sheetTabButtons.Clear();
         SheetGridHost.Children.Clear();
