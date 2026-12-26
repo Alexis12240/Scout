@@ -11,7 +11,8 @@ namespace Scout.Glass;
 /// <param name="Edge">How much of the light on its edge is seen, 0 to 1.</param>
 /// <param name="EdgeTop">Light on the upper edge; see <see cref="GlassRim.Top"/>.</param>
 /// <param name="Shadow">Strength of its shadow; see <see cref="ContactShadow.Strength"/>.</param>
-public readonly record struct GlassMaterial(Brush? Tint, double Blur, double Edge, double EdgeTop, double Shadow)
+/// <param name="Sides">How much the tint opens towards both ends, 0 to 1.</param>
+public readonly record struct GlassMaterial(Brush? Tint, double Blur, double Edge, double EdgeTop, double Shadow, double Sides)
 {
     /// <summary>How dark the shadow is against the edge at full strength: the eight outlines of <see cref="ContactShadow"/> together.</summary>
     internal const double ShadowAtEdge = 0.156;
@@ -46,7 +47,7 @@ public readonly record struct GlassOptics(double Power, double Dispersion)
 public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, IslandGlass Panel, GlassOptics Optics)
 {
     // Registers of GlassShader.Source.
-    internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Registers = 11;
+    internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Ends = 11, Registers = 12;
 
     /// <summary>Constants for one still island that fills its own surface.</summary>
     internal static Point4D[] Still(in IslandGlass island, GlassOptics optics, double pixelsPerDip)
@@ -60,6 +61,7 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
         c[Shape] = new(0.0, 0.0, optics.Lens, Math.Clamp(optics.Dispersion, 0.0, 1.0));
         c[Lens] = new(optics.Rest(material.Blur, pixelsPerDip), 0.0, 0.0, GlassOptics.HeightLimit);
         c[Rims] = new(material.EdgeTop, 0.0, 0.0, 0.0);
+        c[Ends] = new(material.Sides, 0.0, 0.0, 0.0);
         return c;
     }
 
@@ -80,6 +82,7 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
         c[Lens] = new(Optics.Rest(Bar.Material.Blur, pixelsPerDip), Optics.Rest(Panel.Material.Blur, pixelsPerDip),
             GlassMaterial.ShadowAtEdge * Bar.Material.Shadow, GlassOptics.HeightLimit);
         c[Rims] = new(Bar.Material.EdgeTop, Panel.Material.EdgeTop, 0.0, 0.0);
+        c[Ends] = new(Bar.Material.Sides, Player.Material.Sides, Panel.Material.Sides, 0.0);
         return c;
     }
 

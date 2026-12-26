@@ -55,7 +55,7 @@ internal static class Program
  static void CheckGlassFrame()
  {
   const int radii=Scout.Glass.GlassFrame.Radii,shape=Scout.Glass.GlassFrame.Shape,lens=Scout.Glass.GlassFrame.Lens,rims=Scout.Glass.GlassFrame.Rims;
-  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45);
+  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35);
   var bar=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.Rest(new Rect(0,0,760,74),37),material);
   var absent=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.None,default);
   foreach(double power in new[]{0.15,0.72,1.0})foreach(double scale in new[]{1.0,1.5,2.0})
@@ -64,7 +64,7 @@ internal static class Program
    var still=Scout.Glass.GlassFrame.Still(bar,optics,scale);
    var joined=new Scout.Glass.GlassFrame(bar,absent,absent,optics).Joined(new Size(780,94),scale,new Vector(10,10));
    if(still[radii].X!=joined[radii].X||still[radii].W!=joined[radii].W||still[shape].Z!=joined[shape].Z||still[shape].W!=joined[shape].W
-    ||still[lens].X!=joined[lens].X||still[lens].W!=joined[lens].W||still[rims].X!=joined[rims].X)
+    ||still[lens].X!=joined[lens].X||still[lens].W!=joined[lens].W||still[rims].X!=joined[rims].X||still[Scout.Glass.GlassFrame.Ends].X!=joined[Scout.Glass.GlassFrame.Ends].X)
     throw new Exception($"La barra quieta y la barra en la fusión no se describen igual (fuerza {power}, escala {scale}).");
    if(joined[Scout.Glass.GlassFrame.BarBox]!=new System.Windows.Media.Media3D.Point4D(390,47,380,37)||joined[Scout.Glass.GlassFrame.PanelBox].X>-1000)
     throw new Exception("Una isla no está donde se dibuja, o una que falta sí aparece.");

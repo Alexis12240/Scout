@@ -34,6 +34,7 @@ float4 neckB : register(c7);
 float4 tips : register(c8);         // centre x A, retraction A, centre x B, retraction B
 float4 optics : register(c9);       // blur still to add in the bar, in the rest, shadow alpha, optical height limit
 float4 rims : register(c10);        // light on the upper edge of the bar, of the rest
+float4 sides : register(c11);       // how much the tint opens at the ends of the bar, the player, the panel
 
 // Offsets in sigmas. The scene is already blurred, so few samples are enough and they leave no grain.
 static const float2 ring[8] = {
@@ -43,6 +44,11 @@ static const float2 ring[8] = {
 float line_(float d, float depth, float width) {
     float x = (d + depth) / width;
     return exp(-x * x);
+}
+
+// The tint follows the outline instead of being a flat band: it thins out towards both ends, below the title line.
+float3 kept(float3 toSide, float3 v, float3 opening) {
+    return 1.0 - opening * exp(-max(toSide, 0.0) / 30.0) * smoothstep(0.12, 0.35, v);
 }
 
 // The glass itself. d is the distance to the outline, negative inside, and n points out of it.
@@ -84,7 +90,8 @@ float4 rest(float2 uv : TEXCOORD0) : COLOR0 {
     float d = away + min(max(q.x, q.y), 0.0) - radii.x;
     float2 flat_ = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
     float2 n = (min(q.x, q.y) > 0.0 ? o / max(away, 0.001) : flat_) * (p < 0.0 ? -1.0 : 1.0);
-    float3 c = glass(uv, d, n, min(2.0 * bar.w, optics.w), optics.x, tex2D(ramp, float2(0.5, uv.y)), rims.x).rgb;
+    float4 tint = tex2D(ramp, float2(0.5, uv.y)) * kept(bar.z - abs(p.x), uv.y, sides.x).x;
+    float3 c = glass(uv, d, n, min(2.0 * bar.w, optics.w), optics.x, tint, rims.x).rgb;
     // The clip of the island already smooths the outline; smoothing it twice would thin the edge.
     float coverage = saturate(1.5 - d * units.z);
     return float4(c * coverage, coverage);
@@ -131,8 +138,9 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
     float tall = dot(w, min(2.0 * float3(bar.w, player.w, panel.w), optics.w)) / max(dot(w, 1.0), 0.0001);
 
     float3 v = saturate((p.y - float3(bar.y, player.y, panel.y)) / (2.0 * float3(bar.w, player.w, panel.w)) + 0.5);
-    float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)), tex2D(ramp, float2(0.5, v.y)), outBar);
-    tint = lerp(tint, tex2D(ramp, float2(0.8333333, v.z)), outBar * outPlayer);
+    float3 keep = kept(float3(bar.z, player.z, panel.z) - abs(p.x - float3(bar.x, player.x, panel.x)), v, sides.xyz);
+    float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)) * keep.x, tex2D(ramp, float2(0.5, v.y)) * keep.y, outBar);
+    tint = lerp(tint, tex2D(ramp, float2(0.8333333, v.z)) * keep.z, outBar * outPlayer);
 
     float4 c = glass(uv, d, n, max(tall, 1.0), lerp(optics.x, optics.y, outBar), tint, lerp(rims.x, rims.y, outBar));
     float coverage = saturate(0.5 - d * units.z);

@@ -28,7 +28,7 @@ public partial class MainWindow
     LiquidBackdropCapture? liquidBackdrop;
     bool glassLive;
     bool liquidGlassInitialized;
-    GlassLayers barGlass=>field??=new(LiquidBackdropLens,BarTint,BarRim,BarShadow){Blur=barBlur};
+    GlassLayers barGlass=>field??=new(LiquidBackdropLens,BarTint,BarRim,BarShadow){Blur=barBlur,Sides=GlassLayers.CapsuleSides};
     GlassLayers panelGlass=>field??=new(ResultsBackdropLens,ResultsTint,ResultsRim,ResultsShadow);
     GlassLayers playerGlass=>NowPlayingStrip.Glass;
 

@@ -46,7 +46,13 @@ public sealed class GlassLayers
         }
     }
 
-    public GlassMaterial Material => new(tint?.Background, blur, rim?.Opacity ?? 0.0, rim?.Top ?? 0.0, shadow?.Strength ?? 0.0);
+    /// <summary>How much the tint opens towards both ends. A capsule looks solid with it; over a list it would only take contrast away.</summary>
+    public double Sides { get; init; }
+
+    /// <summary>Opening of a capsule, the bar and the player.</summary>
+    public const double CapsuleSides = 0.35;
+
+    public GlassMaterial Material => new(tint?.Background, blur, rim?.Opacity ?? 0.0, rim?.Top ?? 0.0, shadow?.Strength ?? 0.0, Sides);
 
     /// <summary>The tint and the edge are painted once: by the shader, or by their own layers when it has no picture to bend.</summary>
     internal void LetShaderPaint(bool shaded)
