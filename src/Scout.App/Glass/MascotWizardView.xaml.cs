@@ -51,6 +51,8 @@ public partial class MascotWizardView : UserControl
     public MascotWizardView()
     {
         InitializeComponent();
+        MaxWidth = 660 * TextScale.Row;
+        CardRoot.MaxWidth = MaxWidth;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;

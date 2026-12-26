@@ -50,8 +50,38 @@ internal static class Program
         Music();
         Sample();
         LargeText();
+        LargeWindows();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
+    }
+
+    /// <summary>The text of Windows while the windows are drawn again. Their other checks were already done at 100 %.</summary>
+    static double text = 1;
+    static readonly List<string> cut = [];
+
+    /// <summary>Every window and page of this suite with the text of Windows at 150 and at 225 %.</summary>
+    static void LargeWindows()
+    {
+        foreach (double size in new[] { 1.5, 2.25 })
+        {
+            TextScale.Pretend(text = size);
+            Updater(); Settings(); Dialogs(); FavoritesAndFolders(); Status(); Storage(); Internals(); Pages(); Tray(); BrowserRow();
+        }
+        TextScale.Pretend(text = 1);
+        foreach (string line in cut) Console.WriteLine("CUT " + line);
+        Check(cut.Count == 0, "text size: no window cuts its text at 150 or 225 %");
+    }
+
+    /// <summary>Text that is wider or taller than what holds it. What scrolls or ends in dots is not cut.</summary>
+    static void LookForCuts(FrameworkElement content, string name)
+    {
+        foreach (var words in Tree(content).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Trim().Length > 0 && t.TextTrimming == TextTrimming.None))
+            for (DependencyObject? at = words; at is FrameworkElement piece && at is not ScrollContentPresenter && at != content; at = VisualTreeHelper.GetParent(at))
+                if (System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(piece) is { } clip && !clip.Bounds.Contains(Rect.Inflate(new Rect(piece.RenderSize), -1.5, -1.5)))
+                {
+                    cut.Add($"{name}: «{words.Text[..Math.Min(40, words.Text.Length)]}» in {piece.GetType().Name} {piece.Name}");
+                    break;
+                }
     }
 
     static void Updater()
@@ -109,7 +139,8 @@ internal static class Program
         host.Resources.MergedDictionaries.Add(ThemePalette.Glass);
         host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
         ScrollEdge.SetSize(host, 24);
-        var window = new Window { Content = host, Width = 760, Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        var window = new Window { Content = host, Width = Wide(760), Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        TextScale.SetFactor(host, text);
         page.ApplyGlassStyle(Brushes.Transparent);
         Offscreen(window); Pump(400);
         Draw(window, "settings-1-appearance");
@@ -429,8 +460,9 @@ internal static class Program
 
     static void Tray()
     {
-        var owner = new Window(); var popup = new TrayPopup { Width = 250, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
+        var owner = new Window(); var popup = new TrayPopup { Width = MainWindow.TrayWidth, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
         var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
+        TextScale.SetFactor(popup.Surface, text);
         popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
         Row(UiStrings.TrayOpen, true); Row(UiStrings.StatusPage); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
@@ -702,9 +734,13 @@ internal static class Program
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
         host.Resources.MergedDictionaries.Add(ThemePalette.Glass); ScrollEdge.SetSize(host, 24);
         host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
-        var window = new Window { Content = host, Width = width, Height = height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        var window = new Window { Content = host, Width = Wide(width), Height = text > 1 ? Math.Max(620, height) : height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        TextScale.SetFactor(host, text);
         Offscreen(window); Pump(300); return window;
     }
+
+    /// <summary>What a page gets with large text, on a screen of 1280.</summary>
+    static double Wide(double width) => Math.Min(1240, width * TextScale.RowOf(text));
 
     static void FavoritesAndFolders()
     {
@@ -773,6 +809,7 @@ internal static class Program
 
     static void Draw(FrameworkElement content, string name)
     {
+        if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
         var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
@@ -786,5 +823,5 @@ internal static class Program
         using var file = File.Create(Path.Combine(Renders, name + ".png")); encoder.Save(file);
     }
 
-    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
+    static void Check(bool ok, string message) { if (text > 1) return; if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
 }

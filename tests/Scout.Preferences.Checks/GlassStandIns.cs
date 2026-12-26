@@ -15,3 +15,11 @@ public sealed class GlassSample : Decorator
     public bool UseBackdrop { get; set; }
     public bool FrostFromDesktop { get; set; }
 }
+
+/// <summary>The size of the text is read from Windows Runtime, which this suite does not have.</summary>
+internal static class TextScale
+{
+    internal const double Current = 1, Row = 1;
+    internal static bool IsLarge => false;
+    internal static void SetFactor(DependencyObject o, double value) { }
+}

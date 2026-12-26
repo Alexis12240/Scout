@@ -34,6 +34,7 @@ public partial class UpdaterWindow : Window
         this.download = download;
         this.exitScout = exitScout;
         InitializeComponent();
+        Glass.TextScale.Fit(this, UpdaterSurface);
         Mascot.SetColor(brandColor);
         Title = "Scout · " + UiText.Get(UiStrings.UpdaterLabel);
         ChangelogHeader.Text = UiText.Get(UiStrings.UpdaterWhatsNew);

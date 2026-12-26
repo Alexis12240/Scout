@@ -80,7 +80,8 @@ internal sealed class StorageView : UserControl
         map.Highlighted+=ShowHighlight;
         categoryHint.SetBinding(ToolTipProperty,new System.Windows.Data.Binding(nameof(TextBlock.Text)){Source=categoryHint});
         map.Selected+=key=>{ShowCategory(key);ShowHighlight(key);};
-        SizeChanged+=(_,_)=>legend.Columns=ActualWidth<560?2:3;
+        Glass.TextScale.SetFactor(diskFigure,Math.Min(Glass.TextScale.Current,1.2));
+        SizeChanged+=(_,_)=>legend.Columns=ActualWidth<560*Glass.TextScale.Current?2:3;
         Content=panel;
         refresh.Click+=async(_,_)=>await Refresh();
         WriteActions();cleanup.Click+=(_,_)=>OpenCleanup();
