@@ -417,6 +417,20 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
             && mmHits[0].Hit.Media?.StartSeconds == 25.0
             && mmHits[0].Hit.StampUtcTicks == Utc(2026, 10, 25),
             "multi-unit + cross-channel transcript corroboration ranks consistent video above single-frame outlier and preserves exact best timestamp");
+
+        // Warm resident snapshot hit + immediate invalidation on publish
+        var warmHits = mm.Search(mediaQueryVec, "prof", mmDir, _ => true, CancellationToken.None,
+            audioOnly: false, textQuery: textQueryVec, limit: 10, mediaIntent: MediaQueryIntent.Video);
+        Check(warmHits.Count == 2 && warmHits[0].Hit.Path == goodPath && Math.Abs(warmHits[0].Score - mmHits[0].Score) < 1e-6f,
+            "MultimodalStore warm resident snapshot matches cold scan bit-for-bit");
+
+        var thirdPath = Path.Combine(mmDir, "exact-top.mp4");
+        mm.Publish(new MediaDocumentState(thirdPath, "exact-top.mp4", mmDir, Utc(2026, 10, 28), 300, "prof", "complete", "exact"),
+            [new MediaVectorUnit("e1", "video_frame", null, 12.0, 12.0, Axis(0))], () => true);
+        var afterPublish = mm.Search(mediaQueryVec, "prof", mmDir, _ => true, CancellationToken.None,
+            audioOnly: false, textQuery: textQueryVec, limit: 10, mediaIntent: MediaQueryIntent.Video);
+        Check(afterPublish.Count == 3 && afterPublish[0].Hit.Path == thirdPath,
+            "MultimodalStore invalidates resident snapshot immediately upon new publication");
     }
     finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(mmDir, true); }
 

@@ -10,7 +10,165 @@ public sealed record MediaDocumentState(string Path,string Title,string Root,lon
 public sealed partial class MultimodalStore
 {
     const int DetailsBatchSize=250;
+    const int MaxCachedSearchUnits=16_384;
     readonly string connection;
+    readonly object searchCacheGate=new();
+    MediaSearchSnapshot? cachedSearchSnapshot;
+    long localWriteVersion;
+
+    enum MediaChannelKind : byte
+    {
+        Other = 0,
+        Visual = 1,
+        AudioNative = 2,
+        PdfText = 3,
+        TranscriptText = 4
+    }
+
+    sealed class MediaSearchSnapshot(
+        string profile,
+        long dataVersion,
+        long writeVersion,
+        string[] paths,
+        string[] roots,
+        int[] docIndices,
+        int[] ordinals,
+        MediaChannelKind[] channels,
+        float[] vectors)
+    {
+        public readonly string Profile = profile;
+        public readonly long DataVersion = dataVersion;
+        public readonly long WriteVersion = writeVersion;
+        public readonly string[] Paths = paths;
+        public readonly string[] Roots = roots;
+        public readonly int[] DocIndices = docIndices;
+        public readonly int[] Ordinals = ordinals;
+        public readonly MediaChannelKind[] Channels = channels;
+        public readonly float[] Vectors = vectors;
+        public int UnitCount => Ordinals.Length;
+    }
+
+    public void ClearSearchCache()
+    {
+        lock (searchCacheGate) cachedSearchSnapshot = null;
+    }
+
+    void InvalidateSearchCache()
+    {
+        Interlocked.Increment(ref localWriteVersion);
+        lock (searchCacheGate) cachedSearchSnapshot = null;
+    }
+
+    static MediaChannelKind ClassifyChannel(string? channel) => channel switch
+    {
+        "video_frame" or "image_visual" or "pdf_visual" => MediaChannelKind.Visual,
+        "audio_native" => MediaChannelKind.AudioNative,
+        "pdf_text" or "pdf_ocr" => MediaChannelKind.PdfText,
+        "transcript_text" => MediaChannelKind.TranscriptText,
+        _ => MediaChannelKind.Other
+    };
+
+    static long ReadDataVersion(SqliteConnection db, SqliteTransaction tx)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "PRAGMA data_version;";
+        return Convert.ToInt64(cmd.ExecuteScalar());
+    }
+
+    MediaSearchSnapshot? TryGetOrBuildSearchSnapshot(SqliteConnection db, SqliteTransaction tx, string profile, CancellationToken token)
+    {
+        long dataVersion = ReadDataVersion(db, tx);
+        long writeVersion = Volatile.Read(ref localWriteVersion);
+        lock (searchCacheGate)
+        {
+            if (cachedSearchSnapshot is { } existing
+                && existing.Profile == profile
+                && existing.DataVersion == dataVersion
+                && existing.WriteVersion == writeVersion)
+            {
+                return existing;
+            }
+        }
+
+        using var countCmd = db.CreateCommand();
+        countCmd.Transaction = tx;
+        countCmd.CommandText = "SELECT count(*) FROM media_documents d JOIN media_units u ON d.path = u.path WHERE d.profile = $p";
+        countCmd.Parameters.AddWithValue("$p", profile);
+        long totalUnits = Convert.ToInt64(countCmd.ExecuteScalar());
+        if (totalUnits == 0 || totalUnits > MaxCachedSearchUnits)
+        {
+            return null;
+        }
+
+        int unitCap = (int)totalUnits;
+        var docIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var paths = new List<string>();
+        var roots = new List<string>();
+        var docIndices = new int[unitCap];
+        var ordinals = new int[unitCap];
+        var channels = new MediaChannelKind[unitCap];
+        var vectors = new float[unitCap * SemanticModelContract.Dimension];
+
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT d.path, d.root, u.ordinal, u.vector, json_extract(u.payload,'$.Channel')
+            FROM media_documents d
+            JOIN media_units u ON d.path = u.path
+            WHERE d.profile = $p
+            """;
+        cmd.Parameters.AddWithValue("$p", profile);
+
+        int count = 0;
+        using (var reg = token.Register(cmd.Cancel))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                token.ThrowIfCancellationRequested();
+                if (count >= unitCap) break;
+                var bytes = (byte[])reader.GetValue(3);
+                if (bytes.Length != SemanticModelContract.Dimension * sizeof(float))
+                {
+                    throw new InvalidDataException("Dimensión multimedia inválida.");
+                }
+
+                string path = reader.GetString(0);
+                if (!docIndexByPath.TryGetValue(path, out int docIdx))
+                {
+                    docIdx = paths.Count;
+                    docIndexByPath.Add(path, docIdx);
+                    paths.Add(path);
+                    roots.Add(reader.GetString(1));
+                }
+
+                docIndices[count] = docIdx;
+                ordinals[count] = reader.GetInt32(2);
+                channels[count] = ClassifyChannel(reader.IsDBNull(4) ? null : reader.GetString(4));
+                Buffer.BlockCopy(bytes, 0, vectors, count * SemanticModelContract.Dimension * sizeof(float), bytes.Length);
+                count++;
+            }
+        }
+
+        if (count != unitCap)
+        {
+            Array.Resize(ref docIndices, count);
+            Array.Resize(ref ordinals, count);
+            Array.Resize(ref channels, count);
+            Array.Resize(ref vectors, count * SemanticModelContract.Dimension);
+        }
+
+        var built = new MediaSearchSnapshot(profile, dataVersion, writeVersion, paths.ToArray(), roots.ToArray(), docIndices, ordinals, channels, vectors);
+        lock (searchCacheGate)
+        {
+            if (Volatile.Read(ref localWriteVersion) == writeVersion)
+            {
+                cachedSearchSnapshot = built;
+            }
+        }
+        return built;
+    }
     public MultimodalStore(string path):this(path,null){}
     public CoordinatorHealthSupervisor Health {get;}
     public MultimodalStore(string path,CoordinatorHealthSupervisor? health)
@@ -119,7 +277,7 @@ public sealed partial class MultimodalStore
         c.Parameters.Clear();c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$t",d.Title);c.Parameters.AddWithValue("$r",d.Root);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$f",d.Profile);c.Parameters.AddWithValue("$c",d.Coverage);c.Parameters.AddWithValue("$d",d.Detail);c.ExecuteNonQuery();
         c.CommandText="INSERT INTO pdf_progress(path,stamp,bytes,profile,total,completed,processor) VALUES($p,$s,$b,$f,$total,$page,$processor) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,profile=excluded.profile,total=excluded.total,completed=excluded.completed,processor=excluded.processor";
         c.Parameters.Clear();c.Parameters.AddWithValue("$p",d.Path);c.Parameters.AddWithValue("$s",d.Stamp);c.Parameters.AddWithValue("$b",d.Bytes);c.Parameters.AddWithValue("$f",d.Profile);c.Parameters.AddWithValue("$total",total);c.Parameters.AddWithValue("$page",frontier);c.Parameters.AddWithValue("$processor",processor);c.ExecuteNonQuery();
-        if(!current())throw new DerivedPublicationChangedException("El PDF cambió al confirmar la página.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();
+        if(!current())throw new DerivedPublicationChangedException("El PDF cambió al confirmar la página.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();InvalidateSearchCache();
     }
     public float[]? Cached(string key,string profile)
     {
@@ -153,7 +311,7 @@ public sealed partial class MultimodalStore
             var vector=SemanticMath.Normalize(units[n].Vector,SemanticModelContract.Dimension);byte[] bytes=new byte[SemanticModelContract.Dimension*sizeof(float)];Buffer.BlockCopy(vector,0,bytes,0,bytes.Length);
             using var put=db.CreateCommand();put.Transaction=tx;put.CommandText="INSERT INTO media_units VALUES($p,$n,$v,$b)";put.Parameters.AddWithValue("$p",d.Path);put.Parameters.AddWithValue("$n",n);put.Parameters.AddWithValue("$v",JsonSerializer.Serialize(units[n] with{Vector=Array.Empty<float>()}));put.Parameters.AddWithValue("$b",bytes);put.ExecuteNonQuery();
         }
-        if(!current())throw new DerivedPublicationChangedException("El archivo cambió durante publicación multimedia.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();
+        if(!current())throw new DerivedPublicationChangedException("El archivo cambió durante publicación multimedia.");DerivedRevision.Mark(db,tx,d.Path,d.RevisionEpoch);tx.Commit();InvalidateSearchCache();
     }
     struct MediaPathScore
     {
@@ -212,53 +370,46 @@ public sealed partial class MultimodalStore
         query = SemanticMath.Normalize(query, SemanticModelContract.Dimension);
         using var db = Open();
         using var transaction = db.BeginTransaction(deferred: true);
-        using var command = db.CreateCommand();
-        command.Transaction = transaction;
-        string audioFilter = audioOnly ? " AND json_extract(u.payload,'$.Channel') IN ('audio_native','transcript_text')" : "";
-        command.CommandText = $"""
-            SELECT d.path, u.ordinal, u.vector, json_extract(u.payload,'$.Channel')
-            FROM media_documents d
-            JOIN media_units u ON d.path = u.path
-            WHERE d.profile = $p AND ($r IS NULL OR d.root = $r){audioFilter}
-            """;
-        command.Parameters.AddWithValue("$p", profile);
-        command.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
 
-        var best = new Dictionary<string, MediaPathScore>(StringComparer.OrdinalIgnoreCase);
-        using (var registration = token.Register(command.Cancel))
-        using (var reader = command.ExecuteReader())
+        (string Path, int Ordinal, float Score)[] ranked;
+        var snapshot = TryGetOrBuildSearchSnapshot(db, transaction, profile, token);
+        if (snapshot is not null)
         {
-            // GetBytes materializes the blob again on this provider. Read it once,
-            // score its float span directly and defer metadata/JSON until ranking.
-            while (reader.Read())
+            int docCount = snapshot.Paths.Length;
+            var scores = new MediaPathScore[docCount];
+            var hasEntry = new bool[docCount];
+            int hitDocs = 0;
+
+            for (int u = 0; u < snapshot.UnitCount; u++)
             {
-                token.ThrowIfCancellationRequested();
-                var bytes = (byte[])reader.GetValue(2);
-                if (bytes.Length != SemanticModelContract.Dimension * sizeof(float))
+                if ((u & 255) == 0) token.ThrowIfCancellationRequested();
+                var ch = snapshot.Channels[u];
+                if (audioOnly && ch is not (MediaChannelKind.AudioNative or MediaChannelKind.TranscriptText))
                 {
-                    throw new InvalidDataException("Dimensión multimedia inválida.");
+                    continue;
                 }
 
-                var vector = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
-                string channel = reader.IsDBNull(3) ? "" : reader.GetString(3);
-                float[] activeQuery = query;
-                if (textQuery is not null && channel is "pdf_text" or "pdf_ocr" or "transcript_text")
+                int docIdx = snapshot.DocIndices[u];
+                if (root is not null && !string.Equals(snapshot.Roots[docIdx], root, StringComparison.Ordinal))
                 {
-                    activeQuery = textQuery;
+                    continue;
                 }
 
-                float score = SemanticMath.DotSpan(activeQuery, vector);
-                string path = reader.GetString(0);
-                int ordinal = reader.GetInt32(1);
-                bool isVisual = channel is "video_frame" or "image_visual" or "pdf_visual";
-                bool isAudioOrTranscript = channel is "audio_native" or "transcript_text";
+                float[] activeQuery = textQuery is not null && ch is MediaChannelKind.PdfText or MediaChannelKind.TranscriptText
+                    ? textQuery
+                    : query;
+                float score = SemanticMath.DotSpan(activeQuery, snapshot.Vectors.AsSpan(u * SemanticModelContract.Dimension, SemanticModelContract.Dimension));
+                bool isVisual = ch == MediaChannelKind.Visual;
+                bool isAudioOrTranscript = ch is MediaChannelKind.AudioNative or MediaChannelKind.TranscriptText;
 
-                if (!best.TryGetValue(path, out var entry))
+                if (!hasEntry[docIdx])
                 {
-                    entry = new MediaPathScore
+                    hasEntry[docIdx] = true;
+                    hitDocs++;
+                    scores[docIdx] = new MediaPathScore
                     {
-                        Path = path,
-                        BestOrdinal = ordinal,
+                        Path = snapshot.Paths[docIdx],
+                        BestOrdinal = snapshot.Ordinals[u],
                         BestScore = score,
                         UnitCount = 1,
                         HasVisualMatch = isVisual && score > 0.25f,
@@ -267,6 +418,7 @@ public sealed partial class MultimodalStore
                 }
                 else
                 {
+                    ref var entry = ref scores[docIdx];
                     entry.UnitCount++;
                     if (isVisual && score > 0.25f) entry.HasVisualMatch = true;
                     if (isAudioOrTranscript && score > 0.25f) entry.HasAudioOrTranscriptMatch = true;
@@ -278,29 +430,126 @@ public sealed partial class MultimodalStore
                             entry.StrongSupportingUnits++;
                         }
                         entry.BestScore = score;
-                        entry.BestOrdinal = ordinal;
+                        entry.BestOrdinal = snapshot.Ordinals[u];
                     }
                     else if (score > 0.25f && score >= 0.80f * entry.BestScore)
                     {
                         entry.StrongSupportingUnits++;
                     }
                 }
-
-                best[path] = entry;
             }
-        }
 
-        if (best.Count == 0)
+            if (hitDocs == 0)
+            {
+                transaction.Commit();
+                return [];
+            }
+
+            var list = new List<(string Path, int Ordinal, float Score)>(hitDocs);
+            for (int d = 0; d < docCount; d++)
+            {
+                if (hasEntry[d])
+                {
+                    list.Add((scores[d].Path, scores[d].BestOrdinal, scores[d].EffectiveScore(mediaIntent)));
+                }
+            }
+            list.Sort(static (a, b) =>
+            {
+                int cmp = b.Score.CompareTo(a.Score);
+                return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
+            });
+            ranked = list.ToArray();
+        }
+        else
         {
-            transaction.Commit();
-            return [];
-        }
+            using var command = db.CreateCommand();
+            command.Transaction = transaction;
+            string audioFilter = audioOnly ? " AND json_extract(u.payload,'$.Channel') IN ('audio_native','transcript_text')" : "";
+            command.CommandText = $"""
+                SELECT d.path, u.ordinal, u.vector, json_extract(u.payload,'$.Channel')
+                FROM media_documents d
+                JOIN media_units u ON d.path = u.path
+                WHERE d.profile = $p AND ($r IS NULL OR d.root = $r){audioFilter}
+                """;
+            command.Parameters.AddWithValue("$p", profile);
+            command.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
 
-        var ranked = best.Values
-            .Select(x => (x.Path, Ordinal: x.BestOrdinal, Score: x.EffectiveScore(mediaIntent)))
-            .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            var best = new Dictionary<string, MediaPathScore>(StringComparer.OrdinalIgnoreCase);
+            using (var registration = token.Register(command.Cancel))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    var bytes = (byte[])reader.GetValue(2);
+                    if (bytes.Length != SemanticModelContract.Dimension * sizeof(float))
+                    {
+                        throw new InvalidDataException("Dimensión multimedia inválida.");
+                    }
+
+                    var vector = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
+                    string channel = reader.IsDBNull(3) ? "" : reader.GetString(3);
+                    float[] activeQuery = query;
+                    if (textQuery is not null && channel is "pdf_text" or "pdf_ocr" or "transcript_text")
+                    {
+                        activeQuery = textQuery;
+                    }
+
+                    float score = SemanticMath.DotSpan(activeQuery, vector);
+                    string path = reader.GetString(0);
+                    int ordinal = reader.GetInt32(1);
+                    bool isVisual = channel is "video_frame" or "image_visual" or "pdf_visual";
+                    bool isAudioOrTranscript = channel is "audio_native" or "transcript_text";
+
+                    if (!best.TryGetValue(path, out var entry))
+                    {
+                        entry = new MediaPathScore
+                        {
+                            Path = path,
+                            BestOrdinal = ordinal,
+                            BestScore = score,
+                            UnitCount = 1,
+                            HasVisualMatch = isVisual && score > 0.25f,
+                            HasAudioOrTranscriptMatch = isAudioOrTranscript && score > 0.25f
+                        };
+                    }
+                    else
+                    {
+                        entry.UnitCount++;
+                        if (isVisual && score > 0.25f) entry.HasVisualMatch = true;
+                        if (isAudioOrTranscript && score > 0.25f) entry.HasAudioOrTranscriptMatch = true;
+
+                        if (score > entry.BestScore)
+                        {
+                            if (entry.BestScore > 0.25f && entry.BestScore >= 0.80f * score)
+                            {
+                                entry.StrongSupportingUnits++;
+                            }
+                            entry.BestScore = score;
+                            entry.BestOrdinal = ordinal;
+                        }
+                        else if (score > 0.25f && score >= 0.80f * entry.BestScore)
+                        {
+                            entry.StrongSupportingUnits++;
+                        }
+                    }
+
+                    best[path] = entry;
+                }
+            }
+
+            if (best.Count == 0)
+            {
+                transaction.Commit();
+                return [];
+            }
+
+            ranked = best.Values
+                .Select(x => (x.Path, Ordinal: x.BestOrdinal, Score: x.EffectiveScore(mediaIntent)))
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
         var results = new List<SemanticHit>();
         int rankedIndex = 0;
         while (results.Count < limit && rankedIndex < ranked.Length)
@@ -495,6 +744,7 @@ public sealed partial class MultimodalStore
                 }
             }
             tx.Commit();
+            InvalidateSearchCache();
         }
 
         bool complete = processed == page.Count && merged.Count < limit;

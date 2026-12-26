@@ -1437,7 +1437,7 @@ internal static class SearchPerformanceChecks
             var families = new HashSet<string>(StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using var c = db.CreateCommand();
-            c.CommandText = "SELECT f.name,f.path,f.root FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+            c.CommandText = "SELECT f.name,f.path,f.root,f.stamp FROM search JOIN files f ON f.id=search.rowid WHERE search MATCH $q AND scout_filter(f.path,f.stamp,f.bytes)=1 ORDER BY scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
             c.Parameters.AddWithValue("$q", "");
             void Read(string expr)
             {
@@ -1447,7 +1447,7 @@ internal static class SearchPerformanceChecks
                 {
                     string path = rows.GetString(1);
                     if (!seen.Add(path) || filter?.Matches(path) == false || !File.Exists(path)) continue;
-                    var hit = new Hit(rows.GetString(0), path, Path.GetFileName(rows.GetString(2)), "", HitKinds.File);
+                    var hit = new Hit(rows.GetString(0), path, Path.GetFileName(rows.GetString(2)), "", HitKinds.File) { StampUtcTicks = rows.GetInt64(3) };
                     if (DocumentNameRanking.Exact(hit.Title, nq) || families.Add(DocumentNameRanking.Family(hit.Title))) hits.Add(hit);
                     else if (repeated.Count < limit) repeated.Add(hit);
                 }

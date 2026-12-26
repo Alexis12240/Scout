@@ -290,7 +290,11 @@ public sealed partial class IndexStore
 
         if(limit>0&&entries.Length>0)
         {
+            // Unified single-pass scan over NameIndexCache: avoids scanning entries twice,
+            // repeating root/filter checks, and hashing every path into 'seen' during Pass 2.
             var pass1=new List<(NameIndexCache.NameEntry Entry,int Score)>();
+            var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
+            bool singleNonPhraseToken = queryTokens.Count == 1 && !queryTokens[0].IsPhrase;
             for(int i=0;i<entries.Length;i++)
             {
                 if((i&255)==0)token.ThrowIfCancellationRequested();
@@ -300,6 +304,16 @@ public sealed partial class IndexStore
                 if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
                 {
                     pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                }
+                else if(entry.NormalizedDirectory.Length>0)
+                {
+                    bool dirMatch = singleNonPhraseToken
+                        ? NameIndexCache.MatchesAllTokens(entry.NormalizedDirectory, queryTokens)
+                        : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
+                    if(dirMatch)
+                    {
+                        pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                    }
                 }
             }
             pass1.Sort(static (a,b)=>
@@ -345,21 +359,8 @@ public sealed partial class IndexStore
 
             AdmitRanked(pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
 
-            if(hits.Count<limit)
+            if(hits.Count<limit&&pass2.Count>0)
             {
-                var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
-                for(int i=0;i<entries.Length;i++)
-                {
-                    if((i&255)==0)token.ThrowIfCancellationRequested();
-                    ref readonly var entry=ref entries[i];
-                    if(seen.Contains(entry.Path))continue;
-                    if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
-                    if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
-                    if(NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName,entry.NormalizedDirectory,queryTokens))
-                    {
-                        pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
-                    }
-                }
                 pass2.Sort(static (a,b)=>
                 {
                     int cmp=b.Score.CompareTo(a.Score);
