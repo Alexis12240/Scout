@@ -138,7 +138,6 @@ internal static class Program
         foreach(bool compact in new[]{true,false})
         {
             ((ColumnDefinition)grid.FindName("ModeColumn")).Width=new GridLength(compact?0:110);
-            ((ComboBox)grid.FindName("ModeChoice")).Visibility=compact?Visibility.Collapsed:Visibility.Visible;
             grid.Measure(new Size(730,44));grid.Arrange(new Rect(0,0,730,44));grid.UpdateLayout();
             foreach(var point in new[]{new Point(2,2),new Point(17,22)})
             {

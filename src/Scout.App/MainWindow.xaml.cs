@@ -110,6 +110,7 @@ public partial class MainWindow : Window
             if(compact&&string.IsNullOrWhiteSpace(QueryBox.Text))return;
             await RefreshResults();};
         PrepareNotices();
+        PrepareFilters();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
         updateTimer.Tick+=async(_,_)=>
@@ -153,7 +154,7 @@ public partial class MainWindow : Window
             var viewer=resultsScrollViewer=SmoothScroll.Find<ScrollViewer>(Results);if(viewer is not null){scroller=new SmoothScroll(viewer){Enabled=settings.SmoothScrolling};}
             if(!startedHidden&&!initialLayoutPrepared)RestoreWindow();
             _ = Dispatcher.BeginInvoke(new Action(ApplyBackdrop),DispatcherPriority.ApplicationIdle);
-            if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
+            EnsureMode();
             UpdateRoots();ApplyLauncherLayout(allowMotion:false);
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
             else QueryBox.Focus();
@@ -486,14 +487,13 @@ public partial class MainWindow : Window
     bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
     void ScheduleSearch(bool userTyped=true){long now=System.Diagnostics.Stopwatch.GetTimestamp();resultRefresh.NoteInput(now);ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();if(userTyped)searchTiming.NoteInput(now);InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch(userTyped:false);}
-    async void Mode_Changed(object sender,SelectionChangedEventArgs e)
+    async void ChangeMode(string wanted)
     {
         try
         {
             ResetResultPages();
-            if(ModeChoice.SelectedItem is not ComboBoxItem item || Results is null)return;
-            mode=item.Tag?.ToString()??SearchModes.All;if(previewOpen)ClosePreview();
-            FilterBar.Visibility=mode is SearchModes.Files or SearchModes.Semantic ? Visibility.Visible : Visibility.Collapsed;
+            if(Results is null)return;
+            mode=wanted;if(previewOpen)ClosePreview();
             if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
         }
         catch(Exception error){FailureLog.RecordTolerated(error,"mode-changed");NotifyFailure(PlainError.Text(error,UiText.Language));}
@@ -729,7 +729,7 @@ public partial class MainWindow : Window
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
     {
-        ModeChoice.SelectedIndex=5;
+        ChooseFilter(SearchModes.Web);
     }
     void Result_Changed(object sender,SelectionChangedEventArgs e){if(results.NoteSelectionChanged()){if(Results.SelectedItem is not null)BrandMascot.Selection();UpdateResultSelection();}}
     string? lastOpenButtonLabel;
@@ -1110,6 +1110,7 @@ public partial class MainWindow : Window
             if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Preferences();return;}
             if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
+            if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
             if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
             if(previewOpen)return;
             if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
@@ -1121,6 +1122,7 @@ public partial class MainWindow : Window
                 return;
             }
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C&&TryCopySelectedResult()){e.Handled=true;return;}
+            if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&StepFilter()){e.Handled=true;return;}
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&TryRunResultShortcut(e))return;
             if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && LevelPanel.IsVisible && typedLevel is int level)
             {

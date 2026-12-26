@@ -676,6 +676,7 @@ public partial class MainWindow
         Language=XmlLanguage.GetLanguage(UiText.Language);
         if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
         trayMenu?.Dismiss();actionPanel?.Close();
+        NameFilters();
         if(RootFilter.Items.Count>0)RootFilter.Items[0]=UiText.Get(UiStrings.SearchAllFolders);
         foreach(var item in results.Visible)item.RefreshLanguage();
         visibleResultsView?.Refresh();

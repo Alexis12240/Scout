@@ -248,7 +248,7 @@ public partial class MainWindow
         // ShowScout() has already moved the window to the preferred monitor, so
         // restoring there would send it back to the saved one.
         startedHidden=true;ArmBackgroundBootGrace();RestoreWindow();
-        ModeChoice.SelectedIndex=0;UpdateRoots();
+        EnsureMode();UpdateRoots();
         return ManualInitialization?Task.CompletedTask:StartInitializationOnce();
     }
 }

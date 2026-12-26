@@ -31,6 +31,7 @@ internal static class Program
         Settings();
         Dialogs();
         Failures();
+        Filters();
         FavoritesAndFolders();
         Status();
         Storage();
@@ -101,6 +102,12 @@ internal static class Program
         page.ApplyGlassStyle(Brushes.Transparent);
         Offscreen(window); Pump(400);
         Draw(window, "settings-1-appearance");
+        var glass = Tree(window).OfType<CheckBox>().Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(UiStrings.SettingsTransparency));
+        int sliders() => Tree(window).OfType<Slider>().Count(slider => slider.IsVisible);
+        Check(sliders() == 3, "settings: with glass, its three sliders are at hand");
+        glass.IsChecked = false; Pump(120);
+        Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
+        glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
         double[] Ends() => Tree(content).OfType<Control>().Where(c => c is CheckBox or ComboBox && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
         Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
         var tint = Tree(content).OfType<Slider>().Single(c => c.Name == "BackdropTint");
@@ -147,6 +154,17 @@ internal static class Program
         var shades = ConfirmDialog.Shade.Over(owner);
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
+    }
+
+    static void Filters()
+    {
+        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Apps && SearchFilters.Step(SearchModes.Files, false) == SearchModes.Web, "filters: Tab walks them in order");
+        Check(SearchFilters.Step(SearchModes.Web, false) is null && SearchFilters.Step(SearchModes.All, true) is null, "filters: past either end Tab goes on as usual");
+        var row = SearchFilters.Create(); SearchFilters.Name(row); row.SelectedKey = SearchModes.Files; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        var window = new Window { Width = 520, Height = 64, WindowStyle = WindowStyle.None, Content = new Border { Child = row } };
+        Offscreen(window); Pump(600);
+        Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
+        Draw(window, "filters"); window.Close();
     }
 
     static void Failures()
