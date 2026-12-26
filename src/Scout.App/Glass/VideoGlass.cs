@@ -73,7 +73,7 @@ public sealed class VideoGlass : Decorator
         var tint = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * Tint), 0, 0, 0));
         tint.Freeze();
         // The shader takes away the blur that the copy of the desktop already has. A video has none.
-        var material = new GlassMaterial(tint, Math.Sqrt(Blur * Blur + BackdropCopy.Blur * BackdropCopy.Blur), 1, Top, 0, 0, default);
+        var material = new GlassMaterial(tint, Math.Sqrt(Blur * Blur + BackdropCopy.Blur * BackdropCopy.Blur), 1, Top, 0, 0, default, GlassPresence.Full);
         var glass = Effect as LiquidGlassEffect ?? new LiquidGlassEffect(shader);
         glass.Input = behind;
         glass.Show(new IslandGlass(IslandPose.Rest(new Rect(RenderSize), ActualHeight / 2), material),
