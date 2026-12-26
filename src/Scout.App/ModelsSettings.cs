@@ -308,8 +308,8 @@ public partial class MainWindow
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(status);
             var buttons = new WrapPanel(); body.Children.Add(buttons);
             var download = new Button { MinWidth = 140, Margin = new Thickness(0, 0, 6, 0) }; download.SetResourceReference(StyleProperty, "PrimaryButton");
-            var use = new Button { Content = UiText.Get(UiStrings.ModelsUse), MinWidth = 90, Margin = new Thickness(0, 0, 6, 0) };
-            var remove = new Button { Content = UiText.Get(UiStrings.ModelsRemove), MinWidth = 90 };
+            var use = new Button { Content = UiText.Get(UiStrings.ModelsUse), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) }; use.SetResourceReference(StyleProperty, "PrimaryButton");
+            var remove = new Button { Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsRemove)), MinWidth = 90 };
             buttons.Children.Add(download); buttons.Children.Add(use); buttons.Children.Add(remove);
             string? failure = null;
             refreshers.Add(() =>
@@ -365,7 +365,7 @@ public partial class MainWindow
         var reprocessBody = new StackPanel(); reprocessCard.Child = reprocessBody;
         reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessTitle), FontSize = 14, FontWeight = FontWeights.SemiBold });
         reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessHint), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 10) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
-        var reprocessButton = new Button { Content = UiText.Get(UiStrings.ModelsReprocessButton), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
+        var reprocessButton = new Button { Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsReprocessButton)), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
         reprocessButton.SetResourceReference(StyleProperty, "SecondaryButton");
         var reprocessStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }.UseTheme(TextBlock.ForegroundProperty, "Muted");
         reprocessBody.Children.Add(reprocessButton);
@@ -385,7 +385,7 @@ public partial class MainWindow
                 reprocessStatus.Visibility = Visibility.Visible;
                 return;
             }
-            if (!ConfirmDialog.Ask(this, UiText.Get(UiStrings.ModelsReprocessConfirm))) return;
+            if (!ConfirmDialog.Ask(this, new Question(UiText.Get(UiStrings.AskReprocess), UiText.Get(UiStrings.AskReprocessAfter), UiText.Get(UiStrings.AskReprocessAction), Destroys: true))) return;
 
             reprocessing = true;
             reprocessStatus.Text = UiText.Get(UiStrings.ModelsReprocessRunning);
@@ -514,8 +514,8 @@ public partial class MainWindow
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(status);
             var buttons = new WrapPanel(); body.Children.Add(buttons);
             var download = new Button { MinWidth = 140, Margin = new Thickness(0, 0, 6, 0) }; download.SetResourceReference(StyleProperty, "PrimaryButton");
-            var use = new Button { Content = UiText.Get(UiStrings.ModelsUse), MinWidth = 90, Margin = new Thickness(0, 0, 6, 0) };
-            var remove = new Button { Content = UiText.Get(UiStrings.ModelsRemove), MinWidth = 90 };
+            var use = new Button { Content = UiText.Get(UiStrings.ModelsUse), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) }; use.SetResourceReference(StyleProperty, "PrimaryButton");
+            var remove = new Button { Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsRemove)), MinWidth = 90 };
             buttons.Children.Add(download); buttons.Children.Add(use); buttons.Children.Add(remove);
             string? failure = null;
             refreshers.Add(() =>
@@ -553,7 +553,7 @@ public partial class MainWindow
             panel.Children.Add(card);
         }
 
-        var done = new Button { Content = UiText.Get(UiStrings.BackScout), HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 20, 0, 0) };
+        var done = new Button { Content = UiText.Get(UiStrings.WindowBack), HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 20, 0, 0) }; done.SetResourceReference(StyleProperty, "QuietButton");
         done.Click += (_, _) => BackInternalPage(); panel.Children.Add(done);
         Refresh();
         ScheduleInventoryRefresh();

@@ -32,7 +32,7 @@ internal static class Program
      throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
    }
    byte expectedAlpha=76;
-   var dialog=Scout.ConfirmDialog.Create(owner,"¿Salir de Scout?");
+   var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
    var popup=new Scout.TrayPopup{Width=250,Height=400};
    Check(popup,"bandeja "+mode,expectedAlpha);
@@ -45,7 +45,40 @@ internal static class Program
   CheckGlassShaderAndSnapshotGuards();
   CheckSixPaletteGlassContrast(app.Resources);
   CheckAdaptiveGlass(app.Resources);
+  CheckBlackGlass(app.Resources);
+  CheckBackdropCopy();
+  CheckTintedButton();
   app.Shutdown();
+ }
+ // The main button follows the light behind it, and its text stays readable at both ends with the six accents.
+ static void CheckTintedButton()
+ {
+  if(Math.Abs(Scout.Glass.TintedLight.Amount(0)+.08)>1e-9||Math.Abs(Scout.Glass.TintedLight.Amount(1)-.12)>1e-9||Math.Abs(Scout.Glass.TintedLight.Amount(.5))>1e-9)
+   throw new Exception("Botón teñido: la luz del fondo no va de 8 % de negro a 12 % de blanco.");
+  const int width=20,height=6;var pixels=new int[width*height];
+  for(int i=0;i<pixels.Length;i++)pixels[i]=i%width<width/2?0:0xFFFFFF;
+  var pin=GCHandle.Alloc(pixels,GCHandleType.Pinned);
+  try
+  {
+   var light=new double[5];var at=pin.AddrOfPinnedObject();
+   if(!Scout.Glass.TintedLight.Read(at,width*4,width,height,0,0,width,height,light)||light[0]>.001||Math.Abs(light[2]-.5)>.001||light[4]<.999)throw new Exception("Botón teñido: columnas mal leídas.");
+   if(Scout.Glass.TintedLight.Read(at,width*4,width,height,1,0,width+1,height,light))throw new Exception("Botón teñido: leyó fuera de la copia.");
+  }
+  finally{pin.Free();}
+  double worst=99;
+  foreach(string brand in Scout.ThemePalette.BrandPalettes)
+  {
+   var (fill,ink)=Scout.AccentTheme.OnGlass(((SolidColorBrush)Scout.BrandArt.Paint(brand)).Color);
+   if(Scout.AccentTheme.Contrast(fill,Color.FromRgb(84,84,84))<3)throw new Exception(brand+": el botón principal no se separa del panel.");
+   foreach(double amount in new[]{-.08,0,.12})
+   {
+    byte tone=(byte)(amount<0?0:255);double a=Math.Abs(amount);byte Mix(byte c)=>(byte)Math.Round(c+(tone-c)*a);
+    double contrast=Scout.AccentTheme.Contrast(Color.FromRgb(Mix(fill.R),Mix(fill.G),Mix(fill.B)),ink);worst=Math.Min(worst,contrast);
+    if(contrast<4.5)throw new Exception($"{brand}: la letra del botón principal baja a {contrast:F2}.");
+   }
+  }
+  if(Scout.AccentTheme.Contrast(Color.FromRgb(0xC0,0x34,0x2B),Colors.White)<4.5)throw new Exception("La letra blanca no se lee sobre el rojo.");
+  Console.WriteLine($"PASS Botón teñido: sigue la luz del fondo y su letra no baja de {worst:F2} a 1 con ningún acento.");
  }
  static void CheckAdaptiveGlass(ResourceDictionary resources)
  {
@@ -60,21 +93,19 @@ internal static class Program
    Scout.ThemePalette.Apply(resources,dark?"Oscuro":"Claro","ShellCyan",new(!dark,false));
    var text=((SolidColorBrush)resources["Muted"]).Color;
    var source=new LinearGradientBrush();foreach(var stop in stops)source.GradientStops.Add(new GradientStop(stop,0.5));
-   for(int backdrop=0;backdrop<=255;backdrop+=5)foreach(double busy in new[]{0.0,0.5,1.0})
+   for(int backdrop=0;backdrop<=255;backdrop+=5)
    {
-    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop,busy,0.15);
+    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop);
     if(!adapted.IsFrozen)throw new Exception("El tinte adaptable debe estar congelado.");
     foreach(var stop in adapted.GradientStops)
     {
      double contrast=Scout.AccentTheme.Contrast(text,Over(stop.Color,backdrop));
      if(contrast<4.4)throw new Exception($"Texto secundario ilegible: tema {(dark?"oscuro":"claro")}, fondo {backdrop}, contraste {contrast:0.00}.");
     }
-    if(busy==1.0)for(int i=0;i<stops.Length;i++)if(adapted.GradientStops[i].Color.A<stops[i].A)throw new Exception("Sobre texto el tinte no puede bajar del elegido.");
+    for(int i=0;i<stops.Length;i++)if(adapted.GradientStops[i].Color.A<stops[i].A)throw new Exception("El tinte no puede bajar del elegido.");
    }
-   var calm=Scout.Glass.GlassContrast.Adapt(source,dark,text,dark?0:255,0.0,0.15);
-   if(calm.GradientStops[0].Color.A>=stops[0].A)throw new Exception("Sobre un fondo liso y seguro el cristal debe dejar pasar más.");
    var bar=new LinearGradientBrush();bar.GradientStops.Add(new GradientStop(stops[2],0.2));bar.GradientStops.Add(new GradientStop(stops[2],0.9));
-   var kept=Scout.Glass.GlassContrast.Adapt(bar,dark,text,dark?255:0,1.0,0.0,0.68);
+   var kept=Scout.Glass.GlassContrast.Adapt(bar,dark,text,dark?255:0,0.68);
    if(kept.GradientStops[0].Color.A<=stops[2].A||kept.GradientStops[1].Color.A!=stops[2].A)throw new Exception("La barra se cierra detrás del texto y conserva el cristal claro debajo.");
   }
   var pixels=new int[240*60];
@@ -91,6 +122,64 @@ internal static class Program
   }
   finally{Marshal.FreeHGlobal(memory);}
   Console.WriteLine("PASS: cristal adaptable, contraste sobre todo fondo y lectura de la escena");
+ }
+ static void CheckBackdropCopy()
+ {
+  var copy=new Scout.Glass.BackdropCopy();
+  const int stride=64,rows=48,flat=0x1FC87B;
+  var pixels=new int[stride*rows];Array.Fill(pixels,flat);
+  foreach(var (w,h) in new[]{(64,48),(33,7),(1,1)})
+  {
+   copy.Update(pixels,stride,0,0,w,h,3);
+   if(copy.Width!=(w+1)/2||copy.Height!=(h+1)/2)throw new Exception($"Copia de {w}x{h} con medidas {copy.Width}x{copy.Height}.");
+   if(copy.Pixels.Any(pixel=>(pixel&0xFFFFFF)!=flat))throw new Exception("Un color parejo debe salir igual de la copia.");
+  }
+  // What lies outside the area, as past the edge of the desktop, must not leak in.
+  for(int i=0;i<pixels.Length;i++)if(i%stride<16)pixels[i]=0;
+  copy.Update(pixels,stride,16,0,48,rows,3);
+  if(copy.Pixels.Any(pixel=>(pixel&0xFFFFFF)!=flat))throw new Exception("La copia mezcla píxeles de fuera de su zona.");
+  // The finest pattern a screen can show comes out smooth: this is the grain that text left on the panel.
+  for(int i=0;i<pixels.Length;i++)pixels[i]=(i%stride/2)%2==0?0xFFFFFF:0;
+  copy.Update(pixels,stride,0,0,stride,rows,3);
+  for(int x=9;x<copy.Width-8;x++)
+   if(Math.Abs((copy.Pixels[10*copy.Width+x]&255)-(copy.Pixels[10*copy.Width+x-1]&255))>3)throw new Exception("La copia deja grano sobre un dibujo fino.");
+  if(Scout.Glass.BackdropCopy.Rest(3,3)!=0||Math.Abs(Scout.Glass.BackdropCopy.Rest(5,3)-4)>1e-9)throw new Exception("El desenfoque que falta está mal calculado.");
+  Console.WriteLine("PASS: copia reducida pareja, sin mezclar lo de fuera y sin grano");
+ }
+ static void CheckBlackGlass(ResourceDictionary resources)
+ {
+  Scout.ThemePalette.Apply(resources,"Oscuro","ShellCyan",new(false,false));
+  var ink=((SolidColorBrush)resources["Ink"]).Color;var muted=((SolidColorBrush)resources["Muted"]).Color;
+  double Alpha(LinearGradientBrush brush,double at)
+  {
+   var stops=brush.GradientStops;
+   for(int i=1;i<stops.Count;i++)if(at<=stops[i].Offset)
+    return stops[i].Offset==stops[i-1].Offset?stops[i].Color.A:stops[i-1].Color.A+(stops[i].Color.A-stops[i-1].Color.A)*(at-stops[i-1].Offset)/(stops[i].Offset-stops[i-1].Offset);
+   return stops[^1].Color.A;
+  }
+  double OnWhite(Color text,double alpha){byte level=(byte)Math.Ceiling(255-alpha);return Scout.AccentTheme.Contrast(text,Color.FromRgb(level,level,level));}
+  var pieces=new(string Name,Func<int,LinearGradientBrush> Make,double TextBottom)[]
+  {
+   ("barra",Scout.Glass.BlackGlass.Bar,Scout.Glass.BlackGlass.BarTextBottom),("panel",Scout.Glass.BlackGlass.Panel,1),
+   ("widgets",Scout.Glass.BlackGlass.Widgets,0),("ventana",tint=>Scout.Glass.BlackGlass.Window(tint,620),0)
+  };
+  foreach(var (name,make,textBottom) in pieces)foreach(int tint in new[]{30,60,85})
+  {
+   var brush=make(tint);
+   if(!brush.IsFrozen)throw new Exception($"{name}: el tinte debe estar congelado.");
+   if(brush.GradientStops.Any(stop=>stop.Color.R+stop.Color.G+stop.Color.B!=0))throw new Exception($"{name}: el tinte debe ser negro puro.");
+   if(brush.GradientStops[0].Color.A!=Scout.Glass.BlackGlass.ScaleAlpha(240,tint))throw new Exception($"{name}: todas las piezas empiezan igual de negras arriba.");
+   for(int i=1;i<brush.GradientStops.Count;i++)
+    if(brush.GradientStops[i].Color.A>brush.GradientStops[i-1].Color.A||brush.GradientStops[i].Offset<brush.GradientStops[i-1].Offset)throw new Exception($"{name}: el tinte solo puede abrirse hacia abajo.");
+   if(tint==60)for(double at=0;at<=textBottom;at+=0.01)
+    if(OnWhite(muted,Alpha(brush,at))<4.5||at<=0.30&&OnWhite(ink,Alpha(brush,at))<7)throw new Exception($"{name}: texto ilegible sobre blanco al {at:P0}.");
+  }
+  foreach(double height in new[]{120.0,480.0,900.0})
+  {
+   var window=Scout.Glass.BlackGlass.Window(60,height);
+   if(height>=200&&Math.Abs(window.GradientStops[1].Offset*height-40)>0.01)throw new Exception("El negro de arriba de una ventana mide 40 px, sin importar su altura.");
+  }
+  Console.WriteLine("PASS: negro en degradado, igual arriba en todas las piezas y legible sobre blanco");
  }
  static void CheckGlassShaderAndSnapshotGuards()
  {
@@ -190,9 +279,10 @@ internal static class Program
   {
    Scout.ThemePalette.Apply(resources,mode,"ShellCyan",new(false,false));window.SetMaterial(true,opacity);
    DwmGetWindowAttribute(hwnd,20,out var dark,4);DwmGetWindowAttribute(hwnd,38,out var backdrop,4);
-   var color=((SolidColorBrush)window.Surface.Background).Color;
+   var color=window.Surface.Background is LinearGradientBrush black?black.GradientStops[0].Color:((SolidColorBrush)window.Surface.Background).Color;
    if(dark!=(mode=="Oscuro"?1:0)||backdrop!=3)throw new Exception("DWM no sigue el tema/material al cambiar sin cerrar ventana.");
-   if(color.A!=(byte)(opacity*255/100)||color.R!=Scout.ThemePalette.SurfaceColor.R)throw new Exception("Tinte no sigue el valor elegido o el tema actual.");
+   bool follows=mode=="Oscuro"?color.A==Scout.Glass.BlackGlass.ScaleAlpha(240,opacity)&&color.R==0:color.A==(byte)(opacity*255/100)&&color.R==Scout.ThemePalette.SurfaceColor.R;
+   if(!follows)throw new Exception("Tinte no sigue el valor elegido o el tema actual.");
    window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
    var bitmap=new RenderTargetBitmap(420,180,96,96,PixelFormats.Pbgra32);bitmap.Render(window.Surface);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var output=System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory,$"material-transition-{mode}-{opacity}.png"));encoder.Save(output);
@@ -218,15 +308,20 @@ internal static class Program
   DwmGetWindowAttribute(hwnd,35,out var caption,4);
   if(caption==opaqueCaption)throw new Exception(name+": color de caption opaco no restablecido, 0x"+caption.ToString("X8"));
   if(window.Background is not SolidColorBrush background||background.Color.A!=0)throw new Exception(name+": fondo WPF opaco sobre DWM.");
-  if(window.Surface.Background is not SolidColorBrush tint||tint.Color.A!=expectedAlpha)throw new Exception(name+": tinte de superficie incorrecto.");
   window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
   var bitmap=new RenderTargetBitmap(420,180,96,96,PixelFormats.Pbgra32);bitmap.Render(window.Surface);
   var pixels=new byte[420*180*4];bitmap.CopyPixels(pixels,420*4,0);
   // Interior points away from labels/borders: no WPF overlay in the first 22 px.
-  if(pixels[(10*420+10)*4+3]!=expectedAlpha||pixels[(50*420+10)*4+3]!=expectedAlpha)throw new Exception(name+": franja WPF sobre el material.");
+  int Seen(int y)=>pixels[(y*420+10)*4+3];
+  if(Scout.ThemePalette.IsDark)
+  {
+   if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=Scout.Glass.BlackGlass.ScaleAlpha(240,30))throw new Exception(name+": falta el negro en degradado.");
+   if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(170)>=Seen(50))throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(170)}).");
+  }
+  else if(window.Surface.Background is not SolidColorBrush tint||tint.Color.A!=expectedAlpha||Seen(10)!=expectedAlpha||Seen(50)!=expectedAlpha)throw new Exception(name+": franja WPF sobre el material.");
   window.SetMaterial(false,30);
   if(((SolidColorBrush)window.Surface.Background).Color.A!=255)throw new Exception(name+": no respeta fondo sólido.");
   window.SetMaterial(true,30);
-  Console.WriteLine("PASS "+name+": sin caption ni franja WPF, tinte uniforme, preferencia sólida/cristal y recuperación.");
+  Console.WriteLine("PASS "+name+": sin caption ni franja WPF, tinte correcto, preferencia sólida/cristal y recuperación.");
  }
 }

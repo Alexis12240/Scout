@@ -58,7 +58,7 @@ public partial class ActionPanel : UserControl
     internal bool IsOpen=>open;
     internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
-        rows=entries;actions=entries.SelectMany(entry=>entry.Children??[entry]).ToList();panelTitle=title;InitializeComponent();
+        rows=entries;actions=entries.SelectMany(entry=>entry.Children??[entry]).ToList();panelTitle=title;InitializeComponent();Glass.ScrollEdge.SetSize(this,16);
         AddLogicalChild(submenu);submenu.Chosen+=Run;submenu.MouseEnter+=(_,_)=>submenuTimer.Stop();
         submenuTimer.Tick+=(_,_)=>{submenuTimer.Stop();if(nextRow is {Opens:true} next)OpenSubmenu(next,false);else CloseSubmenu();};
         Choices.MouseMove+=Choices_MouseMove;Heading.Text=title;Search.Text="";
