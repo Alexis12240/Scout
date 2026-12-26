@@ -26,6 +26,7 @@ internal static class Program
         app.InitializeComponent();
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
+        Settings();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -73,6 +74,41 @@ internal static class Program
             && UpdateDownload.Explain(new InvalidDataException("x"), false).Key == UiStrings.UpdaterBadPackage.Key
             && UpdateDownload.Explain(new IOException("x", unchecked((int)0x80070070)), false).Key == UiStrings.UpdaterNoSpace.Key
             && UpdateDownload.Explain(new TaskCanceledException(), true).Key == UiStrings.UpdaterNoConnection.Key, "updater: connection, damaged package and full disk are told apart");
+    }
+
+    static void Settings()
+    {
+        // What the panel gives to the pages inside it: its colors, its width and 16 around.
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock());
+        var content = (FrameworkElement)page.Content; page.Content = null;
+        var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
+        host.Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
+        ScrollEdge.SetSize(host, 24);
+        var window = new Window { Content = host, Width = 760, Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        page.ApplyGlassStyle(Brushes.Transparent);
+        Offscreen(window); Pump(400);
+        Draw(window, "settings-1-appearance");
+        double[] Ends() => Tree(content).OfType<Control>().Where(c => c is CheckBox or ComboBox && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
+        Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
+        var tint = Tree(content).OfType<Slider>().Single(c => c.Name == "BackdropTint");
+        tint.Value = 52; tint.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.LostMouseCaptureEvent }); Pump(50);
+        Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
+        page.SetSaveStatus(true); Draw(window, "settings-2-saved");
+        foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
+        {
+            Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump(200); Check(Ends().Length <= 1, $"settings: {section} keeps its controls on one line"); Draw(window, "settings-3-" + section);
+        }
+        var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "scout"; Pump(200);
+        Draw(window, "settings-4-search");
+        window.Close();
+    }
+
+    static IEnumerable<DependencyObject> Tree(DependencyObject root)
+    {
+        yield return root;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) foreach (var child in Tree(VisualTreeHelper.GetChild(root, i))) yield return child;
     }
 
     static void Offscreen(Window window)
