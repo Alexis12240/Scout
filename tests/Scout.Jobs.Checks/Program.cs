@@ -998,8 +998,9 @@ try
             int pass2 = await ioIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
             int pass3 = await ioIndex.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 64);
             var finalState = ioIndex.StateDetails();
-            Check(threwIo && stateAfterIo.Blocked >= 1 && pass2 == 1 && pass3 == 0 && finalState.ContentReady == 1 && finalState.Pending == 0 && finalState.Blocked == 1,
-                $"IOException caches locked file in blockedExtractionSkips until retry_at so subsequent turns extract readable files and stop spinning (pass2={pass2}, pass3={pass3}, state={finalState})");
+            // The readable file is read once: beside the locked one when files are read at once, or in the next turn.
+            Check(threwIo && stateAfterIo.Blocked >= 1 && stateAfterIo.ContentReady + pass2 == 1 && pass3 == 0 && finalState.ContentReady == 1 && finalState.Pending == 0 && finalState.Blocked == 1,
+                $"IOException caches locked file in blockedExtractionSkips until retry_at so subsequent turns extract readable files and stop spinning (surfaced={threwIo}, first={stateAfterIo}, pass2={pass2}, pass3={pass3}, state={finalState})");
         }
     }
 

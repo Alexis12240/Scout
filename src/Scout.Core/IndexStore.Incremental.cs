@@ -531,6 +531,9 @@ public sealed partial class IndexStore
                     tasks[w] = extractor.ExtractAsync(wave[w].Revision, token);
                 }
 
+                // The files of a wave are read at once. One that fails must not hide what
+                // happened to the others: every result is kept, then the failure surfaces.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo? waveFailure = null;
                 for (int w = 0; w < wave.Count; w++)
                 {
                     var (candPath, candPriority, revision) = wave[w];
@@ -591,8 +594,17 @@ public sealed partial class IndexStore
                         }
                         if (result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent)) { attempted++; WorkThroughputMetrics.ObserveExtractedFile(DatabasePath); }
                     }
-                    // A cancelled turn returns its fresh file to the front of the queue.
-                    catch (OperationCanceledException) when (candPriority) { QueueExtractionPriority([candPath]); throw; }
+                    catch (Exception error)
+                    {
+                        // A cancelled turn returns each of its fresh files to the front of the queue.
+                        if (error is OperationCanceledException && candPriority) QueueExtractionPriority([candPath]);
+                        waveFailure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                    }
+                }
+                if (waveFailure is not null)
+                {
+                    token.ThrowIfCancellationRequested();
+                    waveFailure.Throw();
                 }
             }
         }
