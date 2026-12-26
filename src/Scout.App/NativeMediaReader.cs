@@ -208,31 +208,38 @@ internal sealed class NativeMediaReader
     static bool TryComputePngDHash(byte[] pngBytes, out ulong hash)
     {
         hash = 0;
+#if WINDOWS
         try
         {
-            using var ms = new MemoryStream(pngBytes, writable: false);
-            var decoder = new System.Windows.Media.Imaging.PngBitmapDecoder(
-                ms,
-                System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile,
-                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-            if (decoder.Frames.Count == 0) return false;
-            var frame = decoder.Frames[0];
-            var converted = frame.Format == System.Windows.Media.PixelFormats.Bgra32
-                ? (System.Windows.Media.Imaging.BitmapSource)frame
-                : new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Bgra32, null, 0);
-            int width = converted.PixelWidth;
-            int height = converted.PixelHeight;
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using (var writer = new Windows.Storage.Streams.DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(pngBytes);
+                writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var decoder = Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
+            int width = (int)decoder.PixelWidth;
+            int height = (int)decoder.PixelHeight;
             if (width <= 0 || height <= 0) return false;
-            int stride = width * 4;
-            byte[] pixels = new byte[stride * height];
-            converted.CopyPixels(pixels, stride, 0);
-            hash = VideoFrameFingerprint.ComputeDHashFromPixels(pixels, width, height, stride, 4, bgra: true);
+            var pixelData = decoder.GetPixelDataAsync(
+                Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+                Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                new Windows.Graphics.Imaging.BitmapTransform(),
+                Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
+                Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage).AsTask().GetAwaiter().GetResult();
+            byte[] pixels = pixelData.DetachPixelData();
+            hash = VideoFrameFingerprint.ComputeDHashFromPixels(pixels, width, height, width * 4, 4, bgra: true);
             return true;
         }
         catch
         {
             return false;
         }
+#else
+        return false;
+#endif
     }
 
     internal async Task VerifyPdfTools(CancellationToken token)
