@@ -20,6 +20,24 @@ Seis ramas apiladas, cada una sale de la anterior. Se unen en este orden, solo c
 
 **Nada de esto se ha visto sobre el cristal real.** Las suites pasan en Windows sin tarjeta gráfica: comprueban medidas, colores y reglas, no la lente. Donde el resto de este archivo hable de gris 24, `BarGlassStops`, desenfoque de 8 o la máscara corta, manda esta tabla.
 
+## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
+
+Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en este orden, después de la etapa 1.
+
+| PR | Rama | Qué trae | Falta |
+|---|---|---|---|
+| 41 | `feature/cristal-instalador` | Instalador y desinstalador, siempre oscuros, con anillo de avance | Papelera en «Desinstalar y borrar»; en ventanas pequeñas el texto se corta en vez de disolverse; el desinstalador no sigue el tamaño de texto de Windows |
+| 50 | `feature/cristal-actualizador` | Oferta, descarga, lista para reiniciar y fallo, con un botón principal | Reintentar vuelve a descargar desde cero |
+| 53 | `feature/cristal-ajustes` | Secciones a la izquierda y tarjetas con el control a la derecha (tabla `Groups`) | El estado de WSearch sale en inglés: es texto del back-end |
+| 54 | `feature/cristal-dialogos` | `ConfirmDialog.Ask` recibe un `Question`: pregunta, consecuencia y botón con el nombre de la acción | Ver el oscurecido sobre el panel real |
+| 57 | `feature/cristal-favoritos` | Acciones en la fila elegida (`PageRow`), una equis por carpeta y Deshacer | Arrastrar con el ratón |
+| 60 | `feature/cristal-diagnostico` | Tarjetas con anillo, estado y un botón; lo técnico plegado | Dibujar la limpieza |
+| 61 | `feature/cristal-paginas` | Modelos (`ModelCard`), voz, asistente de inicio y licencias en Acerca de | Micrófono y descarga reales |
+| 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
+| 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
+
+`Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
+
 ## Dónde está todo
 
 | Rama | Qué es |
@@ -63,7 +81,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 | 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL está **duplicado** en `LiquidGlassEffect.cs` y `LiquidFusionEffect.cs`. El degradado sigue siendo un pincel vertical: **faltan los lados claros** que siguen el contorno. No existe `GlassFrame`, la descripción única por cuadro: los datos siguen repartidos entre `MainWindow.Windowing.cs` y `ApplyBackdrop` |
 | 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús | Tabla única de movimiento, luz del toque en la isla entera, tres niveles de movimiento, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
 | 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`) | Widgets sin probar con música. «La orilla» solo se encendió a mano |
-| 6. El resto de la casa | **Sin empezar** | Solo el anillo de avance | Ajustes, bandeja, diálogos, rediseño del instalador y del actualizador |
+| 6. El resto de la casa | En ramas, sin unir | Ver «Etapa 5 del manual» | Verla en la laptop |
 
 ## Pendientes, en orden
 
@@ -75,7 +93,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 2. **Arrastre con el panel abierto:** 74 cuadros/s en una pantalla de 144. Ver abajo.
 3. **Etapa 3:** un solo texto HLSL para reposo y fusión, `GlassFrame` y los lados claros del degradado.
 4. **Etapa 4:** tabla única de movimiento primero; después la luz del toque y el resto de la fila.
-5. **Etapa 6:** ajustes, bandeja, diálogos, instalador y actualizador.
+5. **Etapa 6:** ya está en el código, es la etapa 5 del manual. Falta que Alexis la vea.
 6. Widgets con música real, accesos web y «La orilla» con una respuesta semántica real.
 7. Suite `Startup`: falla con «Parameter count mismatch» desde antes del rediseño, porque `CreateAdapter` cambió de parámetros.
 
