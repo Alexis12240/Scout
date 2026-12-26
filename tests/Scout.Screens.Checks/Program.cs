@@ -30,6 +30,7 @@ internal static class Program
         Updater();
         Settings();
         Dialogs();
+        Failures();
         FavoritesAndFolders();
         Status();
         Storage();
@@ -145,6 +146,28 @@ internal static class Program
         var shades = ConfirmDialog.Shade.Over(owner);
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
+    }
+
+    static void Failures()
+    {
+        foreach (var language in new[] { "es-MX", "en-US" })
+        {
+            Exception Caught(Action run) { try { run(); } catch (Exception error) { return error; } throw new Exception("nothing failed"); }
+            string missing = Path.Combine(Path.GetTempPath(), "screens-" + Guid.NewGuid().ToString("N") + ".txt");
+            Check(PlainError.Reason(Caught(() => File.ReadAllText(missing))) == UiStrings.ErrorMissing, "errors: a file that left says so");
+            using (var busy = File.Create(missing)) Check(PlainError.Reason(Caught(() => File.ReadAllText(missing))) == UiStrings.ErrorInUse, "errors: a busy file says who has it");
+            File.Delete(missing);
+            Check(PlainError.Reason(Caught(() => int.Parse("x"))) == UiStrings.ErrorUnknown, "errors: what .NET says in English is not shown");
+            Check(PlainError.Text(Caught(() => throw new InvalidOperationException("Texto de Scout")), language) == "Texto de Scout", "errors: Scout's own sentence stays");
+            var window = FailureWindow.Create(null, ScoutLocalization.Text(UiStrings.AppStartupFailedTitle, language), ScoutLocalization.Text(UiStrings.ErrorInUse, language), "IOException (0x80070020)", language);
+            Offscreen(window); Pump(100);
+            var buttons = Tree(window).OfType<Button>().ToArray();
+            Check(buttons.Length == 2 && buttons[0].IsDefault && buttons[0].IsCancel, "errors: one main button, Enter and Esc close");
+            if (language == "es-MX") Draw(window, "failure-1");
+            buttons[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(60);
+            Check(Tree(window).OfType<TextBox>().Single().IsVisible, "errors: the technical part opens in place");
+            if (language == "es-MX") Draw(window, "failure-2-technical"); window.Close();
+        }
     }
 
     static StatusView SampleStatus()

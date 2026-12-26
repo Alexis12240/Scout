@@ -99,7 +99,7 @@ internal static partial class Native
         var inputs=new List<Input>();
         foreach(var key in keys)inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=key}}});
         for(var i=keys.Length-1;i>=0;i--)inputs.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=keys[i],Flags=2}}});
-        if(SendInput((uint)inputs.Count,inputs.ToArray(),Marshal.SizeOf<Input>())!=inputs.Count)throw new InvalidOperationException("Windows no aceptó la tecla de sistema.");
+        if(SendInput((uint)inputs.Count,inputs.ToArray(),Marshal.SizeOf<Input>())!=inputs.Count)throw new InvalidOperationException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ErrorSystemKey,Scout.Core.ScoutLocalization.CurrentLanguage));
     }
     internal static void ReplayWindowsChord(WindowsReplay replay)
     {
@@ -124,7 +124,7 @@ internal static partial class Native
             for(int i=0;i<Math.Min(accepted,replay.Prefix.Length);i++)releases.Add(new Input{Type=1,Data=new InputUnion{Keyboard=new KeyboardInput{VirtualKey=(ushort)replay.Prefix[i],Scan=(ushort)replay.Prefix[i],Flags=3}}});
             if(releases.Count>0)SendInput((uint)releases.Count,releases.ToArray(),Marshal.SizeOf<Input>());
         }
-        throw new InvalidOperationException("Windows no aceptó la combinación de teclas de Scout.");
+        throw new InvalidOperationException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ErrorSystemKey,Scout.Core.ScoutLocalization.CurrentLanguage));
     }
     internal static uint SendRegisteredShortcut(ushort key)
     {

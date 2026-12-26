@@ -137,7 +137,7 @@ public partial class PreviewView
     {
         Note.Text = "";
         try { OpenPath(entry.Path); }
-        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = error.Message; }
+        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = PlainError.Text(error, UiText.Language); }
     }
 
     internal static Action<string> OpenPath = Launcher.Open;

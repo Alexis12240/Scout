@@ -50,7 +50,7 @@ public partial class MainWindow
     void Browser_External(object sender, RoutedEventArgs e)
     {
         try { if (Queries.IsWeb(pageUrl)) Launcher.Open(pageUrl); }
-        catch (Exception error) { WebStatus.Text = error.Message; }
+        catch (Exception error) { WebStatus.Text = PlainError.Text(error, UiText.Language); }
     }
 
     async void Address_KeyDown(object sender, KeyEventArgs e)
