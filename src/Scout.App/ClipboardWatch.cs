@@ -11,6 +11,9 @@ internal sealed class ClipboardWatch : IDisposable
 {
     const int Changed=0x031D,UnicodeText=13,Tries=5,RetryMilliseconds=20;
     const uint MostBytes=1<<20;
+    /// <summary>Many programs copy in two steps, and between them they only lend the text. Reading then would keep the
+    /// clipboard open while they wait for it, and their copy would fail.</summary>
+    static readonly TimeSpan Settled=TimeSpan.FromMilliseconds(200);
     static readonly IntPtr MessageOnly=new(-3);
     // Password managers mark what they copy with these, so nobody keeps it.
     static readonly uint Excluded=RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"),
@@ -21,6 +24,7 @@ internal sealed class ClipboardWatch : IDisposable
     readonly object gate=new();
     Dispatcher? dispatcher;
     HwndSource? window;
+    DispatcherTimer? settling;
     bool stopped;
 
     /// <param name="heard">Called on the thread of the watch with the text and the number of the change.</param>
@@ -42,6 +46,8 @@ internal sealed class ClipboardWatch : IDisposable
             if(stopped)return;
             dispatcher=Dispatcher.CurrentDispatcher;
             window=new(new HwndSourceParameters("Scout clipboard"){ParentWindow=MessageOnly,WindowStyle=0,Width=0,Height=0});
+            settling=new(DispatcherPriority.Normal){Interval=Settled};
+            settling.Tick+=(_,_)=>{settling.Stop();Hear();};
             window.AddHook(Hook);
             AddClipboardFormatListener(window.Handle);
         }
@@ -56,6 +62,7 @@ internal sealed class ClipboardWatch : IDisposable
             stopped=true;
             dispatcher?.BeginInvoke(()=>
             {
+                settling!.Stop();
                 RemoveClipboardFormatListener(window!.Handle);
                 window.Dispose();
                 dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
@@ -67,9 +74,11 @@ internal sealed class ClipboardWatch : IDisposable
     {
         if(message!=Changed)return IntPtr.Zero;
         handled=true;
-        if(Read(handle) is var (text,moment)&&text is not null)heard(text,moment);
+        settling!.Stop();settling.Start();
         return IntPtr.Zero;
     }
+
+    void Hear(){if(Read(window!.Handle) is var (text,moment)&&text is not null)heard(text,moment);}
 
     static (string? Text,uint Moment) Read(IntPtr handle)
     {
