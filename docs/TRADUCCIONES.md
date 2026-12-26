@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1792 (`es-MX` / `en-US`)  
-- `Scout.App`: 1340 claves
+**Total de claves sincronizadas:** 1798 (`es-MX` / `en-US`)  
+- `Scout.App`: 1346 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -1847,4 +1847,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Page.ExclusionHint` | `Scout.App` | `PageExclusionHint` | Scout no busca en estas carpetas, aunque estén dentro de otra que sí. | Scout does not search in these folders, even inside one it does search. |
 | `Page.NoFolders` | `Scout.App` | `PageNoFolders` | Todavía no hay carpetas. Añade una y Scout busca en sus documentos. | No folders yet. Add one and Scout searches its documents. |
 | `Page.NoExclusions` | `Scout.App` | `PageNoExclusions` | No hay carpetas excluidas. | There are no excluded folders. |
+| `Status.UpdateFiles` | `Scout.App` | `StatusUpdateFiles` | Actualizar | Update |
+| `Status.Analyze` | `Scout.App` | `StatusAnalyze` | Analizar | Analyze |
+| `Status.CopyReport` | `Scout.App` | `StatusCopyReport` | Copiar informe | Copy report |
+| `Update.See` | `Scout.App` | `UpdateSee` | Ver | View |
+| `Cleanup.SendMany` | `Scout.App` | `CleanupSendMany` | Mandar {0} archivos a la papelera | Move {0} files to the Recycle Bin |
+| `Cleanup.SendOne` | `Scout.App` | `CleanupSendOne` | Mandar 1 archivo a la papelera | Move 1 file to the Recycle Bin |
 <!-- END_TRANSLATION_INDEX -->

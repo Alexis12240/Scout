@@ -211,6 +211,10 @@ K	Cleanup.ReviewTemp	es-MX	Revisar temporales
 K	Cleanup.ReviewTemp	en-US	Review temporary files
 K	Cleanup.Send	es-MX	Enviar {0} a la Papelera
 K	Cleanup.Send	en-US	Move {0} to Recycle Bin
+K	Cleanup.SendMany	es-MX	Mandar {0} archivos a la papelera
+K	Cleanup.SendMany	en-US	Move {0} files to the Recycle Bin
+K	Cleanup.SendOne	es-MX	Mandar 1 archivo a la papelera
+K	Cleanup.SendOne	en-US	Move 1 file to the Recycle Bin
 K	Cleanup.Title	es-MX	Revisar limpieza
 K	Cleanup.Title	en-US	Review cleanup
 K	Cleanup.Working	es-MX	Comprobando y enviando la selección a la Papelera…
@@ -2807,8 +2811,12 @@ K	Startup.StorageConversionHeader	es-MX	Conversión única de almacenamiento:
 K	Startup.StorageConversionHeader	en-US	One-time storage conversion:
 K	Startup.StorageConversionInterrupted	es-MX	interrumpida: {0}
 K	Startup.StorageConversionInterrupted	en-US	interrupted: {0}
+K	Status.Analyze	es-MX	Analizar
+K	Status.Analyze	en-US	Analyze
 K	Status.Available	es-MX	La búsqueda está disponible mientras Scout actualiza los índices.
 K	Status.Available	en-US	Search is available while Scout updates the indexes.
+K	Status.CopyReport	es-MX	Copiar informe
+K	Status.CopyReport	en-US	Copy report
 K	Status.LocalIndexPrefix	es-MX	Índice local: 
 K	Status.LocalIndexPrefix	en-US	Local index: 
 K	Status.Multimedia	es-MX	Multimedia · imágenes, PDF, audio y vídeo
@@ -2817,6 +2825,8 @@ K	Status.Preparing	es-MX	Preparando el índice local…
 K	Status.Preparing	en-US	Preparing the local index…
 K	Status.TextSemantic	es-MX	Texto · búsqueda por significado
 K	Status.TextSemantic	en-US	Text · semantic search
+K	Status.UpdateFiles	es-MX	Actualizar
+K	Status.UpdateFiles	en-US	Update
 K	StatusTile.ApplyingChanges	es-MX	Aplicando cambios
 K	StatusTile.ApplyingChanges	en-US	Applying changes
 K	StatusTile.AudioVideo	es-MX	Audio y video: {0}
@@ -3409,6 +3419,8 @@ K	Tray.Update	es-MX	Actualizar índice
 K	Tray.Update	en-US	Update index
 K	Tray.Updating	es-MX	Actualizando índice…
 K	Tray.Updating	en-US	Updating index…
+K	Update.See	es-MX	Ver
+K	Update.See	en-US	View
 K	Updater.Apply	es-MX	Reiniciar
 K	Updater.Apply	en-US	Restart
 K	Updater.BadPackage	es-MX	Lo que llegó no coincide con la versión publicada, así que se descartó.

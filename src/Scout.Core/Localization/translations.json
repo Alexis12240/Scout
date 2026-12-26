@@ -12548,6 +12548,48 @@
       "scope": "Scout.App",
       "es-MX": "No hay carpetas excluidas.",
       "en-US": "There are no excluded folders."
+    },
+    {
+      "key": "Status.UpdateFiles",
+      "field": "StatusUpdateFiles",
+      "scope": "Scout.App",
+      "es-MX": "Actualizar",
+      "en-US": "Update"
+    },
+    {
+      "key": "Status.Analyze",
+      "field": "StatusAnalyze",
+      "scope": "Scout.App",
+      "es-MX": "Analizar",
+      "en-US": "Analyze"
+    },
+    {
+      "key": "Status.CopyReport",
+      "field": "StatusCopyReport",
+      "scope": "Scout.App",
+      "es-MX": "Copiar informe",
+      "en-US": "Copy report"
+    },
+    {
+      "key": "Update.See",
+      "field": "UpdateSee",
+      "scope": "Scout.App",
+      "es-MX": "Ver",
+      "en-US": "View"
+    },
+    {
+      "key": "Cleanup.SendMany",
+      "field": "CleanupSendMany",
+      "scope": "Scout.App",
+      "es-MX": "Mandar {0} archivos a la papelera",
+      "en-US": "Move {0} files to the Recycle Bin"
+    },
+    {
+      "key": "Cleanup.SendOne",
+      "field": "CleanupSendOne",
+      "scope": "Scout.App",
+      "es-MX": "Mandar 1 archivo a la papelera",
+      "en-US": "Move 1 file to the Recycle Bin"
     }
   ]
 }

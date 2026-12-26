@@ -1798,4 +1798,10 @@ public static partial class UiStrings
     public static readonly UiString PageExclusionHint=S("Page.ExclusionHint","Scout no busca en estas carpetas, aunque estén dentro de otra que sí.","Scout does not search in these folders, even inside one it does search.");
     public static readonly UiString PageNoFolders=S("Page.NoFolders","Todavía no hay carpetas. Añade una y Scout busca en sus documentos.","No folders yet. Add one and Scout searches its documents.");
     public static readonly UiString PageNoExclusions=S("Page.NoExclusions","No hay carpetas excluidas.","There are no excluded folders.");
+    public static readonly UiString StatusUpdateFiles=S("Status.UpdateFiles","Actualizar","Update");
+    public static readonly UiString StatusAnalyze=S("Status.Analyze","Analizar","Analyze");
+    public static readonly UiString StatusCopyReport=S("Status.CopyReport","Copiar informe","Copy report");
+    public static readonly UiString UpdateSee=S("Update.See","Ver","View");
+    public static readonly UiString CleanupSendMany=S("Cleanup.SendMany","Mandar {0} archivos a la papelera","Move {0} files to the Recycle Bin");
+    public static readonly UiString CleanupSendOne=S("Cleanup.SendOne","Mandar 1 archivo a la papelera","Move 1 file to the Recycle Bin");
 }
