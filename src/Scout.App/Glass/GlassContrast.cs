@@ -61,18 +61,16 @@ public readonly record struct BackdropSample(double Darkest, double Brightest, d
 /// <summary>How much tint a piece of glass needs for its text to stay at 4.5:1 over a given background.</summary>
 internal static class GlassContrast
 {
-    /// <param name="relief">Share of the chosen tint that may be given back over a flat, harmless background.</param>
     /// <param name="textBottom">Where the text ends, from the top. Below it the glass stays as clear as it was designed.</param>
-    internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, double backdrop, double busy, double relief, double textBottom = 1.0)
+    internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, double backdrop, double textBottom = 1.0)
     {
-        double keep = 1.0 - relief * (1.0 - busy);
         double limit = BackgroundLimit(text, dark);
         var result = source.Clone();
         foreach (var stop in result.GradientStops)
         {
             var c = stop.Color;
             double needed = stop.Offset > textBottom ? 0.0 : NeededOpacity(Level(c), backdrop, limit, dark);
-            double alpha = Math.Max(c.A / 255.0 * keep, needed);
+            double alpha = Math.Max(c.A / 255.0, needed);
             stop.Color = Color.FromArgb((byte)Math.Clamp((int)Math.Ceiling(alpha * 255.0), 0, 255), c.R, c.G, c.B);
         }
         result.Freeze();

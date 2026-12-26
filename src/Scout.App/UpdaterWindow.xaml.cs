@@ -129,7 +129,6 @@ public partial class UpdaterWindow : Window
         {
             UpdaterFrame.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
             UpdaterFrame.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-            LiquidPolishLayer.Background = Brushes.Transparent;
             TopSpecularRim.Visibility = Visibility.Collapsed;
             ChangelogSpecular.Visibility = Visibility.Collapsed;
             ChangelogCard.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
@@ -139,9 +138,10 @@ public partial class UpdaterWindow : Window
             return;
         }
 
-        UpdaterFrame.Background = LiquidBrushes.CreatePanelTint(ThemePalette.IsDark);
+        UpdaterFrame.Background = ThemePalette.IsDark
+            ? BlackGlass.Window(LiquidBrushes.ActiveBackdropTint, Height)
+            : LiquidBrushes.CreatePanelTint(false);
         UpdaterFrame.BorderBrush = LiquidBrushes.CreateGlassBorder(ThemePalette.IsDark);
-        LiquidPolishLayer.Background = LiquidBrushes.CreatePolish(ThemePalette.IsDark);
         TopSpecularRim.Visibility = Visibility.Visible;
         ChangelogSpecular.Visibility = Visibility.Visible;
 
