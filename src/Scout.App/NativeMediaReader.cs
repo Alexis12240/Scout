@@ -155,7 +155,7 @@ internal sealed class NativeMediaReader
             }
             if(streams.Contains("video"))
             {
-                byte[]? previous=null;double step=continueTimeline?5:Math.Max(5,limit/120);
+                byte[]? previous=null;ulong? previousDHash=null;double step=continueTimeline?5:Math.Max(5,limit/120);
                 int maxBatchFrames = (int)Math.Min(120 - frames, Math.Floor(Math.Max(0, limit - firstSeconds - 1e-6) / step) + 1);
                 bool batchProduced = false;
                 if(maxBatchFrames >= 2)
@@ -172,7 +172,10 @@ internal sealed class NativeMediaReader
                         var bytes=await Bounded(frame,ct);File.Delete(frame);
                         if(start >= limit)continue;
                         var hash=SHA256.HashData(bytes);
-                        if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
+                        if(previous is not null&&hash.SequenceEqual(previous))continue;
+                        bool hasDHash=TryComputePngDHash(bytes,out ulong dhash);
+                        if(hasDHash&&previousDHash is ulong prevHash&&VideoFrameFingerprint.IsNearDuplicate(prevHash,dhash))continue;
+                        previous=hash;if(hasDHash)previousDHash=dhash;
                         frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
                     }
                 }
@@ -183,7 +186,10 @@ internal sealed class NativeMediaReader
                         string frame=Path.Combine(mediaTemp,"frame.png");
                         await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:v:0","-frames:v","1","-an","-vf","scale=640:640:force_original_aspect_ratio=decrease","-fs","4000000","-y",frame}).ToArray(),mediaTemp,ct);
                         var bytes=await Bounded(frame,ct);File.Delete(frame);var hash=SHA256.HashData(bytes);
-                        if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
+                        if(previous is not null&&hash.SequenceEqual(previous))continue;
+                        bool hasDHash=TryComputePngDHash(bytes,out ulong dhash);
+                        if(hasDHash&&previousDHash is ulong prevHash&&VideoFrameFingerprint.IsNearDuplicate(prevHash,dhash))continue;
+                        previous=hash;if(hasDHash)previousDHash=dhash;
                         frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
                     }
                 }
@@ -199,6 +205,36 @@ internal sealed class NativeMediaReader
             if(temporary is not null)try{Directory.Delete(temporary,true);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
+    static bool TryComputePngDHash(byte[] pngBytes, out ulong hash)
+    {
+        hash = 0;
+        try
+        {
+            using var ms = new MemoryStream(pngBytes, writable: false);
+            var decoder = new System.Windows.Media.Imaging.PngBitmapDecoder(
+                ms,
+                System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            if (decoder.Frames.Count == 0) return false;
+            var frame = decoder.Frames[0];
+            var converted = frame.Format == System.Windows.Media.PixelFormats.Bgra32
+                ? (System.Windows.Media.Imaging.BitmapSource)frame
+                : new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+            int width = converted.PixelWidth;
+            int height = converted.PixelHeight;
+            if (width <= 0 || height <= 0) return false;
+            int stride = width * 4;
+            byte[] pixels = new byte[stride * height];
+            converted.CopyPixels(pixels, stride, 0);
+            hash = VideoFrameFingerprint.ComputeDHashFromPixels(pixels, width, height, stride, 4, bgra: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     internal async Task VerifyPdfTools(CancellationToken token)
     {
         var tools=pdfTools??throw new IOException("Falta el lector PDF alternativo.");

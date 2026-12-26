@@ -337,4 +337,103 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     Check(withMediaNoise.Any(h => h.Hit.Path == mediaWeak.Path),
         "media hits are never pruned as text semantic tail noise");
 }
+
+// --- Phases 2-4: Media intent, multi-unit video corroboration, soft hints & perceptual frame fingerprint ---
+{
+    var fixedDay = new DateOnly(2026, 10, 28);
+    long Utc(int y, int m, int d) => new DateTime(y, m, d, 12, 0, 0, DateTimeKind.Utc).Ticks;
+
+    Check(MediaQuery.DetectIntent("el video donde explican el motor") == MediaQueryIntent.Video,
+        "MediaQuery.DetectIntent identifies video intent");
+    Check(MediaQuery.DetectIntent("la captura del error") == MediaQueryIntent.Image,
+        "MediaQuery.DetectIntent identifies image/screenshot intent");
+    Check(MediaQuery.DetectIntent("manual de video en pdf") == MediaQueryIntent.None,
+        "MediaQuery.DetectIntent keeps technical document queries neutral");
+
+    var txtHit1 = new SemanticHit(H("C:/docs/a.md", "doc a"), 0.72f);
+    var txtHit2 = new SemanticHit(H("C:/docs/b.md", "doc b"), 0.70f);
+    var vidHit = new SemanticHit(H("C:/videos/motor.mp4", "frame") with { Media = new("video_frame", 0, 0, StartSeconds: 15, EndSeconds: 15) }, 0.42f);
+    var imgHit = new SemanticHit(H("C:/pics/cat.png", "img") with { Media = new("image_visual", 0, 0) }, 0.55f);
+    var videoOrdered = MediaQuery.Interleave([txtHit1, txtHit2], [imgHit, vidHit], MediaQueryIntent.Video, 10);
+    Check(videoOrdered[0].Hit.Path == vidHit.Hit.Path,
+        "intent-aware Interleave promotes video hit ahead of image/text when query asks for video");
+
+    var neutralLowMedia = MediaQuery.Interleave([txtHit1, txtHit2], [new SemanticHit(vidHit.Hit, 0.15f)], MediaQueryIntent.None, 10);
+    Check(neutralLowMedia[0].Hit.Path == txtHit1.Hit.Path && neutralLowMedia[1].Hit.Path == txtHit2.Hit.Path,
+        "neutral Interleave prevents weak media hits from displacing top text results");
+
+    // Soft hints: approximate date + tentative type boost matching file without discarding non-matching files; missing timestamp is neutral
+    var vagueParsed = SearchQuery.Parse("motor hace unos meses creo que era un pdf", fixedDay);
+    var oldDoc = H("C:/docs/motor-old.txt", "motor") with { StampUtcTicks = Utc(2021, 1, 1) };
+    var nearPdf = H("C:/docs/motor-near.pdf", "motor") with { StampUtcTicks = Utc(2026, 7, 30) };
+    var noStampPdf = H("C:/docs/motor-nostamp.pdf", "motor") with { StampUtcTicks = 0 };
+    var softFused = HybridSearch.Fuse(vagueParsed.Text, [], [], [
+        new SemanticHit(oldDoc, 0.70f),
+        new SemanticHit(noStampPdf, 0.70f),
+        new SemanticHit(nearPdf, 0.70f)
+    ], softHints: vagueParsed.SoftHints);
+    Check(softFused.Count == 3
+        && softFused[0].Hit.Path == nearPdf.Path
+        && softFused[1].Hit.Path == noStampPdf.Path
+        && softFused[2].Hit.Path == oldDoc.Path,
+        "soft approximate date and tentative type rank near PDF > missing-stamp PDF > distant TXT without discarding any");
+
+    // Multi-unit video corroboration & transcript_text routing in MultimodalStore
+    string mmDir = Path.Combine(Path.GetTempPath(), "scout-mm-video-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(mmDir);
+    try
+    {
+        var mm = new MultimodalStore(Path.Combine(mmDir, "media.sqlite"));
+        float[] Axis(int dim) { var v = new float[SemanticModelContract.Dimension]; v[dim] = 1f; return v; }
+        float[] Mix(int d0, float w0, int d1, float w1)
+        {
+            var v = new float[SemanticModelContract.Dimension];
+            v[d0] = w0; v[d1] = w1;
+            return SemanticMath.Normalize(v, SemanticModelContract.Dimension);
+        }
+
+        var mediaQueryVec = Axis(0);
+        var textQueryVec = Axis(1);
+
+        // Outlier video: single noisy frame at score ~0.72
+        var outlierPath = Path.Combine(mmDir, "outlier.mp4");
+        mm.Publish(new MediaDocumentState(outlierPath, "outlier.mp4", mmDir, Utc(2026, 10, 20), 100, "prof", "complete", "1 frame"),
+            [new MediaVectorUnit("k0", "video_frame", null, 5.0, 5.0, Mix(0, 0.72f, 2, 0.69f))], () => true);
+
+        // Corroborated video: 3 matching frames (best at 25.0s ~0.70) + matching transcript_text on textQueryVec!
+        var goodPath = Path.Combine(mmDir, "good.mp4");
+        mm.Publish(new MediaDocumentState(goodPath, "good.mp4", mmDir, Utc(2026, 10, 25), 200, "prof", "complete", "3 frames + transcript"),
+            [
+                new MediaVectorUnit("g1", "video_frame", null, 10.0, 10.0, Mix(0, 0.68f, 2, 0.73f)),
+                new MediaVectorUnit("g2", "video_frame", null, 25.0, 25.0, Mix(0, 0.70f, 2, 0.71f)),
+                new MediaVectorUnit("g3", "video_frame", null, 40.0, 40.0, Mix(0, 0.66f, 2, 0.75f)),
+                new MediaVectorUnit("gt", "transcript_text", null, 20.0, 50.0, Mix(1, 0.69f, 2, 0.72f))
+            ], () => true);
+
+        var mmHits = mm.Search(mediaQueryVec, "prof", mmDir, _ => true, CancellationToken.None,
+            audioOnly: false, textQuery: textQueryVec, limit: 10, mediaIntent: MediaQueryIntent.Video);
+        Check(mmHits.Count == 2
+            && mmHits[0].Hit.Path == goodPath
+            && mmHits[0].Hit.Media?.StartSeconds == 25.0
+            && mmHits[0].Hit.StampUtcTicks == Utc(2026, 10, 25),
+            "multi-unit + cross-channel transcript corroboration ranks consistent video above single-frame outlier and preserves exact best timestamp");
+    }
+    finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(mmDir, true); }
+
+    // Perceptual dHash deduplication for video frames
+    byte[] baseGrid = new byte[VideoFrameFingerprint.GridLength];
+    for (int i = 0; i < baseGrid.Length; i++) baseGrid[i] = (byte)((i * 17) % 256);
+    byte[] slightlyNoisy = (byte[])baseGrid.Clone();
+    slightlyNoisy[0] = (byte)Math.Min(255, slightlyNoisy[0] + 1);
+    byte[] invertedScene = new byte[VideoFrameFingerprint.GridLength];
+    for (int i = 0; i < invertedScene.Length; i++) invertedScene[i] = (byte)(255 - baseGrid[i]);
+
+    ulong hBase = VideoFrameFingerprint.ComputeDHash(baseGrid);
+    ulong hNoisy = VideoFrameFingerprint.ComputeDHash(slightlyNoisy);
+    ulong hScene = VideoFrameFingerprint.ComputeDHash(invertedScene);
+    Check(VideoFrameFingerprint.IsNearDuplicate(hBase, hNoisy)
+        && !VideoFrameFingerprint.IsNearDuplicate(hBase, hScene)
+        && VideoFrameFingerprint.HammingDistance(hBase, hScene) > 20,
+        "VideoFrameFingerprint skips near-duplicate static frames while preserving scene changes");
+}
 Console.WriteLine($"{checks}/{checks} checks passed");

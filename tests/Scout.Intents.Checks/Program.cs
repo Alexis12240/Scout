@@ -360,6 +360,23 @@ foreach (string ignored in new[]
             $"high-risk voice command '{risky}' requires confirmation ({r.Action})");
     }
 
+    // Natural spoken file/video search resolves directly to SearchFiles with clean Value
+    var voiceSearchVideo = rulesOnly.ResolveAsync("Oye Scout, búscame el video donde salimos en la playa").GetAwaiter().GetResult();
+    Check(voiceSearchVideo.Action == VoiceActionKind.SearchFiles
+        && voiceSearchVideo.CanExecuteDirectly
+        && !voiceSearchVideo.RequiresConfirmation
+        && voiceSearchVideo.Value == "salimos en la playa",
+        "voice Level 1 resolves spoken video search to SearchFiles with clean encoder text");
+
+    var voiceSearchDate = rulesOnly.ResolveAsync("Scout, encuentra el pdf de marzo 2025").GetAwaiter().GetResult();
+    Check(voiceSearchDate.Action == VoiceActionKind.SearchFiles
+        && voiceSearchDate.CanExecuteDirectly,
+        "voice Level 1 resolves spoken date+type file search to SearchFiles");
+
+    var voiceSearchNegated = rulesOnly.ResolveAsync("Scout, no busques eso").GetAwaiter().GetResult();
+    Check(voiceSearchNegated.Action == VoiceActionKind.None,
+        "voice Level 1 does not hijack negated search phrasing");
+
     // Level 2 semantic fallback when Level 1 does not match
     int llmCalls = 0;
     var semanticEngine = new VoiceIntentEngine(
