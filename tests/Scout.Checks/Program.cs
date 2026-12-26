@@ -284,7 +284,20 @@ try
     Assert(ScoutSettings.Load(Path.Combine(temp,"preferences")).PdfPositions.Count==1,"Recovery leaves a valid backup for subsequent saves");
     File.WriteAllText(Path.Combine(temp,"preferences","settings.json"),"{\"BrandShape\":\"Radar\",\"BrandColor\":\"Violet\",\"Roots\":[\"/projects\"]}");
     var identity=ScoutSettings.Load(Path.Combine(temp,"preferences"));
-    Assert(identity.BrandShape=="Scout"&&identity.IdentityVersion==1&&identity.BrandColor=="Violet"&&identity.Roots.Single()=="/projects","Identity migration applies new mascot while preserving color and roots");
+    Assert(identity.BrandShape=="Scout"&&identity.IdentityVersion==2&&identity.BrandColor=="Violet"&&identity.Roots.Single()=="/projects","Identity migration applies new mascot while preserving color and roots");
+    string look=Path.Combine(temp,"look"),lookFile=Path.Combine(look,"settings.json");Directory.CreateDirectory(look);
+    static bool NewLook(ScoutSettings value)=>value.Typeface=="Google Sans"&&value.IconPack=="Material Symbols"&&value.UseBackdrop&&value.BackdropTint==60;
+    const string oldLook="{\"IdentityVersion\":1,\"Typeface\":\"Inter\",\"IconPack\":\"Lucide\",\"UseBackdrop\":false,\"BackdropTint\":50,\"BrandColor\":\"Violet\",\"ThemeMode\":\"Oscuro\",\"CompactLauncher\":false}";
+    File.WriteAllText(lookFile,oldLook);
+    var updated=ScoutSettings.Load(look);
+    Assert(NewLook(updated)&&updated.BrandColor=="Violet"&&updated.ThemeMode=="Oscuro"&&!updated.CompactLauncher,"Settings from 0.13.55 get the new look and keep every other preference");
+    updated.Typeface="Inter";updated.IconPack="Lucide";updated.UseBackdrop=false;updated.Save(look);
+    var chosen=ScoutSettings.Load(look);
+    Assert(chosen.Typeface=="Inter"&&chosen.IconPack=="Lucide"&&!chosen.UseBackdrop,"The look changes only once: what is chosen after updating is kept");
+    File.WriteAllText(lookFile,oldLook.Replace("}",",\"LiquidRefraction\":true}"));
+    Assert(ScoutSettings.Load(look).Typeface=="Inter","Settings already written by 0.14.0 keep the look chosen there");
+    File.WriteAllText(lookFile+".bak",oldLook);File.WriteAllText(lookFile,"{broken");ScoutSettings.Load(look);
+    Assert(NewLook(ScoutSettings.Load(look)),"The new look also reaches settings recovered from their backup");
     var verifiedDoc=new IndexedDocument("/Verified.txt","Verified.txt",root,5,20);
     semantic.SavePending(verifiedDoc,"profile-09",0,new[]{new float[]{1,0}},2);
     Assert(semantic.State()==(0,0L,1L),"Diagnostic counts distinguish partial checkpoints from indexed documents");
@@ -293,6 +306,28 @@ try
     Assert(semantic.CurrentPaths(new[]{verifiedDoc},"profile-09").Contains("/VERIFIED.TXT"),"Bulk signature validation is case-insensitive");
     Assert(semantic.CurrentPaths(new[]{verifiedDoc with{Stamp=6}},"profile-09").Count==0&&semantic.CurrentPaths(new[]{verifiedDoc},"other").Count==0,"Bulk validation rejects stale signatures and incompatible profiles");
     Assert(semantic.CurrentPaths(Array.Empty<IndexedDocument>(),"profile-09").Count==0,"Bulk validation excludes files removed from lexical index");
+
+    // Universal extension search: any file format on disk (including compound, long, or special-char extensions)
+    {
+        var anyRoot = Path.Combine(temp, "any-formats");
+        Directory.CreateDirectory(anyRoot);
+        string[] sampleFiles = ["escena.blend", "arte.psd", "plano.dwg", "pieza.stl", "paquete.appinstaller", "motor.c++", "workspace.sublime-project", "backup.tar.gz", "tipos.d.ts"];
+        foreach (string name in sampleFiles) File.WriteAllBytes(Path.Combine(anyRoot, name), [1, 2, 3, 4]);
+        var anyStore = new IndexStore(Path.Combine(temp, "any-formats.sqlite"));
+        await anyStore.IndexMetadataAsync([anyRoot], null, CancellationToken.None);
+        Assert(anyStore.SearchNames(".blend").Any(h => h.Title == "escena.blend"), "Universal extension search finds .blend");
+        Assert(anyStore.SearchNames(".psd").Any(h => h.Title == "arte.psd"), "Universal extension search finds .psd");
+        Assert(anyStore.SearchNames(".dwg").Any(h => h.Title == "plano.dwg"), "Universal extension search finds .dwg");
+        Assert(anyStore.SearchNames(".appinstaller").Any(h => h.Title == "paquete.appinstaller"), "Universal extension search finds >12-char extension .appinstaller");
+        Assert(anyStore.SearchNames(".c++").Any(h => h.Title == "motor.c++"), "Universal extension search finds special-char extension .c++");
+        Assert(anyStore.SearchNames(".sublime-project").Any(h => h.Title == "workspace.sublime-project"), "Universal extension search finds hyphenated extension .sublime-project");
+        Assert(anyStore.SearchNames(".tar.gz").Any(h => h.Title == "backup.tar.gz"), "Universal extension search finds compound extension .tar.gz");
+        Assert(anyStore.SearchNames(".d.ts").Any(h => h.Title == "tipos.d.ts"), "Universal extension search finds compound extension .d.ts");
+        var compoundFilter = SearchQuery.Parse("ext:tar.gz");
+        Assert(compoundFilter.HasFilters && compoundFilter.Matches(Path.Combine(anyRoot, "backup.tar.gz")) && !compoundFilter.Matches(Path.Combine(anyRoot, "other.gz")), "SearchQuery ext:tar.gz matches compound extension only");
+        var typeCompound = SearchQuery.Parse("type:d.ts");
+        Assert(typeCompound.HasFilters && typeCompound.Matches(Path.Combine(anyRoot, "tipos.d.ts")) && !typeCompound.Matches(Path.Combine(anyRoot, "app.ts")), "SearchQuery type:d.ts matches compound extension only");
+    }
     Console.WriteLine($"{checks} checks passed.");
     if(args.Contains("--benchmark"))
     {

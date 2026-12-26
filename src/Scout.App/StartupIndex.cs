@@ -35,7 +35,7 @@ public partial class MainWindow
         {
             startupError=ex.Message;indexPhase=UiStrings.CouldNotOpenSaved;UpdateStatus();
             if(System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("local-index-failed",ex.GetType().Name);
-            if(!exiting)Notify(UiText.Get(UiStrings.IndexOpenFailedAppsAvailable,ex.Message));
+            if(!exiting)NotifyFailure(UiText.Get(UiStrings.IndexOpenFailedAppsAvailable,PlainError.Text(ex,UiText.Language)));
         }
     }
     async Task<bool> EnsureIndexReady()
@@ -52,8 +52,18 @@ public partial class MainWindow
         EnsureMediaExtractionConfigured();
         _=LoadSearchTelemetryAsync();
         indexInitialization??=InitializeIndex();
-        WatchApps();var scan=RefreshApps(true);
-        await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
+        WatchApps();
+        bool hadCachedApps=TryLoadCachedApps();
+        var scan=RefreshApps(true);
+        if(hadCachedApps)
+        {
+            appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
+            scan.Observe("startup-apps-refresh");
+        }
+        else
+        {
+            await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
+        }
         if(exiting)return;
         await RefreshResults();
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
@@ -66,7 +76,7 @@ public partial class MainWindow
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
             ResetWatchers(recordGap:!journalSessionInitialized);ApplyTimerCadence();fileChangesTimer.Start();
-            await RefreshResults();
+            if(IsVisible||QueryBox.Text.Length>0)await RefreshResults();
             if(settings.Roots.Count>0)
             {
                 await ApplyJournalChangesAsync();
@@ -74,7 +84,8 @@ public partial class MainWindow
                 // maintenance. Existing search remains usable while it runs.
                 if(changeJournal is null||catalogRefreshRequested)IndexNow().Observe("startup-index");
             }
-            ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();_ = RunAutomaticSemantics();
+            ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();RunAutomaticSemantics().Observe("startup-semantics");
+            PreWarmSemanticSearchAsync().Observe("startup-semantic-prewarm");
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }

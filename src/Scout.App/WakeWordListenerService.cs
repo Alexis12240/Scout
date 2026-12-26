@@ -68,7 +68,11 @@ public sealed class WakeWordListenerService : IDisposable
     float[]? enhancerScratch;
     int candidateTailRemaining;
     float candidateConfidence;
+    string? candidateSessionToken;
 
+    public event Action<WakeWordCandidateEvent>? WakeWordDetected;
+    public event Action<WakeWordConfirmationEvent>? WakeWordConfirmed;
+    public event Action<WakeWordConfirmationEvent>? WakeWordCancelled;
     public event Action<WakeWordTriggerEvent>? WakeWordTriggered;
     public event Action<WakeWordState, string?>? StateChanged;
 
@@ -360,6 +364,9 @@ public sealed class WakeWordListenerService : IDisposable
         }
 
         WakeWordTriggerEvent? triggerEvent = null;
+        WakeWordCandidateEvent? candidateEvent = null;
+        WakeWordConfirmationEvent? syncConfirmEvent = null;
+        WakeWordConfirmationEvent? syncCancelEvent = null;
         lock (sync)
         {
             if (disposed || state != WakeWordState.ListeningIdle || preRollBuffer is null)
@@ -438,23 +445,52 @@ public sealed class WakeWordListenerService : IDisposable
 
             if (phraseVerifier is not null && CandidateTailSeconds > 0)
             {
+                DateTimeOffset detectedAt = utcNowProvider();
+                if (lastTriggerUtc.HasValue && (detectedAt - lastTriggerUtc.Value) < options.EffectiveCooldown)
+                {
+                    engine.Reset();
+                    return false;
+                }
+
                 engine.Reset();
                 candidateConfidence = confidence;
+                candidateSessionToken = Guid.NewGuid().ToString("N");
                 candidateTailRemaining = (int)(CandidateTailSeconds * PcmAudioResampler.TargetSampleRate);
-                return false;
+                candidateEvent = new WakeWordCandidateEvent(
+                    TimestampUtc: detectedAt,
+                    Confidence: Math.Clamp(confidence, 0f, 1f),
+                    SessionToken: candidateSessionToken,
+                    Phrase: options.NormalizedPhrase(),
+                    EngineId: engine.EngineId);
+                goto NotifyOutsideLock;
             }
 
         Candidate:
             DateTimeOffset now = utcNowProvider();
             if (lastTriggerUtc.HasValue && (now - lastTriggerUtc.Value) < options.EffectiveCooldown)
             {
+                candidateSessionToken = null;
                 return false;
             }
+
+            string sessionToken = candidateSessionToken ?? Guid.NewGuid().ToString("N");
+            bool alreadyAnnounced = candidateSessionToken is not null;
+            candidateSessionToken = null;
 
             float[] preRollCopy = TakeVerificationWindow(preRollBuffer.Snapshot());
             engine.Reset();
             engineHasPendingSpeech = false;
             consecutiveSilentSamples = 0;
+
+            if (!alreadyAnnounced)
+            {
+                candidateEvent = new WakeWordCandidateEvent(
+                    TimestampUtc: now,
+                    Confidence: Math.Clamp(confidence, 0f, 1f),
+                    SessionToken: sessionToken,
+                    Phrase: options.NormalizedPhrase(),
+                    EngineId: engine.EngineId);
+            }
 
             Func<float[], CancellationToken, Task<bool>>? verifier = phraseVerifier;
             if (verifier is not null)
@@ -462,7 +498,11 @@ public sealed class WakeWordListenerService : IDisposable
                 if (stage2VerificationInFlight)
                 {
                     CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(preRollCopy.AsSpan()));
-                    return false;
+                    if (alreadyAnnounced)
+                    {
+                        syncCancelEvent = new WakeWordConfirmationEvent(now, sessionToken, Confirmed: false, CancelReason: "verification_busy");
+                    }
+                    goto NotifyOutsideLock;
                 }
 
                 stage2VerificationInFlight = true;
@@ -472,26 +512,46 @@ public sealed class WakeWordListenerService : IDisposable
                         preRollCopy,
                         confidence,
                         now,
+                        sessionToken,
                         options.NormalizedPhrase(),
                         engine.EngineId,
                         stage2Token,
-                        out triggerEvent))
+                        out triggerEvent,
+                        out syncConfirmEvent,
+                        out syncCancelEvent))
                 {
-                    return false;
+                    goto NotifyOutsideLock;
                 }
             }
             else
             {
                 lastTriggerUtc = now;
                 state = WakeWordState.Triggered;
+                syncConfirmEvent = new WakeWordConfirmationEvent(now, sessionToken, Confirmed: true, CancelReason: null, VerificationMs: 0);
                 triggerEvent = new WakeWordTriggerEvent(
                     TimestampUtc: now,
                     Confidence: Math.Clamp(confidence, 0f, 1f),
                     PreRollPcm16k: preRollCopy,
-                    SessionToken: Guid.NewGuid().ToString("N"),
+                    SessionToken: sessionToken,
                     Phrase: options.NormalizedPhrase(),
                     EngineId: engine.EngineId);
             }
+        }
+
+    NotifyOutsideLock:
+        if (candidateEvent is not null)
+        {
+            WakeWordDetected?.Invoke(candidateEvent);
+        }
+
+        if (syncCancelEvent is not null)
+        {
+            WakeWordCancelled?.Invoke(syncCancelEvent);
+        }
+
+        if (syncConfirmEvent is not null)
+        {
+            WakeWordConfirmed?.Invoke(syncConfirmEvent);
         }
 
         if (triggerEvent is not null)
@@ -521,12 +581,18 @@ public sealed class WakeWordListenerService : IDisposable
         float[] preRollCopy,
         float confidence,
         DateTimeOffset candidateTime,
+        string sessionToken,
         string phrase,
         string engineId,
         CancellationToken parentToken,
-        out WakeWordTriggerEvent? syncTriggerEvent)
+        out WakeWordTriggerEvent? syncTriggerEvent,
+        out WakeWordConfirmationEvent? syncConfirmEvent,
+        out WakeWordConfirmationEvent? syncCancelEvent)
     {
         syncTriggerEvent = null;
+        syncConfirmEvent = null;
+        syncCancelEvent = null;
+        long startedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         TimeSpan timeout = Stage2VerificationTimeout > TimeSpan.FromMilliseconds(50)
             ? Stage2VerificationTimeout
             : TimeSpan.FromSeconds(2.5);
@@ -544,19 +610,31 @@ public sealed class WakeWordListenerService : IDisposable
             linkedCts.Dispose();
             stage2VerificationInFlight = false;
             CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(preRollCopy.AsSpan()));
+            syncCancelEvent = new WakeWordConfirmationEvent(
+                utcNowProvider(),
+                sessionToken,
+                Confirmed: false,
+                CancelReason: "verifier_error",
+                VerificationMs: System.Diagnostics.Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds);
             return false;
         }
 
         if (verifyTask.IsCompleted)
         {
             bool verified = false;
+            string? cancelReason = null;
             try
             {
                 verified = verifyTask.Status == TaskStatus.RanToCompletion && verifyTask.Result;
+                if (!verified)
+                {
+                    cancelReason = verifyTask.IsCanceled ? "timeout" : "rejected";
+                }
             }
             catch
             {
                 verified = false;
+                cancelReason = "verifier_error";
             }
             finally
             {
@@ -564,20 +642,28 @@ public sealed class WakeWordListenerService : IDisposable
                 stage2VerificationInFlight = false;
             }
 
+            double verifyMs = System.Diagnostics.Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds;
             if (!verified || disposed || !enabledRequested || state != WakeWordState.ListeningIdle)
             {
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(preRollCopy.AsSpan()));
+                syncCancelEvent = new WakeWordConfirmationEvent(
+                    utcNowProvider(),
+                    sessionToken,
+                    Confirmed: false,
+                    CancelReason: cancelReason ?? "not_listening",
+                    VerificationMs: verifyMs);
                 return false;
             }
 
             lastTriggerUtc = candidateTime;
             state = WakeWordState.Triggered;
             pendingStage2Task = null;
+            syncConfirmEvent = new WakeWordConfirmationEvent(candidateTime, sessionToken, Confirmed: true, CancelReason: null, VerificationMs: verifyMs);
             syncTriggerEvent = new WakeWordTriggerEvent(
                 TimestampUtc: candidateTime,
                 Confidence: Math.Clamp(confidence, 0f, 1f),
                 PreRollPcm16k: preRollCopy,
-                SessionToken: Guid.NewGuid().ToString("N"),
+                SessionToken: sessionToken,
                 Phrase: phrase,
                 EngineId: engineId);
             return true;
@@ -589,8 +675,10 @@ public sealed class WakeWordListenerService : IDisposable
             preRollCopy,
             confidence,
             candidateTime,
+            sessionToken,
             phrase,
-            engineId);
+            engineId,
+            startedTicks);
 
         return false;
     }
@@ -601,49 +689,80 @@ public sealed class WakeWordListenerService : IDisposable
         float[] preRollCopy,
         float confidence,
         DateTimeOffset candidateTime,
+        string sessionToken,
         string phrase,
-        string engineId)
+        string engineId,
+        long startedTicks)
     {
         bool verified = false;
+        string? cancelReason = null;
         try
         {
             verified = await verifyTask.ConfigureAwait(false);
+            if (!verified) cancelReason = "rejected";
+        }
+        catch (OperationCanceledException)
+        {
+            verified = false;
+            cancelReason = "timeout";
         }
         catch
         {
             verified = false;
+            cancelReason = "verifier_error";
         }
         finally
         {
             linkedCts.Dispose();
         }
 
+        double verifyMs = System.Diagnostics.Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds;
         WakeWordTriggerEvent? triggerEvent = null;
+        WakeWordConfirmationEvent? confirmEvent = null;
+        WakeWordConfirmationEvent? cancelEvent = null;
         lock (sync)
         {
             stage2VerificationInFlight = false;
+            DateTimeOffset now = utcNowProvider();
             if (verified && !disposed && enabledRequested && state == WakeWordState.ListeningIdle)
             {
-                DateTimeOffset now = utcNowProvider();
                 if (!lastTriggerUtc.HasValue || (now - lastTriggerUtc.Value) >= activeOptions.EffectiveCooldown)
                 {
                     lastTriggerUtc = now;
                     state = WakeWordState.Triggered;
+                    confirmEvent = new WakeWordConfirmationEvent(now, sessionToken, Confirmed: true, CancelReason: null, VerificationMs: verifyMs);
                     triggerEvent = new WakeWordTriggerEvent(
                         TimestampUtc: candidateTime,
                         Confidence: Math.Clamp(confidence, 0f, 1f),
                         PreRollPcm16k: preRollCopy,
-                        SessionToken: Guid.NewGuid().ToString("N"),
+                        SessionToken: sessionToken,
                         Phrase: phrase,
                         EngineId: engineId);
                 }
+                else
+                {
+                    cancelEvent = new WakeWordConfirmationEvent(now, sessionToken, Confirmed: false, CancelReason: "cooldown", VerificationMs: verifyMs);
+                }
+            }
+            else
+            {
+                cancelEvent = new WakeWordConfirmationEvent(now, sessionToken, Confirmed: false, CancelReason: cancelReason ?? "not_listening", VerificationMs: verifyMs);
             }
         }
 
         if (triggerEvent is null)
         {
             CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(preRollCopy.AsSpan()));
+            if (cancelEvent is not null)
+            {
+                WakeWordCancelled?.Invoke(cancelEvent);
+            }
             return;
+        }
+
+        if (confirmEvent is not null)
+        {
+            WakeWordConfirmed?.Invoke(confirmEvent);
         }
 
         RaiseTriggerAndResumeIdle(triggerEvent);

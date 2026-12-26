@@ -20,6 +20,8 @@ internal static class Program
   xml.Root.SetAttributeValue(XNamespace.Xmlns+"local","clr-namespace:Scout;assembly=Scout.Pdf.Layout.Checks");
   var events=new[]{"Click","KeyDown","SizeChanged","ScrollChanged","SelectionChanged","MediaOpened","MediaFailed","MediaEnded","ValueChanged"};
   foreach(var attr in xml.Descendants().Attributes().Where(a=>events.Contains(a.Name.LocalName.Split('.').Last())).ToArray())attr.Remove();
+  // The player has its own checks, and its class is not in this program.
+  xml.Descendants().Where(e=>e.Name.LocalName=="VideoStage").Remove();
   var preview=(UserControl)XamlReader.Parse(xml.ToString());
   var sidebar=(TabControl)preview.FindName("PdfSidebar");sidebar.Visibility=Visibility.Visible;sidebar.SelectedIndex=1;
   ((Grid)preview.FindName("PdfPanel")).Visibility=Visibility.Visible;

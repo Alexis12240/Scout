@@ -80,12 +80,25 @@ public sealed partial class IndexStore
             """);
     }
 
+    const int CurrentSchemaVersion = 14001;
+
     void MigrateSchema(SqliteConnection db)
     {
         DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);
         // WAL cannot be enabled inside a transaction; it is a no-op once set.
         if(!string.Equals(Scalar(db,null,"PRAGMA journal_mode") as string,"wal",StringComparison.OrdinalIgnoreCase))
             Execute(db,null,"PRAGMA journal_mode=WAL");
+        // Fast path: databases stamped at CurrentSchemaVersion already have every
+        // table, column, index, and trigger from this ladder. Verify the core
+        // schema markers in sqlite_master (<0.2 ms) so manual schema drift or
+        // legacy test fixtures still fall through to the full migration ladder
+        // without paying the ~100 ms cost of building ExpectedSchema on normal runs.
+        if(Convert.ToInt64(Scalar(db,null,"PRAGMA user_version")??0L)==CurrentSchemaVersion
+            && HasCurrentSchemaMarkers(db))
+        {
+            foldersAvailable=true;
+            return;
+        }
         var expected=ExpectedSchema.Value;
         if(!expected.IsSatisfiedBy(SchemaSnapshot.Read(db,null)))
         {
@@ -97,8 +110,39 @@ public sealed partial class IndexStore
             // These helpers open their own transactions; they compare trigger
             // text first and change nothing when it already matches.
             FileCatalog.MigrateChangeLog(db);
+            Execute(db,null,$"PRAGMA user_version={CurrentSchemaVersion}");
         }
         foldersAvailable=HasFolderSchema(db);
+    }
+
+    static bool HasCurrentSchemaMarkers(SqliteConnection db)
+    {
+        string filesSql = Scalar(db, null, "SELECT sql FROM sqlite_master WHERE type='table' AND name='files'") as string ?? "";
+        if (!filesSql.Contains("body_stamp", StringComparison.OrdinalIgnoreCase)
+            || !filesSql.Contains("extension", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return HasCurrentTriggers(db) && HasFolderSchema(db);
+    }
+
+    // A trigger with the name of today and the body of an older version makes every
+    // write wrong or impossible, so each one the ladder knows how to repair is
+    // looked at by its marker text. It is a single read of sqlite_master.
+    static bool HasCurrentTriggers(SqliteConnection db)
+    {
+        using var c = db.CreateCommand();
+        c.CommandText = $"""
+            SELECT count(*) FROM sqlite_master WHERE type='trigger' AND (
+                name='files_au' AND instr(lower(sql),lower($scope))>0
+                OR name='files_body_metadata_ai' AND instr(sql,$blank)>0
+                OR name IN ({string.Join(',', ChangeLogTriggers.Select(name => $"'{name}'"))}) AND instr(sql,$ring)>0)
+            """;
+        c.Parameters.AddWithValue("$scope", FtsUpdateScope);
+        c.Parameters.AddWithValue("$blank", BodyWhitespace);
+        c.Parameters.AddWithValue("$ring", MetadataChangeLog.CatalogSlotReuse);
+        return Convert.ToInt32(c.ExecuteScalar()) == ChangeLogTriggers.Count + 2;
     }
 
     // The schema a fresh database receives, obtained by running the same ladder

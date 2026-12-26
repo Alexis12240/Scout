@@ -28,7 +28,8 @@ public static class LocalStorageFootprint
         if((attributes.Attributes&(uint)FileAttributes.ReparsePoint)!=0&&!IsCloudTag(attributes.Tag))return null;
         if(!GetStandard(handle,1,out var info,24)||info.Allocation<0||info.EndOfFile<0)return null;
         bool online=info.Allocation==0&&(RecallRequired((FileAttributes)attributes.Attributes)||IsCloudTag(attributes.Tag)&&info.EndOfFile>0);
-        var identity=FileIdentity.Read(handle);
+        // Only hard-linked files (Links > 1) can be double-counted across paths; skip FileIdentity.Read for 99.9% of single-link files.
+        var identity=info.Links>1?FileIdentity.Read(handle):null;
         return new(info.EndOfFile,info.Allocation,online){Identity=identity is null?null:identity.Volume+":"+identity.NativeId};
     }
     [StructLayout(LayoutKind.Sequential)]struct AttributeTag{public uint Attributes,Tag;}

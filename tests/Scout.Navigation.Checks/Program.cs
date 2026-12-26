@@ -39,6 +39,8 @@ namespace Scout
     // databases, settings writes and workers; only its UI dependencies are supplied.
     public partial class MainWindow:Window
     {
+        bool FoldCompactMenu(ActionPanel panel)=>false;
+        void FinishCompactMenu(){}void CoverBeside(bool covered){}
         internal readonly Panel ActionHost=new Grid();internal readonly Grid PreviewHost=new(){Visibility=Visibility.Visible},BrowserPanel=new(){Visibility=Visibility.Collapsed},LauncherPanel=new(),SearchHeader=new();
         internal readonly TextBox QueryBox=new();internal readonly TextBlock PageTitle=new();internal readonly DockPanel PageHeader=new();internal readonly Border InternalPageHost=new(),ResultsSurface=new();internal readonly ColumnDefinition PreviewColumn=new(){Width=new GridLength(82)};
         const double CompactHeight=82;
@@ -57,6 +59,7 @@ namespace Scout
     internal sealed class ActionPanel:UserControl{internal void Close(){}internal void LimitHeight(double height){MaxHeight=height;}internal void UseOverlaySurface(bool overlay){}internal bool FoldAway(Action done)=>false;}
     internal sealed class SmoothScroll:IDisposable{internal SmoothScroll(ScrollViewer view){}internal bool Enabled{get;set;}public void Dispose(){}}
     internal static class ScoutMotion{internal static void Reveal(FrameworkElement element){}}
+    internal sealed class ServicesCard:UserControl{}
     namespace Glass
     {
         internal sealed class NowPlayingBar{internal const double IslandGap=10;}

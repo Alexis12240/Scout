@@ -126,7 +126,9 @@ public partial class MainWindow
     {
         var plan=kind==WindowsSearchPlanKind.Disable?WindowsSearchAdvisor.BuildDisablePlan():WindowsSearchAdvisor.BuildRestorePlan();
         string commandList=string.Join("\n",plan.Commands.Select(c=>c.CommandLine));
-        string prompt=UiText.Get(kind==WindowsSearchPlanKind.Disable?UiStrings.SettingsWindowsSearchConfirmDisable:UiStrings.SettingsWindowsSearchConfirmRestore,commandList);
+        var prompt=kind==WindowsSearchPlanKind.Disable
+            ?new Question(UiText.Get(UiStrings.AskWindowsSearchOff),UiText.Get(UiStrings.AskWindowsSearchOffAfter),UiText.Get(UiStrings.AskWindowsSearchOffAction),Commands:commandList)
+            :new Question(UiText.Get(UiStrings.AskWindowsSearchOn),UiText.Get(UiStrings.AskWindowsSearchOnAfter),UiText.Get(UiStrings.AskWindowsSearchOnAction),Commands:commandList);
         if(!ConfirmDialog.Ask(this,prompt))return false;
         string joined=string.Join(" & ",plan.Commands.Select(c=>c.CommandLine));
         var start=new System.Diagnostics.ProcessStartInfo("cmd.exe")
@@ -437,6 +439,7 @@ public partial class MainWindow
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
             if(voiceChanged)ConfigureWakeWordService();
+            RefreshOwnWidgets();
             dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}

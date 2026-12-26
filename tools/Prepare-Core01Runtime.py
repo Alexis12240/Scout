@@ -184,7 +184,35 @@ def prepare(inputs, destination, media=False, speech=False, *, lock=None):
     return destination
 
 
-def verify(bundle):
+def verify_preview_semantic_runtime(bundle, *, lock=None):
+    """Ensure a runtime folder contains the semantic engine binaries and weights
+    required by LlamaPinnedRuntime (catching speech-only preview bundles)."""
+    bundle = Path(bundle)
+    lock = lock if lock is not None else json.loads(LOCK.read_text(encoding="utf-8"))
+    manifest_path = bundle / "scout-runtime.json"
+    if not manifest_path.is_file():
+        raise ValueError("Missing semantic runtime manifest: scout-runtime.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("SchemaVersion") != 1:
+        raise ValueError("Unsupported semantic runtime manifest")
+    runtime_rel = manifest.get("RuntimePath")
+    model_rel = manifest.get("ModelPath")
+    if not runtime_rel or not model_rel:
+        raise ValueError("Incomplete scout-runtime.json: missing RuntimePath or ModelPath")
+    server = relative_path(bundle, runtime_rel)
+    if not server.is_file() or not (server.parent / "llama.dll").is_file():
+        raise ValueError(f"Missing semantic engine binary under {runtime_rel}")
+    model = relative_path(bundle, model_rel)
+    if not model.is_file():
+        raise ValueError(f"Missing semantic embedding model: {model_rel}")
+    projector_file = lock["Assets"]["projector"]["File"]
+    projector = relative_path(bundle, projector_file)
+    if not projector.is_file():
+        raise ValueError(f"Missing semantic multimodal projector: {projector_file}")
+    return True
+
+
+def verify(bundle, *, lock=None):
     bundle = Path(bundle)
     inventory = json.loads((bundle / "runtime-inventory.json").read_text(encoding="utf-8"))
     if inventory.get("SchemaVersion") != 1:
@@ -206,6 +234,7 @@ def verify(bundle):
             actual.add(path.relative_to(bundle).as_posix())
     if actual != expected:
         raise ValueError("Runtime contains unlisted files")
+    verify_preview_semantic_runtime(bundle, lock=lock)
     return len(inventory["Files"])
 
 

@@ -29,18 +29,23 @@ public sealed partial class IndexStore
                 if (row.Read())
                     document = new(hit.Hit.Path, row.GetString(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3), RevisionEpoch: row.GetInt32(4));
             var caption = document is null ? null : transcripts.CaptionAt(document, start, media.EndSeconds ?? start);
+            // For video_frame hits, preserve the exact visual frame timestamp (StartSeconds) so clicking
+            // jumps directly to the matching visual instant instead of drifting back to the start of a 30s speech window.
+            // For audio_native / transcript_text windows, narrow to the exact spoken caption span.
             result.Add(caption is null ? hit : hit with
             {
                 Hit = hit.Hit with
                 {
                     Preview = caption.Text,
-                    Media = media with { StartSeconds = caption.StartSeconds, EndSeconds = caption.EndSeconds }
+                    Media = media.Channel == "video_frame"
+                        ? media
+                        : media with { StartSeconds = caption.StartSeconds, EndSeconds = caption.EndSeconds }
                 }
             });
         }
         return result;
     }
 
-    static bool Timed(SemanticHit hit) => hit.Hit.Media is { StartSeconds: not null, Channel: "audio_native" or "video_frame" }
+    static bool Timed(SemanticHit hit) => hit.Hit.Media is { StartSeconds: not null, Channel: "audio_native" or "video_frame" or "transcript_text" }
         && MediaFormats.IsAudioVideo(hit.Hit.Path);
 }

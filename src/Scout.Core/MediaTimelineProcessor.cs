@@ -22,6 +22,7 @@ public sealed class TimelineExecution
     public required Func<double,CancellationToken,IAsyncEnumerable<TimelinePiece>> Read {get;init;}
     public required Func<TimelineReadState> State {get;init;}
     public required Func<TimelinePiece,CancellationToken,Task<TimelineEncodedVector>> Encode {get;init;}
+    public Func<string,CancellationToken,Task<TimelineEncodedVector>>? EncodeText {get;init;}
     public required Func<CancellationToken,Action,Task> Wait {get;init;}
     public required Func<CancellationToken,Task> CheckBudget {get;init;}
     public Action? GraphCheckpoint {get;init;}
@@ -116,6 +117,27 @@ public sealed class MediaTimelineProcessor
                 {
                     var text=await speech.TranscribeAsync(piece.Bytes,piece.Start,piece.End-piece.Start,token);
                     Check();await Task.Run(()=>transcripts.Put(doc,speech.Profile,piece.Start,piece.End,text,Current,proof),token);
+                    if(host.EncodeText is not null&&!string.IsNullOrWhiteSpace(text.Text)&&text.Text.Trim().Length>=12)
+                    {
+                        string transcriptInput="title: "+doc.Title+" | text: "+text.Text.Trim();
+                        string transcriptKey="transcript-text:"+Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(transcriptInput)));
+                        var transcriptVector=await Task.Run(()=>sidecar.CachedPublished(transcriptKey,profile,doc),token);
+                        bool transcriptFresh=transcriptVector is null;double transcriptMs=0;
+                        if(transcriptFresh)
+                        {
+                            await host.CheckBudget(token);Check();
+                            var encodedTranscript=await host.EncodeText(transcriptInput,token);
+                            await host.CheckBudget(token);Check();
+                            if(encodedTranscript.Profile!=profile)throw new InvalidDataException("Perfil temporal incompatible.");
+                            transcriptVector=SemanticMath.Normalize(encodedTranscript.Vector,SemanticModelContract.Dimension);
+                            transcriptMs=encodedTranscript.Milliseconds;encoded++;
+                        }
+                        else reused++;
+                        Check();
+                        if(transcriptFresh)await Task.Run(()=>SaveCheckpoint(units.Count,()=>sidecar.Cache(transcriptKey,profile,transcriptVector!)),token);
+                        units.Add(new(transcriptKey,"transcript_text",null,piece.Start,piece.End,transcriptVector!));
+                        host.Progress?.Invoke(new(piece.Start,"transcript_text",transcriptFresh?1:0,transcriptFresh?0:1,transcriptMs));
+                    }
                 }
                 string key=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(piece.Bytes)),token);
                 var vector=await Task.Run(()=>sidecar.CachedPublished(key,profile,doc),token);

@@ -16,9 +16,9 @@ internal sealed record LocalHtmlDocument(string Path,string Folder,string Host,U
     internal static Task<LocalHtmlDocument> OpenAsync(string path,CancellationToken cancellationToken=default)=>Task.Run(()=>Open(path),cancellationToken);
     internal static LocalHtmlDocument Open(string path)
     {
-        if(!Supports(path))throw new IOException("El archivo no es HTML.");
+        if(!Supports(path))throw new IOException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ErrorNotHtml,Scout.Core.ScoutLocalization.CurrentLanguage));
         var full=System.IO.Path.GetFullPath(path);
-        if(!File.Exists(full))throw new FileNotFoundException("El archivo HTML no está disponible.",full);
+        if(!File.Exists(full))throw new FileNotFoundException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ErrorMissing,Scout.Core.ScoutLocalization.CurrentLanguage),full);
         var folder=FindResourceRoot(full);
         var host="scout-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder.ToUpperInvariant())))[..16].ToLowerInvariant()+".invalid";
         var relative=System.IO.Path.GetRelativePath(folder,full).Replace('\\','/');

@@ -64,9 +64,18 @@ static class MalformedSourceChecks
         {
             var backlog = new IndexStore(Path.Combine(parent, "backoff-index.sqlite")); backlog.ConfigureAccess([backoffRoot]);
             await backlog.IndexMetadataAsync([backoffRoot], null, default);
-            // Each failing turn surfaces its error after one file and leaves it in backoff.
+            // Each failing turn surfaces its error and leaves the files it read in backoff.
             for (int i = 0; i < waiting.Length; i++)
                 try { await backlog.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 8); } catch (IOException) { }
+            using (var graph = new SqliteConnection($"Data Source={backlog.WorkGraphPath};Mode=ReadOnly;Pooling=False"))
+            {
+                graph.Open(); using var states = graph.CreateCommand();
+                states.CommandText = "SELECT count(*) FROM work_node WHERE id LIKE '%/extract' AND state='retry'";
+                check(Convert.ToInt32(states.ExecuteScalar()) == waiting.Length, "every file that failed waits for its own retry, also the ones read at the same time");
+            }
+            // The store that saw the failures skips them from memory. A fresh one, as after
+            // restarting Scout, only knows about them by visiting each one.
+            backlog = new IndexStore(backlog.DatabasePath); backlog.ConfigureAccess([backoffRoot]);
             int deferred = await backlog.ContinueExtractionAsync(TimeSpan.Zero, 64);
             using var db = new SqliteConnection($"Data Source={backlog.DatabasePath};Mode=ReadOnly;Pooling=False");
             db.Open(); using var c = db.CreateCommand();
@@ -75,6 +84,36 @@ static class MalformedSourceChecks
                 "a turn over files in retry backoff stops at its time budget instead of walking the whole backlog");
         }
         finally { ContentReader.ConfigureMedia(null, null); }
+
+        // Cancelling a turn while it reads what the change journal queued loses none of it.
+        string freshRoot = Path.Combine(parent, "fresh-library"); Directory.CreateDirectory(freshRoot);
+        string[] fresh = Enumerable.Range(0, 3).Select(i => Path.Combine(freshRoot, $"fresh-{i}.png")).ToArray();
+        foreach (var path in fresh) File.WriteAllBytes(path, [0x89, 0x50, 0x4E, 0x47]);
+        // Several files at once on any machine, also one on battery or with few processors.
+        var policy = typeof(ResourceGovernor).GetField("policyProvider", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var samePolicy = policy.GetValue(ResourceGovernor.Process);
+        policy.SetValue(ResourceGovernor.Process, (Func<ResourcePolicy>)(() => new ResourcePolicy(4, 1, long.MaxValue, long.MaxValue, 0, "check")));
+        using var stop = new CancellationTokenSource();
+        ContentReader.ConfigureMedia((_, token) =>
+        {
+            stop.CancelAfter(TimeSpan.FromMilliseconds(300));
+            token.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
+            token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("the turn was never cancelled");
+        }, _ => 7);
+        try
+        {
+            var queue = new IndexStore(Path.Combine(parent, "fresh-index.sqlite")); queue.ConfigureAccess([freshRoot]);
+            await queue.IndexMetadataAsync([freshRoot], null, default);
+            queue.QueueExtractionPriority(fresh);
+            bool cancelled = false;
+            try { await queue.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 8, stop.Token); } catch (OperationCanceledException) { cancelled = true; }
+            using var db = new SqliteConnection($"Data Source={queue.DatabasePath};Mode=ReadOnly;Pooling=False");
+            db.Open(); using var c = db.CreateCommand();
+            c.CommandText = "SELECT count(*) FROM extraction_priority";
+            check(cancelled && Convert.ToInt32(c.ExecuteScalar()) == fresh.Length, "a cancelled turn returns every fresh file it was reading to the front of the queue");
+        }
+        finally { ContentReader.ConfigureMedia(null, null); policy.SetValue(ResourceGovernor.Process, samePolicy); }
         SqliteConnection.ClearAllPools();
     }
 }
