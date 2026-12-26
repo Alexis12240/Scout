@@ -95,7 +95,7 @@ public partial class MainWindow
         if (!ready && !isFile) { ShowResultDetails(item); return; }
         if (isFile && (!ready || !await Task.Run(() => store.CanAccessPath(item.Hit.Path))))
         {
-            Notify(UiText.Get(UiStrings.FileNoLongerAvailable));
+            NotifyFailure(UiText.Get(UiStrings.FileNoLongerAvailable));
             return;
         }
         string requested = PreviewSignature(item);
@@ -1141,7 +1141,7 @@ public partial class MainWindow
             }
             catch { /* Optional detail: arbitrary .lnk files can fail shell-link parsing in many ways. */ }
         }
-        void Reveal() { try { Launcher.Reveal(item.Hit.Path); } catch (Exception error) { FailureLog.RecordTolerated(error, "result-reveal"); Notify(UiText.Get(UiStrings.ResultGone)); } }
+        void Reveal() { try { Launcher.Reveal(item.Hit.Path); } catch (Exception error) { FailureLog.RecordTolerated(error, "result-reveal"); NotifyFailure(UiText.Get(UiStrings.ResultGone)); } }
         PreviewHost.Children.Add(ResultSheet.Build(item.Icon, item.Title, item.Kind, ResultText.Preview(item.Hit), details,
             () => ExecuteItem(item).Observe("result-open"), place ? Reveal : null, ClosePreview));
     }

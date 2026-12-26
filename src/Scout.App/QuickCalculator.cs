@@ -26,9 +26,8 @@ public partial class MainWindow
         if(item.Hit.Kind!=HitKinds.Calculator)return false;
         if(!quickCalculations.TryGetValue(item,out var calculation))
         {Notify(UiText.Get(UiStrings.TypeOperationAgainCalculate));return true;}
-        if(calculation.Status!=QuickCalculationStatus.Success){Notify(CalculationError(calculation.ErrorCode));return true;}
-        try{Clipboard.SetText(calculation.InvariantText);Notify(UiText.Get(UiStrings.ResultCopied));}
-        catch(ExternalException){Notify(UiText.Get(UiStrings.ClipboardBusyTryAgain));}
+        if(calculation.Status!=QuickCalculationStatus.Success){NotifyFailure(CalculationError(calculation.ErrorCode));return true;}
+        CopyWithUndo(calculation.InvariantText,UiStrings.ResultCopied);
         return true;
     }
     static string CalculationError(QuickCalculationError error)=>error switch

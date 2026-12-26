@@ -104,7 +104,7 @@ public partial class MainWindow
     /// <summary>The reader goes to the saved page by itself.</summary>
     async Task OpenReading(ReadingItem item)
     {
-        if(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Path))){Notify(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
+        if(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Path))){NotifyFailure(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
         if(exiting||!IsVisible)return;
         if(internalPageOpen)CloseInternalPage();
         if(webVisible)ReturnToLauncher();

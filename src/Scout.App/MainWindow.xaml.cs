@@ -23,7 +23,6 @@ public partial class MainWindow : Window
     IndexStore store=null!;
     readonly DispatcherTimer searchTimer=new(){Interval=TimeSpan.FromMilliseconds(45)};
     readonly DispatcherTimer updateTimer=new(){Interval=TimeSpan.FromSeconds(1)};
-    readonly DispatcherTimer toastTimer=new(){Interval=TimeSpan.FromSeconds(7)};
     readonly List<FileSystemWatcher> watchers=[];
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> changedPaths=new(StringComparer.OrdinalIgnoreCase);
     readonly DispatcherTimer fileChangesTimer=new(){Interval=TimeSpan.FromMilliseconds(300)};
@@ -110,7 +109,7 @@ public partial class MainWindow : Window
             // Avoid rebuilding an invisible list when the last character is deleted.
             if(compact&&string.IsNullOrWhiteSpace(QueryBox.Text))return;
             await RefreshResults();};
-        toastTimer.Tick+=(_,_)=>{toastTimer.Stop();ToastHost.Visibility=Visibility.Collapsed;UpdateLauncherLayout();};
+        PrepareNotices();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
         updateTimer.Tick+=async(_,_)=>
@@ -644,7 +643,7 @@ public partial class MainWindow : Window
                     if(documents.Semantic)RegisterSemanticViewRefresh(searchSession,false,updated=>
                     {Documents(updated);semanticResultsVisible=true;PublishResults(hits,selectedMode,query);});
                     if(documents.SemanticError is {} semanticFailure)
-                    {semanticError=semanticFailure.Message;Notify(UiText.Get(UiStrings.SearchMeaningUnavailableText));}
+                    {semanticError=semanticFailure.Message;NotifyFailure(UiText.Get(UiStrings.SearchMeaningUnavailableText));}
                 }
                 catch(OperationCanceledException){return;}
                 catch(Exception ex){if(!searchSession.IsCurrent)return;documentFailure=true;BrandMascot.SearchFailed(searchRevision);ReportSearchFailure(ex);}
@@ -796,8 +795,6 @@ public partial class MainWindow : Window
     }
     LauncherSurfaceState SurfaceState()=>new(queryBusy,webVisible,paused,indexReady,indexingBusy,semanticBusy,mediaProcessing,
         StartupFailed:startupError.Length>0,Ntfs:ntfsRuntime.Snapshot.State);
-    void Notify(string message)
-    {if(exiting)return;Toast.Text=message;ToastHost.Visibility=Visibility.Visible;UpdateLauncherLayout();toastTimer.Stop();toastTimer.Start();}
     // Coalescing and priority against typing live in ResultRefreshScheduler; the window
     // says when its current view can show refreshed results.
     Task RefreshIndexedResults()
@@ -902,15 +899,15 @@ public partial class MainWindow : Window
             {
                 bool allowed=await EnsureIndexReady()&&await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path));
                 if(!allowed&&isDirectPath)allowed=await Task.Run(()=>DirectPathResolver.CanAccess(item.Hit.Path,true,settings.ExcludedFolders));
-                if(!allowed){Notify(UiText.Get(UiStrings.FolderNoLongerAvailableOutside));return;}
+                if(!allowed){NotifyFailure(UiText.Get(UiStrings.FolderNoLongerAvailableOutside));return;}
             }
             if(item.Hit.Kind==HitKinds.File)
             {
                 storeFileAllowed=await EnsureIndexReady()&&await Task.Run(()=>store.CanAccessPath(item.Hit.Path));
                 bool allowed=storeFileAllowed||(isDirectPath&&await Task.Run(()=>DirectPathResolver.CanAccess(item.Hit.Path,false,settings.ExcludedFolders)));
-                if(!allowed){Notify(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
+                if(!allowed){NotifyFailure(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
             }
-            if(item.Hit.Path.StartsWith("cmd:")&&item.Command is null){Notify(UiText.Get(UiStrings.CommandNoLongerAvailable));return;}
+            if(item.Hit.Path.StartsWith("cmd:")&&item.Command is null){NotifyFailure(UiText.Get(UiStrings.CommandNoLongerAvailable));return;}
             if(item.Hit.Kind==HitKinds.Semantic){await SemanticSearch(item.Hit.Path);return;}
             if(item.Command?.Confirm==true&&!IsVisible)ShowScout();
             if(item.Hit.Kind==HitKinds.Web){await Navigate(item.Hit.Path);return;}
@@ -1082,9 +1079,9 @@ public partial class MainWindow : Window
             png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
             var dir=System.IO.Directory.CreateDirectory(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"Scout"));
             using(var file=System.IO.File.Create(System.IO.Path.Combine(dir.FullName,$"Scout-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png")))png.Save(file);
-            Notify(UiText.Get(UiStrings.SnapshotSaved));
+            NotifyDone(UiText.Get(UiStrings.SnapshotSaved));
         }
-        catch(Exception error){FailureLog.RecordTolerated(error,"snapshot");Notify(UiText.Get(UiStrings.SnapshotFailed));}
+        catch(Exception error){FailureLog.RecordTolerated(error,"snapshot");NotifyFailure(UiText.Get(UiStrings.SnapshotFailed));}
     }
 
     PreferencesWindow? activePreferences;
@@ -1143,11 +1140,11 @@ public partial class MainWindow : Window
         if(!DirectPathResolver.ShouldCopySelectedFile(QueryBox.IsKeyboardFocusWithin,QueryBox.SelectionLength,compact,selected?.Hit.Kind,selected?.Hit.Path))return false;
         var path=selected!.Hit.Path;
         bool exists=selected.Hit.Kind==HitKinds.Folder?Directory.Exists(path):File.Exists(path);
-        if(!exists){Notify(UiText.Get(selected.Hit.Kind==HitKinds.Folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return true;}
+        if(!exists){NotifyFailure(UiText.Get(selected.Hit.Kind==HitKinds.Folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return true;}
         try
         {
             Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection{path});
-            Notify(UiText.Get(UiStrings.ClipboardFileCopied));
+            NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));
         }
         catch(Exception ex){Notify(ex.Message);}
         return true;
@@ -1396,7 +1393,7 @@ public partial class MainWindow : Window
                     break;
                 case DictationState.Error:
                     BrandMascot.Typing(false);
-                    Notify(MapDictationError(evt.ErrorCode));
+                    NotifyFailure(MapDictationError(evt.ErrorCode));
                     break;
             }
         }));
@@ -1522,7 +1519,7 @@ public partial class MainWindow : Window
         {
             // Without Whisper every acoustic hit would open dictation unconfirmed, only to fail there anyway.
             wakeWordService.Dispose();wakeWordService=null;
-            Notify(UiText.Get(UiStrings.VoiceErrorRuntimeUnavailable));
+            NotifyFailure(UiText.Get(UiStrings.VoiceErrorRuntimeUnavailable));
             return;
         }
         wakeWordService.RequireVerification=true;
@@ -1800,7 +1797,7 @@ public partial class MainWindow : Window
                 if(activePreferencesDialog is not null&&activePreferencesDialog.TryGetTarget(out var dialog))
                     dialog.RefreshVoiceEnrollmentStatus(true);
                 CloseInternalPage();
-                Notify(UiText.Get(UiStrings.VoiceEnrollmentSaved));
+                NotifyDone(UiText.Get(UiStrings.VoiceEnrollmentSaved));
             }
             catch(Exception ex){Notify(ex.Message);}
         };
@@ -1866,7 +1863,7 @@ public partial class MainWindow : Window
                 if(source is not null&&!hotkeys.ChangePrimary(prevModifiers,prevKey,settings.HotkeyModifiers,settings.HotkeyKey))
                 {
                     settings.HotkeyModifiers=prevModifiers;settings.HotkeyKey=prevKey;
-                    Notify(UiText.Get(UiStrings.PreferencesHotkeyBusy));
+                    NotifyFailure(UiText.Get(UiStrings.PreferencesHotkeyBusy));
                 }
                 else
                 {
@@ -2116,7 +2113,7 @@ public partial class MainWindow : Window
         var track=mediaWidgetService?.CurrentSnapshot;
         if(track is not {IsAvailable:true})return;
         if(!RunningApps.FocusMedia(track))
-            Notify(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
+            NotifyFailure(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
     }
     void UpdateNowPlayingStripVisibility()
     {

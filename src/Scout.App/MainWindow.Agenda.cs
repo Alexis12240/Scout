@@ -58,7 +58,7 @@ public partial class MainWindow
         if(AgendaWords.Address(one) is not {} address)return;
         widgetsPanel?.Leave();
         try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true})?.Dispose();}
-        catch(Exception error) when(error is Win32Exception or InvalidOperationException){Notify(EnglishLevels?"The browser did not open":"No se abrió el navegador");}
+        catch(Exception error) when(error is Win32Exception or InvalidOperationException){NotifyFailure(EnglishLevels?"The browser did not open":"No se abrió el navegador",()=>OpenAppointment(one));}
     }
 
     void PostponeAppointment(Appointment one){reminder.Postpone(one,DateTimeOffset.Now);RefreshAgenda();}

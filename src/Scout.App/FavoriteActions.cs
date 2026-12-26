@@ -48,7 +48,7 @@ public partial class MainWindow
     async Task ExecuteFavorite(Favorite favorite)
     {
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
-        if(favorite.Target.StartsWith("cmd:")&&!CommandCatalog.All.Any(c=>"cmd:"+c.Id==favorite.Target)){ShowScout();Notify(UiText.Get(UiStrings.FavoriteCommandUnavailable));return;}
+        if(favorite.Target.StartsWith("cmd:")&&!CommandCatalog.All.Any(c=>"cmd:"+c.Id==favorite.Target)){ShowScout();NotifyFailure(UiText.Get(UiStrings.FavoriteCommandUnavailable));return;}
         await ExecuteItem(FavoriteItem(favorite));
     }
     sealed class WindowHotkeyRegistrar(IntPtr window):IHotkeyRegistrar

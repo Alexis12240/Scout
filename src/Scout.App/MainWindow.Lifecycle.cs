@@ -68,7 +68,7 @@ public partial class MainWindow
             yield return new(UiStrings.TrayCancelSemantic,"StopIcon",StopSemanticIndexing);
         }
         if(!semanticBusy&&!queryBusy&&semanticWorker is not null)
-            yield return new(UiStrings.TrayReleaseModel,"MemoryIcon",()=>{ReleaseWorker();Notify(UiText.Get(UiStrings.ModelReleased));});
+            yield return new(UiStrings.TrayReleaseModel,"MemoryIcon",()=>{ReleaseWorker();NotifyDone(UiText.Get(UiStrings.ModelReleased));});
     }
 }
 

@@ -34,7 +34,7 @@ public partial class MainWindow
         bool erased=await window.Erase(WebSession.Leaving(page.Id,settings.EnabledWebWidgets));
         if(erased)webWidgetSizes.Forget(page.Id);
         if(exiting)return;
-        if(!erased)Notify(EnglishLevels?$"The session of {page.Title} could not be closed. Turn it on and off again.":$"No se pudo cerrar la sesión de {page.Title}. Enciéndela y apágala otra vez.");
+        if(!erased)NotifyFailure(EnglishLevels?$"The session of {page.Title} could not be closed. Turn it on and off again.":$"No se pudo cerrar la sesión de {page.Title}. Enciéndela y apágala otra vez.");
     }
 
     /// <summary>Turning a page off closes its session, and that is said first.</summary>
@@ -76,7 +76,7 @@ public partial class MainWindow
     {
         uint before=ClipboardWatch.Moment;
         try{Clipboard.SetText(text);return true;}
-        catch(ExternalException){Notify(UiText.Get(UiStrings.ClipboardBusyTryAgain));return false;}
+        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyAgain(text));return false;}
         finally{copiedTexts.PutBack(before,ClipboardWatch.Moment);}
     }
 }

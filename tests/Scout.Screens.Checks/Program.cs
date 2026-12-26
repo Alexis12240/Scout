@@ -37,6 +37,7 @@ internal static class Program
         Pages();
         Tray();
         BrowserRow();
+        Notices();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -330,6 +331,50 @@ internal static class Program
         var buttons = Tree(panel).OfType<Button>().ToArray();
         Check(address.Text == "es.wikipedia.org" && buttons.Length == 3 && buttons.All(b => b.ActualWidth == b.ActualHeight && b.ActualWidth >= 32 && System.Windows.Automation.AutomationProperties.GetName(b).Length > 0), "browser: back, reload and open outside, and only the domain between them");
         Check(WebAddress.IsSecure("https://a.mx") && !WebAddress.IsSecure("http://a.mx") && !WebAddress.IsSecure("") && WebAddress.Domain("https://pаypal.com/x").StartsWith("xn--"), "browser: the lock is only for https, and a lookalike domain shows itself");
+        window.Close();
+    }
+
+    /// <summary>A named piece of the main window, read from its file: opening MainWindow would start the whole app.</summary>
+    static T Piece<T>(string name) where T : FrameworkElement
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml", w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var markup = XDocument.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"))).Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+        foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
+        var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
+        root.Elements().Single().SetAttributeValue("Visibility", null);
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged").ToList()) handler.Remove();
+        var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
+        var result = (T)grid.Children[0];
+        // The names belong to the grid that was read, so it stays as the parent.
+        result.Tag = grid;
+        return result;
+    }
+
+    static void Notices()
+    {
+        var shown = new StackPanel();
+        (string Text, MainWindow.NoticeKind Kind, bool Offers)[] cases =
+        [
+            (UiText.Get(UiStrings.ClipboardPathCopied), MainWindow.NoticeKind.Done, true),
+            ("No se pudo cambiar el nivel", MainWindow.NoticeKind.Failed, true),
+            (UiText.Get(UiStrings.PauseIndexingWaitFinish), MainWindow.NoticeKind.Plain, false)
+        ];
+        foreach (var (text, kind, offers) in cases)
+        {
+            var notice = Piece<Grid>("ToastHost"); var names = (Grid)notice.Tag;
+            var button = (Button)names.FindName("ToastButton"); var icon = (System.Windows.Shapes.Path)names.FindName("ToastIcon");
+            ((TextBlock)names.FindName("Toast")).Text = text;
+            MainWindow.DressNotice((Border)names.FindName("ToastSurface"), (GlassRim)names.FindName("ToastRim"), icon, button, kind, offers);
+            shown.Children.Add(names);
+        }
+        var window = Page(shown, 620, 260); Draw(window, "common-1-notices");
+        foreach (var (index, one) in cases.Index())
+        {
+            var names = (Grid)shown.Children[index]; var button = (Button)names.FindName("ToastButton"); var text = (TextBlock)names.FindName("Toast");
+            Check(button.IsVisible == one.Offers && (!one.Offers || Equals(button.Content, one.Kind == MainWindow.NoticeKind.Failed ? "Reintentar" : "Deshacer")), "notices: undo after what was done and retry after what failed: " + one.Text);
+            Check(((SolidColorBrush)text.Foreground).Color == ((SolidColorBrush)ThemePalette.OnGlass("Ink")!).Color, "notices: the text is never red");
+            Check((((SolidColorBrush)((System.Windows.Shapes.Path)names.FindName("ToastIcon")).Fill).Color == ((SolidColorBrush)ThemePalette.OnGlass("DangerIcon")!).Color) == (one.Kind == MainWindow.NoticeKind.Failed), "notices: only a failure has a red icon");
+        }
         window.Close();
     }
 
