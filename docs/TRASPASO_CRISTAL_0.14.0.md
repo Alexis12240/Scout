@@ -52,6 +52,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 56 | `feature/cristal-cita` | Tu siguiente cita (`Agenda`, `AgendaReminder`, `CalendarFeed`). El enlace va cifrado en `calendar/`, nunca en las preferencias ni en los registros | Probarlo con un calendario real. Fuera: citas de todo el día y reglas por hora o número de semana |
 | 58 | `feature/cristal-avisos-equipo` | Avisos de batería, disco y tareas (`MainWindow.OwnNotices.cs`, de uno en uno) y Ajustes: encender, avisar y texto (`WidgetSwitches`). Apagar una página borra su sesión (`WebSession`) | Probar el borrado con una sesión real. Al juntar con `feature/cristal-ajustes`, dar lugar a sus filas en `Groups` |
 | 59 | `feature/cristal-aviso-doblado` | El icono del aviso nace doblado, y este traspaso | Verlo |
+| 69 | `feature/cristal-iconos-web` | Sale de `feature/cristal-todo-junto`. `PageIconSource` pide a cada página encendida su icono, sin abrirla y solo a su propio sitio (`www.gstatic.com` para Google Calendar) | Verlo en la laptop. El de Outlook solo existe a 32 px |
 
 La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
