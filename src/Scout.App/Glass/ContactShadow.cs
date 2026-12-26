@@ -21,8 +21,12 @@ public sealed class ContactShadow : FrameworkElement
     }
 
     public double Radius {get;set;}=19;
-    int level=16;
-    /// <summary>1 is the resting shadow; text behind the glass asks for more and a flat background for less.</summary>
+    /// <summary>How dark it is against the edge at full strength: the eight outlines together.</summary>
+    internal const double EdgeAlpha=0.156;
+    /// <summary>Halfway between a flat background and one full of text, for what is not measured.</summary>
+    internal const double PanelRest=0.68,BarRest=0.45;
+    int level=11;
+    /// <summary>Text behind the glass asks for more and a flat background for less; see <see cref="LiquidLegibility"/>.</summary>
     public double Strength
     {
         get=>level/16.0;
