@@ -10,6 +10,12 @@ using Scout.Core;
 namespace Scout;
 public partial class MainWindow
 {
+    /// <summary>The same row height as the other menus of Scout.</summary>
+    const double TrayRow=36;
+    /// <summary>Inside a menu WPF dresses its lines in the classic style unless they bring their own.</summary>
+    internal static Separator TrayLine()=>new(){Style=(Style)Application.Current.FindResource(typeof(Separator))};
+    internal static MenuItem TrayRowItem(string label,bool main=false)=>new(){MinHeight=TrayRow,Padding=new Thickness(12,0,12,0),
+        Header=new TextBlock{Text=label,FontSize=14,FontWeight=main?FontWeights.Medium:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink")};
     TrayPopup? trayMenu;
     void ShowTrayMenu()
     {
@@ -23,33 +29,27 @@ public partial class MainWindow
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
         popup.Surface.Padding=new Thickness(5);
         popup.Surface.Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        Glass.ScrollEdge.SetSize(popup,16);
         trayMenu=popup;
-        var brand=new DockPanel{Margin=new Thickness(10,8,10,10)};
-        var image=new Image{Source=BrandImage.Source,Width=28,Height=28,Margin=new Thickness(0,0,10,0)};brand.Children.Add(image);
-        var description=new StackPanel();description.Children.Add(new TextBlock{Text="Scout",FontSize=15}.UseTheme(TextBlock.ForegroundProperty,"Ink"));description.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.TrayDescription),FontSize=11}.UseTheme(TextBlock.ForegroundProperty,"Muted"));brand.Children.Add(description);
-        menu.Items.Add(new MenuItem{Header=brand,IsHitTestVisible=false,Focusable=false,Padding=new Thickness(0)});
-        void Add(UiString label,string iconKey,Action action)
+        void Add(UiString label,Action action,bool main=false)
         {
-            var panel=new DockPanel();
-            var icon=new Path{Data=(Geometry)Application.Current.FindResource(iconKey),Width=16,Height=16,Stretch=Stretch.Uniform,StrokeThickness=1.5,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,12,0)}.UseTheme(Path.StrokeProperty,"Muted");
-            panel.Children.Add(icon);panel.Children.Add(new TextBlock{Text=UiText.Get(label),VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink"));
-            var item=new MenuItem{Header=panel};item.Click+=(_,_)=>{popup.Dismiss();action();};menu.Items.Add(item);
+            var item=TrayRowItem(UiText.Get(label),main);item.Click+=(_,_)=>{popup.Dismiss();action();};menu.Items.Add(item);
         }
         void OpenDialog(Action action){ShowScout();action();}
-        Add(UiStrings.TrayOpen,"LauncherIcon",ShowScout);
-        Add(UiStrings.TrayDiagnostics,"ActivityIcon",()=>OpenDialog(ShowDiagnostics));
-        Add(UiStrings.TrayStorage,"MemoryIcon",()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Storage)));
-        Add(UiStrings.TrayFavorites,"PinIcon",()=>OpenDialog(async()=>await ManageFavorites()));
-        Add(UiStrings.TrayAppearance,"SettingsIcon",()=>OpenDialog(Preferences));
-        Add(UiStrings.TrayFolders,"FolderIcon",()=>OpenDialog(async()=>await ChooseFolders()));
-        menu.Items.Add(new Separator());
-        Add(indexingBusy ? UiStrings.TrayUpdating : UiStrings.TrayUpdate,"ReloadIcon",()=>OpenDialog(async()=>{paused=false;await IndexNow();}));
-        foreach(var control in SemanticControls())Add(control.Label,control.Icon,control.ShowsScout?()=>OpenDialog(control.Run):control.Run);
-        menu.Items.Add(new Separator());
+        Add(UiStrings.TrayOpen,ShowScout,main:true);
+        Add(UiStrings.StatusPage,()=>OpenDialog(ShowDiagnostics));
+        Add(UiStrings.TrayStorage,()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Storage)));
+        Add(UiStrings.TrayFavorites,()=>OpenDialog(async()=>await ManageFavorites()));
+        Add(UiStrings.TrayAppearance,()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Appearance)));
+        Add(UiStrings.TrayFolders,()=>OpenDialog(async()=>await ChooseFolders()));
+        menu.Items.Add(TrayLine());
+        Add(indexingBusy ? UiStrings.TrayUpdating : UiStrings.TrayUpdate,()=>OpenDialog(async()=>{paused=false;await IndexNow();}));
+        foreach(var control in SemanticControls())Add(control.Label,control.ShowsScout?()=>OpenDialog(control.Run):control.Run);
+        menu.Items.Add(TrayLine());
         string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
-        menu.Items.Add(new MenuItem{Header=UiText.Get(UiStrings.TrayCount,version,indexCount),IsEnabled=false,FontSize=11}.UseTheme(Control.ForegroundProperty,"Muted"));
-        Add(UiStrings.AboutTitle,"InfoIcon",()=>OpenDialog(ShowScoutInformation));
-        Add(UiStrings.TrayExit,"ExitIcon",ExitScout);
+        var count=TrayRowItem(UiText.Get(UiStrings.TrayCount,version,indexCount));count.IsEnabled=false;menu.Items.Add(count);
+        Add(UiStrings.AboutTitle,()=>OpenDialog(ShowScoutInformation));
+        Add(UiStrings.TrayExit,AskToExit);
         popup.Closed+=(_,_)=>{if(ReferenceEquals(trayMenu,popup))trayMenu=null;};
         popup.Deactivated+=(_,_)=>popup.Dismiss();
         popup.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){popup.Dismiss();e.Handled=true;}};

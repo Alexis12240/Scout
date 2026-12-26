@@ -11,6 +11,7 @@ public sealed class GlowRing : FrameworkElement
     const double TrackOpacity=0.35,HaloOpacity=0.20,GlideSeconds=0.28;
     /// <summary>How far the light reaches past each side of the arc, in strokes.</summary>
     const double Reach=1.5;
+    const double TurnShare=0.25,TurnSeconds=1.4;
 
     static readonly DependencyProperty ShownProperty=DependencyProperty.Register("Shown",typeof(double),typeof(GlowRing),
         new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
@@ -28,6 +29,9 @@ public sealed class GlowRing : FrameworkElement
     /// <summary>The share it shows or is on its way to, from 0 to 1.</summary>
     public double Share{get;private set;}
 
+    /// <summary>True while it turns because there is nothing to measure yet.</summary>
+    public bool Turning{get;private set;}
+
     double Spread=>Stroke*(0.5+Reach);
 
     public GlowRing(){IsHitTestVisible=false;Focusable=false;}
@@ -35,7 +39,12 @@ public sealed class GlowRing : FrameworkElement
     public void Show(double share,bool glide)
     {
         share=double.IsFinite(share)?Math.Clamp(share,0,1):0;
-        if(glide&&share==Share)return;
+        if(glide&&share==Share&&!Turning)return;
+        if(Turning)
+        {
+            Turning=false;RenderTransform=Transform.Identity;
+            BeginAnimation(ShownProperty,null);SetValue(ShownProperty,0d);
+        }
         Share=share;
         double from=(double)GetValue(ShownProperty);
         SetValue(ShownProperty,share);
@@ -43,6 +52,21 @@ public sealed class GlowRing : FrameworkElement
         var move=new DoubleAnimation(from,share,TimeSpan.FromSeconds(GlideSeconds)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
         Timeline.SetDesiredFrameRate(move,60);
         BeginAnimation(ShownProperty,move);
+    }
+
+    /// <summary>A quarter of the ring goes round until <see cref="Show"/> brings a share. The whole element turns, so it is
+    /// drawn once. Without <paramref name="move"/> it stays still.</summary>
+    public void Turn(bool move)
+    {
+        if(Turning)return;
+        Turning=true;Share=0;
+        BeginAnimation(ShownProperty,null);SetValue(ShownProperty,TurnShare);
+        if(!move)return;
+        var turn=new RotateTransform();
+        RenderTransformOrigin=new Point(0.5,0.5);RenderTransform=turn;
+        var round=new DoubleAnimation(0,360,TimeSpan.FromSeconds(TurnSeconds)){RepeatBehavior=RepeatBehavior.Forever};
+        Timeline.SetDesiredFrameRate(round,60);
+        turn.BeginAnimation(RotateTransform.AngleProperty,round);
     }
 
     protected override Size MeasureOverride(Size available)

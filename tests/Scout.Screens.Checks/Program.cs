@@ -1,0 +1,722 @@
+using System.IO;
+using System.Net.Http;
+using System.Reflection;
+using System.Windows;
+using System.Xml.Linq;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Scout;
+using Scout.Core;
+using Scout.Glass;
+
+// The windows and pages Scout opens apart from the bar, with invented data: no network, index, settings or tray.
+// Each one is drawn over a wallpaper of colors, because the blur of Windows does not reach an offscreen drawing.
+internal static class Program
+{
+    static int checks;
+    static readonly string Renders = Path.Combine(AppContext.BaseDirectory, "renders");
+
+    [STAThread]
+    static void Main()
+    {
+        Directory.CreateDirectory(Renders);
+        App.SuppressAutomaticStartup = true;
+        var app = new App();
+        app.InitializeComponent();
+        UiText.Configure("es-MX");
+        ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
+        Updater();
+        Settings();
+        Dialogs();
+        Failures();
+        Filters();
+        Selector();
+        FavoritesAndFolders();
+        Status();
+        Storage();
+        Internals();
+        Pages();
+        Tray();
+        BrowserRow();
+        Notices();
+        Menus();
+        DropDown();
+        Levels();
+        Nothing();
+        Plain();
+        ScrollBars();
+        Music();
+        Console.WriteLine($"{checks} screen checks passed.");
+        Environment.Exit(0);
+    }
+
+    static void Updater()
+    {
+        var source = new ScoutUpdateSource(new Uri("https://example.com/scout.json"), ["example.com"]);
+        const string notes = "## Nuevo\n- Vista previa de PDF más rápida\n- Menús con submenús\n- El cristal se adapta al fondo\n## Correcciones\n- La búsqueda ya no pierde **la última letra**\n- Los accesos directos `.lnk` abren a la primera\n- El volumen responde al girar la rueda\n- La lista conserva su lugar al volver";
+        var release = new ScoutUpdateRelease(1, "Scout", "win-x64", "0.14.1", new("https://example.com/scout.zip"), 61L << 20, new string('A', 64), new string('B', 64),
+            new("https://example.com/"), DateTimeOffset.UnixEpoch, notes);
+        var download = new UpdateDownload(release, source);
+        void Set(string name, object? value) => typeof(UpdateDownload).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(download, value);
+        var window = new UpdaterWindow(download, "ShellViolet", () => Task.CompletedTask);
+        Offscreen(window);
+        T Find<T>(string name) where T : class => (T)window.FindName(name);
+        var main = Find<Button>("ApplyButton"); var other = Find<Button>("LaterButton"); var title = Find<TextBlock>("Headline"); var detail = Find<TextBlock>("Detail");
+        void Step(UpdateStep step) { Set("Step", step); ((Action?)typeof(UpdateDownload).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(download))?.Invoke(); Pump(450); }
+
+        Check(title.Text == "Scout 0.14.1 está lista" && main.IsVisible && Equals(main.Content, "Actualizar") && detail.Text.StartsWith("61 MB"), "updater: the offer says the version and its size, and waits for the user");
+        Draw(window, "updater-1-offer");
+        Set("Done", 38L << 20); Set("Remaining", TimeSpan.FromSeconds(20)); Step(UpdateStep.Downloading);
+        Check(!main.IsVisible && other.IsVisible && detail.Text == "62 % · 38 MB de 61 MB · falta menos de un minuto", "updater: while it downloads there is no main button and the time is rounded: " + detail.Text);
+        Check(Math.Abs(Find<GlowRing>("Ring").Share - 0.62) < 0.001, "updater: the ring shows the same share as the text");
+        Draw(window, "updater-2-downloading");
+        Step(UpdateStep.Verifying);
+        Check(Find<GlowRing>("Ring").Turning, "updater: checking the package has no percentage, so the ring turns");
+        Step(UpdateStep.Ready);
+        Check(title.Text == "Todo listo" && Equals(main.Content, "Reiniciar") && Equals(other.Content, "Al cerrar Scout") && Find<GlowRing>("Ring").Share == 1, "updater: ready offers to restart now or when Scout closes");
+        Draw(window, "updater-3-ready");
+        Set("Problem", UiStrings.UpdaterNoConnection); Step(UpdateStep.Failed);
+        Check(Equals(main.Content, "Reintentar") && detail.Text.StartsWith("Se perdió la conexión"), "updater: a failure says what happened in one sentence");
+        Draw(window, "updater-4-failed");
+        window.Close();
+        Step(UpdateStep.Ready);
+        Check(!download.InstallOnExit, "updater: closing the window never installs by itself");
+        var again = new UpdaterWindow(download, "ShellViolet", () => Task.CompletedTask);
+        Offscreen(again);
+        Check(((TextBlock)again.FindName("Headline")).Text == "Todo listo", "updater: opening it again finds the download where it was");
+        bool closed = false; again.Closed += (_, _) => closed = true;
+        ((Button)again.FindName("LaterButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(download.InstallOnExit && closed, "updater: 'when Scout closes' keeps the choice and closes the window");
+
+        Check(UpdaterWindow.Left(TimeSpan.FromSeconds(59)) == "falta menos de un minuto" && UpdaterWindow.Left(TimeSpan.FromSeconds(61)) == "faltan unos 2 minutos", "updater: remaining time is rounded up");
+        Check(UpdateDownload.Explain(new HttpRequestException("x"), false).Key == UiStrings.UpdaterNoConnection.Key
+            && UpdateDownload.Explain(new InvalidDataException("x"), false).Key == UiStrings.UpdaterBadPackage.Key
+            && UpdateDownload.Explain(new IOException("x", unchecked((int)0x80070070)), false).Key == UiStrings.UpdaterNoSpace.Key
+            && UpdateDownload.Explain(new TaskCanceledException(), true).Key == UiStrings.UpdaterNoConnection.Key, "updater: connection, damaged package and full disk are told apart");
+    }
+
+    static void Settings()
+    {
+        // What the panel gives to the pages inside it: its colors, its width and 16 around.
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock(), SampleStatus);
+        var content = (FrameworkElement)page.Content; page.Content = null;
+        var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
+        host.Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
+        ScrollEdge.SetSize(host, 24);
+        var window = new Window { Content = host, Width = 760, Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        page.ApplyGlassStyle(Brushes.Transparent);
+        Offscreen(window); Pump(400);
+        Draw(window, "settings-1-appearance");
+        var glass = Tree(window).OfType<CheckBox>().Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(UiStrings.SettingsTransparency));
+        int sliders() => Tree(window).OfType<Slider>().Count(slider => slider.IsVisible);
+        Check(sliders() == 3, "settings: with glass, its three sliders are at hand");
+        glass.IsChecked = false; Pump(120);
+        Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
+        glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
+        double[] Ends() => Tree(content).OfType<FrameworkElement>().Where(c => c is CheckBox or ComboBox or Scout.Glass.LiquidSegments && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
+        Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
+        var tint = Tree(content).OfType<Slider>().Single(c => c.Name == "BackdropTint");
+        tint.Value = 52; tint.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.LostMouseCaptureEvent }); Pump(50);
+        Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
+        page.SetSaveStatus(true); Draw(window, "settings-2-saved");
+        foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
+        {
+            Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (section is PreferenceSection.Status) Check(Tree(content).OfType<StatusView>().Single().IsVisible, "settings: the state of Scout is one of its sections");
+            Pump(200); Check(Ends().Length <= (section is PreferenceSection.Widgets ? 3 : 1), $"settings: {section} keeps its controls on one line (Widgets, in its three columns): " + string.Join(", ", Ends())); Draw(window, "settings-3-" + section);
+        }
+        var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "diagnostico"; Pump(200);
+        Check(Tree(content).OfType<StatusView>().Any(view => view.IsVisible), "settings: looking for diagnostics finds the state of Scout");
+        filter.Text = "scout"; Pump(200);
+        Draw(window, "settings-4-search");
+        window.Close();
+    }
+
+    static void Dialogs()
+    {
+        var owner = new Window { Width = 700, Height = 420, WindowStyle = WindowStyle.None, Content = new Border { CornerRadius = new CornerRadius(20) } };
+        Offscreen(owner);
+        Question[] questions =
+        [
+            new(UiText.Get(UiStrings.AskRecycle, 14), UiText.Get(UiStrings.AskRecycleAfter, "2.4 GB"), UiText.Get(UiStrings.AskRecycleAction), Destroys: true),
+            SystemActions.About(CommandCatalog.All.Single(command => command.Id == "shutdown")),
+            new(UiText.Get(UiStrings.AskWindowsSearchOff), UiText.Get(UiStrings.AskWindowsSearchOffAfter), UiText.Get(UiStrings.AskWindowsSearchOffAction), Commands: "sc config WSearch start= disabled\nsc stop WSearch"),
+            new(UiText.Get(UiStrings.AskForgetLearning), UiText.Get(UiStrings.AskForgetLearningAfter), UiText.Get(UiStrings.SettingsForget), Destroys: true),
+            new(UiText.Get(UiStrings.AskPageOff, "WhatsApp Web"), UiText.Get(UiStrings.AskPageOffAfter), UiText.Get(UiStrings.AskPageOffAction)),
+            new(UiText.Get(UiStrings.AskReplaceTimer, "10 min"), UiText.Get(UiStrings.AskReplaceTimerAfter, "25 min"), UiText.Get(UiStrings.AskReplaceTimerAction)),
+        ];
+        for (int i = 0; i < questions.Length; i++)
+        {
+            var dialog = ConfirmDialog.Create(owner, questions[i]); Offscreen(dialog); Pump(100);
+            var buttons = Tree(dialog).OfType<Button>().ToArray();
+            Check(dialog.ActualWidth == 420 && buttons.Length == 2 && buttons[0].IsCancel, "dialog: 420 wide, Cancel first and no second way to close: " + questions[i].Title);
+            Check(System.Windows.Automation.AutomationProperties.GetName(buttons[1]) == questions[i].Action && !buttons[1].IsDefault, "dialog: the button says what it does: " + questions[i].Action);
+            var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog)!, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            buttons[1].RaiseEvent(enter);
+            Check(enter.Handled == questions[i].Destroys, "dialog: Enter only fails to press what deletes something: " + questions[i].Action);
+            Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
+        }
+        var shades = ConfirmDialog.Shade.Over(owner);
+        Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
+        owner.Close();
+    }
+
+    static void Filters()
+    {
+        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Apps && SearchFilters.Step(SearchModes.Files, false) == SearchModes.Web, "filters: Tab walks them in order");
+        Check(SearchFilters.Step(SearchModes.Web, false) is null && SearchFilters.Step(SearchModes.All, true) is null, "filters: past either end Tab goes on as usual");
+        var row = SearchFilters.Create(); SearchFilters.Name(row); row.SelectedKey = SearchModes.Files; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        var window = new Window { Width = 520, Height = 96, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+        Offscreen(window); Pump(600);
+        Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
+        Draw(window, "filters");
+        string? chosen = null; row.SelectionChanged += (_, key) => chosen = key;
+        row.SelectedKey = SearchModes.Web; Check(chosen == SearchModes.Web, "filters: walking them with Tab changes what is searched too");
+        window.Close();
+    }
+
+    /// <summary>The selector, moved by hand frame by frame and drawn at each step.</summary>
+    static void Selector()
+    {
+        // A machine without a screen has the animations of Windows off, and here the movement is what is looked at.
+        bool still = !SystemParameters.ClientAreaAnimation;
+        try
+        {
+            if (still) Animations(true);
+            Check(Motion.Enabled, "selector: with animations on");
+            MoveSelector();
+        }
+        finally { if (still) Animations(false); }
+        var row = new LiquidSegments(); row.SetItems([("a", "Uno"), ("b", "Dos")]);
+        if (!Motion.Enabled) { var window = Page(row, 300, 80); row.Press(0.5 * row.PartWidth); row.StopLoop(); row.Drag(1.5 * row.PartWidth); row.StopLoop(); row.Advance(1 / 60d); Check(row.Position == 1, "selector: with animations off it jumps to its place"); window.Close(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint change);
+    /// <summary>SPI_SETCLIENTAREAANIMATION, not saved. WPF keeps what it read before, so it is made to read again.</summary>
+    static void Animations(bool on)
+    {
+        SystemParametersInfo(0x1043, 0, on ? 1 : 0, 0);
+        typeof(SystemParameters).GetMethod("InvalidateCache", BindingFlags.Static | BindingFlags.NonPublic, Type.EmptyTypes)!.Invoke(null, null);
+    }
+
+    static void MoveSelector()
+    {
+        var row = new LiquidSegments { Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center };
+        row.SetItems([("a", "Todo"), ("b", "Apps"), ("c", "Archivos"), ("d", "Internet")]);
+        var window = new Window { Width = 440, Height = 88, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+        Offscreen(window);
+        int chosen = 0; string last = ""; row.SelectionChanged += (_, key) => { chosen++; last = key; };
+        void Go(double seconds) { row.StopLoop(); for (double t = 0; t < seconds; t += 1 / 120d) row.Advance(1 / 120d); row.UpdateLayout(); }
+        double part = row.PartWidth;
+        double At(double option) => (option + 0.5) * part;
+        void Step(string name) => Draw(window, "selector-" + name);
+
+        Check(!row.ShowsGlass && row.Position == 0, "selector: at rest the chosen one is flat"); Step("1-rest");
+        row.Press(At(0)); Go(1 / 60d);
+        Check(row.ShowsGlass && row.Lift > 0 && row.Position == 0, "selector: pressed and not moved, it changes within a frame or two");
+        Go(0.4); Check(row.Lift > 0.99 && chosen == 0, "selector: held, it is glass and larger, and nothing is chosen yet"); Step("2-pressed");
+        row.Drag(At(0) + 2); Go(0.2); Check(row.Position == 0, "selector: a hand that shakes does not move it");
+        row.Drag(At(0.5)); Go(0.03); Check(row.Position is > 0 and < 0.5, "selector: it follows the hand"); Step("3-dragging");
+        row.Drag(At(1.6)); Go(0.4); Check(Math.Abs(row.Position - 1.6) < 0.01 && chosen == 0, "selector: it stays under the pointer, also between two"); Step("4-between");
+        row.Release(); Go(0.6);
+        Check(chosen == 1 && last == "c" && row.Position == 2 && !row.ShowsGlass, "selector: let go, it takes the nearest one and is flat again"); Step("5-released");
+        row.Press(At(0)); row.Release(); Go(0.05); Check(last == "a" && row.ShowsGlass && row.Position is > 0 and < 2, "selector: a click slides it there as glass");
+        Go(0.8); Check(row.Position == 0 && !row.ShowsGlass, "selector: and it settles flat");
+        row.Press(At(0)); row.Drag(At(-3)); Go(0.4); Check(row.RenderTransform.Value.OffsetX is < -4 and >= -6, "selector: past the end the row gives in, 6 at most"); Step("6-end");
+        Check(row.Cancel() && chosen == 2, "selector: letting go of it another way chooses nothing"); Go(0.6);
+        Check(row.RenderTransform.Value.OffsetX == 0 && row.SelectedKey == "a", "selector: and all is where it was");
+        void Key(System.Windows.Input.Key key) => row.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(row)!, 0, key) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+        Key(System.Windows.Input.Key.End); Check(last == "d", "selector: End goes to the last one"); Go(0.05); Check(!row.ShowsGlass && row.Position > 0, "selector: with the keyboard it slides without glass");
+        Key(System.Windows.Input.Key.Left); Check(last == "c", "selector: the arrows go one by one"); Key(System.Windows.Input.Key.Home); Key(System.Windows.Input.Key.Left); Check(last == "a", "selector: and stop at the end"); Go(0.8);
+        int again = 0; row.ChosenAgain += () => again++; row.Press(At(0)); row.Release(); Check(again == 1, "selector: pressing the chosen one can mean something"); Go(0.8);
+
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(row);
+        var options = peer.GetChildren();
+        Check(options.Count == 4 && options[2].GetName() == "Archivos" && options.All(o => o.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem) is not null), "selector: a screen reader finds its options");
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)options[2].GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem)).Select(); Check(row.SelectedKey == "c", "selector: and can choose one"); Go(0.8);
+        ThemePalette.SetPlain(Application.Current.Resources, true); row.RefreshTheme(); row.Press(At(2)); Go(0.3);
+        Check(!row.ShowsGlass && row.Lift > 0.99, "selector: without glass it grows and stays flat"); Step("7-plain"); row.Cancel(); Go(0.6);
+        ThemePalette.SetPlain(Application.Current.Resources, false); row.RefreshTheme();
+        window.Close();
+    }
+
+    static void Failures()
+    {
+        foreach (var language in new[] { "es-MX", "en-US" })
+        {
+            Exception Caught(Action run) { try { run(); } catch (Exception error) { return error; } throw new Exception("nothing failed"); }
+            string missing = Path.Combine(Path.GetTempPath(), "screens-" + Guid.NewGuid().ToString("N") + ".txt");
+            Check(PlainError.Reason(Caught(() => File.ReadAllText(missing))) == UiStrings.ErrorMissing, "errors: a file that left says so");
+            using (var busy = File.Create(missing)) Check(PlainError.Reason(Caught(() => File.ReadAllText(missing))) == UiStrings.ErrorInUse, "errors: a busy file says who has it");
+            File.Delete(missing);
+            Check(PlainError.Reason(Caught(() => int.Parse("x"))) == UiStrings.ErrorUnknown, "errors: what .NET says in English is not shown");
+            Check(PlainError.Text(Caught(() => throw new InvalidOperationException("Texto de Scout")), language) == "Texto de Scout", "errors: Scout's own sentence stays");
+            var window = FailureWindow.Create(null, ScoutLocalization.Text(UiStrings.AppStartupFailedTitle, language), ScoutLocalization.Text(UiStrings.ErrorInUse, language), "IOException (0x80070020)", language);
+            Offscreen(window); Pump(100);
+            var buttons = Tree(window).OfType<Button>().ToArray();
+            Check(buttons.Length == 2 && buttons[0].IsDefault && buttons[0].IsCancel, "errors: one main button, Enter and Esc close");
+            if (language == "es-MX") Draw(window, "failure-1");
+            buttons[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(60);
+            Check(Tree(window).OfType<TextBox>().Single().IsVisible, "errors: the technical part opens in place");
+            if (language == "es-MX") Draw(window, "failure-2-technical"); window.Close();
+        }
+    }
+
+    static StatusView SampleStatus()
+    {
+        var page = new StatusView();
+        page.Phase.Text = UiText.Get(UiStrings.SemanticIndexingActive); page.Availability.Visibility = Visibility.Collapsed;
+        void Area(TextBlock title, TextBlock headline, TextBlock detail, StatusRing ring, Button action, UiString name, UiString state, string note, double share, UiString does)
+        { title.Text = UiText.Get(name); headline.Text = UiText.Get(state); detail.Text = note; ring.Fraction = share; action.Content = UiText.Get(does); action.Visibility = Visibility.Visible; }
+        Area(page.FileTitle, page.FileHeadline, page.FileDetail, page.FileRing, page.FileAction, UiStrings.StatusTileFilesTitle, UiStrings.StatusTileUpToDate, UiText.Get(UiStrings.StatusTileFilesRead, 12480, 12480), 1, UiStrings.StatusUpdateFiles);
+        Area(page.SemanticTitle, page.SemanticHeadline, page.SemanticDetail, page.SemanticRing, page.SemanticAction, UiStrings.StatusTileMeaningTitle, UiStrings.StatusTileProcessing, UiText.Get(UiStrings.StatusTileDocuments, 144, 214), 144 / 214d, UiStrings.Pause);
+        Area(page.MediaTitle, page.MediaHeadline, page.MediaDetail, page.MediaRing, page.MediaAction, UiStrings.StatusTileMediaTitle, UiStrings.StatusTilePaused, UiText.Get(UiStrings.StatusTilePdfPages, "35%"), 0.35, UiStrings.Resume);
+        page.MediaRing.IsDimmed = page.MediaRing.IsPaused = true; page.SemanticRing.IsActive = true;
+        StatusDisk.Show(page, new(NtfsRuntimeState.Ready, 4, 0, 4, Service: NtfsServiceState.Running), false);
+        page.HealthHeadline.Text = "Todo funciona"; page.EngineLine.Text = "Motor: CPU";
+        var copy = new Button { Content = UiText.Get(UiStrings.StatusCopyReport), Margin = new Thickness(0) }; copy.SetResourceReference(FrameworkElement.StyleProperty, "QuietButton"); page.Actions.Children.Add(copy);
+        return page;
+    }
+
+    static void Status()
+    {
+        var page = SampleStatus();
+        var window = Page(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 560, 520); Pump(500); Draw(window, "status-1");
+        double Right(Button button) => Math.Round(button.TranslatePoint(new Point(button.ActualWidth, 0), page).X);
+        Check(Right(page.FileAction) == Right(page.SemanticAction) && Right(page.FileAction) == Right(page.MediaAction), "status: the actions end on the same line");
+        Check(page.FileAction.ActualWidth > 0 && page.SemanticRing.ActualWidth == 60 && !page.EngineLine.IsVisible, "status: one card per area with its action, and the technical part stays folded");
+        page.UpdateCard.Visibility = Visibility.Visible; page.UpdateHeadline.Text = "Descargando Scout 0.14.1"; page.UpdateDetail.Text = "62 % · 38 MB de 61 MB"; page.UpdateAction.Content = UiText.Get(UiStrings.UpdateSee); page.UpdateRing.Fraction = 0.62;
+        Check(Equals(page.TechnicalDetails.Header, UiText.Get(UiStrings.All.Single(t => t.Key == "Surface.80"))), "status: the folded part has its name");
+        page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
+        page.TechnicalDetails.BringIntoView(); page.Technical.BringIntoView(); Pump(300); Draw(window, "status-3-technical");
+        page.TechnicalDetails.IsExpanded = false;
+        void Disk(NtfsRuntimeState state, UiString says, UiString? does, bool preparing = false, bool component = false)
+        {
+            StatusDisk.Show(page, new(state, 4, 0, state == NtfsRuntimeState.Ready ? 4 : 0, Service: component ? NtfsServiceState.Running : NtfsServiceState.Missing), preparing);
+            Check(page.DiskHeadline.Text == UiText.Get(says) && (page.DiskAction.Visibility == Visibility.Visible) == (does is not null) && (does is null || Equals(page.DiskAction.Content, UiText.Get(does))), $"status: the disk says how it is and only offers what is missing: {state}");
+        }
+        Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null, component: true); Check(page.DiskComponent.Visibility == Visibility.Collapsed, "status: the component is not offered twice");
+        Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null); Check(page.DiskComponent.Visibility == Visibility.Visible, "status: without the component it is offered with the technical details");
+        Disk(NtfsRuntimeState.NoRoots, UiStrings.DiskNoFolders, null); Disk(NtfsRuntimeState.Compatible, UiStrings.DiskCompatible, null); Disk(NtfsRuntimeState.NotChecked, UiStrings.DiskChecking, null);
+        Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskPreparing, null, preparing: true); Disk(NtfsRuntimeState.Faulted, UiStrings.DiskRepair, UiStrings.DiskRepairAction);
+        Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskMissing, UiStrings.DiskPrepareAction); page.DiskCard.BringIntoView(); Pump(400); Draw(window, "status-4-disk");
+        window.Close();
+    }
+
+    static void Storage()
+    {
+        const long GB = 1L << 30; const string drive = @"C:\";
+        DiskStorageCategory Kind(string key, long size, int files) => new(key, size * GB, files, drive);
+        var snapshot = new StorageSnapshot([new("Application", @"C:\Scout", GB / 2, 900, 0) { Key = "Application" }, new("Indexes", @"C:\Datos\Scout", 8 * GB, 12, 0) { Key = "Indexes" }])
+        {
+            Volumes = [new(drive, 476 * GB, 134 * GB, 9 * GB)],
+            General = new DiskStorageAnalysis([Kind("Video", 148, 320), Kind("Programs", 86, 9000), Kind("Images", 30, 8200), Kind("Documents", 24, 5100), Kind("Caches", 12, 40000), Kind("Audio", 6, 700), Kind("Trash", 4, 31), Kind("Scout", 9, 912)], [new("Editor", "Ejemplo", "2.1", drive, GB)], [drive], 64000, 12, 3, false)
+            { LargestFiles = [new("Video", @"C:\Datos\Videos\Clase de óptica.mp4", 4 * GB), new("Video", @"C:\Datos\Videos\Viaje.mov", 2 * GB)] }
+        };
+        var view = new StorageView(_ => snapshot);
+        var window = Page(new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 560, 820); Pump(900); Draw(window, "storage-1");
+        var tiles = (System.Windows.Controls.Primitives.UniformGrid)Field(view, "legend")!; var map = (StorageMap)Field(view, "map")!;
+        Check(tiles.Children.Count == 6 && Equals(((Button)tiles.Children[0]).Tag, "Video"), "storage: six kinds, and first the one that takes the most");
+        Check(Texts(view).Contains(UiText.Get(UiStrings.StorageLeft, StorageUsage.FormatBytes(134 * GB))), "storage: it starts with how much is left");
+        ((Button)tiles.Children[0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(500); Draw(window, "storage-2-kind");
+        Check(map.SelectedKey == "Video" && Texts(view).Contains("Clase de óptica.mp4"), "storage: a kind opens its largest files");
+        ((Button)tiles.Children[0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
+        Check(map.SelectedKey is null && !Texts(view).Contains("Clase de óptica.mp4"), "storage: pressing it again closes them");
+        Check(Tree(view).OfType<TextBlock>().All(t => t.FontSize >= 12), "storage: nothing is written under 12");
+        window.Close();
+
+        string folder = Path.Combine(Path.GetTempPath(), "screens-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);
+            var policy = new StorageCleanupPolicy([folder], []);
+            var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
+            window = Page(cleanup, 560, 560); Pump(900);
+            var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
+            boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
+        }
+        finally { Directory.Delete(folder, true); }
+        object? Field(object owner, string name) => owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner);
+        string[] Texts(DependencyObject root) => Tree(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+    }
+
+    static void Internals()
+    {
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        // Whether a file is read: every state has its sentence, and what the engine calls it stays folded.
+        foreach (var state in Enum.GetValues<DocumentInspectionState>()) foreach (var text in Enum.GetValues<DocumentTextState>())
+        {
+            var (says, why, _) = DocumentStatusPage.Describe(new(state, text, "char_limit"));
+            if (!UiText.Get(says).EndsWith('.') && UiText.Get(why).EndsWith('.')) continue;
+            Check(false, $"file status: {state}, {text} has its two sentences");
+        }
+        var file = DocumentStatusPage.Build(new(DocumentInspectionState.Available, DocumentTextState.Partial, "page_limit") { Name = "Tesis de óptica.pdf" }, "Revisión: 3 · versión de extracción: 9");
+        var window = Page(file, 700, 320); Draw(window, "page-file-status");
+        Check(!Tree(file).OfType<Button>().Any(b => b.IsVisible && b.Content is string) && !Tree(file).OfType<Expander>().Single().IsExpanded, "file status: one sentence, no second way back, and the technical part folded");
+        window.Close();
+
+        ExtractionPendingItem Item(string name, string why) => new(@"C:\Datos\" + name, why, "code", 1, 1, 1, 2, 1, "available");
+        var reading = PendingFilesPage.Read(["{\"path\":\"C:\\\\Datos\\\\Informe.docx\",\"phase\":\"lectura\",\"reason\":\"0x80\"}", "{\"path\":"],
+            [Item("Plano.dwg", "PendingExtraction"), Item("Contrato.pdf", "AccessDenied"), .. Enumerable.Range(1, 15).Select(i => Item($"Foto {i}.png", "RetryBackoff"))], "C:\\Datos\\Contrato.pdf\nx\ny\n\nC:\\Datos\\Clase.mp4\nx\ny");
+        Check(reading.Groups.Select(g => g.Paths.Count).SequenceEqual([1, 1, 16, 1]) && reading.Technical.Contains("0x80"), "pending files: each one is once, in the group that says why, and an unfinished line is left out");
+        string? shown = null; var pending = new PendingFilesPage(path => shown = path); window = Page(pending, 700, 620); Draw(window, "page-pending-0-reading");
+        pending.Show(reading); Pump(300); Draw(window, "page-pending-1");
+        Click(Buttons(pending).First(b => b.IsVisible)); Check(shown == @"C:\Datos\Informe.docx", "pending files: each row shows where its file is");
+        Check(Tree(pending).OfType<TextBlock>().Any(t => t.Text == UiText.Get(UiStrings.PendingMore, 4)), "pending files: a long group says how many more there are");
+        pending.Show(new([], "")); Pump(300); Draw(window, "page-pending-2-none"); window.Close();
+
+        var updates = new UpdatesPage("0.14.0"); window = Page(updates, 700, 300); Draw(window, "page-updates-1");
+        Check(updates.Check.IsVisible && !updates.Install.IsVisible && !updates.Notes.IsVisible, "updates: until it looks there is one button");
+        var offer = new ScoutUpdateRelease(1, "Scout", "win-x64", "0.14.1", new("https://example.com/scout.zip"), 61L << 20, new string('A', 64), new string('B', 64), new("https://example.com/"), DateTimeOffset.UnixEpoch, "");
+        void Snapshot(ScoutUpdateState state, ScoutUpdateRelease? release, string name) { updates.Show(new(state, null, null, release), null); Pump(400); Draw(window, "page-updates-" + name); }
+        Snapshot(ScoutUpdateState.UpToDate, null, "2-latest"); Check(updates.Card.Headline.Text == UiText.Get(UiStrings.UpdatesLatest) && updates.Card.Ring.Fraction == 1, "updates: the latest version has its check");
+        Snapshot(ScoutUpdateState.Available, offer, "3-available"); Check(!updates.Check.IsVisible && updates.Install.IsVisible && updates.Notes.IsVisible, "updates: with a version to see that is the only main button");
+        Snapshot(ScoutUpdateState.Failed, null, "4-failed"); Check(updates.Check.IsVisible && updates.Check.IsEnabled, "updates: a failure can be tried again");
+        window.Close();
+
+        bool closed = false; var sheet = ResultSheet.Build(BrandArt.Vector("ShellViolet"), "Bloc de notas", "Aplicación", "Aplicación del menú Inicio", [(UiStrings.Location, @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk"), (UiStrings.Target, @"C:\Windows\notepad.exe")], () => { }, () => { }, () => closed = true);
+        window = Page(sheet, 520, 460); Draw(window, "page-result");
+        var buttons = Buttons(sheet); Click(buttons[0]); Check(closed && buttons.Length == 3, "result: back, open and show where it is"); window.Close();
+    }
+
+    static void Pages()
+    {
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+        var models = new StackPanel();
+        ModelCard Model(ModelState state, UiString text, double share, bool removable)
+        {
+            var card = new ModelCard("EmbeddingGemma 2", 1_240_000_000, "768 dimensiones · texto e imagen", UiText.Get(UiStrings.ModelsHardwareAny)); card.Show(state, UiText.Get(text), share, removable); models.Children.Add(card); return card;
+        }
+        var use = Model(ModelState.InUse, UiStrings.ModelsInUseNow, 1, false); var installed = Model(ModelState.Installed, UiStrings.ModelsInstalled, 1, true);
+        var loading = Model(ModelState.Downloading, UiStrings.ModelsInstalled, 0.4, true); var missing = Model(ModelState.Missing, UiStrings.ModelsNotInstalled, 0, true);
+        var window = Page(models, 640, 760); Draw(window, "models");
+        Check(!use.Use.IsVisible && !use.Remove.IsVisible && installed.Use.IsVisible && installed.Remove.IsVisible && !installed.Download.IsVisible && missing.Download.IsVisible && !missing.Remove.IsVisible && Equals(loading.Download.Content, UiText.Get(UiStrings.ModelsCancel)),
+            "models: each one offers only what can be done with it, and the one in use says so without a button");
+        window.Close();
+
+        var voice = new VoiceEnrollmentView(); window = Page(voice, 720, 560); Draw(window, "voice");
+        var record = (Button)voice.FindName("RecordButton"); var save = (Button)voice.FindName("SaveButton");
+        Check(record.ActualWidth == 56 && record.ActualHeight == 56 && !save.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(record).Length > 0, "voice: a round microphone in the middle, with its name, and saving waits for the three samples");
+        window.Close();
+
+        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(wizard, 720, 520); Draw(window, "wizard-1");
+        var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
+        for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
+        var next = (Button)wizard.FindName("NextButton");
+        Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
+        window.Close();
+
+        var news = new WhatsNewView(); news.LoadForVersion("0.14.0", null, "es-MX"); window = Page(new ScrollViewer { Content = news, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 760); Draw(window, "news");
+        Check(Tree(news).OfType<TextBlock>().All(t => t.FontSize >= 12) && Tree(news).OfType<Button>().Count(b => b.IsVisible && b.Content is string) == 1, "news: nothing under 12 and one way to go on");
+        window.Close();
+
+        var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
+        Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
+    }
+
+    static void Tray()
+    {
+        var owner = new Window(); var popup = new TrayPopup { Width = 250, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
+        var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
+        popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
+        void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
+        Row(UiStrings.TrayOpen, true); Row(UiStrings.StatusPage); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
+        menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
+        var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
+        Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
+        Offscreen(popup); Pump(200); Draw(popup, "tray");
+        Check(menu.Items.OfType<MenuItem>().All(row => row.ActualHeight == 36), "tray: every row is as tall as in the other menus");
+        popup.Dismiss(); owner.Close();
+    }
+
+    static void BrowserRow()
+    {
+        // The row is read from the window's own file, as Layout does: opening MainWindow would start the whole app.
+        var file = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"));
+        System.Xml.Linq.XNamespace w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation", x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var markup = System.Xml.Linq.XDocument.Load(file).Descendants(w + "Grid").Single(e => (string?)e.Attribute(x + "Name") == "BrowserPanel");
+        markup.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", x.NamespaceName); markup.SetAttributeValue("Visibility", null);
+        foreach (var handler in markup.DescendantsAndSelf().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown").ToList()) handler.Remove();
+        var panel = (Grid)System.Windows.Markup.XamlReader.Parse(markup.ToString());
+        foreach (var attached in new[] { Grid.RowProperty, Grid.ColumnSpanProperty }) panel.ClearValue(attached);
+        var address = (TextBox)panel.FindName("Address"); address.Text = WebAddress.Domain("https://es.wikipedia.org/wiki/Vidrio?uselang=es");
+        var window = Page(panel, 700, 300); Draw(window, "browser");
+        var buttons = Tree(panel).OfType<Button>().ToArray();
+        Check(address.Text == "es.wikipedia.org" && buttons.Length == 3 && buttons.All(b => b.ActualWidth == b.ActualHeight && b.ActualWidth >= 32 && System.Windows.Automation.AutomationProperties.GetName(b).Length > 0), "browser: back, reload and open outside, and only the domain between them");
+        Check(WebAddress.IsSecure("https://a.mx") && !WebAddress.IsSecure("http://a.mx") && !WebAddress.IsSecure("") && WebAddress.Domain("https://pаypal.com/x").StartsWith("xn--"), "browser: the lock is only for https, and a lookalike domain shows itself");
+        window.Close();
+    }
+
+    /// <summary>A named piece of the main window, read from its file: opening MainWindow would start the whole app.</summary>
+    static T Piece<T>(string name) where T : FrameworkElement
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml", w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var markup = XDocument.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"))).Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+        foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
+        var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
+        root.Elements().Single().SetAttributeValue("Visibility", null);
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged").ToList()) handler.Remove();
+        var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
+        var result = (T)grid.Children[0];
+        // The names belong to the grid that was read, so it stays as the parent.
+        result.Tag = grid;
+        return result;
+    }
+
+    static void Notices()
+    {
+        var shown = new StackPanel();
+        (string Text, MainWindow.NoticeKind Kind, bool Offers)[] cases =
+        [
+            (UiText.Get(UiStrings.ClipboardPathCopied), MainWindow.NoticeKind.Done, true),
+            ("No se pudo cambiar el nivel", MainWindow.NoticeKind.Failed, true),
+            (UiText.Get(UiStrings.PauseIndexingWaitFinish), MainWindow.NoticeKind.Plain, false)
+        ];
+        foreach (var (text, kind, offers) in cases)
+        {
+            var notice = Piece<Grid>("ToastHost"); var names = (Grid)notice.Tag;
+            var button = (Button)names.FindName("ToastButton"); var icon = (System.Windows.Shapes.Path)names.FindName("ToastIcon");
+            ((TextBlock)names.FindName("Toast")).Text = text;
+            MainWindow.DressNotice((Border)names.FindName("ToastSurface"), (GlassRim)names.FindName("ToastRim"), icon, button, kind, offers);
+            shown.Children.Add(names);
+        }
+        var window = Page(shown, 620, 260); Draw(window, "common-1-notices");
+        foreach (var (index, one) in cases.Index())
+        {
+            var names = (Grid)shown.Children[index]; var button = (Button)names.FindName("ToastButton"); var text = (TextBlock)names.FindName("Toast");
+            Check(button.IsVisible == one.Offers && (!one.Offers || Equals(button.Content, one.Kind == MainWindow.NoticeKind.Failed ? "Reintentar" : "Deshacer")), "notices: undo after what was done and retry after what failed: " + one.Text);
+            Check(((SolidColorBrush)text.Foreground).Color == ((SolidColorBrush)ThemePalette.OnGlass("Ink")!).Color, "notices: the text is never red");
+            Check((((SolidColorBrush)((System.Windows.Shapes.Path)names.FindName("ToastIcon")).Fill).Color == ((SolidColorBrush)ThemePalette.OnGlass("DangerIcon")!).Color) == (one.Kind == MainWindow.NoticeKind.Failed), "notices: only a failure has a red icon");
+        }
+        window.Close();
+    }
+
+    static void Menus()
+    {
+        MenuMaterial.Attach();
+        var field = new TextBox { Text = "presupuesto", Width = 240, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var window = Page(field, 420, 320);
+        var glass = ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color;
+        Check(glass == Color.FromArgb(246, 24, 24, 24), "menus: gray 24 at 96 %");
+        T Open<T>(T popup, Action<bool> open) where T : Control
+        {
+            open(true); popup.UpdateLayout(); Pump(400);
+            return popup;
+        }
+        var menu = field.ContextMenu!; menu.PlacementTarget = field; menu.StaysOpen = true;
+        Open(menu, value => menu.IsOpen = value);
+        var rows = menu.Items.OfType<MenuItem>().ToArray();
+        Check(rows.Select(row => (string)row.Header).SequenceEqual(["Cortar", "Copiar", "Pegar", "Seleccionar todo"]), "menus: a field offers cut, copy, paste and select all");
+        Check(rows.All(row => row.ActualHeight == 36 && row.InputGestureText.StartsWith("Ctrl ")), "menus: rows of 36, each with its key");
+        Check(!rows[0].IsEnabled && rows[3].IsEnabled, "menus: without a selection there is nothing to cut, but everything can be selected");
+        field.SelectAll(); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); Pump(100);
+        Check(rows[0].IsEnabled && rows[1].IsEnabled, "menus: with a selection it can be cut and copied");
+        Surface(menu, 12); DrawPopup((FrameworkElement)VisualTreeHelper.GetChild(menu, 0), "common-2-field-menu");
+        menu.IsOpen = false; Pump(100);
+
+        var hint = new ToolTip { Content = "Dictar búsqueda por voz", PlacementTarget = field };
+        Open(hint, value => hint.IsOpen = value);
+        Surface(hint, 10); DrawPopup((FrameworkElement)VisualTreeHelper.GetChild(hint, 0), "common-3-hint");
+        hint.IsOpen = false; Pump(100);
+        Check(hint.FontSize == 12.5 && ToolTipService.GetInitialShowDelay(field) == 500, "menus: a hint waits 500 ms and is written at 12.5");
+        window.Close();
+
+        void Surface(Control popup, double corner)
+        {
+            var border = Tree(popup).OfType<Border>().Single(b => b.Name == "Surface");
+            Check(((SolidColorBrush)border.Background).Color == glass && border.CornerRadius.TopLeft == corner, "menus: opened from the launcher they take its material, with a corner of " + corner);
+        }
+    }
+
+    static void DropDown()
+    {
+        var combo = new ComboBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ItemsSource = new[] { "Como Windows", "Claro", "Oscuro" }, SelectedIndex = 2 };
+        var window = Page(combo, 420, 320); Draw(window, "common-4-dropdown-closed");
+        combo.IsDropDownOpen = true; Pump(400);
+        var surface = (Border)combo.Template.FindName("DropSurface", combo);
+        Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
+        var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
+        Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
+        DrawPopup((FrameworkElement)surface.Parent, "common-5-dropdown-open");
+        combo.IsDropDownOpen = false; window.Close();
+    }
+
+    static void Levels()
+    {
+        var shown = new StackPanel();
+        (string Title, int Value, bool Muted, string Hint)[] cases = [("Volumen", 64, false, ""), ("Volumen", 25, false, "Enter para aplicar 40 %"), ("Volumen · Silenciado", 0, true, "")];
+        foreach (var (title, value, muted, hint) in cases)
+        {
+            var panel = Piece<Border>("LevelPanel"); var names = (Grid)panel.Tag;
+            T Find<T>(string name) where T : class => (T)names.FindName(name);
+            Find<TextBlock>("LevelTitle").Text = title; Find<TextBlock>("LevelReadout").Text = value + " %"; Find<TextBlock>("LevelHint").Text = hint; Find<Slider>("LevelSlider").Value = value;
+            var icon = Find<Button>("LevelIcon"); icon.SetResourceReference(ContentControl.ContentProperty, MainWindow.LevelIconKey(false, value, muted)); icon.Opacity = muted ? 0.55 : 1;
+            foreach (var preset in Find<StackPanel>("LevelPresets").Children.OfType<Button>()) if ((string)preset.Tag == value.ToString()) preset.SetResourceReference(Control.BackgroundProperty, "ButtonCurrentFill");
+            LiquidThumb.SetIsEnabled(Find<Slider>("LevelSlider"), true);
+            shown.Children.Add(names);
+        }
+        var window = Page(shown, 740, 330); Pump(500); Draw(window, "common-6-levels");
+        foreach (Grid names in shown.Children)
+        {
+            var slider = (Slider)names.FindName("LevelSlider"); var icon = (Button)names.FindName("LevelIcon");
+            Check(slider.ActualHeight == 32 && icon.ActualWidth == 36 && icon.ActualHeight == 36 && ((Image)slider.Template.FindName("PART_Glass", slider)).Width == 28, "levels: 32 to press on the slider, a thumb of 28 and an icon of 36");
+            double Middle(FrameworkElement e) => Math.Round(e.TranslatePoint(new Point(0, e.ActualHeight / 2), names).Y);
+            Check(new[] { "LevelTitle", "LevelReadout", "LevelIcon" }.All(name => Math.Abs(Middle((FrameworkElement)names.FindName(name)) - Middle(slider)) <= 1), "levels: icon, name, slider and number share one line");
+        }
+        Check(MainWindow.LevelIconKey(false, 0, false) == "VolumeZeroMaterialIcon" && MainWindow.LevelIconKey(false, 50, false) == "VolumeLowMaterialIcon" && MainWindow.LevelIconKey(false, 51, false) == "VolumeMaterialIcon", "levels: the icon tells the level by itself");
+        window.Close();
+    }
+
+    static void Nothing()
+    {
+        var empty = Piece<StackPanel>("EmptyState"); var names = (Grid)empty.Tag;
+        ((TextBlock)names.FindName("EmptyStateTitle")).Text = UiText.Get(UiStrings.EmptyNothingWith, "presupesto");
+        var meant = (Button)names.FindName("EmptyMeantButton"); meant.Content = UiText.Get(UiStrings.EmptyMeant, "presupuesto"); meant.Visibility = Visibility.Visible;
+        ((TextBlock)names.FindName("EmptyStateDetail")).Text = UiText.Get(UiStrings.EmptyScopeHint);
+        var window = Page(names, 700, 200); Draw(window, "common-7-nothing");
+        Check(meant.IsVisible && ((Button)names.FindName("EmptyWebButton")).IsVisible, "nothing found: the word that was meant and the web are one click away");
+        window.Close();
+    }
+
+    static void Plain()
+    {
+        var resources = Application.Current.Resources;
+        ThemePalette.SetPlain(resources, true);
+        foreach (var (name, brush) in new (string, Brush)[] { ("bar", LiquidBrushes.CreateBarGlass(60)), ("panel", LiquidBrushes.CreatePanelGlass(60)), ("widgets", LiquidBrushes.CreateWidgetsGlass(60)), ("frost", LiquidBrushes.CreateFrost(true)), ("menu", LiquidBrushes.CreateMenuGlass()) })
+            Check(brush is SolidColorBrush { Color.A: 255 } solid && solid.Color.R < 64, "plain: without transparency nothing behind is seen and it stays dark: " + name);
+        Check(((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 255, "plain: menus are opaque too");
+        ThemePalette.SetPlain(resources, false);
+        Check(LiquidBrushes.CreateBarGlass(60) is not SolidColorBrush && ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 246, "plain: turning it on again brings the glass back");
+    }
+
+    static void ScrollBars()
+    {
+        QuietScroll.Attach();
+        var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemsSource = Enumerable.Range(1, 40).Select(i => "Documento " + i).ToArray() };
+        var window = Page(list, 420, 320); Pump(400);
+        var viewer = Tree(list).OfType<ScrollViewer>().First(); var bar = (System.Windows.Controls.Primitives.ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar", viewer);
+        var thumb = (FrameworkElement)bar.Template.FindName("ScrollThumb", bar);
+        Check(bar.IsVisible && thumb.Opacity == 0, "scroll bar: not seen at rest");
+        viewer.ScrollToVerticalOffset(8); Pump(350);
+        Check(thumb.Opacity == 1 && Tree(thumb).OfType<Border>().Single(b => b.Name == "Bar").ActualWidth == 3, "scroll bar: a line of 3 while the list moves");
+        Draw(window, "common-8-scroll-bar");
+        Pump(1500);
+        Check(thumb.Opacity == 0, "scroll bar: it leaves a second after the list stops");
+        window.Close();
+    }
+
+    static void Music()
+    {
+        var bar = new NowPlayingBar { VerticalAlignment = VerticalAlignment.Top };
+        var window = Page(bar, 720, 150);
+        Check(!bar.HasTrack, "music: nothing has played yet");
+        bar.SetExpanded(true);
+        var song = new NowPlayingSnapshot(true, "demo", "Reproductor", "Un título tan largo que no cabe entero en la isla de música por más ancha que sea la ventana de Scout", "Una orquesta con un nombre igual de largo, su coro invitado y tres solistas más que nadie conoce", "", MediaPlaybackState.Playing, true, true, true, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(200));
+        bar.ApplyMediaSnapshot(song); Pump(700);
+        var title = Tree(bar).OfType<TextBlock>().First(text => text.Text == song.Title);
+        var strip = (ScrollViewer)title.Parent;
+        Check(title.TextTrimming == TextTrimming.None && strip.ScrollableWidth > 0 && strip.HorizontalOffset == 0, "music: a long title is cut by the edge, without dots and without walking");
+        Check(!strip.Focusable && !strip.IsHitTestVisible, "music: the text does not take the wheel or the focus");
+        Draw(window, "common-9-music-long");
+        bar.ApplyMediaSnapshot(NowPlayingSnapshot.Empty); Pump(300);
+        Check(bar.HasTrack && title.Text == song.Title, "music: the last song stays when its application closes");
+        Check(Tree(bar).OfType<Button>().Where(button => button.IsVisible).All(button => !button.IsEnabled), "music: and there is nothing left to press");
+        Draw(window, "common-10-music-closed");
+        window.Close();
+    }
+
+    static Window Page(FrameworkElement content, double width, double height)
+    {
+        var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
+        host.Resources.MergedDictionaries.Add(ThemePalette.Glass); ScrollEdge.SetSize(host, 24);
+        host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
+        var window = new Window { Content = host, Width = width, Height = height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        Offscreen(window); Pump(300); return window;
+    }
+
+    static void FavoritesAndFolders()
+    {
+        Favorite Make(string title, string target, string kind, string alias = "") => new(Guid.NewGuid().ToString(), title, target, kind, "", alias);
+        var page = new FavoritesWindow([Make("Bloc de notas", @"C:\Windows\notepad.exe", HitKinds.App, "notas"), Make("Residencia", @"C:\Windows", HitKinds.Folder), Make("Apagar equipo", "cmd:shutdown", HitKinds.Command)],
+            [new UsageItem("Calculadora", @"C:\Windows\System32\calc.exe", HitKinds.App, "", 7, DateTime.UtcNow)], [], [], true);
+        var content = (FrameworkElement)page.Content; page.Content = null;
+        var window = Page(content, 700, 460);
+        var list = Tree(content).OfType<ListBox>().First(); list.SelectedIndex = 1; Pump(100);
+        var rows = list.Items.Cast<ListBoxItem>().ToArray();
+        Check(Buttons(rows[1]).All(b => b.IsVisible) && Buttons(rows[0]).All(b => !b.IsVisible), "favorites: only the chosen row shows what can be done with it");
+        Draw(window, "favorites-1-pinned");
+        rows[1].Focus(); Pump(50);
+        void Press(System.Windows.Input.Key key) { rows[1].RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent }); Pump(50); }
+        Press(System.Windows.Input.Key.Delete);
+        Check(!rows[1].IsKeyboardFocused || page.Favorites.Count == 2, "favorites: Delete takes the chosen one out");
+        if (page.Favorites.Count == 3) { Buttons(rows[1])[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(50); }
+        Check(page.Favorites.Count == 2 && page.Favorites.All(f => f.Title != "Residencia"), "favorites: the row's button takes it out");
+        var tabs = Tree(content).OfType<TabControl>().Single(); tabs.SelectedIndex = 1; Pump(300); Draw(window, "favorites-2-frequent");
+        tabs.SelectedIndex = 0; Pump(200); Buttons((ListBoxItem)list.Items[0]!)[0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
+        Draw(window, "favorites-3-edit"); window.Close();
+
+        var folders = new FoldersWindow([@"C:\Datos\Documentos", @"D:\Proyectos", @"C:\Datos\Universidad\Semestre de otoño\Laboratorio de óptica\Informes finales"], []);
+        var second = (FrameworkElement)folders.Content; folders.Content = null;
+        window = Page(second, 700, 420); Draw(window, "folders-1");
+        var remove = Tree(second).OfType<Button>().First(b => b.DataContext is string); string gone = (string)remove.DataContext;
+        remove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(100);
+        Check(folders.Roots.Count == 2 && Tree(second).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == UiText.Get(UiStrings.PageFolderRemoved, gone)), "folders: taking one out says its files stay");
+        Draw(window, "folders-2-removed");
+        Tree(second).OfType<Button>().Single(b => b.Content as string == UiText.Get(UiStrings.PageUndo)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(50);
+        Check(folders.Roots.Count == 3 && folders.Roots[0] == gone, "folders: it can be put back in its place");
+        window.Close();
+        Check(PageRow.ShortPath.Of(@"C:\Datos\Universidad\Semestre de otoño\Laboratorio de óptica\Informes finales", 40) == @"C:\…\Informes finales", "folders: a long path is cut through the middle");
+    }
+
+    static Button[] Buttons(DependencyObject row) => Tree(row).OfType<Button>().ToArray();
+
+    static IEnumerable<DependencyObject> Tree(DependencyObject root)
+    {
+        yield return root;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) foreach (var child in Tree(VisualTreeHelper.GetChild(root, i))) yield return child;
+    }
+
+    static void Offscreen(Window window)
+    {
+        window.WindowStartupLocation = WindowStartupLocation.Manual; window.Left = window.Top = -10000; window.ShowActivated = false; window.ShowInTaskbar = false;
+        window.Show(); window.UpdateLayout(); Pump(150);
+    }
+
+    static void Pump(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+        timer.Start(); Dispatcher.PushFrame(frame);
+    }
+
+    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name);
+
+    /// <summary>Without the room it keeps for its shadow, which would push the drawing off its canvas.</summary>
+    static void DrawPopup(FrameworkElement content, string name)
+    {
+        content.Margin = new Thickness(0); content.UpdateLayout(); Pump(100);
+        Draw(content, name);
+    }
+
+    static void Draw(FrameworkElement content, string name)
+    {
+        var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+        var behind = new DrawingVisual();
+        using (var dc = behind.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(38, 84, 124), 0), new(Color.FromRgb(214, 132, 74), 0.45), new(Color.FromRgb(120, 74, 122), 0.75), new(Color.FromRgb(36, 40, 78), 1) }, 65), null, size);
+            dc.DrawRectangle(BlackGlass.Window(BlackGlass.DesignedTint, size.Height), null, size);
+        }
+        var bitmap = new RenderTargetBitmap((int)(size.Width * 2), (int)(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
+        bitmap.Render(behind); bitmap.Render(content);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(Renders, name + ".png")); encoder.Save(file);
+    }
+
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
+}
