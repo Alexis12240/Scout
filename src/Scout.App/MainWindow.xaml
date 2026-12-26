@@ -28,6 +28,7 @@
       <ColumnDefinition x:Name="ModeColumn" Width="0"/>
       <ColumnDefinition Width="Auto"/>
       <ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="Auto"/>
       <ColumnDefinition x:Name="SettingsColumn" Width="38"/>
       <ColumnDefinition Width="38"/>
      </Grid.ColumnDefinitions>
@@ -53,7 +54,8 @@
       <ComboBoxItem Tag="Internet" Content="{DynamicResource Ui.Mode.Web}"/>
       <ComboBoxItem Tag="Semántica" Content="{DynamicResource Ui.Mode.Semantic}"/>
      </ComboBox>
-     <Button x:Name="NowPlayingToggleButton" Grid.Column="3" Style="{StaticResource QuietButton}" Width="36" Height="32" Margin="2,0" Padding="0" Focusable="False" BorderThickness="0" Click="NowPlayingToggle_Click" ToolTip="Reproductor · F4" AutomationProperties.Name="Reproductor">
+     <Border x:Name="NewsHost" Grid.Column="3" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <Button x:Name="NowPlayingToggleButton" Grid.Column="4" Style="{StaticResource QuietButton}" Width="36" Height="32" Margin="2,0" Padding="0" Focusable="False" BorderThickness="0" Click="NowPlayingToggle_Click" ToolTip="Reproductor · F4" AutomationProperties.Name="Reproductor">
       <StackPanel x:Name="NowPlayingWave" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.42"/></Border.RenderTransform></Border>
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.78"/></Border.RenderTransform></Border>
@@ -64,9 +66,9 @@
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.42"/></Border.RenderTransform></Border>
       </StackPanel>
      </Button>
-     <Button x:Name="DictateButton" Grid.Column="4" Content="{DynamicResource MicMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Dictate_Click" ToolTip="{DynamicResource Ui.Voice.DictateHint}" AutomationProperties.Name="{DynamicResource Ui.Voice.Dictate}"/>
-     <Button x:Name="SettingsButton" Grid.Column="5" Content="{DynamicResource SettingsMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Settings_Click" ToolTip="{DynamicResource Ui.Kind.Settings}" AutomationProperties.Name="{DynamicResource Ui.Kind.Settings}"/>
-     <Button x:Name="CloseLauncher" Grid.Column="6" Content="{DynamicResource CloseMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Hide_Click" ToolTip="{DynamicResource Ui.Window.HideHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Hide}"/>
+     <Button x:Name="DictateButton" Grid.Column="5" Content="{DynamicResource MicMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Dictate_Click" ToolTip="{DynamicResource Ui.Voice.DictateHint}" AutomationProperties.Name="{DynamicResource Ui.Voice.Dictate}"/>
+     <Button x:Name="SettingsButton" Grid.Column="6" Content="{DynamicResource SettingsMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Settings_Click" ToolTip="{DynamicResource Ui.Kind.Settings}" AutomationProperties.Name="{DynamicResource Ui.Kind.Settings}"/>
+     <Button x:Name="CloseLauncher" Grid.Column="7" Content="{DynamicResource CloseMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Hide_Click" ToolTip="{DynamicResource Ui.Window.HideHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Hide}"/>
     </Grid>
    </Border>
   </Grid>

@@ -35,6 +35,23 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
+## Etapa 4 del manual, los widgets: en el código, sin unir y sin verse en la laptop
+
+Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden, solo con el visto bueno de Alexis. La última ya trae mezclada la etapa 2 (`feature/cristal-iconos`).
+
+| PR | Rama | Qué trae | Falta |
+|---|---|---|---|
+| 37 | `feature/cristal-widgets` | Ventana sin reproductor ni volumen: Seguir leyendo, lo que Scout está haciendo, estado del equipo y accesos con su nombre y el icono de cada página (`PageIcons`) | Audífonos: no hay forma oficial de leer su batería |
+| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | La cuenta se pierde al cerrar Scout |
+| 49 | `feature/cristal-ventanitas` | Una ventanita por página, con su navegador (`WebWidgetWindow`, `WebWidgetPage`) y `GlassPlate`. `MainWindow.SmallGlass.cs` reparte el fondo vivo: una ventana chica a la vez, las demás con escarcha | Cuadro fijo de la página dormida; la página lleva la esquina de Windows, no la de 18 |
+| 52 | `feature/cristal-avisos` | Avisos de las páginas (`WebNews`, `WebNap`), quinto icono y Novedades | Medir la memoria de dos páginas dormidas. Lo que una página lanza en segundo plano no llega a Scout |
+| 55 | `feature/cristal-copiado` | Lo último que copiaste (`CopiedTexts`, `ClipboardWatch` en su propio hilo), apagado de fábrica | Probarlo con un administrador de contraseñas |
+| 56 | `feature/cristal-cita` | Tu siguiente cita (`Agenda`, `AgendaReminder`, `CalendarFeed`). El enlace va cifrado en `calendar/`, nunca en las preferencias ni en los registros | Probarlo con un calendario real. Fuera: citas de todo el día y reglas por hora o número de semana |
+| 58 | `feature/cristal-avisos-equipo` | Avisos de batería, disco y tareas (`MainWindow.OwnNotices.cs`, de uno en uno) y Ajustes: encender, avisar y texto (`WidgetSwitches`). Apagar una página borra su sesión (`WebSession`) | Probar el borrado con una sesión real. Al juntar con `feature/cristal-ajustes`, dar lugar a sus filas en `Groups` |
+| 59 | `feature/cristal-aviso-doblado` | El icono del aviso nace doblado, y este traspaso | Verlo |
+
+La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
+
 ## Dónde está todo
 
 | Rama | Qué es |
@@ -78,7 +95,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 | 2. La orilla | Hecha | Curva de la lente, línea oscura a los lados y luz abajo | Revisar en pantalla la línea tenue de arriba (alfa 0,18), añadida para verla sobre negro; la guía pedía ninguna |
 | 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. Los lados de la barra y de la isla de música se aclaran siguiendo el contorno (`Sides`, 0.35); el panel no, a propósito. `GlassFrame` describe cada cuadro y es la única entrada al sombreador, quieto o en movimiento; cada isla dice de qué está hecha en su `GlassLayers` |
 | 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús. Una sola tabla de movimiento, `Spring` (respuesta, forma, líquido, ambiente), y tres niveles en `Motion`: completo, reducido (solo funde) y ninguno. Luz del toque dentro del cristal (`TouchLight`, `GlassTouch`): 4 % encima, 16 % al presionar y 35 % en las islas vecinas. Iconos que se doblan (`IconBend`, fuerza media): los tres de la música cuando se rompe el cuello y al tocarlos, y el micrófono al empezar a dictar | En movimiento reducido las islas y los menús aún se van de golpe, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
-| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`) | Widgets sin probar con música. «La orilla» solo se encendió a mano |
+| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`), rehecha en la etapa 4 del manual | «La orilla» solo se encendió a mano |
 | 6. El resto de la casa | **Sin empezar** | Solo el anillo de avance | Ajustes, bandeja, diálogos, rediseño del instalador y del actualizador |
 
 ## Pendientes, en orden
@@ -92,7 +109,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 3. **Ver en Windows la etapa 2 del cristal** (un solo sombreador, `GlassFrame`, lados claros, tabla de movimiento, luz del toque e iconos que se doblan). Está compilada y con pruebas, pero nadie la ha visto sobre cristal real.
 4. **Etapa 4:** el resto de la fila.
 5. **Etapa 6:** ajustes, bandeja, diálogos, instalador y actualizador.
-6. Widgets con música real, accesos web y «La orilla» con una respuesta semántica real.
+6. Widgets con páginas, calendario y mensajes reales, y «La orilla» con una respuesta semántica real.
 7. Suite `Startup`: falla con «Parameter count mismatch» desde antes del rediseño, porque `CreateAdapter` cambió de parámetros.
 
 ## El arrastre

@@ -437,6 +437,7 @@ public partial class MainWindow
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
             if(voiceChanged)ConfigureWakeWordService();
+            RefreshOwnWidgets();
             dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());
             if(fontChanged)ApplyTypeface();
             if(animationsChanged){Application.Current.Resources["UseAnimations"]=settings.UseAnimations;BrandMascot.RefreshMotion();}

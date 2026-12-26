@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Scout.Core;
+using Scout.Glass;
+namespace Scout;
+
+/// <summary>A web page in a small window of glass beside the bar. The page itself is opaque: the browser paints it in a
+/// window that follows this one.</summary>
+internal sealed class WebWidgetWindow : Window
+{
+    const double Radius=28,Seed=44,Room=12,GripSize=10;
+    const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
+
+    readonly Grid body=new(){Margin=new Thickness(Room),UseLayoutRounding=true,SnapsToDevicePixels=true};
+    readonly GlassPlate glass=new(Radius,slim:false){VerticalAlignment=VerticalAlignment.Top};
+    readonly WebWidgetFrame frame=new();
+    readonly WebWidgetState sizes;
+    readonly PageIcons icons;
+    readonly Func<Size,double,(Point Corner,bool FromRight)> place;
+    WebWidgetPage? page;
+    IslandFrameClock frames;
+    double growth,speed,closing=-1,closingFrom;
+    bool ticking,gone,fromRight,moved;
+
+    internal WebWidgetDescriptor Page{get;}
+    internal bool Pinned{get;private set;}
+    internal WebNews News=>page?.News??nothing;
+    static readonly WebNews nothing=new(()=>DateTime.UtcNow);
+    internal bool Announces{get=>page?.Announces??false;set{Prepare();page!.Announces=value;}}
+    /// <summary>Whether the notice may say what the message says.</summary>
+    internal bool Quotes{set{Prepare();if(page is not null)page.Quotes=value;}}
+    internal string? Quote=>page?.Quote;
+    internal event Action<bool>? NewsChanged;
+    internal bool Leaving=>closing>=0;
+    internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
+
+    /// <summary>Out of sight, with the page asleep: it can be opened again as it was.</summary>
+    internal event Action? Slept;
+    /// <summary>Gone for good.</summary>
+    internal event Action? Finished;
+    internal event Action? ExpandRequested;
+
+    /// <param name="place">Corner on the screen, in pixels, for a size in pixels and a scale.</param>
+    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,(Point,bool)> place)
+    {
+        Page=page;this.icons=icons;this.sizes=sizes;this.place=place;
+        Title="Scout · "+page.Title;
+        WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;ResizeMode=ResizeMode.NoResize;
+        ShowInTaskbar=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;
+        Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        this.UseTheme(ForegroundProperty,"Ink");
+        body.Children.Add(glass);body.Children.Add(frame);
+        AddGrip(HorizontalAlignment.Right,VerticalAlignment.Stretch,Cursors.SizeWE,1,0);
+        AddGrip(HorizontalAlignment.Stretch,VerticalAlignment.Bottom,Cursors.SizeNS,0,1);
+        AddGrip(HorizontalAlignment.Right,VerticalAlignment.Bottom,Cursors.SizeNWSE,1,1);
+        Content=body;
+        var size=sizes.SizeOf(page.Id);
+        Width=size.Width+Room*2;Height=size.Height+Room*2;
+        frame.ShowPage(page,icons.Find(page));
+
+        glass.Unsettled+=StartTicking;
+        frame.CloseRequested+=()=>Leave();
+        frame.ExpandRequested+=()=>ExpandRequested?.Invoke();
+        frame.RetryRequested+=()=>this.page?.Retry();
+        frame.PinRequested+=()=>{Pinned=!Pinned;frame.ShowPinned(Pinned);};
+        frame.Handle.MouseLeftButtonDown+=(_,e)=>
+        {
+            if(e.ButtonState!=MouseButtonState.Pressed||closing>=0)return;
+            moved=true;
+            DragMove();
+        };
+        frame.Slot.SizeChanged+=(_,_)=>FitPage();
+        LocationChanged+=(_,_)=>{FitPage();glass.Moved();};
+        SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
+        DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(FitPage);
+        PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Leave();}};
+        SourceInitialized+=(_,_)=>SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|ToolWindow);
+
+        var asked=profile;
+        SourceInitialized+=(_,_)=>
+        {
+            var made=new WebWidgetPage(page,asked,icons,Handle);
+            this.page=made;
+            made.StateChanged+=_=>ShowState();
+            made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
+            made.EscapePressed+=()=>Leave();
+            made.Unloaded+=Finish;
+            made.NewsChanged+=announce=>NewsChanged?.Invoke(announce);
+        };
+        NetworkChange.NetworkAvailabilityChanged+=OnNetwork;
+    }
+
+    void Prepare(){if(page is null&&!gone)new WindowInteropHelper(this).EnsureHandle();}
+
+    /// <summary>The page loads and sleeps with the window never shown.</summary>
+    internal void StartAsleep(){Prepare();page?.StartAsleep().Observe("web-widget-asleep");}
+
+    /// <summary>Closes the session of these sites and goes. False when the browser could not do it.</summary>
+    internal async Task<bool> Erase(IReadOnlyList<string> sites)
+    {
+        Prepare();
+        bool erased=page is not null&&await page.Erase(sites);
+        Finish();
+        return erased;
+    }
+
+    // --- Opening and closing
+
+    internal void Open(LiquidBackdropCapture? live,Brush material,double edge)
+    {
+        if(gone)return;
+        bool visible=IsVisible;
+        closing=-1;
+        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;}
+        Prepare();
+        sizes.MarkOpened(Page.Id);
+        ShowGlass(live,material,edge);
+        Pose(growth);
+        if(!visible&&!moved)Follow();
+        Show();
+        // Only now does the window have the scale of its screen.
+        if(!visible&&!moved)Follow();
+        Activate();
+        page!.Wake();
+        if(page.State is WebPageState.Offline or WebPageState.Failed)page.Retry();else page.Start().Observe("web-widget");
+        if(growth!=1)StartTicking();else Landed();
+    }
+
+    internal void ShowGlass(LiquidBackdropCapture? live,Brush material,double edge)
+    {
+        glass.Show(live,material,edge);
+        if(live is null)return;
+        live.Follow(Handle);
+        if(page is not null)live.Follow(page.Handle);
+    }
+
+    void Landed(){ShowState();page?.Focus();}
+
+    void ShowState()
+    {
+        if(gone||page is null)return;
+        frame.ShowState(page.State);
+        if(page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible){FitPage();page.Show();}
+        else page.Hide(sleep:false);
+    }
+
+    /// <summary>Closes it; the page sleeps behind and is there again at once for a while.</summary>
+    internal void Leave(bool atOnce=false)
+    {
+        if(gone||!IsVisible)return;
+        if(!atOnce&&closing>=0)return;
+        page?.Hide(sleep:true);
+        if(atOnce||!ScoutMotion.Enabled){Away();return;}
+        closing=0;closingFrom=Math.Clamp(growth,0,1);
+        StartTicking();
+    }
+
+    void Away()
+    {
+        StopTicking();
+        closing=-1;growth=0;
+        glass.Detach();
+        Hide();
+        Slept?.Invoke();
+    }
+
+    internal void Finish(){if(!gone)Close();}
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        if(gone)return;
+        gone=true;
+        NetworkChange.NetworkAvailabilityChanged-=OnNetwork;
+        StopTicking();glass.Detach();
+        page?.Dispose();
+        Finished?.Invoke();
+    }
+
+    void OnNetwork(object? sender,NetworkAvailabilityEventArgs e)
+    {
+        if(e.IsAvailable)Dispatcher.BeginInvoke(()=>{if(!gone&&page?.State==WebPageState.Offline)page.Retry();});
+    }
+
+    void StartTicking()
+    {
+        if(ticking||gone)return;
+        ticking=true;frames.Reset();
+        CompositionTarget.Rendering+=OnFrame;
+    }
+    void StopTicking()
+    {
+        if(!ticking)return;
+        ticking=false;
+        CompositionTarget.Rendering-=OnFrame;
+    }
+
+    void OnFrame(object? sender,EventArgs e)
+    {
+        double dt=frames.Advance(e);
+        if(dt<=0)return;
+        glass.Advance(dt);
+        if(closing>=0)
+        {
+            closing+=dt/CloseSeconds;
+            if(closing>=1){Away();return;}
+            growth=closingFrom*(1-closing*closing);
+        }
+        else if(growth!=1)
+        {
+            // Small steps keep the spring exact when a frame is late.
+            for(double left=dt;left>0;left-=0.004)
+            {
+                double step=Math.Min(left,0.004);
+                speed+=(Stiffness*(1-growth)-Damping*speed)*step;
+                growth+=speed*step;
+            }
+            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;Pose(1);glass.Moved();Landed();return;}
+        }
+        else if(glass.Settled){StopTicking();return;}
+        Pose(growth);
+        glass.Moved();
+    }
+
+    /// <summary>From a drop beside the bar to the whole window. The overshoot stays inside the room of the shadow.</summary>
+    void Pose(double t)
+    {
+        double width=Math.Max(Seed,Width-Room*2),height=Math.Max(Seed,Height-Room*2),round=Math.Clamp(t,0,1);
+        glass.Width=Math.Min(width+Room/2,Seed+(width-Seed)*t);
+        glass.Height=Math.Min(height+Room/2,Seed+(height-Seed)*t);
+        glass.HorizontalAlignment=fromRight?HorizontalAlignment.Right:HorizontalAlignment.Left;
+        glass.Margin=new Thickness(fromRight?-Room/2:0,0,fromRight?0:-Room/2,-Room/2);
+        glass.Radius=Seed/2+(Radius-Seed/2)*round;
+        frame.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
+        frame.IsHitTestVisible=frame.Opacity>0.5&&closing<0;
+    }
+
+    // --- Place and size
+
+    void Follow()
+    {
+        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var (corner,right)=place(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        fromRight=right;
+        SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-Room*scale),(int)Math.Round(corner.Y-Room*scale),0,0,NoSize|NoZOrder|NoActivate);
+        Pose(growth);
+    }
+
+    void FitPage()
+    {
+        if(gone||page is null||!IsVisible||PresentationSource.FromVisual(frame.Slot) is null)return;
+        var from=frame.Slot.PointToScreen(new Point());
+        var to=frame.Slot.PointToScreen(new Point(frame.Slot.ActualWidth,frame.Slot.ActualHeight));
+        page.Place((int)Math.Round(from.X),(int)Math.Round(from.Y),(int)Math.Round(to.X-from.X),(int)Math.Round(to.Y-from.Y));
+    }
+
+    void AddGrip(HorizontalAlignment across,VerticalAlignment down,Cursor cursor,int x,int y)
+    {
+        var grip=new Thumb
+        {
+            HorizontalAlignment=across,VerticalAlignment=down,Cursor=cursor,Focusable=false,Opacity=0,
+            Width=across==HorizontalAlignment.Stretch?double.NaN:x*y==1?Radius/2:GripSize,Height=down==VerticalAlignment.Stretch?double.NaN:x*y==1?Radius/2:GripSize
+        };
+        grip.DragDelta+=(_,e)=>
+        {
+            if(growth!=1||closing>=0)return;
+            var area=System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea;
+            double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+            if(x==1)Width=Math.Clamp(Width+e.HorizontalChange,WebWidgetState.LeastWidth+Room*2,Math.Max(WebWidgetState.LeastWidth,area.Width/scale)+Room*2);
+            if(y==1)Height=Math.Clamp(Height+e.VerticalChange,WebWidgetState.LeastHeight+Room*2,Math.Max(WebWidgetState.LeastHeight,area.Height/scale)+Room*2);
+        };
+        grip.DragCompleted+=(_,_)=>sizes.Keep(Page.Id,Width-Room*2,Height-Room*2);
+        body.Children.Add(grip);
+    }
+
+    const int ExtendedStyle=-20;
+    const nint ToolWindow=0x80;
+    const uint NoSize=1,NoZOrder=4,NoActivate=0x10;
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(IntPtr window,int index);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]static extern nint SetWindowLongPtr(IntPtr window,int index,nint value);
+}

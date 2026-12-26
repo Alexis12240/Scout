@@ -74,6 +74,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     Action? refreshWindowsSearchUi;
     internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    internal Func<(bool Connected,string Text)>? CalendarStatus { get; set; }
+    /// <summary>Gives back what went wrong, or null.</summary>
+    internal Func<string,Task<string?>>? ConnectCalendar { get; set; }
+    internal Func<Task>? ForgetCalendar { get; set; }
+    internal Action RefreshCalendar { get; private set; }=()=>{};
     internal Func<bool>? CanPrepareKeyBridge { get; set; }
     internal Func<Task<bool>>? ToggleKeyBridge { get; set; }
     internal Action<PreferenceSection>? SectionChanged { get; set; }
@@ -90,7 +95,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
     internal string SpeechLanguage,MicrophoneId;
-    internal List<string> EnabledWebWidgets;
+    internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
+    /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
+    internal Func<string,IReadOnlyList<string>,bool>? MayTurnOffPage { get; set; }
     internal bool FrostFromDesktop;
     internal int Tint,LiquidGlassIntensity,GlassRelief;
     Action? refreshGlassIntensityLabel;
@@ -151,7 +158,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         FrostFromDesktop=settings.FrostFromDesktop;Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;LiquidRefraction=settings.LiquidRefraction;LiquidGlassIntensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);if(LiquidGlassIntensity==0&&LiquidRefraction)LiquidGlassIntensity=65;LiquidRefraction=LiquidGlassIntensity>=15;
         WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";
-        EnabledWebWidgets=[..settings.EnabledWebWidgets];
+        EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
@@ -338,22 +345,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             finally{RefreshWindowsSearchUi();}
         };
         Row(PreferenceSection.Search,UiStrings.SettingsWindowsSearch,UiStrings.SettingsWindowsSearchHint,"material:search",wsearchButton,"windows search wsearch indexador",wsearchNote);
-        var widgetsPanel=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-        foreach(var preset in WebWidgetCatalog.Presets)
-        {
-            var widgetId=preset.Id;
-            var cb=new CheckBox{HorizontalAlignment=HorizontalAlignment.Right,IsChecked=EnabledWebWidgets.Any(id=>string.Equals(id,widgetId,StringComparison.OrdinalIgnoreCase)),Margin=new Thickness(0,2,10,2)};
-            cb.SetResourceReference(StyleProperty,"SettingsToggle");
-            EnableLiquidThumb(cb);
-            AutomationProperties.SetName(cb,preset.Title);
-            cb.Checked+=(_,_)=>{if(!EnabledWebWidgets.Any(id=>string.Equals(id,widgetId,StringComparison.OrdinalIgnoreCase)))EnabledWebWidgets.Add(widgetId);MarkChanged();};
-            cb.Unchecked+=(_,_)=>{EnabledWebWidgets.RemoveAll(id=>string.Equals(id,widgetId,StringComparison.OrdinalIgnoreCase));MarkChanged();};
-            var line=new DockPanel{Margin=new Thickness(0,3,0,3)};
-            DockPanel.SetDock(cb,Dock.Right);line.Children.Add(cb);
-            line.Children.Add(new TextBlock{Text=preset.Title,TextWrapping=TextWrapping.Wrap,FontSize=13,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)});
-            widgetsPanel.Children.Add(new Border{Child=line,CornerRadius=new CornerRadius(15),Margin=new Thickness(3,3,3,3)}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
-        }
-        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",widgetsPanel,"whatsapp spotify apple music calendar widgets web");
+        AddWidgetRows();
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsMeaning,UiStrings.SettingsMeaningHint,"material:sparkles",Semantic,value=>Semantic=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsOcr,UiStrings.SettingsOcrHintBrief,"material:image",Media.OcrEnabled,value=>Media.OcrEnabled=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsPdfOcr,UiStrings.SettingsPdfOcrHintBrief,"material:image",Media.PdfSelectiveOcrEnabled,value=>Media.PdfSelectiveOcrEnabled=value);
@@ -469,6 +461,79 @@ internal sealed class PreferencesWindow : InternalPageWindow
         glyph.HorizontalAlignment=HorizontalAlignment.Left;
         return glyph;
     }
+    void AddWidgetRows()
+    {
+        WidgetSwitch On(List<string> list,string id,Func<bool>? mayTurnOff=null)=>new(Has(list,id),on=>Set(list,id,on),mayTurnOff);
+        WidgetSwitch Tells(string id)=>new(!Has(QuietWidgets,id),on=>Set(QuietWidgets,id,!on));
+        bool Has(List<string> list,string id)=>list.Contains(id,StringComparer.OrdinalIgnoreCase);
+        void Set(List<string> list,string id,bool on)
+        {
+            list.RemoveAll(known=>string.Equals(known,id,StringComparison.OrdinalIgnoreCase));
+            if(on)list.Add(id);
+            MarkChanged();
+        }
+        WidgetLine Own(UiString name,string id,bool tells)=>new(name,UiText.Get(name),On(EnabledOwnWidgets,id),tells?Tells(id):null);
+
+        // Said in sight, not in a tooltip: a password can end up in the list of what was copied.
+        var copiedNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};UiText.Bind(copiedNote,TextBlock.TextProperty,UiStrings.SettingsWidgetCopiedNote);
+        Row(PreferenceSection.Widgets,UiStrings.SettingsOwnWidgets,UiStrings.SettingsOwnWidgetsHint,"material:widgets",new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells],
+        [
+            Own(UiStrings.SettingsWidgetAgenda,ScoutSettings.AgendaWidget,true),
+            Own(UiStrings.SettingsWidgetTasks,"tasks",true),
+            Own(UiStrings.SettingsWidgetTimer,"timer",true),
+            Own(UiStrings.SettingsWidgetReading,"reading",false),
+            Own(UiStrings.SettingsWidgetMachine,"machine",true),
+            Own(UiStrings.SettingsWidgetCopied,ScoutSettings.CopiedWidget,false)
+        ]),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
+        AddCalendarRow();
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
+            [..WebWidgetCatalog.Presets.Select(page=>new WidgetLine(null,page.Title,On(EnabledWebWidgets,page.Id,()=>MayTurnOffPage?.Invoke(page.Id,EnabledWebWidgets)??true),
+                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)))]),"whatsapp spotify apple music calendar widgets web avisos notices");
+    }
+    void AddCalendarRow()
+    {
+        // Whoever has the link sees the calendar, so it is not written in the open either.
+        var link=new PasswordBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=13,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(12,0,12,0),MinHeight=34};
+        link.SetResourceReference(ForegroundProperty,"Ink");link.SetResourceReference(PasswordBox.CaretBrushProperty,"Ink");
+        UiText.Bind(link,AutomationProperties.NameProperty,UiStrings.SettingsCalendarLink);
+        var field=new Border{Child=link,CornerRadius=new CornerRadius(17),Margin=new Thickness(0,0,8,0)}.UseTheme(Border.BackgroundProperty,"GlassControlFill");
+        var button=new Button{MinWidth=96,Margin=new Thickness(0)};DockPanel.SetDock(button,Dock.Right);
+        var status=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
+        bool busy=false;
+        RefreshCalendar=()=>
+        {
+            var (connected,text)=CalendarStatus?.Invoke()??(false,"");
+            field.Visibility=connected?Visibility.Collapsed:Visibility.Visible;
+            button.Content=UiText.Get(connected?UiStrings.SettingsCalendarForget:UiStrings.SettingsCalendarConnect);
+            button.IsEnabled=!busy&&(connected||link.Password.Length>0);
+            Say(text);
+        };
+        void Say(string text){status.Text=text;status.Visibility=text.Length>0?Visibility.Visible:Visibility.Collapsed;}
+        link.PasswordChanged+=(_,_)=>button.IsEnabled=!busy&&link.Password.Length>0;
+        link.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter&&button.IsEnabled){e.Handled=true;Press();}};
+        button.Click+=(_,_)=>Press();
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWidgetAgenda,UiStrings.SettingsWidgetAgendaHint,"material:description",new DockPanel{Children={button,field}},"calendario google outlook ical calendar",status);
+        RefreshCalendar();
+
+        async void Press()
+        {
+            if(busy)return;
+            busy=true;button.IsEnabled=false;
+            string? trouble=null;
+            try
+            {
+                if(CalendarStatus?.Invoke().Connected==true){if(ForgetCalendar is {} forget)await forget();}
+                else if(ConnectCalendar is {} connect)
+                {
+                    trouble=await connect(link.Password);
+                    if(trouble is null)link.Clear();
+                }
+            }
+            catch(Exception){trouble=UiText.Get(UiStrings.SettingsCalendarFailed);}
+            finally{busy=false;RefreshCalendar();}
+            if(trouble is not null)Say(trouble);
+        }
+    }
     FrameworkElement Row(PreferenceSection group,UiString title,UiString detail,string icon,FrameworkElement control,string aliases="",TextBlock? extra=null)
     {
         var border=new Border{BorderThickness=new Thickness(0),CornerRadius=new CornerRadius(16),Margin=new Thickness(0,2,0,2),Padding=new Thickness(8,8,8,8),MinHeight=48,Background=Brushes.Transparent};border.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");rowBorders.Add(border);
@@ -561,7 +626,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         shortcutEditor?.SetValue(Modifiers,VirtualKey);
         foreach(var entry in accessibleNames)AutomationProperties.SetName(entry.Key,UiText.Get(entry.Value));
         RefreshVoiceEnrollmentStatus(hasVoiceProfile);
-        refreshWindowsSearchUi?.Invoke();
+        refreshWindowsSearchUi?.Invoke();RefreshCalendar();
         ShowEnginePaths();
         refreshGlassIntensityLabel?.Invoke();
         if(backdropFeedback.Visibility==Visibility.Visible)SetBackdropStatus(backdropRequested,backdropEffective,backdropReason);
@@ -718,7 +783,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         settings.QueryLearningEnabled=QueryLearning;settings.AutomaticFavorites=AutoFavorites;settings.CompactLauncher=Compact;
         settings.GlassRelief=GlassRelief;settings.FrostFromDesktop=FrostFromDesktop;settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.LiquidGlassIntensity=Math.Clamp(LiquidGlassIntensity,0,100);settings.LiquidRefraction=settings.LiquidGlassIntensity>=15;
         settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;
-        settings.EnabledWebWidgets=[..EnabledWebWidgets];
+        settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];settings.QuietWidgets=[..QuietWidgets];settings.QuotingWidgets=[..QuotingWidgets];
         settings.IconPack=IconPack;
         settings.BrandShape="Scout";settings.BrandColor=BrandColor;settings.SemanticEnabled=Semantic;
     }

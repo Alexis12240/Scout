@@ -462,6 +462,7 @@ public partial class MainWindow : Window
         Action refreshDialogGlass=()=>{if(!exiting)dialog.ApplyGlassStyle(LiquidBrushes.CreateGlassBorder());};
         ThemePalette.Changed+=refreshDialogGlass;
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
+        ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
@@ -555,6 +556,7 @@ public partial class MainWindow : Window
             }
         }
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
+        if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
         if(plan.Favorites)
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
@@ -891,6 +893,7 @@ public partial class MainWindow : Window
         CancelBackgroundBootGrace();
         try
         {
+            if(TryStartCountdown(item))return;
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
             bool isDirectPath=directPathItem is not null&&string.Equals(directPathItem.Hit.Path,item.Hit.Path,StringComparison.OrdinalIgnoreCase);
