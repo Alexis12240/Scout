@@ -47,6 +47,7 @@ internal static class Program
         Nothing();
         Plain();
         ScrollBars();
+        Music();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -605,6 +606,26 @@ internal static class Program
         Draw(window, "common-8-scroll-bar");
         Pump(1500);
         Check(thumb.Opacity == 0, "scroll bar: it leaves a second after the list stops");
+        window.Close();
+    }
+
+    static void Music()
+    {
+        var bar = new NowPlayingBar { VerticalAlignment = VerticalAlignment.Top };
+        var window = Page(bar, 720, 150);
+        Check(!bar.HasTrack, "music: nothing has played yet");
+        bar.SetExpanded(true);
+        var song = new NowPlayingSnapshot(true, "demo", "Reproductor", "Un título tan largo que no cabe entero en la isla de música por más ancha que sea la ventana de Scout", "Una orquesta con un nombre igual de largo, su coro invitado y tres solistas más que nadie conoce", "", MediaPlaybackState.Playing, true, true, true, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(200));
+        bar.ApplyMediaSnapshot(song); Pump(700);
+        var title = Tree(bar).OfType<TextBlock>().First(text => text.Text == song.Title);
+        var strip = (ScrollViewer)title.Parent;
+        Check(title.TextTrimming == TextTrimming.None && strip.ScrollableWidth > 0 && strip.HorizontalOffset == 0, "music: a long title is cut by the edge, without dots and without walking");
+        Check(!strip.Focusable && !strip.IsHitTestVisible, "music: the text does not take the wheel or the focus");
+        Draw(window, "common-9-music-long");
+        bar.ApplyMediaSnapshot(NowPlayingSnapshot.Empty); Pump(300);
+        Check(bar.HasTrack && title.Text == song.Title, "music: the last song stays when its application closes");
+        Check(Tree(bar).OfType<Button>().Where(button => button.IsVisible).All(button => !button.IsEnabled), "music: and there is nothing left to press");
+        Draw(window, "common-10-music-closed");
         window.Close();
     }
 
