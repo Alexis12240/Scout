@@ -123,7 +123,6 @@ internal static class ThemePalette
         Set("SurfaceBrush","#202024","#F6F7FA");Set("RaisedBrush","#2C2C2C","#FFFFFF");
         Set("Ink","#F0F1F4","#1D2633");Set("Muted","#B4B7C2","#555F6F");
         Set("BorderBrush","#687080","#858E9B");Set("ControlTrackBrush","#687080","#858E9B");
-        Set("ScrollThumbBrush","#818A9B","#6B7585");Set("ScrollHoverBrush","#A9B1BF","#4E596A");Set("ScrollActiveBrush","#CCD1DA","#354153");
         Set("PreviewCanvasBrush","#16171B","#E7EAF0");Set("IconSurfaceBrush","#343842","#E1E6EF");
         Set("WarningBrush","#FFD294","#85510A");
         if(HighContrast)
@@ -183,7 +182,7 @@ internal static class ThemePalette
         {
             foreach(var key in new[]{"ButtonFill","ButtonCurrentFill","ButtonLabelFill","ButtonDisabled"})Put(resources,key,SystemColors.WindowColor);
             foreach(var key in new[]{"ButtonLine","ButtonLight","ButtonFocusBrush","DangerIcon","DangerInk"})Put(resources,key,SystemColors.WindowTextColor);
-            Put(resources,"DangerFill",SystemColors.WindowColor);
+            Put(resources,"DangerFill",SystemColors.WindowColor);Put(resources,"ScrollRailBrush",SystemColors.WindowColor);
             Put(resources,"ButtonAccent",SystemColors.HighlightColor);Put(resources,"ButtonAccentInk",SystemColors.HighlightTextColor);
             resources["ButtonHaloColor"]=SystemColors.HighlightColor;resources["ButtonRim"]=SystemColors.HighlightTextBrush;
             return;
@@ -191,7 +190,7 @@ internal static class ThemePalette
         // White over dark glass takes the color of what is behind; over a light window it is the ink, more diluted.
         var veil=isDark?Colors.White:Color.FromRgb(0x1D,0x26,0x33);
         void Veil(string key,double percent)=>Put(resources,key,Color.FromArgb((byte)Math.Round(percent*(isDark?2.55:1.65)),veil.R,veil.G,veil.B));
-        Veil("ButtonFill",13);Veil("ButtonCurrentFill",25);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ButtonFocusBrush",92);
+        Veil("ButtonFill",13);Veil("ButtonCurrentFill",25);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ScrollRailBrush",10);Veil("ScrollThumbBrush",45);Veil("ScrollHoverBrush",60);Veil("ScrollActiveBrush",75);Veil("ButtonFocusBrush",92);
         Put(resources,"ButtonLine",Colors.Transparent);Put(resources,"ButtonLight",veil);
         // Red never goes in the text: it goes in the icon, or in the fill of the step that deletes.
         Put(resources,"DangerIcon",isDark?Color.FromRgb(0xFF,0x8C,0x84):Color.FromRgb(0xC0,0x34,0x2B));
