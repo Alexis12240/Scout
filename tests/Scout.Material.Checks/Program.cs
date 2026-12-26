@@ -221,11 +221,11 @@ internal static class Program
   var compiler=Marshal.GetDelegateForFunctionPointer<Scout.Glass.GlassShader.Compiler>(NativeLibrary.GetExport(
    NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(typeof(Application).Assembly.Location)!,"D3DCompiler_47_cor3.dll")),"D3DCompile"));
   var csproj=File.ReadAllText(Path.Combine(appRoot,"Scout.App.csproj"));
-  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined})
+  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined,Scout.Glass.IconBend.Program})
   {
    var file=program.Resource["Scout.Glass.".Length..];
    var bytes=File.ReadAllBytes(Path.Combine(appRoot,"Glass",file));
-   if(!bytes.AsSpan().SequenceEqual(Scout.Glass.GlassShader.Compile(program.Entry,compiler)))throw new Exception($"{file} no corresponde al texto de GlassShader.cs: vuelve a compilarlo.");
+   if(!bytes.AsSpan().SequenceEqual(program.Compile(compiler)))throw new Exception($"{file} no corresponde a su texto: vuelve a compilarlo.");
    var shader=new PixelShader();
    using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
    shader.Freeze();
