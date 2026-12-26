@@ -2130,4 +2130,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsPermissionsNone=S("Settings.PermissionsNone","Ninguna página ha pedido leer lo que copiaste ni mandarte avisos.","No page has asked to read what you copied or to send you notices.");
     public static readonly UiString SettingsPermissionCopied=S("Settings.PermissionCopied","Leer lo copiado","Read copied");
     public static readonly UiString SettingsPermissionAgain=S("Settings.PermissionAgain","Volver a preguntar","Ask again");
+    public static readonly UiString NowPlayingSeek=S("NowPlaying.Seek","Avance de la canción","Song position");
+    public static readonly UiString NowPlayingTimeOf=S("NowPlaying.TimeOf","{0} de {1}","{0} of {1}");
+    public static readonly UiString NowPlayingSeekRefused=S("NowPlaying.SeekRefused","Esta aplicación no dejó mover la canción.","This app did not let the song be moved.");
 }

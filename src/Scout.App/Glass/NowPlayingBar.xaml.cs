@@ -80,6 +80,7 @@ public partial class NowPlayingBar : UserControl
 
         ArtLight.Background = new LinearGradientBrush(new GradientStopCollection(artStops), new Point(0, 0), new Point(1, 0));
         lineClock.Tick += (_, _) => ShowLine();
+        PrepareSeek();
 
         BackdropLensMask.SizeChanged += OnLensMaskSizeChanged;
         Loaded += OnLoaded;
@@ -219,7 +220,7 @@ public partial class NowPlayingBar : UserControl
         if (snapshot is { IsAvailable: true, HasTrackMetadata: true })
             lastTrack = snapshot;
         else if (!snapshot.IsAvailable && lastTrack is { } last)
-            snapshot = last with { IsAvailable = false, CanPlayPause = false, CanNext = false, CanPrevious = false, Position = line.At(Environment.TickCount64) * last.Duration };
+            snapshot = last with { IsAvailable = false, CanPlayPause = false, CanNext = false, CanPrevious = false, CanSeek = false, Position = line.At(Environment.TickCount64) * last.Duration };
 
         isPlaying = snapshot.IsPlaying;
         string title = !string.IsNullOrWhiteSpace(snapshot.Title)
@@ -230,11 +231,12 @@ public partial class NowPlayingBar : UserControl
             : (isPlaying ? "Reproduciendo" : (snapshot.SourceDisplayName.Length > 0 ? snapshot.SourceDisplayName : "Windows"));
 
         TitleText.Text = title;
-        ArtistText.Text = string.IsNullOrWhiteSpace(artist) ? "Windows" : artist;
+        artistShown = string.IsNullOrWhiteSpace(artist) ? "Windows" : artist;
         string progress=snapshot.Duration>TimeSpan.Zero?$"  {WidgetMath.FormatMediaTime(snapshot.Position)} / {WidgetMath.FormatMediaTime(snapshot.Duration)}":"";
         TrackText.ToolTip=ArtFrame.ToolTip=snapshot.IsAvailable?snapshot.SourceDisplayName+progress:null;
 
         line = TrackLine.Follow(line, track, snapshot, Environment.TickCount64);
+        FollowSeek(track, snapshot);
         track = snapshot;
         ShowLine();
 
@@ -253,12 +255,13 @@ public partial class NowPlayingBar : UserControl
     void ShowLine()
     {
         Track.Visibility = line.Visible ? Visibility.Visible : Visibility.Collapsed;
-        Elapsed.Width = LineWidth * line.At(Environment.TickCount64);
+        ShowSeek(seeking ? wanted : line.At(Environment.TickCount64));
         Elapsed.Opacity = isPlaying ? 1.0 : 0.65;
         // Closed or in pause there is nothing to draw, so the clock stops too.
         if (LineMoves && line.Step(LineWidth * VisualTreeHelper.GetDpi(this).DpiScaleX) is { } step)
         {
-            lineClock.Interval = step;
+            // While the time is written next to it, it also has to be right to the second.
+            lineClock.Interval = SeekShown && step > SeekStep ? SeekStep : step;
             lineClock.Start();
         }
         else lineClock.Stop();

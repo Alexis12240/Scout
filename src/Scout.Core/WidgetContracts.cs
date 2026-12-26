@@ -26,7 +26,8 @@ public sealed record NowPlayingSnapshot(
     bool CanPrevious,
     TimeSpan Position,
     TimeSpan Duration,
-    byte[]? ThumbnailBytes = null)
+    byte[]? ThumbnailBytes = null,
+    bool CanSeek = false)
 {
     public static readonly NowPlayingSnapshot Empty = new(
         IsAvailable: false,
@@ -65,6 +66,7 @@ public sealed record NowPlayingSnapshot(
             && CanPlayPause == other.CanPlayPause
             && CanNext == other.CanNext
             && CanPrevious == other.CanPrevious
+            && CanSeek == other.CanSeek
             && Position == other.Position
             && Duration == other.Duration
             && BytesEqual(ThumbnailBytes, other.ThumbnailBytes);
@@ -83,6 +85,7 @@ public sealed record NowPlayingSnapshot(
         hash.Add(CanPlayPause);
         hash.Add(CanNext);
         hash.Add(CanPrevious);
+        hash.Add(CanSeek);
         hash.Add(Position);
         hash.Add(Duration);
         if (ThumbnailBytes is { Length: > 0 } bytes)

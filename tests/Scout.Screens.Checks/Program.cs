@@ -741,6 +741,23 @@ internal static class Program
         Check(bar.HasTrack && title.Text == song.Title, "music: the last song stays when its application closes");
         Check(Tree(bar).OfType<Button>().Where(button => button.IsVisible).All(button => !button.IsEnabled), "music: and there is nothing left to press");
         Draw(window, "common-10-music-closed");
+
+        // The line moves the song only where the application lets it.
+        var seek = Tree(bar).OfType<Slider>().Single(); var rail = (FrameworkElement)bar.FindName("Rail"); var knob = (FrameworkElement)bar.FindName("Knob"); var artist = (TextBlock)bar.FindName("ArtistText");
+        var paused = song with { Title = "Noche de verano", Artist = "Los Faroles", PlaybackState = MediaPlaybackState.Paused };
+        bar.ApplyMediaSnapshot(paused); Pump(200);
+        Check(!seek.IsEnabled && rail.ActualHeight == 3 && knob.Opacity == 0 && artist.Text == "Los Faroles", "music: where the song cannot be moved the line only shows");
+        TimeSpan? asked = null; bool lets = true, refused = false; bar.MoveSong = to => { asked = to; return Task.FromResult(lets); }; bar.SeekRefused += () => refused = true;
+        paused = paused with { CanSeek = true }; bar.ApplyMediaSnapshot(paused); Pump(200);
+        Check(seek.IsEnabled && seek.Value == 60 && seek.Maximum == 200 && seek.ActualHeight == 14, "music: where it can, there is room to aim at the line and it says where the song is");
+        double tall = bar.ActualHeight; seek.Value = 130; Pump(150);
+        Check(asked is null && artist.Text == UiText.Get(UiStrings.NowPlayingTimeOf, "2:10", "3:20") && rail.ActualHeight > 3 && knob.Opacity > .9 && bar.ActualHeight == tall, "music: while it is moved the time is seen and the island keeps its size");
+        Draw(window, "common-12-music-seek");
+        Pump(500); Check(asked == TimeSpan.FromSeconds(130) && seek.Value == 130 && artist.Text == "Los Faroles", "music: it is asked once, when the movement stops, and the line goes there");
+        bar.ApplyMediaSnapshot(paused with { ThumbnailBytes = [1] }); Pump(100); Check(seek.Value == 130, "music: an old report does not take the line back");
+        lets = false; bar.Seek(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult(); Check(refused && seek.Value == 130, "music: if the application refuses, the line comes back and it is said");
+        lets = true; seek.Value = 150; bar.ApplyMediaSnapshot(paused with { Title = "Otra", Position = TimeSpan.Zero }); asked = null; Pump(500); Check(asked is null && seek.Value == 0, "music: a movement half way does not reach the next song");
+        bar.SeekBy(TimeSpan.FromSeconds(-30)).GetAwaiter().GetResult(); Check(asked == TimeSpan.Zero, "music: it never goes before the start");
         window.Close();
     }
 

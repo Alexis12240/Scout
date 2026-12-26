@@ -115,10 +115,19 @@
             </StackPanel>
         </Grid>
 
-        <!-- How far the song is. Three high is too thin to aim at, so it only shows. -->
-        <Grid x:Name="Track" Height="3" Margin="67,0,32,5.5" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
-            <Border CornerRadius="1.5" Background="#38FFFFFF"/>
-            <Border x:Name="Elapsed" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Background="#EBFFFFFF"/>
+        <!-- How far the song is. Three high is too thin to aim at, so what is touched is the strip around it. -->
+        <Grid x:Name="Track" Height="14" Margin="67,0,32,0" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+            <Slider x:Name="SeekZone" Minimum="0" IsEnabled="False" Cursor="Hand" FocusVisualStyle="{x:Null}" SmallChange="5" LargeChange="30"
+                    AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Seek}">
+                <Slider.Template>
+                    <ControlTemplate TargetType="Slider"><Border Background="Transparent"/></ControlTemplate>
+                </Slider.Template>
+            </Slider>
+            <Grid x:Name="Rail" Height="3" VerticalAlignment="Center" IsHitTestVisible="False">
+                <Border CornerRadius="2.5" Background="#38FFFFFF"/>
+                <Border x:Name="Elapsed" CornerRadius="2.5" HorizontalAlignment="Left" Width="0" Background="#EBFFFFFF"/>
+            </Grid>
+            <Ellipse x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-6,0" Fill="White" Opacity="0" IsHitTestVisible="False"/>
         </Grid>
     </Grid>
 </UserControl>

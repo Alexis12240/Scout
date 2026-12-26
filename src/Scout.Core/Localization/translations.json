@@ -14872,6 +14872,27 @@
       "scope": "Scout.App",
       "es-MX": "Volver a preguntar",
       "en-US": "Ask again"
+    },
+    {
+      "key": "NowPlaying.Seek",
+      "field": "NowPlayingSeek",
+      "scope": "Scout.App",
+      "es-MX": "Avance de la canción",
+      "en-US": "Song position"
+    },
+    {
+      "key": "NowPlaying.TimeOf",
+      "field": "NowPlayingTimeOf",
+      "scope": "Scout.App",
+      "es-MX": "{0} de {1}",
+      "en-US": "{0} of {1}"
+    },
+    {
+      "key": "NowPlaying.SeekRefused",
+      "field": "NowPlayingSeekRefused",
+      "scope": "Scout.App",
+      "es-MX": "Esta aplicación no dejó mover la canción.",
+      "en-US": "This app did not let the song be moved."
     }
   ]
 }

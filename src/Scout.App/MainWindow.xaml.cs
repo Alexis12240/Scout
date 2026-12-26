@@ -2287,6 +2287,7 @@ public partial class MainWindow : Window
         NowPlayingStrip.IsExpanded=false;
         NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.AskPage=TryTogglePlayPauseWebTabAsync;
         NowPlayingStrip.OpenSource+=OpenPlayingSource;
+        NowPlayingStrip.SeekRefused+=SeekRefused;
         mediaIdle.Tick+=OnMediaIdle;
         mediaStarting=Task.Run(()=>mediaWidgetService.StartAsync());
         _ = Task.Run(async()=>
@@ -2500,6 +2501,7 @@ public partial class MainWindow : Window
         mediaIdle.Stop();
         mediaIdle.Tick-=OnMediaIdle;
         NowPlayingStrip.OpenSource-=OpenPlayingSource;
+        NowPlayingStrip.SeekRefused-=SeekRefused;
         StopNowPlayingWaveAnimation(snapToIdle:false);
         if(nowPlayingWaveTimer is not null)
         {
