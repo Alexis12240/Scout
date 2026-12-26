@@ -135,7 +135,7 @@ jobs:
         timeout-minutes: 15
         run: |
           $failed = @()
-          foreach ($suite in 'Material', 'Layout', 'Theme', 'Preferences', 'LauncherState', 'Widgets') {
+          foreach ($suite in 'Material', 'Layout', 'Theme', 'Preferences', 'LauncherState', 'Widgets', 'Preview') {
             Write-Host "::group::$suite"
             dotnet run --project "tests/Scout.$suite.Checks" -c Release
             $code = $LASTEXITCODE
