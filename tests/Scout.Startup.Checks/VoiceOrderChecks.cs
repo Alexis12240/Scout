@@ -65,6 +65,7 @@ internal static partial class Program
             try{await Say(phrase);}finally{watch.Stop();}
             Check(asked==1&&cancelled&&host.Visibility!=Visibility.Visible&&window.IsVisible,$"voice: '{phrase}' asks, and with a no nothing happens");
         }
-        box.Clear();
+        // The checks that follow use the index with their own folders, and a window in sight keeps working on it.
+        box.Clear();window.Hide();
     }
 }

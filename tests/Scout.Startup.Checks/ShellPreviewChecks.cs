@@ -253,7 +253,7 @@ internal static partial class Program
                 && textPanel.Visibility == Visibility.Visible
                 && toggleButton.Visibility == Visibility.Collapsed
                 && renderedText.Contains("Presupuesto anual Scout 2026", StringComparison.Ordinal),
-                "PreviewView automatically falls back to structured Word viewer without error dialog when Shell handler activation fails");
+                $"PreviewView automatically falls back to structured Word viewer without error dialog when Shell handler activation fails (shell {shellSurface.Visibility}, text {textPanel.Visibility}, toggle {toggleButton.Visibility}, indexed {store.CanAccessPath(syntheticDocx)}: {renderedText.Trim()})");
 
             var pptxHit = new Hit("resumen.pptx", syntheticPptx, "office", "[Diapositiva 1] Diapositiva ejecutiva", HitKinds.File);
             await preview.Load(pptxHit, store, "ejecutiva");
