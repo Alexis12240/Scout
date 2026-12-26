@@ -1,8 +1,37 @@
 # Traspaso del cristal de Scout 0.14.0
 
-Para quien continúa sin haber visto el trabajo previo. Fecha: 25 de diciembre de 2026. `ESTADO_ACTUAL.md` y `DISENO_SCOUT.md` tienen el detalle; este archivo manda en lo pendiente.
+Para quien continúa sin haber visto el trabajo previo. Fecha: 26 de diciembre de 2026. `ESTADO_ACTUAL.md` y `DISENO_SCOUT.md` tienen el detalle; este archivo manda en lo pendiente.
 
-**El motor no está terminado.** Las etapas 1, 2 y 5 de la guía están en el código, sin el visto bueno de Alexis; la 3 y la 4 están a medias; la 6 no se ha empezado.
+**El motor no está terminado.** En diseño manda el manual «Motor de cristal de Scout», que no está en el repositorio: lo tiene Alexis. Sus etapas no son las de la tabla «La guía frente al código», que es anterior.
+
+## Etapa 1 del manual: en el código, sin unir y sin verse en la laptop
+
+Seis ramas apiladas, cada una sale de la anterior. Se unen en este orden, solo con el visto bueno de Alexis.
+
+| PR | Rama | Qué trae | Falta del capítulo |
+|---|---|---|---|
+| 30 | `feature/cristal-tinte` | Negro en degradado (`BlackGlass`): 94 % arriba y más abierto abajo. Sustituye al gris 24 en barra, panel, isla de música y ventanas; los menús siguen en gris 24 | Verlo |
+| 31 | `feature/cristal-desenfoque` | Panel a 4 px, sin grano. Una copia a la mitad (`BackdropCopy`) y el sombreador añade el resto; el manual pedía dos copias | Medirlo con video detrás |
+| 32 | `feature/cristal-pruebas` | `preview.yml` corre las suites de la interfaz y guarda sus dibujos en `interface-renders` | |
+| 33 | `feature/cristal-botones` | Un solo sistema en `Theme.xaml`; el principal es cristal teñido (`TintedFill`); ninguna letra roja | Instalador, orden de las barras de la vista previa, Favoritos y Carpetas, nombre de la acción en los diálogos de salir y de sistema |
+| 34 | `feature/cristal-fila-alta` | Fila de 70 para el mejor resultado, con su botón. Un empate deja a todos iguales | Avisos en cápsula con Deshacer y Reintentar |
+| 35 | `feature/cristal-disolver` | `ScrollEdge.Size` se hereda desde la ventana: 24, y 16 en menús y barras laterales. La máscara va en el contenido, no en la barra de desplazamiento | Medir un PDF de 500 páginas |
+| 36 | `feature/cristal-musica` | Línea de avance (`TrackLine`), luz de la portada y sombra más ligera (`ContactShadow`, `LiquidLegibility`) | Hora de medición y velocidad en `NowPlayingSnapshot`, que es del back-end; título largo que se disuelve; aviso «No hay música sonando» |
+
+**Nada de esto se ha visto sobre el cristal real.** Las suites pasan en Windows sin tarjeta gráfica: comprueban medidas, colores y reglas, no la lente. Donde el resto de este archivo hable de gris 24, `BarGlassStops`, desenfoque de 8 o la máscara corta, manda esta tabla.
+
+## Etapa 3 del manual, vista previa y video: en el código, sin unir y sin verse en la laptop
+
+Cuatro ramas apiladas. La primera sale de `feature/cristal-musica`; la del video reúne además `feature/cristal-iconos`.
+
+| PR | Rama | Qué trae | Falta del capítulo |
+|---|---|---|---|
+| 43 | `feature/cristal-buscar-documento` | Búsqueda en ámbar con cuenta, anterior y siguiente en texto, código, Word, Excel y PowerPoint (`MatchFinder`, `FindBar`, `PreviewView.Find.cs`) | HTML |
+| 47 | `feature/cristal-lector-pdf` | Una fila de herramientas, búsqueda en todas las páginas (`PdfEvidence.SearchPages`, hasta 500), marcas y miniaturas (`PreviewView.PdfFind.cs`) | Medirlo con un PDF de cientos de páginas |
+| 48 | `feature/cristal-video` | Reproductor nuevo (`VideoStage`). `VideoGlass` usa el sombreador de la barra con una `VisualBrush` del video | Medir cuánto cuesta dibujar los controles. Si pesa, dejar la lente solo en los tres del centro |
+| 51 | `feature/cristal-herramientas` | Misma cabecera, papel blanco para Word y Excel, tamaño real en imágenes, diapositivas al lado, ajuste de líneas y salida para lo que no se puede ver (`PreviewView.Tools.cs`) | «Documento o código» en HTML; carpeta con sus elementos recientes; ficha de aplicación |
+
+Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs` y `PdfGestures.cs`. `HtmlPreview.cs` no. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
 ## Dónde está todo
 
@@ -27,7 +56,8 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - Compila `Scout.App` antes de `Material`: la suite lee `Scout.dll`.
 - No borres `C:\ScoutBuilds\runtime-0.13.36`: las vistas previas enlazan sus modelos.
 - Scout se oculta de las capturas. `F8` lo hace visible 30 s, pero en ese rato **la lente no está activa**.
-- Los `.ps` son el HLSL de su `.cs` compilado con `D3DCompile`, `ps_3_0`, nivel 3. Si cambias el texto, recompila el `.ps`; `Material` los compara.
+- El HLSL del cristal está una sola vez, en `GlassShader.cs`, con dos entradas: `rest` (`LiquidGlass.ps`, una isla quieta) y `joined` (`LiquidFusion.ps`, las tres mientras se mueven). Se compila con `D3DCompile`, `ps_3_0`, nivel 3. Si cambias el texto, recompila los dos `.ps`. El doblez de los iconos tiene el suyo, `IconBend.ps` (entrada `main`), con el texto en `IconBend.cs`. `Material` compara los tres byte por byte.
+- En reposo el sombreador también pinta el tinte y la orilla; `BarTint`, `BarRim` y sus parecidos se esconden y solo salen cuando no hay fondo que leer (escarcha, contraste alto, F8). Una isla nueva lo consigue pasando a `AttachSurface` un `GlassLayers` con su lente, su tinte, su orilla y su sombra.
 
 ## Reglas de Alexis
 
@@ -38,28 +68,27 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - Las pruebas no tocan `%LOCALAPPDATA%\Scout`. El repositorio es público: revisa cada subida; nada de datos personales, voz, modelos, registros o capturas.
 - Commits a nombre de Alexis, sin coautoría de herramientas.
 
-## La guía frente al código
+## La guía anterior frente al código (25 de diciembre)
 
 | Etapa | Estado | Aplicado | Falta |
 |---|---|---|---|
 | 1. El parecido | Hecha | Gris 24 en barra y paneles: 83 % tras el texto de la barra y cristal limpio abajo, 74 % parejo en el panel. La guía pedía negro puro arriba; Alexis lo rechazó al verlo. Además, rellenos blancos translúcidos, sin pulido ni destello en la barra y las islas | El actualizador conserva la capa de pulido |
 | 2. La orilla | Hecha | Curva de la lente, línea oscura a los lados y luz abajo | Revisar en pantalla la línea tenue de arriba (alfa 0,18), añadida para verla sobre negro; la guía pedía ninguna |
-| 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL está **duplicado** en `LiquidGlassEffect.cs` y `LiquidFusionEffect.cs`. El degradado sigue siendo un pincel vertical: **faltan los lados claros** que siguen el contorno. No existe `GlassFrame`, la descripción única por cuadro: los datos siguen repartidos entre `MainWindow.Windowing.cs` y `ApplyBackdrop` |
-| 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús | Tabla única de movimiento, luz del toque en la isla entera, tres niveles de movimiento, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
+| 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. Los lados de la barra y de la isla de música se aclaran siguiendo el contorno (`Sides`, 0.35); el panel no, a propósito. `GlassFrame` describe cada cuadro y es la única entrada al sombreador, quieto o en movimiento; cada isla dice de qué está hecha en su `GlassLayers` |
+| 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús. Una sola tabla de movimiento, `Spring` (respuesta, forma, líquido, ambiente), y tres niveles en `Motion`: completo, reducido (solo funde) y ninguno. Luz del toque dentro del cristal (`TouchLight`, `GlassTouch`): 4 % encima, 16 % al presionar y 35 % en las islas vecinas. Iconos que se doblan (`IconBend`, fuerza media): los tres de la música cuando se rompe el cuello y al tocarlos, y el micrófono al empezar a dictar | En movimiento reducido las islas y los menús aún se van de golpe, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
 | 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`) | Widgets sin probar con música. «La orilla» solo se encendió a mano |
 | 6. El resto de la casa | **Sin empezar** | Solo el anillo de avance | Ajustes, bandeja, diálogos, rediseño del instalador y del actualizador |
 
 ## Pendientes, en orden
 
-1. **Que Alexis vea en su pantalla lo corregido después de `7eb1ba8`.** Nada de esto se ha visto en la laptop:
-   - La barra y el panel son el mismo cristal (`BarGlassStops` y `PanelGlassAlpha` en `LiquidVisuals.cs`). El ajuste `BackdropTint` del perfil, si pasa de 60, y `LiquidLegibility`, con fondos claros, suben el tinte.
-   - El desenfoque del panel pasa de 4 a 8 y usa 32 muestras en vez de 16 (`LiquidGlass.ps`, `LiquidFusion.ps`). Medido con el panel abierto: de 75 a 76 cuadros/s, sin coste apreciable.
+1. **Que Alexis vea en su pantalla la etapa 1** (tabla de arriba) y lo corregido después de `7eb1ba8`:
+   - `LiquidLegibility`, con fondos claros, sube el tinte.
    - Al responder, la luz respira mientras una etapa tarda y se apaga a los 8 s sin avance. Antes se quedaba quieta.
    - La fila bajo el ratón (`RowHoverBrush`, 4 %) ya no parece otra fila seleccionada (`SelectionBrush`, 16 %).
    - Menús casi opacos (`MenuGlassAlpha`), línea tenue arriba en la barra, y Escape devuelve el foco al buscador.
 2. **Arrastre con el panel abierto:** 74 cuadros/s en una pantalla de 144. Ver abajo.
-3. **Etapa 3:** un solo texto HLSL para reposo y fusión, `GlassFrame` y los lados claros del degradado.
-4. **Etapa 4:** tabla única de movimiento primero; después la luz del toque y el resto de la fila.
+3. **Ver en Windows la etapa 2 del cristal** (un solo sombreador, `GlassFrame`, lados claros, tabla de movimiento, luz del toque e iconos que se doblan). Está compilada y con pruebas, pero nadie la ha visto sobre cristal real.
+4. **Etapa 4:** el resto de la fila.
 5. **Etapa 6:** ajustes, bandeja, diálogos, instalador y actualizador.
 6. Widgets con música real, accesos web y «La orilla» con una respuesta semántica real.
 7. Suite `Startup`: falla con «Parameter count mismatch» desde antes del rediseño, porque `CreateAdapter` cambió de parámetros.

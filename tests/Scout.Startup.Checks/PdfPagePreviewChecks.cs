@@ -44,7 +44,7 @@ internal static partial class Program
     var visible=(int[])Call(preview,"VisiblePdfPages",preview.FindName("PdfPages"))!;
     Check(visible.Contains(60)&&visible[0]==60,"final-page container remains visible after virtualized layout settles");
     Check(((TextBlock)preview.FindName("Note")).Text.Contains("Fragmento del resultado localizado")&&((TextBlock)preview.FindName("Note")).Text.Contains("página 61"),"preview identifies located passage evidence and its exact page");
-    Check(((Button)preview.FindName("PdfMatchButton")).IsEnabled,"known page evidence enables return to match without glyph boxes");
+    Check(Get(preview,"pdfResult") is not null,"known page evidence keeps the match to return to");
     Call(preview,"JumpPdf",0,0d);await Task.Delay(1500);Check((int)Get(preview,"pageIndex")! ==0,"navigation away from the match remains available");
     Call(preview,"Pdf_Match",new object(),new RoutedEventArgs());await Task.Delay(1500);Check((int)Get(preview,"pageIndex")! ==60,"return to match restores the exact final page");
     var pageOnly=PdfEvidence.Locate(file,"","edge",CancellationToken.None,61);
@@ -52,9 +52,10 @@ internal static partial class Program
     Set(preview,"evidence",pageOnly);Call(preview,"RefreshPdfHighlights");
     var visual=hit with{Preview="Página visual · página 61 · cobertura complete",Media=new("pdf_visual",0,0,61)};
     Call(preview,"PresentPdfMatch",visual,true);
-    Check(((Button)preview.FindName("PdfMatchButton")).Content as string=="Ir a página"&&((Button)preview.FindName("PdfMatchButton")).IsEnabled,"page-only evidence offers page navigation without promising a located phrase");
+    Check((int?)Get(preview,"pdfMatchedPage")==61,"page-only evidence offers page navigation without promising a located phrase");
+    Call(preview,"ForgetPdfMatches");Call(preview,"RefreshPdfHighlights");
     Check(((TextBlock)preview.FindName("Note")).Text.Contains("Coincidencia visual")&&((TextBlock)preview.FindName("Note")).Text.Contains("Sin pasaje localizado"),"visual similarity is labelled separately from located passage evidence");
-    Check(pageItems.Cast<object>().All(p=>((IReadOnlyList<EvidenceBox>)p.GetType().GetProperty("Highlights")!.GetValue(p)!).Count==0),"page-only similarity leaves all PDF highlight overlays empty");
+    Check(pageItems.Cast<object>().All(p=>((System.Collections.ICollection)p.GetType().GetProperty("Highlights")!.GetValue(p)!).Count==0),"page-only similarity leaves all PDF highlight overlays empty");
     Call(preview,"PresentPdfMatch",hit with{Preview="Texto PDF · página 61 · cobertura complete"},true);
     Check(((TextBlock)preview.FindName("Note")).Text.Contains("Coincidencia de texto")&&((TextBlock)preview.FindName("Note")).Text.Contains("Sin pasaje localizado"),"semantic text-page evidence also discloses absent passage coordinates");
     Call(preview,"JumpPdf",0,0d);await Task.Delay(700);Call(preview,"Pdf_Match",new object(),new RoutedEventArgs());await Task.Delay(700);

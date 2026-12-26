@@ -18,8 +18,6 @@ namespace Scout;
 
 public partial class PreviewView
 {
-    bool structuredTextHasMatchBar;
-
     async Task LoadOfficePreviewAsync(Hit hit, IndexStore store, string query, string ext)
     {
         activeOfficeHit = hit;
@@ -153,7 +151,7 @@ public partial class PreviewView
             ShowSurface(PreviewSurface.Text);
             if (!string.IsNullOrWhiteSpace(indexed))
             {
-                await RenderRichTextDocumentAsync(indexed, hit, query, cancellation.Token);
+                await ShowTextDocumentAsync(indexed, hit, query);
             }
             else if (!string.IsNullOrWhiteSpace(hit.Preview))
             {
@@ -169,7 +167,6 @@ public partial class PreviewView
         {
             structuredOfficeSurface = currentSurface;
             structuredOfficeNote = Note.Text;
-            structuredTextHasMatchBar = currentSurface == PreviewSurface.Text && TextMatchBar.Visibility == Visibility.Visible;
             structuredOfficeLoaded = true;
         }
     }
@@ -209,34 +206,9 @@ public partial class PreviewView
             else
             {
                 ShowSurface(structuredOfficeSurface);
-                if (structuredOfficeSurface == PreviewSurface.Text)
-                    TextMatchBar.Visibility = structuredTextHasMatchBar ? Visibility.Visible : Visibility.Collapsed;
                 Note.Text = structuredOfficeNote;
 
-                if (jumpToMatch)
-                {
-                    if (structuredOfficeSurface == PreviewSurface.Text)
-                    {
-                        JumpToTextMatch(0);
-                    }
-                    else if (structuredOfficeSurface == PreviewSurface.Office)
-                    {
-                        if (officeIsPowerPoint && slideMatches.Count > 0)
-                            JumpToSlideIndex(slideMatches[currentSlideMatchIndex].SlideIndex);
-                        else if (!officeIsPowerPoint && excelMatches.Count > 0)
-                        {
-                            var match = excelMatches[currentExcelMatchIndex];
-                            if (activeSheetIndex != match.SheetIndex)
-                                SelectExcelSheet(match.SheetIndex, match.RowIndex);
-                            else if (activeSheetList is not null && activeSheetRows is not null && match.RowIndex < activeSheetRows.Count)
-                            {
-                                var item = activeSheetRows[match.RowIndex];
-                                activeSheetList.ScrollIntoView(item);
-                                activeSheetList.SelectedItem = item;
-                            }
-                        }
-                    }
-                }
+                if (jumpToMatch) StepMatch(0);
             }
 
             showingShellPreview = false;
@@ -301,11 +273,28 @@ public partial class PreviewView
                 SetPlainText(UiText.Get(UiStrings.PreviewEmptyDocument));
                 return;
             }
-            await RenderRichTextDocumentAsync(content, hit, query, cancellation.Token);
+            await ShowTextDocumentAsync(content, hit, query);
             return;
         }
 
         ShowSurface(PreviewSurface.Text);
+        await RenderWordDocumentAsync(model, hit, query, null, cancellation.Token);
+        _ = ShowFileSize(hit.Path);
+        if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderWordDocumentAsync(model, hit, query, typed, token));
+    }
+
+    static IEnumerable<string> WordTexts(WordDocumentModel model) => model.Blocks.SelectMany(block => block switch
+    {
+        WordBlock.Heading h => h.Runs,
+        WordBlock.Paragraph p => p.Runs,
+        WordBlock.ListItem li => li.Runs,
+        WordBlock.Table t => t.Rows.SelectMany(row => row.SelectMany(cell => cell)),
+        _ => []
+    }).Select(run => run.Text ?? "");
+
+    /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
+    async Task RenderWordDocumentAsync(WordDocumentModel model, Hit hit, string query, string? typed, CancellationToken token)
+    {
         ResetTextCardFrame(documentSheet: true, codeSheet: false);
         textBarIsWordDocument = true;
         matchAnchors.Clear();
@@ -315,9 +304,9 @@ public partial class PreviewView
         currentMatchIndex = 0;
 
         (inactiveMatchBrush, activeMatchBrush, lineWashBrush) = CreateHighlightBrushes();
-        var terms = ExtractMatchTerms(hit, query);
-        string? matchedSection = model.FindMatchingSection(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : query);
-        if (matchedSection is null && !string.IsNullOrWhiteSpace(query))
+        var terms = typed is null ? DocumentTerms(hit, query, words => WordTexts(model).Any(text => ContainsAnyTerm(text, words))) : [typed];
+        string? matchedSection = typed is not null ? null : model.FindMatchingSection(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : query);
+        if (typed is null && matchedSection is null && !string.IsNullOrWhiteSpace(query))
             matchedSection = model.FindMatchingSection(query);
 
         var uiFont = Application.Current.TryFindResource("UiFont") as FontFamily ?? FontFamily;
@@ -344,7 +333,7 @@ public partial class PreviewView
             if (yieldBetweenBlocks && (blockIndex & 63) == 0)
             {
                 await Dispatcher.Yield(DispatcherPriority.Background);
-                if (cancellation.IsCancellationRequested) return;
+                if (token.IsCancellationRequested) return;
             }
             switch (block)
             {
@@ -368,7 +357,7 @@ public partial class PreviewView
                         p.BorderThickness = new Thickness(0, 0, 0, 1);
                         p.SetResourceReference(Block.BorderBrushProperty, "BorderBrush");
                     }
-                    var localRuns = new List<Run>();
+                    var localRuns = new List<MatchMark>();
                     AppendRichRuns(p.Inlines, h.Runs, terms, inactiveMatchBrush, localRuns, monoFont);
                     foreach (var r in localRuns)
                         matchAnchors.Add((p, r, blockIndex, runningHeading));
@@ -393,7 +382,7 @@ public partial class PreviewView
                         Margin = new Thickness(0, 0, 0, 9),
                         LineHeight = 22
                     };
-                    var localRuns = new List<Run>();
+                    var localRuns = new List<MatchMark>();
                     AppendRichRuns(p.Inlines, para.Runs, terms, inactiveMatchBrush, localRuns, monoFont);
                     foreach (var r in localRuns)
                         matchAnchors.Add((p, r, blockIndex, runningHeading));
@@ -432,7 +421,7 @@ public partial class PreviewView
                     markerRun.SetResourceReference(TextElement.ForegroundProperty, "Muted");
                     p.Inlines.Add(markerRun);
 
-                    var localRuns = new List<Run>();
+                    var localRuns = new List<MatchMark>();
                     AppendRichRuns(p.Inlines, li.Runs, terms, inactiveMatchBrush, localRuns, monoFont);
                     foreach (var r in localRuns)
                         matchAnchors.Add((p, r, blockIndex, runningHeading));
@@ -482,7 +471,7 @@ public partial class PreviewView
                             };
                             if (cIdx < sourceRow.Count)
                             {
-                                var localRuns = new List<Run>();
+                                var localRuns = new List<MatchMark>();
                                 AppendRichRuns(cellParagraph.Inlines, sourceRow[cIdx], terms, inactiveMatchBrush, localRuns, monoFont);
                                 foreach (var run in localRuns)
                                     matchAnchors.Add((cellParagraph, run, blockIndex, runningHeading));
@@ -515,47 +504,15 @@ public partial class PreviewView
 
         Text.Document = doc;
 
-        if (matchAnchors.Count > 0 || matchedSection is not null)
-        {
-            TextMatchBar.Visibility = Visibility.Visible;
-            if (!string.IsNullOrWhiteSpace(matchedSection))
-            {
-                TextLineLabel.Text = UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 48));
-                TextLinePill.Visibility = Visibility.Visible;
-            }
-            else if (headingCount > 0)
-            {
-                TextLineLabel.Text = UiText.Get(UiStrings.PreviewWordHeadingCount, headingCount);
-                TextLinePill.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                TextLinePill.Visibility = Visibility.Collapsed;
-            }
+        matchesArePartial = model.Truncated;
+        WrapButton.Visibility = Visibility.Collapsed;
+        ShowWrap();
+        TextLineLabel.Text = !string.IsNullOrWhiteSpace(matchedSection) ? UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 48))
+            : headingCount > 0 ? UiText.Get(UiStrings.PreviewWordHeadingCount, headingCount) : "";
+        // The section of the result is where to start: the same word may be many pages before it.
+        int start = matchedSection is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, matchedSection, StringComparison.OrdinalIgnoreCase));
+        ShowFirstTextMatch(Math.Max(0, start), token);
 
-            if (matchAnchors.Count > 0)
-            {
-                TextMatchLabel.Text = UiText.Get(UiStrings.PreviewMatchCount, matchAnchors.Count);
-                TextMatchPill.Visibility = Visibility.Visible;
-                TextJumpButton.Visibility = Visibility.Visible;
-                _ = Dispatcher.BeginInvoke(new Action(() => JumpToTextMatch(0)), DispatcherPriority.Loaded);
-            }
-            else
-            {
-                TextMatchPill.Visibility = Visibility.Collapsed;
-                TextJumpButton.Visibility = primaryMatchParagraph is not null ? Visibility.Visible : Visibility.Collapsed;
-                if (primaryMatchParagraph is not null)
-                    _ = Dispatcher.BeginInvoke(new Action(() => primaryMatchParagraph.BringIntoView()), DispatcherPriority.Loaded);
-            }
-        }
-        else
-        {
-            TextMatchBar.Visibility = Visibility.Collapsed;
-        }
-
-        Note.Text = (!string.IsNullOrWhiteSpace(matchedSection)
-            ? UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 56)) + " · "
-            : "") + hit.Path;
     }
 
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
@@ -579,19 +536,11 @@ public partial class PreviewView
             return;
         }
 
-        ShowSurface(PreviewSurface.Office);
         officeIsPowerPoint = true;
-        SheetTabsScroller.Visibility = Visibility.Collapsed;
+        ShowSurface(PreviewSurface.Office);
         SheetGridHost.Visibility = Visibility.Collapsed;
         SlidesScroller.Visibility = Visibility.Visible;
-        SlideNavPanel.Visibility = Visibility.Visible;
-
-        SlidesScroller.ItemsSource = null;
-        slideEntries.Clear();
-        slideMatches.Clear();
-        currentSlideMatchIndex = 0;
-
-        var terms = ExtractMatchTerms(hit, query);
+        ShowFact(Counted(model.Slides.Count, UiStrings.PreviewOneSlide, UiStrings.PreviewSlides));
         int? preferredSlide = ParseSlideNumberHint(hit.Preview);
         if (preferredSlide is null)
         {
@@ -607,28 +556,44 @@ public partial class PreviewView
             ?? (!string.IsNullOrWhiteSpace(query) ? model.FindMatchingSlide(query) : null);
         preferredSlide ??= matchedByModel?.Number;
 
-        OfficeSummaryLabel.Text = UiText.Get(UiStrings.PreviewSlideCount, model.Slides.Count);
+        int? opensAt = preferredSlide is int number ? model.Slides.ToList().FindIndex(s => s.Number == number) : null;
+        RenderSlides(model, DocumentTerms(hit, query, words => model.Slides.Any(s => SlideTexts(s).Any(text => ContainsAnyTerm(text, words)))), opensAt);
+        OpenFind(query, (typed, _) =>
+        {
+            if (typed is null) RenderSlides(model, DocumentTerms(hit, query, words => model.Slides.Any(s => SlideTexts(s).Any(text => ContainsAnyTerm(text, words)))), opensAt);
+            else RenderSlides(model, [typed], null);
+            return Task.CompletedTask;
+        });
+    }
 
-        var selectorItems = new List<string>(model.Slides.Count);
+    /// <summary>The texts of a slide in the order in which its card draws them, which is the order of its matches.</summary>
+    static IEnumerable<string> SlideTexts(SlideModel slide) =>
+        [slide.Title ?? "", .. slide.Bullets, .. slide.Tables.SelectMany(row => row), slide.Notes ?? ""];
+
+    /// <param name="opensAt">The slide of the result, which is shown even if none of the words is in it.</param>
+    void RenderSlides(PresentationModel model, List<string> terms, int? opensAt)
+    {
+        SlidesScroller.ItemsSource = null;
+        slideEntries.Clear();
+        slideMatches.Clear();
+        currentSlideMatchIndex = -1;
+        slideCount = model.Slides.Count;
         var uiFont = Application.Current.TryFindResource("UiFont") as FontFamily ?? FontFamily;
 
         for (int idx = 0; idx < model.Slides.Count; idx++)
         {
             var slide = model.Slides[idx];
-            bool slideHasTermMatch = SlideContainsTerms(slide, terms) || preferredSlide == slide.Number;
-            if (slideHasTermMatch) slideMatches.Add((idx, slide.Number));
-
-            string navTitle = string.IsNullOrWhiteSpace(slide.Title)
+            int inSlide = SlideTexts(slide).Sum(text => FindTermSpans(text, terms).Count);
+            for (int i = 0; i < inSlide; i++) slideMatches.Add((idx, i));
+            string title = string.IsNullOrWhiteSpace(slide.Title)
                 ? UiText.Get(UiStrings.PreviewSlideHeader, slide.Number)
-                : $"{slide.Number}. {TruncateLabel(slide.Title, 38)}";
-            selectorItems.Add(navTitle);
-
-            slideEntries.Add(new SlideCardEntry(() => BuildSlideCardVisual(slide, slideHasTermMatch, terms, uiFont)));
+                : $"{slide.Number}. {TruncateLabel(slide.Title, 48)}";
+            slideEntries.Add(new SlideCardEntry(title, marks => BuildSlideCardVisual(slide, terms, uiFont, marks)));
         }
 
         if (model.Truncated)
         {
-            slideEntries.Add(new SlideCardEntry(() =>
+            slideEntries.Add(new SlideCardEntry("", _ =>
             {
                 var notice = new TextBlock
                 {
@@ -642,48 +607,30 @@ public partial class PreviewView
         }
 
         SlidesScroller.ItemsSource = slideEntries;
+        ShowSlideThumbs(model);
+        ShowSlideNumber(Math.Clamp(opensAt ?? 0, 0, Math.Max(0, slideCount - 1)));
 
-        updatingSlideSelector = true;
-        SlideSelector.ItemsSource = selectorItems;
-        SlideSelector.SelectedIndex = 0;
-        updatingSlideSelector = false;
-        UpdateSlideNavButtons();
-
-        if (slideMatches.Count > 0)
-        {
-            int initialMatch = preferredSlide is int ps
-                ? Math.Max(0, slideMatches.FindIndex(m => m.SlideNumber == ps))
-                : 0;
-            OfficeMatchPill.Visibility = Visibility.Visible;
-            OfficeMatchLabel.Text = UiText.Get(UiStrings.PillReasonSlide, slideMatches[initialMatch].SlideNumber)
-                + (slideMatches.Count > 1 ? $" ({slideMatches.Count})" : "");
-            OfficeJumpButton.Visibility = Visibility.Visible;
-            currentSlideMatchIndex = initialMatch;
-            int targetIdx = slideMatches[initialMatch].SlideIndex;
-            _ = Dispatcher.BeginInvoke(new Action(() => JumpToSlideIndex(targetIdx)), DispatcherPriority.Loaded);
-        }
+        int start = opensAt is int slideIndex ? slideMatches.FindIndex(m => m.SlideIndex == slideIndex) : slideMatches.Count > 0 ? 0 : -1;
+        if (start >= 0) JumpToSlideMatch(start);
         else
         {
-            OfficeMatchPill.Visibility = Visibility.Collapsed;
-            OfficeJumpButton.Visibility = Visibility.Collapsed;
+            if (opensAt is int place) JumpToSlideIndex(place);
+            ShowCount();
+            DrawSlideTicks();
         }
-
-        Note.Text = (slideMatches.Count > 0
-            ? UiText.Get(UiStrings.PillReasonSlide, slideMatches[currentSlideMatchIndex].SlideNumber) + " · "
-            : "") + hit.Path;
     }
 
-    UIElement BuildSlideCardVisual(SlideModel slide, bool slideHasTermMatch, List<string> terms, FontFamily uiFont)
+    UIElement BuildSlideCardVisual(SlideModel slide, List<string> terms, FontFamily uiFont, List<MatchMark> marks)
     {
         var card = new Border
         {
             CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(slideHasTermMatch ? 1.5 : 1),
+            BorderThickness = new Thickness(1),
             Padding = new Thickness(20, 16, 20, 16),
             Margin = new Thickness(0, 0, 4, 14)
         };
         card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        card.SetResourceReference(Border.BorderBrushProperty, slideHasTermMatch ? "FocusBrush" : "BorderBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
 
         var body = new StackPanel();
         card.Child = body;
@@ -697,21 +644,21 @@ public partial class PreviewView
             Margin = new Thickness(0, 0, 10, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        badge.SetResourceReference(Border.BackgroundProperty, slideHasTermMatch ? "AccentSoft" : "SurfaceBrush");
+        badge.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         var badgeText = new TextBlock
         {
             Text = UiText.Get(UiStrings.PreviewSlideHeader, slide.Number),
             FontSize = 11,
             FontWeight = FontWeights.SemiBold
         };
-        badgeText.SetResourceReference(TextBlock.ForegroundProperty, slideHasTermMatch ? "Accent" : "Muted");
+        badgeText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         badge.Child = badgeText;
         DockPanel.SetDock(badge, Dock.Left);
         headerRow.Children.Add(badge);
 
         if (!string.IsNullOrWhiteSpace(slide.Title))
         {
-            var titleBlock = BuildHighlightedTextBlock(slide.Title, terms, 17, FontWeights.SemiBold, uiFont);
+            var titleBlock = BuildHighlightedTextBlock(slide.Title, terms, 17, FontWeights.SemiBold, uiFont, marks: marks);
             titleBlock.VerticalAlignment = VerticalAlignment.Center;
             headerRow.Children.Add(titleBlock);
         }
@@ -726,7 +673,7 @@ public partial class PreviewView
             var dot = new TextBlock { Text = "•", FontSize = 14, FontWeight = FontWeights.Bold };
             dot.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
             row.Children.Add(dot);
-            var textBlock = BuildHighlightedTextBlock(bullet, terms, 13.5, FontWeights.Normal, uiFont);
+            var textBlock = BuildHighlightedTextBlock(bullet, terms, 13.5, FontWeights.Normal, uiFont, marks: marks);
             textBlock.LineHeight = 20;
             Grid.SetColumn(textBlock, 1);
             row.Children.Add(textBlock);
@@ -736,7 +683,7 @@ public partial class PreviewView
         // Tables inside slide
         if (slide.Tables.Count > 0)
         {
-            body.Children.Add(BuildSlideTableElement(slide.Tables, terms, uiFont));
+            body.Children.Add(BuildSlideTableElement(slide.Tables, terms, uiFont, marks));
         }
 
         // Speaker notes
@@ -761,7 +708,7 @@ public partial class PreviewView
             };
             notesLabel.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             notesStack.Children.Add(notesLabel);
-            var notesText = BuildHighlightedTextBlock(slide.Notes, terms, 12.5, FontWeights.Normal, uiFont);
+            var notesText = BuildHighlightedTextBlock(slide.Notes, terms, 12.5, FontWeights.Normal, uiFont, marks: marks);
             notesText.LineHeight = 19;
             notesStack.Children.Add(notesText);
             notesBox.Child = notesStack;
@@ -771,16 +718,7 @@ public partial class PreviewView
         return card;
     }
 
-    static bool SlideContainsTerms(SlideModel slide, List<string> terms)
-    {
-        if (terms.Count == 0) return false;
-        if (ContainsAnyTerm(slide.Title, terms) || ContainsAnyTerm(slide.Notes, terms)) return true;
-        foreach (var b in slide.Bullets) if (ContainsAnyTerm(b, terms)) return true;
-        foreach (var row in slide.Tables) foreach (var cell in row) if (ContainsAnyTerm(cell, terms)) return true;
-        return false;
-    }
-
-    FrameworkElement BuildSlideTableElement(IReadOnlyList<IReadOnlyList<string>> rows, List<string> terms, FontFamily uiFont)
+    FrameworkElement BuildSlideTableElement(IReadOnlyList<IReadOnlyList<string>> rows, List<string> terms, FontFamily uiFont, List<MatchMark> marks)
     {
         int maxCols = Math.Max(1, rows.Max(r => r.Count));
         var outer = new Border
@@ -810,7 +748,7 @@ public partial class PreviewView
                 if (r == 0) cellBorder.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
                 else if (r % 2 == 1) cellBorder.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
 
-                var tb = BuildHighlightedTextBlock(val, terms, 12.5, r == 0 ? FontWeights.SemiBold : FontWeights.Normal, uiFont);
+                var tb = BuildHighlightedTextBlock(val, terms, 12.5, r == 0 ? FontWeights.SemiBold : FontWeights.Normal, uiFont, marks: marks);
                 cellBorder.Child = tb;
                 Grid.SetRow(cellBorder, r);
                 Grid.SetColumn(cellBorder, c);
@@ -823,43 +761,88 @@ public partial class PreviewView
 
     void JumpToSlideIndex(int index)
     {
-        if (index < 0 || index >= slideEntries.Count) return;
-        updatingSlideSelector = true;
-        SlideSelector.SelectedIndex = index;
-        updatingSlideSelector = false;
-        UpdateSlideNavButtons();
-        SlidesScroller.ScrollIntoView(slideEntries[index]);
-    }
-
-    void UpdateSlideNavButtons()
-    {
-        int idx = SlideSelector.SelectedIndex;
-        int slideCount = SlideSelector.Items.Count;
-        PrevSlideButton.IsEnabled = idx > 0;
-        NextSlideButton.IsEnabled = idx >= 0 && idx + 1 < slideCount;
-    }
-
-    void PrevSlide_Click(object sender, RoutedEventArgs e)
-    {
-        if (SlideSelector.SelectedIndex > 0)
-            JumpToSlideIndex(SlideSelector.SelectedIndex - 1);
-    }
-
-    void NextSlide_Click(object sender, RoutedEventArgs e)
-    {
-        if (SlideSelector.SelectedIndex + 1 < SlideSelector.Items.Count)
-            JumpToSlideIndex(SlideSelector.SelectedIndex + 1);
-    }
-
-    void SlideSelector_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (updatingSlideSelector) return;
-        int idx = SlideSelector.SelectedIndex;
-        if (idx >= 0 && idx < slideEntries.Count)
+        if (index < 0 || index >= slideCount) return;
+        slideAskedFor = true;
+        ShowSlideNumber(index);
+        var entry = slideEntries[index];
+        SlidesScroller.ScrollIntoView(entry);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            UpdateSlideNavButtons();
-            SlidesScroller.ScrollIntoView(slideEntries[idx]);
-        }
+            if (ScrollerOf(SlidesScroller) is { } view && SlidesScroller.ItemContainerGenerator.ContainerFromItem(entry) is UIElement card && view.IsAncestorOf(card))
+                view.ScrollToVerticalOffset(view.VerticalOffset + card.TransformToAncestor(view).Transform(new Point()).Y);
+        });
+    }
+
+    void JumpToSlideMatch(int index)
+    {
+        if (index < 0 || index >= slideMatches.Count) return;
+        MarkOf(currentSlideMatchIndex)?.Show(false);
+        currentSlideMatchIndex = index;
+        var entry = slideEntries[slideMatches[index].SlideIndex];
+        var mark = MarkOf(index);
+        mark?.Show(true);
+        slideAskedFor = true;
+        ShowSlideNumber(slideMatches[index].SlideIndex);
+        ShowCount();
+        DrawSlideTicks();
+        SlidesScroller.ScrollIntoView(entry);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (index != currentSlideMatchIndex || mark is null || ScrollerOf(SlidesScroller) is not { } view) return;
+            if (mark.First.Parent is TextBlock line) Center(view, line, mark.First.ContentStart.GetCharacterRect(LogicalDirection.Forward));
+        });
+    }
+
+    // Asking for the card draws it, and drawing it fills its matches.
+    MatchMark? MarkOf(int match)
+    {
+        if (match < 0 || match >= slideMatches.Count) return null;
+        var (slide, ordinal) = slideMatches[match];
+        var entry = slideEntries[slide];
+        _ = entry.Visual;
+        return ordinal < entry.Marks.Count ? entry.Marks[ordinal] : null;
+    }
+
+    // The cards are measured as they are seen, so the place of a match is that of its slide.
+    void DrawSlideTicks() => officeTicks.Show(slideMatches.Select(m => slideCount > 1 ? (double)m.SlideIndex / (slideCount - 1) : 0).ToArray(), currentSlideMatchIndex);
+
+    void InitializeSlides()
+    {
+        SlidesScroller.PreviewMouseWheel += (_, _) => slideAskedFor = false;
+        SlidesScroller.PreviewMouseDown += (_, _) => slideAskedFor = false;
+        SlidesScroller.PreviewKeyDown += (_, _) => slideAskedFor = false;
+    }
+
+    void ShowSlideNumber(int index)
+    {
+        currentSlide = index;
+        MarkCurrentSlide(index);
+        SlideLabel.Content = UiText.Get(UiStrings.PreviewSlideHeader, index + 1) + " " + UiText.Get(UiStrings.PageCountOf, slideCount);
+        PrevSlideButton.IsEnabled = index > 0;
+        NextSlideButton.IsEnabled = index + 1 < slideCount;
+    }
+
+    void PrevSlide_Click(object sender, RoutedEventArgs e) => JumpToSlideIndex(currentSlide - 1);
+
+    void NextSlide_Click(object sender, RoutedEventArgs e) => JumpToSlideIndex(currentSlide + 1);
+
+    void SlideLabel_Click(object sender, RoutedEventArgs e)
+    {
+        OpenMenu(SlideLabel, Enumerable.Range(0, slideCount).Select(i => (slideEntries[i].Title, i == currentSlide, true, (Action)(() => JumpToSlideIndex(i)))).ToArray());
+    }
+
+    void Slides_Scrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (slideCount == 0 || e.OriginalSource is not ScrollViewer view) return;
+        (double Top, double Bottom)? Place(int index) =>
+            SlidesScroller.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement { IsVisible: true } card && view.IsAncestorOf(card)
+                ? (card.TransformToAncestor(view).Transform(new Point()).Y, card.TransformToAncestor(view).Transform(new Point(0, card.ActualHeight)).Y)
+                : null;
+        // After a jump the number stays on the slide that was asked for: the last ones never reach the top.
+        if (slideAskedFor) return;
+        double looked = view.ViewportHeight / 3;
+        for (int i = 0; i < slideCount; i++)
+            if (Place(i) is { } card && card.Top <= looked && card.Bottom > looked) { if (i != currentSlide) ShowSlideNumber(i); return; }
     }
 
     async Task LoadExcelPreviewAsync(Hit hit, IndexStore store, string query)
@@ -867,7 +850,7 @@ public partial class PreviewView
         WorkbookModel? model = null;
         try
         {
-            model = await Task.Run(() => WorkbookModel.Parse(hit.Path, maxSheets: 32, maxRowsPerSheet: 500, maxColsPerRow: 24, maxChars: 160_000, token: cancellation.Token), cancellation.Token);
+            model = await Task.Run(() => WorkbookModel.Parse(hit.Path, maxSheets: 32, maxRowsPerSheet: 500, maxColsPerRow: MaxSheetColumns, maxChars: 160_000, token: cancellation.Token), cancellation.Token);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -883,122 +866,92 @@ public partial class PreviewView
             return;
         }
 
-        ShowSurface(PreviewSurface.Office);
         officeIsPowerPoint = false;
-        SlideNavPanel.Visibility = Visibility.Collapsed;
+        ShowSurface(PreviewSurface.Office);
         SlidesScroller.Visibility = Visibility.Collapsed;
-        SheetTabsScroller.Visibility = Visibility.Visible;
         SheetGridHost.Visibility = Visibility.Visible;
+        SlideThumbs.Visibility = Visibility.Collapsed;
+        UsePaper(SheetGridHost, true);
+        ShowFact(Counted(model.Sheets.Count, UiStrings.PreviewOneSheet, UiStrings.PreviewSheets));
 
         activeWorkbook = model;
-        activeExcelTerms = ExtractMatchTerms(hit, query);
-        excelMatches.Clear();
-        currentExcelMatchIndex = 0;
         sheetTabButtons.Clear();
         SheetTabsPanel.Children.Clear();
         activeSheetIndex = -1;
-
-        for (int s = 0; s < model.Sheets.Count; s++)
-        {
-            var sheet = model.Sheets[s];
-            int sheetIndex = s;
-            for (int r = 0; r < sheet.Rows.Count; r++)
-            {
-                var row = sheet.Rows[r];
-                if (activeExcelTerms.Count > 0 && row.Any(cell => ContainsAnyTerm(cell, activeExcelTerms)))
-                {
-                    excelMatches.Add((sheetIndex, r));
-                }
-            }
-        }
-
-        string? preferredSheet = ParseSheetNameHint(hit.Preview);
-        int initialSheetIndex = 0;
-        int? initialRowIndex = null;
-        if (excelMatches.Count > 0)
-        {
-            int idx = preferredSheet is not null
-                ? excelMatches.FindIndex(m => string.Equals(model.Sheets[m.SheetIndex].Name, preferredSheet, StringComparison.OrdinalIgnoreCase))
-                : -1;
-            if (idx < 0) idx = 0;
-            currentExcelMatchIndex = idx;
-            initialSheetIndex = excelMatches[idx].SheetIndex;
-            initialRowIndex = excelMatches[idx].RowIndex;
-        }
-        else if (preferredSheet is not null)
-        {
-            int idx = model.Sheets.ToList().FindIndex(s => string.Equals(s.Name, preferredSheet, StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0) initialSheetIndex = idx;
-        }
-
-        OfficeSummaryLabel.Text = UiText.Get(UiStrings.PreviewSheetCount, model.Sheets.Count);
-
         for (int s = 0; s < model.Sheets.Count; s++)
         {
             int sheetIdx = s;
-            bool sheetHasMatch = excelMatches.Any(m => m.SheetIndex == sheetIdx);
-            var tabBtn = new Button
-            {
-                Content = model.Sheets[s].Name + (sheetHasMatch ? " •" : ""),
-                Padding = new Thickness(12, 6, 12, 6),
-                Margin = new Thickness(0, 0, 6, 0),
-                FontSize = 12
-            };
-            tabBtn.Click += (_, _) => SelectExcelSheet(sheetIdx);
-            sheetTabButtons.Add(tabBtn);
-            SheetTabsPanel.Children.Add(tabBtn);
+            var tab = new Button();
+            tab.SetResourceReference(StyleProperty, "LabelButton");
+            tab.Click += (_, _) => SelectExcelSheet(sheetIdx);
+            sheetTabButtons.Add(tab);
+            SheetTabsPanel.Children.Add(tab);
         }
 
-        if (excelMatches.Count > 0)
-        {
-            var first = excelMatches[currentExcelMatchIndex];
-            OfficeMatchPill.Visibility = Visibility.Visible;
-            OfficeMatchLabel.Text = UiText.Get(UiStrings.PillReasonSheetRow, model.Sheets[first.SheetIndex].Name, first.RowIndex + 1)
-                + (excelMatches.Count > 1 ? $" ({excelMatches.Count})" : "");
-            OfficeJumpButton.Visibility = Visibility.Visible;
-        }
-        else if (preferredSheet is not null)
-        {
-            OfficeMatchPill.Visibility = Visibility.Visible;
-            OfficeMatchLabel.Text = UiText.Get(UiStrings.PillReasonSheet, preferredSheet);
-            OfficeJumpButton.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            OfficeMatchPill.Visibility = Visibility.Collapsed;
-            OfficeJumpButton.Visibility = Visibility.Collapsed;
-        }
-
-        SelectExcelSheet(initialSheetIndex, initialRowIndex);
-        Note.Text = (excelMatches.Count > 0
-            ? UiText.Get(UiStrings.PillReasonSheetRow, model.Sheets[initialSheetIndex].Name, (initialRowIndex ?? 0) + 1) + " · "
-            : "") + hit.Path;
+        string? preferredName = ParseSheetNameHint(hit.Preview);
+        int preferredSheet = preferredName is null ? -1 : model.Sheets.ToList().FindIndex(s => string.Equals(s.Name, preferredName, StringComparison.OrdinalIgnoreCase));
+        await FindCellsAsync(model, hit, query, null, Math.Max(0, preferredSheet), cancellation.Token);
+        if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => FindCellsAsync(model, hit, query, typed, Math.Max(0, activeSheetIndex), token));
     }
 
-    void SelectExcelSheet(int sheetIndex, int? scrollToRow = null)
+    /// <summary>A match is a cell, however many times the word is in it: that is what is looked for in a table.</summary>
+    async Task FindCellsAsync(WorkbookModel model, Hit hit, string query, string? typed, int fromSheet, CancellationToken token)
+    {
+        var (terms, cells) = await Task.Run(() =>
+        {
+            var words = typed is not null ? [typed] : DocumentTerms(hit, query, some => model.Sheets.Any(s => s.Rows.Any(row => row.Any(cell => ContainsAnyTerm(cell, some)))));
+            var found = new List<(int, int, int)>();
+            for (int s = 0; s < model.Sheets.Count; s++)
+                for (int r = 0; r < model.Sheets[s].Rows.Count; r++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var row = model.Sheets[s].Rows[r];
+                    for (int c = 0; c < Math.Min(row.Count, MaxSheetColumns); c++)
+                        if (ContainsAnyTerm(row[c], words)) found.Add((s, r, c));
+                }
+            return (words, found);
+        }, token);
+        if (token.IsCancellationRequested) return;
+
+        activeExcelTerms = terms;
+        excelMatches.Clear();
+        excelMatches.AddRange(cells);
+        currentExcelMatchIndex = -1;
+        matchesArePartial = false;
+        for (int s = 0; s < sheetTabButtons.Count; s++)
+            sheetTabButtons[s].Content = model.Sheets[s].Name + (excelMatches.Any(m => m.SheetIndex == s) ? " •" : "");
+
+        int start = excelMatches.FindIndex(m => m.SheetIndex >= fromSheet);
+        if (start < 0 && excelMatches.Count > 0) start = 0;
+        SelectExcelSheet(start >= 0 ? excelMatches[start].SheetIndex : fromSheet);
+        if (start >= 0) JumpToCellMatch(start);
+        else ShowCount();
+    }
+
+    void SelectExcelSheet(int sheetIndex)
     {
         if (activeWorkbook is null || sheetIndex < 0 || sheetIndex >= activeWorkbook.Sheets.Count) return;
         activeSheetIndex = sheetIndex;
+        DrawSheetTicks();
 
         for (int i = 0; i < sheetTabButtons.Count; i++)
         {
             var btn = sheetTabButtons[i];
             if (i == sheetIndex)
             {
-                btn.SetResourceReference(Control.BackgroundProperty, "AccentSoft");
-                btn.SetResourceReference(Control.BorderBrushProperty, "FocusBrush");
+                btn.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
                 btn.FontWeight = FontWeights.SemiBold;
             }
             else
             {
-                btn.SetResourceReference(Control.BackgroundProperty, "RaisedBrush");
-                btn.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
-                btn.FontWeight = FontWeights.Normal;
+                btn.ClearValue(Control.BackgroundProperty);
+                btn.ClearValue(Control.FontWeightProperty);
             }
         }
 
         SheetGridHost.Children.Clear();
         activeSheetList = null;
+        activeSheetScroller = null;
         activeSheetRows = null;
 
         var sheet = activeWorkbook.Sheets[sheetIndex];
@@ -1015,7 +968,7 @@ public partial class PreviewView
             return;
         }
 
-        int colCount = Math.Clamp(sheet.Rows.Max(r => r.Count), 1, 24);
+        int colCount = Math.Clamp(sheet.Rows.Max(r => r.Count), 1, MaxSheetColumns);
         var colWidths = new double[colCount];
         Array.Fill(colWidths, 88d);
         for (int r = 0; r < Math.Min(sheet.Rows.Count, 80); r++)
@@ -1028,7 +981,6 @@ public partial class PreviewView
             }
         }
 
-        const double rowHeaderWidth = 52;
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1037,7 +989,7 @@ public partial class PreviewView
         var headerRow = new StackPanel { Orientation = Orientation.Horizontal };
         var cornerCell = new Border
         {
-            Width = rowHeaderWidth,
+            Width = RowHeaderWidth,
             Padding = new Thickness(6, 6, 6, 6),
             BorderThickness = new Thickness(0, 0, 1, 1)
         };
@@ -1074,12 +1026,11 @@ public partial class PreviewView
         Grid.SetRow(headerRow, 0);
         grid.Children.Add(headerRow);
 
+        var shown = currentExcelMatchIndex >= 0 && excelMatches[currentExcelMatchIndex].SheetIndex == sheetIndex ? excelMatches[currentExcelMatchIndex] : default((int SheetIndex, int RowIndex, int ColumnIndex)?);
         var rowItems = new List<SheetRowItem>(sheet.Rows.Count);
         for (int r = 0; r < sheet.Rows.Count; r++)
         {
-            var row = sheet.Rows[r];
-            bool isMatch = activeExcelTerms.Count > 0 && row.Any(cell => ContainsAnyTerm(cell, activeExcelTerms));
-            rowItems.Add(new SheetRowItem(r + 1, row, isMatch));
+            rowItems.Add(new SheetRowItem(r + 1, sheet.Rows[r]) { CurrentColumn = shown?.RowIndex == r ? shown.Value.ColumnIndex : -1 });
         }
 
         var list = new ListBox
@@ -1097,6 +1048,11 @@ public partial class PreviewView
         VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
         VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
 
+        // The column letters stay fixed above: the rows end there with a line, and dissolve only at the bottom.
+        double edge = Glass.ScrollEdge.GetSize(this);
+        Glass.ScrollEdge.SetSize(list, edge);
+        Glass.ScrollEdge.SetHardTop(list, true);
+
         list.ItemContainerStyle = ExcelRowContainerStyle.Value;
 
         var rowHostFactory = new FrameworkElementFactory(typeof(Border));
@@ -1111,7 +1067,7 @@ public partial class PreviewView
         rowStackFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
 
         var numBorderFactory = new FrameworkElementFactory(typeof(Border));
-        numBorderFactory.SetValue(FrameworkElement.WidthProperty, rowHeaderWidth);
+        numBorderFactory.SetValue(FrameworkElement.WidthProperty, RowHeaderWidth);
         numBorderFactory.SetValue(Border.PaddingProperty, new Thickness(6, 5, 6, 5));
         numBorderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 1, 0));
         numBorderFactory.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
@@ -1133,11 +1089,15 @@ public partial class PreviewView
             cellBorderFactory.SetValue(Border.PaddingProperty, new Thickness(8, 5, 8, 5));
             cellBorderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 1, 0));
             cellBorderFactory.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+            cellBorderFactory.SetValue(HighlightRunBehavior.ColumnProperty, colIdx);
+            cellBorderFactory.SetBinding(HighlightRunBehavior.CurrentColumnProperty, new System.Windows.Data.Binding(nameof(SheetRowItem.CurrentColumn)));
 
             var cellTextFactory = new FrameworkElementFactory(typeof(TextBlock));
             cellTextFactory.SetValue(TextBlock.FontSizeProperty, 12.0);
             cellTextFactory.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             cellTextFactory.SetValue(HighlightRunBehavior.TermsProperty, capturedTerms);
+            cellTextFactory.SetValue(HighlightRunBehavior.ColumnProperty, colIdx);
+            cellTextFactory.SetBinding(HighlightRunBehavior.CurrentColumnProperty, new System.Windows.Data.Binding(nameof(SheetRowItem.CurrentColumn)));
             cellTextFactory.SetBinding(HighlightRunBehavior.SourceTextProperty, new System.Windows.Data.Binding($"Cells[{colIdx}]") { FallbackValue = "" });
             cellTextFactory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding($"Cells[{colIdx}]") { FallbackValue = null });
             cellTextFactory.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding(nameof(SheetRowItem.RowFontWeight)));
@@ -1157,6 +1117,8 @@ public partial class PreviewView
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = grid
         };
+        // Sideways the row numbers and the letters would fade along with the cells.
+        Glass.ScrollEdge.SetSize(horizontalScroller, 0);
         var sheetFrame = new Border
         {
             CornerRadius = new CornerRadius(8),
@@ -1170,46 +1132,42 @@ public partial class PreviewView
 
         activeSheetList = list;
         activeSheetRows = rowItems;
-
-        if (scrollToRow is int targetRow && targetRow >= 0 && targetRow < rowItems.Count)
-        {
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                list.ScrollIntoView(rowItems[targetRow]);
-                list.SelectedItem = rowItems[targetRow];
-            }), DispatcherPriority.Loaded);
-        }
+        activeSheetScroller = horizontalScroller;
+        activeColumnWidths = colWidths;
     }
 
-    void OfficeJump_Click(object sender, RoutedEventArgs e)
+    void JumpToCellMatch(int index)
     {
-        if (officeIsPowerPoint)
+        if (index < 0 || index >= excelMatches.Count || activeWorkbook is null) return;
+        if (currentExcelMatchIndex >= 0 && excelMatches[currentExcelMatchIndex] is var before && before.SheetIndex == activeSheetIndex && activeSheetRows is not null)
+            activeSheetRows[before.RowIndex].CurrentColumn = -1;
+        currentExcelMatchIndex = index;
+        var (sheet, row, column) = excelMatches[index];
+        if (activeSheetIndex != sheet) SelectExcelSheet(sheet);
+        if (activeSheetList is not { } list || activeSheetRows is not { } rows || row >= rows.Count) return;
+        rows[row].CurrentColumn = column;
+        ShowCount();
+        DrawSheetTicks();
+        list.ScrollIntoView(rows[row]);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (slideMatches.Count == 0) return;
-            currentSlideMatchIndex = (currentSlideMatchIndex + 1) % slideMatches.Count;
-            var target = slideMatches[currentSlideMatchIndex];
-            OfficeMatchLabel.Text = UiText.Get(UiStrings.PillReasonSlide, target.SlideNumber)
-                + (slideMatches.Count > 1 ? $" ({currentSlideMatchIndex + 1}/{slideMatches.Count})" : "");
-            JumpToSlideIndex(target.SlideIndex);
-            return;
-        }
+            if (index != currentExcelMatchIndex || !ReferenceEquals(list, activeSheetList)) return;
+            if (ScrollerOf(list) is { } view && list.ItemContainerGenerator.ContainerFromItem(rows[row]) is FrameworkElement line)
+                Center(view, line, new Rect(line.RenderSize));
+            if (activeSheetScroller is not { } sideways) return;
+            double left = RowHeaderWidth + activeColumnWidths.Take(column).Sum(), width = activeColumnWidths[column];
+            if (left < sideways.HorizontalOffset + RowHeaderWidth || left + width > sideways.HorizontalOffset + sideways.ViewportWidth)
+                sideways.ScrollToHorizontalOffset(Math.Max(0, left + width / 2 - sideways.ViewportWidth / 2));
+        });
+    }
 
-        if (activeWorkbook is null || excelMatches.Count == 0) return;
-        currentExcelMatchIndex = (currentExcelMatchIndex + 1) % excelMatches.Count;
-        var match = excelMatches[currentExcelMatchIndex];
-        string sheetName = activeWorkbook.Sheets[match.SheetIndex].Name;
-        OfficeMatchLabel.Text = UiText.Get(UiStrings.PillReasonSheetRow, sheetName, match.RowIndex + 1)
-            + (excelMatches.Count > 1 ? $" ({currentExcelMatchIndex + 1}/{excelMatches.Count})" : "");
-        if (activeSheetIndex != match.SheetIndex)
-        {
-            SelectExcelSheet(match.SheetIndex, match.RowIndex);
-        }
-        else if (activeSheetList is not null && activeSheetRows is not null && match.RowIndex < activeSheetRows.Count)
-        {
-            var item = activeSheetRows[match.RowIndex];
-            activeSheetList.ScrollIntoView(item);
-            activeSheetList.SelectedItem = item;
-        }
+    void DrawSheetTicks()
+    {
+        if (activeWorkbook is null || activeSheetIndex < 0) return;
+        int rows = Math.Max(1, activeWorkbook.Sheets[activeSheetIndex].Rows.Count - 1);
+        int first = excelMatches.FindIndex(m => m.SheetIndex == activeSheetIndex);
+        officeTicks.Show(excelMatches.Where(m => m.SheetIndex == activeSheetIndex).Select(m => (double)m.RowIndex / rows).ToArray(),
+            first < 0 || currentExcelMatchIndex < first ? -1 : currentExcelMatchIndex - first);
     }
 
     static string ColumnLetter(int zeroBasedIndex)
@@ -1224,7 +1182,7 @@ public partial class PreviewView
         return sb.ToString();
     }
 
-    internal static TextBlock BuildHighlightedTextBlock(string text, IReadOnlyList<string> terms, double fontSize, FontWeight weight, FontFamily font, Brush? inactiveMatchBrush = null)
+    internal static TextBlock BuildHighlightedTextBlock(string text, IReadOnlyList<string> terms, double fontSize, FontWeight weight, FontFamily font, Brush? inactiveMatchBrush = null, List<MatchMark>? marks = null)
     {
         var tb = new TextBlock
         {
@@ -1235,7 +1193,7 @@ public partial class PreviewView
             LineHeight = fontSize + 5
         }.UseTheme(TextBlock.ForegroundProperty, "Ink");
         var brush = inactiveMatchBrush ?? CreateHighlightBrushes().Inactive;
-        AppendSyntaxHighlightedRuns(tb.Inlines, text, [], FindTermSpans(text, terms), brush, null);
+        AppendSyntaxHighlightedRuns(tb.Inlines, text, [], FindTermSpans(text, terms), brush, marks);
         return tb;
     }
 
@@ -1271,9 +1229,27 @@ public partial class PreviewView
         return style;
     });
 
-    internal sealed record SheetRowItem(int Number, IReadOnlyList<string> Cells, bool IsMatch)
+    const int MaxSheetColumns = 24;
+    const double RowHeaderWidth = 52;
+
+    internal sealed class SheetRowItem(int number, IReadOnlyList<string> cells) : System.ComponentModel.INotifyPropertyChanged
     {
-        public string RowBackgroundKey => IsMatch ? "AccentSoft" : Number == 1 ? "SurfaceBrush" : Number % 2 == 0 ? "RaisedBrush" : "SurfaceBrush";
+        int currentColumn = -1;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public int Number => number;
+        public IReadOnlyList<string> Cells => cells;
+        /// <summary>The cell of the match being read, or -1.</summary>
+        public int CurrentColumn
+        {
+            get => currentColumn;
+            set
+            {
+                if (currentColumn == value) return;
+                currentColumn = value;
+                PropertyChanged?.Invoke(this, new(nameof(CurrentColumn)));
+            }
+        }
+        public string RowBackgroundKey => Number == 1 ? "SurfaceBrush" : Number % 2 == 0 ? "RaisedBrush" : "SurfaceBrush";
         public FontWeight RowFontWeight => Number == 1 ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
@@ -1281,7 +1257,7 @@ public partial class PreviewView
     {
         internal static readonly SheetBrushLookupConverter Instance = new();
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-            value is string key ? ThemePalette.OnGlass(key) ?? Brushes.Transparent : Brushes.Transparent;
+            value is string key ? PaperBrush(key) ?? Brushes.Transparent : Brushes.Transparent;
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
 
@@ -1293,6 +1269,17 @@ public partial class PreviewView
         public static readonly DependencyProperty TermsProperty = DependencyProperty.RegisterAttached(
             "Terms", typeof(string[]), typeof(HighlightRunBehavior), new PropertyMetadata(Array.Empty<string>(), OnChanged));
 
+        public static readonly DependencyProperty ColumnProperty = DependencyProperty.RegisterAttached(
+            "Column", typeof(int), typeof(HighlightRunBehavior), new PropertyMetadata(0));
+
+        public static readonly DependencyProperty CurrentColumnProperty = DependencyProperty.RegisterAttached(
+            "CurrentColumn", typeof(int), typeof(HighlightRunBehavior), new PropertyMetadata(-1, (d, e) =>
+            {
+                // Only the cell that gains or loses the match is drawn again, not the whole row.
+                int column = (int)d.GetValue(ColumnProperty);
+                if (column == (int)e.OldValue || column == (int)e.NewValue) OnChanged(d, e);
+            }));
+
         public static void SetSourceText(DependencyObject obj, string value) => obj.SetValue(SourceTextProperty, value);
         public static string GetSourceText(DependencyObject obj) => (string)obj.GetValue(SourceTextProperty);
         public static void SetTerms(DependencyObject obj, string[] value) => obj.SetValue(TermsProperty, value);
@@ -1300,33 +1287,25 @@ public partial class PreviewView
 
         static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
+            if (d is Border cell)
+            {
+                // The cell being read has a border all around, without moving what is in it.
+                bool current = !ThemePalette.HighContrast && (int)cell.GetValue(CurrentColumnProperty) == (int)cell.GetValue(ColumnProperty);
+                cell.BorderThickness = current ? new Thickness(1) : new Thickness(0, 0, 1, 0);
+                cell.Padding = current ? new Thickness(7, 4, 8, 4) : new Thickness(8, 5, 8, 5);
+                if (current) cell.BorderBrush = MatchBorder.Line;
+                else cell.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+                return;
+            }
             if (d is not TextBlock tb) return;
             string text = GetSourceText(tb) ?? "";
             string[] terms = GetTerms(tb) ?? [];
             tb.Inlines.Clear();
             if (text.Length == 0) return;
-            if (terms.Length == 0)
-            {
-                tb.Inlines.Add(new Run(text));
-                return;
-            }
-            var (inactive, _, _) = CreateHighlightBrushes();
-            var spans = FindTermSpans(text, terms);
-            if (spans.Count == 0)
-            {
-                tb.Inlines.Add(new Run(text));
-                return;
-            }
-            int cursor = 0;
-            foreach (var (start, length) in spans)
-            {
-                if (start > cursor) tb.Inlines.Add(new Run(text.Substring(cursor, start - cursor)));
-                var run = new Run(text.Substring(start, length)) { Background = inactive, FontWeight = FontWeights.Bold };
-                if (ThemePalette.HighContrast) run.Foreground = SystemColors.HighlightTextBrush;
-                tb.Inlines.Add(run);
-                cursor = start + length;
-            }
-            if (cursor < text.Length) tb.Inlines.Add(new Run(text.Substring(cursor)));
+            var marks = new List<MatchMark>();
+            AppendSyntaxHighlightedRuns(tb.Inlines, text, [], FindTermSpans(text, terms), CreateHighlightBrushes().Inactive, marks);
+            if ((int)tb.GetValue(ColumnProperty) == (int)tb.GetValue(CurrentColumnProperty))
+                foreach (var mark in marks) mark.Show(true);
         }
     }
 }
