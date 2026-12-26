@@ -465,6 +465,35 @@ public sealed partial class IndexStore
                         AdmitRanked(pass3, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
                     }
                 }
+                else if (queryTokens.Count == 1 && !queryTokens[0].IsPhrase && queryTokens[0].SinglePrefix.Length is >= 2 and <= 8)
+                {
+                    // Pass 3b (zero-hit Raycast/Spotlight-style acronym/camelCase-initials recovery, e.g. "cms" -> computeMotorSpeed.cs)
+                    string qPrefix = queryTokens[0].SinglePrefix;
+                    var pass3b = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                        ref readonly var entry = ref entries[i];
+                        if (seen.Contains(entry.Path)) continue;
+                        if (root is not null && !StringComparer.Ordinal.Equals(root, entry.Root)) continue;
+                        if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
+                        if (Ranking.MatchesInitialism(entry.Name, qPrefix))
+                        {
+                            pass3b.Add((entry, 180 - Math.Min(entry.Name.Length, 100)));
+                        }
+                    }
+                    if (pass3b.Count > 0)
+                    {
+                        pass3b.Sort(static (a, b) =>
+                        {
+                            int cmp = b.Score.CompareTo(a.Score);
+                            if (cmp != 0) return cmp;
+                            cmp = NameIndexCache.CompareAsciiNoCase(a.Entry.Name, b.Entry.Name);
+                            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Path, b.Entry.Path);
+                        });
+                        AdmitRanked(pass3b, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                    }
+                }
             }
             hits.AddRange(repeated.Take(limit-hits.Count));
             // Zero-hit ambient-date fallback (e.g. "notas de ayer" when no file literally contains "ayer"):

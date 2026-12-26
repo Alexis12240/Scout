@@ -628,20 +628,20 @@ public partial class MainWindow
                     vector=dual[0];
                     cachedMediaVector=dual[1];
                     hasCachedMediaVector=true;
-                    if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                    if(recentQueryVectors.Count>=128)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                     recentQueryVectors[mediaKey]=cachedMediaVector;
                 }
                 else
                 {
                     vector=(await querySession.Embed([effectiveQuery],embeddingKind,token))[0];
                 }
-                if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                if(recentQueryVectors.Count>=128)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                 recentQueryVectors[key]=vector;
             }
             else if(hasMediaStore&&!hasCachedMediaVector)
             {
                 cachedMediaVector=(await querySession.Embed([effectiveQuery],"similarity",token))[0];
-                if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                if(recentQueryVectors.Count>=128)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                 recentQueryVectors[mediaKey]=cachedMediaVector;
                 hasCachedMediaVector=true;
             }

@@ -609,6 +609,15 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
             "bilingual zero-hit fallback in SearchNames finds 'factura_marzo.docx' for English query 'invoice'");
         Check(irStore.SearchNames("nonexistentconcept").Count == 0,
             "bilingual zero-hit fallback terminates cleanly with 0 hits when no synonym matches");
+
+        // 6. Raycast/Spotlight-style acronym & camelCase-initials recovery ("pc" -> pid_controller.ino, "rv" -> reporte_ventas.xlsx)
+        Check(Ranking.MatchesInitialism("computeMotorSpeed.cs", "cms")
+            && Ranking.MatchesInitialism("Presupuesto_Anual.xlsx", "pa")
+            && !Ranking.MatchesInitialism("readme.md", "rm"),
+            "Ranking.MatchesInitialism matches camelCase and word-separator initials while ignoring file extension");
+        var initialHits = irStore.SearchNames("rv");
+        Check(initialHits.Count == 1 && initialHits[0].Title == "reporte_ventas.xlsx",
+            "SearchNames Pass 3b recovers file by initials ('rv' -> reporte_ventas.xlsx) when exact/prefix passes return 0 hits");
     }
     finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(irDir, true); }
 }

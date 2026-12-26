@@ -916,8 +916,23 @@ public sealed partial record SearchQuery
         int beforeVerb = cursor;
         bool matchedVerb = false;
 
-        // 3. Request verbs
-        if (HasWords(tokens, cursor, "necesito", "encontrar")
+        // 3. Request verbs & interrogative file-location wrappers ("¿dónde guardé el ...", "where did i save ...", "where is my ...")
+        if (HasWords(tokens, cursor, "where", "did", "i")
+            && cursor + 3 < tokens.Count && !tokens[cursor + 3].Quoted
+            && tokens[cursor + 3].Normalized is "save" or "put" or "store" or "leave" or "download")
+        {
+            cursor += 4;
+            matchedVerb = true;
+        }
+        else if (HasWords(tokens, cursor, "donde", "guarde")
+            || HasWords(tokens, cursor, "donde", "puse")
+            || HasWords(tokens, cursor, "donde", "deje")
+            || HasWords(tokens, cursor, "donde", "esta")
+            || HasWords(tokens, cursor, "donde", "estan")
+            || HasWords(tokens, cursor, "donde", "tengo")
+            || HasWords(tokens, cursor, "where", "is")
+            || HasWords(tokens, cursor, "where", "are")
+            || HasWords(tokens, cursor, "necesito", "encontrar")
             || HasWords(tokens, cursor, "necesito", "buscar")
             || HasWords(tokens, cursor, "necesito", "ver")
             || HasWords(tokens, cursor, "quiero", "encontrar")
@@ -1035,6 +1050,18 @@ public sealed partial record SearchQuery
                         }
                     }
                 }
+            }
+        }
+
+        // Strip trailing leading article right after a matched request/location verb ("donde guarde el contrato" -> "contrato", "where is my resume" -> "resume")
+        if (matchedVerb && cursor < tokens.Count && !tokens[cursor].Quoted
+            && tokens[cursor].Normalized is "el" or "la" or "los" or "las" or "un" or "una" or "mi" or "mis" or "the" or "my" or "a" or "an"
+            && cursor + 1 < tokens.Count)
+        {
+            // Only advance if we didn't already consume a bridge clause above.
+            if (cursor == afterVerb)
+            {
+                cursor++;
             }
         }
 
