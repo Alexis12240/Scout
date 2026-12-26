@@ -1465,11 +1465,14 @@ public partial class MainWindow : Window
             scale.ScaleY=1.0;
         }
     }
+    bool dictateShownActive;
     void ApplyDictateButtonVisual(DictationState state)
     {
         if(DictateButton is null)return;
         if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
+        if(active&&!dictateShownActive)Glass.IconBend.Tap(DictateButton);
+        dictateShownActive=active;
         DictateButton.ToolTip=UiText.Get(active?UiStrings.VoiceDictateStopHint:UiStrings.VoiceDictateHint);
         if(active)
         {
