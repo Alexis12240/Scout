@@ -39,6 +39,9 @@ internal static class Program
         BrowserRow();
         Notices();
         Menus();
+        DropDown();
+        Levels();
+        Nothing();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -412,6 +415,56 @@ internal static class Program
             var border = Tree(popup).OfType<Border>().Single(b => b.Name == "Surface");
             Check(((SolidColorBrush)border.Background).Color == glass && border.CornerRadius.TopLeft == corner, "menus: opened from the launcher they take its material, with a corner of " + corner);
         }
+    }
+
+    static void DropDown()
+    {
+        var combo = new ComboBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ItemsSource = new[] { "Como Windows", "Claro", "Oscuro" }, SelectedIndex = 2 };
+        var window = Page(combo, 420, 320); Draw(window, "common-4-dropdown-closed");
+        combo.IsDropDownOpen = true; Pump(400);
+        var surface = (Border)combo.Template.FindName("DropSurface", combo);
+        Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
+        var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
+        Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
+        Draw((FrameworkElement)surface.Parent, "common-5-dropdown-open");
+        combo.IsDropDownOpen = false; window.Close();
+    }
+
+    static void Levels()
+    {
+        var shown = new StackPanel();
+        (string Title, int Value, bool Muted, string Hint)[] cases = [("Volumen", 64, false, ""), ("Volumen", 25, false, "Enter para aplicar 40 %"), ("Volumen · Silenciado", 0, true, "")];
+        foreach (var (title, value, muted, hint) in cases)
+        {
+            var panel = Piece<Border>("LevelPanel"); var names = (Grid)panel.Tag;
+            T Find<T>(string name) where T : class => (T)names.FindName(name);
+            Find<TextBlock>("LevelTitle").Text = title; Find<TextBlock>("LevelReadout").Text = value + " %"; Find<TextBlock>("LevelHint").Text = hint; Find<Slider>("LevelSlider").Value = value;
+            var icon = Find<Button>("LevelIcon"); icon.SetResourceReference(ContentControl.ContentProperty, MainWindow.LevelIconKey(false, value, muted)); icon.Opacity = muted ? 0.55 : 1;
+            foreach (var preset in Find<StackPanel>("LevelPresets").Children.OfType<Button>()) if ((string)preset.Tag == value.ToString()) preset.SetResourceReference(Control.BackgroundProperty, "ButtonCurrentFill");
+            LiquidThumb.SetIsEnabled(Find<Slider>("LevelSlider"), true);
+            shown.Children.Add(names);
+        }
+        var window = Page(shown, 740, 330); Pump(500); Draw(window, "common-6-levels");
+        foreach (Grid names in shown.Children)
+        {
+            var slider = (Slider)names.FindName("LevelSlider"); var icon = (Button)names.FindName("LevelIcon");
+            Check(slider.ActualHeight == 32 && icon.ActualWidth == 36 && icon.ActualHeight == 36 && ((Image)slider.Template.FindName("PART_Glass", slider)).Width == 28, "levels: 32 to press on the slider, a thumb of 28 and an icon of 36");
+            double Middle(FrameworkElement e) => Math.Round(e.TranslatePoint(new Point(0, e.ActualHeight / 2), names).Y);
+            Check(new[] { "LevelTitle", "LevelReadout", "LevelIcon" }.All(name => Math.Abs(Middle((FrameworkElement)names.FindName(name)) - Middle(slider)) <= 1), "levels: icon, name, slider and number share one line");
+        }
+        Check(MainWindow.LevelIconKey(false, 0, false) == "VolumeZeroMaterialIcon" && MainWindow.LevelIconKey(false, 50, false) == "VolumeLowMaterialIcon" && MainWindow.LevelIconKey(false, 51, false) == "VolumeMaterialIcon", "levels: the icon tells the level by itself");
+        window.Close();
+    }
+
+    static void Nothing()
+    {
+        var empty = Piece<StackPanel>("EmptyState"); var names = (Grid)empty.Tag;
+        ((TextBlock)names.FindName("EmptyStateTitle")).Text = UiText.Get(UiStrings.EmptyNothingWith, "presupesto");
+        var meant = (Button)names.FindName("EmptyMeantButton"); meant.Content = UiText.Get(UiStrings.EmptyMeant, "presupuesto"); meant.Visibility = Visibility.Visible;
+        ((TextBlock)names.FindName("EmptyStateDetail")).Text = UiText.Get(UiStrings.EmptyScopeHint);
+        var window = Page(names, 700, 200); Draw(window, "common-7-nothing");
+        Check(meant.IsVisible && ((Button)names.FindName("EmptyWebButton")).IsVisible, "nothing found: the word that was meant and the web are one click away");
+        window.Close();
     }
 
     static Window Page(FrameworkElement content, double width, double height)
