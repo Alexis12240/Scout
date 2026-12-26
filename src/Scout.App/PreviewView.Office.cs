@@ -939,11 +939,9 @@ public partial class PreviewView
             bool sheetHasMatch = excelMatches.Any(m => m.SheetIndex == sheetIdx);
             var tabBtn = new Button
             {
-                Content = model.Sheets[s].Name + (sheetHasMatch ? " •" : ""),
-                Padding = new Thickness(12, 6, 12, 6),
-                Margin = new Thickness(0, 0, 6, 0),
-                FontSize = 12
+                Content = model.Sheets[s].Name + (sheetHasMatch ? " •" : "")
             };
+            tabBtn.SetResourceReference(StyleProperty, "LabelButton");
             tabBtn.Click += (_, _) => SelectExcelSheet(sheetIdx);
             sheetTabButtons.Add(tabBtn);
             SheetTabsPanel.Children.Add(tabBtn);
@@ -985,15 +983,13 @@ public partial class PreviewView
             var btn = sheetTabButtons[i];
             if (i == sheetIndex)
             {
-                btn.SetResourceReference(Control.BackgroundProperty, "AccentSoft");
-                btn.SetResourceReference(Control.BorderBrushProperty, "FocusBrush");
+                btn.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
                 btn.FontWeight = FontWeights.SemiBold;
             }
             else
             {
-                btn.SetResourceReference(Control.BackgroundProperty, "RaisedBrush");
-                btn.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
-                btn.FontWeight = FontWeights.Normal;
+                btn.ClearValue(Control.BackgroundProperty);
+                btn.ClearValue(Control.FontWeightProperty);
             }
         }
 

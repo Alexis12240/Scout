@@ -47,7 +47,38 @@ internal static class Program
   CheckAdaptiveGlass(app.Resources);
   CheckBlackGlass(app.Resources);
   CheckBackdropCopy();
+  CheckTintedButton();
   app.Shutdown();
+ }
+ // The main button follows the light behind it, and its text stays readable at both ends with the six accents.
+ static void CheckTintedButton()
+ {
+  if(Math.Abs(Scout.Glass.TintedLight.Amount(0)+.08)>1e-9||Math.Abs(Scout.Glass.TintedLight.Amount(1)-.12)>1e-9||Math.Abs(Scout.Glass.TintedLight.Amount(.5))>1e-9)
+   throw new Exception("Botón teñido: la luz del fondo no va de 8 % de negro a 12 % de blanco.");
+  const int width=20,height=6;var pixels=new int[width*height];
+  for(int i=0;i<pixels.Length;i++)pixels[i]=i%width<width/2?0:0xFFFFFF;
+  var pin=GCHandle.Alloc(pixels,GCHandleType.Pinned);
+  try
+  {
+   var light=new double[5];var at=pin.AddrOfPinnedObject();
+   if(!Scout.Glass.TintedLight.Read(at,width*4,width,height,0,0,width,height,light)||light[0]>.001||Math.Abs(light[2]-.5)>.001||light[4]<.999)throw new Exception("Botón teñido: columnas mal leídas.");
+   if(Scout.Glass.TintedLight.Read(at,width*4,width,height,1,0,width+1,height,light))throw new Exception("Botón teñido: leyó fuera de la copia.");
+  }
+  finally{pin.Free();}
+  double worst=99;
+  foreach(string brand in Scout.ThemePalette.BrandPalettes)
+  {
+   var (fill,ink)=Scout.AccentTheme.OnGlass(((SolidColorBrush)Scout.BrandArt.Paint(brand)).Color);
+   if(Scout.AccentTheme.Contrast(fill,Color.FromRgb(84,84,84))<3)throw new Exception(brand+": el botón principal no se separa del panel.");
+   foreach(double amount in new[]{-.08,0,.12})
+   {
+    byte tone=(byte)(amount<0?0:255);double a=Math.Abs(amount);byte Mix(byte c)=>(byte)Math.Round(c+(tone-c)*a);
+    double contrast=Scout.AccentTheme.Contrast(Color.FromRgb(Mix(fill.R),Mix(fill.G),Mix(fill.B)),ink);worst=Math.Min(worst,contrast);
+    if(contrast<4.5)throw new Exception($"{brand}: la letra del botón principal baja a {contrast:F2}.");
+   }
+  }
+  if(Scout.AccentTheme.Contrast(Color.FromRgb(0xC0,0x34,0x2B),Colors.White)<4.5)throw new Exception("La letra blanca no se lee sobre el rojo.");
+  Console.WriteLine($"PASS Botón teñido: sigue la luz del fondo y su letra no baja de {worst:F2} a 1 con ningún acento.");
  }
  static void CheckAdaptiveGlass(ResourceDictionary resources)
  {

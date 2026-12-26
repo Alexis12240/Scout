@@ -1547,6 +1547,21 @@ public sealed class LiquidBackdropCapture : IDisposable
         SceneChanged?.Invoke();
     }
 
+    /// <summary>Light of the soft desktop behind <paramref name="target"/>, one value per column from left to right.
+    /// It captures nothing: it reads the copy that the glass already shows. False when there is no live scene.</summary>
+    internal bool TryReadLight(FrameworkElement target, Span<double> light)
+    {
+        if (!streaming || softScene is null || PresentationSource.FromVisual(target) is null)
+        {
+            return false;
+        }
+        Point from = target.PointToScreen(new Point()), to = target.PointToScreen(new Point(target.ActualWidth, target.ActualHeight));
+        var shown = ShownRegion;
+        return TintedLight.Read(softScene.BackBuffer, softScene.BackBufferStride, softScene.PixelWidth, softScene.PixelHeight,
+            (int)(from.X - shown.X) / BackdropCopy.Factor, (int)(from.Y - shown.Y) / BackdropCopy.Factor,
+            (int)(to.X - shown.X) / BackdropCopy.Factor, (int)(to.Y - shown.Y) / BackdropCopy.Factor, light);
+    }
+
     /// <summary>Points <paramref name="brush"/> at the desktop behind <paramref name="target"/>, limited to the
     /// <paramref name="local"/> rectangle. False when there is no live scene.</summary>
     public bool TryCropScene(FrameworkElement target, ImageBrush brush, Rect local)
