@@ -883,8 +883,12 @@ K	Engine.PowerPending	es-MX	Pendiente
 K	Engine.PowerPending	en-US	Pending
 K	Engine.PythonNotApplicable	es-MX	No aplica al motor nativo
 K	Engine.PythonNotApplicable	en-US	Not applicable to the native engine
+K	Error.Browser	es-MX	No se pudo abrir la página dentro de Scout. {0}
+K	Error.Browser	en-US	The page could not be opened inside Scout. {0}
 K	Error.Cancelled	es-MX	Se canceló.
 K	Error.Cancelled	en-US	It was cancelled.
+K	Error.Dictation	es-MX	No se pudo terminar el dictado. {0}
+K	Error.Dictation	en-US	Dictation could not finish. {0}
 K	Error.DiskFull	es-MX	No queda espacio en el disco.
 K	Error.DiskFull	en-US	The disk is full.
 K	Error.HookRefused	es-MX	Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja.
@@ -1037,6 +1041,8 @@ K	Extra.8	es-MX	Sin tareas activas · los índices guardados siguen disponibles
 K	Extra.8	en-US	No active tasks · saved indexes remain available
 K	Extra.9	es-MX	Reintento semántico programado: {0:HH:mm:ss}
 K	Extra.9	en-US	Semantic retry scheduled: {0:HH:mm:ss}
+K	Favorite.Removed	es-MX	Quitado de favoritos.
+K	Favorite.Removed	en-US	Removed from favorites.
 K	FileStatus.Binary	es-MX	Por dentro no es texto. Lo encuentras por su nombre.
 K	FileStatus.Binary	en-US	It is not text inside. You can find it by its name.
 K	FileStatus.ByName	es-MX	Lo encuentras por su nombre.
@@ -3409,6 +3415,8 @@ K	Storage.UnreportedSize	es-MX	Tamaño no reportado por Windows
 K	Storage.UnreportedSize	en-US	Size not reported by Windows
 K	Storage.UsedAndFree	es-MX	{0} usados · {1} libres
 K	Storage.UsedAndFree	en-US	{0} used · {1} free
+K	Suggestion.Hidden	es-MX	Scout ya no lo sugiere.
+K	Suggestion.Hidden	en-US	Scout no longer suggests it.
 K	Surface.0	es-MX	Configuración avanzada del motor
 K	Surface.0	en-US	Advanced engine configuration
 K	Surface.1	es-MX	Motor local instalado. Las rutas personalizadas están en la configuración avanzada.
@@ -3767,6 +3775,8 @@ K	Tray.Update	es-MX	Actualizar índice
 K	Tray.Update	en-US	Update index
 K	Tray.Updating	es-MX	Actualizando índice…
 K	Tray.Updating	en-US	Updating index…
+K	Undo.Failed	es-MX	No se pudo deshacer.
+K	Undo.Failed	en-US	It could not be undone.
 K	Update.See	es-MX	Ver
 K	Update.See	en-US	View
 K	Updater.Apply	es-MX	Reiniciar

@@ -9953,6 +9953,20 @@
       "en-US": "This file is not a web page."
     },
     {
+      "key": "Error.Dictation",
+      "field": "ErrorDictation",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo terminar el dictado. {0}",
+      "en-US": "Dictation could not finish. {0}"
+    },
+    {
+      "key": "Error.Browser",
+      "field": "ErrorBrowser",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo abrir la página dentro de Scout. {0}",
+      "en-US": "The page could not be opened inside Scout. {0}"
+    },
+    {
       "key": "Launcher.Compact.Querying",
       "field": "CompactStatusQuerying",
       "scope": "Scout.App",

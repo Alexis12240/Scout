@@ -1427,6 +1427,8 @@ public static partial class UiStrings
     public static readonly UiString ErrorSystemKey=S("Error.SystemKey","Windows no aceptó la tecla.","Windows did not accept the key.");
     public static readonly UiString ErrorHookRefused=S("Error.HookRefused","Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja.","Windows did not allow this shortcut. Choose another or open Scout from the tray.");
     public static readonly UiString ErrorNotHtml=S("Error.NotHtml","Este archivo no es una página web.","This file is not a web page.");
+    public static readonly UiString ErrorDictation=S("Error.Dictation","No se pudo terminar el dictado. {0}","Dictation could not finish. {0}");
+    public static readonly UiString ErrorBrowser=S("Error.Browser","No se pudo abrir la página dentro de Scout. {0}","The page could not be opened inside Scout. {0}");
     public static readonly UiString CompactStatusQuerying=S("Launcher.Compact.Querying","Consultando","Searching");
     public static readonly UiString CompactStatusUpdatingFiles=S("Launcher.Compact.UpdatingFiles","Actualizando archivos","Updating files");
     public static readonly UiString CompactStatusSemanticPaused=S("Launcher.Compact.SemanticPaused","Semántica pausada","Semantic paused");

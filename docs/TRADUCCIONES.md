@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2035 (`es-MX` / `en-US`)  
-- `Scout.App`: 1617 claves
+**Total de claves sincronizadas:** 2040 (`es-MX` / `en-US`)  
+- `Scout.App`: 1622 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1476,6 +1476,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Error.SystemKey` | `Scout.App` | `ErrorSystemKey` | Windows no aceptó la tecla. | Windows did not accept the key. |
 | `Error.HookRefused` | `Scout.App` | `ErrorHookRefused` | Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja. | Windows did not allow this shortcut. Choose another or open Scout from the tray. |
 | `Error.NotHtml` | `Scout.App` | `ErrorNotHtml` | Este archivo no es una página web. | This file is not a web page. |
+| `Error.Dictation` | `Scout.App` | `ErrorDictation` | No se pudo terminar el dictado. {0} | Dictation could not finish. {0} |
+| `Error.Browser` | `Scout.App` | `ErrorBrowser` | No se pudo abrir la página dentro de Scout. {0} | The page could not be opened inside Scout. {0} |
 | `Launcher.Compact.Querying` | `Scout.App` | `CompactStatusQuerying` | Consultando | Searching |
 | `Launcher.Compact.UpdatingFiles` | `Scout.App` | `CompactStatusUpdatingFiles` | Actualizando archivos | Updating files |
 | `Launcher.Compact.SemanticPaused` | `Scout.App` | `CompactStatusSemanticPaused` | Semántica pausada | Semantic paused |
@@ -2090,4 +2092,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Cleanup.Nothing` | `Scout.App` | `CleanupNothing` | No hay nada que quitar. | There is nothing to remove. |
 | `Cleanup.FoundOne` | `Scout.App` | `CleanupFoundOne` | 1 archivo, {0} | 1 file, {0} |
 | `Cleanup.Found` | `Scout.App` | `CleanupFound` | {0} archivos, {1} en total | {0} files, {1} in total |
+| `Favorite.Removed` | `Scout.App` | `FavoriteRemoved` | Quitado de favoritos. | Removed from favorites. |
+| `Suggestion.Hidden` | `Scout.App` | `SuggestionHidden` | Scout ya no lo sugiere. | Scout no longer suggests it. |
+| `Undo.Failed` | `Scout.App` | `UndoFailed` | No se pudo deshacer. | It could not be undone. |
 <!-- END_TRANSLATION_INDEX -->
