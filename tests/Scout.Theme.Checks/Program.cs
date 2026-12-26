@@ -104,6 +104,8 @@ internal static class Program
   RenderNews();
   RenderCopied();
   HearCopies();
+  RenderAgenda();
+  KeepCalendar();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -268,6 +270,59 @@ internal static class Program
    if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");
    Console.WriteLine("PASS Copiado: cinco filas, volver a copiar y vaciar.");
   }
+  // The next appointment with a place, with a call, and without a calendar.
+  void RenderAgenda()
+  {
+   var now=new DateTimeOffset(new DateTime(2026,12,26,11,5,0,DateTimeKind.Local));
+   var place=new Scout.WidgetsContent{Width=400};place.ShowAgenda(new("a","Asesoría de residencia",now.AddMinutes(25),"Sala 4"),now,"",true);
+   var call=new Scout.WidgetsContent{Width=400};call.ShowAgenda(new("b","Revisión del proyecto con un título que no cabe en la tarjeta",now.AddMinutes(8),"",Call:"https://meet.google.com/abc-defg-hij"),now,"Te aviso a las 11:12",false);
+   var ask=new Scout.WidgetsContent{Width=400};ask.AskForCalendar("Falta conectar tu calendario.");
+   var none=new Scout.WidgetsContent{Width=400};none.HideAgenda();
+   var said=new Scout.NoticeContent();said.Show(new("CalendarGlyph","Asesoría de residencia","en 10 minutos · Sala 4","Ver mapa"));
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var all=new[]{place,call,ask,none};
+   foreach(var widgets in all){widgets.ShowShortcuts([]);sheet.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});}
+   sheet.Children.Insert(0,new Border{Width=349,CornerRadius=new CornerRadius(31),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
+   host.Content=sheet;Layout(sheet,424,1120);
+   string Seen(FrameworkElement from)=>string.Join("|",Find<Button>(from).Where(b=>Shown(b)&&b.Content is string).Select(b=>(string)b.Content));
+   if(Seen(place)!="Ver mapa|Posponer"||Seen(call)!="Entrar"||Seen(ask)!="Conectar"||Seen(none)!="")throw new Exception($"Los botones de la cita no son los suyos: {Seen(place)}, {Seen(call)}, {Seen(ask)}, {Seen(none)}");
+   if(all.SelectMany(widgets=>Find<Button>(widgets)).Any(b=>Shown(b)&&b.ActualHeight<32))throw new Exception("Un botón de la cita es chico.");
+   int asked=0,opened=0,later=0;ask.CalendarRequested+=()=>asked++;place.AppointmentOpened+=_=>opened++;place.AppointmentPostponed+=_=>later++;
+   foreach(var button in Find<Button>(place).Concat(Find<Button>(ask)).Where(b=>Shown(b)&&b.Content is string).ToArray())button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if((asked,opened,later)!=(1,1,1))throw new Exception("Un botón de la cita no responde.");
+   var bitmap=new RenderTargetBitmap(848,2240,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"agenda.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Cita: con lugar, con videollamada, sin calendario y sin citas.");
+  }
+  // The link of the calendar: checked before it is kept, encrypted by Windows, read again without a connection, and forgotten.
+  void KeepCalendar()
+  {
+   string folder=Path.Combine(AppContext.BaseDirectory,"calendar-check");if(Directory.Exists(folder))Directory.Delete(folder,true);
+   const string link="https://calendario.example/ical/secreto-123/basic.ics";
+   var web=new FakeWeb();
+   var feed=new Scout.CalendarFeed(folder,web);
+   var problems=System.Threading.Tasks.Task.Run(async()=>
+   {
+    var found=new List<Scout.CalendarProblem>{await feed.Connect("hola"),await feed.Connect("http://calendario.example/a.ics")};
+    web.Answer="<!DOCTYPE html>";found.Add(await feed.Connect(link));
+    web.Status=System.Net.HttpStatusCode.NotFound;found.Add(await feed.Connect(link));
+    web.Status=null;found.Add(await feed.Connect(link));
+    return found;
+   }).Result;
+   if(!problems.SequenceEqual([Scout.CalendarProblem.NotALink,Scout.CalendarProblem.NotALink,Scout.CalendarProblem.NotACalendar,Scout.CalendarProblem.Refused,Scout.CalendarProblem.Offline]))throw new Exception("Las fallas del calendario se dicen mal: "+string.Join(", ",problems));
+   if(feed.Connected||Directory.Exists(folder))throw new Exception("Se guardó un enlace que no sirve.");
+   web.Status=System.Net.HttpStatusCode.OK;web.Answer="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Cita secreta\r\nDTSTART:"+DateTime.UtcNow.AddHours(3).ToString("yyyyMMdd'T'HHmmss'Z'")+"\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+   if(System.Threading.Tasks.Task.Run(()=>feed.Connect(link.Replace("https:","webcal:"))).Result!=Scout.CalendarProblem.None||feed.Agenda.Count!=1)throw new Exception("No se leyó el calendario.");
+   var files=Directory.GetFiles(folder);
+   if(files.Length!=2||files.Any(file=>System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("secret")))throw new Exception("El enlace o las citas quedaron a la vista en el disco.");
+   web.Status=null;
+   var later=new Scout.CalendarFeed(folder,web);
+   System.Threading.Tasks.Task.Run(async()=>{await later.Load();await later.Refresh();}).Wait();
+   if(!later.Connected||later.Agenda.Count!=1||later.Problem!=Scout.CalendarProblem.Offline||later.ReadAt is null)throw new Exception("Sin conexión no se usa lo último que se leyó.");
+   System.Threading.Tasks.Task.Run(later.Forget).Wait();
+   if(later.Connected||later.Agenda.Count>0||Directory.GetFiles(folder).Length>0)throw new Exception("Desconectar no borra el calendario.");
+   Console.WriteLine("PASS Calendario: enlace comprobado, cifrado, leído sin conexión y borrado al desconectar.");
+  }
   // The clipboard of Windows for real: what is copied is heard, and what carries the mark of a password is not.
   void HearCopies()
   {
@@ -400,6 +455,13 @@ internal static class Program
   public ImageSource? Icon=>null;public Geometry VectorIcon{get;}=Geometry.Parse("M6,2 L15,2 L20,7 L20,22 L6,22 Z M15,2 L15,7 L20,7");public bool FilledIcon=>false;public string? StateBadgeText=>null;
   public Visibility FallbackVisibility=>Visibility.Visible;public Visibility KindVisibility=>Visibility.Visible;public Visibility BestActionVisibility=>Visibility.Visible;
   public Visibility RunningVisibility=>Visibility.Collapsed;public Visibility StateBadgeVisibility=>Visibility.Collapsed;public Visibility ToggleVisibility=>Visibility.Collapsed;
+ }
+ /// <summary>Stands for the internet; without a status there is no connection.</summary>
+ sealed class FakeWeb : System.Net.Http.HttpMessageHandler
+ {
+  internal System.Net.HttpStatusCode? Status=System.Net.HttpStatusCode.OK;internal string Answer="";
+  protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,System.Threading.CancellationToken cancel)
+   =>Status is {} status?System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage(status){Content=new System.Net.Http.StringContent(Answer)}):throw new System.Net.Http.HttpRequestException("Sin conexión.");
  }
  sealed class TestToggle : CheckBox{internal void Toggle()=>OnToggle();}
 }

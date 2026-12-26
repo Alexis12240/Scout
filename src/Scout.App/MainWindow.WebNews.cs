@@ -30,6 +30,7 @@ public partial class MainWindow
         };
         newsWatch.Start();
         WatchCopies();
+        WatchAgenda();
         Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();};
     }
 

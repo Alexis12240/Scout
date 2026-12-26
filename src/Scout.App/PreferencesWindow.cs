@@ -74,6 +74,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     Action? refreshWindowsSearchUi;
     internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    internal Func<(bool Connected,string Text)>? CalendarStatus { get; set; }
+    /// <summary>Gives back what went wrong, or null.</summary>
+    internal Func<string,Task<string?>>? ConnectCalendar { get; set; }
+    internal Func<Task>? ForgetCalendar { get; set; }
+    internal Action RefreshCalendar { get; private set; }=()=>{};
     internal Func<bool>? CanPrepareKeyBridge { get; set; }
     internal Func<Task<bool>>? ToggleKeyBridge { get; set; }
     internal Action<PreferenceSection>? SectionChanged { get; set; }
@@ -354,6 +359,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             widgetsPanel.Children.Add(new Border{Child=line,CornerRadius=new CornerRadius(15),Margin=new Thickness(3,3,3,3)}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
         }
         Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",widgetsPanel,"whatsapp spotify apple music calendar widgets web");
+        AddCalendarRow();
         // Said in sight, not in a tooltip: a password can end up in the list.
         var copiedNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};UiText.Bind(copiedNote,TextBlock.TextProperty,UiStrings.SettingsWidgetCopiedNote);
         Toggle(PreferenceSection.Widgets,UiStrings.SettingsWidgetCopied,UiStrings.SettingsWidgetCopiedHint,"material:description",EnabledOwnWidgets.Contains(ScoutSettings.CopiedWidget),on=>{EnabledOwnWidgets.Remove(ScoutSettings.CopiedWidget);if(on)EnabledOwnWidgets.Add(ScoutSettings.CopiedWidget);},copiedNote);
@@ -472,6 +478,50 @@ internal sealed class PreferencesWindow : InternalPageWindow
         glyph.HorizontalAlignment=HorizontalAlignment.Left;
         return glyph;
     }
+    void AddCalendarRow()
+    {
+        // Whoever has the link sees the calendar, so it is not written in the open either.
+        var link=new PasswordBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=13,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(12,0,12,0),MinHeight=34};
+        link.SetResourceReference(ForegroundProperty,"Ink");link.SetResourceReference(PasswordBox.CaretBrushProperty,"Ink");
+        UiText.Bind(link,AutomationProperties.NameProperty,UiStrings.SettingsCalendarLink);
+        var field=new Border{Child=link,CornerRadius=new CornerRadius(17),Margin=new Thickness(0,0,8,0)}.UseTheme(Border.BackgroundProperty,"GlassControlFill");
+        var button=new Button{MinWidth=96,Margin=new Thickness(0)};DockPanel.SetDock(button,Dock.Right);
+        var status=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
+        bool busy=false;
+        RefreshCalendar=()=>
+        {
+            var (connected,text)=CalendarStatus?.Invoke()??(false,"");
+            field.Visibility=connected?Visibility.Collapsed:Visibility.Visible;
+            button.Content=UiText.Get(connected?UiStrings.SettingsCalendarForget:UiStrings.SettingsCalendarConnect);
+            button.IsEnabled=!busy&&(connected||link.Password.Length>0);
+            Say(text);
+        };
+        void Say(string text){status.Text=text;status.Visibility=text.Length>0?Visibility.Visible:Visibility.Collapsed;}
+        link.PasswordChanged+=(_,_)=>button.IsEnabled=!busy&&link.Password.Length>0;
+        link.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter&&button.IsEnabled){e.Handled=true;Press();}};
+        button.Click+=(_,_)=>Press();
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWidgetAgenda,UiStrings.SettingsWidgetAgendaHint,"material:description",new DockPanel{Children={button,field}},"calendario google outlook ical calendar",status);
+        RefreshCalendar();
+
+        async void Press()
+        {
+            if(busy)return;
+            busy=true;button.IsEnabled=false;
+            string? trouble=null;
+            try
+            {
+                if(CalendarStatus?.Invoke().Connected==true){if(ForgetCalendar is {} forget)await forget();}
+                else if(ConnectCalendar is {} connect)
+                {
+                    trouble=await connect(link.Password);
+                    if(trouble is null)link.Clear();
+                }
+            }
+            catch(Exception){trouble=UiText.Get(UiStrings.SettingsCalendarFailed);}
+            finally{busy=false;RefreshCalendar();}
+            if(trouble is not null)Say(trouble);
+        }
+    }
     FrameworkElement Row(PreferenceSection group,UiString title,UiString detail,string icon,FrameworkElement control,string aliases="",TextBlock? extra=null)
     {
         var border=new Border{BorderThickness=new Thickness(0),CornerRadius=new CornerRadius(16),Margin=new Thickness(0,2,0,2),Padding=new Thickness(8,8,8,8),MinHeight=48,Background=Brushes.Transparent};border.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");rowBorders.Add(border);
@@ -564,7 +614,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         shortcutEditor?.SetValue(Modifiers,VirtualKey);
         foreach(var entry in accessibleNames)AutomationProperties.SetName(entry.Key,UiText.Get(entry.Value));
         RefreshVoiceEnrollmentStatus(hasVoiceProfile);
-        refreshWindowsSearchUi?.Invoke();
+        refreshWindowsSearchUi?.Invoke();RefreshCalendar();
         ShowEnginePaths();
         refreshGlassIntensityLabel?.Invoke();
         if(backdropFeedback.Visibility==Visibility.Visible)SetBackdropStatus(backdropRequested,backdropEffective,backdropReason);

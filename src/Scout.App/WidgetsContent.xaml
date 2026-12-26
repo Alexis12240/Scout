@@ -46,6 +46,26 @@
    <TextBlock x:Name="NewsLabel" Style="{StaticResource SectionTitle}"/>
    <StackPanel x:Name="NewsRows"/>
   </StackPanel>
+  <StackPanel x:Name="AgendaSection" Style="{StaticResource Section}">
+   <TextBlock x:Name="AgendaLabel" Style="{StaticResource SectionTitle}"/>
+   <Border Style="{StaticResource Card}">
+    <Grid>
+     <StackPanel x:Name="AgendaCard">
+      <TextBlock x:Name="AgendaTitle" Style="{StaticResource CardTitle}" FontSize="17"/>
+      <TextBlock x:Name="AgendaDetail" Style="{StaticResource CardText}"/>
+      <TextBlock x:Name="AgendaNote" Style="{StaticResource CardText}" FontSize="12"/>
+      <StackPanel x:Name="AgendaActions" Orientation="Horizontal" Margin="0,10,0,0">
+       <Button x:Name="AgendaOpen" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Click="AgendaOpen_Click"/>
+       <Button x:Name="AgendaPostpone" Style="{StaticResource QuietButton}" Margin="0" Click="AgendaPostpone_Click"/>
+      </StackPanel>
+     </StackPanel>
+     <DockPanel x:Name="AgendaAsk">
+      <Button x:Name="AgendaConnect" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="AgendaConnect_Click"/>
+      <TextBlock x:Name="AgendaAskText" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+     </DockPanel>
+    </Grid>
+   </Border>
+  </StackPanel>
   <StackPanel x:Name="TaskSection" Style="{StaticResource Section}">
    <TextBlock x:Name="TaskLabel" Style="{StaticResource SectionTitle}"/>
    <Border Style="{StaticResource Card}">

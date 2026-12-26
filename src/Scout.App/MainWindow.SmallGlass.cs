@@ -11,7 +11,7 @@ public partial class MainWindow
     (LiquidBackdropCapture? Live,Brush Material,double Edge) SmallGlass(Window window)
     {
         bool contrast=SystemParameters.HighContrast;
-        object? first=(object?)widgetsPanel??(object?)webWidget??(object?)countdownNotice??newsNotice;
+        object? first=(object?)widgetsPanel??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??agendaNotice;
         var live=!contrast&&glassLive&&IsVisible&&ReferenceEquals(first,window)?liquidBackdrop:null;
         var material=!contrast&&live is null?LiquidBrushes.CreateFrost(true)
             :window is NoticeWindow?LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint):LiquidBrushes.CreateWidgetsGlass(LiquidBrushes.ActiveBackdropTint);
@@ -29,7 +29,7 @@ public partial class MainWindow
             page.ShowGlass(live,material,edge);
             if(live is not null)companion=page.Handle;
         }
-        foreach(var notice in new[]{countdownNotice,newsNotice})
+        foreach(var notice in new[]{countdownNotice,newsNotice,agendaNotice})
         {
             if(notice is null)continue;
             var (live,material,edge)=SmallGlass(notice);

@@ -412,6 +412,83 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(!new ScoutSettings().EnabledOwnWidgets.Contains(ScoutSettings.CopiedWidget), "It starts off");
 }
 
+// The next appointment
+{
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
+    IReadOnlyList<Appointment> Read(string events) => Agenda.Read("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.ReplaceLineEndings("\r\n") + "\r\nEND:VCALENDAR\r\n", At("2026-12-01T00:00Z"), At("2027-01-31T00:00Z"), zone);
+    static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+    static string Hours(IEnumerable<Appointment> found) => string.Join(" ", found.Select(a => a.Start.UtcDateTime.ToString("MMdd'T'HHmm")));
+
+    var one = Read("""
+        BEGIN:VEVENT
+        UID:a
+        DTSTART;TZID=America/Mexico_City:20261226T113000
+        SUMMARY:Asesoría\, residencia
+        LOCATION:Sala 4\, edificio con un nombre tan largo que el calendario lo pa
+         rte en dos
+        BEGIN:VALARM
+        TRIGGER:-PT10M
+        SUMMARY:No es la cita
+        END:VALARM
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:b
+        DTSTART;VALUE=DATE:20261226
+        SUMMARY:Todo el día
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:c
+        STATUS:CANCELLED
+        DTSTART:20261226T100000Z
+        END:VEVENT
+        """);
+    Check(one.Count == 1 && one[0].Title == "Asesoría, residencia" && one[0].Place == "Sala 4, edificio con un nombre tan largo que el calendario lo parte en dos" && one[0].Start == At("2026-12-26T17:30Z"), "Titles, long lines and time zones are read; whole days and cancelled ones stay out");
+
+    var series = Read("""
+        BEGIN:VEVENT
+        UID:s
+        DTSTART;TZID="Central Standard Time (Mexico)":20251202T090000
+        RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261231T000000Z
+        EXDATE;TZID=America/Mexico_City:20261209T090000
+        SUMMARY:Clase
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:s
+        RECURRENCE-ID;TZID=America/Mexico_City:20261216T090000
+        DTSTART;TZID=America/Mexico_City:20261217T120000
+        SUMMARY:Clase movida
+        END:VEVENT
+        """);
+    Check(Hours(series) == "1202T1500 1217T1800 1223T1500 1230T1500", "A series skips the day removed and follows the one moved");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:20200131T100000Z\nRRULE:FREQ=MONTHLY;BYDAY=-1FR\nEND:VEVENT")) == "1225T1000 0129T1000", "The last Friday of the month");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\nRRULE:FREQ=DAILY;COUNT=3\nEND:VEVENT")) == "1224T1000 1225T1000 1226T1000", "A number of times");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\nRRULE:FREQ=HOURLY\nEND:VEVENT")) == "1224T1000", "What is not understood is not made up");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:roto\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261224T100000Z")) == "", "Broken events are left out");
+    string? Call(string line) => Read("BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\n" + line + "\nEND:VEVENT").Single().Call;
+    Check(Call("X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij") == "https://meet.google.com/abc-defg-hij" && Call("DESCRIPTION:Entra aquí:\\nhttps://us02web.zoom.us/j/123?pwd=a1\\nGracias") == "https://us02web.zoom.us/j/123?pwd=a1", "Video calls are found");
+    Check(Call("LOCATION:https://meet.google.com.example.com/abc-defg") is null && Call("DESCRIPTION:https://example.com/zoom.us/j/1") is null && Call("LOCATION:http://zoom.us/j/1") is null, "Only the services Scout knows open as a call");
+    Check(Agenda.IsCalendar("\uFEFFBEGIN:VCALENDAR") && !Agenda.IsCalendar("<!DOCTYPE html>"), "A page is not a calendar");
+
+    var noon = new DateTimeOffset(new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Local));
+    Appointment In(int minutes, string id = "a", string place = "Sala 4", string? call = null) => new(id, "Asesoría", noon.AddMinutes(minutes), place, call);
+    Check(AgendaReminder.Next([In(300, "b"), In(25), In(-30, "c")], noon)?.Id == "a" && AgendaReminder.Next([In(-3)], noon) is not null && AgendaReminder.Next([In(60 * 37)], noon) is null, "Next is today's or tomorrow's, and one just started stays a while");
+    var reminder = new AgendaReminder();
+    Check(reminder.Due([In(11)], noon) is null && reminder.Due([In(11)], noon.AddMinutes(1)) is not null && reminder.Due([In(11)], noon.AddMinutes(2)) is null, "It is said once, ten minutes before");
+    reminder.Postpone(In(11), noon.AddMinutes(2));
+    Check(reminder.Postponed(In(11)) && reminder.Due([In(11)], noon.AddMinutes(6)) is null && reminder.Due([In(11)], noon.AddMinutes(7)) is not null, "Postponing says it again five minutes later");
+    Check(!reminder.CanPostpone(In(11), noon.AddMinutes(7)), "It is not postponed past its start");
+    var early = new AgendaReminder();
+    early.Postpone(In(25), noon);
+    Check(early.NoticeAt(In(25)) == noon.AddMinutes(20), "Postponed early, it moves the notice that was coming");
+    Check(new AgendaReminder().Due([In(-20)], noon) is null, "After a long sleep, an old one is not announced");
+
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    Check(AgendaWords.Detail(In(25), noon, spanish).EndsWith(", en 25 minutos · Sala 4") && AgendaWords.Detail(In(60 * 20), noon, spanish).StartsWith("mañana, "), "Hour, how long and place");
+    Check(AgendaWords.Left(In(1), noon, false) == "en 1 minuto" && AgendaWords.Left(In(0), noon, false) == "ahora" && AgendaWords.Left(In(-2), noon, false) == "empezó hace 2 minutos" && AgendaWords.Left(In(150), noon, false) == "en 2 h 30 min", "How long is left in words");
+    Check(AgendaWords.Action(In(5), false) == "Ver mapa" && AgendaWords.Action(In(5, call: "https://meet.google.com/a-b"), false) == "Entrar" && AgendaWords.Action(In(5, place: ""), false) == "", "Map only with a place, and the call goes first");
+    Check(AgendaWords.Address(In(5, place: "Sala 4 & más"))!.EndsWith("query=Sala%204%20%26%20m%C3%A1s"), "The place cannot change the address of the map");
+}
+
 Console.WriteLine($"OK {checks} checks passed.");
 
 sealed class QuickLevelToggleHarness

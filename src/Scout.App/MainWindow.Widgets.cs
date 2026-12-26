@@ -44,6 +44,11 @@ public partial class MainWindow
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             ShowCopied(widgets);
+            ShowAgenda(widgets);
+            if(calendar.Connected&&AgendaOn&&DateTime.UtcNow-agendaAsked>TimeSpan.FromMinutes(2))ReadCalendar().Observe("agenda");
+            widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
+            widgets.AppointmentOpened+=OpenAppointment;
+            widgets.AppointmentPostponed+=PostponeAppointment;
             // Read before it opens, so it does not grow in front of the user; a drive that has to wake up does not hold it back.
             var reading=ShowReading(widgets);var machine=ShowMachine(widgets);
             await Task.WhenAny(Task.WhenAll(reading,machine),Task.Delay(WidgetsReadLimit));
@@ -51,7 +56,7 @@ public partial class MainWindow
             if(exiting||!IsVisible||widgetsPanel is not null)return;
             widgetsPanel=panel;
             var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
-            machineTimer.Tick+=(_,_)=>ShowMachine(widgets).Observe("widgets-machine");
+            machineTimer.Tick+=(_,_)=>{ShowMachine(widgets).Observe("widgets-machine");ShowAgenda(widgets);};
             panel.Finished+=()=>
             {
                 if(!ReferenceEquals(widgetsPanel,panel))return;

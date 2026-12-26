@@ -30,9 +30,12 @@ public partial class WidgetsContent : UserControl
     /// <summary>Copies the text again and says whether it could.</summary>
     internal Func<string,bool>? CopyAgain;
     internal event Action? CopiedCleared;
+    internal event Action? CalendarRequested;
+    internal event Action<Appointment>? AppointmentOpened,AppointmentPostponed;
 
     internal ScoutTask? Task{get;private set;}
     internal ReadingItem? Reading{get;private set;}
+    Appointment? appointment;
 
     static bool English=>UiText.Language.StartsWith("en",StringComparison.OrdinalIgnoreCase);
 
@@ -51,7 +54,11 @@ public partial class WidgetsContent : UserControl
         CopiedLabel.Text=English?"Last things you copied":"Lo último que copiaste";
         CopiedClear.Content=English?"Clear":"Vaciar";
         AutomationProperties.SetName(CopiedClear,English?"Clear what you copied":"Vaciar lo que copiaste");
-        NewsSection.Visibility=CopiedSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
+        AgendaLabel.Text=English?"Your next appointment":"Tu siguiente cita";
+        AgendaPostpone.Content=English?"Postpone":"Posponer";
+        AgendaConnect.Content=English?"Connect":"Conectar";
+        AutomationProperties.SetName(AgendaConnect,English?"Connect your calendar":"Conectar tu calendario");
+        NewsSection.Visibility=AgendaSection.Visibility=CopiedSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
         Unloaded+=(_,_)=>Turn(false);
     }
 
@@ -80,6 +87,31 @@ public partial class WidgetsContent : UserControl
             button.Click+=(_,_)=>WebOpened?.Invoke(page);
             NewsRows.Children.Add(button);
         }
+    }
+
+    internal void HideAgenda(){appointment=null;AgendaSection.Visibility=Visibility.Collapsed;}
+
+    internal void AskForCalendar(string text)
+    {
+        appointment=null;
+        AgendaSection.Visibility=AgendaAsk.Visibility=Visibility.Visible;AgendaCard.Visibility=Visibility.Collapsed;
+        AgendaAskText.Text=text;
+    }
+
+    internal void ShowAgenda(Appointment one,DateTimeOffset now,string note,bool postpone)
+    {
+        appointment=one;
+        AgendaSection.Visibility=AgendaCard.Visibility=Visibility.Visible;AgendaAsk.Visibility=Visibility.Collapsed;
+        string title=AgendaWords.Title(one,English),action=AgendaWords.Action(one,English);
+        AgendaTitle.Text=title;
+        AgendaDetail.Text=AgendaWords.Detail(one,now,CultureInfo.GetCultureInfo(UiText.Language));
+        AgendaNote.Text=note;AgendaNote.Visibility=note.Length>0?Visibility.Visible:Visibility.Collapsed;
+        AgendaOpen.Content=action;AgendaOpen.Visibility=action.Length>0?Visibility.Visible:Visibility.Collapsed;
+        AgendaPostpone.Visibility=postpone?Visibility.Visible:Visibility.Collapsed;
+        AgendaPostpone.ToolTip=English?"Tells you 5 minutes later. The appointment does not change.":"Te avisa 5 minutos después. La cita no cambia.";
+        AgendaActions.Visibility=action.Length>0||postpone?Visibility.Visible:Visibility.Collapsed;
+        AutomationProperties.SetName(AgendaOpen,action+", "+title);
+        AutomationProperties.SetName(AgendaPostpone,(English?"Postpone the notice, ":"Posponer el aviso, ")+title);
     }
 
     internal void ShowTask(ScoutTask? task,bool animate)
@@ -214,6 +246,9 @@ public partial class WidgetsContent : UserControl
     void Task_Click(object sender,RoutedEventArgs e){if(Task is {} task)TaskAction?.Invoke(task);}
     void TimerPause_Click(object sender,RoutedEventArgs e)=>TimerPauseRequested?.Invoke();
     void TimerRestart_Click(object sender,RoutedEventArgs e)=>TimerRestartRequested?.Invoke();
+    void AgendaOpen_Click(object sender,RoutedEventArgs e){if(appointment is {} one)AppointmentOpened?.Invoke(one);}
+    void AgendaPostpone_Click(object sender,RoutedEventArgs e){if(appointment is {} one)AppointmentPostponed?.Invoke(one);}
+    void AgendaConnect_Click(object sender,RoutedEventArgs e)=>CalendarRequested?.Invoke();
     void CopiedClear_Click(object sender,RoutedEventArgs e)=>CopiedCleared?.Invoke();
     void Reading_Click(object sender,RoutedEventArgs e){if(Reading is {} item)ReadingOpened?.Invoke(item);}
 }
