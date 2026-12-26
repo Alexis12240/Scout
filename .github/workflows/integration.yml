@@ -58,7 +58,9 @@ jobs:
       - name: Build solution
         run: dotnet build Scout.slnx -c Release
 
+      # Aunque una suite no compile, las demás dicen algo.
       - name: Run every suite
+        if: always()
         run: dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --timeout-seconds 420
 
       - name: Run Startup
