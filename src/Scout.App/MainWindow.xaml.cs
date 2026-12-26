@@ -1429,6 +1429,26 @@ public partial class MainWindow : Window
         }
         catch{}
     }
+    internal async Task<bool> TrySeekPlayingWebTabAsync(TimeSpan position)
+    {
+        if(exiting)return false;
+        double seconds=Math.Max(0,position.TotalSeconds);
+        string secLiteral=seconds.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture);
+        string script=
+            $"(()=>{{const ms=[...document.querySelectorAll('audio,video')].filter(m=>isFinite(m.duration)&&m.duration>0);" +
+            $"const t=ms.find(m=>!m.paused)||ms[0];if(!t)return false;t.currentTime=Math.min(Math.max(0,{secLiteral}),t.duration);return true;}})()";
+        WebView2? target=null;
+        foreach(var tab in webTabs.Values)
+            if(tab.CoreWebView2?.IsDocumentPlayingAudio==true){target=tab;break;}
+        target??=browser;
+        if(target?.CoreWebView2 is null)return false;
+        try
+        {
+            string res=await target.CoreWebView2.ExecuteScriptAsync(script);
+            return string.Equals(res,"true",StringComparison.OrdinalIgnoreCase);
+        }
+        catch{return false;}
+    }
     static bool IsSameWebOrigin(string? currentUrl,string targetUrl)
     {
         if(string.IsNullOrWhiteSpace(currentUrl)||string.IsNullOrWhiteSpace(targetUrl))return false;
