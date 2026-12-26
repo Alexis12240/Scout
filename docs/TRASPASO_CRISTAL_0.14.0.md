@@ -94,7 +94,7 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 | 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
 | 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
 
-`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal.
+`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal. La muestra del cristal en Ajustes (`GlassPreview`) usa `GlassSample`, de `feature/cristal-muestra`, con un fondo inventado: el manual pide el mismo sombreador pero no dibuja la muestra.
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 

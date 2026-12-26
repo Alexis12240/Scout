@@ -102,6 +102,7 @@ internal static class Program
     static void Settings()
     {
         // What the panel gives to the pages inside it: its colors, its width and 16 around.
+        GlassPreview.Lens = false;
         var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock(), SampleStatus);
         var content = (FrameworkElement)page.Content; page.Content = null;
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
@@ -115,8 +116,14 @@ internal static class Program
         var glass = Tree(window).OfType<CheckBox>().Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(UiStrings.SettingsTransparency));
         int sliders() => Tree(window).OfType<Slider>().Count(slider => slider.IsVisible);
         Check(sliders() == 3, "settings: with glass, its three sliders are at hand");
+        var sample = Tree(window).OfType<GlassSample>().Single();
+        Check(sample.IsVisible && sample.UseBackdrop && sample.BackdropTint == page.Tint && sample.LiquidGlassIntensity == page.LiquidGlassIntensity && sample.GlassRelief == page.GlassRelief, "settings: the sample shows the glass that is chosen");
+        void Move(string name, double value) => Tree(content).OfType<Slider>().Single(slider => slider.Name == name).Value = value;
+        int before = page.LiquidGlassIntensity;
+        Move("LiquidGlassIntensity", 0); Pump(80); Check(sample.LiquidGlassIntensity == 0, "settings: the sample follows the slider while it moves"); Draw(window, "settings-1-no-lens");
+        Move("LiquidGlassIntensity", before); Pump(80);
         glass.IsChecked = false; Pump(120);
-        Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
+        Check(sliders() == 0 && sample.IsVisible && !sample.UseBackdrop, "settings: without glass its sliders leave and the sample turns solid"); Draw(window, "settings-1-solid");
         glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
         double[] Ends() => Tree(content).OfType<FrameworkElement>().Where(c => c is CheckBox or ComboBox or Scout.Glass.LiquidSegments && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
         Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
