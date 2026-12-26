@@ -1230,7 +1230,12 @@ public partial class MainWindow : Window
         foreach(var tab in webTabs.Values){try{tab.Dispose();}catch{}}
         webTabs.Clear();webTabInits.Clear();webTabOrder.Clear();activeWebTabId="browser";
         SharedWebEnvironment.Release(Path.Combine(ScoutSettings.DataDirectory,activeWebProfileFolder));
-        PageFavicon.Source=null;Address.Text="";BrowserBackButton.IsEnabled=false;WebStatus.Text="";
+        PageFavicon.Source=null;Address.Text="";BrowserBackButton.IsEnabled=false;SetWebStatus("");
+    }
+    void SetWebStatus(string? message)
+    {
+        WebStatus.Text=message??"";
+        WebStatus.Visibility=string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
     }
     void EvictOldestIdleWebTabIfFull(string incomingTabId)
     {
@@ -1293,7 +1298,7 @@ public partial class MainWindow : Window
         core.SourceChanged+=(_,_)=>{if(ReferenceEquals(browser,createdBrowser))Address.Text=createdBrowser.Source?.ToString()??"";};
         core.HistoryChanged+=(_,_)=>{if(ReferenceEquals(browser,createdBrowser))BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;};
         core.DocumentTitleChanged+=(_,_)=>{if(webVisible&&ReferenceEquals(browser,createdBrowser))Title="Scout · "+core.DocumentTitle;};
-        core.NavigationStarting+=(_,e)=>{if(!IsAllowedBrowserNavigation(e.Uri)){e.Cancel=true;if(ReferenceEquals(browser,createdBrowser))WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
+        core.NavigationStarting+=(_,e)=>{if(!IsAllowedBrowserNavigation(e.Uri)){e.Cancel=true;if(ReferenceEquals(browser,createdBrowser))SetWebStatus(UiText.Get(UiStrings.BrowserBlocked));}};
         core.NewWindowRequested+=(_,e)=>
         {
             if(!BrowserPopupWindow.IsAllowedPopupUri(e.Uri)){e.Handled=true;return;}
@@ -1312,7 +1317,7 @@ public partial class MainWindow : Window
         {
             if(ReferenceEquals(browser,createdBrowser))
             {
-                WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
+                SetWebStatus(e.IsSuccess ? "" : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus));
                 if(e.IsSuccess)_ = ApplyAutoFitZoomAsync(createdBrowser,core);
             }
         };
@@ -1395,7 +1400,7 @@ public partial class MainWindow : Window
             if(webTabs.Remove(tabId,out var broken)){try{broken.Dispose();}catch{}}
             webTabInits.Remove(tabId);webTabOrder.Remove(tabId);
             if(string.Equals(activeWebTabId,tabId,StringComparison.OrdinalIgnoreCase)){browser=null;browserInitialization=null;}
-            WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);
+            SetWebStatus(UiText.Get(UiStrings.BrowserInitError,ex.Message));
         }
     }
     async Task ApplyAutoFitZoomAsync(WebView2 webView,CoreWebView2 core)
@@ -2450,7 +2455,7 @@ public partial class MainWindow : Window
     void Browser_Back(object sender,RoutedEventArgs e){if(browser?.CanGoBack==true)browser.GoBack();}
     void Browser_Reload(object sender,RoutedEventArgs e){if(browser?.CoreWebView2 is not null)browser.Reload();}
     void Browser_External(object sender,RoutedEventArgs e)
-    {try{if(Queries.IsWeb(Address.Text))Launcher.Open(Address.Text);}catch(Exception ex){WebStatus.Text=ex.Message;}}
+    {try{if(Queries.IsWeb(Address.Text))Launcher.Open(Address.Text);}catch(Exception ex){SetWebStatus(ex.Message);}}
     async void Address_KeyDown(object sender,KeyEventArgs e)
     {if(e.Key==Key.Enter){e.Handled=true;try{var text=Address.Text.Trim();await Navigate(Queries.IsWeb(text) ? text : Queries.Google(text));}catch(Exception error){FailureLog.RecordTolerated(error,"address-navigate");}}}
 }

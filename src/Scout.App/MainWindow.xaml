@@ -256,7 +256,7 @@
        <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="{DynamicResource ExternalIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.External}" Click="Browser_External" ToolTip="{DynamicResource Ui.Browser.AccountHint}"/>
       </Grid>
       <Grid x:Name="BrowserHost" Grid.Row="1" Margin="6,0,6,0"/>
-      <TextBlock x:Name="WebStatus" Grid.Row="2" Text="{DynamicResource Ui.Browser.Ready}" Foreground="{DynamicResource Muted}" Margin="12,6" FontSize="11" TextWrapping="Wrap"/>
+      <TextBlock x:Name="WebStatus" Grid.Row="2" Visibility="Collapsed" Foreground="{DynamicResource Muted}" Margin="12,4" FontSize="11" TextWrapping="Wrap"/>
      </Grid>
      <Border x:Name="InternalPageHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}" Panel.ZIndex="20"/>
      <Grid x:Name="ActionHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0"/>
