@@ -1174,6 +1174,12 @@ public partial class MainWindow : Window
     {
         if(exiting||(webVisible&&IsVisible))return;
         if(browser is null&&browserInitialization is null)return;
+        // Never freeze or tear down the browser while YouTube/Music/Spotify is actively playing audio.
+        if(browser?.CoreWebView2 is {IsDocumentPlayingAudio:true})
+        {
+            webIdleTeardownTimer.Stop();
+            return;
+        }
         webIdleTeardownTimer.Stop();
         webIdleTeardownTimer.Start();
         if(browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
@@ -1182,6 +1188,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            if(core.IsDocumentPlayingAudio)return;
             await core.TrySuspendAsync();
             if(!exiting&&webVisible&&IsVisible)core.Resume();
         }
@@ -1200,10 +1207,10 @@ public partial class MainWindow : Window
     {
         webIdleTeardownTimer.Stop();
         if(exiting||(webVisible&&IsVisible))return;
-        // Keep opted-in web widgets (WhatsApp Web, Calendar, Music) suspended via TrySuspendAsync
-        // (~15-25 MiB RAM, <100 ms resume with live session) instead of destroying the session.
-        if(string.Equals(activeWebProfileFolder,"WebWidgetProfile",StringComparison.OrdinalIgnoreCase))return;
-        DisposeBrowser();
+        // Keep the unified browser/widget session suspended (~15-25 MiB) instead of destroying
+        // active logins or interrupting background audio playback.
+        if(browser?.CoreWebView2 is {IsDocumentPlayingAudio:true})return;
+        if(browser?.CoreWebView2 is {} core)_ = SuspendBrowserCoreAsync(core);
     }
     void DisposeBrowser()
     {
@@ -1270,8 +1277,23 @@ public partial class MainWindow : Window
         {
             try{using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
         };
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>
+        {
+            if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)
+            {
+                SuspendBrowserAndScheduleTeardown();
+            }
+        };
         createdBrowser.PreviewKeyDown+=(_,e)=>
-        {if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();}};
+        {
+            if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
+            if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
+            {
+                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
+                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
+                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;createdBrowser.ZoomFactor=1.0;return;}
+            }
+        };
         if(!exiting&&(!webVisible||!IsVisible))SuspendBrowserAndScheduleTeardown();
     }
     async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null)
@@ -1297,7 +1319,9 @@ public partial class MainWindow : Window
     Task OpenWebWidgetAsync(WebWidgetDescriptor widget)
     {
         if(!WebWidgetCatalog.IsAllowedWidgetUrl(widget.Url))return Task.CompletedTask;
-        return Navigate(widget.Url,profileFolder:"WebWidgetProfile",windowTitle:widget.Title);
+        // Share the unified WebProfile so Google/YouTube/YouTube Music/Calendar/WhatsApp/Spotify
+        // reuse cookies and never tear down the active browser when switching between them.
+        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title);
     }
     bool IsDictationActive=>dictation?.State is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
     void CancelDictationSynchronously()
