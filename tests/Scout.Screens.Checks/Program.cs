@@ -426,7 +426,7 @@ internal static class Program
         var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
         popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
-        Row(UiStrings.TrayOpen, true); Row(UiStrings.TrayDiagnostics); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
+        Row(UiStrings.TrayOpen, true); Row(UiStrings.StatusPage); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
         menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
         var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
         Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);

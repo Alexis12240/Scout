@@ -35,6 +35,10 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Copyright (c) 2016 The Inter Project Authors
      Licensed under the SIL Open Font License, Version 1.1.
      See docs/licenses/Inter-LICENSE.txt and src/Scout.Setup/Fonts/LICENSE.txt.
+   - Google Sans
+     Copyright 2025 The Google Sans Project Authors
+     Licensed under the SIL Open Font License, Version 1.1.
+     See src/Scout.App/Assets/Fonts/GoogleSans-OFL.txt.
    - Google Material Icons / Material Symbols (vector paths)
      Copyright Google LLC. Apache License 2.0 (see LICENSE).
    - Lucide Icons (derived vector geometries)

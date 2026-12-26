@@ -113,7 +113,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
     // Resolved engine files: one compact line each (file name; full path in tooltip and copy menu).
     readonly StackPanel nativePathStatus=new(){Width=235};
-    readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
+    readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
     bool backdropRequested,backdropEffective;
     string backdropReason="";
     readonly TextBox filter=new(){Name="SettingsFilter",ToolTip=UiText.Get(UiStrings.SearchSettings)};
@@ -319,13 +319,16 @@ internal sealed class PreferencesWindow : InternalPageWindow
             "microfono microphone dispositivo entrada audio input device voz voice",
             value=>microphoneNames.TryGetValue(value,out var name)?name:null);
 
-        var wsearchNote=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,4,0,0)};
+        var wsearchNote=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0)};
         var wsearchButton=new Button{MinWidth=150};
         WindowsSearchStatus wsearchStatus=new WindowsSearchAdvisor().Inspect();
         void RefreshWindowsSearchUi()
         {
             wsearchStatus=new WindowsSearchAdvisor().Inspect();
-            wsearchNote.Text=wsearchStatus.Detail;
+            // The advisor explains itself in English; these are the sentences the wizard uses for the same states.
+            wsearchNote.Text=UiText.Get(!wsearchStatus.ServiceInstalled?UiStrings.WizardSearchAbsent
+                :wsearchStatus.CanOfferOptInDisable?UiStrings.WizardSearchActive
+                :wsearchStatus.StartMode==WindowsSearchStartMode.Disabled?UiStrings.WizardSearchOff:UiStrings.WizardSearchManual);
             if(!wsearchStatus.ServiceInstalled)
             {
                 wsearchButton.Content=UiText.Get(UiStrings.SettingsWindowsSearchUnavailable);

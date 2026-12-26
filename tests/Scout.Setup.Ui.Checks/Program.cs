@@ -8,9 +8,13 @@ using Scout.Setup;
 
 internal static class UiChecks
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SystemParametersInfo(uint action,uint number,nint value,uint notify);
     [STAThread]
     static int Main(string[] args)
     {
+        // The machines of Actions come with the animations of Windows off, and people have them on. Never touched elsewhere.
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){SystemParametersInfo(0x1043,0,1,0);Console.WriteLine("Windows animations: "+SystemParameters.ClientAreaAnimation);}
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         ScoutTheme.RefreshFromWindows();
         int checks=0;
@@ -20,6 +24,15 @@ internal static class UiChecks
             window.UpdateLayout();
             var picture=new RenderTargetBitmap((int)window.Width*2,(int)window.Height*2,192,192,PixelFormats.Pbgra32);picture.Render(window);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(picture));using var stream=File.Create(path);encoder.Save(stream);
+        }
+        ScrollContentPresenter? Part(DependencyObject root)
+        {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            {
+                var child=VisualTreeHelper.GetChild(root,i);
+                if((child as ScrollContentPresenter??Part(child)) is {} found)return found;
+            }
+            return null;
         }
         // WCAG contrast between two opaque colours.
         double Contrast(Color a,Color b)
@@ -172,14 +185,18 @@ internal static class UiChecks
             Check(Get<System.Windows.Shapes.Path>("FailedIcon").Visibility==Visibility.Collapsed,$"{language} {scale:P0}: a cancelled installation shows no warning");
             Run("ShowStopped",Scout.Core.UiStrings.SetupInstallFailedTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupExitScoutFirst,language=="Es"?"es-MX":"en-US"),true);Page("Canceled");Shot("5-failed");
             Check(Get<System.Windows.Shapes.Path>("FailedIcon").Visibility==Visibility.Visible&&Get<Button>("CanceledClose").IsVisible,$"{language} {scale:P0}: a failed installation says why and offers Close");
-            var floor=(LinearGradientBrush)window.Resources["FloorBrush"];
-            Check(floor.GradientStops[^1].GetAnimationBaseValue(GradientStop.ColorProperty).Equals(Color.FromRgb(0x23,0x23,0x2B)),$"{language} {scale:P0}: the floor loses its colour when it did not finish");
+            Color Floor()=>((LinearGradientBrush)window.Resources["FloorBrush"]).GradientStops[^1].Color;
+            var grey=Color.FromRgb(0x23,0x23,0x2B);Settle(()=>Floor()==grey);
+            Check(Floor()==grey,$"{language} {scale:P0}: the floor loses its colour when it did not finish");
             if(scale==1.0&&language=="Es")
             {
                 foreach(string name in new[]{"Cyan","Coral","Amber"}){Get<RadioButton>("Color"+name).IsChecked=true;typeof(InstallerController).GetMethod("SetPalette",Hidden)!.Invoke(controller,new object[]{name,false});Page("Config");Shot("6-config-"+name);Page("Finish");Shot("6-finish-"+name);}
-                typeof(InstallerController).GetMethod("SetPalette",Hidden)!.Invoke(controller,new object[]{"Violet",false});
+                typeof(InstallerController).GetMethod("SetPalette",Hidden)!.Invoke(controller,new object[]{"Violet",false});Get<RadioButton>("ColorViolet").IsChecked=true;
                 window.Width=720;window.Height=540;window.UpdateLayout();Page("Progress");typeof(InstallerController).GetField("percent",Hidden)!.SetValue(controller,67);Run("ShowPercent");progressRing.Show(0.67,false);
                 Get<TextBlock>("StageText").Text="Verificando archivos";Get<TextBlock>("ProgressDescription").Text="1226/2163 archivos · 433.6 MiB / 764.8 MiB";Shot("7-small-progress");Page("Config");Shot("7-small-config");
+                var cut=Part(Get<Grid>("ConfigScreen"));
+                Check(cut is {OpacityMask:LinearGradientBrush},"what does not fit in a small installer window dissolves at the edge");
+                Get<TextBlock>("InstallPathText").Text=@"C:\Una carpeta con un nombre bastante largo\Otra carpeta más adentro\Programas\Scout";Shot("7-small-long-path");
             }
             window.Close();
         }
@@ -223,7 +240,8 @@ internal static class UiChecks
             string tongue=english?"En":"Es";
             void Shot(string name)=>Save(window,Path.Combine(output,$"uninstall-{name}-{tongue}.png"));
             void Call(string name,params object[] args)=>typeof(UninstallerController).GetMethod(name,Hidden)!.Invoke(panel,args.Length==0?null:args);
-            Shot("2-erase");
+            Settle(()=>((LinearGradientBrush)window.Resources["FloorBrush"]).GradientStops[^1].Color==Color.FromRgb(0x23,0x23,0x2B));Shot("2-erase");
+            Check(primary.Content is StackPanel{Children:[System.Windows.Shapes.Path,TextBlock]}&&System.Windows.Automation.AutomationProperties.GetName(primary)==((TextBlock)((StackPanel)primary.Content).Children[1]).Text,tongue+": the button that erases carries the bin and still says its name");
             Check(primary.Style==window.FindResource("Danger")&&!primary.IsDefault,tongue+": erasing is red in its fill and Enter does not trigger it");
             Get<RadioButton>("ChoiceUninstall").IsChecked=true;window.UpdateLayout();Shot("1-choose");
             Check(primary.Style==window.FindResource("Secondary")&&!primary.IsDefault,tongue+": uninstalling has no colour and Enter does not trigger it");
@@ -244,6 +262,16 @@ internal static class UiChecks
             Call("ShowUnmeasured");Check(ring.Turning&&Get<TextBlock>("ProgressPercent").Visibility==Visibility.Collapsed,tongue+": uninstalling turns without inventing a percentage");
             Get<System.Windows.Shapes.Path>("ResultIcon").Visibility=Visibility.Collapsed;Get<TextBlock>("ResultHeadline").Text=english?"Scout was uninstalled":"Scout se desinstaló";Get<TextBlock>("ResultDetail").Text=english?"Your indexes, models and preferences were kept.":"Tus índices, modelos y preferencias se conservaron.";
             Page("Done");Shot("5-result");
+            Page("Choose");
+            foreach(double scale in new[]{1.5,2.25})
+            {
+                panel.ApplyTextScale(scale);Get<RadioButton>("ChoiceErase").IsChecked=true;window.UpdateLayout();Shot($"6-text-{scale*100:0}");
+                foreach(string name in new[]{"SecondaryAction","PrimaryAction"})
+                {
+                    var button=Get<Button>(name);var place=button.TransformToAncestor(window).TransformBounds(new Rect(button.RenderSize));
+                    Check(button.FontSize>15*scale-0.1&&place.Left>=0&&place.Top>=0&&place.Right<=window.Width+1&&place.Bottom<=window.Height+1,$"{tongue}: with Windows text at {scale:P0}, {name} grows and stays inside the uninstaller");
+                }
+            }
             window.Close();
         }
         string dataRoot=Path.Combine(output,"erase-fixture","Scout");Directory.CreateDirectory(Path.Combine(dataRoot,"models"));

@@ -15,7 +15,18 @@ internal sealed record CellEdge(Ink Color, double Width, bool Dashed);
 internal sealed record CellLook(string? Font, double Size, bool Bold, bool Italic, bool Underline, bool Strike, Ink Color, Ink? Fill, string Across, string Down, bool Wrap, int Indent, double Angle, CellEdge? Left, CellEdge? Top, CellEdge? Right, CellEdge? Bottom);
 /// <param name="Raw">The number as it is kept, which can also be looked for. Null when the cell is text.</param>
 /// <param name="Bar">How much of the cell its data bar fills, or a negative number.</param>
-internal sealed record SheetCell(string Text, string? Raw, CellLook Look, double Bar = -1, Ink BarColor = default);
+internal sealed record SheetCell(string Text, string? Raw, CellLook Look, double Bar = -1, Ink BarColor = default)
+{
+    public SheetIcon? Icon { get; init; }
+    public SheetSpark? Spark { get; init; }
+}
+/// <param name="Set">The name that Excel gives to the group of icons.</param>
+/// <param name="Alone">The icon takes the place of the number.</param>
+internal sealed record SheetIcon(string Set, int Level, int Levels, bool Alone);
+/// <summary>A tiny chart inside a cell.</summary>
+/// <param name="Kind">line, column or stacked, which only tells what is above and below zero.</param>
+/// <param name="Points">The points that have a colour of their own.</param>
+internal sealed record SheetSpark(string Kind, IReadOnlyList<double?> Values, Ink Color, double Weight, IReadOnlyDictionary<int, Ink> Points);
 internal sealed record SheetFigure(double Left, double Top, double Width, double Height, PicturePaint? Picture, SlideChart? Chart);
 
 /// <summary>A sheet as it looks. Rows and columns are counted from 0 and carry their size; one that is hidden has none.</summary>
@@ -84,6 +95,8 @@ internal sealed class WorkbookLook
             if (formats.Count > 0) plain = LookOf(0).Look;
 
             var sheets = new List<SheetLook>();
+            var figures = new Dictionary<string, Dictionary<(int, int), double>>(StringComparer.OrdinalIgnoreCase);
+            var sparks = new List<(SheetLook Sheet, string Name, XElement Part)>();
             int active = 0, wanted = (int)Number(book.Child("bookViews")?.Child("workbookView"), "activeTab", 0), index = -1;
             foreach (var sheet in All(book.Child("sheets")).Take(64))
             {
@@ -93,16 +106,22 @@ internal sealed class WorkbookLook
                 if (package.Link(Main, OfficePackage.Relation(sheet, "id")) is not { } path || package.Part(path) is not { } part) return null;
                 if (part.Name.LocalName != "worksheet") continue;
                 if (index == wanted) active = sheets.Count;
-                sheets.Add(Sheet(sheet.Attribute("name")?.Value ?? "", path, part));
+                string name = sheet.Attribute("name")?.Value ?? "";
+                var read = Sheet(name, path, part, out var numbers);
+                sheets.Add(read);
+                figures[name] = numbers;
+                sparks.AddRange(Sparks(part).Select(group => (read, name, group)));
                 package.Forget(path);
             }
+            // A tiny chart may take its numbers from a sheet that comes later.
+            foreach (var (sheet, name, group) in sparks) Spark(sheet, name, group, figures);
             return sheets.Count == 0 ? null : new() { Sheets = sheets, Active = active };
         }
 
-        SheetLook Sheet(string name, string path, XElement part)
+        SheetLook Sheet(string name, string path, XElement part, out Dictionary<(int, int), double> numbers)
         {
             var cells = new Dictionary<(int, int), SheetCell>();
-            var numbers = new Dictionary<(int, int), double>();
+            numbers = new Dictionary<(int, int), double>();
             var heights = new Dictionary<int, double>();
             var usual = part.Child("sheetFormatPr");
             double usualHeight = Number(usual, "defaultRowHeight", 15) * 96 / 72;
@@ -137,6 +156,8 @@ internal sealed class WorkbookLook
 
             var joined = All(part.Child("mergeCells")).Select(m => Area(m.Attribute("ref")?.Value)).Where(a => a is not null).Select(a => a!.Value).Where(a => a.Top < MostRows && a.Left < MostColumns).Take(5000)
                 .Select(a => (a.Top, a.Left, Bottom: Math.Min(a.Bottom, MostRows - 1), Right: Math.Min(a.Right, MostColumns - 1))).ToList();
+            foreach (var place in Sparks(part).SelectMany(Tiny).Select(s => Place(s.Child("sqref")?.Value)))
+                if (place is { } at && at.Row < MostRows && at.Column < MostColumns) { lastRow = Math.Max(lastRow, at.Row); lastColumn = Math.Max(lastColumn, at.Column); }
             foreach (var area in joined) if (cells.ContainsKey((area.Top, area.Left))) { lastRow = Math.Max(lastRow, area.Bottom); lastColumn = Math.Max(lastColumn, area.Right); }
 
             double usualWidth = usual?.Attribute("defaultColWidth") is not null ? Pixels(Number(usual, "defaultColWidth", 9.14)) : Pixels(Number(usual, "baseColWidth", 8) + 1.14);
@@ -337,7 +358,9 @@ internal sealed class WorkbookLook
         void Conditions(XElement part, Dictionary<(int, int), SheetCell> cells, Dictionary<(int, int), double> numbers)
         {
             var done = new HashSet<(int, int)>();
-            var rules = part.Elements().Where(e => e.Name.LocalName == "conditionalFormatting").SelectMany(f => f.Elements().Where(e => e.Name.LocalName == "cfRule").Select(rule => (Rule: rule, Areas: (f.Attribute("sqref")?.Value ?? "").Split(' ').Select(Area).Where(a => a is not null).Select(a => a!.Value).ToList())))
+            // The newest groups of icons are written apart, with another way to say their place.
+            var newer = Extra(part, "conditionalFormattings").SelectMany(e => e.Elements()).Where(f => f.Elements().Any(r => r.Name.LocalName == "cfRule" && r.Attribute("type")?.Value == "iconSet"));
+            var rules = part.Elements().Concat(newer).Where(e => e.Name.LocalName == "conditionalFormatting").SelectMany(f => f.Elements().Where(e => e.Name.LocalName == "cfRule").Select(rule => (Rule: rule, Areas: (f.Attribute("sqref")?.Value ?? f.Child("sqref")?.Value ?? "").Split(' ').Select(Area).Where(a => a is not null).Select(a => a!.Value).ToList())))
                 .OrderBy(r => Number(r.Rule, "priority", 0)).Take(200);
             foreach (var (rule, areas) in rules)
             {
@@ -347,7 +370,7 @@ internal sealed class WorkbookLook
                 double Limit(XElement? point, bool low)
                 {
                     if (values.Count == 0) return 0;
-                    double given = Number(point, "val", low ? 0 : 100);
+                    double given = point?.Child("f")?.Value is { } apart && double.TryParse(apart, NumberStyles.Float, CultureInfo.InvariantCulture, out double told) ? told : Number(point, "val", low ? 0 : 100);
                     return point?.Attribute("type")?.Value switch
                     {
                         "num" => given, "percent" => values[0] + (values[^1] - values[0]) * given / 100, "percentile" => values[(int)Math.Round((values.Count - 1) * Math.Clamp(given, 0, 100) / 100)],
@@ -363,6 +386,23 @@ internal sealed class WorkbookLook
                         if (points.ElementAtOrDefault(0)?.Attribute("type")?.Value == "min") low = Math.Min(low, 0);
                         var color = Color(bar.Child("color")) ?? new Ink(255, 0x63, 0x8E, 0xC6);
                         foreach (var key in inside) if (numbers.TryGetValue(key, out double value)) cells[key] = cells[key] with { Bar = high > low ? Math.Clamp((value - low) / (high - low), 0, 1) : 1, BarColor = OfficeLook.Tinted(color, 0.35) };
+                        break;
+                    }
+                    case "iconSet" when rule.Child("iconSet") is { } icons && values.Count > 0:
+                    {
+                        var points = icons.Elements().Where(e => e.Name.LocalName == "cfvo").ToList();
+                        // One that is not a number has to be worked out, and is left alone.
+                        if (points.Count is < 2 or > 5 || points.Any(p => p.Attribute("type")?.Value is "formula" || p.Child("f")?.Value is { } f && !double.TryParse(f, NumberStyles.Float, CultureInfo.InvariantCulture, out _))) break;
+                        var limits = points.Select((p, i) => Limit(p, i == 0)).ToList();
+                        bool alone = icons.Attribute("showValue")?.Value is "0" or "false";
+                        foreach (var key in inside)
+                        {
+                            if (!numbers.TryGetValue(key, out double value) || cells[key].Icon is not null) continue;
+                            int level = 0;
+                            for (int i = 1; i < limits.Count; i++) if (points[i].Attribute("gte")?.Value is "0" or "false" ? value > limits[i] : value >= limits[i]) level = i;
+                            if (Yes(icons, "reverse")) level = limits.Count - 1 - level;
+                            cells[key] = cells[key] with { Icon = new(icons.Attribute("iconSet")?.Value ?? "3TrafficLights1", level, limits.Count, alone) };
+                        }
                         break;
                     }
                     case "colorScale" when rule.Child("colorScale") is { } scale && values.Count > 0:
@@ -411,6 +451,46 @@ internal sealed class WorkbookLook
                         break;
                     }
                 }
+            }
+        }
+
+        // ---- Tiny charts
+
+        /// <summary>What Excel added later goes at the end of the sheet, each thing in its own box.</summary>
+        static IEnumerable<XElement> Extra(XElement part, string name) => part.Child("extLst")?.Elements().SelectMany(e => e.Elements()).Where(e => e.Name.LocalName == name) ?? [];
+        static IEnumerable<XElement> Sparks(XElement part) => Extra(part, "sparklineGroups").SelectMany(e => e.Elements()).Take(500);
+        static IEnumerable<XElement> Tiny(XElement group) => group.Child("sparklines")?.Elements().Take(2000) ?? [];
+
+        void Spark(SheetLook sheet, string name, XElement group, Dictionary<string, Dictionary<(int, int), double>> figures)
+        {
+            var color = Color(group.Child("colorSeries")) ?? new Ink(255, 0x37, 0x60, 0x92);
+            foreach (var one in Tiny(group))
+            {
+                token.ThrowIfCancellationRequested();
+                string source = one.Child("f")?.Value ?? "";
+                int cut = source.LastIndexOf('!');
+                string from = cut < 0 ? name : source[..cut].Trim('\'').Replace("''", "'");
+                if (Place(one.Child("sqref")?.Value) is not { } at || Area(source[(cut + 1)..]) is not { } area || !figures.TryGetValue(from, out var numbers)) continue;
+                if (at.Row >= MostRows || at.Column >= MostColumns || (area.Bottom - area.Top + 1L) * (area.Right - area.Left + 1L) > 1000) continue;
+                var values = new List<double?>();
+                for (int r = area.Top; r <= area.Bottom; r++) for (int c = area.Left; c <= area.Right; c++) values.Add(numbers.TryGetValue((r, c), out double value) ? value : null);
+                if (values.All(v => v is null)) continue;
+                var points = new Dictionary<int, Ink>();
+                void Mark(string wanted, string paint, Func<int, bool> which)
+                {
+                    if (!Yes(group, wanted)) return;
+                    var ink = Color(group.Child(paint)) ?? color;
+                    for (int i = 0; i < values.Count; i++) if (values[i] is not null && which(i)) points[i] = ink;
+                }
+                double? high = values.Max(), low = values.Min();
+                if (group.Attribute("type")?.Value is null or "line") Mark("markers", "colorMarkers", _ => true);
+                Mark("negative", "colorNegative", i => values[i] < 0);
+                Mark("first", "colorFirst", i => i == values.FindIndex(v => v is not null));
+                Mark("last", "colorLast", i => i == values.FindLastIndex(v => v is not null));
+                Mark("low", "colorLow", i => values[i] == low);
+                Mark("high", "colorHigh", i => values[i] == high);
+                var cell = sheet.Cells.GetValueOrDefault((at.Row, at.Column)) ?? new SheetCell("", null, plain);
+                sheet.Cells[(at.Row, at.Column)] = cell with { Spark = new(group.Attribute("type")?.Value ?? "line", values, color, Math.Clamp(Number(group, "lineWeight", 0.75) * 96 / 72, 0.75, 6), points) };
             }
         }
 

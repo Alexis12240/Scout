@@ -51,10 +51,11 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 48 | `feature/cristal-video` | Reproductor nuevo (`VideoStage`). `VideoGlass` usa el sombreador de la barra con una `VisualBrush` del video | Medir cuánto cuesta dibujar los controles. Si pesa, dejar la lente solo en los tres del centro |
 | 51 | `feature/cristal-herramientas` | Misma cabecera, papel blanco para Word y Excel, tamaño real en imágenes, diapositivas al lado, ajuste de líneas y salida para lo que no se puede ver (`PreviewView.Tools.cs`) | Nada |
 | 64 | `feature/cristal-paginas-html` | Búsqueda en ámbar dentro de páginas HTML sin cambiar la página (`HtmlFind`), y «Documento» o «Código» (`PreviewView.Html.cs`); sin conexión, con un navegador aparte (`PageProfile`) al que no le funciona ninguna dirección | Nada |
-| 65 | `feature/cristal-diapositivas` | PowerPoint dibujado como es, sin Office: `SlideDeck` lee, `SlideArt` dibuja (también las miniaturas) y `SlideSelection` deja copiar texto | Sombras, imágenes EMF y WMF |
-| 66 | `feature/cristal-word` | Word dibujado como es: `WordSheet` lee y `WordPaper` lo pone como texto que se selecciona y se copia | Páginas aproximadas, en una hoja continua; altura fija de las filas |
-| 67 | `feature/cristal-excel` | Excel dibujado como es: `NumberLook` y `WorkbookLook` leen, `SheetBoard` dibuja solo lo que se ve y deja copiar celdas. Sin estilos en el archivo, se ve la cuadrícula de antes | Minigráficas, iconos por condición, filtros; .xls y .ods siguen como antes |
+| 65 | `feature/cristal-diapositivas` | PowerPoint dibujado como es, sin Office: `SlideDeck` lee, `SlideArt` dibuja (también las miniaturas) y `SlideSelection` deja copiar texto | Hecho en la PR 71 |
+| 66 | `feature/cristal-word` | Word dibujado como es: `WordSheet` lee y `WordPaper` lo pone como texto que se selecciona y se copia | Páginas aproximadas, en una hoja continua |
+| 67 | `feature/cristal-excel` | Excel dibujado como es: `NumberLook` y `WorkbookLook` leen, `SheetBoard` dibuja solo lo que se ve y deja copiar celdas. Sin estilos en el archivo, se ve la cuadrícula de antes | Filtros; .xls y .ods siguen como antes |
 | 68 | `feature/cristal-lugares` | Carpeta con lo que cambió al último y ficha de aplicación con icono, versión y ubicación (`PreviewView.Places.cs`); Ctrl Espacio las abre con la misma cabecera | Versión de accesos que pasan por otro programa |
+| 71 | `feature/cristal-vista-pulida` | Sale de `feature/cristal-todo-junto`. Espacio abre el documento al lado de la lista, 55 y 45 % (`MainWindow.Beside.cs`, `PreviewView.Beside.cs`), y Esc regresa un paso cada vez. Excel: iconos y minigráficas (`SheetMarks`). Word: fórmulas en una línea (`OfficeMath`), alto de filas y texto al centro. PowerPoint: sombras. EMF y WMF en los tres (`OfficeMetafile`) | Fracciones y raíces apiladas, sombras de texto, reflejos |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -65,7 +66,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | PR | Rama | Qué trae | Falta |
 |---|---|---|---|
 | 37 | `feature/cristal-widgets` | Ventana sin reproductor ni volumen: Seguir leyendo, lo que Scout está haciendo, estado del equipo y accesos con su nombre y el icono de cada página (`PageIcons`) | Audífonos: no hay forma oficial de leer su batería |
-| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | La cuenta se pierde al cerrar Scout |
+| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | Verlo. La cuenta sigue al cerrar Scout (rama 70), pero solo suena con Scout abierto |
 | 49 | `feature/cristal-ventanitas` | Una ventanita por página, con su navegador (`WebWidgetWindow`, `WebWidgetPage`) y `GlassPlate`. `MainWindow.SmallGlass.cs` reparte el fondo vivo: una ventana chica a la vez, las demás con escarcha | Cuadro fijo de la página dormida; la página lleva la esquina de Windows, no la de 18 |
 | 52 | `feature/cristal-avisos` | Avisos de las páginas (`WebNews`, `WebNap`), quinto icono y Novedades | Medir la memoria de dos páginas dormidas. Lo que una página lanza en segundo plano no llega a Scout |
 | 55 | `feature/cristal-copiado` | Lo último que copiaste (`CopiedTexts`, `ClipboardWatch` en su propio hilo), apagado de fábrica | Probarlo con un administrador de contraseñas |
@@ -73,8 +74,9 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 58 | `feature/cristal-avisos-equipo` | Avisos de batería, disco y tareas (`MainWindow.OwnNotices.cs`, de uno en uno) y Ajustes: encender, avisar y texto (`WidgetSwitches`). Apagar una página borra su sesión (`WebSession`) | Probar el borrado con una sesión real. Al juntar con `feature/cristal-ajustes`, dar lugar a sus filas en `Groups` |
 | 59 | `feature/cristal-aviso-doblado` | El icono del aviso nace doblado, y este traspaso | Verlo |
 | 69 | `feature/cristal-iconos-web` | Sale de `feature/cristal-todo-junto`. `PageIconSource` pide a cada página encendida su icono, sin abrirla y solo a su propio sitio (`www.gstatic.com` para Google Calendar) | Verlo en la laptop. El de Outlook solo existe a 32 px |
+| 70 | `feature/cristal-widgets-pulido` | Sale de `feature/cristal-todo-junto`. La cuenta del temporizador se guarda (`TimerFile`), icono junto al título de cada widget, las páginas del menú abren su ventanita, y con Scout oculto la ventana chica lee el escritorio por su cuenta (`AwayGlass`) | Ver el cristal con Scout oculto. Ajuste general de las tres formas de avisar: pide un campo en `Models.cs` |
 
-La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
+Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
 ## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
 
@@ -82,15 +84,17 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 | PR | Rama | Qué trae | Falta |
 |---|---|---|---|
-| 41 | `feature/cristal-instalador` | Instalador y desinstalador, siempre oscuros, con anillo de avance | Papelera en «Desinstalar y borrar»; en ventanas pequeñas el texto se corta en vez de disolverse; el desinstalador no sigue el tamaño de texto de Windows |
-| 50 | `feature/cristal-actualizador` | Oferta, descarga, lista para reiniciar y fallo, con un botón principal | Reintentar vuelve a descargar desde cero |
-| 53 | `feature/cristal-ajustes` | Secciones a la izquierda y tarjetas con el control a la derecha (tabla `Groups`) | El estado de WSearch sale en inglés: es texto del back-end |
+| 41 | `feature/cristal-instalador` | Instalador y desinstalador, siempre oscuros, con anillo de avance | Una instalación real |
+| 50 | `feature/cristal-actualizador` | Oferta, descarga, lista para reiniciar y fallo, con un botón principal | Cortar el internet en una descarga real |
+| 53 | `feature/cristal-ajustes` | Secciones a la izquierda y tarjetas con el control a la derecha (tabla `Groups`) | Verla sobre el cristal real |
 | 54 | `feature/cristal-dialogos` | `ConfirmDialog.Ask` recibe un `Question`: pregunta, consecuencia y botón con el nombre de la acción | Ver el oscurecido sobre el panel real |
 | 57 | `feature/cristal-favoritos` | Acciones en la fila elegida (`PageRow`), una equis por carpeta y Deshacer | Arrastrar con el ratón |
 | 60 | `feature/cristal-diagnostico` | Tarjetas con anillo, estado y un botón; lo técnico plegado | Dibujar la limpieza |
 | 61 | `feature/cristal-paginas` | Modelos (`ModelCard`), voz, asistente de inicio y licencias en Acerca de | Micrófono y descarga reales |
 | 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
 | 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
+
+`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal.
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 
