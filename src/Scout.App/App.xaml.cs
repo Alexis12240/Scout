@@ -18,6 +18,7 @@ public partial class App : Application
         if(SuppressAutomaticStartup)return;
         var workerExit = SettingsFocusWorker.TryRun(e.Args)??NtfsSetup.TryRun(e.Args)??NativeWorkerProtocol.TryRun(e.Args)??Scout.Core.PdfPageTextWorker.TryRun(e.Args)??MediaVisualWorker.TryRun(e.Args)??MediaOcrWorker.TryRun(e.Args)??DictationWorker.TryRun(e.Args);
         if (workerExit.HasValue) { Shutdown(workerExit.Value); return; }
+        Glass.ButtonCapsule.Attach();
         var dataArgument=Array.IndexOf(e.Args,"--data-directory");
         if(dataArgument>=0)
         {
