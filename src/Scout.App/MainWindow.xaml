@@ -107,41 +107,31 @@
        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <Button x:Name="MoreResultsButton" Grid.Row="4" Visibility="Collapsed" Margin="14,6" HorizontalAlignment="Center" Click="MoreResults_Click"/>
-      <Border x:Name="LevelPanel" Grid.Row="0" Visibility="Collapsed" Padding="14,8" Margin="10,6" CornerRadius="15" Background="{DynamicResource GlassControlFill}">
-       <StackPanel>
-        <DockPanel><TextBlock x:Name="LevelReadout" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="16" Typography.NumeralAlignment="Tabular"/><TextBlock x:Name="LevelTitle" FontWeight="SemiBold" FontSize="16"/></DockPanel>
-        <DockPanel>
-         <Button x:Name="LevelIcon" Style="{StaticResource QuietButton}" Width="40" Height="36" Padding="0" Tag="0" Content="{DynamicResource VolumeMaterialIcon}" Click="LevelPreset_Click">
-          <Button.ContentTemplate>
-           <DataTemplate>
-            <Viewbox Width="20" Height="20" Stretch="Uniform">
-             <Canvas Width="24" Height="24">
-              <Path Fill="{DynamicResource Ink}" IsHitTestVisible="False">
-               <Path.Style>
-                <Style TargetType="Path">
-                 <Setter Property="Data" Value="{DynamicResource VolumeMaterialIcon}"/>
-                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding}" Value="&#xE706;">
-                   <Setter Property="Data" Value="{DynamicResource BrightnessMaterialIcon}"/>
-                  </DataTrigger>
-                 </Style.Triggers>
-                </Style>
-               </Path.Style>
-              </Path>
-             </Canvas>
-            </Viewbox>
-           </DataTemplate>
-          </Button.ContentTemplate>
-         </Button>
-         <Slider x:Name="LevelSlider" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" ValueChanged="LevelSlider_Changed"/>
+      <Border x:Name="LevelPanel" Grid.Row="0" Visibility="Collapsed" Padding="8,4,14,6" CornerRadius="15">
+       <Border.Resources>
+        <Style x:Key="LevelPreset" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+         <Style.Resources><Thickness x:Key="ButtonInset">0,2</Thickness></Style.Resources>
+         <Setter Property="Width" Value="64"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="FontSize" Value="12"/>
+        </Style>
+       </Border.Resources>
+       <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="Auto" MinWidth="98"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="58"/></Grid.ColumnDefinitions>
+        <Button x:Name="LevelIcon" Width="36" Height="36" Padding="0" Margin="0" HorizontalAlignment="Left" Background="{DynamicResource ButtonLabelFill}" Content="{DynamicResource VolumeMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Click="LevelPreset_Click"><Button.Resources><CornerRadius x:Key="ButtonCorner">18</CornerRadius></Button.Resources></Button>
+        <TextBlock x:Name="LevelTitle" Grid.Column="1" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <Slider x:Name="LevelSlider" Grid.Column="2" VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" ValueChanged="LevelSlider_Changed"/>
+        <TextBlock x:Name="LevelReadout" Grid.Column="3" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+        <TextBlock x:Name="LevelUnavailable" Grid.Column="2" Grid.ColumnSpan="2" Visibility="Collapsed" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <DockPanel x:Name="LevelMore" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
+         <StackPanel Orientation="Horizontal" x:Name="LevelPresets">
+          <Button Tag="25" Content="25 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+          <Button Tag="50" Content="50 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+          <Button Tag="75" Content="75 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+          <Button Tag="100" Content="100 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+         </StackPanel>
+         <TextBlock x:Name="LevelHint" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Margin="10,0,0,0" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
         </DockPanel>
-        <DockPanel><StackPanel Orientation="Horizontal" x:Name="LevelPresets">
-         <Button Tag="25" Content="25 %" Style="{StaticResource LabelButton}" Click="LevelPreset_Click"/>
-         <Button Tag="50" Content="50 %" Style="{StaticResource LabelButton}" Click="LevelPreset_Click"/>
-         <Button Tag="75" Content="75 %" Style="{StaticResource LabelButton}" Click="LevelPreset_Click"/>
-         <Button Tag="100" Content="100 %" Style="{StaticResource LabelButton}" Click="LevelPreset_Click"/>
-        </StackPanel><TextBlock x:Name="LevelHint" TextWrapping="Wrap" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/></DockPanel>
-       </StackPanel>
+       </Grid>
       </Border>
       <DockPanel Grid.Row="1" x:Name="FilterBar" Margin="14,8" Visibility="Collapsed">
        <TextBlock Text="{DynamicResource Ui.Search.Project}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,8,0"/>

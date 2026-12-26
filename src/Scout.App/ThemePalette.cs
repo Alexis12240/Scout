@@ -166,7 +166,7 @@ internal static class ThemePalette
     {
         if(HighContrast)
         {
-            foreach(var key in new[]{"ButtonFill","ButtonLabelFill","ButtonDisabled"})Put(resources,key,SystemColors.WindowColor);
+            foreach(var key in new[]{"ButtonFill","ButtonCurrentFill","ButtonLabelFill","ButtonDisabled"})Put(resources,key,SystemColors.WindowColor);
             foreach(var key in new[]{"ButtonLine","ButtonLight","ButtonFocusBrush","DangerIcon","DangerInk"})Put(resources,key,SystemColors.WindowTextColor);
             Put(resources,"DangerFill",SystemColors.WindowColor);
             Put(resources,"ButtonAccent",SystemColors.HighlightColor);Put(resources,"ButtonAccentInk",SystemColors.HighlightTextColor);
@@ -176,7 +176,7 @@ internal static class ThemePalette
         // White over dark glass takes the color of what is behind; over a light window it is the ink, more diluted.
         var veil=isDark?Colors.White:Color.FromRgb(0x1D,0x26,0x33);
         void Veil(string key,double percent)=>Put(resources,key,Color.FromArgb((byte)Math.Round(percent*(isDark?2.55:1.65)),veil.R,veil.G,veil.B));
-        Veil("ButtonFill",13);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ButtonFocusBrush",92);
+        Veil("ButtonFill",13);Veil("ButtonCurrentFill",25);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ButtonFocusBrush",92);
         Put(resources,"ButtonLine",Colors.Transparent);Put(resources,"ButtonLight",veil);
         // Red never goes in the text: it goes in the icon, or in the fill of the step that deletes.
         Put(resources,"DangerIcon",isDark?Color.FromRgb(0xFF,0x8C,0x84):Color.FromRgb(0xC0,0x34,0x2B));
