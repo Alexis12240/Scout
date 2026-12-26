@@ -55,6 +55,8 @@ internal static partial class Program
             Check(Name("Fact").StartsWith("DOCX · "), "Beside: the fact tells what file it is, " + Name("Fact"));
             Check(Name("Place") == "Coincide por el nombre", "Beside: under the document it says when only its name has what was looked for, " + Name("Place"));
             Check(!first!.IsKeyboardFocusWithin, "Beside: the keyboard stays in the list");
+            await Task.Delay(600);
+            Check(window.PreviewHost.Opacity == 1, $"Beside: it ends up whole, {window.PreviewHost.Opacity:0.00}");
             Save(window, "AlLado");
 
             // The same file for other words: the one that is seen stays until the new one is drawn.
@@ -78,6 +80,8 @@ internal static partial class Program
             Check(Shown() is { Beside: true } && Reading() == text, "Beside: another result changes the document");
             Check(Name("Place").StartsWith("Línea 4 · "), "Beside: and says in which line it is, " + Name("Place"));
             var second = Shown()!;
+            await Task.Delay(400);
+            Save(window, "AlLadoTexto");
 
             await Ask("ShowPreview");
             Check(ReferenceEquals(Shown(), second) && !second.Beside && (bool)Get("previewOpen")! && !window.LauncherPanel.IsVisible && Seen("ToolsRow") && !Seen("Place"), "Beside: made big it is the same document, with its tools");
