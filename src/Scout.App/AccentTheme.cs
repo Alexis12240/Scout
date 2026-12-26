@@ -30,6 +30,15 @@ internal static class AccentTheme
         Put("FocusBrush",accent);
         void Put(string name,Color color)=>ThemePalette.Put(resources,name,color);
     }
+    /// <summary>Fill of the main button on dark glass, and its text. The accent only gets lighter until it stands 3:1
+    /// apart from the panel at its worst, over a white window.</summary>
+    internal static (Color Fill,Color Ink) OnGlass(Color accent)
+    {
+        var panelOverWhite=Color.FromRgb(84,84,84);
+        for(int i=0;i<20&&Contrast(accent,panelOverWhite)<3;i++)accent=Mix(accent,Colors.White,.08);
+        var dark=Color.FromRgb(20,20,27);
+        return (accent,Contrast(accent,dark)>=4.5?dark:Colors.White);
+    }
     static Color Mix(Color from,Color to,double amount)=>Color.FromRgb(
         (byte)Math.Round(from.R+(to.R-from.R)*amount),
         (byte)Math.Round(from.G+(to.G-from.G)*amount),

@@ -51,16 +51,14 @@ internal static class Program
    if(Scout.AccentTheme.Contrast(accent,Paint("SurfaceBrush"))<4.5)throw new Exception(mode+color+": acento ilegible sobre superficie.");
    foreach(var text in new[]{"Ink","Muted"})foreach(var background in new[]{"SurfaceBrush","RaisedBrush","SelectionBrush","HoverBrush"})if(Scout.AccentTheme.Contrast(Paint(text),Paint(background))<4.5)throw new Exception(mode+color+": contraste insuficiente en "+text+"/"+background);
    foreach(var key in new[]{"Accent","AccentHover","AccentPressed"})if(Scout.AccentTheme.Contrast(Paint(key),ink)<4.5)throw new Exception(color+": contraste insuficiente en "+key);
-   if(((SolidColorBrush)primary.Background).Color!=accent||((SolidColorBrush)primary.Foreground).Color!=ink)throw new Exception(color+": botón existente no se actualiza.");
+   if(((SolidColorBrush)primary.Background).Color!=Paint("ButtonAccent")||((SolidColorBrush)primary.Foreground).Color!=Paint("ButtonAccentInk")||Scout.AccentTheme.Contrast(Paint("ButtonAccent"),Paint("ButtonAccentInk"))<4.5)throw new Exception(color+": botón existente no se actualiza.");
    foreach(var control in new Control[]{toggle,input,combo})if(((SolidColorBrush)control.Foreground).Color!=Paint("Ink"))throw new Exception("Control foreground stale: "+control.GetType().Name);
    var track=(Border)toggle.Template.FindName("Track",toggle);
    if(((SolidColorBrush)track.Background).Color!=accent)throw new Exception(color+": switch existente no se actualiza.");
    var disabledChrome=(Border)disabled.Template.FindName("Chrome",disabled);
-   if(disabledChrome.Opacity!=.85)throw new Exception("Estado disabled perdido en PrimaryButton.");
-   if(((SolidColorBrush)disabledChrome.Background).Color!=Paint("RaisedBrush"))throw new Exception(mode+color+": PrimaryButton disabled debe usar RaisedBrush.");
-   if(((SolidColorBrush)disabledChrome.BorderBrush).Color!=Paint("BorderBrush"))throw new Exception(mode+color+": PrimaryButton disabled debe usar BorderBrush.");
-   if(((SolidColorBrush)disabled.Foreground).Color!=Paint("Muted"))throw new Exception(mode+color+": PrimaryButton disabled debe usar Muted.");
-   if(Scout.AccentTheme.Contrast(Paint("Muted"),Paint("RaisedBrush"))<4.5)throw new Exception(mode+color+": PrimaryButton disabled sin contraste legible.");
+   // A button that cannot be used keeps no accent: the color would promise something.
+   if(disabled.Opacity!=.45||((SolidColorBrush)disabledChrome.Background).Color!=Paint("ButtonDisabled")||((SolidColorBrush)disabled.Foreground).Color!=Paint("Ink"))throw new Exception(mode+color+": PrimaryButton apagado conserva color.");
+   if(((SolidColorBrush)secondary.Background).Color!=Paint("ButtonFill"))throw new Exception(mode+color+": un botón con nombre se quedó sin relleno.");
    var expanderToggle=(ToggleButton)expander.Template.FindName("ExpanderToggle",expander);
    if(expanderToggle is null||((SolidColorBrush)expanderToggle.Foreground).Color!=Paint("Ink"))throw new Exception(mode+color+": ExpanderToggle no propaga Ink.");
    var sliderTrack=(Track)slider.Template.FindName("PART_Track",slider);if(sliderTrack.Thumb is null||sliderTrack.DecreaseRepeatButton is null||sliderTrack.IncreaseRepeatButton is null)throw new Exception("Slider perdió partes nativas.");
@@ -89,16 +87,102 @@ internal static class Program
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"theme-"+mode+"-"+color+".png"));encoder.Save(stream);
    Console.WriteLine($"PASS {mode} {color}: recursos dinámicos en controles existentes, contraste >=4.5 en normal/hover/pressed, switch, slider, selección, expander y disabled.");
   }
-  if(((SolidColorBrush)primary.Background).Color!=Paint("Accent"))throw new Exception("Se perdió actualización dinámica.");
+  if(((SolidColorBrush)primary.Background).Color!=Paint("ButtonAccent"))throw new Exception("Se perdió actualización dinámica.");
   Scout.ThemePalette.Apply(app.Resources,"Oscuro","ShellCyan",new(false,true));Layout(surface,CanvasWidth,CanvasHeight);
   var hcChrome=(Border)disabled.Template.FindName("Chrome",disabled);
-  if(((SolidColorBrush)hcChrome.Background).Color!=Paint("RaisedBrush")||((SolidColorBrush)hcChrome.BorderBrush).Color!=Paint("BorderBrush")||((SolidColorBrush)disabled.Foreground).Color!=Paint("Muted"))throw new Exception("Alto contraste: PrimaryButton disabled perdió colores del sistema.");
+  if(((SolidColorBrush)hcChrome.Background).Color!=Paint("ButtonDisabled")||((SolidColorBrush)hcChrome.BorderBrush).Color!=SystemColors.WindowTextColor||((SolidColorBrush)disabled.Foreground).Color!=Paint("Ink"))throw new Exception("Alto contraste: PrimaryButton disabled perdió colores del sistema.");
   var hcExpander=(ToggleButton)expander.Template.FindName("ExpanderToggle",expander);
   if(((SolidColorBrush)hcExpander.Foreground).Color!=Paint("Ink"))throw new Exception("Alto contraste: Expander perdió Ink.");
   Console.WriteLine("PASS HighContrast: PrimaryButton disabled y Expander usan colores de alto contraste.");
+  Scout.ThemePalette.Apply(app.Resources,"Oscuro","ShellCyan",new(false,false));
+  RenderButtons();
+  RenderResults();
   host.Close();app.Shutdown();
+  // One sheet with every family in every state, over the darkest and the lightest panel there is.
+  void RenderButtons()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Vertical};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(byte level in new byte[]{8,84})
+   {
+    var grid=new System.Windows.Controls.Primitives.UniformGrid{Columns=4,Margin=new Thickness(20,12,20,12)};
+    foreach(var family in new[]{"PrimaryButton","SecondaryButton","QuietButton","LabelButton","DestroyButton","LargePrimaryButton","LargeButton"})
+     for(int state=0;state<4;state++)
+     {
+      object content=family switch{"DestroyButton"=>"Mandar a la papelera","QuietButton"=>"Volver","LabelButton"=>"3 de 12","PrimaryButton" or "LargePrimaryButton"=>"Abrir",_=>"Vista previa"};
+      var button=new Button{Content=content,Tag=state,IsEnabled=state!=3,HorizontalAlignment=HorizontalAlignment.Center};button.SetResourceReference(FrameworkElement.StyleProperty,family);grid.Children.Add(button);
+     }
+    sheet.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(level,level,level)),Child=grid});
+   }
+   host.Content=sheet;Layout(sheet,640,680);
+   foreach(var button in sheet.Children.OfType<Border>().SelectMany(row=>((Panel)row.Child).Children.OfType<Button>()))
+   {
+    if(button.Template.FindName("Chrome",button) is not Border||button.Template.FindName("Light",button) is not Border light)throw new Exception("Un botón perdió sus capas.");
+    if(button.ActualHeight<32)throw new Exception("Un botón responde en menos de 32 de alto: "+button.ActualHeight);
+    // The pointer cannot be moved here, so its light is set as the triggers would.
+    bool main=button.Template.FindName("Behind",button) is Border;
+    if((int)button.Tag is 1 or 2)light.Opacity=main?(int)button.Tag*.08:(double)button.FindResource((int)button.Tag==1?"ButtonHoverLight":"ButtonPressLight");
+    if(main&&(int)button.Tag==2)((Border)button.Template.FindName("Halo",button)).Opacity=1;
+   }
+   Layout(sheet,640,680);
+   var bitmap=new RenderTargetBitmap(1280,1360,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"buttons.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Botones: todas las familias conservan sus capas y responden en 32 de alto o más.");
+  }
+  // The rows as the launcher draws them: the tall one selected, and with the selection already on another row.
+  void RenderResults()
+  {
+   var list=XDocument.Load(Path.Combine(root,"MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
+   var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
+   source.Descendants().Attributes("Click").Remove();
+   source.Descendants(w+"Setter").Where(e=>((string?)e.Attribute("Property"))?.StartsWith("glass:")==true).Remove();
+   var sheet=new StackPanel();sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var lists=new List<ListBox>();
+   foreach(int selected in new[]{0,1})
+   {
+    var rows=(ListBox)XamlReader.Parse(source.ToString());rows.Background=Brushes.Transparent;rows.BorderThickness=new Thickness(0);
+    rows.ItemsSource=new[]{new TestRow("Presupuesto 2026.xlsx","Documentos","Archivo",true),new TestRow("Presupuesto viejo.xlsx","Documentos","Archivo",false),new TestRow("Presupuestos","Documentos","Carpeta",false)};
+    rows.SelectedIndex=selected;lists.Add(rows);
+    sheet.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Padding=new Thickness(0,12,0,12),Child=rows});
+   }
+   host.Content=sheet;Layout(sheet,640,440);
+   for(int i=0;i<lists.Count;i++)
+   {
+    var heights=Enumerable.Range(0,3).Select(n=>((FrameworkElement)lists[i].ItemContainerGenerator.ContainerFromIndex(n)).ActualHeight).ToArray();
+    if(heights[0]<70||heights[1]>=60||heights[1]!=heights[2])throw new Exception("La mejor coincidencia no es la única fila alta: "+string.Join(", ",heights));
+    var shown=Find<Button>(lists[i]).Where(b=>Shown(b)).ToArray();
+    if(shown.Length!=1)throw new Exception("La fila alta debe enseñar un solo botón y enseña "+shown.Length);
+    bool tinted=((SolidColorBrush)shown[0].Background).Color==Paint("ButtonAccent");
+    if(tinted!=(i==0))throw new Exception("El botón de la fila alta lleva color solo mientras está elegida.");
+   }
+   var bitmap=new RenderTargetBitmap(1280,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"results.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Resultados: una sola fila alta, con un botón que lleva color mientras está elegida.");
+  }
+  // The window is never shown, so IsVisible is always false here.
+  static bool Shown(DependencyObject? node)
+  {
+   for(;node is not null;node=VisualTreeHelper.GetParent(node))if(node is UIElement{Visibility:not Visibility.Visible} and not Window)return false;
+   return true;
+  }
+  static IEnumerable<T> Find<T>(DependencyObject parent) where T:DependencyObject
+  {
+   for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
+   {
+    var child=VisualTreeHelper.GetChild(parent,i);if(child is T match)yield return match;
+    foreach(var inner in Find<T>(child))yield return inner;
+   }
+  }
   Color Paint(string key)=>((SolidColorBrush)app.Resources[key]).Color;
  }
  static void Layout(FrameworkElement root,double width,double height){root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);}
+ sealed class TestRow(string title,string place,string kind,bool best)
+ {
+  public string Title=>title;public string Subtitle=>place;public string Kind=>kind;public string? HoverPath=>null;
+  public string BestDetail=>place+" · 12 dic 2026";public string BestAction=>"Abrir";public bool IsBest=>best;public bool IsToggle=>false;public bool ToggleChecked=>false;
+  public Scout.Core.Hit Hit{get;}=new(title,"C:/"+title,place,"",kind);
+  public ImageSource? Icon=>null;public Geometry VectorIcon{get;}=Geometry.Parse("M6,2 L15,2 L20,7 L20,22 L6,22 Z M15,2 L15,7 L20,7");public bool FilledIcon=>false;public string? StateBadgeText=>null;
+  public Visibility FallbackVisibility=>Visibility.Visible;public Visibility KindVisibility=>Visibility.Visible;public Visibility BestActionVisibility=>Visibility.Visible;
+  public Visibility RunningVisibility=>Visibility.Collapsed;public Visibility StateBadgeVisibility=>Visibility.Collapsed;public Visibility ToggleVisibility=>Visibility.Collapsed;
+ }
  sealed class TestToggle : CheckBox{internal void Toggle()=>OnToggle();}
 }

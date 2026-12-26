@@ -170,7 +170,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         keycap.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
         var backContent=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
         backContent.Children.Add(keycap);backContent.Children.Add(backLabel);
-        var back=new Button{Content=backContent,MinHeight=38,MinWidth=108,Padding=new Thickness(10,0,10,0),VerticalContentAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center};
+        var back=new Button{Content=backContent,MinWidth=108};back.SetResourceReference(StyleProperty,"QuietButton");
         AutomationProperties.SetAcceleratorKey(back,"Esc");
         back.Click+=(_,_)=>Finish();state.Children.Add(back);
         saveStatus.SetResourceReference(TextBlock.ForegroundProperty,"Muted");footer.Children.Add(state);
@@ -186,7 +186,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         DockPanel.SetDock(heading,Dock.Left);navigationLine.Children.Add(heading);
         foreach(var name in PreferenceSections.All)
         {
-            var button=new Button{Content=UiText.Get(PreferenceSections.Label(name)),Padding=new Thickness(12,6,8,6),HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,3)};
+            var button=new Button{Content=UiText.Get(PreferenceSections.Label(name)),Padding=new Thickness(12,6,8,6),HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,3)};button.SetResourceReference(StyleProperty,"QuietButton");
             button.Click+=(_,_)=>{filter.Clear();SelectSection(name);contentViewer?.ScrollToTop();};sections.Add(name,button);navigation.Children.Add(button);
         }
         AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,9,10,9);var searchLine=new Grid{Margin=new Thickness(18,0,14,0)};navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
@@ -206,7 +206,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Choice(PreferenceSection.Appearance,UiStrings.SettingsColor,UiStrings.SettingsColorHint,"material:palette",new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"},BrandColor,value=>BrandColor=value,option=>option switch {"ShellCyan"=>UiStrings.AccentNameShellCyan,"ShellViolet"=>UiStrings.AccentNameShellViolet,"Cyan"=>UiStrings.AccentNameCyan,"Violet"=>UiStrings.AccentNameViolet,"Amber"=>UiStrings.AccentNameAmber,"Coral"=>UiStrings.AccentNameCoral,_=>null});
         Choice(PreferenceSection.Updates,UiStrings.UpdatesTitle,UiStrings.UpdatesPreferenceHint,"material:changelog",new[]{UpdateModes.Notify,UpdateModes.Manual},UpdateMode==UpdateModes.Manual?UpdateModes.Manual:UpdateModes.Notify,value=>UpdateMode=value,UpdateModes.Label);
         Choice(PreferenceSection.Updates,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesChannelHint,"material:changelog",new[]{UpdateChannels.All,UpdateChannels.Stable},UpdateChannels.Normalize(UpdateChannel),value=>UpdateChannel=value,UpdateChannels.Label);
-        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesNow),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.Updates,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"material:changelog",updates);
+        var updates=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.Updates,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"material:changelog",updates);
         var mascotWizard=new Button{Content=UiText.Get(UiStrings.SettingsMascotWizardOpen),MinWidth=150};mascotWizard.Click+=(_,_)=>{Flush();OpenMascotWizard?.Invoke();};Row(PreferenceSection.General,UiStrings.SettingsMascotWizard,UiStrings.SettingsMascotWizardHint,"material:wizard",mascotWizard,"asistente configuracion mascota onboarding wizard setup");
         var whatsNew=new Button{Content=UiText.Get(UiStrings.SettingsWhatsNewOpen),MinWidth=150};whatsNew.Click+=(_,_)=>{Flush();OpenWhatsNew?.Invoke();};Row(PreferenceSection.Updates,UiStrings.SettingsWhatsNew,UiStrings.SettingsWhatsNewHint,"material:changelog",whatsNew,"novedades version cambios release notes whats new");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHint,"material:layers",Backdrop,value=>Backdrop=value,backdropFeedback);
@@ -272,7 +272,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsCompact,UiStrings.SettingsCompactHint,"material:compact",Compact,value=>Compact=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHintBrief,"material:star",AutoFavorites,value=>AutoFavorites=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsLearning,UiStrings.SettingsLearningHintBrief,"material:star",QueryLearning,value=>QueryLearning=value);
-        var forgetQueries=new Button{Content=UiText.Get(UiStrings.SettingsForget),MinWidth=150};forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
+        var forgetQueries=new Button{Content=ButtonContent.WithTrash(UiText.Get(UiStrings.SettingsForget)),MinWidth=150};forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
         Row(PreferenceSection.Search,UiStrings.SettingsLocalSearch,UiStrings.SettingsLocalSearchHintBrief,"material:close",forgetQueries,"privacidad historial consultas olvidar");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsScroll,UiStrings.SettingsScrollHint,"material:sliders",Smooth,value=>Smooth=value);
         Choice(PreferenceSection.Appearance,UiStrings.SettingsIcons,UiStrings.SettingsIconHint,"material:sliders",new[]{"Lucide","Tabler","Material Symbols"},IconPack,value=>IconPack=value);
@@ -410,7 +410,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var ring=new Border{Width=34,Height=34,CornerRadius=new CornerRadius(17),Padding=new Thickness(3),BorderThickness=new Thickness(2),
                 Child=new System.Windows.Shapes.Ellipse{Fill=BrandArt.Paint(id)}};
             rings[id]=ring;
-            var swatch=new Button{Content=ring,Padding=new Thickness(3),Margin=new Thickness(2),Background=Brushes.Transparent,BorderThickness=new Thickness(0)};
+            var swatch=new Button{Content=ring,Padding=new Thickness(3),Margin=new Thickness(2),BorderThickness=new Thickness(0)};swatch.SetResourceReference(StyleProperty,"QuietButton");
             UiText.Bind(swatch,AutomationProperties.NameProperty,name);
             UiText.Bind(swatch,ToolTipProperty,name);
             swatch.Click+=(_,_)=>{colorChoice.SelectedItem=id;mascot.Greet();};
@@ -461,7 +461,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         UiText.Bind(backLabel,TextBlock.TextProperty,UiStrings.WindowBack);UiText.Bind(back,AutomationProperties.NameProperty,UiStrings.WindowBack);UiText.Bind(done,ContentControl.ContentProperty,UiStrings.SettingsDone);
         UiText.Bind(retrySave,ContentControl.ContentProperty,UiStrings.SettingsRetry);UiText.Bind(empty,TextBlock.TextProperty,UiStrings.SettingsEmpty);
         UiText.Bind(hint,TextBlock.TextProperty,UiStrings.SettingsFilter);UiText.Bind(saveStatus,TextBlock.TextProperty,UiStrings.SettingsAutoSave);
-        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.SettingsConfigure);UiText.Bind(forgetQueries,ContentControl.ContentProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesNow);
+        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.SettingsConfigure);UiText.Bind((TextBlock)((Panel)forgetQueries.Content).Children[1],TextBlock.TextProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesCheck);
         UiText.Bind(mascotWizard,ContentControl.ContentProperty,UiStrings.SettingsMascotWizardOpen);UiText.Bind(whatsNew,ContentControl.ContentProperty,UiStrings.SettingsWhatsNewOpen);
     }
     static FrameworkElement CreateRowIcon(string icon)
@@ -525,7 +525,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             storageContent=storageFactory?.Invoke()??new TextBlock{Text=UiText.Get(UiStrings.TrayStorage),Margin=new Thickness(0,16,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
             entries.Add((PreferenceSection.Storage,"almacenamiento storage disco disk scout espacio space",storageContent));rows.Children.Add(storageContent);
         }
-        section=value;Title="Scout · "+UiText.Get(PreferenceSections.Label(value));foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"AccentSoft");else entry.Value.Background=Brushes.Transparent;}
+        section=value;Title="Scout · "+UiText.Get(PreferenceSections.Label(value));foreach(var entry in sections){if(entry.Key==section)entry.Value.SetResourceReference(BackgroundProperty,"SelectionBrush");else entry.Value.Background=Brushes.Transparent;}
         ApplyFilter();if(notify)SectionChanged?.Invoke(value);
     }
     internal void ApplyGlassStyle(Brush? borderBrush)
