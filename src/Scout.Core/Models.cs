@@ -74,8 +74,8 @@ public sealed class ScoutSettings
     public bool SpeechEnhancerEnabled { get; set; } = true;
     public List<string> EnabledWebWidgets { get; set; } = [];
     /// <summary>The widgets drawn by Scout that are on. The last texts copied start off.</summary>
-    public List<string> EnabledOwnWidgets { get; set; } = ["reading","tasks","machine","timer"];
-    public const string CopiedWidget = "copied";
+    public List<string> EnabledOwnWidgets { get; set; } = ["reading","tasks","machine","timer","agenda"];
+    public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
     public bool UseAnimations { get; set; } = true;
