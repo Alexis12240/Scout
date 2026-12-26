@@ -55,7 +55,7 @@
       <ComboBoxItem Tag="Semántica" Content="{DynamicResource Ui.Mode.Semantic}"/>
      </ComboBox>
      <Border x:Name="NewsHost" Grid.Column="3" VerticalAlignment="Center" Visibility="Collapsed"/>
-     <Button x:Name="NowPlayingToggleButton" Grid.Column="4" Style="{StaticResource QuietButton}" Width="36" Height="32" Margin="2,0" Padding="0" Focusable="False" BorderThickness="0" Click="NowPlayingToggle_Click" ToolTip="Reproductor · F4" AutomationProperties.Name="Reproductor">
+     <Button x:Name="NowPlayingToggleButton" Grid.Column="4" Style="{StaticResource QuietButton}" Width="36" Height="32" Margin="2,0" Padding="0" Focusable="False" BorderThickness="0" Click="NowPlayingToggle_Click" ToolTip="{DynamicResource Ui.NowPlaying.ShortcutHint}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Title}">
       <StackPanel x:Name="NowPlayingWave" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.42"/></Border.RenderTransform></Border>
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.78"/></Border.RenderTransform></Border>
