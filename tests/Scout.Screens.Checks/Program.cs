@@ -804,6 +804,7 @@ internal static class Program
     }
 
     static readonly List<string> Square = [];
+    static readonly HashSet<string> Tall = [];
     static int buttonsSeen;
 
     /// <summary>Every button of every screen that is drawn here: a capsule, a label with its corner of 8, a row or a card.</summary>
@@ -814,6 +815,7 @@ internal static class Program
             if (button.Template?.FindName("Chrome", button) is not Border chrome) continue;
             buttonsSeen++;
             double corner = chrome.CornerRadius.TopLeft, half = Math.Min(chrome.ActualWidth, chrome.ActualHeight) / 2;
+            if (button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
             bool row = button.HorizontalContentAlignment != HorizontalAlignment.Center || button.ActualHeight > ButtonCapsule.Tallest;
             if (corner == 8 || row || Math.Abs(corner - half) < 0.5) continue;
             Square.Add($"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {chrome.ActualWidth:0}x{chrome.ActualHeight:0} corner {corner:0.#}");
@@ -827,7 +829,7 @@ internal static class Program
         {
             var line = new WrapPanel { Margin = new Thickness(0, 6, 0, 6) };
             foreach (var (style, word) in new[] { ("QuietButton", "Cancelar"), ("SecondaryButton", "Vista previa"), ("DestroyButton", "Borrar"), ("PrimaryButton", "Abrir"), ("LabelButton", "Página 3 de 12"), ("LargePrimaryButton", "Confirmar") })
-                line.Children.Add(new Button { Content = word, Style = (Style)Application.Current.FindResource(style) });
+                line.Children.Add(new Button { Content = word, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.FindResource(style) });
             TextScale.SetFactor(line, text);
             rows.Children.Add(line);
         }
@@ -838,6 +840,7 @@ internal static class Program
         Check(((Border)first[4].Template.FindName("Chrome", first[4])).CornerRadius.TopLeft == 8, "buttons: the label keeps its corner of 8");
         Check(first[13].ActualHeight > 40, "buttons: they grow with the text");
         window.Close();
+        foreach (var tall in Tall) Console.WriteLine("HEIGHT " + tall);
         foreach (var square in Square) Console.WriteLine("NOT A CAPSULE " + square);
         Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
     }
