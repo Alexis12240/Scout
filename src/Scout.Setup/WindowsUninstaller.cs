@@ -582,11 +582,7 @@ internal static class WindowsUninstaller
         }
         catch (Exception error)
         {
-            MessageBox.Show(
-                Tr(UiStrings.SetupUninstallerFatalMessage) + error.Message,
-                title,
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            FailureWindow.Show(null, title, Tr(UiStrings.SetupUninstallerFatalMessage).Trim() + " " + PlainError.Text(error, language), PlainError.Technical(error), language);
             return 1;
         }
         finally

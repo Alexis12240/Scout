@@ -31,4 +31,5 @@
     <EmbeddedResource Include="Fonts/*" LogicalName="%(Filename)%(Extension)" />
     <Content Include="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+<ItemGroup><Compile Include="../Shared/PlainError.cs" Link="PlainError.cs" /><Compile Include="../Shared/FailureWindow.cs" Link="FailureWindow.cs" /></ItemGroup>
 </Project>
