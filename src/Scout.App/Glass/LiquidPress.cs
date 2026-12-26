@@ -12,8 +12,6 @@ namespace Scout.Glass;
 /// settle back. The click itself never waits for it.</summary>
 internal static class LiquidPress
 {
-    static readonly TimeSpan PressTime = TimeSpan.FromMilliseconds(120);
-    static readonly TimeSpan ReleaseTime = TimeSpan.FromMilliseconds(320);
     static bool registered;
 
     static readonly DependencyProperty ScaleProperty =
@@ -38,7 +36,7 @@ internal static class LiquidPress
             double size = Math.Max(button.ActualWidth, button.ActualHeight);
             // At most three units per side, so a wide button does not run over its neighbours.
             double grown = 1.0 + Math.Min(button.ActualHeight <= 48 ? 0.05 : 0.02, 6.0 / Math.Max(1.0, size));
-            Animate(scale, grown, PressTime, new CubicEase { EasingMode = EasingMode.EaseOut });
+            Animate(scale, grown, Spring.Response);
         }
         Glow(button)?.Light(e.GetPosition(button));
     }
@@ -52,7 +50,7 @@ internal static class LiquidPress
         if (button.GetValue(ScaleProperty) is ScaleTransform scale)
         {
             if (!ScoutMotion.Enabled) Clear(scale);
-            else Animate(scale, 1.0, ReleaseTime, new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.9 });
+            else Animate(scale, 1.0, Spring.Shape);
         }
         if (button.GetValue(GlowProperty) is PressGlow glow) glow.Fade();
     }
@@ -69,9 +67,9 @@ internal static class LiquidPress
         return scale;
     }
 
-    static void Animate(ScaleTransform scale, double to, TimeSpan time, IEasingFunction ease)
+    static void Animate(ScaleTransform scale, double to, Spring spring)
     {
-        var animation = new DoubleAnimation(to, time) { EasingFunction = ease };
+        var animation = Motion.To(to, spring);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
     }
@@ -96,6 +94,7 @@ internal static class LiquidPress
     {
         readonly AdornerLayer layer;
         readonly double corner;
+        readonly FrameworkElement? chrome;
         readonly RadialGradientBrush light;
         bool fading;
 
@@ -104,7 +103,8 @@ internal static class LiquidPress
             this.layer = layer;
             IsHitTestVisible = false;
             Opacity = 0;
-            corner = button.Template?.FindName("Chrome", button) is Border chrome ? chrome.CornerRadius.TopLeft : 10.0;
+            chrome = button.Template?.FindName("Chrome", button) as Border;
+            corner = chrome is Border shape ? shape.CornerRadius.TopLeft : 10.0;
             bool dark = Window.GetWindow(button) is MainWindow ? ThemePalette.GlassIsDark : ThemePalette.IsDark;
             byte strength = dark ? (byte)64 : (byte)120;
             light = new RadialGradientBrush(Color.FromArgb(strength, 255, 255, 255), Color.FromArgb(0, 255, 255, 255))
@@ -140,6 +140,12 @@ internal static class LiquidPress
         }
 
         protected override void OnRender(DrawingContext dc)
-            => dc.DrawRoundedRectangle(light, null, new Rect(AdornedElement.RenderSize), corner, corner);
+        {
+            // Some buttons answer over a larger area than the one they draw.
+            var drawn = chrome is not null && AdornedElement.IsAncestorOf(chrome)
+                ? chrome.TransformToAncestor(AdornedElement).TransformBounds(new Rect(chrome.RenderSize))
+                : new Rect(AdornedElement.RenderSize);
+            dc.DrawRoundedRectangle(light, null, drawn, corner, corner);
+        }
     }
 }
