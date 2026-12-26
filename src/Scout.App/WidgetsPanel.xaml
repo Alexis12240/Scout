@@ -7,6 +7,7 @@
    <Border x:Name="Tint" CornerRadius="30"/>
    <glass:GlassRim x:Name="Rim" Radius="30"/>
   </Grid>
-  <local:WidgetsContent x:Name="Contents" VerticalAlignment="Top"/>
+  <!-- On a short screen it scrolls, and the edge that dissolves says there is more -->
+  <ScrollViewer x:Name="Scroller" VerticalAlignment="Top" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" Focusable="False" glass:ScrollEdge.Size="24"><local:WidgetsContent x:Name="Contents" VerticalAlignment="Top"/></ScrollViewer>
  </Grid>
 </Popup>

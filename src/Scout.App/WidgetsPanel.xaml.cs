@@ -43,6 +43,7 @@ public partial class WidgetsPanel : Popup
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>Refresh();
+        _=new SmoothScroll(Scroller);
         Opened+=(_,_)=>FollowCapture();
     }
 
@@ -54,6 +55,8 @@ public partial class WidgetsPanel : Popup
     {
         ShowGlass(live,tint,frosted,edge);
         Refresh();
+        var screen=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(owner).Handle).WorkingArea;
+        Scroller.MaxHeight=Math.Max(SeedSize*4,screen.Height/VisualTreeHelper.GetDpi(owner).DpiScaleY-2*Body.Margin.Top);
         Contents.Measure(new Size(PanelWidth,double.PositiveInfinity));
         growth=ScoutMotion.Enabled?0:1;speed=0;closing=-1;
         Pose(growth);
@@ -138,7 +141,7 @@ public partial class WidgetsPanel : Popup
     /// <summary>From a drop beside the bar to the whole panel.</summary>
     void Pose(double t)
     {
-        double height=Math.Max(SeedSize,Contents.DesiredSize.Height),round=Math.Clamp(t,0,1);
+        double height=Math.Clamp(Contents.DesiredSize.Height,SeedSize,Scroller.MaxHeight),round=Math.Clamp(t,0,1);
         Glass.Width=SeedSize+(PanelWidth-SeedSize)*t;
         Glass.Height=SeedSize+(height-SeedSize)*t;
         Glass.HorizontalAlignment=toTheLeft?HorizontalAlignment.Right:HorizontalAlignment.Left;
