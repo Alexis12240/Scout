@@ -31,7 +31,9 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 48 | `feature/cristal-video` | Reproductor nuevo (`VideoStage`). `VideoGlass` usa el sombreador de la barra con una `VisualBrush` del video | Medir cuánto cuesta dibujar los controles. Si pesa, dejar la lente solo en los tres del centro |
 | 51 | `feature/cristal-herramientas` | Misma cabecera, papel blanco para Word y Excel, tamaño real en imágenes, diapositivas al lado, ajuste de líneas y salida para lo que no se puede ver (`PreviewView.Tools.cs`) | Carpeta con sus elementos recientes; ficha de aplicación |
 | 64 | `feature/cristal-paginas-html` | Búsqueda en ámbar dentro de páginas HTML sin cambiar la página (`HtmlFind`), y «Documento» o «Código» (`PreviewView.Html.cs`); sin conexión, con un navegador aparte (`PageProfile`) al que no le funciona ninguna dirección | Nada |
-| 65 | `feature/cristal-diapositivas` | PowerPoint dibujado como es, sin Office: `SlideDeck` lee, `SlideArt` dibuja (también las miniaturas) y `SlideSelection` deja copiar texto | Sombras, imágenes EMF y WMF; Word y Excel con el mismo trato |
+| 65 | `feature/cristal-diapositivas` | PowerPoint dibujado como es, sin Office: `SlideDeck` lee, `SlideArt` dibuja (también las miniaturas) y `SlideSelection` deja copiar texto | Sombras, imágenes EMF y WMF |
+| 66 | `feature/cristal-word` | Word dibujado como es: `WordSheet` lee y `WordPaper` lo pone como texto que se selecciona y se copia | Páginas aproximadas, en una hoja continua; altura fija de las filas |
+| 67 | `feature/cristal-excel` | Excel dibujado como es: `NumberLook` y `WorkbookLook` leen, `SheetBoard` dibuja solo lo que se ve y deja copiar celdas. Sin estilos en el archivo, se ve la cuadrícula de antes | Minigráficas, iconos por condición, filtros; .xls y .ods siguen como antes |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
