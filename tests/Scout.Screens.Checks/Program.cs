@@ -197,7 +197,7 @@ internal static class Program
         popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
         Row(UiStrings.TrayOpen, true); Row(UiStrings.TrayDiagnostics); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
-        menu.Items.Add(new Separator()); Row(UiStrings.TrayUpdate); menu.Items.Add(new Separator());
+        menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
         var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
         Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
         Offscreen(popup); Pump(200); Draw(popup, "tray");
