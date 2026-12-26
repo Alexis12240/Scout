@@ -193,34 +193,48 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <!-- Closed it is a normal button with an arrow; open, a menu as wide as the button or more. -->
  <Style TargetType="ComboBox">
-  <Setter Property="MinHeight" Value="38"/>
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="{DynamicResource GlassControlFill}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassControlRim}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,7"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="MaxDropDownHeight" Value="320"/>
+  <Setter Property="MinHeight" Value="34"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="{DynamicResource ButtonFill}"/><Setter Property="BorderBrush" Value="{DynamicResource ButtonLine}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="14,5"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="MaxDropDownHeight" Value="330"/><Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
    <Grid x:Name="Root">
     <ToggleButton x:Name="DropToggle" Focusable="False" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="ToggleChrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="19"><Path Data="M 1,1 L 6,6 L 11,1" Width="10" Height="5" Stretch="Fill" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Right" Margin="0,0,12,0" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleChrome" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="ToggleChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Grid><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="17"/><Border x:Name="Light" Background="{DynamicResource ButtonLight}" CornerRadius="17" Opacity="0" IsHitTestVisible="False"/><Path Data="M 1,1 L 6,6 L 11,1" Width="10" Height="5" Stretch="Fill" Stroke="{DynamicResource Ink}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Right" Margin="0,0,14,0" VerticalAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.07"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.14"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.10"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
     </ToggleButton>
-    <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Margin="10,7,30,7" VerticalAlignment="Center" IsHitTestVisible="False"/>
-    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
-     <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="18" Padding="6" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" Margin="6,6,6,10">
-      <Border.Effect><DropShadowEffect Opacity="0.32" BlurRadius="10" ShadowDepth="3"/></Border.Effect>
-      <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
-     </Border>
+    <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Margin="14,5,34,5" VerticalAlignment="Center" IsHitTestVisible="False"/>
+    <Border x:Name="Focus" Margin="-3" CornerRadius="20" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
+    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+     <Grid Margin="8,6,8,12" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
+      <Border Background="{DynamicResource MenuBrush}" CornerRadius="16"><Border.Effect><DropShadowEffect Opacity="0.32" BlurRadius="10" ShadowDepth="3" Direction="270"/></Border.Effect></Border>
+      <Border x:Name="DropSurface" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource MenuRim}" BorderThickness="1" CornerRadius="16" Padding="5">
+       <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+      </Border>
+     </Grid>
     </Popup>
    </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="DropToggle" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-    <Trigger Property="IsDropDownOpen" Value="True"><Setter TargetName="DropToggle" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{StaticResource DisabledOpacity}"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
+    <Trigger Property="IsDropDownOpen" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Collapsed"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <!-- The current choice is lighter and has its check at the right. -->
  <Style TargetType="ComboBoxItem">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="10,8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-   <Border x:Name="Option" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}" CornerRadius="14"><ContentPresenter/></Border>
-   <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Option" Property="Background" Value="{DynamicResource SelectionBrush}"/><Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Option" Property="Background" Value="{DynamicResource AccentSoft}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Option" Property="Opacity" Value="{StaticResource DisabledOpacity}"/></Trigger></ControlTemplate.Triggers>
+   <Border x:Name="Option" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}" CornerRadius="11">
+    <DockPanel>
+     <Viewbox x:Name="Check" DockPanel.Dock="Right" Width="16" Height="16" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Hidden"><Canvas Width="24" Height="24"><Path Data="{DynamicResource CheckMaterialIcon}" Fill="{DynamicResource Ink}"/></Canvas></Viewbox>
+     <ContentPresenter VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Option" Property="Background" Value="{DynamicResource SelectionBrush}"/><Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource SelectionLineBrush}"/><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Option" Property="Opacity" Value="{StaticResource DisabledOpacity}"/></Trigger>
+   </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
  <Style x:Key="ModernSlider" TargetType="Slider">
