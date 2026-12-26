@@ -30,6 +30,8 @@ internal sealed class StorageView : UserControl
     readonly Button refresh=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,18)};
     readonly Button expandedScan=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(10,0,0,18)};
     readonly Button cleanup=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,8,18)};
+    readonly Button duplicates=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(8,0,0,18)};
+    readonly Button clutter=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(8,0,0,18)};
     readonly Border card;
     bool reviewingCleanup;
     bool expandedAnalysis;
@@ -64,7 +66,7 @@ internal sealed class StorageView : UserControl
         refresh.VerticalAlignment=VerticalAlignment.Top;refresh.Margin=new Thickness(12,5,0,0);refresh.Padding=new Thickness(8,4,8,4);
         var overview=new StackPanel();overview.Children.Add(volumes);overview.Children.Add(header);overview.Children.Add(categoryHint);overview.Children.Add(map);overview.Children.Add(legend);overview.Children.Add(categoryDetails);
         card=new Border{Padding=new Thickness(0),Background=Brushes.Transparent,Child=overview};
-        var scanActions=new WrapPanel();scanActions.Children.Add(cleanup);scanActions.Children.Add(expandedScan);
+        var scanActions=new WrapPanel();scanActions.Children.Add(cleanup);scanActions.Children.Add(duplicates);scanActions.Children.Add(clutter);scanActions.Children.Add(expandedScan);
         panel.Children.Add(card);panel.Children.Add(note);panel.Children.Add(scanActions);panel.Children.Add(programs);panel.Children.Add(summary);panel.Children.Add(rows);
         diskSummary.FontSize=13;segments.Visibility=Visibility.Collapsed;
         map.Highlighted+=ShowHighlight;
@@ -74,6 +76,8 @@ internal sealed class StorageView : UserControl
         Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         refresh.Click+=async(_,_)=>await Refresh();
         cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);cleanup.Click+=(_,_)=>OpenCleanup();
+        duplicates.Content="Buscar duplicados";duplicates.Click+=(_,_)=>OpenOptimize(StorageOptimizeMode.Duplicates);
+        clutter.Content="Espacio recuperable";clutter.Click+=(_,_)=>OpenOptimize(StorageOptimizeMode.Clutter);
         expandedScan.Click+=async(_,_)=>{expandedAnalysis=true;try{await Refresh();}finally{expandedAnalysis=false;}};
         volumes.SelectionChanged+=(_,_)=>RenderVolume();
         Loaded+=async(_,_)=>{UiText.Changed-=LanguageChanged;UiText.Changed+=LanguageChanged;ThemePalette.Changed-=RefreshTheme;ThemePalette.Changed+=RefreshTheme;if(snapshot is not null)Render();if(NeedsMeasurement&&scan is null)await Refresh();};
@@ -193,7 +197,7 @@ internal sealed class StorageView : UserControl
         note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         categoryHint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         card.Background=Brushes.Transparent;
-        foreach(var button in new[]{refresh,expandedScan,cleanup})button.SetResourceReference(ForegroundProperty,"Ink");
+        foreach(var button in new[]{refresh,expandedScan,cleanup,duplicates,clutter})button.SetResourceReference(ForegroundProperty,"Ink");
         cleanup.Content=UiText.Get(UiStrings.CleanupReviewTemp);
         expandedScan.Content=UiText.Get(UiStrings.StorageExpandedScan);expandedScan.ToolTip=UiText.Get(UiStrings.StorageExpandedScanHint);
         summary.Text=result.Buckets.Count==0?UiText.Get(UiStrings.StorageMeasuring):UiText.Get(UiStrings.StorageTotal,StorageUsage.FormatBytes(result.ExclusiveBytes));
@@ -330,15 +334,26 @@ internal sealed class StorageView : UserControl
             review.Click+=(_,_)=>OpenCleanup(candidates);categoryDetails.Children.Add(review);
         }
     }
-    void OpenCleanup(string[]? candidates=null)
+    static (string[] Roots, string Temp, StorageCleanupPolicy Policy) CreateUserCleanupScope()
     {
-        reviewingCleanup=true;scan?.Cancel();object previous=Content;
         string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),temp=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Temp");
         var roots=new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),Path.Combine(profile,"Downloads"),temp};
         var protectedRoots=new[]{AppContext.BaseDirectory,ScoutSettings.DataDirectory,Environment.GetFolderPath(Environment.SpecialFolder.Windows),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Path.Combine(profile,".codex"),Path.Combine(profile,".ssh")};
-        var policy=new StorageCleanupPolicy(roots,protectedRoots);
+        return (roots,temp,new StorageCleanupPolicy(roots,protectedRoots));
+    }
+    void OpenCleanup(string[]? candidates=null)
+    {
+        reviewingCleanup=true;scan?.Cancel();object previous=Content;
+        var (_,temp,policy)=CreateUserCleanupScope();
         var review=new StorageCleanupView(policy,token=>candidates is null?policy.TemporaryFiles(temp,DateTime.UtcNow,token):policy.Review(candidates,token),()=>{sessionCache=null;StorageSnapshotCache.Invalidate();snapshot=null;measuredAt=null;});
         review.Back+=async()=>{reviewingCleanup=false;Content=previous;if(NeedsMeasurement&&scan is null)await Refresh();};Content=review;
+    }
+    void OpenOptimize(StorageOptimizeMode mode)
+    {
+        reviewingCleanup=true;scan?.Cancel();object previous=Content;
+        var (roots,_,policy)=CreateUserCleanupScope();
+        var view=new StorageOptimizeView(mode,roots,policy,()=>{sessionCache=null;StorageSnapshotCache.Invalidate();snapshot=null;measuredAt=null;});
+        view.Back+=async()=>{reviewingCleanup=false;Content=previous;if(NeedsMeasurement&&scan is null)await Refresh();};Content=view;
     }
     sealed record ProgramRow(string Name,string Detail);
     void RenderPrograms()
