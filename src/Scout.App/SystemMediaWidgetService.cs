@@ -29,6 +29,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
     bool _disposed;
 
     internal event Action<NowPlayingSnapshot>? SnapshotChanged;
+    internal Func<Task>? BeforeTransportActionAsync { get; set; }
 
     internal NowPlayingSnapshot CurrentSnapshot
     {
@@ -204,6 +205,21 @@ internal sealed class SystemMediaWidgetService : IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token, cancellationToken);
         try
         {
+            var before = BeforeTransportActionAsync;
+            if (before is not null)
+            {
+                try
+                {
+                    await before().WaitAsync(linked.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+                catch
+                {
+                }
+            }
             var result = await action(session).WaitAsync(linked.Token).ConfigureAwait(false);
             ScheduleCoalescedRefresh();
             return result;
