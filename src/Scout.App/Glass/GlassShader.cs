@@ -15,8 +15,8 @@ internal sealed class GlassShader
 {
     const uint OptimizationLevel3 = 1u << 15;
 
-    internal static readonly GlassShader Rest = new("rest", "Scout.Glass.LiquidGlass.ps");
-    internal static readonly GlassShader Joined = new("joined", "Scout.Glass.LiquidFusion.ps");
+    internal static readonly GlassShader Rest = new(Source, "rest", "Scout.Glass.LiquidGlass.ps");
+    internal static readonly GlassShader Joined = new(Source, "joined", "Scout.Glass.LiquidFusion.ps");
 
     // Precompiled into Glass/LiquidGlass.ps (entry `rest`) and Glass/LiquidFusion.ps (entry `joined`): ps_3_0, level 3.
     internal const string Source = """
@@ -163,13 +163,16 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
     bool attempted;
     string? failure;
 
-    GlassShader(string entry, string resource)
+    readonly string text;
+
+    internal GlassShader(string text, string entry, string resource)
     {
+        this.text = text;
         Entry = entry;
         Resource = resource;
     }
 
-    /// <summary>Function of <see cref="Source"/> where this program starts.</summary>
+    /// <summary>Function of its text where this program starts.</summary>
     internal string Entry { get; }
 
     /// <summary>Manifest resource with its bytecode.</summary>
@@ -217,7 +220,7 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
         try
         {
             using Stream? embedded = typeof(GlassShader).Assembly.GetManifestResourceStream(Resource);
-            using Stream bytecode = embedded is { Length: > 0 } ? embedded : new MemoryStream(Compile(Entry, D3DCompile), writable: false);
+            using Stream bytecode = embedded is { Length: > 0 } ? embedded : new MemoryStream(Compile(D3DCompile), writable: false);
             var shader = new PixelShader();
             shader.SetStreamSource(bytecode);
             shader.Freeze();
@@ -239,14 +242,14 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
     static extern int D3DCompile(byte[] data, UIntPtr count, string file, IntPtr defines, IntPtr include, string entry,
         string profile, uint flags, uint flags2, out IntPtr code, out IntPtr errors);
 
-    /// <summary>Compiles one program of <see cref="Source"/>. Throws with the compiler's message when it fails.</summary>
-    internal static byte[] Compile(string entry, Compiler compiler)
+    /// <summary>Compiles the text of this program. Throws with the compiler's message when it fails.</summary>
+    internal byte[] Compile(Compiler compiler)
     {
-        byte[] text = Encoding.UTF8.GetBytes(Source);
+        byte[] source = Encoding.UTF8.GetBytes(text);
         IntPtr code = IntPtr.Zero, errors = IntPtr.Zero;
         try
         {
-            int result = compiler(text, (UIntPtr)(uint)text.Length, "Glass.hlsl", IntPtr.Zero, IntPtr.Zero, entry, "ps_3_0",
+            int result = compiler(source, (UIntPtr)(uint)source.Length, "Glass.hlsl", IntPtr.Zero, IntPtr.Zero, Entry, "ps_3_0",
                 OptimizationLevel3, 0, out code, out errors);
             if (result < 0 || code == IntPtr.Zero)
                 throw new InvalidOperationException(errors == IntPtr.Zero
