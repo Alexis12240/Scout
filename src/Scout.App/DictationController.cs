@@ -970,6 +970,10 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     continue;
                 }
 
+                string? initialPrompt = string.IsNullOrWhiteSpace(options.InitialPrompt)
+                    ? BuildCachedAppHotwordPrompt(dataDirectory)
+                    : options.InitialPrompt.Trim();
+
                 return new DictationWorkerInit(
                     WhisperDllPath: whisperDllPath,
                     WhisperDllSha256: whisperDllSha256,
@@ -981,7 +985,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     UseGpu: canUseGpu,
                     GpuDevice: options.GpuDevice,
                     Threads: options.EffectiveThreads,
-                    IdleTimeoutSeconds: (int)Math.Clamp(options.EffectiveIdleTimeout.TotalSeconds, 15, 600));
+                    IdleTimeoutSeconds: (int)Math.Clamp(options.EffectiveIdleTimeout.TotalSeconds, 15, 600),
+                    InitialPrompt: initialPrompt);
             }
             catch
             {
@@ -990,6 +995,54 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
 
         return null;
+    }
+
+    static string? BuildCachedAppHotwordPrompt(string? dataDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            return null;
+        }
+
+        try
+        {
+            string cachePath = Path.Combine(dataDirectory, "apps-cache-v1.json");
+            if (!File.Exists(cachePath) || (File.GetAttributes(cachePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                return null;
+            }
+
+            var info = new FileInfo(cachePath);
+            if (info.Length <= 2 || info.Length > 512 * 1024)
+            {
+                return null;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(cachePath));
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var titles = new List<string>(64);
+            foreach (var elem in doc.RootElement.EnumerateArray())
+            {
+                if (elem.TryGetProperty("Title", out var titleProp) && titleProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    string? title = titleProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(title))
+                    {
+                        titles.Add(title);
+                    }
+                }
+            }
+
+            return DictationHotwordPrompt.Build(titles);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     static string? FindWhisperDll(string manifestPath, string whisperCliPath, string appBase)
