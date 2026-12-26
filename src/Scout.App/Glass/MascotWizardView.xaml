@@ -97,7 +97,7 @@
                                           Checked="OnRefractionChanged"
                                           Unchecked="OnRefractionChanged"/>
                                 <TextBlock x:Name="RefractionNoteText"
-                                           Text="Desactivada por defecto. Al activarla, Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo."
+                                           Text="Activada por defecto. Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo."
                                            FontSize="12.5"
                                            Foreground="{DynamicResource Muted}"
                                            TextWrapping="Wrap"/>

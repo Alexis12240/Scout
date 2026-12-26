@@ -41,9 +41,8 @@ public partial class MainWindow
     bool MayTurnOffPage(string id,IReadOnlyList<string> on)
     {
         if(!webWidgetSizes.Opened(id)||WebWidgetCatalog.FindById(id) is not {} page)return true;
-        string text=EnglishLevels?$"Turning off {page.Title} closes its session in Scout.":$"Al apagar {page.Title} se cierra su sesión en Scout.";
-        if(WebSession.Shared(id,on) is {} other)text+=EnglishLevels?$" The account stays open for {other.Title}.":$" La cuenta sigue abierta para {other.Title}.";
-        return ConfirmDialog.Ask(this,text);
+        string after=WebSession.Shared(id,on) is {} other?UiText.Get(UiStrings.AskPageOffShared,other.Title):UiText.Get(UiStrings.AskPageOffAfter);
+        return ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AskPageOff,page.Title),after,UiText.Get(UiStrings.AskPageOffAction)));
     }
 
     /// <summary>Listens only while the widget is on. What was copied before turning it on is not read, and turning it off

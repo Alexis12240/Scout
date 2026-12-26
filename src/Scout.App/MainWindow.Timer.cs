@@ -47,7 +47,7 @@ public partial class MainWindow
         if(countdown.Active&&!countdown.Due)
         {
             string running=TimerWords.Length(countdown.Total,EnglishLevels),next=TimerWords.Length(time,EnglishLevels);
-            if(!ConfirmDialog.Ask(this,EnglishLevels?$"A timer of {running} is already running. Replace it with one of {next}?":$"Ya hay un temporizador de {running}. ¿Lo cambias por uno de {next}?"))return false;
+            if(!ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AskReplaceTimer,next),UiText.Get(UiStrings.AskReplaceTimerAfter,running),UiText.Get(UiStrings.AskReplaceTimerAction))))return false;
         }
         countdownNotice?.Leave();
         countdown.Start(time,name);
