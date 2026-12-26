@@ -35,26 +35,29 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
     internal async Task<byte[]?> Find(WebWidgetDescriptor page)
     {
         var home=new Uri(page.Url);
-        var named=new List<Named>();
+        (byte[] Png,int Side)? best=null;
+        List<Named> named=[];Uri? manifest=null;
         // Signed out, some pages lead to another one that signs in; its icon is not this page's.
         if(await Get(home,home) is {} answer&&PageIcons.Owner(answer.From.AbsoluteUri)?.Id==page.Id)
-        {
-            string text=System.Text.Encoding.UTF8.GetString(answer.Body);
-            var (icons,manifest)=await Task.Run(()=>Read(text,answer.From));
-            named.AddRange(icons);
-            if(manifest is not null&&await Get(manifest,home) is {} list)named.AddRange(ReadManifest(list.Body,list.From));
-        }
-        if(named.Count==0&&page.Id==GoogleCalendar&&await Get(new(GoogleCalendarList),home) is {} open)named.AddRange(ReadManifest(open.Body,open.From));
-        // What is on another site is not asked for, and must not take the turn of the one every site has.
-        var asked=Order(named.Where(one=>Allowed(one.Address,home))).Take(8).Append(new(new(home,"/favicon.ico"),0,false));
-        (byte[] Png,int Side)? best=null;
-        foreach(var one in asked)
-        {
-            if(await Get(one.Address,home) is not {} file||file.Body.Length>MostIcon||await Task.Run(()=>Largest(file.Body)) is not {} icon)continue;
-            if(best is null||icon.Side>best.Value.Side)best=icon;
-            if(best.Value.Side>=Enough)break;
-        }
+            (named,manifest)=await Task.Run(()=>Read(System.Text.Encoding.UTF8.GetString(answer.Body),answer.From));
+        else if(page.Id==GoogleCalendar)manifest=new(GoogleCalendarList);
+        await Try(named);
+        // The list for installing the page comes after: Apple Music changed its icon on the page and left the old one there.
+        if(!Sharp()&&manifest is not null&&await Get(manifest,home) is {} list)await Try(ReadManifest(list.Body,list.From));
+        if(!Sharp())await Try([new(new(home,"/favicon.ico"),0,false)]);
         return best?.Png;
+
+        bool Sharp()=>best?.Side>=Enough;
+        async Task Try(List<Named> some)
+        {
+            // What is on another site is not asked for, and must not take the turn of what is on this one.
+            foreach(var one in Order(some.Where(one=>Allowed(one.Address,home))).Take(8))
+            {
+                if(await Get(one.Address,home) is not {} file||file.Body.Length>MostIcon||await Task.Run(()=>Largest(file.Body)) is not {} icon)continue;
+                if(best is null||icon.Side>best.Value.Side)best=icon;
+                if(Sharp())return;
+            }
+        }
     }
 
     /// <summary>The page's own icons first, the largest before; then those for phones, and last those without a size.</summary>
