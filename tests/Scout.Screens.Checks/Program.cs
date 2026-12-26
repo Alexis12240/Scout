@@ -64,8 +64,9 @@ internal static class Program
         var again = new UpdaterWindow(download, "ShellViolet", () => Task.CompletedTask);
         Offscreen(again);
         Check(((TextBlock)again.FindName("Headline")).Text == "Todo listo", "updater: opening it again finds the download where it was");
+        bool closed = false; again.Closed += (_, _) => closed = true;
         ((Button)again.FindName("LaterButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        Check(download.InstallOnExit && !again.IsLoaded, "updater: 'when Scout closes' keeps the choice and closes the window");
+        Check(download.InstallOnExit && closed, "updater: 'when Scout closes' keeps the choice and closes the window");
 
         Check(UpdaterWindow.Left(TimeSpan.FromSeconds(59)) == "falta menos de un minuto" && UpdaterWindow.Left(TimeSpan.FromSeconds(61)) == "faltan unos 2 minutos", "updater: remaining time is rounded up");
         Check(UpdateDownload.Explain(new HttpRequestException("x"), false).Key == UiStrings.UpdaterNoConnection.Key

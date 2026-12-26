@@ -17,6 +17,7 @@
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}"><Setter Property="Width" Value="6" /><Setter Property="MinWidth" Value="6" /><Setter Property="Opacity" Value="0.6" /></Style>
   </Window.Resources>
   <!-- Windows draws the corners and the material; nothing here imitates glass. -->
   <Grid x:Name="UpdaterSurface">
