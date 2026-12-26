@@ -1609,6 +1609,16 @@ public static partial class UiStrings
     public static readonly UiString PreviewSheetCount=S("Preview.SheetCount","{0} hojas","{0} sheets");
     public static readonly UiString PreviewSheetRowLabel=S("Preview.SheetRowLabel","Fila {0}","Row {0}");
     public static readonly UiString PreviewSheetEmpty=S("Preview.SheetEmpty","Hoja sin celdas con datos.","Sheet has no data cells.");
+    public static readonly UiString VideoBack=S("Video.Back","Atrasar 10 segundos","Back 10 seconds");
+    public static readonly UiString VideoForward=S("Video.Forward","Adelantar 10 segundos","Forward 10 seconds");
+    public static readonly UiString VideoReplay=S("Video.Replay","Repetir","Replay");
+    public static readonly UiString VideoFullScreen=S("Video.FullScreen","Pantalla completa","Full screen");
+    public static readonly UiString VideoLeaveFullScreen=S("Video.LeaveFullScreen","Salir de pantalla completa","Leave full screen");
+    public static readonly UiString VideoOpening=S("Video.Opening","Abriendo…","Opening…");
+    public static readonly UiString VideoCannotPlay=S("Video.CannotPlay","Windows no puede abrir este archivo","Windows cannot open this file");
+    public static readonly UiString VideoCannotPlayWhy=S("Video.CannotPlayWhy","Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado.","A codec may be missing, for example HEVC, or the file may be damaged.");
+    public static readonly UiString VideoSoundOnly=S("Video.SoundOnly","Windows solo encontró sonido en este archivo","Windows only found sound in this file");
+    public static readonly UiString VideoOpenOutside=S("Video.OpenOutside","Abrir con otro programa","Open with another program");
     public static readonly UiString PreviewFindInDocument=S("Preview.FindInDocument","Buscar en el documento","Find in document");
     public static readonly UiString PreviewPreviousMatch=S("Preview.PreviousMatch","Coincidencia anterior","Previous match");
     public static readonly UiString PreviewNextMatch=S("Preview.NextMatch","Coincidencia siguiente","Next match");

@@ -11227,6 +11227,76 @@
       "en-US": "Sheet has no data cells."
     },
     {
+      "key": "Video.Back",
+      "field": "VideoBack",
+      "scope": "Scout.App",
+      "es-MX": "Atrasar 10 segundos",
+      "en-US": "Back 10 seconds"
+    },
+    {
+      "key": "Video.Forward",
+      "field": "VideoForward",
+      "scope": "Scout.App",
+      "es-MX": "Adelantar 10 segundos",
+      "en-US": "Forward 10 seconds"
+    },
+    {
+      "key": "Video.Replay",
+      "field": "VideoReplay",
+      "scope": "Scout.App",
+      "es-MX": "Repetir",
+      "en-US": "Replay"
+    },
+    {
+      "key": "Video.FullScreen",
+      "field": "VideoFullScreen",
+      "scope": "Scout.App",
+      "es-MX": "Pantalla completa",
+      "en-US": "Full screen"
+    },
+    {
+      "key": "Video.LeaveFullScreen",
+      "field": "VideoLeaveFullScreen",
+      "scope": "Scout.App",
+      "es-MX": "Salir de pantalla completa",
+      "en-US": "Leave full screen"
+    },
+    {
+      "key": "Video.Opening",
+      "field": "VideoOpening",
+      "scope": "Scout.App",
+      "es-MX": "Abriendo…",
+      "en-US": "Opening…"
+    },
+    {
+      "key": "Video.CannotPlay",
+      "field": "VideoCannotPlay",
+      "scope": "Scout.App",
+      "es-MX": "Windows no puede abrir este archivo",
+      "en-US": "Windows cannot open this file"
+    },
+    {
+      "key": "Video.CannotPlayWhy",
+      "field": "VideoCannotPlayWhy",
+      "scope": "Scout.App",
+      "es-MX": "Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado.",
+      "en-US": "A codec may be missing, for example HEVC, or the file may be damaged."
+    },
+    {
+      "key": "Video.SoundOnly",
+      "field": "VideoSoundOnly",
+      "scope": "Scout.App",
+      "es-MX": "Windows solo encontró sonido en este archivo",
+      "en-US": "Windows only found sound in this file"
+    },
+    {
+      "key": "Video.OpenOutside",
+      "field": "VideoOpenOutside",
+      "scope": "Scout.App",
+      "es-MX": "Abrir con otro programa",
+      "en-US": "Open with another program"
+    },
+    {
       "key": "Preview.FindInDocument",
       "field": "PreviewFindInDocument",
       "scope": "Scout.App",

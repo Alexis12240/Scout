@@ -3405,6 +3405,26 @@ K	Updates.Title	es-MX	Actualizaciones
 K	Updates.Title	en-US	Updates
 K	Updates.Unconfigured	es-MX	El canal público todavía no está configurado. Scout no puede comprobar nuevas versiones hasta que se publique y verifique la fuente de distribución.
 K	Updates.Unconfigured	en-US	The public channel is not configured yet. Scout cannot check for new versions until the distribution source is published and verified.
+K	Video.Back	es-MX	Atrasar 10 segundos
+K	Video.Back	en-US	Back 10 seconds
+K	Video.CannotPlay	es-MX	Windows no puede abrir este archivo
+K	Video.CannotPlay	en-US	Windows cannot open this file
+K	Video.CannotPlayWhy	es-MX	Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado.
+K	Video.CannotPlayWhy	en-US	A codec may be missing, for example HEVC, or the file may be damaged.
+K	Video.Forward	es-MX	Adelantar 10 segundos
+K	Video.Forward	en-US	Forward 10 seconds
+K	Video.FullScreen	es-MX	Pantalla completa
+K	Video.FullScreen	en-US	Full screen
+K	Video.LeaveFullScreen	es-MX	Salir de pantalla completa
+K	Video.LeaveFullScreen	en-US	Leave full screen
+K	Video.OpenOutside	es-MX	Abrir con otro programa
+K	Video.OpenOutside	en-US	Open with another program
+K	Video.Opening	es-MX	Abriendo…
+K	Video.Opening	en-US	Opening…
+K	Video.Replay	es-MX	Repetir
+K	Video.Replay	en-US	Replay
+K	Video.SoundOnly	es-MX	Windows solo encontró sonido en este archivo
+K	Video.SoundOnly	en-US	Windows only found sound in this file
 K	Voice.Dictate	es-MX	Dictar
 K	Voice.Dictate	en-US	Dictate
 K	Voice.DictateHint	es-MX	Dictar búsqueda por voz

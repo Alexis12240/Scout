@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1743 (`es-MX` / `en-US`)  
-- `Scout.App`: 1289 claves
+**Total de claves sincronizadas:** 1753 (`es-MX` / `en-US`)  
+- `Scout.App`: 1299 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1658,6 +1658,16 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.SheetCount` | `Scout.App` | `PreviewSheetCount` | {0} hojas | {0} sheets |
 | `Preview.SheetRowLabel` | `Scout.App` | `PreviewSheetRowLabel` | Fila {0} | Row {0} |
 | `Preview.SheetEmpty` | `Scout.App` | `PreviewSheetEmpty` | Hoja sin celdas con datos. | Sheet has no data cells. |
+| `Video.Back` | `Scout.App` | `VideoBack` | Atrasar 10 segundos | Back 10 seconds |
+| `Video.Forward` | `Scout.App` | `VideoForward` | Adelantar 10 segundos | Forward 10 seconds |
+| `Video.Replay` | `Scout.App` | `VideoReplay` | Repetir | Replay |
+| `Video.FullScreen` | `Scout.App` | `VideoFullScreen` | Pantalla completa | Full screen |
+| `Video.LeaveFullScreen` | `Scout.App` | `VideoLeaveFullScreen` | Salir de pantalla completa | Leave full screen |
+| `Video.Opening` | `Scout.App` | `VideoOpening` | Abriendo… | Opening… |
+| `Video.CannotPlay` | `Scout.App` | `VideoCannotPlay` | Windows no puede abrir este archivo | Windows cannot open this file |
+| `Video.CannotPlayWhy` | `Scout.App` | `VideoCannotPlayWhy` | Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado. | A codec may be missing, for example HEVC, or the file may be damaged. |
+| `Video.SoundOnly` | `Scout.App` | `VideoSoundOnly` | Windows solo encontró sonido en este archivo | Windows only found sound in this file |
+| `Video.OpenOutside` | `Scout.App` | `VideoOpenOutside` | Abrir con otro programa | Open with another program |
 | `Preview.FindInDocument` | `Scout.App` | `PreviewFindInDocument` | Buscar en el documento | Find in document |
 | `Preview.PreviousMatch` | `Scout.App` | `PreviewPreviousMatch` | Coincidencia anterior | Previous match |
 | `Preview.NextMatch` | `Scout.App` | `PreviewNextMatch` | Coincidencia siguiente | Next match |
