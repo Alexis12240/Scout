@@ -643,7 +643,7 @@ internal static class Program
         foreach (var (tint, intensity, transparency, frost) in new[] { (60, 90, true, false), (10, 0, true, true), (100, 90, true, false), (60, 90, false, false) })
         {
             var scene = new System.Windows.Shapes.Rectangle { Width = 420, Height = 76, Fill = new LinearGradientBrush(Colors.OrangeRed, Colors.DeepSkyBlue, 0) };
-            var sample = new GlassSample { Width = 340, Height = 48, Scene = scene, BackdropTint = tint, LiquidGlassIntensity = intensity, UseBackdrop = transparency, FrostFromDesktop = frost };
+            var sample = new GlassSample { Lens = false, Width = 340, Height = 48, Scene = scene, BackdropTint = tint, LiquidGlassIntensity = intensity, UseBackdrop = transparency, FrostFromDesktop = frost };
             rows.Children.Add(new Grid { Children = { scene, sample } });
         }
         var window = Page(rows, 460, 340); Pump(300);
