@@ -452,6 +452,9 @@ public partial class PreviewView : UserControl, IDisposable
         slidePictures = null;
         slideSelection = null;
         wordSheet = null;
+        workbookLook = null;
+        sheetPictures = null;
+        sheetBoard = null;
         SheetTabsPanel.Children.Clear();
         sheetTabButtons.Clear();
         SheetGridHost.Children.Clear();

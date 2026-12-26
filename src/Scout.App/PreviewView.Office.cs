@@ -25,6 +25,17 @@ public partial class PreviewView
         activeOfficeQuery = query;
         activeOfficeExt = ext;
 
+        if (ext == ".xlsx")
+        {
+            workbookLook = await Task.Run(() => ReadWorkbook(hit.Path, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+            if (workbookLook is not null)
+            {
+                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                return;
+            }
+        }
+
         if (ext == ".docx")
         {
             wordSheet = await Task.Run(() => ReadSheet(hit.Path, cancellation.Token), cancellation.Token);
@@ -1002,6 +1013,12 @@ public partial class PreviewView
 
     async Task LoadExcelPreviewAsync(Hit hit, IndexStore store, string query)
     {
+        if (workbookLook is { } book)
+        {
+            await ShowWorkbookAsync(book, hit, query);
+            return;
+        }
+
         WorkbookModel? model = null;
         try
         {
@@ -1030,18 +1047,7 @@ public partial class PreviewView
         ShowFact(Counted(model.Sheets.Count, UiStrings.PreviewOneSheet, UiStrings.PreviewSheets));
 
         activeWorkbook = model;
-        sheetTabButtons.Clear();
-        SheetTabsPanel.Children.Clear();
-        activeSheetIndex = -1;
-        for (int s = 0; s < model.Sheets.Count; s++)
-        {
-            int sheetIdx = s;
-            var tab = new Button();
-            tab.SetResourceReference(StyleProperty, "LabelButton");
-            tab.Click += (_, _) => SelectExcelSheet(sheetIdx);
-            sheetTabButtons.Add(tab);
-            SheetTabsPanel.Children.Add(tab);
-        }
+        AddSheetTabs(model.Sheets.Count);
 
         string? preferredName = ParseSheetNameHint(hit.Preview);
         int preferredSheet = preferredName is null ? -1 : model.Sheets.ToList().FindIndex(s => string.Equals(s.Name, preferredName, StringComparison.OrdinalIgnoreCase));
@@ -1085,7 +1091,7 @@ public partial class PreviewView
 
     void SelectExcelSheet(int sheetIndex)
     {
-        if (activeWorkbook is null || sheetIndex < 0 || sheetIndex >= activeWorkbook.Sheets.Count) return;
+        if (sheetIndex < 0 || sheetIndex >= (workbookLook?.Sheets.Count ?? activeWorkbook?.Sheets.Count ?? 0)) return;
         activeSheetIndex = sheetIndex;
         DrawSheetTicks();
 
@@ -1108,8 +1114,15 @@ public partial class PreviewView
         activeSheetList = null;
         activeSheetScroller = null;
         activeSheetRows = null;
+        sheetBoard = null;
+        if (workbookLook is { } book)
+        {
+            DrawSheet(book.Sheets[sheetIndex]);
+            DrawSheetTicks();
+            return;
+        }
 
-        var sheet = activeWorkbook.Sheets[sheetIndex];
+        var sheet = activeWorkbook!.Sheets[sheetIndex];
         if (sheet.Rows.Count == 0)
         {
             var empty = new TextBlock
@@ -1293,7 +1306,9 @@ public partial class PreviewView
 
     void JumpToCellMatch(int index)
     {
-        if (index < 0 || index >= excelMatches.Count || activeWorkbook is null) return;
+        if (index < 0 || index >= excelMatches.Count) return;
+        if (workbookLook is not null) { ShowCellMatch(index); return; }
+        if (activeWorkbook is null) return;
         if (currentExcelMatchIndex >= 0 && excelMatches[currentExcelMatchIndex] is var before && before.SheetIndex == activeSheetIndex && activeSheetRows is not null)
             activeSheetRows[before.RowIndex].CurrentColumn = -1;
         currentExcelMatchIndex = index;
@@ -1318,14 +1333,15 @@ public partial class PreviewView
 
     void DrawSheetTicks()
     {
-        if (activeWorkbook is null || activeSheetIndex < 0) return;
-        int rows = Math.Max(1, activeWorkbook.Sheets[activeSheetIndex].Rows.Count - 1);
+        if (activeSheetIndex < 0 || workbookLook is null && activeWorkbook is null) return;
+        var board = sheetBoard;
+        double rows = Math.Max(1, (activeWorkbook?.Sheets[activeSheetIndex].Rows.Count ?? 0) - 1);
         int first = excelMatches.FindIndex(m => m.SheetIndex == activeSheetIndex);
-        officeTicks.Show(excelMatches.Where(m => m.SheetIndex == activeSheetIndex).Select(m => (double)m.RowIndex / rows).ToArray(),
+        officeTicks.Show(excelMatches.Where(m => m.SheetIndex == activeSheetIndex).Select(m => board?.PlaceOf(m.RowIndex) ?? m.RowIndex / rows).ToArray(),
             first < 0 || currentExcelMatchIndex < first ? -1 : currentExcelMatchIndex - first);
     }
 
-    static string ColumnLetter(int zeroBasedIndex)
+    internal static string ColumnLetter(int zeroBasedIndex)
     {
         var sb = new StringBuilder(3);
         int n = zeroBasedIndex;
