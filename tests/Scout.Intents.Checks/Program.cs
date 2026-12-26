@@ -458,6 +458,47 @@ foreach (string ignored in new[]
     Check(llmHit.Action == VoiceActionKind.OpenApp && llmHit.Target == "Spotify" && llmHit.Level == VoiceIntentLevel.Llm && llmHit.CanExecuteDirectly,
         "voice Level 3 parses GBNF JSON into closed VoiceActionKind");
 
+    // What each order ends in: done, asked, not done by voice, or left as a search
+    VoiceIntentResult Hear(string phrase) => rulesOnly.ResolveAsync(phrase).GetAwaiter().GetResult();
+    foreach (var (phrase, outcome, action) in new[]
+    {
+        ("Scout, abre la calculadora.", VoiceOutcome.Run, VoiceActionKind.OpenApp), ("Pon Spotify", VoiceOutcome.Run, VoiceActionKind.OpenApp),
+        ("Por favor, baja el brillo.", VoiceOutcome.Run, VoiceActionKind.SetBrightness), ("Súbele un poco al brillo", VoiceOutcome.Run, VoiceActionKind.SetBrightness),
+        ("Para la música", VoiceOutcome.Run, VoiceActionKind.MediaPlayPause), ("Siguiente canción", VoiceOutcome.Run, VoiceActionKind.MediaNext),
+        ("Pon el modo oscuro", VoiceOutcome.Run, VoiceActionKind.ToggleTheme), ("Apaga el wifi", VoiceOutcome.Run, VoiceActionKind.ToggleWifi),
+        ("Ventana a la izquierda", VoiceOutcome.Run, VoiceActionKind.WindowSnap), ("Bloquea la pantalla", VoiceOutcome.Run, VoiceActionKind.LockScreen),
+        ("Vacía la papelera", VoiceOutcome.Ask, VoiceActionKind.EmptyRecycleBin), ("Limpia el portapapeles", VoiceOutcome.Ask, VoiceActionKind.ClearClipboard),
+        ("Borra el portapapeles", VoiceOutcome.Ask, VoiceActionKind.ClearClipboard), ("Cierra Scout", VoiceOutcome.Ask, VoiceActionKind.ExitScout),
+        ("Apaga la computadora", VoiceOutcome.Ask, VoiceActionKind.Shutdown), ("Reinicia la computadora", VoiceOutcome.Ask, VoiceActionKind.Restart),
+        ("Suspende la computadora", VoiceOutcome.Ask, VoiceActionKind.Sleep), ("Hiberna", VoiceOutcome.Ask, VoiceActionKind.Hibernate), ("Cierra sesión", VoiceOutcome.Ask, VoiceActionKind.SignOut),
+        ("Cierra esta ventana", VoiceOutcome.Ask, VoiceActionKind.CloseWindow), ("Cierra todas las aplicaciones", VoiceOutcome.Ask, VoiceActionKind.CloseAllWindows),
+        ("Borra ese archivo", VoiceOutcome.Decline, VoiceActionKind.DeleteFile), ("Envía un mensaje a Juan", VoiceOutcome.Decline, VoiceActionKind.SendMessage),
+        ("Búscame el pdf de marzo", VoiceOutcome.Leave, VoiceActionKind.SearchFiles), ("Presupuesto 2026", VoiceOutcome.Leave, VoiceActionKind.None),
+        ("Papelera de reciclaje", VoiceOutcome.Leave, VoiceActionKind.None), ("No vacíes la papelera", VoiceOutcome.Leave, VoiceActionKind.None), ("Cierra", VoiceOutcome.Leave, VoiceActionKind.None)
+    })
+    {
+        var heard = Hear(phrase);
+        Check(heard.Action == action && VoiceOrders.Outcome(heard) == outcome, $"voice order '{phrase}' -> {outcome} {action} (was {VoiceOrders.Outcome(heard)} {heard.Action})");
+    }
+    Check(Hear("cierra la app Wallpaper").Action == VoiceActionKind.CloseWindow, "'all' inside a name does not close every window");
+    Check(Hear("cierra esta ventana").CommandId == "close-active" && Hear("cierra todas las ventanas").CommandId == "close-all", "closing windows by voice has its command");
+    Check(Hear("pausa la música").Value == "pause" && Hear("reanuda la música").Value == "play", "pause and play are told apart");
+    int? Asked(string phrase, int now) => VoiceOrders.Level(Hear(phrase), now);
+    Check(Asked("volumen al 60", 20) == 60 && Hear("volumen al 60").CommandId is null && Asked("volumen al 50", 20) == 50 && Asked("brillo al 0", 20) == 0, "the level is the one asked for, not the nearest command");
+    Check(Asked("sube el volumen", 20) == 30 && Asked("sube el volumen", 95) == 100 && Asked("baja el volumen", 4) == 0 && Asked("baja el brillo", 60) == 50, "up and down move one step and stop at the ends");
+
+    // A resemblance is not enough to do something, and never to turn off what was not named
+    VoiceOutcome Near(VoiceActionKind action, float likeness, string? value = null) => VoiceOrders.Outcome(new(action, null, value, likeness, VoiceIntentLevel.Semantic, VoiceIntentPolicy.RequiresConfirmation(action, likeness), VoiceIntentPolicy.DefaultCommandId(action, value)));
+    Check(Near(VoiceActionKind.Shutdown, .7f) == VoiceOutcome.Leave && Near(VoiceActionKind.Shutdown, .9f) == VoiceOutcome.Ask && Near(VoiceActionKind.DeleteFile, .7f) == VoiceOutcome.Leave, "a distant resemblance stays as a search");
+    Check(Near(VoiceActionKind.ToggleWifi, .9f) == VoiceOutcome.Leave && Near(VoiceActionKind.SetVolume, .9f) == VoiceOutcome.Leave && Near(VoiceActionKind.ToggleTheme, .9f, "dark") == VoiceOutcome.Run, "without knowing which way, nothing is changed");
+    foreach (var kind in Enum.GetValues<VoiceActionKind>().Where(VoiceIntentPolicy.IsDestructive))
+        Check(VoiceOrders.Outcome(new(kind, null, null, 1f, VoiceIntentLevel.Rule, false)) is VoiceOutcome.Ask or VoiceOutcome.Decline, $"{kind} never runs by itself");
+
+    Hit App(string title) => new(title, "C:/" + title + ".lnk", "", "", HitKinds.App);
+    var installed = new[] { App("Visual Studio Code"), App("Visual Studio"), App("Google Chrome"), App("Calculadora") };
+    Check(VoiceOrders.Application("visual studio", installed)?.Title == "Visual Studio" && VoiceOrders.Application("Chrome", installed)?.Title == "Google Chrome"
+        && VoiceOrders.Application("chrom", installed) is null && VoiceOrders.Application("archivo tarea", installed) is null, "only an installed application that was named is opened");
+
     // Low confidence or unknown action from LLM must require confirmation or be rejected
     Check(VoiceIntentGrammar.TryParseLlmJson("""{"action":"OpenApp","target":"Spotify","value":null,"confidence":0.52}""", out var lowConf)
         && lowConf.RequiresConfirmation && !lowConf.CanExecuteDirectly,
