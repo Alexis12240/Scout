@@ -13829,6 +13829,27 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo deshacer.",
       "en-US": "It could not be undone."
+    },
+    {
+      "key": "Edit.Cut",
+      "field": "EditCut",
+      "scope": "Scout.App",
+      "es-MX": "Cortar",
+      "en-US": "Cut"
+    },
+    {
+      "key": "Edit.Paste",
+      "field": "EditPaste",
+      "scope": "Scout.App",
+      "es-MX": "Pegar",
+      "en-US": "Paste"
+    },
+    {
+      "key": "Edit.SelectAll",
+      "field": "EditSelectAll",
+      "scope": "Scout.App",
+      "es-MX": "Seleccionar todo",
+      "en-US": "Select all"
     }
   ]
 }
