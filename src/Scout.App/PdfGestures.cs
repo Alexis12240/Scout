@@ -22,6 +22,7 @@ public partial class PreviewView
         PdfPages.PreviewMouseWheel+=(_,_)=>pdfJumpRevision++;
         PdfPages.PreviewMouseDown+=(_,_)=>pdfJumpRevision++;
         PdfPages.PreviewKeyDown+=(_,_)=>pdfJumpRevision++;
+        PreviewKeyDown+=Pdf_Key;
         pdfZoomIdleTimer.Tick+=(_,_)=>{pdfZoomIdleTimer.Stop();pdfZoomActive=false;SchedulePdfRender();};
     }
     void AttachPdfInput()
@@ -99,17 +100,17 @@ public partial class PreviewView
         if(!realized)
         {
             var page=pdfItems[index];
-            bounds=new Rect(Math.Max(0,(pdfViewer.ViewportWidth-page.Width)/2)-pdfViewer.HorizontalOffset,pageOffsets[index]-pdfViewer.VerticalOffset,page.Width,page.Height);
+            bounds=new Rect(Math.Max(0,(pdfViewer.ViewportWidth-page.ShownWidth)/2)-pdfViewer.HorizontalOffset,pageOffsets[index]-pdfViewer.VerticalOffset,page.ShownWidth,page.ShownHeight);
         }
-        double x=PdfZoomMath.Fraction(point.X,bounds.Left,pdfItems[index].Width),y=PdfZoomMath.Fraction(point.Y,bounds.Top,pdfItems[index].Height);
+        double x=PdfZoomMath.Fraction(point.X,bounds.Left,pdfItems[index].ShownWidth),y=PdfZoomMath.Fraction(point.Y,bounds.Top,pdfItems[index].ShownHeight);
         zoom=next;LayoutPdf(false);
         PdfPages.ScrollIntoView(pdfItems[index]);PdfPages.UpdateLayout();
         if(PdfPages.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem container)
         {
             var visual=(FrameworkElement?)SmoothScroll.Find<Grid>(container)??container;
             var updated=visual.TransformToAncestor(pdfViewer).TransformBounds(new Rect(visual.RenderSize));
-            double vertical=PdfZoomMath.AnchoredOffset(pdfViewer.VerticalOffset,updated.Top,y,pdfItems[index].Height,point.Y);
-            double horizontal=PdfZoomMath.AnchoredOffset(pdfViewer.HorizontalOffset,updated.Left,x,pdfItems[index].Width,point.X);
+            double vertical=PdfZoomMath.AnchoredOffset(pdfViewer.VerticalOffset,updated.Top,y,pdfItems[index].ShownHeight,point.Y);
+            double horizontal=PdfZoomMath.AnchoredOffset(pdfViewer.HorizontalOffset,updated.Left,x,pdfItems[index].ShownWidth,point.X);
             pdfViewer.ScrollToVerticalOffset(vertical);pdfViewer.ScrollToHorizontalOffset(horizontal);
         }
         pageIndex=index;UpdatePdfPage();SchedulePdfRender();

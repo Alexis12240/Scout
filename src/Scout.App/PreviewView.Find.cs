@@ -120,6 +120,7 @@ public partial class PreviewView
         find.TermChanged += SearchDocument;
         TextPanel.Children.Add(textTicks);
         OfficePanel.Children.Add(officeTicks);
+        InitializePdfFind();
         // A long document is measured little by little, and each time its matches are somewhere else in the whole.
         Text.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
@@ -141,7 +142,7 @@ public partial class PreviewView
     /// <param name="again">Draws the document again for what was written, or for what was searched in Scout when it is null.</param>
     void OpenFind(string query, Func<string?, CancellationToken, Task> again)
     {
-        searchedInScout = string.IsNullOrWhiteSpace(query) ? "" : SearchQuery.Parse(query).Text.Trim();
+        searchedInScout = Looked(query);
         find.Term = searchedInScout;
         find.Visibility = Visibility.Visible;
         searchAgain = again;
@@ -156,11 +157,22 @@ public partial class PreviewView
         find.Visibility = Visibility.Collapsed;
         textTicks.Clear();
         officeTicks.Clear();
+        pdfTicks.Clear();
         ShowTools();
     }
 
     void ShowTools() => ToolsRow.Visibility =
-        searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
+        currentSurface == PreviewSurface.Pdf || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
+
+    // Looking for «.pdf» finds files, not words inside them.
+    static string Looked(string query)
+    {
+        string words = string.IsNullOrWhiteSpace(query) ? "" : SearchQuery.Parse(query).Text.Trim();
+        return ExtensionOnly().IsMatch(words) ? "" : words;
+    }
+
+    [GeneratedRegex(@"^\.[\p{L}\p{N}]{1,12}$")]
+    private static partial Regex ExtensionOnly();
 
     async void SearchDocument(string typed)
     {
@@ -188,6 +200,7 @@ public partial class PreviewView
     void StepMatch(int by)
     {
         // While another search is being drawn its matches are not all there yet.
+        if (currentSurface == PreviewSurface.Pdf) { JumpToPdfMatch(Neighbor(CurrentPdfMatchIndex, by, pdfMatches.Count)); return; }
         if (!searchDone.IsCompleted) return;
         if (currentSurface == PreviewSurface.Text) JumpToTextMatch(Neighbor(currentMatchIndex, by, matchAnchors.Count));
         else if (currentSurface == PreviewSurface.Office && officeIsPowerPoint) JumpToSlideMatch(Neighbor(currentSlideMatchIndex, by, slideMatches.Count));
@@ -200,7 +213,9 @@ public partial class PreviewView
 
     void ShowCount()
     {
-        if (currentSurface == PreviewSurface.Text) find.Show(currentMatchIndex, matchAnchors.Count, matchesArePartial);
+        if (currentSurface == PreviewSurface.Pdf) find.Show(CurrentPdfMatchIndex, pdfMatches.Count, matchesArePartial,
+            pdfItems.Count > PdfEvidence.MaxSearchedPages ? UiText.Get(UiStrings.PreviewFindWithinPages, PdfEvidence.MaxSearchedPages) : "");
+        else if (currentSurface == PreviewSurface.Text) find.Show(currentMatchIndex, matchAnchors.Count, matchesArePartial);
         else if (officeIsPowerPoint) find.Show(currentSlideMatchIndex, slideMatches.Count);
         else find.Show(currentExcelMatchIndex, excelMatches.Count);
     }
@@ -275,11 +290,11 @@ public partial class PreviewView
             .Select(m => m.Groups[1].Value.Trim())
             .Where(word => word.Length >= 2 && !PlaceHint().IsMatch(word))
             .ToList();
-        var written = Regex.Matches(string.IsNullOrWhiteSpace(query) ? "" : SearchQuery.Parse(query).Text, @"[\p{L}\p{N}_]{2,}").Select(m => m.Value).ToList();
+        var written = Regex.Matches(Looked(query), @"[\p{L}\p{N}_]{2,}").Select(m => m.Value).ToList();
         words.AddRange(written.Where(word => word.Length >= 3 && !SmallWords.Contains(word)));
         if (words.Count == 0) words.AddRange(written);
         words = words.Distinct(StringComparer.OrdinalIgnoreCase).Take(16).ToList();
-        return words.Count > 0 && appears(words) ? words : ExtractMatchTerms(hit, query);
+        return words.Count > 0 && appears(words) ? words : ExtractMatchTerms(hit, Looked(query));
     }
 
     /// <summary>Leaves a place of a list in the middle of what is seen.</summary>

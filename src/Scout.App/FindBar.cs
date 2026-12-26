@@ -74,13 +74,15 @@ internal sealed class FindBar : Border
     }
 
     /// <param name="current">The one on screen, or -1 when the document opened somewhere else.</param>
-    /// <param name="partial">There may be more in the part of the document that is not shown.</param>
-    internal void Show(int current, int total, bool partial = false)
+    /// <param name="partial">There may be more in the part of the document that is not shown, or that is still being read.</param>
+    /// <param name="within">How much of the document was read, when it was not all of it.</param>
+    internal void Show(int current, int total, bool partial = false, string within = "")
     {
         count.Text = total == 0
             ? Term.Length == 0 ? "" : "0"
             : current < 0 ? total + (partial ? "…" : "")
             : $"{current + 1} {UiText.Get(UiStrings.PageCountOf, total)}{(partial ? "…" : "")}";
+        if (within.Length > 0 && total > 0) count.Text += " " + within;
         previous.IsEnabled = next.IsEnabled = total > 0;
     }
 

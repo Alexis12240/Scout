@@ -824,15 +824,7 @@ public partial class PreviewView
 
     void SlideLabel_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu { PlacementTarget = SlideLabel, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 420 };
-        for (int i = 0; i < slideCount; i++)
-        {
-            int index = i;
-            var item = new MenuItem { Header = new TextBlock { Text = slideEntries[i].Title }, IsChecked = i == currentSlide };
-            item.Click += (_, _) => JumpToSlideIndex(index);
-            menu.Items.Add(item);
-        }
-        menu.IsOpen = true;
+        OpenMenu(SlideLabel, Enumerable.Range(0, slideCount).Select(i => (slideEntries[i].Title, i == currentSlide, true, (Action)(() => JumpToSlideIndex(i)))).ToArray());
     }
 
     void Slides_Scrolled(object sender, ScrollChangedEventArgs e)

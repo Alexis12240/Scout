@@ -235,6 +235,7 @@ public partial class PreviewView : UserControl, IDisposable
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         ShowTools();
         TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        PdfTools.Visibility = surface == PreviewSurface.Pdf ? Visibility.Visible : Visibility.Collapsed;
         SlideNavPanel.Visibility = surface == PreviewSurface.Office && officeIsPowerPoint ? Visibility.Visible : Visibility.Collapsed;
         SheetTabsScroller.Visibility = surface == PreviewSurface.Office && !officeIsPowerPoint ? Visibility.Visible : Visibility.Collapsed;
         OfficePanel.Visibility = surface == PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
