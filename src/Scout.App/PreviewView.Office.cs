@@ -856,6 +856,12 @@ public partial class PreviewView
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (index != currentSlideMatchIndex || mark is null || ScrollerOf(SlidesScroller) is not { } view) return;
+            // A drawn slide is read whole: it only moves to the word when that is in its notes, or the slide is taller than the view.
+            if (slideDeck is not null && SlidesScroller.ItemContainerGenerator.ContainerFromItem(entry) is FrameworkElement card && view.IsAncestorOf(card) && mark.First.Parent is TextBlock written && written.IsDescendantOf(card))
+            {
+                double top = view.VerticalOffset + card.TransformToAncestor(view).Transform(new Point()).Y, below = written.TransformToAncestor(card).TransformBounds(new Rect(written.RenderSize)).Bottom;
+                if (below <= view.ViewportHeight) { view.ScrollToVerticalOffset(top); return; }
+            }
             if (mark.First.Parent is TextBlock line) Center(view, line, mark.First.ContentStart.GetCharacterRect(LogicalDirection.Forward));
         });
     }
