@@ -25,6 +25,18 @@ public partial class PreviewView
         activeOfficeQuery = query;
         activeOfficeExt = ext;
 
+        // Slides that Scout can draw need no other program: they open at once, and their words can be marked and copied.
+        if (ext == ".pptx")
+        {
+            slideDeck = await Task.Run(() => ReadDeck(hit.Path, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+            if (slideDeck is not null)
+            {
+                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                return;
+            }
+        }
+
         var (hasShellHandler, clsid) = await ShellPreviewHost.TryResolveHandlerClsidAsync(hit.Path, cancellation.Token);
         if (cancellation.IsCancellationRequested) return;
         if (hasShellHandler)
@@ -518,13 +530,13 @@ public partial class PreviewView
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
     {
         PresentationModel? model = null;
-        SlideDeck? deck = null;
+        SlideDeck? deck = slideDeck;
         try
         {
             (model, deck) = await Task.Run(() =>
             {
                 var read = PresentationModel.Parse(hit.Path, token: cancellation.Token);
-                return Paired(read, ReadDeck(hit.Path, cancellation.Token));
+                return Paired(read, deck);
             }, cancellation.Token);
         }
         catch (OperationCanceledException) { throw; }
