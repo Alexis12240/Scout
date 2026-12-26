@@ -24,6 +24,9 @@ public partial class NoticeContent : UserControl
         Cursor=Cursors.Hand;
     }
 
+    /// <summary>The icon on its own, without the circle around it.</summary>
+    internal FrameworkElement Drawing=>Own.Source is null?Icon:Own;
+
     internal void Show(Notice notice)
     {
         Icon.Data=(Geometry)Resources[notice.Icon];
