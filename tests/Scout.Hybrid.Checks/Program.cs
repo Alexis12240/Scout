@@ -833,11 +833,18 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     Check(p3.Any(c => c.DisplayText == "Spotify"),
         "Lab E10: 1-edit transposition typo ('spotiyf' -> 'Spotify') recovers candidate");
 
-    var swAuto = System.Diagnostics.Stopwatch.StartNew();
-    var p4 = PrefixAutocomplete.Suggest("documento_proyecto_49", recents, apps, null, docs);
-    swAuto.Stop();
-    Check(p4.Count > 0 && swAuto.Elapsed.TotalMilliseconds < 15.0,
-        $"Lab E10: 5,000-candidate prefix lookup stays fast ({swAuto.Elapsed.TotalMilliseconds:F2} ms)");
+    // Its promise is 5 ms. One reading also measures the compiler and whatever else the machine does;
+    // those only ever add time, so the fastest of several is the cost of the search itself.
+    double fastest = double.MaxValue;
+    IReadOnlyList<PrefixCompletion> p4 = [];
+    for (int run = 0; run < 21; run++)
+    {
+        var swAuto = System.Diagnostics.Stopwatch.StartNew();
+        p4 = PrefixAutocomplete.Suggest("documento_proyecto_49", recents, apps, null, docs);
+        fastest = Math.Min(fastest, swAuto.Elapsed.TotalMilliseconds);
+    }
+    Check(p4.Count > 0 && fastest < 5.0,
+        $"Lab E10: 5,000-candidate prefix lookup takes less than 5 ms ({fastest:F2} ms)");
 }
 
 Console.WriteLine($"{checks}/{checks} checks passed");
