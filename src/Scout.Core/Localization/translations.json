@@ -14326,6 +14326,20 @@
       "scope": "Scout.App",
       "es-MX": "¿Buscas “{0}”?",
       "en-US": "Did you mean “{0}”?"
+    },
+    {
+      "key": "Settings.GlassPreview",
+      "field": "SettingsGlassPreview",
+      "scope": "Scout.App",
+      "es-MX": "Así se ve",
+      "en-US": "How it looks"
+    },
+    {
+      "key": "Settings.GlassPreviewHint",
+      "field": "SettingsGlassPreviewHint",
+      "scope": "Scout.App",
+      "es-MX": "La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo.",
+      "en-US": "The bar over a sample background. It changes as you move what is below."
     }
   ]
 }

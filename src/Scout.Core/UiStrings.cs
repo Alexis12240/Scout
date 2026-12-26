@@ -2052,4 +2052,6 @@ public static partial class UiStrings
     public static readonly UiString EditSelectAll=S("Edit.SelectAll","Seleccionar todo","Select all");
     public static readonly UiString EmptyNothingWith=S("Empty.NothingWith","Nada con “{0}”.","Nothing with “{0}”.");
     public static readonly UiString EmptyMeant=S("Empty.Meant","¿Buscas “{0}”?","Did you mean “{0}”?");
+    public static readonly UiString SettingsGlassPreview=S("Settings.GlassPreview","Así se ve","How it looks");
+    public static readonly UiString SettingsGlassPreviewHint=S("Settings.GlassPreviewHint","La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo.","The bar over a sample background. It changes as you move what is below.");
 }

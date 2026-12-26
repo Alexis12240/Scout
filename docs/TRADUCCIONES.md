@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2046 (`es-MX` / `en-US`)  
-- `Scout.App`: 1628 claves
+**Total de claves sincronizadas:** 2048 (`es-MX` / `en-US`)  
+- `Scout.App`: 1630 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2101,4 +2101,6 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Edit.SelectAll` | `Scout.App` | `EditSelectAll` | Seleccionar todo | Select all |
 | `Empty.NothingWith` | `Scout.App` | `EmptyNothingWith` | Nada con “{0}”. | Nothing with “{0}”. |
 | `Empty.Meant` | `Scout.App` | `EmptyMeant` | ¿Buscas “{0}”? | Did you mean “{0}”? |
+| `Settings.GlassPreview` | `Scout.App` | `SettingsGlassPreview` | Así se ve | How it looks |
+| `Settings.GlassPreviewHint` | `Scout.App` | `SettingsGlassPreviewHint` | La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo. | The bar over a sample background. It changes as you move what is below. |
 <!-- END_TRANSLATION_INDEX -->

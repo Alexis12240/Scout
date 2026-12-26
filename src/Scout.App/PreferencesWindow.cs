@@ -113,6 +113,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
     // Resolved engine files: one compact line each (file name; full path in tooltip and copy menu).
     readonly StackPanel nativePathStatus=new(){Width=235};
+    readonly GlassPreview glassPreview=new();
     readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
     bool backdropRequested,backdropEffective;
     string backdropReason="";
@@ -227,6 +228,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var updates=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.Updates,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"material:changelog",updates);
         var mascotWizard=new Button{Content=UiText.Get(UiStrings.SettingsMascotWizardOpen),MinWidth=150};mascotWizard.Click+=(_,_)=>{Flush();OpenMascotWizard?.Invoke();};Row(PreferenceSection.General,UiStrings.SettingsMascotWizard,UiStrings.SettingsMascotWizardHint,"material:wizard",mascotWizard,"asistente configuracion mascota onboarding wizard setup");
         var whatsNew=new Button{Content=UiText.Get(UiStrings.SettingsWhatsNewOpen),MinWidth=150};whatsNew.Click+=(_,_)=>{Flush();OpenWhatsNew?.Invoke();};Row(PreferenceSection.Updates,UiStrings.SettingsWhatsNew,UiStrings.SettingsWhatsNewHint,"material:changelog",whatsNew,"novedades version cambios release notes whats new");
+        Row(PreferenceSection.Appearance,UiStrings.SettingsGlassPreview,UiStrings.SettingsGlassPreviewHint,"material:sparkles",glassPreview,"muestra vista previa preview sample");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHintBrief,"material:layers",Backdrop,value=>{Backdrop=value;ShowGlassRows();ApplyFilter();},backdropFeedback);
         var tint=new Slider{Name="BackdropTint",Minimum=TintStops[0].Value,Maximum=TintStops[^1].Value,Value=Math.Clamp(Tint,TintStops[0].Value,TintStops[^1].Value),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};tint.SetResourceReference(StyleProperty,"ModernSlider");tint.Margin=OnTheTitleLine;EnableLiquidThumb(tint);
         glassRows[0]=Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHintBrief,"material:brightness",TintPanel(tint),"cristal opacidad fondo oscurecimiento");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
@@ -627,7 +629,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly (UiString Name,UiString[] Titles)[] Groups=
     [
         (UiStrings.GroupScout,[UiStrings.SettingsLanguage,UiStrings.SettingsMonitor,UiStrings.SettingsStartup]),
-        (UiStrings.GroupGlass,[UiStrings.SettingsTransparency,UiStrings.SettingsTint,UiStrings.SettingsGlassIntensity,UiStrings.GlassRelief]),
+        (UiStrings.GroupGlass,[UiStrings.SettingsGlassPreview,UiStrings.SettingsTransparency,UiStrings.SettingsTint,UiStrings.SettingsGlassIntensity,UiStrings.GlassRelief]),
         (UiStrings.GroupColorMotion,[UiStrings.SettingsTheme,UiStrings.SettingsColor,UiStrings.SettingsMotion,UiStrings.SettingsScroll]),
         (UiStrings.GroupTextIcons,[UiStrings.SettingsFont,UiStrings.SettingsIcons,UiStrings.SettingsCompact]),
         (UiStrings.GroupLearning,[UiStrings.SettingsFavorites,UiStrings.SettingsLearning,UiStrings.SettingsLocalSearch]),

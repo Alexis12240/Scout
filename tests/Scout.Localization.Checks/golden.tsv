@@ -2585,6 +2585,10 @@ K	Settings.GlassIntensityHint	es-MX	Al bajar de 15 % se difumina el fondo sin de
 K	Settings.GlassIntensityHint	en-US	Below 15%, the background blurs without distortion. Use F8 to capture Scout.
 K	Settings.GlassIntensityValue	es-MX	{0} % · Cristal esmerilado
 K	Settings.GlassIntensityValue	en-US	{0}% · Frosted glass
+K	Settings.GlassPreview	es-MX	Así se ve
+K	Settings.GlassPreview	en-US	How it looks
+K	Settings.GlassPreviewHint	es-MX	La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo.
+K	Settings.GlassPreviewHint	en-US	The bar over a sample background. It changes as you move what is below.
 K	Settings.GlassRelief	es-MX	Relieve del cristal
 K	Settings.GlassRelief	en-US	Glass relief
 K	Settings.GlassReliefHint	es-MX	Luz y profundidad en los bordes.
