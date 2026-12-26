@@ -439,8 +439,9 @@ internal static class Program
         string? pressed = null;
         var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet", EnabledWebWidgets = ["spotify-web", "google-calendar", "whatsapp-web"] }, PreferenceSection.Widgets, ["es-MX"], () => new TextBlock(), SampleStatus) { AccountOf = Of, PressAccount = id => pressed = id };
         var content = (FrameworkElement)page.Content; page.Content = null; page.ApplyGlassStyle(Brushes.Transparent); page.RefreshAccounts();
-        window = Page(content, 760, 1100); Pump(400); Draw(window, "services-4-settings");
+        window = Page(content, 760, 1100); Pump(400);
         var table = Tree(content).OfType<WidgetSwitches>().Single(t => Tree(t).OfType<Button>().Any());
+        table.BringIntoView(); Pump(600); Draw(window, "services-4-settings");
         Check(Offered(table).Order().SequenceEqual(new[] { UiStrings.AccountSignOut, UiStrings.AccountRetry, UiStrings.AccountOpen }.Select(text => UiText.Get(text)).Order()), "services: Settings has a button only for the pages that are on");
         Click(Tree(table).OfType<Button>().Single(b => Equals(b.Content, UiText.Get(UiStrings.AccountSignOut)))); Check(pressed == "spotify-web", "services: signing out is asked for its own page");
         window.Close();
