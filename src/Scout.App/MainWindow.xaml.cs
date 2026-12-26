@@ -1200,6 +1200,9 @@ public partial class MainWindow : Window
     {
         webIdleTeardownTimer.Stop();
         if(exiting||(webVisible&&IsVisible))return;
+        // Keep opted-in web widgets (WhatsApp Web, Calendar, Music) suspended via TrySuspendAsync
+        // (~15-25 MiB RAM, <100 ms resume with live session) instead of destroying the session.
+        if(string.Equals(activeWebProfileFolder,"WebWidgetProfile",StringComparison.OrdinalIgnoreCase))return;
         DisposeBrowser();
     }
     void DisposeBrowser()
@@ -1242,7 +1245,7 @@ public partial class MainWindow : Window
         core.SourceChanged+=(_,_)=>Address.Text=createdBrowser.Source?.ToString()??"";
         core.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;
         core.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+core.DocumentTitle;};
-        core.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
+        core.NavigationStarting+=(_,e)=>{if(!IsAllowedBrowserNavigation(e.Uri)){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
         core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))core.Navigate(e.Uri);};
         core.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
         core.FaviconChanged+=async(_,_)=>
@@ -1264,6 +1267,14 @@ public partial class MainWindow : Window
         try{browserInitialization??=EnsureBrowser(profileFolder);await browserInitialization;if(!exiting&&browser?.CoreWebView2 is {} core)core.Navigate(url);}
         catch(OperationCanceledException){}
         catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
+    }
+    static bool IsAllowedBrowserNavigation(string? uri)
+    {
+        if(string.IsNullOrWhiteSpace(uri))return false;
+        return Queries.IsWeb(uri)
+            || string.Equals(uri,"about:blank",StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri,"about:srcdoc",StringComparison.OrdinalIgnoreCase)
+            || uri.StartsWith("blob:https://",StringComparison.OrdinalIgnoreCase);
     }
     Task OpenWebWidgetAsync(WebWidgetDescriptor widget)
     {
