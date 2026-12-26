@@ -292,27 +292,78 @@ public sealed partial class IndexStore
         {
             // Unified single-pass scan over NameIndexCache: avoids scanning entries twice,
             // repeating root/filter checks, and hashing every path into 'seen' during Pass 2.
+            // For large catalogs (>= 8,192 files), partition across cores with thread-local buffers.
             var pass1=new List<(NameIndexCache.NameEntry Entry,int Score)>();
             var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
             bool singleNonPhraseToken = queryTokens.Count == 1 && !queryTokens[0].IsPhrase;
-            for(int i=0;i<entries.Length;i++)
+            if (entries.Length >= 8192)
             {
-                if((i&255)==0)token.ThrowIfCancellationRequested();
-                ref readonly var entry=ref entries[i];
-                if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
-                if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
-                if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
-                {
-                    pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
-                }
-                else if(entry.NormalizedDirectory.Length>0)
-                {
-                    bool dirMatch = singleNonPhraseToken
-                        ? NameIndexCache.MatchesAllTokens(entry.NormalizedDirectory, queryTokens)
-                        : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
-                    if(dirMatch)
+                const int ChunkSize = 2048;
+                int chunkCount = (entries.Length + ChunkSize - 1) / ChunkSize;
+                var mergeGate = new object();
+                Parallel.For(
+                    0,
+                    chunkCount,
+                    new ParallelOptions { CancellationToken = token },
+                    () => (P1: new List<(NameIndexCache.NameEntry Entry, int Score)>(), P2: new List<(NameIndexCache.NameEntry Entry, int Score)>()),
+                    (chunkIdx, _, local) =>
                     {
-                        pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                        int start = chunkIdx * ChunkSize;
+                        int end = Math.Min(entries.Length, start + ChunkSize);
+                        for (int i = start; i < end; i++)
+                        {
+                            if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                            ref readonly var entry = ref entries[i];
+                            if (root is not null && !StringComparer.Ordinal.Equals(root, entry.Root)) continue;
+                            if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
+                            if (NameIndexCache.MatchesAllTokens(entry.NormalizedName, queryTokens))
+                            {
+                                local.P1.Add((entry, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
+                            }
+                            else if (entry.NormalizedDirectory.Length > 0)
+                            {
+                                bool dirMatch = singleNonPhraseToken
+                                    ? NameIndexCache.MatchesAllTokens(entry.NormalizedDirectory, queryTokens)
+                                    : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
+                                if (dirMatch)
+                                {
+                                    local.P2.Add((entry, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
+                                }
+                            }
+                        }
+                        return local;
+                    },
+                    local =>
+                    {
+                        if (local.P1.Count == 0 && local.P2.Count == 0) return;
+                        lock (mergeGate)
+                        {
+                            if (local.P1.Count > 0) pass1.AddRange(local.P1);
+                            if (local.P2.Count > 0) pass2.AddRange(local.P2);
+                        }
+                    });
+            }
+            else
+            {
+                for(int i=0;i<entries.Length;i++)
+                {
+                    if((i&255)==0)token.ThrowIfCancellationRequested();
+                    ref readonly var entry=ref entries[i];
+                    if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
+                    if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
+                    if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
+                    {
+                        pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                    }
+                    else if(entry.NormalizedDirectory.Length>0)
+                    {
+                        bool dirMatch = singleNonPhraseToken
+                            ? NameIndexCache.MatchesAllTokens(entry.NormalizedDirectory, queryTokens)
+                            : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
+                        if(dirMatch)
+                        {
+                            pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                        }
                     }
                 }
             }
@@ -595,66 +646,79 @@ public sealed partial class IndexStore
                 }
             }
         }
+        // Each source gets its own admission budget. When PDF/transcript sidecars exist on disk,
+        // scan media.sqlite in parallel with catalog.sqlite phrase retrieval using an independent
+        // pooled catalog connection so SQLite WAL readers overlap without sharing a connection.
+        var pdfStore = GetReadOnlyPdfTextStore();
+        string transcriptPath = ResolveTranscriptPath();
+        var transcriptStore = GetReadOnlyTranscriptStore(transcriptPath);
+
+        Task<List<Hit>>? mediaTask = (pdfStore is not null || transcriptStore is not null)
+            ? Task.Run(() =>
+            {
+                using var mediaDb = Open();
+                var localPages = pdfStore is not null
+                    ? pdfStore.Search(text, root, d => filter?.Matches(d) != false && IsMediaCurrent(mediaDb, d), token, limit)
+                    : new List<Hit>();
+                if (transcriptStore is not null)
+                {
+                    using var lookup = mediaDb.CreateCommand();
+                    lookup.CommandText = """
+                        SELECT f.name, f.root, f.stamp, f.bytes, f.content_epoch, i.native_id, i.created, v.native_serial
+                        FROM files f
+                        LEFT JOIN catalog_location l ON l.path = f.path
+                        LEFT JOIN catalog_instance i ON i.id = l.file_id
+                        LEFT JOIN catalog_volume v ON v.id = i.volume_id
+                        WHERE f.path = $path AND ($root IS NULL OR f.root = $root)
+                        """;
+                    lookup.Parameters.Add("$path", SqliteType.Text);
+                    lookup.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
+                    IndexedDocument? EligibleSpeech(string path)
+                    {
+                        if (filter?.Matches(path) == false)
+                        {
+                            return null;
+                        }
+
+                        lookup.Parameters["$path"].Value = path;
+                        using var row = lookup.ExecuteReader();
+                        if (!row.Read())
+                        {
+                            return null;
+                        }
+
+                        string docRoot = row.GetString(1);
+                        if (!CanAccessPath(path, docRoot))
+                        {
+                            return null;
+                        }
+
+                        long stamp = row.GetInt64(2);
+                        long bytes = row.GetInt64(3);
+                        var document = new IndexedDocument(path, row.GetString(0), docRoot, stamp, bytes, RevisionEpoch: row.GetInt32(4));
+                        if (filter?.Matches(document) == false)
+                        {
+                            return null;
+                        }
+
+                        string? nativeId = row.IsDBNull(5) ? null : row.GetString(5);
+                        long created = nativeId is null ? 0 : row.GetInt64(6);
+                        string? nativeSerial = nativeId is null || row.IsDBNull(7) ? null : row.GetString(7);
+                        return IsObservedFileCurrent(path, stamp, bytes, nativeId, created, nativeSerial) ? document : null;
+                    }
+                    var speech = transcriptStore.Search(text, EligibleSpeech, token, limit);
+                    localPages = ContentCandidateFusion.Merge(localPages, speech, limit);
+                }
+                return localPages;
+            }, token)
+            : null;
+
         if (phrase is not null)
         {
             Read(phrase, true);
         }
 
-        // Each source gets its own admission budget. Body matches must not
-        // consume the page channel before cross-source ranking sees its head.
-        var pages = GetReadOnlyPdfTextStore() is { } pdfStore
-            ? pdfStore.Search(text, root, d => filter?.Matches(d) != false && IsMediaCurrent(db, d), token, limit)
-            : new List<Hit>();
-        string transcriptPath = ResolveTranscriptPath();
-        if (GetReadOnlyTranscriptStore(transcriptPath) is { } transcriptStore)
-        {
-            using var lookup = db.CreateCommand();
-            lookup.CommandText = """
-                SELECT f.name, f.root, f.stamp, f.bytes, f.content_epoch, i.native_id, i.created, v.native_serial
-                FROM files f
-                LEFT JOIN catalog_location l ON l.path = f.path
-                LEFT JOIN catalog_instance i ON i.id = l.file_id
-                LEFT JOIN catalog_volume v ON v.id = i.volume_id
-                WHERE f.path = $path AND ($root IS NULL OR f.root = $root)
-                """;
-            lookup.Parameters.Add("$path", SqliteType.Text);
-            lookup.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
-            IndexedDocument? EligibleSpeech(string path)
-            {
-                if (filter?.Matches(path) == false)
-                {
-                    return null;
-                }
-
-                lookup.Parameters["$path"].Value = path;
-                using var row = lookup.ExecuteReader();
-                if (!row.Read())
-                {
-                    return null;
-                }
-
-                string docRoot = row.GetString(1);
-                if (!CanAccessPath(path, docRoot))
-                {
-                    return null;
-                }
-
-                long stamp = row.GetInt64(2);
-                long bytes = row.GetInt64(3);
-                var document = new IndexedDocument(path, row.GetString(0), docRoot, stamp, bytes, RevisionEpoch: row.GetInt32(4));
-                if (filter?.Matches(document) == false)
-                {
-                    return null;
-                }
-
-                string? nativeId = row.IsDBNull(5) ? null : row.GetString(5);
-                long created = nativeId is null ? 0 : row.GetInt64(6);
-                string? nativeSerial = nativeId is null || row.IsDBNull(7) ? null : row.GetString(7);
-                return IsObservedFileCurrent(path, stamp, bytes, nativeId, created, nativeSerial) ? document : null;
-            }
-            var speech = transcriptStore.Search(text, EligibleSpeech, token, limit);
-            pages = ContentCandidateFusion.Merge(pages, speech, limit);
-        }
+        var pages = mediaTask is not null ? mediaTask.GetAwaiter().GetResult() : new List<Hit>();
 
         var initial = ContentCandidateFusion.Merge(hits, pages.Where(h => h.PhraseMatch).ToArray(), limit);
         if (initial.Count > 0)
