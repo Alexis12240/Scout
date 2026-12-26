@@ -291,7 +291,7 @@ public partial class MainWindow : Window
     async void ExitScout()
     {
         try{await ExitScoutAsync();}
-        catch(Exception error){MessageBox.Show(UiText.Get(UiStrings.ExitFailed,error.Message),"Scout");}
+        catch(Exception error){FailureWindow.Show(this,UiText.Get(UiStrings.AppExitFailedTitle),error,UiText.Language);}
     }
     internal Task ExitScoutAsync()=>scoutExit??=ExitScoutCore();
     async Task ExitScoutCore()
@@ -496,7 +496,7 @@ public partial class MainWindow : Window
             FilterBar.Visibility=mode is SearchModes.Files or SearchModes.Semantic ? Visibility.Visible : Visibility.Collapsed;
             if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
         }
-        catch(Exception error){FailureLog.RecordTolerated(error,"mode-changed");Notify(error.Message);}
+        catch(Exception error){FailureLog.RecordTolerated(error,"mode-changed");NotifyFailure(PlainError.Text(error,UiText.Language));}
     }
     void InvalidateSearch(){semanticViewRefresh=null;searchRevision=searchCoordinator.Invalidate();}
     ResultItem? directPathItem;
@@ -827,7 +827,7 @@ public partial class MainWindow : Window
             lastScan=DateTime.UtcNow;indexCount=await Task.Run(store.Count);if(workChanges.Complete(countBefore,indexCount))RequestAutomaticSemantics();indexPhase=scanOmitted>0?UiText.Get(UiStrings.NameCatalogUpDateIssues,scanOmitted):UiStrings.NameCatalogUpDate;fileProgressPercent=100;
         }
         catch(OperationCanceledException){lastScan=DateTime.UtcNow;indexPhase=UiStrings.RefreshPausedSavedIndex;Notify(UiText.Get(UiStrings.RefreshPausedYourSaved));}
-        catch(Exception ex){indexPhase=UiStrings.CouldNotCheckIndex;Notify(UiText.Get(UiStrings.CouldNotRefresh)+ex.Message);}
+        catch(Exception ex){indexPhase=UiStrings.CouldNotCheckIndex;NotifyFailure(UiText.Get(UiStrings.CouldNotRefresh)+PlainError.Text(ex,UiText.Language));}
         finally{catalogRefreshRequested=false;indexingBusy=false;fileScanElapsed.Stop();indexing.Dispose();indexing=null;backgroundMaintenance.Wake(BackgroundMaintenanceKind.ContentExtraction);UpdateStatus();}
         if(!exiting)await RefreshIndexedResults();
     }
@@ -864,7 +864,7 @@ public partial class MainWindow : Window
                 watcher.Renamed+=(_,e)=>{Changed(e.OldFullPath);Changed(e.FullPath);};watcher.Error+=(_,_)=>Changed();
                 watcher.EnableRaisingEvents=true;watchers.Add(watcher);
             }
-            catch(Exception ex){Notify(UiText.Get(UiStrings.FolderWatchFailed,ex.Message));}
+            catch(Exception ex){NotifyFailure(UiText.Get(UiStrings.FolderWatchFailed,PlainError.Text(ex,UiText.Language)));}
         }
     }
     async Task ChooseFolders()
@@ -879,7 +879,7 @@ public partial class MainWindow : Window
         if(item.Hit.Kind==HitKinds.Web)return; // Web queries are not added to the launcher history.
         Learn(item);var key=item.Hit.Path;settings.UseCounts[key]=Math.Min(1000,settings.UseCounts.GetValueOrDefault(key)+1);
         settings.RecentPaths.Remove(key);settings.RecentPaths.Insert(0,key);settings.RecentPaths=settings.RecentPaths.Take(50).ToList();
-        try{settings.Save();}catch(Exception ex){Notify(UiText.Get(UiStrings.RecentUseSaveFailed,ex.Message));}
+        try{settings.Save();}catch(Exception ex){NotifyFailure(UiText.Get(UiStrings.RecentUseSaveFailed,PlainError.Text(ex,UiText.Language)));}
     }
     async Task ExecuteSelected()
     {
@@ -929,7 +929,7 @@ public partial class MainWindow : Window
                 : null;
             if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);Hide();
         }
-        catch(Exception ex){Notify(ex.Message);}
+        catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
     }
     async void Open_Click(object sender,RoutedEventArgs e)=>await ExecuteSelected();
     async void Results_Open(object sender,MouseButtonEventArgs e)=>await ExecuteSelected();
@@ -991,7 +991,7 @@ public partial class MainWindow : Window
         }
         catch(Exception ex)
         {
-            Notify(ex.Message);
+            NotifyFailure(PlainError.Text(ex,UiText.Language));
             BindingOperations.GetBindingExpression(toggle,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.UpdateTarget();
         }
     }
@@ -1146,7 +1146,7 @@ public partial class MainWindow : Window
             Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection{path});
             NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));
         }
-        catch(Exception ex){Notify(ex.Message);}
+        catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
         return true;
     }
     void ReturnToLauncher()
@@ -1262,7 +1262,7 @@ public partial class MainWindow : Window
         if(browser is not null)AttachBrowserHost(browser);
         try{browserInitialization??=EnsureBrowser(profileFolder);await browserInitialization;if(!exiting&&browser?.CoreWebView2 is {} core)core.Navigate(url);}
         catch(OperationCanceledException){}
-        catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.BrowserInitError,ex.Message);}
+        catch(Exception ex){DisposeBrowser();WebStatus.Text=UiText.Get(UiStrings.ErrorBrowser,PlainError.Text(ex,UiText.Language));}
     }
     Task OpenWebWidgetAsync(WebWidgetDescriptor widget)
     {
@@ -1320,7 +1320,7 @@ public partial class MainWindow : Window
         {
             FailureLog.RecordTolerated(error,"dictation-click");
             ApplyDictateButtonVisual(DictationState.Idle);
-            Notify(UiText.Get(UiStrings.VoiceErrorGeneric,error.Message));
+            NotifyFailure(UiText.Get(UiStrings.ErrorDictation,PlainError.Text(error,UiText.Language)));
         }
     }
     Task StartDictationAsync(bool fromWakeWord=false)
@@ -1799,7 +1799,7 @@ public partial class MainWindow : Window
                 CloseInternalPage();
                 NotifyDone(UiText.Get(UiStrings.VoiceEnrollmentSaved));
             }
-            catch(Exception ex){Notify(ex.Message);}
+            catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
         };
         view.Cancelled+=()=>
         {
