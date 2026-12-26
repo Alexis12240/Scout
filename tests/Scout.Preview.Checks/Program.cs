@@ -52,6 +52,7 @@ internal static class Program
                 Finder();
                 Neighbors();
                 await Documents(root);
+                await Player(root);
                 Console.WriteLine($"{checks} preview checks passed.");
             }
             catch (Exception error) { Console.Error.WriteLine(error); code = 1; }
@@ -190,6 +191,90 @@ internal static class Program
             Check(Count(find) == "0" && items.All(p => p.Highlights.Count == 0), "PDF: without matches nothing stays painted");
             await Write(find, "bomba"); await Task.Delay(500);
         }, "Revisar la [bomba] antes de encender");
+    }
+
+    static async Task Player(string root)
+    {
+        // The picture stands for a video, so the drawing does not depend on the codecs of this machine.
+        var stage = new VideoStage();
+        var window = new Window { Width = 860, Height = 560, WindowStyle = WindowStyle.None, Content = stage, Background = Brushes.Black, ShowActivated = false };
+        window.Show();
+        var picture = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.4, 1) };
+        foreach (var (color, at) in new[] { (Colors.White, 0d), (Color.FromRgb(0xF6, 0xB0, 0x5C), 0.35), (Color.FromRgb(0x7A, 0x5C, 0x86), 0.7), (Color.FromRgb(0x1E, 0x2C, 0x3A), 1) })
+            picture.GradientStops.Add(new GradientStop(color, at));
+        ((Grid)stage.FindName("Scene")).Children.Insert(0, new System.Windows.Shapes.Rectangle { Fill = picture });
+        T Part<T>(string name) => (T)stage.FindName(name);
+        var seek = Part<Slider>("Seek");
+        stage.SetMoments([(1090, null), (31, "para empezar"), (761, "el sensor de gas"), (5000, "fuera")]);
+        stage.Ready(1160, true, true);
+        await Settle();
+        Check(Part<Canvas>("Marks").Children.Count == 3, "Video: only the moments inside the video are marked");
+        Check(stage.ControlsShown && Part<TextBlock>("Total").Text == "19:20", "Video: the controls are there when it opens");
+        stage.StepMoment(1); stage.StepMoment(1); await Settle();
+        Check(seek.Value == 761 && Part<TextBlock>("Elapsed").Text == "12:41" && Part<TextBlock>("SaidText").Text == "12:41  «el sensor de gas»", "Video: F3 goes to the next moment and says what was said");
+        Save(stage, "Video");
+        stage.StepMoment(1); stage.StepMoment(1);
+        Check(seek.Value == 31, "Video: after the last moment comes the first");
+        stage.StepMoment(-1);
+        Check(seek.Value == 1090, "Video: and the other way round, " + seek.Value);
+        Check(stage.Press(Key.J, ModifierKeys.None, null) && seek.Value == 1080 && stage.Press(Key.Right, ModifierKeys.None, null) && seek.Value == 1085, "Video: J goes back 10 seconds and the arrow forward 5");
+        Check(!stage.Press(Key.J, ModifierKeys.Control, null), "Video: keys with Ctrl are not of the player");
+        stage.Press(Key.K, ModifierKeys.None, null);
+        Check(stage.IsPlaying, "Video: K plays");
+        await Until(() => !stage.ControlsShown, "Video: after two seconds the controls go away");
+        await Task.Delay(300);
+        Check(Part<Grid>("Trace").Opacity == 1 && Part<System.Windows.Shapes.Rectangle>("Dim").Opacity == 0 && Part<Grid>("Controls").Opacity == 0, "Video: the picture gets its light back and a line stays below");
+        Save(stage, "Video-solo");
+        stage.Press(Key.K, ModifierKeys.None, null);
+        await Task.Delay(2600);
+        Check(!stage.IsPlaying && stage.ControlsShown, "Video: in pause the controls stay");
+        window.Width = 460; window.Height = 320; await Settle();
+        Check(Part<Button>("PlayButton").ActualWidth < 60 && Part<Button>("BackButton").IsVisible, "Video: in a narrow preview the buttons are smaller");
+        Save(stage, "Video-angosto");
+        window.Width = 340; await Settle();
+        Check(!Part<Button>("BackButton").IsVisible && Part<Button>("PlayButton").IsVisible, "Video: with very little room only play stays");
+        window.Width = 860; window.Height = 560;
+        ((Grid)stage.FindName("Scene")).Children.RemoveAt(0);
+        stage.Ready(200, false, false); await Settle();
+        Check(!Part<Button>("FullButton").IsVisible && !Part<Button>("MuteButton").IsVisible && Part<Border>("Cover").IsVisible, "Video: what the file does not have has no button");
+        stage.Ready(200, false, true); await Settle();
+        Save(stage, "Audio");
+        stage.Fail("0xC00D109B"); await Settle();
+        Check(Part<Border>("Failure").IsVisible && !Part<Grid>("Controls").IsVisible, "Video: a file that does not open says so, with a way out");
+        Save(stage, "Video-error");
+        stage.Close();
+        window.Close();
+
+        string sound = Path.Combine(root, "library", "nota.wav");
+        WriteSound(sound);
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([Path.Combine(root, "library")]);
+        using var view = new PreviewView();
+        var host = new Window { Width = 860, Height = 640, Content = view, ShowActivated = false };
+        view.MaximizeRequested += () => host.WindowState = host.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        host.Show();
+        await view.Load(new Hit("nota.wav", sound, "", "", HitKinds.File), store);
+        var player = (VideoStage)view.FindName("Video");
+        await Task.Delay(1500);
+        // This machine may have no codecs at all, so it is only told.
+        Console.WriteLine("  a real sound " + (((Border)player.FindName("Failure")).IsVisible ? "does not open here" : player.IsPlaying && ((Slider)player.FindName("Seek")).Maximum > 0 ? "plays" : "is still opening"));
+        Check(player.IsVisible && !((TextBlock)view.FindName("Note")).IsVisible, "Video: the player takes the preview, without a technical note");
+        player.Ready(100, true, true);
+        Press(view, Key.F); await Settle();
+        Check(player.FullScreen && host.WindowState == WindowState.Maximized && !((DockPanel)view.FindName("HeaderRow")).IsVisible, "Video: F takes the whole screen");
+        view.PausePlayback(); await Settle();
+        Check(!player.FullScreen && host.WindowState == WindowState.Normal && ((DockPanel)view.FindName("HeaderRow")).IsVisible, "Video: leaving the preview gives the screen back");
+        host.Close();
+    }
+
+    static void WriteSound(string path)
+    {
+        const int rate = 8000, seconds = 4;
+        using var file = new BinaryWriter(File.Create(path));
+        file.Write("RIFF"u8); file.Write(36 + rate * seconds * 2); file.Write("WAVEfmt "u8);
+        file.Write(16); file.Write((short)1); file.Write((short)1); file.Write(rate); file.Write(rate * 2); file.Write((short)2); file.Write((short)16);
+        file.Write("data"u8); file.Write(rate * seconds * 2);
+        file.Write(new byte[rate * seconds * 2]);
     }
 
     static async Task Until(Func<bool> done, string message)
