@@ -425,30 +425,7 @@ internal static class SlideArt
         void SetLine(double height) { line.LineHeight = height; line.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; }
 
         if (hanging > 0) line.Inlines.Add(new InlineUIContainer(new Border { Width = hanging }));
-        var spans = PreviewView.FindTermSpans(paragraph.Text, terms);
-        var amber = PreviewView.CreateHighlightBrushes().Inactive;
-        int start = 0, next = 0;
-        MatchMark? open = null;
-        foreach (var run in paragraph.Runs)
-        {
-            int end = start + run.Text.Length, at = start;
-            while (at < end)
-            {
-                while (next < spans.Count && spans[next].Start + spans[next].Length <= at) { next++; open = null; }
-                bool inside = next < spans.Count && spans[next].Start <= at;
-                int until = Math.Min(end, next >= spans.Count ? end : inside ? spans[next].Start + spans[next].Length : spans[next].Start);
-                var piece = Piece(run, run.Text[(at - start)..(until - start)], shrink);
-                if (inside)
-                {
-                    if (open is null) marks.Add(open = new MatchMark(piece)); else open.Add(piece, SyntaxKind.Plain);
-                    piece.Background = amber;
-                    if (ThemePalette.HighContrast) piece.Foreground = SystemColors.HighlightTextBrush;
-                }
-                line.Inlines.Add(piece);
-                at = until;
-            }
-            start = end;
-        }
+        OfficeText.Append(line.Inlines, paragraph.Runs.Select(run => (run.Text, (Func<string, Inline>)(text => Piece(run, text, shrink)))), terms, marks);
         if (paragraph.Runs.Count == 0) line.Text = " ";
         if (paragraph.Bullet is null) return line;
 
@@ -480,13 +457,7 @@ internal static class SlideArt
         if (source.Bold) run.FontWeight = FontWeights.Bold;
         if (source.Italic) run.FontStyle = FontStyles.Italic;
         if (source.Baseline != 0) run.BaselineAlignment = source.Baseline > 0 ? BaselineAlignment.Superscript : BaselineAlignment.Subscript;
-        if (source.Underline || source.Strike)
-        {
-            var lines = new TextDecorationCollection();
-            if (source.Underline) lines.Add(TextDecorations.Underline);
-            if (source.Strike) lines.Add(TextDecorations.Strikethrough);
-            run.TextDecorations = lines;
-        }
+        if (OfficeText.Lines(source.Underline, source.Strike) is { } lines) run.TextDecorations = lines;
         return run;
     }
 

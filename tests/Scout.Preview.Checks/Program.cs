@@ -53,6 +53,7 @@ internal static partial class Program
                 Neighbors();
                 await Documents(root);
                 await Slides(root);
+                await Word(root);
                 await Tools(root);
                 await Page(root);
                 await Offline(root);

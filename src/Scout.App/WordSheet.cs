@@ -152,7 +152,6 @@ internal sealed class WordSheet
         }
 
         string? lastStyle;
-        double lastAfter;
 
         void Paragraph(XElement p, string path, List<XElement>? table, List<WordItem> found, int depth)
         {

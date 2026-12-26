@@ -78,6 +78,8 @@ public partial class PreviewView : UserControl, IDisposable
     SlideDeck? slideDeck;
     OfficePictures? slidePictures;
     SlideSelection? slideSelection;
+    /// <summary>How the Word document looks, or null when only its text is known; and the one that is on the screen.</summary>
+    WordSheet? wordSheet, shownPaper;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
@@ -243,6 +245,11 @@ public partial class PreviewView : UserControl, IDisposable
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
     {
         UsePaper(TextCardFrame, documentSheet);
+        shownPaper = null;
+        TextCardFrame.ClearValue(WidthProperty);
+        TextCardFrame.ClearValue(HorizontalAlignmentProperty);
+        Text.ClearValue(LayoutTransformProperty);
+        Text.ClearValue(TextOptions.TextFormattingModeProperty);
         if (documentSheet)
         {
             TextCardFrame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
@@ -444,6 +451,7 @@ public partial class PreviewView : UserControl, IDisposable
         slideDeck = null;
         slidePictures = null;
         slideSelection = null;
+        wordSheet = null;
         SheetTabsPanel.Children.Clear();
         sheetTabButtons.Clear();
         SheetGridHost.Children.Clear();

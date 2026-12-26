@@ -25,6 +25,17 @@ public partial class PreviewView
         activeOfficeQuery = query;
         activeOfficeExt = ext;
 
+        if (ext == ".docx")
+        {
+            wordSheet = await Task.Run(() => ReadSheet(hit.Path, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+            if (wordSheet is not null)
+            {
+                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                return;
+            }
+        }
+
         // Slides that Scout can draw need no other program: they open at once, and their words can be marked and copied.
         if (ext == ".pptx")
         {
@@ -290,9 +301,80 @@ public partial class PreviewView
         }
 
         ShowSurface(PreviewSurface.Text);
+        if (wordSheet is { } sheet)
+        {
+            var pictures = new OfficePictures(hit.Path, cancellation.Token);
+            DrawWordSheet(sheet, pictures, model, hit, query, null, cancellation.Token);
+            if (sheet.Pages > 0) ShowFact(Counted(sheet.Pages, UiStrings.PreviewOnePage, UiStrings.PreviewPages)); else _ = ShowFileSize(hit.Path);
+            OpenFind(query, (typed, token) =>
+            {
+                DrawWordSheet(sheet, pictures, model, hit, query, typed, token);
+                return Task.CompletedTask;
+            });
+            return;
+        }
         await RenderWordDocumentAsync(model, hit, query, null, cancellation.Token);
         _ = ShowFileSize(hit.Path);
         if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderWordDocumentAsync(model, hit, query, typed, token));
+    }
+
+    static WordSheet? ReadSheet(string path, CancellationToken token)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return WordSheet.Read(file, 2500, token);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or FormatException) { return null; }
+    }
+
+    /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
+    void DrawWordSheet(WordSheet sheet, OfficePictures pictures, WordDocumentModel model, Hit hit, string query, string? typed, CancellationToken token)
+    {
+        ResetTextCardFrame(documentSheet: true, codeSheet: false);
+        textBarIsWordDocument = true;
+        matchAnchors.Clear();
+        syntaxRuns.Clear();
+        primaryWashParagraphs.Clear();
+        primaryMatchParagraph = null;
+        currentMatchIndex = 0;
+
+        var terms = typed is null ? DocumentTerms(hit, query, words => WordPaper.Texts(sheet).Any(text => ContainsAnyTerm(text, words))) : [typed];
+        string? section = typed is not null ? null : model.FindMatchingSection(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : query) ?? (string.IsNullOrWhiteSpace(query) ? null : model.FindMatchingSection(query));
+        var document = WordPaper.Draw(sheet, pictures, terms, (paragraph, mark, place, heading) => matchAnchors.Add((paragraph, mark, place, heading)));
+        if (sheet.Truncated)
+        {
+            var notice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { FontSize = 11 };
+            notice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            document.Blocks.Add(notice);
+        }
+        Text.Document = document;
+        shownPaper = sheet;
+        FitPaper();
+
+        matchesArePartial = sheet.Truncated;
+        WrapButton.Visibility = Visibility.Collapsed;
+        ShowWrap();
+        TextLineLabel.Text = string.IsNullOrWhiteSpace(section) ? "" : UiText.Get(UiStrings.PillReasonSection, TruncateLabel(section, 48));
+        int start = section is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, section, StringComparison.OrdinalIgnoreCase));
+        ShowFirstTextMatch(Math.Max(0, start), token);
+    }
+
+    /// <summary>The paper takes the width there is. When it is little, first its margins give way and then the whole sheet is seen smaller.</summary>
+    void FitPaper()
+    {
+        if (shownPaper is not { } sheet || TextPanel.ActualWidth < 40) return;
+        const double bar = 20, least = 28, most = 1.25;
+        double room = Math.Min(TextPanel.ActualWidth, (sheet.Width + bar) * most), sides = sheet.Margins.Left + sheet.Margins.Right, text = sheet.Width - sides;
+        double width = Math.Clamp(room - bar, Math.Min(sheet.Width, text + 2 * least), sheet.Width), kept = sides > 0 ? (width - text) / sides : 0;
+        TextCardFrame.Width = room;
+        TextCardFrame.HorizontalAlignment = HorizontalAlignment.Center;
+        TextCardFrame.Padding = new Thickness(0);
+        double zoom = (room - 2) / (width + bar);
+        Text.LayoutTransform = new ScaleTransform(zoom, zoom);
+        TextOptions.SetTextFormattingMode(Text, TextFormattingMode.Ideal);
+        Text.Document.PagePadding = new Thickness(sheet.Margins.Left * kept, Math.Min(sheet.Margins.Top, 56), sheet.Margins.Right * kept, Math.Min(sheet.Margins.Bottom, 56));
+        DrawTextTicks();
     }
 
     static IEnumerable<string> WordTexts(WordDocumentModel model) => model.Blocks.SelectMany(block => block switch

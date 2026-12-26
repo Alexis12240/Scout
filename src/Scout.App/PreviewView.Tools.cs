@@ -104,6 +104,7 @@ public partial class PreviewView
         Unloaded += (_, _) => loading.Stop();
         PreviewKeyDown += Back_Key;
         OfficePanel.SizeChanged += (_, _) => PlaceSlideThumbs();
+        TextPanel.SizeChanged += (_, _) => FitPaper();
         PictureScroller.SizeChanged += (_, _) => ShowPictureSize();
         PictureScroller.PreviewMouseLeftButtonDown += (_, e) =>
         {
