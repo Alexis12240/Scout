@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,15 +16,17 @@ internal sealed class HtmlPreview : UserControl,IDisposable
 {
     internal static Func<string,Task<CoreWebView2Environment>>? EnvironmentProvider { get; set; }
     internal event Action? CloseRequested;
+    /// <summary>Another page is on screen.</summary>
+    internal event Action? PageShown;
+    /// <summary>There is another way back or forward.</summary>
+    internal event Action? HistoryChanged;
+    /// <summary>A key pressed inside the page, which is a window of its own.</summary>
+    internal event KeyEventHandler? PageKeyDown;
     internal readonly WebView2 Browser=new();
     readonly Grid browserSlot=new();
     HwndOverlayWindow? overlay;
-    readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0)};
-    readonly TextBox source=new(){IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};
-    readonly Button back=new(){Content=UiText.Get(UiStrings.BrowserBack),IsEnabled=false};
-    readonly Button forward=new(){Content=UiText.Get(UiStrings.BrowserForward),IsEnabled=false};
-    readonly Button sourceToggle=new(){Content=UiText.Get(UiStrings.ViewSource)};
-    LocalHtmlDocument? document;bool disposed,showingSource,mutedBeforePause,paused;
+    readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0),Visibility=Visibility.Collapsed};
+    LocalHtmlDocument? document;bool disposed,hidden,mutedBeforePause,paused;
     readonly CancellationTokenSource lifetime=new();
     void UpdateTheme()
     {
@@ -33,25 +36,17 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     internal HtmlPreview()
     {
         ThemePalette.Changed+=UpdateTheme;UpdateTheme();
-        var panel=new Grid();panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new());panel.RowDefinitions.Add(new(){Height=GridLength.Auto});Content=panel;
-        var tools=new WrapPanel{Margin=new Thickness(0,0,0,8)};panel.Children.Add(tools);
-        tools.Children.Add(back);tools.Children.Add(forward);
-        var home=new Button{Content=UiText.Get(UiStrings.Document)};var reload=new Button{Content=UiText.Get(UiStrings.BrowserReload)};
-        tools.Children.Add(home);tools.Children.Add(reload);tools.Children.Add(sourceToggle);
-        var body=new Grid();Grid.SetRow(body,1);panel.Children.Add(body);body.Children.Add(browserSlot);body.Children.Add(source);
-        Grid.SetRow(status,2);panel.Children.Add(status);status.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        var panel=new Grid();panel.RowDefinitions.Add(new());panel.RowDefinitions.Add(new(){Height=GridLength.Auto});Content=panel;
+        panel.Children.Add(browserSlot);
+        Grid.SetRow(status,1);panel.Children.Add(status);status.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         Loaded+=(_,_)=>AttachBrowserToHost();
         Unloaded+=(_,_)=>overlay?.DetachAndHide();
-        back.Click+=(_,_)=>{if(Browser.CanGoBack)Browser.GoBack();};forward.Click+=(_,_)=>{if(Browser.CanGoForward)Browser.GoForward();};
-        home.Click+=(_,_)=>{if(document is not null&&Browser.CoreWebView2 is not null){ShowPage();Browser.CoreWebView2.Navigate(document.Address.AbsoluteUri);}};
-        reload.Click+=(_,_)=>{if(Browser.CoreWebView2 is not null)Browser.Reload();};
-        sourceToggle.Click+=async(_,_)=>await ToggleSource();
-        Browser.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;CloseRequested?.Invoke();}};
+        Browser.PreviewKeyDown+=(sender,e)=>{PageKeyDown?.Invoke(sender,e);if(!e.Handled&&e.Key==Key.Escape){e.Handled=true;CloseRequested?.Invoke();}};
     }
     internal async Task LoadAsync(string path,string? profileDirectory=null)
     {
         if(disposed)return;
-        document=LocalHtmlDocument.Open(path);status.Text=UiText.Get(UiStrings.LoadingHTMLDocument);
+        document=LocalHtmlDocument.Open(path);Tell(UiText.Get(UiStrings.LoadingHTMLDocument));
         string targetProfile=profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"WebProfile");
         CoreWebView2Environment environment;
         try
@@ -72,19 +67,19 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         core.Settings.AreDefaultScriptDialogsEnabled=false;core.Settings.AreDevToolsEnabled=false;
         core.Settings.IsStatusBarEnabled=false;
         core.SetVirtualHostNameToFolderMapping(document.Host,document.Folder,CoreWebView2HostResourceAccessKind.DenyCors);
-        core.NavigationStarting+=(_,e)=>{if(!LocalHtmlDocument.IsWebAddress(e.Uri)&&e.Uri!="about:blank"){e.Cancel=true;status.Text=UiText.Get(UiStrings.LinkRequiresAnotherApplication);}};
+        core.NavigationStarting+=(_,e)=>{if(!LocalHtmlDocument.IsWebAddress(e.Uri)&&e.Uri!="about:blank"){e.Cancel=true;Tell(UiText.Get(UiStrings.LinkRequiresAnotherApplication));}};
         core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated&&LocalHtmlDocument.IsWebAddress(e.Uri))core.Navigate(e.Uri);};
         core.LaunchingExternalUriScheme+=(_,e)=>e.Cancel=true;
         core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-        core.DownloadStarting+=(_,e)=>{e.Cancel=true;e.Handled=true;status.Text=UiText.Get(UiStrings.PreviewDoesNotSave);};
-        core.HistoryChanged+=(_,_)=>{back.IsEnabled=Browser.CanGoBack;forward.IsEnabled=Browser.CanGoForward;};
-        core.NavigationCompleted+=(_,e)=>{sourceToggle.IsEnabled=document.LocalPath(core.Source) is not null;status.Text=e.IsSuccess?"HTML · "+(document.LocalPath(core.Source)??core.Source):UiText.Get(UiStrings.CouldNotLoadPage)+e.WebErrorStatus;};
-        core.ProcessFailed+=(_,_)=>status.Text=UiText.Get(UiStrings.ViewerStoppedReturnResults);
+        core.DownloadStarting+=(_,e)=>{e.Cancel=true;e.Handled=true;Tell(UiText.Get(UiStrings.PreviewDoesNotSave));};
+        core.HistoryChanged+=(_,_)=>HistoryChanged?.Invoke();
+        core.NavigationCompleted+=(_,e)=>{Tell(e.IsSuccess?"":UiText.Get(UiStrings.CouldNotLoadPage)+e.WebErrorStatus);PageShown?.Invoke();};
+        core.ProcessFailed+=(_,_)=>Tell(UiText.Get(UiStrings.ViewerStoppedReturnResults));
         core.Navigate(document.Address.AbsoluteUri);
     }
     void AttachBrowserToHost()
     {
-        if(disposed||showingSource||paused)return;
+        if(disposed||hidden||paused)return;
         var owner=Window.GetWindow(this);
         if(owner is not null&&PerPixelAlpha.Owns(owner))
         {
@@ -98,19 +93,32 @@ internal sealed class HtmlPreview : UserControl,IDisposable
             browserSlot.Children.Add(Browser);
         }
     }
-    void ShowPage(){showingSource=false;source.Visibility=Visibility.Collapsed;Browser.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewSource);AttachBrowserToHost();}
-    async Task ToggleSource()
+    /// <summary>Where the page being read is on the disk, or null when it is not one of this document.</summary>
+    internal string? SourcePath=>document?.LocalPath(Browser.CoreWebView2?.Source??document.Address.AbsoluteUri);
+    internal bool CanGoBack=>!disposed&&Browser.CanGoBack;
+    internal bool CanGoForward=>!disposed&&Browser.CanGoForward;
+    internal void GoBack(){if(CanGoBack)Browser.GoBack();}
+    internal void GoForward(){if(CanGoForward)Browser.GoForward();}
+    internal void Reload(){if(!disposed&&Browser.CoreWebView2 is not null)Browser.Reload();}
+    internal void GoHome(){if(!disposed&&document is not null&&Browser.CoreWebView2 is {} core&&core.Source!=document.Address.AbsoluteUri)core.Navigate(document.Address.AbsoluteUri);}
+    /// <summary>The page goes away while its code is read, and comes back where it was.</summary>
+    internal void ShowPage(bool shown)
     {
-        if(document is null||disposed)return;
-        if(showingSource){ShowPage();return;}
-        try
-        {
-            var path=document.LocalPath(Browser.CoreWebView2?.Source??document.Address.AbsoluteUri);if(path is null)return;
-            var text=await Task.Run(()=>{using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(file);var chars=new char[60001];int count=reader.ReadBlock(chars,0,chars.Length);return new string(chars,0,Math.Min(count,60000))+(count>60000?UiText.Get(UiStrings.SourceViewLimited):"");});
-            if(disposed)return;source.Text=text;showingSource=true;overlay?.DetachAndHide();Browser.Visibility=Visibility.Collapsed;source.Visibility=Visibility.Visible;sourceToggle.Content=UiText.Get(UiStrings.ViewPage);
-        }
-        catch(Exception ex){if(!disposed)status.Text=UiText.Get(UiStrings.CouldNotReadSource)+ex.Message;}
+        if(disposed)return;hidden=!shown;
+        if(paused)return;
+        if(shown){Browser.Visibility=Visibility.Visible;AttachBrowserToHost();}
+        else{overlay?.DetachAndHide();Browser.Visibility=Visibility.Collapsed;}
     }
+    internal Task<HtmlMatches> FindAsync(IReadOnlyList<string> terms,bool go)=>AskPage(HtmlFind.Search(terms,go));
+    internal Task<HtmlMatches> StepAsync(int by)=>AskPage(HtmlFind.Step(by));
+    async Task<HtmlMatches> AskPage(string script)
+    {
+        if(disposed||paused||Browser.CoreWebView2 is not {} core)return HtmlMatches.None;
+        try{return HtmlMatches.Read(await core.ExecuteScriptAsync(script).WaitAsync(lifetime.Token));}
+        // The page can close, or its process stop, while it answers.
+        catch(Exception error) when(error is OperationCanceledException or System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){return HtmlMatches.None;}
+    }
+    void Tell(string message){status.Text=message;status.Visibility=message.Length>0?Visibility.Visible:Visibility.Collapsed;}
     internal void Pause()
     {
         if(disposed||paused||Browser.CoreWebView2 is null)return;
@@ -118,6 +126,6 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         _ = SuspendAsync(Browser.CoreWebView2);
     }
     async Task SuspendAsync(CoreWebView2 core){try{await core.TrySuspendAsync();if(!disposed&&!paused)core.Resume();}catch(System.Runtime.InteropServices.COMException){}catch(ObjectDisposedException){}catch(InvalidOperationException){}}
-    internal void Resume(){if(!disposed&&Browser.CoreWebView2 is not null){Browser.CoreWebView2.Resume();if(paused)Browser.CoreWebView2.IsMuted=mutedBeforePause;paused=false;if(!showingSource){Browser.Visibility=Visibility.Visible;AttachBrowserToHost();}}}
+    internal void Resume(){if(!disposed&&Browser.CoreWebView2 is not null){Browser.CoreWebView2.Resume();if(paused)Browser.CoreWebView2.IsMuted=mutedBeforePause;paused=false;if(!hidden){Browser.Visibility=Visibility.Visible;AttachBrowserToHost();}}}
     public void Dispose(){if(disposed)return;disposed=true;ThemePalette.Changed-=UpdateTheme;lifetime.Cancel();overlay?.Dispose();overlay=null;Browser.Dispose();lifetime.Dispose();}
 }
