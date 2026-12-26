@@ -2134,4 +2134,19 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingTimeOf=S("NowPlaying.TimeOf","{0} de {1}","{0} of {1}");
     public static readonly UiString NowPlayingSeekRefused=S("NowPlaying.SeekRefused","Esta aplicación no dejó mover la canción.","This app did not let the song be moved.");
     public static readonly UiString SearchCompletion=S("Search.Completion","Flecha derecha para completar: {0}","Right arrow to complete: {0}");
+    public static readonly UiString VoiceVolume=S("Voice.Volume","Volumen al {0} %","Volume at {0}%");
+    public static readonly UiString VoiceBrightness=S("Voice.Brightness","Brillo al {0} %","Brightness at {0}%");
+    public static readonly UiString VoiceNoVolume=S("Voice.NoVolume","No se pudo cambiar el volumen","Could not change the volume");
+    public static readonly UiString VoiceNoBrightness=S("Voice.NoBrightness","No se pudo cambiar el brillo","Could not change the brightness");
+    public static readonly UiString VoiceMuted=S("Voice.Muted","Sonido silenciado","Sound muted");
+    public static readonly UiString VoiceSounding=S("Voice.Sounding","Sonido activado","Sound on");
+    public static readonly UiString VoiceNothingPlaying=S("Voice.NothingPlaying","No hay nada sonando","Nothing is playing");
+    public static readonly UiString VoicePaused=S("Voice.Paused","Música en pausa","Music paused");
+    public static readonly UiString VoicePlaying=S("Voice.Playing","Música en marcha","Music playing");
+    public static readonly UiString VoiceNext=S("Voice.Next","Siguiente canción","Next song");
+    public static readonly UiString VoicePrevious=S("Voice.Previous","Canción anterior","Previous song");
+    public static readonly UiString VoiceHotspot=S("Voice.Hotspot","Punto de acceso","Hotspot");
+    public static readonly UiString VoiceClipboardCleared=S("Voice.ClipboardCleared","Portapapeles vacío","Clipboard cleared");
+    public static readonly UiString VoiceNoDelete=S("Voice.NoDelete","Scout no borra archivos por voz","Scout does not delete files by voice");
+    public static readonly UiString VoiceNoSend=S("Voice.NoSend","Scout no manda mensajes por voz","Scout does not send messages by voice");
 }

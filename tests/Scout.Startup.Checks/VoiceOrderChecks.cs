@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using Scout;
+using Scout.Core;
+internal static partial class Program
+{
+    /// <summary>The voice orders in the real window, from the sentence to the notice. It leaves the theme and the volume of Windows as they were.</summary>
+    static async Task RunVoiceOrderChecks(MainWindow window)
+    {
+        if(!window.IsVisible)Call(window,"ShowScout");
+        var box=(TextBox)Get(window,"QueryBox")!;var notice=(TextBlock)Get(window,"Toast")!;var host=(FrameworkElement)Get(window,"ToastHost")!;var undo=(Button)Get(window,"ToastButton")!;
+        var engine=new VoiceIntentEngine();
+        async Task Say(string phrase)
+        {
+            Call(window,"HideNotice");box.Text=phrase;box.CaretIndex=phrase.Length;
+            await window.RunVoiceOrder(await engine.ResolveAsync(phrase)).WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        bool Said(string text)=>host.Visibility==Visibility.Visible&&notice.Text==text;
+        async Task Undo(Func<bool> back)
+        {
+            undo.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            for(int wait=0;wait<100&&!back();wait++)await Task.Delay(50);
+        }
+
+        await Say("presupuesto 2026");Check(host.Visibility!=Visibility.Visible&&box.Text=="presupuesto 2026","voice: a search stays as a search");
+        await Say("borra ese archivo");Check(Said(UiText.Get(UiStrings.VoiceNoDelete))&&undo.Visibility!=Visibility.Visible,"voice: deleting files is not done, and it is said");
+        await Say("envía un mensaje a Juan");Check(Said(UiText.Get(UiStrings.VoiceNoSend)),"voice: nor sending messages");
+
+        string? Theme()=>QuickSettings.StateAsync(QuickToggles.Theme).GetAwaiter().GetResult();
+        string first=Theme()!,dark=UiText.Get(UiStrings.QuickToggleDark),light=UiText.Get(UiStrings.QuickToggleLight);
+        await Say(first==dark?"pon el modo claro":"pon el modo oscuro");string other=first==dark?light:dark;
+        Check(Theme()==other&&Said(other)&&undo.IsVisible&&box.Text.Length==0,"voice: the theme changes by itself, it is said and it can be undone");
+        await Undo(()=>Theme()==first);Check(Theme()==first,"voice: undoing leaves the theme as it was");
+        await Say(first==dark?"pon el modo oscuro":"pon el modo claro");Check(Said(first)&&undo.Visibility!=Visibility.Visible,"voice: with nothing changed there is nothing to undo");
+
+        if(Get(window,"hardwareSliderService") is not HardwareSliderService levels){Call(window,"InitializeMediaAndHardwareWidgets");levels=(HardwareSliderService)Get(window,"hardwareSliderService")!;}
+        var now=await levels.RefreshAsync(false);
+        await Say("sube el volumen al 60");
+        if(now.VolumeAvailable)
+        {
+            Check((await levels.RefreshAsync(false)).VolumePercent==60&&Said(UiText.Get(UiStrings.VoiceVolume,60)),"voice: the volume is the one that was said");
+            await Undo(()=>levels.CurrentLevels.VolumePercent==now.VolumePercent);var back=await levels.RefreshAsync(false);
+            Check(back.VolumePercent==now.VolumePercent&&back.IsMuted==now.IsMuted,"voice: undoing leaves the volume as it was");
+        }
+        else Check(Said(UiText.Get(UiStrings.VoiceNoVolume)),"voice: without a sound device it is said (this machine has none)");
+
+        await Say("pausa la música");
+        if(((SystemMediaWidgetService)Get(window,"mediaWidgetService")!).CurrentSnapshot?.IsPlaying!=true)Check(Said(UiText.Get(UiStrings.VoiceNothingPlaying)),"voice: pausing with nothing playing does not start it");
+
+        await Say("abre una aplicación imaginaria");Check(host.Visibility!=Visibility.Visible&&box.Text.Length>0,"voice: what is not installed stays as a search");
+
+        // The delicate ones: the question comes first and saying no leaves everything as it was.
+        foreach(var phrase in new[]{"limpia el portapapeles","apaga la computadora","reinicia la computadora","suspende la computadora","cierra sesión","cierra Scout"})
+        {
+            var before=Application.Current.Windows.OfType<Window>().ToHashSet();int asked=0;bool cancelled=false;
+            var watch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(100)};
+            watch.Tick+=(_,_)=>{foreach(var dialog in Application.Current.Windows.OfType<MaterialWindow>().Where(one=>one.IsVisible&&one.Owner==window&&!before.Contains(one)).ToArray()){asked++;cancelled=true;dialog.Close();}};
+            watch.Start();
+            try{await Say(phrase);}finally{watch.Stop();}
+            Check(asked==1&&cancelled&&host.Visibility!=Visibility.Visible&&window.IsVisible,$"voice: '{phrase}' asks, and with a no nothing happens");
+        }
+        box.Clear();
+    }
+}

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2128 (`es-MX` / `en-US`)  
-- `Scout.App`: 1710 claves
+**Total de claves sincronizadas:** 2143 (`es-MX` / `en-US`)  
+- `Scout.App`: 1725 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2183,4 +2183,19 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.TimeOf` | `Scout.App` | `NowPlayingTimeOf` | {0} de {1} | {0} of {1} |
 | `NowPlaying.SeekRefused` | `Scout.App` | `NowPlayingSeekRefused` | Esta aplicación no dejó mover la canción. | This app did not let the song be moved. |
 | `Search.Completion` | `Scout.App` | `SearchCompletion` | Flecha derecha para completar: {0} | Right arrow to complete: {0} |
+| `Voice.Volume` | `Scout.App` | `VoiceVolume` | Volumen al {0} % | Volume at {0}% |
+| `Voice.Brightness` | `Scout.App` | `VoiceBrightness` | Brillo al {0} % | Brightness at {0}% |
+| `Voice.NoVolume` | `Scout.App` | `VoiceNoVolume` | No se pudo cambiar el volumen | Could not change the volume |
+| `Voice.NoBrightness` | `Scout.App` | `VoiceNoBrightness` | No se pudo cambiar el brillo | Could not change the brightness |
+| `Voice.Muted` | `Scout.App` | `VoiceMuted` | Sonido silenciado | Sound muted |
+| `Voice.Sounding` | `Scout.App` | `VoiceSounding` | Sonido activado | Sound on |
+| `Voice.NothingPlaying` | `Scout.App` | `VoiceNothingPlaying` | No hay nada sonando | Nothing is playing |
+| `Voice.Paused` | `Scout.App` | `VoicePaused` | Música en pausa | Music paused |
+| `Voice.Playing` | `Scout.App` | `VoicePlaying` | Música en marcha | Music playing |
+| `Voice.Next` | `Scout.App` | `VoiceNext` | Siguiente canción | Next song |
+| `Voice.Previous` | `Scout.App` | `VoicePrevious` | Canción anterior | Previous song |
+| `Voice.Hotspot` | `Scout.App` | `VoiceHotspot` | Punto de acceso | Hotspot |
+| `Voice.ClipboardCleared` | `Scout.App` | `VoiceClipboardCleared` | Portapapeles vacío | Clipboard cleared |
+| `Voice.NoDelete` | `Scout.App` | `VoiceNoDelete` | Scout no borra archivos por voz | Scout does not delete files by voice |
+| `Voice.NoSend` | `Scout.App` | `VoiceNoSend` | Scout no manda mensajes por voz | Scout does not send messages by voice |
 <!-- END_TRANSLATION_INDEX -->

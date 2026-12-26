@@ -1765,7 +1765,10 @@ public partial class MainWindow : Window
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
             {
-                if(!exiting)VoiceIntentResolved?.Invoke(intent);
+                if(exiting)return;
+                VoiceIntentResolved?.Invoke(intent);
+                // What was written in the meantime is what counts now.
+                if(string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal))RunVoiceOrder(intent).Observe("voice-order");
             }));
         }
         catch(Exception ex){FailureLog.RecordTolerated(ex,"voice-intent");}

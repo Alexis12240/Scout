@@ -14900,6 +14900,111 @@
       "scope": "Scout.App",
       "es-MX": "Flecha derecha para completar: {0}",
       "en-US": "Right arrow to complete: {0}"
+    },
+    {
+      "key": "Voice.Volume",
+      "field": "VoiceVolume",
+      "scope": "Scout.App",
+      "es-MX": "Volumen al {0} %",
+      "en-US": "Volume at {0}%"
+    },
+    {
+      "key": "Voice.Brightness",
+      "field": "VoiceBrightness",
+      "scope": "Scout.App",
+      "es-MX": "Brillo al {0} %",
+      "en-US": "Brightness at {0}%"
+    },
+    {
+      "key": "Voice.NoVolume",
+      "field": "VoiceNoVolume",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo cambiar el volumen",
+      "en-US": "Could not change the volume"
+    },
+    {
+      "key": "Voice.NoBrightness",
+      "field": "VoiceNoBrightness",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo cambiar el brillo",
+      "en-US": "Could not change the brightness"
+    },
+    {
+      "key": "Voice.Muted",
+      "field": "VoiceMuted",
+      "scope": "Scout.App",
+      "es-MX": "Sonido silenciado",
+      "en-US": "Sound muted"
+    },
+    {
+      "key": "Voice.Sounding",
+      "field": "VoiceSounding",
+      "scope": "Scout.App",
+      "es-MX": "Sonido activado",
+      "en-US": "Sound on"
+    },
+    {
+      "key": "Voice.NothingPlaying",
+      "field": "VoiceNothingPlaying",
+      "scope": "Scout.App",
+      "es-MX": "No hay nada sonando",
+      "en-US": "Nothing is playing"
+    },
+    {
+      "key": "Voice.Paused",
+      "field": "VoicePaused",
+      "scope": "Scout.App",
+      "es-MX": "Música en pausa",
+      "en-US": "Music paused"
+    },
+    {
+      "key": "Voice.Playing",
+      "field": "VoicePlaying",
+      "scope": "Scout.App",
+      "es-MX": "Música en marcha",
+      "en-US": "Music playing"
+    },
+    {
+      "key": "Voice.Next",
+      "field": "VoiceNext",
+      "scope": "Scout.App",
+      "es-MX": "Siguiente canción",
+      "en-US": "Next song"
+    },
+    {
+      "key": "Voice.Previous",
+      "field": "VoicePrevious",
+      "scope": "Scout.App",
+      "es-MX": "Canción anterior",
+      "en-US": "Previous song"
+    },
+    {
+      "key": "Voice.Hotspot",
+      "field": "VoiceHotspot",
+      "scope": "Scout.App",
+      "es-MX": "Punto de acceso",
+      "en-US": "Hotspot"
+    },
+    {
+      "key": "Voice.ClipboardCleared",
+      "field": "VoiceClipboardCleared",
+      "scope": "Scout.App",
+      "es-MX": "Portapapeles vacío",
+      "en-US": "Clipboard cleared"
+    },
+    {
+      "key": "Voice.NoDelete",
+      "field": "VoiceNoDelete",
+      "scope": "Scout.App",
+      "es-MX": "Scout no borra archivos por voz",
+      "en-US": "Scout does not delete files by voice"
+    },
+    {
+      "key": "Voice.NoSend",
+      "field": "VoiceNoSend",
+      "scope": "Scout.App",
+      "es-MX": "Scout no manda mensajes por voz",
+      "en-US": "Scout does not send messages by voice"
     }
   ]
 }

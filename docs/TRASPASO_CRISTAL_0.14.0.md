@@ -116,7 +116,12 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 - Almacenamiento: «Archivos repetidos» y «Lo que ya no usas» son del back-end con el aspecto nuevo. Todo va a la papelera; si algo no cabe en ella, Windows pregunta antes de borrarlo.
 - Órdenes del sistema: se pregunta antes con el diálogo nuevo cuando la orden cierra o apaga algo.
 - F8 copia una captura al portapapeles; Mayús F8 deja ver Scout 30 segundos.
-- Hecho en el back-end y sin conectar: la orden de voz ya resuelta (`VoiceIntentResolved`), el grafo de contexto (`LocalContextGraph`), adelantar la canción (`TrySeekAsync`) y completar lo que se escribe (`PrefixAutocomplete`).
+- Hecho en el back-end y sin conectar: el grafo de contexto (`LocalContextGraph`). Lo demás se conectó en `feature/cristal-tres-funciones`, que sale de esta unión, con la opción que eligió Alexis:
+  - **Adelantar la canción** (`NowPlayingBar.Seek.cs`): se toca o se arrastra la línea de la isla. Cambia el «No se arrastra» del manual. La isla no crece: la línea pasa de 3 a 5, sale la perilla y el tiempo ocupa el lugar del artista. Solo si la aplicación lo permite (`NowPlayingSnapshot.CanSeek`); si no acepta, la línea regresa y se dice.
+  - **Completar** (`QueryCompletion.cs`, `InlineCompletion.cs`): el resto de la palabra en gris; lo escribe la flecha derecha. Sale de aplicaciones, comandos y documentos ya encontrados. Solo con el cursor al final, sin selección y si cabe entero. Tab sigue siendo de los filtros.
+  - **Órdenes de voz** (`VoiceOrders.cs` decide, `MainWindow.Voice.cs` ejecuta): lo sencillo se hace solo y se avisa, con «Deshacer» en volumen, brillo, silencio, tema, Wi-Fi y Bluetooth. Lo delicado siempre pregunta. Borrar archivos y mandar mensajes no se hace por voz. Lo que no se entiende bien se queda como búsqueda.
+  - En `VoiceIntentEngine` se corrigió: el volumen exacto en vez del comando más cercano (60 daba 50), «baja el brillo», «vacía la papelera», «limpia el portapapeles», «cierra Scout», «pon Spotify», «abre la calculadora», y distinguir pausar de reproducir.
+  - Pruebas: `Scout.Startup.Checks --voice-orders` da las órdenes en la ventana real; `Screens` dibuja la línea y el texto gris. Falta oírlo con un micrófono y una canción de verdad.
 
 Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
 

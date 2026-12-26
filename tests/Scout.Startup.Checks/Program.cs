@@ -116,6 +116,7 @@ internal static partial class Program
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
                 if(command.Contains("--web-pages"))await RunWebPagesChecks(window);
+                if(command.Contains("--voice-orders"))await RunVoiceOrderChecks(window);
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
