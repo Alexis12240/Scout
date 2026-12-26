@@ -135,7 +135,7 @@ jobs:
         timeout-minutes: 15
         run: |
           $failed = @()
-          foreach ($suite in 'Material', 'Layout', 'Theme', 'Preferences', 'LauncherState', 'Widgets', 'Setup.Ui') {
+          foreach ($suite in 'Material', 'Layout', 'Theme', 'Preferences', 'LauncherState', 'Widgets', 'Screens', 'Setup.Ui') {
             Write-Host "::group::$suite"
             # Setup.Ui recibe la carpeta donde deja sus dibujos.
             $renders = if ($suite -eq 'Setup.Ui') { 'tests/Scout.Setup.Ui.Checks/bin/Release/renders' }
