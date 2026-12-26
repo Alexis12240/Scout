@@ -50,7 +50,8 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
             int row=RowDefinitions.Count-1;
             string domain=WebAddress.Domain(site.Key);
             var name=new TextBlock{Text=domain,FontSize=13.5,TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"Ink");
-            var again=new Button{HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,0)};
+            // It has no shape at rest, so its words start where the name does.
+            var again=new Button{HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(-14,4,0,0)};
             again.SetResourceReference(StyleProperty,"QuietButton");
             UiText.Bind(again,ContentControl.ContentProperty,UiStrings.SettingsPermissionAgain);
             AutomationProperties.SetName(again,UiText.Get(UiStrings.SettingsPermissionAgain)+", "+domain);
