@@ -213,27 +213,39 @@ public partial class PreviewView
         PictureSurface.Height = height * shown;
         PictureScroller.HorizontalScrollBarVisibility = PictureScroller.VerticalScrollBarVisibility = actualSize ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         PictureScroller.Cursor = actualSize && fit < 1 ? Cursors.SizeAll : null;
-        ShowChosen(ActualSizeButton, FitButton, actualSize);
+        ShowPart(pictureSize, UiStrings.PreviewFit, UiStrings.PreviewActualSize, actualSize);
     }
 
-    /// <summary>Two ways of seeing the same file: the one in use is lit.</summary>
-    static void ShowChosen(Button first, Button second, bool useFirst)
+    readonly Glass.LiquidSegments htmlPart = new(), pictureSize = new();
+
+    void InitializeParts()
     {
-        foreach (var (button, chosen) in new[] { (first, useFirst), (second, !useFirst) })
+        PageSegments.Dress(PdfSidebar);
+        HtmlPartHost.Child = htmlPart;
+        PictureSizeHost.Child = pictureSize;
+        htmlPart.SelectionChanged += (_, wanted) => { if (wanted == Second != htmlCode) ChooseHtmlPart(wanted == Second); };
+        // From wherever its links led, back to the page that was opened.
+        htmlPart.ChosenAgain += () => { if (!htmlCode) html?.GoHome(); };
+        pictureSize.SelectionChanged += (_, wanted) => { if (wanted == Second != actualSize) ChoosePictureSize(wanted == Second); };
+    }
+
+    const string First = "first", Second = "second";
+
+    /// <summary>Two ways of seeing the same file, with the one in use chosen.</summary>
+    static void ShowPart(Glass.LiquidSegments row, UiString first, UiString second, bool useSecond)
+    {
+        row.SetItems([(First, UiText.Get(first)), (Second, UiText.Get(second))]);
+        row.SelectedKey = useSecond ? Second : First;
+    }
+
+    async void ChoosePictureSize(bool actual)
+    {
+        if (!actual)
         {
-            if (chosen) button.SetResourceReference(BackgroundProperty, "SelectionBrush");
-            else button.ClearValue(BackgroundProperty);
+            actualSize = false;
+            ShowPictureSize();
+            return;
         }
-    }
-
-    void Fit_Click(object sender, RoutedEventArgs e)
-    {
-        actualSize = false;
-        ShowPictureSize();
-    }
-
-    async void ActualSize_Click(object sender, RoutedEventArgs e)
-    {
         if (picture is null || decodePicture is null) return;
         actualSize = true;
         ShowPictureSize();

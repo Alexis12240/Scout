@@ -128,6 +128,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly Dictionary<PreferenceSection,Button> sections=new();
     readonly List<ComboBox> choices=new();
     ComboBox? colorChoice;
+    // What is seen in place of a list when its options are few and short.
+    readonly Dictionary<ComboBox,Scout.Glass.LiquidSegments> choiceRows=new();
     internal bool CloseOpenChoice()
     {
         var open=choices.FirstOrDefault(c=>c.IsDropDownOpen);
@@ -680,9 +682,30 @@ internal sealed class PreferencesWindow : InternalPageWindow
         choice.ItemTemplate=ChoiceLabelTemplate(label,choice==colorChoice,displayText);choiceLabels[choice]=label;choiceDisplayTexts[choice]=displayText;
         foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
         choices.Add(choice);
-        Row(group,title,detail,icon,choice==colorChoice?Swatches(28):choice,aliases);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
+        Row(group,title,detail,icon,choice==colorChoice?Swatches(28):FewAndShort(choice)?ChoiceRow(choice):choice,aliases);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
         if(title==UiStrings.SettingsImageLanguage)restoreMediaControls.Add(()=>choice.SelectedItem=Media.OcrLanguage);
         return choice;
+    }
+    /// <summary>Two to four options that fit side by side in both languages.</summary>
+    bool FewAndShort(ComboBox choice)
+    {
+        var options=choice.Items.Cast<string>().ToArray();
+        return options.Length is >=2 and <=4&&options.Max(option=>Math.Max(OptionText(choice,option,"es-MX").Length,OptionText(choice,option,"en-US").Length))*options.Length<=36;
+    }
+    string OptionText(ComboBox choice,string option,string? language)=>choiceLabels[choice]?.Invoke(option) is {} text?ScoutLocalization.Text(text,language):choiceDisplayTexts[choice]?.Invoke(option)??option;
+    Scout.Glass.LiquidSegments ChoiceRow(ComboBox choice)
+    {
+        var row=new Scout.Glass.LiquidSegments();choiceRows[choice]=row;NameChoice(choice);
+        row.SelectedKey=(string)choice.SelectedItem;
+        row.SelectionChanged+=(_,wanted)=>choice.SelectedItem=wanted;
+        choice.SelectionChanged+=(_,_)=>row.SelectedKey=(string)choice.SelectedItem;
+        row.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding(nameof(IsEnabled)){Source=choice});
+        row.SetBinding(ToolTipProperty,new System.Windows.Data.Binding(nameof(ToolTip)){Source=choice});
+        return row;
+    }
+    void NameChoice(ComboBox choice)
+    {
+        if(choiceRows.TryGetValue(choice,out var row))row.SetItems(choice.Items.Cast<string>().Select(option=>(option,OptionText(choice,option,UiText.Language))).ToArray());
     }
     ScrollViewer? contentViewer;
     sealed record LateSection(string Search,Func<FrameworkElement> Create);
@@ -725,7 +748,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal void RefreshLanguage()
     {
         updateMascot?.Invoke();
-        foreach(var choice in choices){choice.ItemTemplate=ChoiceLabelTemplate(choiceLabels[choice],choice==colorChoice,choiceDisplayTexts.GetValueOrDefault(choice));choice.Items.Refresh();}
+        foreach(var choice in choices){choice.ItemTemplate=ChoiceLabelTemplate(choiceLabels[choice],choice==colorChoice,choiceDisplayTexts.GetValueOrDefault(choice));choice.Items.Refresh();NameChoice(choice);}
         shortcutEditor?.SetValue(Modifiers,VirtualKey);
         foreach(var entry in accessibleNames)AutomationProperties.SetName(entry.Key,UiText.Get(entry.Value));
         RefreshVoiceEnrollmentStatus(hasVoiceProfile);
@@ -749,7 +772,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
         row.AppendChild(dot);row.AppendChild(label);
         return new DataTemplate{VisualTree=row};
     }
-    static FrameworkElement EngineRow(FrameworkElement control)=>(FrameworkElement)((FrameworkElement)control.Parent).Parent;
+    FrameworkElement EngineRow(FrameworkElement control)
+    {
+        if(control is ComboBox choice&&choiceRows.TryGetValue(choice,out var row))control=row;
+        return (FrameworkElement)((FrameworkElement)control.Parent).Parent;
+    }
     void HideEngineRow(FrameworkElement control){var row=EngineRow(control);hiddenRows.Add(row);row.Visibility=Visibility.Collapsed;}
     // The filter shows the title in the interface language; rows match both languages.
     internal void FocusSetting(UiString title){filter.Text=UiText.Get(title);ApplyFilter();}

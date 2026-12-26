@@ -47,8 +47,8 @@ public partial class PreviewView
     void ShowHtmlTools()
     {
         if (html is null) return;
-        ShowChosen(HtmlCodeButton, HtmlPageButton, htmlCode);
-        HtmlCodeButton.IsEnabled = html.SourcePath is not null;
+        ShowPart(htmlPart, UiStrings.Document, UiStrings.PillReasonCode, htmlCode);
+        htmlPart.IsEnabled = html.SourcePath is not null;
         HtmlBackButton.IsEnabled = html.CanGoBack;
         HtmlForwardButton.IsEnabled = html.CanGoForward;
         // Back and forward only mean something once a link was followed.
@@ -80,14 +80,13 @@ public partial class PreviewView
         ShowCount();
     }
 
-    async void HtmlPage_Click(object sender, RoutedEventArgs e)
+    async void ChooseHtmlPart(bool code)
     {
         if (html is null) return;
-        if (htmlCode) await ShowHtmlCode(false);
-        else html.GoHome();
+        await ShowHtmlCode(code);
+        ShowHtmlTools();
     }
 
-    async void HtmlCode_Click(object sender, RoutedEventArgs e) => await ShowHtmlCode(true);
     void HtmlBack_Click(object sender, RoutedEventArgs e) => html?.GoBack();
     void HtmlForward_Click(object sender, RoutedEventArgs e) => html?.GoForward();
     void HtmlReload_Click(object sender, RoutedEventArgs e) => html?.Reload();

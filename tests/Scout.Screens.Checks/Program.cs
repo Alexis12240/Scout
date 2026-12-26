@@ -32,6 +32,7 @@ internal static class Program
         Dialogs();
         Failures();
         Filters();
+        Selector();
         FavoritesAndFolders();
         Status();
         Storage();
@@ -114,7 +115,7 @@ internal static class Program
         glass.IsChecked = false; Pump(120);
         Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
         glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
-        double[] Ends() => Tree(content).OfType<Control>().Where(c => c is CheckBox or ComboBox && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
+        double[] Ends() => Tree(content).OfType<FrameworkElement>().Where(c => c is CheckBox or ComboBox or Scout.Glass.LiquidSegments && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
         Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
         var tint = Tree(content).OfType<Slider>().Single(c => c.Name == "BackdropTint");
         tint.Value = 52; tint.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.LostMouseCaptureEvent }); Pump(50);
@@ -170,7 +171,52 @@ internal static class Program
         var window = new Window { Width = 520, Height = 96, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         Offscreen(window); Pump(600);
         Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
-        Draw(window, "filters"); window.Close();
+        Draw(window, "filters");
+        string? chosen = null; row.SelectionChanged += (_, key) => chosen = key;
+        row.SelectedKey = SearchModes.Web; Check(chosen == SearchModes.Web, "filters: walking them with Tab changes what is searched too");
+        window.Close();
+    }
+
+    /// <summary>The selector, moved by hand frame by frame and drawn at each step.</summary>
+    static void Selector()
+    {
+        var row = new LiquidSegments { Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center };
+        row.SetItems([("a", "Todo"), ("b", "Apps"), ("c", "Archivos"), ("d", "Internet")]);
+        var window = new Window { Width = 440, Height = 88, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+        Offscreen(window);
+        int chosen = 0; string last = ""; row.SelectionChanged += (_, key) => { chosen++; last = key; };
+        void Go(double seconds) { row.StopLoop(); for (double t = 0; t < seconds; t += 1 / 120d) row.Advance(1 / 120d); row.UpdateLayout(); }
+        double part = row.PartWidth;
+        double At(double option) => (option + 0.5) * part;
+        void Step(string name) => Draw(window, "selector-" + name);
+
+        Check(!row.ShowsGlass && row.Position == 0, "selector: at rest the chosen one is flat"); Step("1-rest");
+        row.Press(At(0)); Go(1 / 60d);
+        Check(row.ShowsGlass && row.Lift > 0 && row.Position == 0, "selector: pressed and not moved, it changes within a frame or two");
+        Go(0.4); Check(row.Lift > 0.99 && chosen == 0, "selector: held, it is glass and larger, and nothing is chosen yet"); Step("2-pressed");
+        row.Drag(At(0) + 2); Go(0.2); Check(row.Position == 0, "selector: a hand that shakes does not move it");
+        row.Drag(At(0.5)); Go(0.03); Check(row.Position is > 0 and < 0.5, "selector: it follows the hand"); Step("3-dragging");
+        row.Drag(At(1.6)); Go(0.4); Check(Math.Abs(row.Position - 1.6) < 0.01 && chosen == 0, "selector: it stays under the pointer, also between two"); Step("4-between");
+        row.Release(); Go(0.6);
+        Check(chosen == 1 && last == "c" && row.Position == 2 && !row.ShowsGlass, "selector: let go, it takes the nearest one and is flat again"); Step("5-released");
+        row.Press(At(0)); row.Release(); Go(0.05); Check(last == "a" && row.ShowsGlass && row.Position is > 0 and < 2, "selector: a click slides it there as glass");
+        Go(0.8); Check(row.Position == 0 && !row.ShowsGlass, "selector: and it settles flat");
+        row.Press(At(0)); row.Drag(At(-3)); Go(0.4); Check(row.RenderTransform.Value.OffsetX is < -4 and >= -6, "selector: past the end the row gives in, 6 at most"); Step("6-end");
+        Check(row.Cancel() && chosen == 2, "selector: letting go of it another way chooses nothing"); Go(0.6);
+        Check(row.RenderTransform.Value.OffsetX == 0 && row.SelectedKey == "a", "selector: and all is where it was");
+        void Key(System.Windows.Input.Key key) => row.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(row)!, 0, key) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+        Key(System.Windows.Input.Key.End); Check(last == "d", "selector: End goes to the last one"); Go(0.05); Check(!row.ShowsGlass && row.Position > 0, "selector: with the keyboard it slides without glass");
+        Key(System.Windows.Input.Key.Left); Check(last == "c", "selector: the arrows go one by one"); Key(System.Windows.Input.Key.Home); Key(System.Windows.Input.Key.Left); Check(last == "a", "selector: and stop at the end"); Go(0.8);
+        int again = 0; row.ChosenAgain += () => again++; row.Press(At(0)); row.Release(); Check(again == 1, "selector: pressing the chosen one can mean something"); Go(0.8);
+
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(row);
+        var options = peer.GetChildren();
+        Check(options.Count == 4 && options[2].GetName() == "Archivos" && options.All(o => o.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem) is not null), "selector: a screen reader finds its options");
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)options[2].GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem)).Select(); Check(row.SelectedKey == "c", "selector: and can choose one"); Go(0.8);
+        ThemePalette.SetPlain(Application.Current.Resources, true); row.RefreshTheme(); row.Press(At(2)); Go(0.3);
+        Check(!row.ShowsGlass && row.Lift > 0.99, "selector: without glass it grows and stays flat"); Step("7-plain"); row.Cancel(); Go(0.6);
+        ThemePalette.SetPlain(Application.Current.Resources, false); row.RefreshTheme();
+        window.Close();
     }
 
     static void Failures()
