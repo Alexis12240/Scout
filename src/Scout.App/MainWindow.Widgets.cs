@@ -35,6 +35,7 @@ public partial class MainWindow
             var widgets=panel.Widgets;
             var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
             pageIcons.Load(pages);
+            AskPageIcons().Observe("web-widget-icons");
             widgets.ShowShortcuts(pages,pageIcons.Find);
             ShowNews(widgets);
             widgets.WebOpened+=page=>{panel.Leave();OpenWebWindow(page).Observe("web-widget");};
