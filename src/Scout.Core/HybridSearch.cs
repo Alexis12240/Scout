@@ -318,6 +318,18 @@ public static partial class HybridSearch
                 candidate.Score += Math.Min(ctxBoost, LocalContextGraph.DefaultMaxSoftBoost);
             }
 
+            // E05 weighted multi-term query coverage (BUSQUEDA §2): C = Sum(w_i * m_i) / Sum(w_i).
+            // Rewards partial/full concept coverage on multi-term queries while keeping missing
+            // evidence neutral (0) and bounded so RRF / exact-match / phrase tiers stay intact.
+            if (evidenceTerms.Length >= 2)
+            {
+                double cov = ComputeWeightedTermCoverage(candidate.GetEvidenceWords(), evidenceTerms, out int matchedTerms);
+                if (matchedTerms >= 2 && cov > 0.0)
+                {
+                    candidate.Score += MaxWeightedCoverageContribution * cov;
+                }
+            }
+
             // Literal filename/stem equality is direct evidence even when punctuation
             // splits the name into several tokens (music-library-respaldo), or the
             // filename contains spaces. Natural-language inference must not erase it.
@@ -759,6 +771,27 @@ public static partial class HybridSearch
             }
         }
         return count;
+    }
+
+    const double MaxWeightedCoverageContribution = 0.0045;
+
+    static double ComputeWeightedTermCoverage(HashSet<string> words, string[] terms, out int matchedTerms)
+    {
+        matchedTerms = 0;
+        if (terms.Length == 0 || words.Count == 0) return 0.0;
+        double matchedWeight = 0.0;
+        double totalWeight = 0.0;
+        foreach (var term in terms)
+        {
+            double w = Math.Log(1.0 + term.Length);
+            totalWeight += w;
+            if (MatchesWordOrStem(words, term, allowPrefix: true))
+            {
+                matchedTerms++;
+                matchedWeight += w;
+            }
+        }
+        return totalWeight > 0.0 ? matchedWeight / totalWeight : 0.0;
     }
 
     static bool ContainsAllTerms(HashSet<string> words, string[] terms)

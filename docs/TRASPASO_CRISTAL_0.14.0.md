@@ -94,14 +94,14 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 ## La unión con el back-end: en una rama aparte, sin unir y sin verse en la laptop
 
-`feature/cristal-integracion` junta `feature/cristal-todo-junto` con `feature/scout-0.14.0-backend` (b9db7f8). No se escribe en ninguna de las dos.
+`feature/cristal-integracion` junta `feature/cristal-todo-junto` con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de las dos.
 
 - Sesión web: ventanitas, panel grande y navegador usan `WebProfile`. `WebWidgetProfile` solo guarda tamaños e iconos. Una página abierta vive en un solo lugar (`MainWindow.WebPages.cs`); apagarla en Ajustes cierra también esa cuenta en el navegador.
 - Música: si Windows no puede pausar una página, la isla se lo pide a la página.
 - Almacenamiento: «Archivos repetidos» y «Lo que ya no usas» son del back-end con el aspecto nuevo. Todo va a la papelera; si algo no cabe en ella, Windows pregunta antes de borrarlo.
 - Órdenes del sistema: se pregunta antes con el diálogo nuevo cuando la orden cierra o apaga algo.
 - F8 copia una captura al portapapeles; Mayús F8 deja ver Scout 30 segundos.
-- Hecho en el back-end y sin conectar: la orden de voz ya resuelta (`VoiceIntentResolved`), el grafo de contexto (`LocalContextGraph`) y adelantar la canción (`TrySeekAsync`).
+- Hecho en el back-end y sin conectar: la orden de voz ya resuelta (`VoiceIntentResolved`), el grafo de contexto (`LocalContextGraph`) adelantar la canción (`TrySeekAsync`) y completar lo que se escribe (`PrefixAutocomplete`).
 
 Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
 
