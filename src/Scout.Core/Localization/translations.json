@@ -14361,6 +14361,188 @@
       "scope": "Scout.App",
       "es-MX": "Guardar una vez",
       "en-US": "Keep once"
+    },
+    {
+      "key": "Repeated.Title",
+      "field": "RepeatedTitle",
+      "scope": "Scout.App",
+      "es-MX": "Archivos repetidos",
+      "en-US": "Repeated files"
+    },
+    {
+      "key": "Repeated.Intro",
+      "field": "RepeatedIntro",
+      "scope": "Scout.App",
+      "es-MX": "Son copias idénticas. Mándalas a la papelera, o guarda el contenido una sola vez y deja cada archivo en su lugar.",
+      "en-US": "These are identical copies. Move them to the Recycle Bin, or keep the content once and leave each file where it is."
+    },
+    {
+      "key": "Repeated.Reading",
+      "field": "RepeatedReading",
+      "scope": "Scout.App",
+      "es-MX": "Buscando copias idénticas en tus carpetas…",
+      "en-US": "Looking for identical copies in your folders…"
+    },
+    {
+      "key": "Repeated.Nothing",
+      "field": "RepeatedNothing",
+      "scope": "Scout.App",
+      "es-MX": "No hay archivos repetidos.",
+      "en-US": "There are no repeated files."
+    },
+    {
+      "key": "Repeated.Keeps",
+      "field": "RepeatedKeeps",
+      "scope": "Scout.App",
+      "es-MX": "Se queda el de {0}",
+      "en-US": "The one in {0} stays"
+    },
+    {
+      "key": "Repeated.UnifyMany",
+      "field": "RepeatedUnifyMany",
+      "scope": "Scout.App",
+      "es-MX": "Guardar una sola vez ({0})",
+      "en-US": "Keep only once ({0})"
+    },
+    {
+      "key": "Repeated.Unifying",
+      "field": "RepeatedUnifying",
+      "scope": "Scout.App",
+      "es-MX": "Dejando un solo contenido para las copias…",
+      "en-US": "Leaving one content for the copies…"
+    },
+    {
+      "key": "Repeated.Unified",
+      "field": "RepeatedUnified",
+      "scope": "Scout.App",
+      "es-MX": "{0} archivos ya comparten su contenido. Se liberaron {1}.",
+      "en-US": "{0} files now share their content. {1} freed."
+    },
+    {
+      "key": "Repeated.Skipped",
+      "field": "RepeatedSkipped",
+      "scope": "Scout.App",
+      "es-MX": "{0} se quedaron como estaban.",
+      "en-US": "{0} were left as they were."
+    },
+    {
+      "key": "Clutter.Title",
+      "field": "ClutterTitle",
+      "scope": "Scout.App",
+      "es-MX": "Lo que ya no usas",
+      "en-US": "What you no longer use"
+    },
+    {
+      "key": "Clutter.Intro",
+      "field": "ClutterIntro",
+      "scope": "Scout.App",
+      "es-MX": "Temporales, registros, instaladores viejos y carpetas vacías. Tú eliges qué va a la papelera.",
+      "en-US": "Temporary files, logs, old installers and empty folders. You choose what goes to the Recycle Bin."
+    },
+    {
+      "key": "Clutter.Reading",
+      "field": "ClutterReading",
+      "scope": "Scout.App",
+      "es-MX": "Buscando lo que ya no usas en tus carpetas…",
+      "en-US": "Looking for what you no longer use in your folders…"
+    },
+    {
+      "key": "Clutter.Found",
+      "field": "ClutterFound",
+      "scope": "Scout.App",
+      "es-MX": "{0} elementos, {1} en total",
+      "en-US": "{0} items, {1} in total"
+    },
+    {
+      "key": "Clutter.Partial",
+      "field": "ClutterPartial",
+      "scope": "Scout.App",
+      "es-MX": "Hay más por revisar: la búsqueda se detuvo para no tardar.",
+      "en-US": "There is more to look at: the search stopped so as not to take long."
+    },
+    {
+      "key": "Clutter.Failed",
+      "field": "ClutterFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo terminar la búsqueda. No se ha borrado nada.",
+      "en-US": "The search could not finish. Nothing was deleted."
+    },
+    {
+      "key": "Clutter.SelectAll",
+      "field": "ClutterSelectAll",
+      "scope": "Scout.App",
+      "es-MX": "Elegir todo",
+      "en-US": "Choose all"
+    },
+    {
+      "key": "Clutter.Again",
+      "field": "ClutterAgain",
+      "scope": "Scout.App",
+      "es-MX": "Buscar otra vez",
+      "en-US": "Search again"
+    },
+    {
+      "key": "Clutter.Send",
+      "field": "ClutterSend",
+      "scope": "Scout.App",
+      "es-MX": "Mandar a la papelera ({0})",
+      "en-US": "Move to the Recycle Bin ({0})"
+    },
+    {
+      "key": "Clutter.Sent",
+      "field": "ClutterSent",
+      "scope": "Scout.App",
+      "es-MX": "{0} a la papelera, {1} en total.",
+      "en-US": "{0} to the Recycle Bin, {1} in total."
+    },
+    {
+      "key": "Clutter.KindTemporary",
+      "field": "ClutterKindTemporary",
+      "scope": "Scout.App",
+      "es-MX": "Temporal",
+      "en-US": "Temporary"
+    },
+    {
+      "key": "Clutter.KindLog",
+      "field": "ClutterKindLog",
+      "scope": "Scout.App",
+      "es-MX": "Registro",
+      "en-US": "Log"
+    },
+    {
+      "key": "Clutter.KindInstaller",
+      "field": "ClutterKindInstaller",
+      "scope": "Scout.App",
+      "es-MX": "Instalador o comprimido",
+      "en-US": "Installer or archive"
+    },
+    {
+      "key": "Clutter.KindBuild",
+      "field": "ClutterKindBuild",
+      "scope": "Scout.App",
+      "es-MX": "Se vuelve a crear al compilar",
+      "en-US": "Created again when building"
+    },
+    {
+      "key": "Clutter.KindExtracted",
+      "field": "ClutterKindExtracted",
+      "scope": "Scout.App",
+      "es-MX": "Comprimido que ya abriste",
+      "en-US": "Archive already extracted"
+    },
+    {
+      "key": "Clutter.KindEmpty",
+      "field": "ClutterKindEmpty",
+      "scope": "Scout.App",
+      "es-MX": "Carpeta vacía",
+      "en-US": "Empty folder"
+    },
+    {
+      "key": "Clutter.KindOther",
+      "field": "ClutterKindOther",
+      "scope": "Scout.App",
+      "es-MX": "Sin uso",
+      "en-US": "Not in use"
     }
   ]
 }
